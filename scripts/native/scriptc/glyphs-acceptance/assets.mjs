@@ -40,7 +40,9 @@ export function inventoryAssets(root = repository, read = readFileSync) {
     }
   }
   const manifest = z.record(z.string(), z.array(z.string())).parse(json("img/icons/manifest.json"));
-  const emoji = z.record(z.string(), z.string()).parse(json("img/icons/dotto/emoji-map.json"));
+  const emoji = z
+    .record(z.string(), z.string())
+    .parse(json("img/icons/yore/yoremoji/emoji-map.json"));
   const attribution = z
     .record(z.string(), z.unknown())
     .parse(json("img/icons/noun-project/attribution.json"));
@@ -69,11 +71,9 @@ export function inventoryAssets(root = repository, read = readFileSync) {
   }
   const emojiFiles = new Set(Object.values(emoji));
   if (!emojiFiles.size) throw new Error("Emoji mapping is empty");
-  // The shipped corpus contains alternate art with no emoji mapping. Report
-  // that baseline limitation; the view deliberately falls back to the stem.
-  const dotto = manifest.dotto;
-  if (!dotto) throw new Error("Missing icon set: dotto");
-  const unmappedEmoji = dotto.filter((file) => !emojiFiles.has(file));
+  const yoremoji = manifest.yoremoji;
+  if (!yoremoji) throw new Error("Missing icon set: yoremoji");
+  const unmappedEmoji = yoremoji.filter((file) => !emojiFiles.has(file));
   for (const face of Object.values(CORE_FONT_FACES)) {
     for (const path of [face.path, ...("styles" in face ? face.styles : [])]) {
       const bytes = asset(path, "font");

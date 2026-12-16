@@ -18,7 +18,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Handwriting (a note pad) primary | `gf-06.woff2` | Comic Neue, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 | UI and display last fallback (Mac shortcut glyphs ⌘ ⌥ ⌫ ⌦) | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2, Version 2.008 | `licenses/Noto-Sans-Symbols-OFL.txt` (byte-identical notice) |
-| Colour emoji, second in every text stack and the code stack (not mono, technical or classic-mono) | `DottoEmoji.ttf` | Dotto Emoji, Version 1.000 (built here, below) | `licenses/Dotto-Emoji-CC-BY-SA-4.0.txt` |
+| Colour emoji, second in every text stack and the code stack (not mono, technical or classic-mono) | `Yoremoji.ttf` | Yoremoji, Version 1.000 | Project artwork, see below |
 | Handwriting bold | `gf-07.woff2` | Comic Neue Bold, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | Serif (latin, latin-ext) | `gf-15.woff2`, `gf-14.woff2` | Instrument Serif, Version 1.000 | `licenses/Instrument-Serif-OFL.txt` |
 | Workbench (latin) | `gf-25.woff2` | Workbench, Version 2.001 | `licenses/Workbench-OFL.txt` |
@@ -264,14 +264,54 @@ font load.
 - License: SIL Open Font License 1.1, copied unmodified from `Sans/LICENSE`
   at that commit into `licenses/NotoSansCJK-OFL.txt`.
 
-Dotto Emoji is built in this repository by `scripts/build-dotto-emoji-font.py`
-(`uv run scripts/build-dotto-emoji-font.py`; fontTools and skia-pathops are
-pinned in the script's header) from the Dotto pixel-art emoji vendored under
-`img/icons/dotto/` (meritite-union/dotto-emoji, CC BY-SA 4.0; the font is a
-derivative and carries the same licence). The build is deterministic and
-also rewrites the face's `@font-face` block, with its `unicode-range`, in
-`sdk/platform/renderer/dom/styles/fonts.css`. It is a COLRv0 font: each art
-pixel is 100 units on a 1400-unit em, so one art pixel is one CSS pixel at
-the 14px UI size. It covers the 417 emoji Dotto draws; anything else falls
-through to the faces after it and then to the system's colour emoji (the
-browser's Skia mode loads `Noto-COLRv1.ttf` for those).
+## Yoremoji
+
+[Yoremoji](../img/icons/yore/yoremoji/) is an original set of 16×16 sprites
+in the Candy Buttons style of the Lagoon desktop icons.
+The collection covers all 3,972 fully qualified sequences and standalone
+components in the Emoji 18.0 inventory. Six groups of regions share national
+flags, giving 3,964 distinct drawings. Dotto's SVGs remain separate for the
+comparison page. The font builder reads only Yoremoji artwork and its map.
+
+The [drawing programs](../scripts/yoremoji/) combine integer coordinates,
+palette ramps and hand-authored motifs. The .art files use the stroke notation
+described in [drawing.py](../scripts/yoremoji/drawing.py). Detailed scenes
+use [14×14 pixel grids](../scripts/yoremoji/scenes.txt) with a one-pixel
+plum outline added by [scenes.py](../scripts/yoremoji/scenes.py). Each
+letter selects a colour and a dot leaves a cell transparent.
+For a new sequence,
+add a file name in emoji-map.json and a recipe for the code points with
+variation selectors removed. The font preserves selectors for text symbols.
+File names follow the English annotations in the [Unicode data](../data/UNICODE-LICENSE.txt).
+
+Run these commands at the repository root to redraw, verify, and build the font.
+
+```sh
+python3 -B scripts/yoremoji/build.py
+python3 scripts/build-icon-manifest.py
+uv run scripts/build-yoremoji-font.py
+uv run scripts/yoremoji/review.py --previews /tmp/yoremoji > /tmp/yoremoji.csv
+```
+
+Use `python3 -B scripts/yoremoji/build.py --check` to compare checked-in SVGs
+with their recipes without rewriting them. The review renders each SVG with
+resvg, checks bounds, components, contrast and edges at 16px with OpenCV, and
+finds its nearest neighbor by changed pixels. A flag asks for inspection.
+For instance, clock faces differ by a handful of pixels by design.
+
+The [blind review guide](../scripts/yoremoji/blind-review.md) explains how
+to test recognition on anonymous renders. Accepted redraws live in
+[revisions.txt](../scripts/yoremoji/revisions.txt).
+
+The COLRv0 font uses a 1400-unit em and a 1600-unit advance. At the usual
+14px text size a sprite occupies 16px, with one CSS pixel per art pixel.
+The build also updates the generated CSS unicode range and
+the SHA-256 in `core-renderer-metadata.json`.
+
+Open [Emoji coverage](../emoji.html) on the dev server to compare the current
+map with Apple Color Emoji. The macOS reference is a snapshot. To update it
+on another Mac, follow the commands in [build-macos-emoji.swift](../scripts/build-macos-emoji.swift).
+The inventory stores names and sequences in groups and lists unsupported
+sequences separately. By default the page counts only entries supported on
+the reference Mac. Select “Include beyond macOS” to see all entries. System
+previews use the viewing device's own font.

@@ -60,8 +60,8 @@ export const CORE_FONT_FACES = {
     styles: ["fonts/gf-07.woff2"],
     probe: "Dear diary",
   },
-  // Dotto's pixel-art colour emoji (COLRv0, built by
-  // scripts/build-dotto-emoji-font.py). Second in every text stack: after
+  // Yoremoji's pixel-art colour emoji (COLRv0, built by
+  // scripts/build-yoremoji-font.py). Second in every text stack: after
   // the primary face, which sets the line metrics (a Skia strut is the
   // first face's), and ahead of the symbol faces, which draw some emoji in
   // monochrome. An emoji it lacks (or a bare text-presentation symbol such
@@ -70,9 +70,9 @@ export const CORE_FONT_FACES = {
   // terminal's cell grid has no room for a 16-pixel emoji (nor do the
   // monospace technical and classic-mono faces).
   emoji: {
-    id: "core-dotto-emoji",
-    family: "Dotto Emoji",
-    path: "fonts/DottoEmoji.ttf",
+    id: "core-yoremoji",
+    family: "Yoremoji",
+    path: "fonts/Yoremoji.ttf",
     probe: "😀",
   },
   symbols2: {
@@ -332,7 +332,7 @@ export function monoFontStack(id: MonoFontId): string {
   );
 }
 
-/** A code stack: the mono stack with Dotto Emoji after the face. A code
+/** A code stack: the mono stack with Yoremoji after the face. A code
  *  editor lays out a wide glyph; a terminal's cell grid (the mono stack)
  *  does not. */
 export function codeFontStack(id: MonoFontId): string {

@@ -1,0 +1,244 @@
+// Two-letter region codes, then field layout and optional pixel motifs
+AC uB woc82 goc81
+AL hR ks872
+AR hCAC yo871
+AU,HM uB wd59b6d9c7e6
+AX nBRY
+AZ hCBG wo871 rd97
+BA hB yp52c3cb wd456789
+BB vBYB kl7875 kl668997
+BD hG ro772
+BE vKYR
+BF hRG ys872
+BG hAGR
+BH hR wp3363775769785b3b
+BI hG wt33da wt3ad3 wp33773b wpe397eb wo872 rd768898
+BJ hYR gb336b
+BL hA yo872 bd7797 rd88
+BM uR woc82 goc81
+BN hY wt35d9 kl36da ro871
+BO hRYG
+BQ hA yp33733337 bp3be5eb rd66
+BR hG yp4753d78a bo872 wd77
+BS hCYC kp33773b
+BT hY op3be3eb wl48c5
+BV,NO,SJ nRAB
+BW hCAKAC
+BY hRRG wb335b rd3446484a
+BZ hRBBBR wo872 go871
+CA vRAR rs872
+CC hG yo871 gd97 yd55b6d9
+CD hC yt3ad3 rl3be3 yd54
+CF hBAGY rb83ab yd43
+CG hG yp3ba3e3eb rp6be5eb
+CH hR wb57b7 wb8589
+CI vOAG
+CK uB wdb6c6d7c9b9a7
+CL hAR bb3377 wd55
+CM vGRY ys871
+CN hR ys552 yd749587
+CO hYYBR
+CP,FR,MF vBAR
+CQ nAR rb3386 yd446455
+CR hBARRAB
+CU hBABAB rp33773b wd57
+CV hBBARAB yd56887858
+CW hB yb39e9 wd4556
+CX hB gp33e3eb yo871 ydc5 wd4568
+CY hA op5785b687 gl698aa9
+CZ hAR bp33773b
+DE hKRY
+DG uB woc72 bdc6c8
+DJ hCG wp33773b rd57
+DK nRA
+DM nGYKA ro872 ld87
+DO hB rb83e6 rb38ab wb838b wb37e7 gd87
+DZ vGA ro872 wo771 rd97
+EA,ES hRYYR rd6778
+EC hYYBR yo872 bo871
+EE hBKA
+EG hRAK yd87
+EH hKAG rp33773b rd9788
+ER hGB rp33e73b yd57
+ET hGYR bo872 yd87
+FI nAB
+FJ uC woc82 rdc7
+FK uB woc82 bdc8
+FM hC wd85799767
+FO nABR
+GA hGYC
+GB xB wl33eb wl3be3 rb37e7 rb838b
+GD hR yb44da gp4477da gp4a87d4 yo871
+GE nAR rd55b55aba
+GF hG yp3be3eb rs871
+GG nAR yl57a7 yl858a
+GH hRYG ks871
+GI hAR rb65b7 yd88
+GL hAR ro672 wo681
+GM hRABAG
+GN vRYG
+GP hK bb33e5 yo872 ll39ca
+GQ hGAR bp33673b gd87
+GR hBABABABAB bb3387 wl5357 wl3585
+GS uB woc82 ydc7
+GT vCAC gd87
+GU hR bb44da ro872 co871
+GW hYG rb336b kd57
+GY hG yp33e73b kp33873b rp33673b
+HK hR wd8677878897
+HN hCAC bd7696877898
+HR hRAB wo872 rd778798
+HT hBR wb76a8 gd87
+HU hRAG
+IC vABY yo871
+ID hRA
+IE vGAO
+IL hABABA bs872
+IM hR wl798596b7 wl8765
+IN hOAG bo871
+IO uB wl38e8 wl3aea gdc7
+IQ hRAK gl6797
+IR hGAR ro871
+IS nBAR
+IT vGAR
+JE hA rl33eb rl3be3 yd84
+JM hG kp33773b kpe397eb yl33eb yl3be3
+JO hKAG rp33873b wd57
+JP hA ro872
+KE hKARG ro872 kl67a7
+KG hR yo872 rd87
+KH hBRRB wb6797 wd86
+KI hR bb38eb wl39e9 yo861
+KM hYARB gp33773b wd57
+KN hG rp3be3eb yt3ad3 kl3be3 wd59b5
+KP hBARRRAB wo671 rd67
+KR hA ro871 bd88 kd45c549c9
+KW hGAR kp3365683b
+KY uB woc82 rdc8
+KZ hC yo872 yl434b
+LA hRBBR wo871
+LB hRAAR ls872
+LC hC kp5872c9 yp5985b9
+LI hBR yd55
+LK hY gb446a ob748a rb94da ydc7
+LR hRARARARA bb3366 wd54
+LS hBAG kd87
+LT hYGR
+LU hRAC
+LV hRRARR
+LY hRKKG wo871 kd97
+MA hR ls872
+MC hRA rb38e8
+MD vBYR no871
+ME hY rb44da yo871
+MG hRG wb336b
+MH hB wt3ad4 ol3be5 wd55
+MK hR yl33eb yl3be3 yl37e7 yo871
+ML vGYR
+MM hYGR ws872
+MN vRBR yd45
+MO hG wo871 yd85
+MP hC wo872 kd87
+MQ hKG rp33773b
+MR hRGGGR yo872 lo861
+MS uB woc82 ldc7
+MT vAR sd44
+MU hRBYG
+MV hR gb55c9 wo871 gd97
+MW hKRG rd85
+MX vGAR no871
+MY hRARARAR bb3387 yd55
+MZ hGKY rp33773b yd57
+NA hB gp3be3eb rt3ad3 yd55
+NC hBRG yo672 kd67
+NE hOAG od87
+NF vGAG ls872
+NG vGAG
+NI hBAB gd87
+NL hRAB
+NP hA bp33b736bc3b rp4397479b4b wd4549
+NR hB yl37e7 wd59
+NU uY bd5464
+NZ uB rdb6c7d5c9
+OM hARG rb336b wd44
+PA hA rb93e7 bb388b rda9 bd55
+PE vRAR
+PF hRAAR yo871 bl7797
+PG hR kp33eb3b ydb5 wd4968
+PH hBR wp33773b yd57
+PK hG wb335b wo972 lo871 wdb7
+PL hAR
+PM hB yp7783b8 rb335b
+PN uB goc82 ydc8
+PR hRARAR bp33773b wd57
+PS hKAG rp33773b
+PT vGR yo772 rd77
+PW hC yo772
+PY hRAB ld87
+QA hR wp3373677769876b3b
+RE hC rp3b87eb yl3b87eb
+RO vBYR
+RS hRBA wo672 rd67
+RU hABR
+RW hCCYG ydc4
+SA hG wl5595 wl68b8
+SB hB gp3be3eb yl3be3 wd445565
+SC hB yp33a33b rp3bb3e3eb wp3be7eb gp3be9eb
+SD hRAK gp33773b
+SE nBY
+SG hRA wo551 rd65 wd7585
+SH uB yoc82 bdc8
+SI hABR bd5576
+SK hABR ro671 wd67
+SL hGAC
+SM hAC yo871
+SN vGYR ld87
+SO hC ws872
+SR hGARG ys871
+SS hKARG bp33773b yd57
+ST hGYG rp33773b kd77b7 yb68e8
+SV hBAB yd87
+SX hRA wp33773b bd57
+SY hGAK rd6797b7
+SZ hBYRYB wo872 kd77
+TA uB coc82 wdc7
+TC uB yoc82 rdc7
+TD vBYR b-b336b
+TF hB wb5367 rb7387 wd98cb
+TG hGYGYG rb3367 wd55
+TH hRABBAR
+TJ hRAG yd778697
+TK hB yp4988d4da wd4585
+TL hR yp33973b kp33773b wd57
+TM hG rb435b wd9596
+TN hR wo872 ro871
+TO hR wb3377 rd44555665
+TR hR wo772 ro771 wda7
+TT hR wt33da kl33eb
+TV uC ydb7d9e5c8
+TW hR bb3387 wd55
+TZ hG bp3be3eb yt3ad3 kl3be3
+UA hBY
+UG hKYRKYR wo871
+UM,US hRARARARAR bb3387 wd4464554676
+UN hC wo872 co871 wl597ab9
+UY hABABABABA wb3377 yo551
+UZ hCRARG wd455565
+VA vYA ydb7 rda6
+VC vBYG ld787698
+VE hYBR wd676586a6b7
+VG uB goc82 wdc7
+VI hA yo872 bd7788
+VN hR ys872
+VU hRKG kt368737 yl3787
+WF hR wb3386 bb3356 wdb7
+WS hR bb3387 wd455666
+XK hB yo872 wd6585a5
+YE hRAK
+YT hA ro872 bd7787
+ZA hRAB kt33873b gt33873b gt87d7
+ZM hG rb99ab kbb9cb obd9eb odc6
+ZW hGYRKRYG wp33773b rd57
+gbeng nAR
+gbsct hB wt33da wt3ad3
+gbwls hAG rs873 rl779498

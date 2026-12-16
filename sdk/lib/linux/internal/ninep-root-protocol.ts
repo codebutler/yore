@@ -59,6 +59,13 @@ export type NinePRootWorkerRequest =
     }
   | {
       readonly id: number;
+      readonly op: "purge";
+      readonly subPath: string;
+      readonly deleteRoot?: boolean;
+      readonly preserveNames?: readonly string[];
+    }
+  | {
+      readonly id: number;
       readonly op: "stats";
     }
   | {
@@ -94,7 +101,7 @@ export type NinePRootWorkerReply =
   | {
       readonly id: number;
       readonly ok: true;
-      readonly op: "configureNixStore" | "setCachePolicy" | "invalidate" | "dispose";
+      readonly op: "configureNixStore" | "setCachePolicy" | "invalidate" | "purge" | "dispose";
     }
   | {
       readonly id: number;

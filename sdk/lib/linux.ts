@@ -80,10 +80,15 @@ import {
 import {
   engineRootHostPath,
   isNinePRootEnabled,
+  nixStoreGuestSubPath,
   nixStoreHostPath,
   resetLinuxNinePRoot,
   type LinuxNinePResetVfs,
 } from "./linux/internal/ninep-boot-plan.ts";
+import {
+  purgeNinePRootSubtree,
+  rollbackNinePRootGeneration,
+} from "./linux/internal/ninep-root-profile.ts";
 import {
   startNinePRootSession,
   type NinePRootSession,
@@ -1294,6 +1299,22 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           rootPath: nixStoreHostPath("wasm32-linux"),
           deleteHome: true,
         });
+        if (!ninepRootCfg.resetVfs && !opts.vfs) {
+          await purgeNinePRootSubtree({
+            subPath: "/mmu",
+            deleteRoot: deleteHome,
+            preserveNames: deleteHome ? [] : ["home", "root"],
+          });
+          await purgeNinePRootSubtree({
+            subPath: "/nommu",
+            deleteRoot: deleteHome,
+            preserveNames: deleteHome ? [] : ["home", "root"],
+          });
+          await purgeNinePRootSubtree({
+            subPath: nixStoreGuestSubPath("wasm32-linux"),
+            deleteRoot: true,
+          });
+        }
       } else {
         await resetLinuxState(resetOpts);
       }
@@ -1320,8 +1341,17 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // Otherwise another tab can cold-boot while current/state/selected are only
       // partially synchronized to the previous generation.
       await shutdown({ releaseLock: false });
+      const mode = opts.mode?.() ?? "mmu";
+      const ninepRootCfg = resolveNinePRoot();
+      if (ninepRootCfg.enabled) {
+        return await rollbackNinePRootGeneration(mode, {
+          perArchStore: ninepRootCfg.perArchStore,
+          startSession: ninepRootCfg.startSession,
+          kernelAbi: ENGINE_ABI,
+        });
+      }
       return await rollbackBootGeneration({
-        mode: opts.mode?.() ?? "mmu",
+        mode,
         kernelAbi: ENGINE_ABI,
       });
     } finally {

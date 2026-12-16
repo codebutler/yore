@@ -23,7 +23,6 @@ import { Text } from "../../sdk/gui/text.ts";
 import { Image } from "../../sdk/gui/image.ts";
 import type { Window } from "../../sdk/gui/window.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
-import { isMobile } from "../../sdk/system/environment.ts";
 import {
   accentColor as accent,
   transparentColor as transparent,
@@ -332,7 +331,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
   }
 
-  const tileSize = isMobile() ? TILE_SIZE_MOBILE : TILE_SIZE;
+  const tileSize =
+    (environmentOf(cx.window).services.pointer?.coarse?.() ?? false) ? TILE_SIZE_MOBILE : TILE_SIZE;
   const grid = new TileGrid()
     .tileSize(tileSize, tileSize)
     .tileGap(TILE_GAP)

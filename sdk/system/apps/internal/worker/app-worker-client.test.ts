@@ -1124,6 +1124,47 @@ test("app onQuit finishes its ordered RPC before explicit worker retirement", as
   await closing;
 });
 
+test("app onQuit ends its budget timer once the worker answers", async () => {
+  const budgetMs = 60_000;
+  const started = new Set<unknown>();
+  const cleared = new Set<unknown>();
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    const id = realSet(fn, ms);
+    if (ms === budgetMs) started.add(id);
+    return id;
+  }) as typeof setTimeout;
+  globalThis.clearTimeout = ((id?: Parameters<typeof clearTimeout>[0]) => {
+    cleared.add(id);
+    realClear(id);
+  }) as typeof clearTimeout;
+  try {
+    const host = controlledAppWorker({ budgetMs });
+    host.message({ kind: "created", seq: 1, to: 1, methods: [] });
+    await host.handle.ready;
+    const instance = requiredFixtureProperty(
+      host.handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(host.desktop.context);
+    const quit = requiredFixtureProperty(instance, "onQuit", "Missing fixture capability").onQuit();
+    await Promise.resolve();
+    const request = host.posts.find((message) => message.kind === "rpc");
+    if (!request) throw new Error("missing quit RPC");
+    host.message({ kind: "reply", seq: 2, to: request.seq, result: null });
+    await quit;
+    expect(started.size).toBe(1);
+    expect([...started].every((id) => cleared.has(id))).toBe(true);
+    const closing = host.handle.terminate();
+    host.closed();
+    await closing;
+  } finally {
+    globalThis.setTimeout = realSet;
+    globalThis.clearTimeout = realClear;
+  }
+});
+
 test("app sync rect replies retain the same shared buffer without transferring it", async () => {
   const host = controlledAppWorker();
   const buffer = createSyncRectRead();

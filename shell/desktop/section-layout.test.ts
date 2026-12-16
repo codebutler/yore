@@ -1,8 +1,10 @@
 import { test, expect, describe } from "bun:test";
 import {
   MARGIN,
+  MOBILE_MARGIN,
   COL_W,
   ROW_H,
+  ICON_W,
   ICON_H,
   trashBandTop,
   trashPosition,
@@ -241,5 +243,69 @@ describe("resolvePositions — free placement without piling", () => {
     const out = resolvePositions(items, a);
     expect(noPiles(out)).toBe(true);
     for (const p of out) expect(p.y + ICON_H).toBeLessThanOrEqual(trashBandTop(a));
+  });
+});
+
+describe("mobile layout — phone-friendly 4-column left-to-right grid", () => {
+  test("arranges icons left-to-right across 4 columns on 390px phone", () => {
+    const a = area(390, 800);
+    const items = Array.from({ length: 6 }, () => ({ savedPos: null }));
+    const out = resolvePositions(items, a, { mobile: true });
+    // Convert right-anchored x to visual left coordinate: left = width - x - ICON_W
+    const lefts = out.map((p) => a.width - p.x - ICON_W);
+    // Row 0: 4 icons flowing left-to-right
+    expect(out[0].y).toBe(MOBILE_MARGIN);
+    expect(out[1].y).toBe(MOBILE_MARGIN);
+    expect(out[2].y).toBe(MOBILE_MARGIN);
+    expect(out[3].y).toBe(MOBILE_MARGIN);
+    expect(lefts[0]).toBeLessThan(lefts[1]);
+    expect(lefts[1]).toBeLessThan(lefts[2]);
+    expect(lefts[2]).toBeLessThan(lefts[3]);
+    // All 4 columns stay on screen without horizontal overlap
+    for (let i = 0; i < 4; i++) {
+      const left = lefts[i];
+      if (left === undefined) throw new Error("expected left coordinate");
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left + ICON_W).toBeLessThanOrEqual(a.width);
+    }
+    for (let i = 0; i < 3; i++) {
+      const left = lefts[i];
+      const nextLeft = lefts[i + 1];
+      if (left === undefined || nextLeft === undefined) throw new Error("expected left coordinate");
+      expect(left + ICON_W).toBeLessThanOrEqual(nextLeft);
+    }
+    // Row 1 starts back at column 0
+    expect(out[4].y).toBe(MOBILE_MARGIN + ROW_H);
+    expect(lefts[4]).toBe(lefts[0]);
+    expect(lefts[5]).toBe(lefts[1]);
+    expect(noPiles(out)).toBe(true);
+  });
+
+  test("fits 4 columns cleanly without overlap on 360px small phone", () => {
+    const a = area(360, 696);
+    const items = Array.from({ length: 4 }, () => ({ savedPos: null }));
+    const out = resolvePositions(items, a, { mobile: true });
+    const lefts = out.map((p) => a.width - p.x - ICON_W);
+    for (let i = 0; i < 4; i++) {
+      const left = lefts[i];
+      if (left === undefined) throw new Error("expected left coordinate");
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left + ICON_W).toBeLessThanOrEqual(a.width);
+    }
+    for (let i = 0; i < 3; i++) {
+      const left = lefts[i];
+      const nextLeft = lefts[i + 1];
+      if (left === undefined || nextLeft === undefined) throw new Error("expected left coordinate");
+      expect(left + ICON_W).toBeLessThanOrEqual(nextLeft);
+    }
+  });
+
+  test("places Trash neatly bottom-right above the bottom margin", () => {
+    const a = area(390, 800);
+    const trash = trashPosition(a, { mobile: true });
+    expect(trash.y).toBe(a.height - MOBILE_MARGIN - ROW_H);
+    // Aligns with the rightmost grid column margin
+    expect(trash.x).toBeGreaterThanOrEqual(0);
+    expect(trash.x).toBeLessThanOrEqual(20);
   });
 });

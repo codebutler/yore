@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the single-file probe executable: a fork Bun relinked with a tiny C
-# library, libyore-skia (C++ + Rust), Skia's archives, SDL3 and the RTC stack,
-# then `bun build --compile` of single.ts with that Bun.
+# library, libyore-skia (C++ + Rust), Skia's archives, SDL3, the RTC stack and
+# ANGLE, then `bun build --compile` of single.ts with that Bun.
 #
 #   build-probe.sh <scratch dir>
 #
@@ -15,6 +15,8 @@
 #                this probe does not need).
 #   SKIA_CACHE   the verified Skia cache build.mjs used
 #   RTC_BUILD    build-rtc.mjs's <cache>/build (optional; adds libdatachannel)
+#   ANGLE_WORK   link-angle.sh's work dir (optional; adds angle-all.o and
+#                exports its EGL_*/gl* entry points)
 # The last line of stdout is the executable.
 set -euo pipefail
 SCRATCH="$(mkdir -p "$1" && cd "$1" && pwd)"
@@ -47,9 +49,13 @@ if [[ -n "${RTC_BUILD:-}" ]]; then
     sort -u >>"$SCRATCH/exports.txt"
   inputs+=("${rtc[@]}")
 fi
+if [[ -n "${ANGLE_WORK:-}" ]]; then
+  cat "$ANGLE_WORK/angle-exports.txt" >>"$SCRATCH/exports.txt"
+  inputs+=("$ANGLE_WORK/angle-all.o")
+fi
 for framework in AVFoundation AppKit AudioToolbox Carbon Cocoa CoreAudio CoreFoundation \
   CoreGraphics CoreHaptics CoreMedia CoreServices CoreText CoreVideo ForceFeedback Foundation \
-  GameController IOKit ImageIO Metal MetalKit PDFKit QuartzCore UniformTypeIdentifiers Vision; do
+  GameController IOKit IOSurface ImageIO Metal MetalKit PDFKit QuartzCore UniformTypeIdentifiers Vision; do
   inputs+=(-framework "$framework")
 done
 inputs+=(-lobjc)

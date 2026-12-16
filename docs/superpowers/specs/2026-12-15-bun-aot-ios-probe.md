@@ -189,6 +189,9 @@ about 9× on Wren. AOT avoids that cost.
 
 ### Measurements (Calc)
 
+Stock Bun 1.4.2's JIT build was not re-measured here. #2852 has its numbers
+(197–230 MB footprint), but they were not interleaved with these.
+
 Interleaved rounds compared AOT, AOT with JIT forbidden, and canary JIT
 (`bin/ios-measure.sh`, `m-a/launches.csv`).
 
@@ -219,15 +222,19 @@ with no skips.
 The JIT build's spikes are warm-up. Both AOT builds are flat from the first
 turn.
 
-**Key handling** comes from the in-process key driver
+**Key work** (not latency) comes from the in-process key driver
 (`YORE_NATIVE_PERF_DRIVE=keys`, `m-k/`). It types 60 characters, one key per
 two loop turns. Two interleaved rounds at load 48–59, 60 presents each except
 JIT round 2 (53).
 
 | | AOT | AOT, JIT forbidden | JIT |
 |---|---|---|---|
-| work per presenting turn p50 / p90 | 1.7 / 2.4 ms | 1.7 / 2.5 ms | 2.8–2.9 / 3.7–4.2 ms |
+| loop-turn work on presenting turns, p50 / p90 | 1.7 / 2.4 ms | 1.7 / 2.5 ms | 2.8–2.9 / 3.7–4.2 ms |
 | present gap p90 | 17.4 ms | 17.9–18.0 ms | 17.7–27.0 ms |
+
+It times the pump's work, not key-to-screen latency. Nothing checked that the
+driven keys changed the display. The 36 check above is the only correctness
+evidence for input.
 
 The first key-latency method failed and was dropped. It posted real OS keys to
 the window and matched each to its present (`cm-keys` plus `frames.ts`). For
@@ -242,7 +249,7 @@ iOS caps a process's address space unless the app has the
 `com.apple.developer.kernel.extended-virtual-addressing` entitlement.
 
 Compiled code accepts `BUN_JSC_markedBlockCageSizeInMB`. Process virtual size,
-from `ps`:
+from `ps` (two readings each, one hardened and one not, identical to 0.01 GB):
 
 | Process | Virtual size |
 |---|---|
@@ -259,8 +266,16 @@ Effect of a smaller cage:
 - At 16 MB they refused cleanly: "the objects created before this executable's
   code was loaded don't fit in BUN_JSC_markedBlockCageSizeInMB=16".
 
-So the cage can be shrunk 64 GB. The other ~38 GB over the control was not
-identified. It is the first thing to measure on a device.
+So the knob is honoured, and setting it moves the process's virtual size by
+64 GB. That attribution is not verified:
+
+- `ps` counts the shared region too; the control already reads 442 GB.
+- An earlier `vmmap` of AOT Calc showed the cage at about 3.9 GB reserved,
+  not 64 GB.
+- `vmmap` timed out on both later runs (60 s), so the regions behind the
+  64 GB, and the other ~38 GB over the control, were not identified.
+
+What AOT Calc reserves is the first thing to measure on a device.
 
 ## 3. Building the Bun runtime for iOS
 
@@ -366,12 +381,12 @@ Rough, for one agent working steadily:
 
 | Work | Bun `--aot` | ScriptC |
 |---|---|---|
-| Host port for Calc (SDL3/Skia iOS builds, UIKit window and loop, touch) | 3–5 weeks | same 3–5 weeks |
+| Host port for Calc (SDL3/Skia iOS builds, UIKit window and loop, touch) | 3–5 weeks | same 3–5 weeks: ScriptC Calc also uses `shell/platforms/macos-app` for its window |
 | iOS JavaScriptCore with the AOT backend | 1–3 weeks, high risk | — |
 | Bun runtime for iOS (build target, cfgs, dependencies, no spawn) | 2–4 weeks | — |
 | AOT for the iOS target (matching layouts, or compiling in the Simulator) | 1–2 weeks, unknown | — |
-| Entry hook, static linking, signing and App Store layout | 1–2 weeks | under 1 week: ScriptC already targets `aarch64-apple-ios` and the simulator in library mode, with CI-built runtimes and simulator-run probes |
-| Compiler work for Calc | none | small: Calc builds and runs on macOS (#2452) |
+| Entry hook, static linking, signing and App Store layout | 1–2 weeks | under 1 week: ScriptC already targets `aarch64-apple-ios` and the simulator in library mode, with CI-built runtimes and simulator-run probes. Those probes are ScriptC's own; no Yore code has run on iOS |
+| Compiler work for Calc | none | small: Calc built and ran on macOS at #2452's ScriptC pin; not re-verified at the current pin |
 | **Extra over the shared port** | **5–11 weeks**, plus a Bun fork and a WebKit fork to carry | **about 1–2 weeks** |
 
 There is also an ongoing cost on the Bun side: AOT is upstream-experimental and
@@ -382,6 +397,11 @@ upstream sync would have to be rebuilt for iOS as well.
 TypeScript unchanged, with no JIT, at half the JIT build's memory. ScriptC
 still has a long tail of lowering work, app by app: Glyphs alone has 177
 errors (#2674).
+
+Two no-JIT paths are not fully covered. The Skia binding creates `JSCallback`s
+(accessibility frames, text geometry, the loop hook: `sdk/platform/native/skia/ffi.ts`),
+and so does the audio decoder. Calc constructs them, but whether each one fired
+in the JIT-forbidden run was not checked.
 
 So Bun AOT is one large, uncertain up-front cost, after which whatever runs on
 macOS AOT should run on iOS. ScriptC is cheap for Calc and pays per app after

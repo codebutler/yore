@@ -9,7 +9,13 @@
 // message loop over in-memory tree/meta stores.
 
 import type { WorkerScope } from "../../../platform/worker-scope.ts";
-import type { ByteTree, MetaStore } from "../../../system/files/internal/backends/tree-store.ts";
+import { HOME_DIR } from "../../../system/files/internal/backends/tree-user-fs.ts";
+import type {
+  ByteTree,
+  EntryRow,
+  MetaStore,
+} from "../../../system/files/internal/backends/tree-store.ts";
+import { LINUX_ROOT_SUBPATH } from "../../../system/files/internal/folder-policy.ts";
 import { createLinuxRootFs, type LinuxRootCachePolicy, type LinuxRootFs } from "./linux-root-fs.ts";
 import { createNinePRootServer, type NinePRootServer } from "./ninep-root-server.ts";
 import {
@@ -68,8 +74,12 @@ export function serveNinePRootWorker(
   let rootFs: LinuxRootFs | null = null;
   let server: NinePRootServer | null = null;
   let nixStore: NixStoreMaterializer | null = null;
+  let rootSubPath = LINUX_ROOT_SUBPATH;
+  let maxMsize: number | undefined;
+  let nixStoreConfig: NixStoreMaterializerConfig | null = null;
   let nextPortCid = 10;
   const attachedPorts = new Map<number, AttachedPortEntry>();
+  const frameQueues = new Map<number, Promise<void>>();
   const inFlightFrames = new Set<Promise<void>>();
   let controlQueue: Promise<void> = Promise.resolve();
 
@@ -89,6 +99,7 @@ export function serveNinePRootWorker(
 
   function applyNixStoreConfig(config: NixStoreMaterializerConfig | null): void {
     const { fs, srv } = requireReady();
+    nixStoreConfig = config;
     if (!config) {
       nixStore = null;
       srv.setNixStoreMaterializer(null);
@@ -102,6 +113,112 @@ export function serveNinePRootWorker(
       verifyEd25519: backing?.verifyEd25519,
     });
     srv.setNixStoreMaterializer(nixStore);
+  }
+
+  async function purgeSubtree(
+    subPath: string,
+    deleteRoot: boolean,
+    preserveNames: readonly string[],
+  ): Promise<void> {
+    if (!backing || !rootFs) throw new Error("9P root worker is not initialized");
+    if (inFlightFrames.size > 0) {
+      await Promise.allSettled(inFlightFrames);
+    }
+    const baseSegs = rootSubPath.split("/").filter(Boolean);
+    const subSegs = subPath.split("/").filter((s) => s && s !== "." && s !== "..");
+    const treePath = `${HOME_DIR}/${[...baseSegs, ...subSegs].join("/")}`;
+    const preserve = new Set(preserveNames);
+
+    // 1. Remove physical OPFS entries under `treePath` (skipping preserved top-level dirs).
+    const topStat = await backing.tree.stat(treePath).catch(() => null);
+    if (topStat) {
+      if (deleteRoot || topStat.kind !== "directory") {
+        await backing.tree.remove(treePath, { recursive: true }).catch(() => undefined);
+      } else {
+        const children = await backing.tree.list(treePath).catch(() => []);
+        for (const child of children) {
+          if (preserve.has(child.name)) continue;
+          await backing.tree
+            .remove(`${treePath}/${child.name}`, { recursive: true })
+            .catch(() => undefined);
+        }
+      }
+    }
+
+    // 2. Remove matching MetaStore entry rows in one durable transaction.
+    const allRows = await backing.meta.transact("readonly", (tx) => tx.getAll("entries"));
+    const byParent = new Map<string, EntryRow[]>();
+    for (const row of allRows) {
+      if (!row.parentId) continue;
+      let list = byParent.get(row.parentId);
+      if (!list) {
+        list = [];
+        byParent.set(row.parentId, list);
+      }
+      list.push(row);
+    }
+    let targetId: string | null = rootFs.rootInodeId;
+    for (const seg of subSegs) {
+      const kids: EntryRow[] = targetId ? (byParent.get(targetId) ?? []) : [];
+      const match: EntryRow | undefined = kids.find((r: EntryRow) => r.name === seg);
+      if (!match) {
+        targetId = null;
+        break;
+      }
+      targetId = match.id;
+    }
+    if (targetId) {
+      const toDelete: string[] = [];
+      const collect = (id: string) => {
+        for (const child of byParent.get(id) ?? []) {
+          collect(child.id);
+          toDelete.push(child.id);
+        }
+      };
+      if (deleteRoot) {
+        collect(targetId);
+        if (targetId !== rootFs.rootInodeId) toDelete.push(targetId);
+      } else {
+        for (const child of byParent.get(targetId) ?? []) {
+          if (preserve.has(child.name)) continue;
+          collect(child.id);
+          toDelete.push(child.id);
+        }
+      }
+      if (toDelete.length > 0) {
+        await backing.meta.transact(
+          "readwrite",
+          async (tx) => {
+            for (const id of toDelete) await tx.delete("entries", id);
+          },
+          { durable: true },
+        );
+      }
+    }
+
+    // 3. Reload LinuxRootFs from clean OPFS + MetaStore so in-memory caches match.
+    const prevPolicy = rootFs.getCachePolicy();
+    await rootFs.dispose();
+    rootFs = createLinuxRootFs({
+      tree: backing.tree,
+      meta: backing.meta,
+      rootSubPath,
+      cachePolicy: prevPolicy,
+    });
+    await rootFs.init();
+    server = createNinePRootServer({ fs: rootFs, maxMsize });
+    for (const entry of attachedPorts.values()) {
+      server.registerConnection(entry.cid, {
+        mountTag: entry.config.mountTag,
+        anamePrefix: entry.config.aname,
+        cacheMode: entry.config.cacheMode,
+        readOnly: entry.config.readOnly,
+        autoCreateAttachDir: entry.config.aname !== "/",
+      });
+    }
+    if (nixStoreConfig) {
+      applyNixStoreConfig(nixStoreConfig);
+    }
   }
 
   function bindAttachedPort(
@@ -125,12 +242,17 @@ export function serveNinePRootWorker(
     fs.setCachePolicy(mergeCacheRule(fs.getCachePolicy(), normalizedAname, config.cacheMode));
 
     let closed = false;
-    const closePort = async (): Promise<void> => {
+    // Serialize frames on this connection in strict FIFO order so pipelined 9P
+    // requests (e.g. unkernel's WINDOW=16 Tclunk/Tsetattr/Twalk/Tlcreate bursts
+    // during cold seeding) never race on LinuxRootFs dentries or OPFS locks.
+    let portQueue: Promise<void> = Promise.resolve();
+    const closePort = async (fromQueue = false): Promise<void> => {
       if (closed) return;
       closed = true;
       attachedPorts.delete(cid);
       port.onmessage = null;
       port.onmessageerror = null;
+      if (!fromQueue) await portQueue.catch(() => undefined);
       try {
         port.close();
       } catch {
@@ -151,7 +273,7 @@ export function serveNinePRootWorker(
 
     port.onmessage = (event: MessageEvent<NinePRootPortRequest>) => {
       const req = event.data;
-      const work = (async () => {
+      const run = async () => {
         await controlQueue;
         if (closed) return;
         try {
@@ -187,7 +309,7 @@ export function serveNinePRootWorker(
             }
             case "close": {
               replyOnPort({ id: req.id, op: "close", ok: true });
-              await closePort();
+              await closePort(true);
               return;
             }
           }
@@ -198,7 +320,13 @@ export function serveNinePRootWorker(
             error: error instanceof Error ? error.message : String(error),
           });
         }
-      })();
+      };
+      // Writable mounts (e.g. linuxroot) serialize frames in strict FIFO order so
+      // pipelined 9P mutations/flushes never race on LinuxRootFs dentries or OPFS
+      // exclusive handles. Read-only mounts (e.g. nixstore) run concurrently so
+      // parallel first lookups coalesce lazy NAR fetches.
+      const work = readOnly ? run() : portQueue.then(run, run);
+      if (!readOnly) portQueue = work.catch(() => undefined);
       trackFrame(work);
     };
     port.onmessageerror = () => {
@@ -221,17 +349,19 @@ export function serveNinePRootWorker(
       switch (req.op) {
         case "init": {
           if (!server) {
+            rootSubPath = req.rootSubPath ?? LINUX_ROOT_SUBPATH;
+            maxMsize = req.maxMsize;
             backing = await openBacking();
             rootFs = createLinuxRootFs({
               tree: backing.tree,
               meta: backing.meta,
-              rootSubPath: req.rootSubPath,
+              rootSubPath,
               cachePolicy: req.cachePolicy,
             });
             await rootFs.init();
             server = createNinePRootServer({
               fs: rootFs,
-              maxMsize: req.maxMsize,
+              maxMsize,
             });
           } else if (req.cachePolicy) {
             rootFs?.setCachePolicy(req.cachePolicy);
@@ -285,6 +415,11 @@ export function serveNinePRootWorker(
           scope.postMessage({ id: req.id, ok: true, op: "invalidate" });
           return;
         }
+        case "purge": {
+          await purgeSubtree(req.subPath, req.deleteRoot ?? true, req.preserveNames ?? []);
+          scope.postMessage({ id: req.id, ok: true, op: "purge" });
+          return;
+        }
         case "stats": {
           const { fs, srv } = requireReady();
           scope.postMessage({
@@ -305,6 +440,7 @@ export function serveNinePRootWorker(
             await entry.close();
           }
           attachedPorts.clear();
+          frameQueues.clear();
           const srv = server;
           const b = backing;
           server = null;
@@ -349,7 +485,17 @@ export function serveNinePRootWorker(
 
   return scope.onMessage((msg) => {
     if (msg.op === "frame") {
-      trackFrame(processFrame(msg));
+      const cid = msg.cid ?? 0;
+      const prev = frameQueues.get(cid) ?? Promise.resolve();
+      const work = prev.then(
+        () => processFrame(msg),
+        () => processFrame(msg),
+      );
+      frameQueues.set(
+        cid,
+        work.catch(() => undefined),
+      );
+      trackFrame(work);
       return;
     }
     controlQueue = controlQueue.then(

@@ -580,13 +580,35 @@ export function buildCodesignCommand({ target, kind, config }) {
 
 /**
  * Sign all nested Mach-O libraries and helpers inside-out, sign the outer `.app` bundle,
- * and verify the sealed bundle strictly.
+ * and verify the sealed bundle strictly. `beforeSeal` runs between the two, when the
+ * nested code has its shipped bytes and the bundle's resources can still change.
+ * @param {string} bundlePath
+ * @param {ResolvedReleaseSigningConfig} config
+ * @param {{
+ *   runner?: CommandRunner,
+ *   cwd?: string,
+ *   nestedTargets?: SignableTarget[],
+ *   beforeSeal?: (signed: SignableTarget[]) => Promise<void>,
+ * }} [options]
+ * @returns {Promise<{ signedTargets: SignableTarget[] }>}
+ */
+export async function signAppBundleInsideOut(bundlePath, config, options = {}) {
+  const { signedTargets } = await signNestedCode(bundlePath, config, options);
+  await options.beforeSeal?.(signedTargets);
+  await sealAppBundle(bundlePath, config, options);
+  return { signedTargets };
+}
+
+/**
+ * Sign every nested Mach-O library and helper inside-out, leaving the outer
+ * `.app` unsealed. Signing rewrites a file's bytes, so a hash of a nested
+ * library is only the shipped one once this has run.
  * @param {string} bundlePath
  * @param {ResolvedReleaseSigningConfig} config
  * @param {{ runner?: CommandRunner, cwd?: string, nestedTargets?: SignableTarget[] }} [options]
  * @returns {Promise<{ signedTargets: SignableTarget[] }>}
  */
-export async function signAppBundleInsideOut(bundlePath, config, options = {}) {
+export async function signNestedCode(bundlePath, config, options = {}) {
   const runner = options.runner ?? defaultCommandRunner;
   const resolvedBundle = resolve(bundlePath);
   const nestedTargets = options.nestedTargets ?? (await discoverSignableTargets(resolvedBundle));
@@ -602,7 +624,18 @@ export async function signAppBundleInsideOut(bundlePath, config, options = {}) {
       label: `codesign (${target.relativePath})`,
     });
   }
+  return { signedTargets: nestedTargets };
+}
 
+/**
+ * Sign the outer `.app` bundle, sealing its resources, and verify it strictly.
+ * @param {string} bundlePath
+ * @param {ResolvedReleaseSigningConfig} config
+ * @param {{ runner?: CommandRunner, cwd?: string }} [options]
+ */
+export async function sealAppBundle(bundlePath, config, options = {}) {
+  const runner = options.runner ?? defaultCommandRunner;
+  const resolvedBundle = resolve(bundlePath);
   const bundleCommand = buildCodesignCommand({
     target: resolvedBundle,
     kind: "bundle",
@@ -621,8 +654,6 @@ export async function signAppBundleInsideOut(bundlePath, config, options = {}) {
       label: "codesign --verify",
     },
   );
-
-  return { signedTargets: nestedTargets };
 }
 
 /**
@@ -1022,13 +1053,16 @@ export function buildReleaseSigningPlan({
 
 /**
  * Execute the full release signing, archiving, notarization, stapling, and Gatekeeper
- * verification pipeline on a staged or finalized `.app` bundle.
+ * verification pipeline on a staged or finalized `.app` bundle. `beforeSeal` runs once
+ * the nested code is signed and before the bundle is sealed: the place to record hashes
+ * of the nested code as it ships.
  * @param {{
  *   bundlePath: string,
  *   config: ResolvedReleaseSigningConfig,
  *   entitlementsSha256?: string,
  *   runner?: CommandRunner,
  *   cwd?: string,
+ *   beforeSeal?: (signed: SignableTarget[]) => Promise<void>,
  * }} params
  */
 export async function executeReleasePipeline({
@@ -1037,9 +1071,14 @@ export async function executeReleasePipeline({
   entitlementsSha256,
   runner = defaultCommandRunner,
   cwd,
+  beforeSeal,
 }) {
   const resolvedBundle = resolve(bundlePath);
-  const { signedTargets } = await signAppBundleInsideOut(resolvedBundle, config, { runner, cwd });
+  const { signedTargets } = await signAppBundleInsideOut(resolvedBundle, config, {
+    runner,
+    cwd,
+    beforeSeal,
+  });
 
   /** @type {string | undefined} */
   let archivePath;

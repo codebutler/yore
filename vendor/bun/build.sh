@@ -26,9 +26,11 @@
 set -euo pipefail
 
 BUN_REPO="${BUN_REPO:-https://github.com/codebutler/bun.git}"
-# Tag idle-wait-v2 (codebutler/bun#2, on #1, on ff812d4205: 1.4.6-canary.1,
-# the canary that compiles ahead of time): us_loop_set_idle_wait_v2.
-BUN_REF="${BUN_REF:-8de7b3a400c5af3dfc90bd48048daaed752aeac8}"
+# Tag idle-wait-v3: codebutler/bun#1 and #2 rebased onto upstream main
+# aa028373c5 (1.5.0 development, after 1.4.6-canary.1; it compiles ahead of
+# time). The hook is unchanged, so its symbol stays us_loop_set_idle_wait_v2:
+# the tag counts rebases, the symbol counts ABI versions.
+BUN_REF="${BUN_REF:-414877b2d9eae778f93a59aa328729f4f1661a48}"
 # The stock Bun that runs Bun's build scripts (CI's version), and the LLVM
 # major Bun's build requires.
 BOOTSTRAP_VERSION="1.4.5"

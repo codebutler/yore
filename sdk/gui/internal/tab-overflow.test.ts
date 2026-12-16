@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { hiddenTabs, tabOverflow, type TabOverflowInput } from "./tab-overflow.ts";
+import {
+  connectedTabMinWidth,
+  hiddenTabs,
+  shouldScrollTabStrip,
+  tabOverflow,
+  type TabOverflowInput,
+} from "./tab-overflow.ts";
 
 // Ten 50px tabs with a 2px gap: tabs i..j span 52·(j−i+1) − 2.
 const ten = Array.from({ length: 10 }, () => 50);
@@ -103,4 +109,14 @@ test("the same measurements give the same run (a reflow is idempotent)", () => {
   const once = tabOverflow(input({ available: 300, selected: 7, first: 0 }));
   const twice = tabOverflow(input({ available: 300, selected: 7, first: once.first }));
   expect(twice).toEqual(once);
+});
+
+test("connectedTabMinWidth keeps labels readable and shouldScrollTabStrip triggers on narrow/mobile", () => {
+  expect(connectedTabMinWidth(1)).toBe(44);
+  expect(connectedTabMinWidth(6)).toBeGreaterThanOrEqual(68);
+  expect(connectedTabMinWidth(14, false, true)).toBe(116);
+  expect(shouldScrollTabStrip(390, false, true)).toBe(true);
+  expect(shouldScrollTabStrip(640, false, true)).toBe(false);
+  expect(shouldScrollTabStrip(390, false, false)).toBe(false);
+  expect(shouldScrollTabStrip(800, true, false)).toBe(true);
 });

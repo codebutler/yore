@@ -11,6 +11,8 @@
 import {
   Artboard,
   Box,
+  Button,
+  Icon,
   StatusBar,
   ToolPalette,
   Spacer,
@@ -31,6 +33,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./brush-model.ts";
 
@@ -42,6 +45,11 @@ export interface BrushViewOpts {
   onSwapColors: () => void;
   /** Clear Canvas: fill the board with the background colour (one undo step). */
   onClear: () => void;
+  /** Optional mobile quick-action callbacks. */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onFit?: () => void;
+  onSave?: () => void;
   /** Start or stop YoreLink sharing. */
   onShare: (() => void) | (() => Promise<void> | undefined);
   /** A joining peer's window cannot start a share of its own. */
@@ -67,6 +75,7 @@ export interface BrushViewHandle {
 }
 
 function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
+  const mobile = isMobile();
   const activeTool = signal("pencil");
   const activeSize = signal(1);
   const fgColor = signal(hexColor("#000000"));
@@ -155,19 +164,21 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const canvasHost = new Artboard();
 
   // ── Palette row: fg/bg swatch stack + 28-color grid ─────────────────────
+  const swatchDim = mobile ? 22 : 16;
   const swatchStyle = (b: Box) =>
     b
       .absolute()
-      .w(16)
-      .h(16)
+      .w(swatchDim)
+      .h(swatchDim)
       .border(rgb(0, 0, 0, 0.6))
       .shadow(rgb(255, 255, 255, 0.25), 1, 1, 0, 0, true);
   const bgSwatch = swatchStyle(new Box()).right(0).bottom(0).bindBackground(bgColor);
   const fgSwatch = swatchStyle(new Box()).left(0).top(0).z(1).bindBackground(fgColor);
   const currentSwatch = new Box()
     .relative()
-    .w(26)
-    .h(26)
+    .flexNone()
+    .w(mobile ? 36 : 26)
+    .h(mobile ? 36 : 26)
     .cursor("pointer")
     .tooltip("Swap colors")
     .children([bgSwatch, fgSwatch])
@@ -175,15 +186,18 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
       opts.onSwapColors();
     });
 
+  const cellSize = mobile ? 30 : 14;
   const paletteRow = (colors: string[]) =>
     new Box()
       .flexRow()
-      .gap(2)
+      .gap(mobile ? 4 : 2)
       .children(
         colors.map((color) =>
           new Box()
-            .w(14)
-            .h(14)
+            .flexNone()
+            .w(cellSize)
+            .h(cellSize)
+            .rounded(mobile ? 3 : 0)
             .background(hexColor(color))
             .border(rgb(0, 0, 0, 0.55))
             .cursor("pointer")
@@ -197,8 +211,9 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
 
   const palette = new Box()
     .flexCol()
-    .gap(2)
+    .gap(mobile ? 4 : 2)
     .children([paletteRow(PALETTE.map((p) => p[0])), paletteRow(PALETTE.map((p) => p[1]))]);
+  if (mobile) palette.grow().minW(0).scrollX();
 
   const paletteBand = new Box()
     .flexRow()
@@ -207,26 +222,131 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     .border(accent(0.4))
     .background(bgButton())
     .padX(6)
-    .padY(4)
-    .minH(36)
+    .padY(mobile ? 6 : 4)
+    .minH(mobile ? 76 : 36)
     .children([currentSwatch, palette]);
 
-  const rightCol = new Box()
-    .flexCol()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .gap(6)
-    .children([canvasHost, paletteBand]);
+  let workspace: Box;
+  let mobileBar: Box | null = null;
+  if (mobile) {
+    const actionBtn = (label: string, onClick: () => void) =>
+      new Button(label)
+        .look("tool")
+        .focusOnPress(false)
+        .flexNone()
+        .h(34)
+        .padX(10)
+        .size(13)
+        .ariaLabel(label)
+        .onClick(onClick);
+    mobileBar = new Box()
+      .flexRow()
+      .flexNone()
+      .items("center")
+      .gap(4)
+      .padX(6)
+      .padY(4)
+      .scrollX()
+      .borderBottom(accent(0.25))
+      .background(bgButton())
+      .children([
+        actionBtn("Undo", () => {
+          if (opts.onUndo) opts.onUndo();
+          else void window.command("edit.undo")?.run();
+        }),
+        actionBtn("Redo", () => {
+          if (opts.onRedo) opts.onRedo();
+          else void window.command("edit.redo")?.run();
+        }),
+        actionBtn("Fit", () => {
+          opts.onFit?.();
+        }),
+        actionBtn("Clear", () => {
+          if (!readOnly.get()) opts.onClear();
+        }),
+        actionBtn("Save", () => {
+          if (opts.onSave) opts.onSave();
+          else void window.command("doc.save")?.run();
+        }),
+      ]);
 
-  const workspace = new Box()
-    .flexRow()
-    .items("stretch")
-    .grow()
-    .minH(0)
-    .gap(6)
-    .p(8)
-    .children([toolbox, rightCol]);
+    const mobileTools = new Box()
+      .flexRow()
+      .flexNone()
+      .items("center")
+      .gap(4)
+      .padX(4)
+      .padY(4)
+      .scrollX()
+      .border(accent(0.3))
+      .background(bgButton())
+      .children([
+        ...TOOLS.map((tool) =>
+          new Button()
+            .look("tool")
+            .focusOnPress(false)
+            .flexNone()
+            .w(36)
+            .h(36)
+            .minW(36)
+            .p(0)
+            .ariaLabel(tool.label)
+            .child(new Icon(tool.icon).size(18))
+            .bindPressed(computed(() => activeTool.get() === tool.id))
+            .onClick(() => {
+              opts.onToolPick(tool.id);
+            }),
+        ),
+        new Box().flexNone().w(1).h(24).background(accent(0.25)),
+        ...SIZES.map((sz) =>
+          new Box()
+            .flexNone()
+            .w(32)
+            .h(34)
+            .flexRow()
+            .items("center")
+            .justify("center")
+            .background(bgWindow())
+            .border(accent(0.4))
+            .rounded(3)
+            .cursor("pointer")
+            .ariaLabel(sz.label)
+            .child(new Box().w("75%").h(sz.bar).background(fg(0.85)).rounded(1))
+            .bindSelected(computed(() => activeSize.get() === sz.size))
+            .selectedStyle(new Style().background(accent(0.22)))
+            .onClick(() => {
+              opts.onSizePick(sz.size);
+            }),
+        ),
+      ]);
+
+    workspace = new Box()
+      .flexCol()
+      .items("stretch")
+      .grow()
+      .minW(0)
+      .minH(0)
+      .gap(4)
+      .p(4)
+      .children([mobileTools, canvasHost, paletteBand]);
+  } else {
+    const rightCol = new Box()
+      .flexCol()
+      .grow()
+      .minW(0)
+      .minH(0)
+      .gap(6)
+      .children([canvasHost, paletteBand]);
+
+    workspace = new Box()
+      .flexRow()
+      .items("stretch")
+      .grow()
+      .minH(0)
+      .gap(6)
+      .p(8)
+      .children([toolbox, rightCol]);
+  }
 
   // ── Statusbar ───────────────────────────────────────────────────────────
   const statusLabel = new Text().minW(60).foreground(fg(0.85)).bindText(statusText);
@@ -236,7 +356,9 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   statusbar.child(shareStatus);
 
   cx.window.flexCol().fill().background(bgWindow());
-  const root = cx.window.children([workspace, statusbar]);
+  const root = cx.window.children(
+    mobileBar ? [mobileBar, workspace, statusbar] : [workspace, statusbar],
+  );
 
   return {
     root,

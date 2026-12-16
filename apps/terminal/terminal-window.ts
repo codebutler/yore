@@ -1,9 +1,10 @@
 // Terminal window policy and session wiring. The app composes ordinary
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
-import { signal } from "../../sdk/std/signal.ts";
+import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
+import { getClipboardText, readSystemClipboard } from "../../sdk/system/clipboard.ts";
 import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -29,6 +30,7 @@ import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 import { createTerminalFind } from "./find.ts";
+import { applyStickyModifiers, encodeExtraKey, type ExtraKeyId } from "./mobile-keys.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 
 const enc = new TextEncoder();
@@ -81,6 +83,8 @@ async function openTerminalLink(url: string): Promise<void> {
 
 export interface TerminalDriverCallbacks {
   onEmpty(this: void): void;
+  ctrlActive?: Signal<boolean>;
+  altActive?: Signal<boolean>;
 }
 
 export interface NewTabOpts {
@@ -106,6 +110,9 @@ export interface TerminalDriver {
   activate(id: string): void;
   cycle(dir: number): void;
   focusActive(): void;
+  sendExtraKey(key: ExtraKeyId): void;
+  pasteClipboard(): Promise<void>;
+  toggleFind(): void;
   activeShell(): string | undefined;
   activeCwd(): string | undefined;
   teardown(): void;
@@ -171,6 +178,36 @@ export function createTerminalDriver(
 
   function openFind(): void {
     heavy.get(store.activeId.get() ?? "")?.find.open();
+  }
+
+  function toggleFind(): void {
+    const active = heavy.get(store.activeId.get() ?? "");
+    if (!active) return;
+    if (active.find.isOpen()) active.find.close();
+    else active.find.open();
+  }
+
+  function consumeModifiers(): { ctrl: boolean; alt: boolean } {
+    const ctrl = callbacks.ctrlActive?.get() ?? false;
+    const alt = callbacks.altActive?.get() ?? false;
+    if (ctrl) callbacks.ctrlActive?.set(false);
+    if (alt) callbacks.altActive?.set(false);
+    return { ctrl, alt };
+  }
+
+  function sendExtraKey(key: ExtraKeyId): void {
+    const active = heavy.get(store.activeId.get() ?? "");
+    if (!active?.session) return;
+    const bytes = encodeExtraKey(key, consumeModifiers());
+    if (bytes.length) active.session.write(bytes);
+  }
+
+  async function pasteClipboard(): Promise<void> {
+    const active = heavy.get(store.activeId.get() ?? "");
+    if (!active?.session) return;
+    const text = (await readSystemClipboard()) ?? getClipboardText();
+    if (!text) return;
+    active.session.write(enc.encode(text));
   }
 
   function cycle(dir: number): void {
@@ -517,7 +554,12 @@ export function createTerminalDriver(
       });
 
       terminal
-        .onData((bytes) => rec.session?.write(bytes))
+        .onData((bytes) => {
+          const mods =
+            callbacks.ctrlActive?.get() || callbacks.altActive?.get() ? consumeModifiers() : null;
+          const out = mods ? applyStickyModifiers(bytes, mods) : bytes;
+          rec.session?.write(out);
+        })
         .onTitle((title) => {
           tab.title.set(title.trim() || String(tab.n));
         })
@@ -585,6 +627,9 @@ export function createTerminalDriver(
     activate,
     cycle,
     focusActive,
+    sendExtraKey,
+    pasteClipboard,
+    toggleFind,
     activeShell,
     activeCwd,
     teardown,

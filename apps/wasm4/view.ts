@@ -26,7 +26,7 @@ import {
   saveFileDialog,
 } from "../../sdk/system/dialog.ts";
 import { readBlob, writeBlob, folder } from "../../sdk/system/files.ts";
-import { isTouch } from "../../sdk/system/environment.ts";
+import { isMobile, isTouch } from "../../sdk/system/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 const COLORS = [
   "#3b5dc9",
@@ -393,30 +393,124 @@ function wasm4View(cx: ViewCx): Wasm4View {
     { id: "main" },
   );
   const touches = new Map<number, number>();
+  const dpadMask = signal(0);
   const syncTouch = () => {
     let mask = 0;
     for (const button of touches.values()) mask |= button;
+    dpadMask.set(mask & (16 | 32 | 64 | 128));
     player.virtualGamepad(mask);
   };
-  const touchButton = (label: string, button: number): Box => {
-    const control = new Box()
+  const acceptsVirtualPointer = (pointerType: string): boolean =>
+    pointerType === "touch" || isMobile();
+  const dpadDirectionForPoint = (
+    x: number,
+    y: number,
+    rect: { left: number; top: number; width: number; height: number },
+  ): number => {
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+    const deadzone = 12;
+    if (Math.hypot(dx, dy) < deadzone) return 0;
+    let mask = 0;
+    if (dx < -deadzone) mask |= 16;
+    if (dx > deadzone) mask |= 32;
+    if (dy < -deadzone) mask |= 64;
+    if (dy > deadzone) mask |= 128;
+    return mask;
+  };
+  const dpadCell = (label: string, bit: number): Box =>
+    new Box()
       .w(43)
       .h(43)
       .flexRow()
       .items("center")
       .justify("center")
       .rounded(10)
-      .background(rgbColor(40, 43, 58, 0.83))
+      .bindBackground(
+        computed(() =>
+          (dpadMask.get() & bit) !== 0 ? rgbColor(169, 54, 113, 0.9) : rgbColor(40, 43, 58, 0.83),
+        ),
+      )
+      .border(rgbColor(169, 54, 113, 0.9))
+      .noPointer()
+      .foreground(hexColor("#f4f4f4"))
+      .child(new Text(label).size(22));
+  const dpad = new Box()
+    .absolute()
+    .left(16)
+    .bottom(16)
+    .flexCol()
+    .items("center")
+    .gap(2)
+    .pointerEvents("auto")
+    .ownsTouch()
+    .children([
+      dpadCell("↑", 64),
+      new Box()
+        .flexRow()
+        .gap(2)
+        .noPointer()
+        .children([dpadCell("←", 16), new Box().w(43).h(43).noPointer(), dpadCell("→", 32)]),
+      dpadCell("↓", 128),
+    ]);
+  const dpadPointers = new Set<number>();
+  dpad.onPointer((event) => {
+    if (!acceptsVirtualPointer(event.pointerType)) return;
+    if (event.phase === "down") {
+      dpadPointers.add(event.pointerId);
+      dpad.capturePointer(event.pointerId);
+      touches.set(
+        event.pointerId,
+        dpadDirectionForPoint(event.clientX, event.clientY, dpad.rect()),
+      );
+      syncTouch();
+      return { type: "prevent-default" };
+    }
+    if (event.phase === "move") {
+      if (!dpadPointers.has(event.pointerId)) return;
+      touches.set(
+        event.pointerId,
+        dpadDirectionForPoint(event.clientX, event.clientY, dpad.rect()),
+      );
+      syncTouch();
+      return { type: "prevent-default" };
+    }
+    if (event.phase === "up" || event.phase === "cancel") {
+      dpadPointers.delete(event.pointerId);
+      touches.delete(event.pointerId);
+      dpad.releasePointer(event.pointerId);
+      syncTouch();
+      return { type: "prevent-default" };
+    }
+    return undefined;
+  });
+  const touchButton = (label: string, button: number): Box => {
+    const active = signal(false);
+    const control = new Box()
+      .w(48)
+      .h(48)
+      .flexRow()
+      .items("center")
+      .justify("center")
+      .rounded(12)
+      .bindBackground(
+        computed(() => (active.get() ? rgbColor(169, 54, 113, 0.9) : rgbColor(40, 43, 58, 0.83))),
+      )
       .border(rgbColor(169, 54, 113, 0.9))
       .pointerEvents("auto")
+      .ownsTouch()
       .foreground(hexColor("#f4f4f4"))
       .child(new Text(label).size(22));
     control.onPointer((event) => {
-      if (event.pointerType !== "touch") return;
+      if (!acceptsVirtualPointer(event.pointerType)) return;
       if (event.phase === "down") {
+        active.set(true);
         touches.set(event.pointerId, button);
         control.capturePointer(event.pointerId);
       } else if (event.phase === "up" || event.phase === "cancel") {
+        active.set(false);
         touches.delete(event.pointerId);
         control.releasePointer(event.pointerId);
       }
@@ -430,23 +524,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .inset(0)
     .z(15)
     .noPointer()
-    .bindHidden(computed(() => !isTouch() || store.mode.get() !== "playing"))
+    .bindHidden(computed(() => !(isTouch() || isMobile()) || store.mode.get() !== "playing"))
     .children([
-      new Box()
-        .absolute()
-        .left(16)
-        .bottom(16)
-        .flexCol()
-        .items("center")
-        .gap(2)
-        .children([
-          touchButton("↑", 64),
-          new Box()
-            .flexRow()
-            .gap(2)
-            .children([touchButton("←", 16), new Box().w(43), touchButton("→", 32)]),
-          touchButton("↓", 128),
-        ]),
+      dpad,
       new Box()
         .absolute()
         .right(16)
@@ -456,7 +536,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
         .children([touchButton("X", 1), touchButton("Z", 2)]),
     ]);
   cx.window.own(() => {
+    dpadPointers.clear();
     touches.clear();
+    dpadMask.set(0);
     player.virtualGamepad(0);
   });
   const noticeLabel = new Text()

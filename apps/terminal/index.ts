@@ -134,11 +134,22 @@ export function create() {
           windowHost,
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
+          onExtraKey: (key) => {
+            driver.sendExtraKey(key);
+          },
+          onPaste: () => {
+            void driver.pasteClipboard();
+          },
+          onFind: () => {
+            driver.toggleFind();
+          },
         });
         driver = createTerminalDriver(view.tabs, store, {
           onEmpty: () => {
             retirement.own(closeWindow(win));
           },
+          ctrlActive: view.ctrlActive,
+          altActive: view.altActive,
         });
         return { driver, store };
       },

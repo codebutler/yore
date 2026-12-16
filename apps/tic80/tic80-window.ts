@@ -33,8 +33,42 @@ import {
   EngineBusyError,
   isBootCancelled,
 } from "../../sdk/lib/emscripten.ts";
-import { Box, Canvas, Icon, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Canvas,
+  Icon,
+  hexColor as hex,
+  type KeyStrokeSample,
+  Text,
+} from "../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
+import type { Tic80TouchKey, Tic80TouchKeyHandler } from "./view.ts";
+
+class Tic80InputCanvas extends Canvas {
+  #keyListeners: Array<(sample: KeyStrokeSample) => unknown> = [];
+  override onKeyStroke(handler: Parameters<Canvas["onKeyStroke"]>[0]): this {
+    this.#keyListeners.push(handler);
+    return super.onKeyStroke(handler);
+  }
+  sendVirtualKey(kind: "down" | "up", spec: Tic80TouchKey): void {
+    const sample: KeyStrokeSample = {
+      kind,
+      key: spec.key,
+      code: spec.code,
+      keyCode: spec.keyCode,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+    };
+    for (const listener of this.#keyListeners) listener(sample);
+  }
+}
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -64,8 +98,14 @@ export interface Tic80Driver {
   teardown(): Promise<void>;
 }
 
-export function createTic80Driver(host: Box): Tic80Driver {
-  let engineCanvas: Canvas | null = null;
+export function createTic80Driver(
+  host: Box,
+  bindTouchKeys?: (handler: Tic80TouchKeyHandler) => void,
+): Tic80Driver {
+  let engineCanvas: Tic80InputCanvas | null = null;
+  bindTouchKeys?.((kind, spec) => {
+    engineCanvas?.sendVirtualKey(kind, spec);
+  });
   const stage = new Box()
     .relative()
     .clip()
@@ -241,7 +281,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
           engineCanvas.dispose();
           engineCanvas = null;
         }
-        const canvas = new Canvas()
+        const canvas = new Tic80InputCanvas()
           // The console framebuffer has no alpha (measured: min alpha 255).
           .opaque()
           .display("block")

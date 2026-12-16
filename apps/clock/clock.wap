@@ -61,10 +61,10 @@ windows:
           padding: 14
           widthSizing: fill
         mobile:
-          gap: 18
+          gap: 12
           height: 784
           justify: around
-          padding: 20
+          padding: 16
           width: 390
       - id: c_face
         type: AnalogClock
@@ -75,8 +75,8 @@ windows:
         parent: c_body
         props: {}
         mobile:
-          height: 304
-          width: 304
+          height: 260
+          width: 260
       - id: c_readout
         type: Box
         name: readout
@@ -137,7 +137,7 @@ windows:
           flow: column
           widthSizing: fill
         mobile:
-          height: 230
+          height: 268
           width: 350
       - id: c_header
         type: Box
@@ -153,7 +153,7 @@ windows:
           justify: between
           widthSizing: fill
         mobile:
-          height: 24
+          height: 42
           width: 350
       - id: c_previous
         type: Button
@@ -168,6 +168,9 @@ windows:
           text: "‹"
           tag: previous
           padX: 0
+        mobile:
+          height: 40
+          width: 42
       - id: c_monthtitle
         type: Text
         name: monthTitle
@@ -181,7 +184,7 @@ windows:
           textAlign: center
           widthSizing: fill
         mobile:
-          width: 294
+          width: 266
       - id: c_next
         type: Button
         name: next
@@ -195,6 +198,9 @@ windows:
           text: "›"
           tag: next
           padX: 0
+        mobile:
+          height: 40
+          width: 42
       - id: c_calendargrid
         type: Box
         name: calendarGrid
@@ -1431,18 +1437,17 @@ windows:
             body.padT(12).padX(14).padB(14)
           }
           if (mobile) {
-            var diameter = (Screen.width() * 0.78).min(320)
-            face.width = diameter
-            face.height = diameter
+            var diameter = (Screen.width() * 0.66).min(260)
+            face.setDiameter(diameter)
           }
           digital.size(mobile ? 32 : 22).foreground(Color.accent.withOpacity(0.95)).letterSpacing(0.05)
           dateText.size(mobile ? 18 : 14).foreground(Color.foreground.withOpacity(0.7)).letterSpacing(0.04)
           readout.lineHeight(1.1)
           previous.text = ""
-          previous.minW(0).padY(1).padX(6).tooltip("Previous month")
+          previous.minW(mobile ? 40 : 0).minH(mobile ? 40 : 0).padY(mobile ? 8 : 1).padX(mobile ? 12 : 6).tooltip("Previous month")
             .ariaLabel("Previous month").child(Icon.new("chevron-left-2"))
           next.text = ""
-          next.minW(0).padY(1).padX(6).tooltip("Next month")
+          next.minW(mobile ? 40 : 0).minH(mobile ? 40 : 0).padY(mobile ? 8 : 1).padX(mobile ? 12 : 6).tooltip("Next month")
             .ariaLabel("Next month").child(Icon.new("chevron-right-2"))
           header.mB(4).size(14).foreground(Color.accent.withOpacity(0.9)).letterSpacing(0.06)
           calendar.borderTop(Color.accent.withOpacity(0.3)).padT(8)
@@ -1669,6 +1674,9 @@ userControls:
         props:
           heightSizing: fill
           widthSizing: fill
+        mobile:
+          height: 260
+          width: 260
     tray:
       - id: t_tick
         kind: Timer
@@ -1698,6 +1706,13 @@ userControls:
           resume()
         }
         controlUnload(e as WindowUnloadEvent) { pause() }
+        setDiameter(diameter as Num) {
+          this.width = diameter
+          this.height = diameter
+          face.width = diameter
+          face.height = diameter
+          face.refresh()
+        }
         pause() {
           tick.enabled = false
         }

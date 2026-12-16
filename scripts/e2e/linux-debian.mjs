@@ -272,6 +272,7 @@ let passed = false;
 let failureMessage = "";
 let failureConsole = "";
 let failureErrors = "";
+let failureTranscript = "";
 let origin = upstreamOrigin;
 /** @type {Awaited<ReturnType<typeof startDebianImageMirror>> | null} */
 let mirror = null;
@@ -381,6 +382,15 @@ try {
   } catch {
     // Browser unavailable.
   }
+  try {
+    const rawTranscript = evaluate("(window.transcript || '').slice(-8000)");
+    failureTranscript = typeof rawTranscript === "string" ? rawTranscript : "";
+    if (failureTranscript.trim()) {
+      console.log("\n[linux-debian] guest transcript:\n" + failureTranscript);
+    }
+  } catch {
+    // Browser unavailable.
+  }
   throw error;
 } finally {
   console.log("\n[linux-debian] checks");
@@ -404,6 +414,7 @@ try {
           ...(failureMessage ? { error: failureMessage } : {}),
           ...(failureConsole.trim() ? { console: failureConsole } : {}),
           ...(failureErrors.trim() ? { pageErrors: failureErrors } : {}),
+          ...(failureTranscript.trim() ? { transcript: failureTranscript } : {}),
         },
         null,
         2,

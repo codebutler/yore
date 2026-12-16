@@ -116,8 +116,21 @@ function pressInstallerNext() {
   const ready = evaluate(
     `(async () => {
       if ((await import("/sdk/system/apps.ts")).appWindows("installer").length === 0) return false;
-      const btn = document.querySelector('button[aria-label="Installer next"]');
-      return btn instanceof HTMLButtonElement && !btn.disabled && btn.getAttribute("aria-disabled") !== "true";
+      const findDeep = (root) => {
+        const hit = root.querySelector('[aria-label="Installer next"]');
+        if (hit) return hit;
+        for (const el of root.querySelectorAll("*")) {
+          if (el.shadowRoot) {
+            const inner = findDeep(el.shadowRoot);
+            if (inner) return inner;
+          }
+        }
+        return null;
+      };
+      const btn = findDeep(document);
+      if (!btn) return false;
+      if ("disabled" in btn && btn.disabled) return false;
+      return btn.getAttribute("aria-disabled") !== "true";
     })()`,
   );
   if (!ready) return;
@@ -154,8 +167,17 @@ async function boot(label, { installer = false } = {}) {
   const attached = Date.now();
   // Input typed before the shell prints its prompt is lost (nix-wasm's
   // console), so wait for a prompt: Debian's ends in "⇒ ", BusyBox's "# ".
+  // Fail fast if the shell reports it could not open or shut down instead of
+  // burning the full bootTimeout waiting for a prompt that will never arrive.
   await until(
-    String.raw`/(?:⇒|#|\$) $/.test(window.transcript.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, ""))`,
+    String.raw`(() => {
+      const clean = window.transcript.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, "");
+      if (clean.includes("[Linux could not open or continue this shell]") || clean.includes("[Linux has shut down]")) {
+        window.linuxFailure = "Guest shell failed to start:\n" + clean.slice(-1800);
+        return false;
+      }
+      return /(?:⇒|#|\$) $/.test(clean);
+    })()`,
     bootTimeout,
     () => {
       // A prompt printed before the listener attached: ask for another.
@@ -248,6 +270,8 @@ async function switchEngine(label, mode) {
 
 let passed = false;
 let failureMessage = "";
+let failureConsole = "";
+let failureErrors = "";
 let origin = upstreamOrigin;
 /** @type {Awaited<ReturnType<typeof startDebianImageMirror>> | null} */
 let mirror = null;
@@ -345,6 +369,18 @@ try {
 } catch (error) {
   failureMessage = error instanceof Error ? error.stack || error.message : String(error);
   shot("failure");
+  try {
+    failureConsole = browser("console").slice(-16_000);
+    if (failureConsole.trim()) console.log("\n[linux-debian] browser console:\n" + failureConsole);
+  } catch {
+    // Browser unavailable.
+  }
+  try {
+    failureErrors = browser("errors").slice(-8_000);
+    if (failureErrors.trim()) console.log("\n[linux-debian] browser errors:\n" + failureErrors);
+  } catch {
+    // Browser unavailable.
+  }
   throw error;
 } finally {
   console.log("\n[linux-debian] checks");
@@ -366,6 +402,8 @@ try {
           checks,
           timings,
           ...(failureMessage ? { error: failureMessage } : {}),
+          ...(failureConsole.trim() ? { console: failureConsole } : {}),
+          ...(failureErrors.trim() ? { pageErrors: failureErrors } : {}),
         },
         null,
         2,

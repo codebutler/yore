@@ -8,7 +8,54 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-15 (**Linux 9P root Phase 4b — re-vendored `unkernel@c4ca580` (`v0.3.0-261215-c4ca580`), 9P2000.L guest root enabled BY DEFAULT on both engines, live dual-engine E2E verified, closes #2562**).
+> **Last updated:** 2026-12-16 (**9P2000.L guest root hardening, host rollback, MMU softmmu fix, and E2E fixes, #2562**).
+> Hardened the default 9P2000.L guest root stack and verified both Linux E2E
+> acceptance lanes live after PR #2853:
+> - **Writable 9P frame serialization & fast cached-dir sync-handle OPFS writes:**
+>   `sdk/lib/linux/internal/ninep-root-worker-runtime.ts` serializes 9P frames
+>   in strict FIFO order on writable mounts (`linuxroot`) so pipelined
+>   `unkernel` `WINDOW=16` bursts (`Tclunk` flush, `Tsetattr`, `Tlcreate`,
+>   `Tsymlink`, `Twalk`) cannot race on `LinuxRootFs` dentries or OPFS exclusive
+>   handles, while keeping read-only mounts (`nixstore`) concurrent so parallel
+>   lookups coalesce lazy NAR fetches. `sdk/lib/linux/internal/ninep-root-worker.ts`
+>   passes `supportsCreateWritable: false` when `createSyncAccessHandle` is
+>   available, caches OPFS directory handles (with stale-handle retry), and
+>   avoids opening an exclusive `SyncAccessHandle` for already-empty 0-byte
+>   placeholders — accelerating cold Debian seeding by ~6x–12x.
+> - **Reload file-size persistence under `cache=loose`:** `LinuxRootFs`
+>   (`sdk/lib/linux/internal/linux-root-fs.ts`) now persists `attrs.size` on
+>   regular-file MetaStore rows and hydrates any legacy row lacking `attrs.size`
+>   via a one-time OPFS `stat()` on first `lookup`/`getattr`, preventing
+>   `/nix/store` (`cache=loose`) binaries from reloading as 0 bytes
+>   (`switch_root: can't execute '/bin/sh': Exec format error`) after reload.
+> - **MMU `own_pt_base` race under async 9P IRQs:** `vendor/linux-wasm/runtime/kernel-worker.ts`
+>   now records `own_pt_base` immediately in `wasm_load_executable()`, refuses
+>   to let `switch_mm()`'s `__mmu_set_pt_base()` clobber `user_executable_params.pt_base`
+>   with a foreign PGD when a forked child schedules out during `ret_from_fork`
+>   or `__mmu_start()`, and tracks `active_mmu_pt_base` so `serialize_me()`
+>   restores the task's own PGD even before `user_executable_program` is assigned.
+> - **Worker-side purge & 9P generation rollback:** added a worker-side `purge`
+>   op (`ninep-root-protocol.ts` / `ninep-root-worker-runtime.ts` /
+>   `ninep-root-profile.ts`) so `resetLinux` clears both OPFS and `yore-files`
+>   IndexedDB rows cleanly without requiring a page reload, and implemented
+>   `rollbackNinePRootGeneration()` so `rollbackLinux()` switches
+>   `/nix/var/nix/profiles/system` atomically under default 9P root.
+> - **Debian readiness & diagnostics:** `sdk/platform/vendors/unkernel/engine-worker-core.ts`
+>   sets `requestTimeout: 120_000` ms on `root9p` / `nixstore` raw 9P handlers,
+>   `60_000` ms on `pty-open`, and `900_000` ms on `guest-ready-check`, detects
+>   initramfs `base_shell` fallback (`upper=none` in `/run/kw-base`) loudly at
+>   boot, and always logs PTY errors.
+> - **E2E lanes:** `scripts/e2e/linux-debian.mjs` fails fast if the shell
+>   reports `[Linux could not open or continue this shell]`, dumps browser
+>   console/errors on failure, and pierces shadow roots in `pressInstallerNext()`
+>   for the retained Installer UI. `scripts/e2e/linux-persistence.mjs` guards
+>   its `addInitScript` on opaque-origin `about:blank` navigations, fails fast
+>   on guest kernel panics, and verifies direct YoreFS persistence,
+>   `/run/current-system/boot/manifest.json` (`yorenix#272`), generation 2 +
+>   host rollback, per-mode isolation, and reset/reseed under default 9P root
+>   (while preserving legacy block-disk assertions when `yore.linux.ninepRoot="0"`).
+>
+> **Previously** (2026-12-15, **Linux 9P root Phase 4b — re-vendored `unkernel@c4ca580` (`v0.3.0-261215-c4ca580`), 9P2000.L guest root enabled BY DEFAULT on both engines, live dual-engine E2E verified, closes #2562**).
 > Re-vendored `vendor/unkernel/` from `codebutler/unkernel` release
 > `v0.3.0-261215-c4ca580` (`c4ca580d17a289cbd868bf844de814ef83b1107e`,
 > `KERNEL_ABI=4`, containing `unkernel#2` guest fixes, `unkernel#3` `kw9p` +

@@ -187,7 +187,15 @@ export function buildTimelineView(
       .child(header);
     if (anyAllDay) inner.child(allDayStrip);
     inner.child(body);
-    return new Box().flexRow().growAuto().minH(0).minW(0).w("100%").scrollX().child(inner);
+    return new Box()
+      .flexRow()
+      .items("stretch")
+      .growAuto()
+      .minH(0)
+      .minW(0)
+      .w("100%")
+      .scrollX()
+      .child(inner);
   }
 
   const root = new Box().flexCol().growAuto().minH(0).minW(0).w("100%").child(header);

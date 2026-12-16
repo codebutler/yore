@@ -251,15 +251,24 @@ function pageView(cx: ViewCx, opts: PageViewOpts): PageViewHandle {
     shareCommand ? ["page.print", "separator", "page.share"] : ["page.print"],
   );
 
-  const blockSel = new Select(BLOCK_OPTS).value("P").onChange((v) => {
-    opts.onBlockStyle(v);
-  });
-  const fontSel = new Select(FONT_OPTS).value("Times New Roman").onChange((v) => {
-    opts.onFontFamily(v);
-  });
-  const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => {
-    opts.onFontSize(v);
-  });
+  const blockSel = new Select(BLOCK_OPTS)
+    .minW(88)
+    .value("P")
+    .onChange((v) => {
+      opts.onBlockStyle(v);
+    });
+  const fontSel = new Select(FONT_OPTS)
+    .minW(100)
+    .value("Times New Roman")
+    .onChange((v) => {
+      opts.onFontFamily(v);
+    });
+  const sizeSel = new Select(SIZE_OPTS)
+    .minW(52)
+    .value("3")
+    .onChange((v) => {
+      opts.onFontSize(v);
+    });
 
   // Color swatch — the toolkit's `ColorPicker`, at the metrics the native
   // `<input type=color>` it replaced painted. Only a COMMIT reaches the

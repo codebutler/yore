@@ -30,6 +30,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { Color } from "../../sdk/std/color.ts";
 import {
   codeFontId,
@@ -148,7 +149,7 @@ function fontPickerButton(
   const caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
   const trigger = new Box("select")
     .flexRow()
-    .w(230)
+    .grow()
     .minW(0)
     .padR(3)
     .noDrag()
@@ -170,7 +171,8 @@ function fontPickerButton(
     else sample.codeFont();
     sample.own(effect(() => sample.size(size.get())));
     const familySelect = new Select(MONO_FONT_OPTIONS)
-      .w(210)
+      .grow()
+      .minW(0)
       .bindValue(family)
       .onChange((value) => {
         const choice = MONO_FONT_OPTIONS.find((option) => option.value === value);
@@ -268,7 +270,8 @@ function pictureSection(cx: ViewCx): Frame {
       return list;
     });
     const select: Select = new Select()
-      .w(200)
+      .grow()
+      .minW(0)
       .ariaLabel(label)
       .bindEntries(entries)
       .bindValue(value)
@@ -380,6 +383,7 @@ function pictureSection(cx: ViewCx): Frame {
       }),
     );
 
+  const mobile = isMobile();
   const row = (text: string, control: Select) => {
     const r = new FormRow(text, control, { labelWidth: 52, gap: 6, labelAlign: "left" });
     r.labelWidget.size(14).foreground(fg(0.85));
@@ -391,23 +395,24 @@ function pictureSection(cx: ViewCx): Frame {
     .grow()
     .minW(0)
     .child(row("Picture", lightSelect))
-    .child(new Box().padL(58).child(darkBox))
+    .child(new Box().padL(mobile ? 0 : 58).child(darkBox))
     .child(row("Dark", darkSelect).bindVisible(hasDark))
     .child(row("Fit", fitSelect));
-  const previews = new Box()
-    .flexCol()
-    .gap(2)
+  if (mobile) controls.wFull();
+  const previews = (
+    mobile ? new Box().flexRow().justify("center").gap(10) : new Box().flexCol().gap(2)
+  )
     .flexNone()
-    .child(lightPreview)
-    .child(caption("Light"))
+    .child(new Box().flexCol().gap(2).child(lightPreview).child(caption("Light")))
     .child(
       new Box().flexCol().gap(2).bindVisible(hasDark).child(darkPreview).child(caption("Dark")),
     );
 
-  return new Frame("Desktop picture")
-    .gap(6)
-    .child(new Box().flexRow().items("start").gap(10).child(previews).child(controls))
-    .child(credit);
+  const layout = mobile
+    ? new Box().flexCol().gap(10).minW(0).child(previews).child(controls)
+    : new Box().flexRow().items("start").gap(10).minW(0).child(previews).child(controls);
+
+  return new Frame("Desktop picture").gap(6).child(layout).child(credit);
 }
 
 type AppearanceTab = "theme" | "desktop" | "windows";
@@ -426,6 +431,9 @@ export interface DisplayView {
 function accentPicker(current: Signal<AccentId>): Box {
   const row = new Box()
     .flexRow()
+    .flexWrap("wrap")
+    .minW(0)
+    .grow()
     .items("start")
     .gap(4)
     .padT(4)
@@ -680,9 +688,11 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).children(frames);
+  const mobile = isMobile();
+  const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).minW(0).children(frames);
   const tab = signal<AppearanceTab>("theme");
   const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
+    .minW(0)
     .bindValue(tab)
     .onChange((value) => {
       tab.set(value);
@@ -690,12 +700,19 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .pane("theme", page(theme, typography))
     .pane("desktop", page(pictureSection(cx)))
     .pane("windows", page(effects, placement));
-  // Every page shares the tallest one's height (Windows), so switching tabs
-  // never resizes the window.
-  tabs.panes.h(PAGE_HEIGHT);
-
   const root = cx.window;
-  root.title("Appearance").p(8).size(16).minW(480).maxW(480).foreground(fg(0.9)).child(tabs);
+  root.title("Appearance").p(8).size(16).foreground(fg(0.9)).child(tabs);
+  if (mobile) {
+    // Fluid full-width scrollable layout on phone viewports so nothing clips.
+    tabs.grow().minH(0);
+    tabs.panes.scrollY();
+    root.wFull().minW(0).fill();
+  } else {
+    // Every page shares the tallest one's height (Windows), so switching tabs
+    // never resizes the window.
+    tabs.panes.h(PAGE_HEIGHT);
+    root.minW(480).maxW(480);
+  }
 
   return { root, refresh };
 }

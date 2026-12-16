@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment.ts";
+import { desktopEnvironment, isMobile } from "../../../sdk/system/environment.ts";
 // Week/day timeline view — a 7- (or 1-) column hourly grid built as toolkit
 // widgets. Timed events are absolutely positioned blocks; all-day events sit
 // in a header strip above the timeline. Clicking empty space in a column
@@ -65,7 +65,13 @@ export function buildTimelineView(
   const winEnd = addDays(start, cols).getTime();
   const events = expandEvents(rawEvents, { start: winStart, end: winEnd });
 
-  const gridCols = [px(56), ...Array.from({ length: cols }, () => fr(1))];
+  const mobileWeek = isMobile() && cols === 7;
+  const gutterPx = mobileWeek ? 46 : 56;
+  const dayColPx = 92;
+  const gridCols = [
+    px(gutterPx),
+    ...Array.from({ length: cols }, () => (mobileWeek ? px(dayColPx) : fr(1))),
+  ];
 
   // Header row: blank gutter cell + per-day labels.
   const header = new Box().gridTracks(gridCols).background(accent(0.06)).borderBottom(accent(0.3));
@@ -108,10 +114,9 @@ export function buildTimelineView(
     );
   }
 
-  const grid = new Box()
-    .relative()
-    .gridCols(cols)
-    .h(HOURS * HOUR_PX);
+  const grid = new Box().relative().h(HOURS * HOUR_PX);
+  if (mobileWeek) grid.gridTracks(Array.from({ length: cols }, () => px(dayColPx)));
+  else grid.gridCols(cols);
   for (const day of days) {
     const isToday = sameDay(day, today);
     const col = new Box()
@@ -152,8 +157,8 @@ export function buildTimelineView(
   const body = new Box()
     .growAuto()
     .relative()
-    .gridTracks([px(56), fr(1)])
-    .scroll();
+    .gridTracks([px(gutterPx), mobileWeek ? px(cols * dayColPx) : fr(1)])
+    .scrollY();
   body.children([gutter, grid]);
 
   // Now-marker — only render when "today" is within the visible range.
@@ -162,7 +167,7 @@ export function buildTimelineView(
     body.child(
       new Box()
         .absolute()
-        .left(56)
+        .left(gutterPx)
         .right(0)
         .h(1)
         .background(rgb(201, 58, 58))
@@ -171,6 +176,18 @@ export function buildTimelineView(
         .shadow(rgb(201, 58, 58, 0.6), 0, 0, 4)
         .top((minutes / 60) * HOUR_PX),
     );
+  }
+
+  if (mobileWeek) {
+    const inner = new Box()
+      .flexCol()
+      .growAuto()
+      .minH(0)
+      .minW(gutterPx + cols * dayColPx)
+      .child(header);
+    if (anyAllDay) inner.child(allDayStrip);
+    inner.child(body);
+    return new Box().flexRow().growAuto().minH(0).minW(0).w("100%").scrollX().child(inner);
   }
 
   const root = new Box().flexCol().growAuto().minH(0).minW(0).w("100%").child(header);

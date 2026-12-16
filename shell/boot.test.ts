@@ -49,6 +49,7 @@ module("shell/screensaver-runner.ts", {
 module("sdk/system/keyboard.ts", { pushHandler: () => () => {} });
 module("sdk/gui/internal/painter-workers.ts", {
   providePainterWorkers: () => {},
+  onPainterWorkersWithdrawn: () => () => {},
   canSpawnPainterWorkers: () => false,
   spawnPainterWorker: () => {},
 });

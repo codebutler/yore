@@ -78,7 +78,9 @@ import {
   type BootMirrorManifest,
 } from "./linux/internal/linux-store.ts";
 import {
+  engineRootHostPath,
   isNinePRootEnabled,
+  nixStoreHostPath,
   resetLinuxNinePRoot,
   type LinuxNinePResetVfs,
 } from "./linux/internal/ninep-boot-plan.ts";
@@ -191,8 +193,9 @@ export interface KernelServiceOptions {
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
-  /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562).
-   *  Gated off by default until published channel images support `rootfstype=9p` + `switch_root`. */
+  /** 9P2000.L guest root over `appDataFolder("linux")` (#2562).
+   *  Enabled by default; pass `false` or set `localStorage["yore.linux.ninepRoot"] = "0"`
+   *  to fall back to the legacy state-disk path. */
   ninepRoot?: boolean | LinuxNinePRootOption;
   /** Optional dependency injection seams for headless unit tests. */
   _ensureLinuxImage?: typeof ensureLinuxImage;
@@ -1275,8 +1278,21 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       await shutdown({ releaseLock: false });
       const ninepRootCfg = resolveNinePRoot();
       if (ninepRootCfg.enabled) {
-        await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? opts.vfs ?? vfs, {
-          deleteHome: !resetOpts.keepHome,
+        const resetVfs = ninepRootCfg.resetVfs ?? opts.vfs ?? vfs;
+        const deleteHome = !resetOpts.keepHome;
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: engineRootHostPath("mmu"),
+          deleteHome,
+          preserveNames: ["home", "root"],
+        });
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: engineRootHostPath("nommu"),
+          deleteHome,
+          preserveNames: ["home", "root"],
+        });
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: nixStoreHostPath("wasm32-linux"),
+          deleteHome: true,
         });
       } else {
         await resetLinuxState(resetOpts);

@@ -264,7 +264,11 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         traceDiskFlushes(disk, unkernelLog("disk", debug));
       }
       progress("guest-ready-check");
-      const result = await vm.exec("sh", ["-c", "exit 0"]);
+      // First-boot 9P root seeding copies the distro image into YoreFS before
+      // kw-init starts kwbox tty serve, which can exceed kwtty's 30s default.
+      const result = await vm.exec("sh", ["-c", "exit 0"], {
+        timeout: ninepRootEnabled ? 300_000 : undefined,
+      });
       if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
       await vm.mount("/mnt/yore", (deps.portFs ?? portFs)(request.files));
       booted = true;

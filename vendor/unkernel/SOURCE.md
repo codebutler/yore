@@ -1,9 +1,9 @@
 # Vendored browser runtime
 
-Built from https://github.com/codebutler/unkernel (SDK 0.3.0) and https://github.com/codebutler/wland (0.1.0) with the commits below. See README.md for rebuild instructions.
+Built from https://github.com/codebutler/unkernel (SDK 0.3.0-261215-c4ca580) and https://github.com/codebutler/wland (0.1.0) with the commits below. See README.md for rebuild instructions.
 
 ```text
-UNKERNEL_REF=1111f7b27285cd063a9d8911ef4d01a690f2e975
+UNKERNEL_REF=c4ca580d17a289cbd868bf844de814ef83b1107e
 WLAND_REF=5c41d44c5a57235659bc678e18296ccf07d6d331
 KERNEL_ABI=4
 ```
@@ -18,8 +18,8 @@ c2c4058e26676f7397e5f991459a4d7e507074817ac19b9fa3eff4660a383310  dist/_chunks/c
 b0511a7f24e6f9c2e3fbc7d95f9efb03ec0a79cacce1a0426de428054567f071  dist/_chunks/index.d.mts
 31144191d1f426a40633952cde4cca66d71a5c77cc34a6741b12bc51e058561e  dist/_chunks/vk-host.mjs
 10fa58e384c1786282a938145f8f36b36bc9b2e70d73c48134b0c0c018afb4e7  dist/_chunks/vk-shader.mjs
-6276436361fea1fee216c3e74e646069e722dcb9819bab9f614ec802b7728ed3  dist/kwvk-naga.wasm
-47a47d3bdfb8b9ba5cb96c211c15d1a3694cfe51bd3d9940cee0c7901ac27e5b  dist/unkernel.wasm
+62e1aaeb43fcff7eb0696137816f6f3de628294565f44d89e73e672c51c0efae  dist/kwvk-naga.wasm
+5d4606909bbb9ef77448c87a5331879af477b28f8acbc7feb547eee215aac19f  dist/unkernel.wasm
 ab244c6bbd34b22a36a3042b01acb92412d109ef7f6ca61c41abc1b2d8276115  dist/virgl.mjs
 8d0fa5ff9ac7c9360f82fd3d88b530e2d9510076d0d6fef0a7ff2cb344d35979  dist/virgl.wasm
 e78b2288a56221ee3a2abeaf4900858060f25e4a3ae818ffbfb60b150248b604  dist/web.d.mts

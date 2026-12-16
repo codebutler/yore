@@ -1811,10 +1811,19 @@ export function spawnAppWorker(
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
+      // The budget timer ends with the race: left running, it would keep a
+      // native session's process alive for the whole budget after a quit.
+      let deadline: ReturnType<typeof setTimeout> | undefined;
       return Promise.race([
         createdPromise.then(() => rpc<undefined>("onQuit")),
-        new Promise<void>((resolve) => setTimeout(resolve, budget)),
-      ]).catch(() => undefined);
+        new Promise<void>((resolve) => {
+          deadline = setTimeout(resolve, budget);
+        }),
+      ])
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(deadline);
+        });
     },
   };
   // Published intent methods (`openCompose`, `openIm`, a verb's `active`)

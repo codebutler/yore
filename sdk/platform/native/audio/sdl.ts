@@ -17,32 +17,34 @@ const definitions = {
   SDL_GetAudioStreamGain: { args: ["ptr"], returns: "f32" },
   SDL_FlushAudioStream: { args: ["ptr"], returns: "bool" },
   SDL_DestroyAudioStream: { args: ["ptr"], returns: "void" },
-};
+} as const;
+/** A native pointer as Bun's FFI hands one out: a number it brands. The
+ *  desktop typechecks without Bun's declarations, so the brand is spelled
+ *  here, the shape Bun's own `Pointer` has. */
+type Pointer = number & { readonly __pointer__: null };
+/** What Bun binds `definitions` to. A "ptr" result is null for NULL and a
+ *  bigint past 2^53; a "cstring" result is null for NULL. */
 type Sdl = {
   SDL_InitSubSystem(flags: number): boolean;
   SDL_QuitSubSystem(flags: number): void;
-  SDL_GetError(): string;
+  SDL_GetError(): string | null;
   SDL_OpenAudioDeviceStream(
     device: number,
     spec: Int32Array,
     callback: null,
     userdata: null,
-  ): number;
-  SDL_ResumeAudioStreamDevice(stream: number): boolean;
-  SDL_SetAudioStreamFormat(stream: number, spec: Int32Array, output: null): boolean;
-  SDL_PutAudioStreamData(stream: number, data: Float32Array, length: number): boolean;
-  SDL_GetAudioStreamQueued(stream: number): number;
-  SDL_SetAudioStreamGain(stream: number, gain: number): boolean;
-  SDL_GetAudioStreamGain(stream: number): number;
-  SDL_FlushAudioStream(stream: number): boolean;
-  SDL_DestroyAudioStream(stream: number): void;
+  ): Pointer | bigint | null;
+  SDL_ResumeAudioStreamDevice(stream: Pointer): boolean;
+  SDL_SetAudioStreamFormat(stream: Pointer, spec: Int32Array, output: null): boolean;
+  SDL_PutAudioStreamData(stream: Pointer, data: Float32Array, length: number): boolean;
+  SDL_GetAudioStreamQueued(stream: Pointer): number;
+  SDL_SetAudioStreamGain(stream: Pointer, gain: number): boolean;
+  SDL_GetAudioStreamGain(stream: Pointer): number;
+  SDL_FlushAudioStream(stream: Pointer): boolean;
+  SDL_DestroyAudioStream(stream: Pointer): void;
 };
-// Cast like the other bun:ffi modules: `bun compile --aot` checks this file
-// with Bun's declarations, where `dlopen` is generic over its definitions.
-const open = runtimeDlopen as unknown as (
-  path: string,
-  definitions: object,
-) => { symbols: Sdl; close(): void };
+const open: (path: string, descriptors: typeof definitions) => { symbols: Sdl; close(): void } =
+  runtimeDlopen;
 
 /** SDL 3.4.16, little-endian float PCM. Sources/libraries remain in the verified external cache. */
 export function createSdlAudio(path: string) {
@@ -50,10 +52,18 @@ export function createSdlAudio(path: string) {
   const s = library.symbols;
   let initialized = false;
   let disposed = false;
-  const streams = new Set<number>();
+  /** The open streams, by the handle the output knows each by. */
+  const streams = new Map<number, Pointer>();
   const spec = (rate: number, channels: number) => new Int32Array([0x8120, channels, rate]);
+  /** SDL's last error; it answers null when it has none to give. */
+  const lastError = (): string => s.SDL_GetError() ?? "no SDL error";
   function check(ok: boolean, operation: string) {
-    if (!ok) throw new Error(`${operation}: ${s.SDL_GetError()}`);
+    if (!ok) throw new Error(`${operation}: ${lastError()}`);
+  }
+  function stream(handle: number) {
+    const pointer = streams.get(handle);
+    if (pointer === undefined) throw new Error(`SDL audio stream ${String(handle)} is not open`);
+    return pointer;
   }
   const driver: AudioDriver = {
     ensure() {
@@ -64,48 +74,55 @@ export function createSdlAudio(path: string) {
     },
     open(rate, channels) {
       driver.ensure();
-      const stream = s.SDL_OpenAudioDeviceStream(0xffffffff, spec(rate, channels), null, null);
-      if (!stream) throw new Error(`Open SDL audio output: ${s.SDL_GetError()}`);
+      const opened = s.SDL_OpenAudioDeviceStream(0xffffffff, spec(rate, channels), null, null);
+      if (!opened) throw new Error(`Open SDL audio output: ${lastError()}`);
+      if (typeof opened === "bigint") throw new Error("Open SDL audio output: pointer past 2^53");
       // Set initial silence before resuming; the owner installs its effective gain before queueing.
       try {
-        check(s.SDL_SetAudioStreamGain(stream, 0), "Initialize audio gain");
-        check(s.SDL_ResumeAudioStreamDevice(stream), "Resume audio output");
+        check(s.SDL_SetAudioStreamGain(opened, 0), "Initialize audio gain");
+        check(s.SDL_ResumeAudioStreamDevice(opened), "Resume audio output");
       } catch (error) {
-        s.SDL_DestroyAudioStream(stream);
+        s.SDL_DestroyAudioStream(opened);
         throw error;
       }
-      streams.add(stream);
-      return stream;
+      streams.set(opened, opened);
+      return opened;
     },
-    format(stream, rate, channels) {
-      check(s.SDL_SetAudioStreamFormat(stream, spec(rate, channels), null), "Set PCM format");
+    format(handle, rate, channels) {
+      check(
+        s.SDL_SetAudioStreamFormat(stream(handle), spec(rate, channels), null),
+        "Set PCM format",
+      );
     },
-    put(stream, data) {
-      check(s.SDL_PutAudioStreamData(stream, data, data.byteLength), "Queue PCM");
+    put(handle, data) {
+      check(s.SDL_PutAudioStreamData(stream(handle), data, data.byteLength), "Queue PCM");
     },
-    queued(stream) {
-      const bytes = s.SDL_GetAudioStreamQueued(stream);
-      if (bytes < 0) throw new Error(`Read audio queue: ${s.SDL_GetError()}`);
+    queued(handle) {
+      const bytes = s.SDL_GetAudioStreamQueued(stream(handle));
+      if (bytes < 0) throw new Error(`Read audio queue: ${lastError()}`);
       return bytes;
     },
-    gain(stream, value) {
-      check(s.SDL_SetAudioStreamGain(stream, value), "Set audio gain");
+    gain(handle, value) {
+      check(s.SDL_SetAudioStreamGain(stream(handle), value), "Set audio gain");
     },
-    readGain(stream) {
-      const value = s.SDL_GetAudioStreamGain(stream);
-      if (value < 0) throw new Error(`Read audio gain: ${s.SDL_GetError()}`);
+    readGain(handle) {
+      const value = s.SDL_GetAudioStreamGain(stream(handle));
+      if (value < 0) throw new Error(`Read audio gain: ${lastError()}`);
       return value;
     },
-    flush(stream) {
-      check(s.SDL_FlushAudioStream(stream), "Flush audio tail");
+    flush(handle) {
+      check(s.SDL_FlushAudioStream(stream(handle)), "Flush audio tail");
     },
-    close(stream) {
-      if (streams.delete(stream)) s.SDL_DestroyAudioStream(stream);
+    close(handle) {
+      const pointer = streams.get(handle);
+      if (pointer === undefined) return;
+      streams.delete(handle);
+      s.SDL_DestroyAudioStream(pointer);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const stream of streams) driver.close(stream);
+      for (const handle of streams.keys()) driver.close(handle);
       if (initialized) s.SDL_QuitSubSystem(0x10);
       library.close();
     },

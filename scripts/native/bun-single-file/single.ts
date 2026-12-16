@@ -108,7 +108,120 @@ if (rtc) {
   rtc.rtcDeletePeerConnection(pc);
 }
 
-// 4. Skia + SDL3 + Metal, linked into the executable.
+// 4. ANGLE (link-angle.sh's prelinked object), when build-probe.sh linked it
+//    (ANGLE_OBJECT). The object exports libGLESv2's EGL_* and gl* names.
+//    A GLES 3 pbuffer context on Metal, cleared and read back.
+interface Angle {
+  EGL_GetPlatformDisplay(platform: number, native: null, attribs: BigInt64Array): number | null;
+  EGL_Initialize(display: number, major: Int32Array, minor: Int32Array): number;
+  EGL_ChooseConfig(
+    display: number,
+    attribs: Int32Array,
+    configs: BigUint64Array,
+    size: number,
+    count: Int32Array,
+  ): number;
+  EGL_CreatePbufferSurface(display: number, config: number, attribs: Int32Array): number | null;
+  EGL_CreateContext(
+    display: number,
+    config: number,
+    share: null,
+    attribs: Int32Array,
+  ): number | null;
+  EGL_MakeCurrent(display: number, draw: number, read: number, context: number): number;
+  EGL_Terminate(display: number): number;
+  glClearColor(r: number, g: number, b: number, a: number): void;
+  glClear(mask: number): void;
+  glReadPixels(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    format: number,
+    type: number,
+    out: Uint8Array,
+  ): void;
+  glGetString(name: number): { toString(): string } | null;
+}
+let angle: Angle | undefined;
+try {
+  angle = (dlopen as (path: string, descriptors: object) => { symbols: Angle })(process.execPath, {
+    EGL_GetPlatformDisplay: { args: ["u32", "ptr", "ptr"], returns: "ptr" },
+    EGL_Initialize: { args: ["ptr", "ptr", "ptr"], returns: "u32" },
+    EGL_ChooseConfig: { args: ["ptr", "ptr", "ptr", "i32", "ptr"], returns: "u32" },
+    EGL_CreatePbufferSurface: { args: ["ptr", "ptr", "ptr"], returns: "ptr" },
+    EGL_CreateContext: { args: ["ptr", "ptr", "ptr", "ptr"], returns: "ptr" },
+    EGL_MakeCurrent: { args: ["ptr", "ptr", "ptr", "ptr"], returns: "u32" },
+    EGL_Terminate: { args: ["ptr"], returns: "u32" },
+    glClearColor: { args: ["f32", "f32", "f32", "f32"], returns: "void" },
+    glClear: { args: ["u32"], returns: "void" },
+    glReadPixels: { args: ["i32", "i32", "i32", "i32", "u32", "u32", "ptr"], returns: "void" },
+    glGetString: { args: ["u32"], returns: "cstring" },
+  }).symbols;
+} catch {
+  line("angle", "not linked");
+}
+if (angle) {
+  const EGL_NONE = 0x3038;
+  const display = angle.EGL_GetPlatformDisplay(
+    0x3202, // EGL_PLATFORM_ANGLE_ANGLE
+    null,
+    new BigInt64Array([0x3203n, 0x3489n, BigInt(EGL_NONE)]), // type: Metal
+  );
+  const major = new Int32Array(1);
+  const minor = new Int32Array(1);
+  const configs = new BigUint64Array(1);
+  const count = new Int32Array(1);
+  if (!display || !angle.EGL_Initialize(display, major, minor))
+    throw new Error("angle: no display");
+  // surface type pbuffer, renderable ES 3, RGBA 8888.
+  const configAttribs = new Int32Array([
+    0x3033,
+    1,
+    0x3040,
+    0x40,
+    0x3024,
+    8,
+    0x3023,
+    8,
+    0x3022,
+    8,
+    0x3021,
+    8,
+    EGL_NONE,
+  ]);
+  angle.EGL_ChooseConfig(display, configAttribs, configs, 1, count);
+  const config = Number(configs[0] ?? 0n);
+  const surface = angle.EGL_CreatePbufferSurface(
+    display,
+    config,
+    new Int32Array([0x3057, 16, 0x3056, 16, EGL_NONE]),
+  );
+  const context = angle.EGL_CreateContext(
+    display,
+    config,
+    null,
+    new Int32Array([0x3098, 3, EGL_NONE]),
+  );
+  if (
+    !count[0] ||
+    !surface ||
+    !context ||
+    !angle.EGL_MakeCurrent(display, surface, surface, context)
+  ) {
+    throw new Error("angle: no GLES 3 context");
+  }
+  angle.glClearColor(0.2, 0.4, 0.6, 1);
+  angle.glClear(0x4000);
+  const pixel = new Uint8Array(4);
+  angle.glReadPixels(0, 0, 1, 1, 0x1908, 0x1401, pixel);
+  line("angle.egl", `${String(major[0])}.${String(minor[0])}`);
+  line("angle.renderer", angle.glGetString(0x1f01)?.toString() ?? "");
+  line("angle.pixel", Array.from(pixel).join(","));
+  angle.EGL_Terminate(display);
+}
+
+// 5. Skia + SDL3 + Metal, linked into the executable.
 process.env.YORE_SKIA_DYLIB = process.execPath;
 const { abi } = await import("../scriptc/probes/skia-frame-static/abi.bun.ts");
 const { runFrame } = await import("../scriptc/probes/skia-frame-static/frame.ts");

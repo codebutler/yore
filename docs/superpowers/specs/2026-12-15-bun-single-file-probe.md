@@ -18,19 +18,22 @@ the `/Users/` strings. That check fails on Bun's own build paths, which every
 fork binary already has, and on source paths in our libraries. The fix is
 compiler path-remapping flags: verified for clang on a test file; the Rust flag
 was not rebuilt here. ANGLE links statically from Yore's existing ANGLE build
-and draws on Metal, but it was not linked into Bun in this probe. Resources read from memory. Native addons and
+and, linked into the rebased fork (`idle-wait-v3`), draws on Metal from the
+same executable under the sandbox. Resources read from memory. Native addons and
 dylibs embedded as files do not: Bun extracts them to `$TMPDIR`.
 
 | Question | Answer |
 |---|---|
 | 1. Static native libraries reached by `bun:ffi` | **Yes**: a tiny C library and the real Skia/Metal library. |
 | 2. Resources from memory, no extraction | **Partial**: files, wasm and workers yes; `.node` addons and embedded dylibs are extracted. |
-| 3. SDL3, ANGLE, RTC | **SDL3 yes; RTC yes; ANGLE partial** (links statically and runs; not linked into Bun). |
+| 3. SDL3, ANGLE, RTC | **Yes, all three**, linked into one relinked fork Bun (ANGLE through an `ld -r` prelink). |
 | 4. Phase 7 acceptance | **Fails on one check** (`/Users/` strings); the other checks pass. |
 
 The machine is an M1 Pro on macOS 27.0. The fork is codebutler/bun at
-`8de7b3a4` (tag `idle-wait-v2`, 1.4.6-canary.1), already built by another
-agent; its build tree was only read. The host load average was 60 to 114
+`8de7b3a4` (tag `idle-wait-v2`, 1.4.6-canary.1) for sections 1 to 4, and at
+`414877b2` (tag `idle-wait-v3`, 1.5.0-canary.1, the fork rebased on upstream)
+for the rerun with every library in section 5. Both were built by other
+agents; their build trees were only read. The host load average was 60 to 114
 throughout, because other agents were building Bun. Treat every timing here as
 a loaded-host number, not as a comparison between builds.
 
@@ -66,7 +69,7 @@ The relink adds:
 
 It then strips and ad-hoc signs, as Bun's build does. `build-probe.sh` drives the
 relink and then `bun build --compile` of `single.ts`. Its steps were run by
-hand in this probe; the script has not been run end to end.
+hand on `idle-wait-v2` and the script end to end on `idle-wait-v3` (section 5).
 
 The added inputs:
 - `libbs_tiny.a` (`tiny.c`);
@@ -284,13 +287,13 @@ That is a GLES 3 context on Metal and a cleared pixel read back. The executable
 is 3.7 MB and links only system frameworks, against 5.8 MB for the two ANGLE
 dylibs.
 
-ANGLE was **not** linked into Bun. Another agent's full Bun build was running,
-and a third relink at that load was not worth it, since the mechanism is the one
-section 1 already proved. Three findings shape that step:
+Linked into the fork Bun with the other libraries, the same check runs from
+the compiled executable through `bun:ffi` (section 5). Three findings shape that
+link:
 
 - **Why the `ld -r` prelink is needed, not just helpful.** ANGLE's inputs are loose objects, so every one is loaded. One of them, `obj/xxhash/xxhash.o`, defines `_XXH32`, which Bun also exports: that would be a duplicate-symbol error. ANGLE also carries Chromium zlib, whose 117 `Cr_z_*` symbols Skia's archives define too; two zlib revisions silently mixing is the worse failure. Folding ANGLE into one object with only the GL/EGL entry points external makes both impossible. ANGLE's 13 overlaps with Bun and 377 with Skia, Rust and SDL disappear, leaving only the 942 `EGL_*`/`gl*` names, none of which Bun, Skia, the Rust crate, SDL or the RTC libraries define (checked with `comm` against each symbol list).
 - **Use the `EGL_*` names.** `libEGL_static`'s `egl*` functions are hidden-visibility forwarders, so they cannot be exported. The prelinked object exports libGLESv2's own `EGL_*` names, which is libGLESv2.dylib's real ABI. Yore's loader `dlsym`s `egl*` from libEGL and must use the `EGL_*` names when ANGLE is linked in.
-- **The loader change.** That loader is `sdk/platform/native/yore-native/src/webgl.rs`: `dlopen` of `libEGL.dylib`/`libGLESv2.dylib` at lines 407–418, `dlsym` at line 213, and an existence check at line 1804. It needs a linked mode that resolves from the executable. The crate's `webgl` feature was not in the linked archive.
+- **The loader change.** That loader is `sdk/platform/native/yore-native/src/webgl.rs`: `dlopen` of `libEGL.dylib`/`libGLESv2.dylib` at lines 407–418, `dlsym` at line 213, and an existence check at line 1804. It needs a linked mode that resolves from the executable. The crate's `webgl` feature was not in the linked archive; the probe called the `EGL_*`/`gl*` entry points from TypeScript directly.
 
 Licence: BSD-3, plus Chromium zlib (zlib) and xxhash (BSD-2).
 
@@ -304,6 +307,9 @@ FTL (FreeType), MIT (HarfBuzz) and BSD (the image codecs). Wasmtime (Apache-2.0)
 was not addressed here.
 
 ## 4. Phase 7 acceptance
+
+(Run on the `idle-wait-v2` probe without ANGLE. Section 5 repeats it on
+`idle-wait-v3` with ANGLE linked in, with the same results.)
 
 `acceptance.sh <exe> <work dir>` makes the plan's steps mechanical:
 1. Copy the executable alone into an empty run directory.
@@ -348,6 +354,32 @@ absolute path printed `lambda at /Users/…/lam.cc:3:26` without the flag and
 `lambda at /src/lam.cc:3:26` with it, leaving zero `/Users/` strings. The Rust
 flag is standard; it was not rebuilt here.
 
+## 5. Rerun on `idle-wait-v3` with every library
+
+Once `bun-upstream-sync` had built the rebased fork (`idle-wait-v3`,
+`414877b2`), `build-probe.sh` ran end to end against its release tree. It
+relinked with the tiny library, Skia, the Rust crate, SDL3, the RTC stack and
+ANGLE's prelinked object, then compiled `single.ts`. The script exited 0.
+
+- **The link line is unchanged.** `-t commands` on `414877b2` prints the same link as on `8de7b3a4`, apart from paths, so `relink.sh` needed no change.
+- **One warning only.** The link printed a single warning: a duplicate `_rust_eh_personality`, between the Rust std now in Bun itself (its allocator moved to Rust upstream) and the crate's own. This is the same harmless warning the `idle-wait-v2` link printed.
+- **1,267 exports:** 3 tiny, 258 Skia, 64 RTC and 942 ANGLE.
+- **Link time:** 650 s with a cold ThinLTO cache, at load 30 to 60.
+- **Size:** the relinked Bun is 161,697,104 bytes against 144,686,080 for the `idle-wait-v3` release, +17.0 MB. That includes 0.9 MB of `__unwind_info` and all of ANGLE and RTC. The compiled probe is 163,831,410 bytes.
+
+`acceptance.sh` on that executable, with the `idle-wait-v3` build tree added to `DENY_READ`:
+
+| Check | Result |
+|---|---|
+| Runs alone, exit 0 | **Pass** in 3 s. Tiny library, resources, wasm, worker and RTC all as in section 4. `angle.egl: 1.5`, `angle.renderer: ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, …)`, `angle.pixel: 51,102,153,255`. Frame presented with hash `cdd3d94f`, window visible, `closed: live 0`. |
+| No writes outside the profile | **Pass.** 84 write calls. 3 are the probe's output in the profile. 81 were denied: Metal's shader cache and `com.apple.IntlDataCache.le`. |
+| Run directory unchanged, nothing extracted | **Pass.** |
+| `otool -L` | **Pass:** 30 entries, all under `/usr/lib` or `/System/Library/Frameworks`. |
+| No `/Users/` strings | **Fail:** 153 occurrences. 57 are already in the `idle-wait-v3` release itself (53 WebKit headers, 4 build-tree paths). 89 are RTC lambda names and 7 are cargo registry paths, the same as in section 4. |
+
+`text.ts` compiled with this Bun prints the same layout numbers and pixels as
+the dylib build (`fnv1a 9794de88`).
+
 ## Cost of a single-file Calc on the fork Bun
 
 Calc today is a 72 MB executable plus three dylibs and 2,608 resource files:
@@ -363,7 +395,7 @@ Rough estimate, one agent, about two weeks of work plus build-machine time:
    - Extra link inputs plus an extra exports file.
    - Compact unwind and the unwind sections kept when asked.
    - `-ffile-prefix-map` for Bun's own sources and the WebKit headers.
-   - It lands on codebutler/bun on top of `idle-wait-v3`, the base `bun-upstream-sync` is preparing. It mentions no Yore symbols; the exports file comes from the caller.
+   - It lands on codebutler/bun on top of `idle-wait-v3`. It mentions no Yore symbols; the exports file comes from the caller.
    - Without it, every app build relinks Bun with `relink.sh`, which is about 5 minutes with a warm LTO cache, and its command line is pinned to one Bun commit.
 2. **The static archives in pc's build, about 1–2 days.**
    - `libyore-skia.a`, `libyore_native.a`, `libSDL3.a` and a Yoga archive. The first three are already produced by `skia-frame-static/build.mjs`.
@@ -377,8 +409,8 @@ Rough estimate, one agent, about two weeks of work plus build-machine time:
 
 **Blockers and risks, in order:**
 - **Text on other macOS releases.** Skia's ICU calls bind to system ICU (section 1). Identical today; untested elsewhere. The alternative is a suffix-renamed static ICU, which adds about 11 MB of ICU data plus the code.
-- **The fork link option** does not exist yet, and it waits for `idle-wait-v3`.
-- **Size.** A single-file Calc should come to about 147 MB of fork runtime, 13 MB of native code, about 10 MB of JavaScript and about 5–18 MB of resources: about 175–190 MB, against 117 MB for today's stock `.app`. Almost all of the difference is the larger fork runtime, not this approach.
+- **The fork link option** does not exist yet. `relink.sh` stands in for it, and works on both `idle-wait-v2` and `idle-wait-v3`.
+- **Size.** A single-file Calc should come to about 145–147 MB of fork runtime (`idle-wait-v3` is 144.7 MB), 13 MB of native code, about 10 MB of JavaScript and about 5–18 MB of resources: about 175–190 MB, against 117 MB for today's stock `.app`. Almost all of the difference is the larger fork runtime, not this approach.
 - **No native addons or dylibs as embedded files** (section 2), so anything that cannot be built as a static archive cannot ship in the single file. Nothing found so far is in that position.
 
 ## Scripts
@@ -387,9 +419,9 @@ All are in `scripts/native/bun-single-file/`; each says its usage in its header.
 
 | Script | Purpose |
 |---|---|
-| `relink.sh` | Relinks a finished fork-Bun release build with extra archives and an exports file. Its link line mirrors Bun `8de7b3a4`; check it against `-t commands` on another commit. |
-| `build-probe.sh` | Builds the archives' export list, relinks and compiles `single.ts`. Its steps were run by hand; the script has not been run end to end. |
-| `single.ts`, `worker.ts`, `tiny.c` | The probe: tiny library, resources, wasm, worker, RTC and the Skia frame. |
+| `relink.sh` | Relinks a finished fork-Bun release build with extra archives and an exports file. Its link line mirrors Bun `8de7b3a4` and `414877b2` (identical apart from paths); check it against `-t commands` on another commit. |
+| `build-probe.sh` | Builds the archives' export list, relinks and compiles `single.ts`. Run end to end on `idle-wait-v3` (section 5). |
+| `single.ts`, `worker.ts`, `tiny.c`, `assets.d.ts` | The probe: tiny library, resources, wasm, worker, RTC, ANGLE and the Skia frame. |
 | `text.ts` | Paragraph shaping parity between the dylib and the static build. |
 | `angle-static.c`, `link-angle.sh` | ANGLE prelink and the GLES-on-Metal check. |
 | `fswatch.c`, `acceptance.sh` | The write tracer and the Phase 7 acceptance run. |

@@ -33,7 +33,7 @@ BUN_REPO="${BUN_REPO:-https://github.com/codebutler/bun.git}"
 BUN_REF="${BUN_REF:-414877b2d9eae778f93a59aa328729f4f1661a48}"
 # The stock Bun that runs Bun's build scripts (CI's version), and the LLVM
 # major Bun's build requires.
-BOOTSTRAP_VERSION="1.4.2"
+BOOTSTRAP_VERSION="1.4.5"
 LLVM_MAJOR="23"
 # The export the native loop looks up (native_loop.rs `HOOK`).
 HOOK="_us_loop_set_idle_wait_v2"

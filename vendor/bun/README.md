@@ -34,7 +34,7 @@ that a build error, package with `--loop appkit` (below).
 | Fork tag | `idle-wait-v3` → `414877b2d9eae778f93a59aa328729f4f1661a48` (`BUN_REF` in `build.sh`; branch `idle-wait-on-aa028373c5`) |
 | Upstream base | `aa028373c5`, upstream `main` of 2026-12-15 (1.5.0 in development), which compiles ahead of time (`--compile --aot`, marked experimental) |
 | Fork PRs | codebutler/bun#1 (v1, tag `idle-wait-v1`), codebutler/bun#2 (v2, tag `idle-wait-v2` on `ff812d4205`, 1.4.6-canary.1), rebased unchanged for `idle-wait-v3` |
-| Bootstrap | stock Bun 1.4.2 runs Bun's build scripts; LLVM 23 compiles |
+| Bootstrap | stock Bun 1.4.5 runs Bun's build scripts; LLVM 23 compiles |
 
 The base is upstream's `main` rather than the release that CI runs. One
 fork binary then builds JIT, `--compile` and `--compile --aot` bundles, and

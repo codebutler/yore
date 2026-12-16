@@ -1,7 +1,7 @@
 // Preloaded into every `bun test` realm (bunfig.toml [test] preload).
 //
 // Replaces FinalizationRegistry with one that never runs a cleanup callback,
-// to stay off a Bun 1.4.2 crash: oven-sh/bun#39994 (open). Bun's deferred-work
+// to stay off a Bun 1.4.2 crash: oven-sh/bun#39994 (closed unmerged). Bun's deferred-work
 // scheduler keeps FinalizationRegistry cleanup tickets in its own sets, so
 // JSC's end-of-collection pass cannot cancel a ticket whose realm died. Under
 // `--parallel` (which implies `--isolate`) every test file is a realm that
@@ -11,7 +11,7 @@
 // JSFinalizationRegistry::takeDeadHoldingsValue, charged to whichever file is
 // running then (in CI, the canvaskit files, whose `init()` allocates fresh
 // registries). The worker dies and every file queued behind it is aborted.
-// oven-sh/bun#42110 (merged after 1.4.2) narrows this for --isolate.
+// oven-sh/bun#42110 (in 1.4.3 and later) narrows this for --isolate.
 //
 // Nothing in the tree depends on a finalizer. The vendored wasm libraries
 // (CanvasKit's embind, Yoga) use them only to free wasm-heap memory for
@@ -20,7 +20,7 @@
 // `unregister` calls behave; callbacks never fire.
 //
 // Delete this file and bunfig.toml's preload once the pinned Bun (ci.yml
-// `bun-version`) ships the #39994 fix.
+// `bun-version`) ships a fix for the crash itself.
 class InertFinalizationRegistry {
   register() {}
   unregister() {

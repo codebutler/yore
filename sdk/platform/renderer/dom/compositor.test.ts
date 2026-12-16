@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  desktopLayerRect,
   hostsEnabled,
   invalidateHostedDescendant,
   paintShadowsInCssOrder,
@@ -270,4 +271,47 @@ test("mirror capture clones are marked drawable before waiting for paint records
   expect(markAt).toBeGreaterThan(-1);
   expect(markAt).toBeLessThan(appendAt);
   expect(appendAt).toBeLessThan(waitAt);
+});
+
+test("desktopLayerRect respects working-area insets and taskbar dock edges", async () => {
+  // Mobile top taskbar: desktop icons start below the 40px bar.
+  expect(desktopLayerRect(390, 844, { left: 0, top: 40, width: 390, height: 804 }, null)).toEqual({
+    left: 0,
+    top: 40,
+    width: 390,
+    height: 804,
+  });
+  // Desktop bottom taskbar: desktop icons sit above the 28px bar.
+  expect(desktopLayerRect(1280, 720, { left: 0, top: 0, width: 1280, height: 692 }, null)).toEqual({
+    left: 0,
+    top: 0,
+    width: 1280,
+    height: 692,
+  });
+  // Fallback to taskbar dock before workingArea is installed.
+  expect(desktopLayerRect(390, 844, null, { edge: "top", thickness: 40 })).toEqual({
+    left: 0,
+    top: 40,
+    width: 390,
+    height: 804,
+  });
+  expect(desktopLayerRect(1280, 720, null, { edge: "left", thickness: 56 })).toEqual({
+    left: 56,
+    top: 0,
+    width: 1224,
+    height: 720,
+  });
+  // Fallback to full viewport when neither workArea nor dock exists.
+  expect(desktopLayerRect(1280, 720, null, null)).toEqual({
+    left: 0,
+    top: 0,
+    width: 1280,
+    height: 720,
+  });
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const pin = source.slice(
+    source.indexOf("function pinDesktopLayers("),
+    source.indexOf("export function installDesktopHost("),
+  );
+  expect(pin).toContain("desktopLayerRect(vw, vh, desktopWorkArea(), _taskbarDock)");
 });

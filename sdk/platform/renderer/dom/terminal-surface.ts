@@ -18,6 +18,25 @@ import { keySampleFrom } from "./dom.ts";
 import type { DesktopKeySample } from "../../desktop-input-routing.ts";
 export type { TerminalSurfaceEvents } from "../../terminal/events.ts";
 
+const TOUCH_SCROLL_THRESHOLD_PX = 8;
+
+/** Translate a browser `beforeinput` event into the terminal text or key action
+ *  needed by mobile IMEs (e.g. Android Gboard Backspace and Enter). */
+export function beforeInputTerminalAction(
+  inputType: string,
+  data: string | null,
+):
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "key"; readonly key: "Backspace" | "Enter"; readonly keyCode: number }
+  | null {
+  if (inputType === "insertText" && data) return { type: "text", text: data };
+  if (inputType === "deleteContentBackward") return { type: "key", key: "Backspace", keyCode: 8 };
+  if (inputType === "insertLineBreak" || inputType === "insertParagraph") {
+    return { type: "key", key: "Enter", keyCode: 13 };
+  }
+  return null;
+}
+
 function colors(): TerminalColors {
   const theme = currentTheme();
   const color = (name: string) => {
@@ -75,6 +94,20 @@ export class TerminalSurface {
   #cursorOn = true;
   #blink: ReturnType<typeof setInterval> | undefined;
   #composing = false;
+  #touch: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastY: number;
+    accumY: number;
+    scrolling: boolean;
+    startTime: number;
+    startPoint: { column: number; row: number };
+    button: number;
+    shift: boolean;
+    alt: boolean;
+    ctrl: boolean;
+  } | null = null;
   constructor(
     host: HTMLElement,
     state: TerminalSurfaceState,
@@ -98,6 +131,7 @@ export class TerminalSurface {
       },
     );
     this.#canvas.style.display = "block";
+    this.#canvas.style.touchAction = "none";
     this.#input.setAttribute("aria-label", "Terminal input");
     this.#input.autocapitalize = "off";
     this.#input.spellcheck = false;
@@ -143,6 +177,9 @@ export class TerminalSurface {
           return;
         }
         if (event.isComposing || this.#composing) return;
+        // Mobile IMEs (notably Android Gboard) emit Unidentified / keyCode 229
+        // on Backspace and text input; let those flow through to beforeinput.
+        if (event.key === "Unidentified" || event.key === "Process" || key.keyCode === 229) return;
         if (
           (event.metaKey || (event.ctrlKey && event.shiftKey)) &&
           ["c", "v"].includes(event.key.toLowerCase())
@@ -214,10 +251,31 @@ export class TerminalSurface {
       "beforeinput",
       (event) => {
         if (this.#composing || event.isComposing) return;
-        if (event.inputType === "insertText" && event.data) {
-          event.preventDefault();
-          this.#sessionState.send({ type: "text", text: event.data, paste: false });
+        const action = beforeInputTerminalAction(event.inputType, event.data);
+        if (!action) return;
+        event.preventDefault();
+        if (action.type === "text") {
+          this.#sessionState.send({ type: "text", text: action.text, paste: false });
+        } else {
+          this.#sessionState.send({
+            type: "key",
+            key: {
+              kind: "down",
+              key: action.key,
+              code: action.key,
+              keyCode: action.keyCode,
+              location: 0,
+              repeat: false,
+              shift: false,
+              alt: false,
+              ctrl: false,
+              meta: false,
+              inText: true,
+              composing: false,
+            },
+          });
         }
+        this.#input.value = "";
       },
       { signal },
     );
@@ -274,6 +332,112 @@ export class TerminalSurface {
       this.#canvas.addEventListener(
         name,
         (event) => {
+          if (event.pointerType === "touch") {
+            if (kind === "down") {
+              // Do not call preventDefault() before focus on touch pointerdown:
+              // iOS Safari suppresses virtual keyboard summons when prevented.
+              this.#input.focus({ preventScroll: true });
+              if (this.#touch !== null) {
+                this.#touch = null;
+                return;
+              }
+              this.#touch = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                lastY: event.clientY,
+                accumY: 0,
+                scrolling: false,
+                startTime: event.timeStamp,
+                startPoint: this.#point(event),
+                button: event.button,
+                shift: event.shiftKey,
+                alt: event.altKey,
+                ctrl: event.ctrlKey,
+              };
+              return;
+            }
+            const gesture = this.#touch;
+            if (!gesture || event.pointerId !== gesture.pointerId) return;
+            if (kind === "move") {
+              const totalDx = event.clientX - gesture.startX;
+              const totalDy = event.clientY - gesture.startY;
+              if (!gesture.scrolling) {
+                if (
+                  Math.abs(totalDy) >= TOUCH_SCROLL_THRESHOLD_PX &&
+                  Math.abs(totalDy) >= Math.abs(totalDx)
+                ) {
+                  gesture.scrolling = true;
+                  gesture.accumY = totalDy;
+                  gesture.lastY = event.clientY;
+                  try {
+                    this.#canvas.setPointerCapture(event.pointerId);
+                  } catch {
+                    // Synthetic pointer events in tests may not have an active pointer id.
+                  }
+                } else {
+                  return;
+                }
+              } else {
+                gesture.accumY += event.clientY - gesture.lastY;
+                gesture.lastY = event.clientY;
+              }
+              event.preventDefault();
+              // Natural touch scroll: dragging down reveals earlier scrollback
+              // (wheel up, button 64); dragging up moves toward newer output
+              // (wheel down, button 65). TerminalModel scrolls scrollback when
+              // mouse reporting is off and forwards mouse wheel reports when on.
+              const step = Math.max(1, this.#sessionState.cellHeight * 2);
+              const ticks = Math.trunc(gesture.accumY / step);
+              if (ticks !== 0) {
+                gesture.accumY -= ticks * step;
+                const point = this.#point(event);
+                const button = ticks > 0 ? 64 : 65;
+                for (let i = 0; i < Math.min(Math.abs(ticks), 20); i++) {
+                  this.#sessionState.send({
+                    type: "pointer",
+                    kind: "wheel",
+                    ...point,
+                    button,
+                    shift: event.shiftKey,
+                    alt: event.altKey,
+                    ctrl: event.ctrlKey,
+                  });
+                }
+              }
+              return;
+            }
+            this.#touch = null;
+            if (kind === "up") {
+              if (gesture.scrolling) {
+                event.preventDefault();
+                return;
+              }
+              this.#input.focus({ preventScroll: true });
+              const point = this.#point(event);
+              this.#sessionState.send({
+                type: "pointer",
+                kind: "down",
+                time: gesture.startTime,
+                ...gesture.startPoint,
+                button: gesture.button,
+                shift: gesture.shift,
+                alt: gesture.alt,
+                ctrl: gesture.ctrl,
+              });
+              this.#sessionState.send({
+                type: "pointer",
+                kind: "up",
+                time: event.timeStamp,
+                ...point,
+                button: event.button,
+                shift: event.shiftKey,
+                alt: event.altKey,
+                ctrl: event.ctrlKey,
+              });
+            }
+            return;
+          }
           if (kind === "down") {
             this.#input.focus({ preventScroll: true });
             this.#canvas.setPointerCapture(event.pointerId);
@@ -530,6 +694,7 @@ export class TerminalSurface {
   dispose() {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#touch = null;
     this.#listeners.abort();
     this.#resize.disconnect();
     this.#offTheme();

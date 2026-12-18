@@ -46,7 +46,7 @@ import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import { reserveStrut, workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
-import { windowSystem as frameSystem } from "../../../sdk/gui/internal/widgets/window.ts";
+import { windowSystem as frameSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";

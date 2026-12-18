@@ -1008,6 +1008,38 @@ describe("DesktopInputRouter", () => {
     a.dispose();
     b.dispose();
   });
+
+  test("negative signed 32-bit pointer ids (iOS Safari touch) route and cancel cleanly", () => {
+    const host = fixture();
+    try {
+      const target = host.add(1, "touch", rect(0, 0, 100, 100));
+      const safariTouchId = -123456789;
+      host.router.pointer(
+        { type: "down", x: 10, y: 10, pointerId: safariTouchId, button: 0, buttons: 1 },
+        admitted,
+      );
+      host.router.pointer(
+        { type: "move", x: 20, y: 20, pointerId: safariTouchId, buttons: 1 },
+        admitted,
+      );
+      host.router.pointer(
+        { type: "up", x: 20, y: 20, pointerId: safariTouchId, button: 0, buttons: 0 },
+        admitted,
+      );
+      expect(target.root.pointers.map((sample) => sample.type)).toEqual(["down", "move", "up"]);
+      expect(target.root.pointers.every((sample) => sample.pointerId === safariTouchId)).toBe(true);
+
+      const secondTouchId = -987654321;
+      host.router.pointer(
+        { type: "down", x: 15, y: 15, pointerId: secondTouchId, button: 0, buttons: 1 },
+        admitted,
+      );
+      host.router.cancelPointer(secondTouchId);
+      expect(target.root.cancellations).toEqual([secondTouchId]);
+    } finally {
+      host.dispose();
+    }
+  });
 });
 
 test("opening a modal cancels a held shell pointer and blocked windows never click through", () => {

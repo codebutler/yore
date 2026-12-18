@@ -12780,8 +12780,8 @@ export class SkiaWidgetRenderer
     };
     switch (cancellation.type) {
       case "pointer": {
-        if (!Number.isSafeInteger(cancellation.pointerId) || cancellation.pointerId < 0)
-          throw new Error("Host pointer cancellation requires a non-negative safe integer id");
+        if (!Number.isSafeInteger(cancellation.pointerId))
+          throw new Error("Host pointer cancellation requires a safe integer id");
         const lifetime = tree.pointerLifetimes.get(cancellation.pointerId);
         if (lifetime)
           this.#cancelHostPointer(

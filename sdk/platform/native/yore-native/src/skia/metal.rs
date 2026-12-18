@@ -2,6 +2,10 @@
 //! clipboard, resize-transaction hold, and macOS peer wiring.
 //!
 //! Replaces `sdk/platform/native/skia/metal.mm` with the exact same `ys_*` C ABI.
+//!
+//! The same host runs on iOS, where SDL's window is a `UIWindow` with a Metal
+//! view. Each AppKit call below is `target_os = "macos"`; on iOS it has a
+//! UIKit counterpart or a named "unavailable" failure (`crate::ios`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -13,7 +17,9 @@ use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
-use block2::{DynBlock, RcBlock};
+#[cfg(target_os = "macos")]
+use block2::DynBlock;
+use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool, ClassBuilder, Sel};
 use objc2::{Encode, Encoding, class, msg_send, sel};
@@ -21,6 +27,12 @@ use objc2::{Encode, Encoding, class, msg_send, sel};
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
 };
+#[cfg(target_os = "ios")]
+use crate::ios::{
+    NSRect, NSSize, accessibility_tree, file_drag, file_panels, file_receive, menu_bar, print,
+    text_accessibility, yore_macos_last_error,
+};
+#[cfg(target_os = "macos")]
 use crate::macos::{
     NSPoint, NSRect, NSSize, accessibility_tree, file_drag, file_panels, file_receive, menu_bar,
     ns_app, nsstring, nsstring_to_string, print, text_accessibility, yore_macos_last_error,
@@ -71,16 +83,29 @@ const MTL_COMMAND_BUFFER_STATUS_COMPLETED: usize = 4;
 const MTL_COMMAND_BUFFER_STATUS_ERROR: usize = 5;
 
 // AppKit / Carbon Apple Event constants.
+#[cfg(target_os = "macos")]
 const NS_EVENT_TYPE_KEY_DOWN: usize = 10;
 const NS_EVENT_MODIFIER_SHIFT: usize = 1 << 17;
 const NS_EVENT_MODIFIER_CONTROL: usize = 1 << 18;
 const NS_EVENT_MODIFIER_OPTION: usize = 1 << 19;
 const NS_EVENT_MODIFIER_COMMAND: usize = 1 << 20;
 
+#[cfg(target_os = "macos")]
 const K_CORE_EVENT_CLASS: u32 = 0x6165_7674; // 'aevt'
+#[cfg(target_os = "macos")]
 const K_AE_QUIT_APPLICATION: u32 = 0x7175_6974; // 'quit'
+#[cfg(target_os = "macos")]
 const USER_CANCELED_ERR: i32 = -128;
+#[cfg(target_os = "macos")]
 const KEY_ERROR_NUMBER: u32 = 0x6572_726e; // 'errn'
+
+/// SDL's property for the platform window: an `NSWindow` on macOS, a
+/// `UIWindow` on iOS. Both answer `screen` (whose `maximumFramesPerSecond`
+/// is the display's fastest rate); nothing else is sent to it on iOS.
+#[cfg(target_os = "macos")]
+const NATIVE_WINDOW_POINTER: &CStr = SDL_PROP_WINDOW_COCOA_WINDOW_POINTER;
+#[cfg(target_os = "ios")]
+const NATIVE_WINDOW_POINTER: &CStr = SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER;
 
 // Window creation flags (`ys_window_create`).
 const WINDOW_BORDERLESS: c_int = 1 << 0;
@@ -168,17 +193,28 @@ unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGMainDisplayID() -> u32;
     fn CGDisplayBounds(display: u32) -> NSRect;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {
     static NSAppearanceNameAqua: *mut AnyObject;
     static NSAppearanceNameDarkAqua: *mut AnyObject;
-    static NSEventTrackingRunLoopMode: *const c_void;
+    #[link_name = "NSEventTrackingRunLoopMode"]
+    static TRACKING_RUN_LOOP_MODE: *const c_void;
+}
+
+#[cfg(target_os = "ios")]
+#[link(name = "UIKit", kind = "framework")]
+unsafe extern "C" {
+    #[link_name = "UITrackingRunLoopMode"]
+    static TRACKING_RUN_LOOP_MODE: *const c_void;
+    fn UIAccessibilityIsReduceMotionEnabled() -> Bool;
 }
 
 fn resize_trace() -> bool {
@@ -576,6 +612,7 @@ fn create_timed_command_queue(
 // YoreQuitEvents (process quit Apple Event handler)
 // ---------------------------------------------------------------------------
 
+#[cfg(target_os = "macos")]
 static QUIT_EVENTS_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
     let mut builder = ClassBuilder::new(c"YoreQuitEvents", class!(NSObject))
         .expect("YoreQuitEvents class registration");
@@ -591,6 +628,7 @@ static QUIT_EVENTS_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
 
 thread_local! {
     static LIVE_APP: RefCell<Weak<MetalApp>> = const { RefCell::new(Weak::new()) };
+    #[cfg(target_os = "macos")]
     static QUIT_EVENTS_INSTALLED: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
@@ -622,8 +660,12 @@ thread_local! {
 /// A test timer's accessibility query: what VoiceOver asks the window's first
 /// accessibility element for (its frame), from inside whatever runs the run
 /// loop when the timer fires (the idle wait, say).
+#[cfg_attr(target_os = "ios", allow(unused_variables))]
 extern "C" fn test_ax_query_cb(_timer: *mut c_void, info: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        #[cfg(target_os = "ios")]
+        let frame: Option<NSRect> = None;
+        #[cfg(target_os = "macos")]
         let frame = get_host(info as usize as u32).ok().and_then(|host| {
             let window = host.native_window().ok()?;
             unsafe {
@@ -718,6 +760,14 @@ pub(crate) fn live_input() -> Option<(usize, bool)> {
     Some((queued, gamepads))
 }
 
+/// iOS asks an app to quit through no event: the system ends it.
+#[cfg(target_os = "ios")]
+fn install_quit_events() {}
+
+#[cfg(target_os = "ios")]
+fn answer_termination(_suspension: *mut c_void, _allow: bool) {}
+
+#[cfg(target_os = "macos")]
 fn install_quit_events() {
     QUIT_EVENTS_INSTALLED.with(|slot| {
         let mut guard = slot.borrow_mut();
@@ -742,6 +792,7 @@ fn install_quit_events() {
     });
 }
 
+#[cfg(target_os = "macos")]
 fn answer_termination(suspension: *mut c_void, allow: bool) {
     unsafe {
         let manager: *mut AnyObject =
@@ -763,6 +814,7 @@ fn answer_termination(suspension: *mut c_void, allow: bool) {
     }
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn quit_events_handler(
     _this: *mut AnyObject,
     _cmd: Sel,
@@ -940,7 +992,7 @@ unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -
         let tracking: bool = unsafe {
             let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), currentRunLoop];
             let mode: *mut AnyObject = msg_send![run_loop, currentMode];
-            let b: Bool = msg_send![mode, isEqual: NSEventTrackingRunLoopMode.cast::<AnyObject>()];
+            let b: Bool = msg_send![mode, isEqual: TRACKING_RUN_LOOP_MODE.cast::<AnyObject>()];
             !mode.is_null() && b.as_bool()
         };
         if tracking {
@@ -1980,7 +2032,7 @@ impl MetalHost {
         let ns_win = unsafe {
             SDL_GetPointerProperty(
                 SDL_GetWindowProperties(win),
-                SDL_PROP_WINDOW_COCOA_WINDOW_POINTER.as_ptr(),
+                NATIVE_WINDOW_POINTER.as_ptr(),
                 ptr::null_mut(),
             )
             .cast::<AnyObject>()
@@ -2508,7 +2560,12 @@ fn make_window(
     require(!view.is_null(), sdl_error())?;
 
     let native_win = host.native_window()?;
+    // The AppKit peers attach to the window's content view; the iOS ones
+    // (`crate::ios`) take nothing.
+    #[cfg(target_os = "macos")]
     let content_view: *mut AnyObject = unsafe { msg_send![native_win, contentView] };
+    #[cfg(target_os = "ios")]
+    let content_view: *mut AnyObject = ptr::null_mut();
     let owner_ptr = Rc::as_ptr(&host) as *mut c_void;
 
     host.file_drag
@@ -2542,6 +2599,8 @@ fn make_window(
         let _: () = msg_send![&*layer, setDevice: &*app.device];
         let _: () = msg_send![&*layer, setPixelFormat: MTL_PIXEL_FORMAT_BGRA8_UNORM];
         let _: () = msg_send![&*layer, setFramebufferOnly: Bool::NO];
+        // Always synchronized on iOS, where the property does not exist.
+        #[cfg(target_os = "macos")]
         let _: () = msg_send![&*layer, setDisplaySyncEnabled: Bool::YES];
         // A frame the window outgrew stays its own size at the top left
         // until the next one: never scaled to the new bounds.
@@ -2626,6 +2685,45 @@ fn take_event(
     Ok(1)
 }
 
+#[cfg(target_os = "ios")]
+fn is_dark_appearance() -> bool {
+    // UIUserInterfaceStyleDark
+    const DARK: isize = 2;
+    unsafe {
+        let traits: *mut AnyObject = msg_send![class!(UITraitCollection), currentTraitCollection];
+        if traits.is_null() {
+            return false;
+        }
+        let style: isize = msg_send![traits, userInterfaceStyle];
+        style == DARK
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn is_reduced_motion() -> bool {
+    unsafe { UIAccessibilityIsReduceMotionEnabled() }.as_bool()
+}
+
+#[cfg(target_os = "ios")]
+fn is_app_active() -> bool {
+    // UIApplicationStateActive
+    const ACTIVE: isize = 0;
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        !app.is_null() && {
+            let state: isize = msg_send![app, applicationState];
+            state == ACTIVE
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn is_app_active() -> bool {
+    let active: Bool = unsafe { msg_send![ns_app(), isActive] };
+    active.as_bool()
+}
+
+#[cfg(target_os = "macos")]
 fn is_dark_appearance() -> bool {
     unsafe {
         let app = ns_app();
@@ -2648,6 +2746,7 @@ fn is_dark_appearance() -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn is_reduced_motion() -> bool {
     unsafe {
         let ws: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
@@ -2863,32 +2962,54 @@ pub unsafe extern "C" fn ys_app_menu_test(
                     return Ok(1);
                 }
 
-                unsafe {
-                    let native_win = host.native_window()?;
-                    let win_num: isize = msg_send![native_win, windowNumber];
-                    let proc_info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
-                    let uptime: f64 = msg_send![proc_info, systemUptime];
-                    let ns_chars = nsstring(characters);
-                    let event: *mut AnyObject = msg_send![
-                        class!(NSEvent),
-                        keyEventWithType: NS_EVENT_TYPE_KEY_DOWN,
-                        location: NSPoint { x: 0.0, y: 0.0 },
-                        modifierFlags: ns_flags,
-                        timestamp: uptime,
-                        windowNumber: win_num,
-                        context: ptr::null_mut::<AnyObject>(),
-                        characters: &*ns_chars,
-                        charactersIgnoringModifiers: &*ns_chars,
-                        isARepeat: Bool::NO,
-                        keyCode: key_code
-                    ];
-                    let _: () = msg_send![ns_app(), sendEvent: event];
-                }
+                send_appkit_key(&host, ns_flags, key_code, characters)?;
                 Ok(1)
             }
             _ => Err("unknown app menu test hook".to_string()),
         }
     })
+}
+
+/// Sends a key-down to AppKit as the menu bar receives it (`ys_app_menu_test`).
+#[cfg(target_os = "macos")]
+fn send_appkit_key(
+    host: &MetalHost,
+    ns_flags: usize,
+    key_code: u16,
+    characters: &str,
+) -> Result<(), String> {
+    unsafe {
+        let native_win = host.native_window()?;
+        let win_num: isize = msg_send![native_win, windowNumber];
+        let proc_info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        let uptime: f64 = msg_send![proc_info, systemUptime];
+        let ns_chars = nsstring(characters);
+        let event: *mut AnyObject = msg_send![
+            class!(NSEvent),
+            keyEventWithType: NS_EVENT_TYPE_KEY_DOWN,
+            location: NSPoint { x: 0.0, y: 0.0 },
+            modifierFlags: ns_flags,
+            timestamp: uptime,
+            windowNumber: win_num,
+            context: ptr::null_mut::<AnyObject>(),
+            characters: &*ns_chars,
+            charactersIgnoringModifiers: &*ns_chars,
+            isARepeat: Bool::NO,
+            keyCode: key_code
+        ];
+        let _: () = msg_send![ns_app(), sendEvent: event];
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "ios")]
+fn send_appkit_key(
+    _host: &MetalHost,
+    _ns_flags: usize,
+    _key_code: u16,
+    _characters: &str,
+) -> Result<(), String> {
+    Err("the menu bar is unavailable on iOS".to_string())
 }
 
 #[unsafe(no_mangle)]
@@ -2940,11 +3061,11 @@ pub unsafe extern "C" fn ys_app_poll(app: u32, out: *mut f64, bytes: usize) -> c
         )?;
         let owner = get_app(app)?;
         owner.pump()?;
-        let active: Bool = unsafe { msg_send![ns_app(), isActive] };
+        let active = is_app_active();
         unsafe {
             *out = if is_dark_appearance() { 1.0 } else { 0.0 };
             *out.add(1) = if is_reduced_motion() { 1.0 } else { 0.0 };
-            *out.add(2) = if active.as_bool() { 1.0 } else { 0.0 };
+            *out.add(2) = if active { 1.0 } else { 0.0 };
         }
         Ok(1)
     })
@@ -3381,7 +3502,7 @@ pub unsafe extern "C" fn ys_host_test(
                     if left <= 0.0 {
                         break;
                     }
-                    unsafe { CFRunLoopRunInMode(NSEventTrackingRunLoopMode, left, 0) };
+                    unsafe { CFRunLoopRunInMode(TRACKING_RUN_LOOP_MODE, left, 0) };
                 }
                 Ok(1)
             }
@@ -4310,7 +4431,28 @@ pub unsafe extern "C" fn ys_host_window_info(
             !out.is_null() && n >= 4 * size_of::<f64>(),
             "short window info",
         )?;
+        // An iOS window fills its screen: no window number, its origin at
+        // the screen's, and SDL's title.
+        #[cfg(target_os = "ios")]
+        unsafe {
+            let raw = SDL_GetWindowTitle(host.window.get());
+            let title_utf8 = if raw.is_null() {
+                &[][..]
+            } else {
+                CStr::from_ptr(raw).to_bytes()
+            };
+            *out = 0.0;
+            *out.add(1) = 0.0;
+            *out.add(2) = 0.0;
+            *out.add(3) = title_utf8.len() as f64;
+            if !title_utf8.is_empty() && title_bytes >= title_utf8.len() {
+                require(!title.is_null(), "missing window title buffer")?;
+                ptr::copy_nonoverlapping(title_utf8.as_ptr(), title, title_utf8.len());
+            }
+        }
+        #[cfg(target_os = "macos")]
         let window = host.native_window()?;
+        #[cfg(target_os = "macos")]
         unsafe {
             let content_view: *mut AnyObject = msg_send![window, contentView];
             let bounds: NSRect = msg_send![content_view, bounds];
@@ -4420,12 +4562,14 @@ pub unsafe extern "C" fn ys_window_set_hit_regions(
 
 /// Serials of `animate_frame`'s animations, so the end of one a later one
 /// replaced is not taken for the end of the later one.
+#[cfg(target_os = "macos")]
 static ANIMATION_SERIAL: AtomicU64 = AtomicU64::new(0);
 
 /// Moves and resizes `host`'s window to `frame` (screen coordinates) over the
 /// time AppKit gives a resize of that distance. The call returns at once: the
 /// frame changes step by step on the run loop, each step a resize the window
 /// reports and redraws like a drag of its edge.
+#[cfg(target_os = "macos")]
 fn animate_frame(host: &Rc<MetalHost>, ns_win: *mut AnyObject, frame: NSRect) {
     let serial = ANIMATION_SERIAL.fetch_add(1, Ordering::Relaxed) + 1;
     host.animation.set(serial);
@@ -4474,6 +4618,15 @@ impl MetalHost {
         if self.animation.replace(0) == 0 {
             return Ok(());
         }
+        // Nothing animates an iOS window's frame (`ys_window_animate_rect`).
+        #[cfg(target_os = "ios")]
+        return Ok(());
+        #[cfg(target_os = "macos")]
+        self.end_frame_animation()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn end_frame_animation(&self) -> Result<(), String> {
         let ns_win = self.native_window()?;
         unsafe {
             let here: NSRect = msg_send![ns_win, frame];
@@ -4515,12 +4668,16 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
             0 => require(unsafe { SDL_MinimizeWindow(window) }, sdl_error())?,
             1 => require(unsafe { SDL_MaximizeWindow(window) }, sdl_error())?,
             2 => require(unsafe { SDL_RestoreWindow(window) }, sdl_error())?,
+            #[cfg(target_os = "macos")]
             3 => {
                 let ns_win = host.native_window()?;
                 unsafe {
                     let _: () = msg_send![ns_win, orderFront: ptr::null_mut::<AnyObject>()];
                 }
             }
+            // Bring to front without focus: an iOS window is always in front.
+            #[cfg(target_os = "ios")]
+            3 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
             4 => require(unsafe { SDL_ShowWindow(window) }, sdl_error())?,
             5 => require(unsafe { SDL_HideWindow(window) }, sdl_error())?,
             6 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
@@ -4700,7 +4857,13 @@ pub extern "C" fn ys_window_animate_rect(
         if (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0 {
             return Ok(1);
         }
+        // An iOS window's frame is the system's to animate: it takes the
+        // rect at once.
+        #[cfg(target_os = "ios")]
+        return Ok(1);
+        #[cfg(target_os = "macos")]
         let ns_win = host.native_window()?;
+        #[cfg(target_os = "macos")]
         unsafe {
             // SDL's rect is the content's, from the main display's top left;
             // AppKit's frame is from its bottom left.
@@ -4721,6 +4884,7 @@ pub extern "C" fn ys_window_animate_rect(
             let frame: NSRect = msg_send![ns_win, frameRectForContentRect: content];
             animate_frame(&host, ns_win, frame);
         }
+        #[cfg(target_os = "macos")]
         Ok(0)
     });
     match hidden {
@@ -4797,7 +4961,7 @@ pub unsafe extern "C" fn ys_window_display(w: u32, out: *mut f64, bytes: usize) 
                 let mut hz = 0.0_f64;
                 let ns_win = SDL_GetPointerProperty(
                     SDL_GetWindowProperties(window),
-                    SDL_PROP_WINDOW_COCOA_WINDOW_POINTER.as_ptr(),
+                    NATIVE_WINDOW_POINTER.as_ptr(),
                     ptr::null_mut(),
                 )
                 .cast::<AnyObject>();

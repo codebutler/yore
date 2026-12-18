@@ -35,6 +35,7 @@ pub const SDL_HINT_OVERRIDE: SDL_HintPriority = 2;
 pub const SDL_HINT_KEYCODE_OPTIONS: &CStr = c"SDL_KEYCODE_OPTIONS";
 pub const SDL_HINT_MAC_SCROLL_MOMENTUM: &CStr = c"SDL_MAC_SCROLL_MOMENTUM";
 pub const SDL_PROP_WINDOW_COCOA_WINDOW_POINTER: &CStr = c"SDL.window.cocoa.window";
+pub const SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER: &CStr = c"SDL.window.uikit.window";
 
 pub const SDL_WINDOW_HIDDEN: SDL_WindowFlags = 0x0000_0008;
 pub const SDL_WINDOW_BORDERLESS: SDL_WindowFlags = 0x0000_0010;
@@ -357,7 +358,7 @@ pub type SDL_ClipboardDataCallback =
     Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut usize) -> *const c_void>;
 pub type SDL_ClipboardCleanupCallback = Option<unsafe extern "C" fn(*mut c_void)>;
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 unsafe extern "C" {
     pub fn SDL_GetError() -> *const c_char;
     pub fn SDL_free(mem: *mut c_void);
@@ -408,6 +409,7 @@ unsafe extern "C" {
     pub fn SDL_SetWindowSize(window: *mut SDL_Window, w: c_int, h: c_int) -> bool;
     pub fn SDL_GetWindowPosition(window: *mut SDL_Window, x: *mut c_int, y: *mut c_int) -> bool;
     pub fn SDL_SetWindowPosition(window: *mut SDL_Window, x: c_int, y: c_int) -> bool;
+    pub fn SDL_GetWindowTitle(window: *mut SDL_Window) -> *const c_char;
     pub fn SDL_SetWindowTitle(window: *mut SDL_Window, title: *const c_char) -> bool;
     pub fn SDL_SetWindowParent(window: *mut SDL_Window, parent: *mut SDL_Window) -> bool;
     pub fn SDL_SetWindowModal(window: *mut SDL_Window, modal: bool) -> bool;
@@ -520,7 +522,7 @@ unsafe extern "C" {
     pub fn SDL_ReleaseCameraFrame(camera: *mut SDL_Camera, frame: *mut SDL_Surface);
 }
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub fn sdl_error() -> String {
     unsafe {
         let ptr = SDL_GetError();

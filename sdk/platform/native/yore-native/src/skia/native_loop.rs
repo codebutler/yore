@@ -106,7 +106,10 @@ unsafe impl Send for Owned {}
 /// requires) and runs it on a thread of its own, in common modes.
 fn start_link() -> Result<(), String> {
     unsafe {
+        #[cfg(target_os = "macos")]
         let screen: *mut AnyObject = msg_send![class!(NSScreen), mainScreen];
+        #[cfg(target_os = "ios")]
+        let screen: *mut AnyObject = msg_send![class!(UIScreen), mainScreen];
         require(!screen.is_null(), "no main screen for the vsync link")?;
         let responds: bool =
             msg_send![screen, respondsToSelector: sel!(displayLinkWithTarget:selector:)];
@@ -206,14 +209,14 @@ pub extern "C" fn ys_loop_now() -> f64 {
 // own queue (`MetalApp::push_event`, from SDL's pump or a native callback),
 // in SDL's queue, or in AppKit's. Any other wake (an AppKit timer, a Core
 // Animation commit) goes back to sleep inside CFRunLoop without returning to
-// the runtime. JavaScript never runs inside it (`macos/script_guard.rs`).
+// the runtime. JavaScript never runs inside it (`apple/script_guard.rs`).
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::sdl::{SDL_AddEventWatch, SDL_Event, SDL_RemoveEventWatch};
-use crate::macos::script_guard;
+use crate::apple::script_guard;
 
 type CFRef = *mut c_void;
 type CFFileDescriptorCallBack = extern "C" fn(CFRef, usize, *mut c_void);
@@ -517,6 +520,11 @@ unsafe fn input_waiting() -> bool {
     if super::metal::resize_hold().is_some() {
         return false;
     }
+    // UIKit has no event queue to look at: its input reaches SDL's queue
+    // from the run loop the wait turns, and is counted there.
+    #[cfg(target_os = "ios")]
+    return false;
+    #[cfg(target_os = "macos")]
     unsafe {
         let app = crate::macos::ns_app();
         if app.is_null() {
@@ -758,7 +766,7 @@ pub extern "C" fn ys_loop_wait(fd: c_int, timeout_ms: f64) -> c_int {
 /// The main-thread check without the error machinery: the wait runs inside
 /// the runtime's tick, where nothing reads the native error.
 fn main_boundary_raw(f: impl FnOnce() -> c_int) -> c_int {
-    if !unsafe { crate::macos::is_main_thread() } {
+    if !unsafe { crate::apple::is_main_thread() } {
         return -1;
     }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(-1)
@@ -1033,9 +1041,18 @@ fn frame_waiting() -> bool {
 /// A paused display link for `ns_window`'s content view, retained (released
 /// by `drop_frame_link`), or null when the view has none (before macOS 14).
 /// Main thread.
+///
+/// On iOS the link is `CADisplayLink`'s own, on the main screen (an iOS
+/// window has no other).
 pub(crate) unsafe fn make_frame_link(ns_window: *mut AnyObject) -> *mut AnyObject {
     unsafe {
+        #[cfg(target_os = "macos")]
         let view: *mut AnyObject = msg_send![ns_window, contentView];
+        #[cfg(target_os = "ios")]
+        let view: *mut AnyObject = {
+            let _ = ns_window;
+            class!(CADisplayLink) as *const AnyClass as *mut AnyObject
+        };
         if view.is_null() {
             return std::ptr::null_mut();
         }

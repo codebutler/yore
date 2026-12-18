@@ -11,16 +11,16 @@ pub mod sdl;
 
 #[cfg(all(feature = "skia", target_os = "macos"))]
 pub mod camera;
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod metal;
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod native_loop;
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod paragraph_jobs;
 #[cfg(all(feature = "skia", feature = "webgl", target_os = "macos"))]
 pub mod webgl_image;
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub(crate) mod bridge {
     use std::ffi::{CString, c_char, c_int, c_void};
     use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -28,6 +28,7 @@ pub(crate) mod bridge {
     use objc2::rc::autoreleasepool;
 
     pub const TAG_METAL_APP: u32 = 1;
+    #[cfg(target_os = "macos")]
     pub const TAG_CAMERA: u32 = 2;
     pub const TAG_TEXT_JOB: u32 = 3;
 

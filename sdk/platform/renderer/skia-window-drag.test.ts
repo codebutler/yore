@@ -311,6 +311,23 @@ test("pointer-owning controls never start a frame drag: the kernel marks them, n
   }
 });
 
+test("a press reports the kind of pointer that made it", () => {
+  const f = fixture();
+  const kinds: (string | undefined)[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => kinds.push(event.pointerType));
+    f.root.flush();
+    for (const pointerType of ["mouse", "touch", "pen"] as const) {
+      f.pointer({ pointerType });
+      f.pointer({ pointerType, type: "up", buttons: 0 });
+    }
+    expect(kinds).toEqual(["mouse", "touch", "pen"]);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("pointer press counts preserve double clicks and reset after cancellation or movement", () => {
   const f = fixture();
   const counts: number[] = [];

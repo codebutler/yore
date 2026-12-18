@@ -11636,6 +11636,7 @@ export class SkiaWidgetRenderer
     y: number,
     keys: EventModifiers,
     pointerId?: number,
+    pointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse",
   ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
@@ -11660,7 +11661,7 @@ export class SkiaWidgetRenderer
         clientY: y,
         clickCount,
         ...(pointerId === undefined ? {} : { pointerId }),
-        pointerType: "mouse",
+        pointerType,
         bounds: tree.visualRect(id),
         modifiers: keys,
       });
@@ -14043,7 +14044,15 @@ export class SkiaWidgetRenderer
         tree.inputs.userInteractionEligible(pressed, pressedPath) &&
         tree.inputs.userInteractionEligible(pressed, presentationPath)
       )
-        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers, id);
+        this.#press(
+          tree,
+          pressed,
+          sample.x,
+          sample.y,
+          sample.modifiers ?? modifiers,
+          id,
+          sample.pointerType,
+        );
     }
     return delivery();
   }

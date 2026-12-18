@@ -14,7 +14,7 @@ drawn by Skia on Metal, and takes touch input. There are no web views.
 |---|---|
 | Yore's natives for iOS | **Yes, Simulator and device.** `scripts/native/bun-ios/build-natives.sh` builds SDL3, Skia, `libyore-skia.a`, `libyore-yoga.a` and `libyore_native.a` statically. It links them into the iOS Bun template for `aarch64-apple-ios-sim` and `aarch64-apple-ios`. Template sizes: 152,511,520 B (Simulator) and 152,263,584 B (device). |
 | An `ios-app` platform root | **Yes.** `shell/platforms/ios-app/` gives one full-screen window that follows the safe area, rotation and resizes, at the device scale. Every seam iOS lacks fails with a named "unavailable … on the iOS app" error. `shell/platforms/seams.ts` has an `ios-app` column. |
-| `build-app.ts calc --ios-sim <template>` | **Yes.** It produces a signed `.app` that the Simulator installs and launches. `--ios <template>` builds the device executable; the bundle is unsigned (see "Device"). |
+| `build-app.ts calc --ios-sim <template>` | **Yes.** It produces a signed `.app` that the Simulator installs and launches. `--ios <template>` compiles the device executable, but its bundle needs `--sign <identity>` (see "Device"). |
 | Calc works | **Yes, Simulator.** Tapping 1 2 × 3 = shows 36. Rotation relays out within the landscape insets, and turning back to portrait gives a pixel-identical frame. Background and foreground keep the process and its state, and no frames are drawn while hidden. |
 | On a device | **Not run.** `devicectl list devices` lists only the simulated iPhone, and signing needs an identity that was not used. |
 
@@ -85,10 +85,11 @@ draw inside that surface rather than in native popups.
 
 **Build:**
 
-- `build-app.ts --ios-sim <template>` and `--ios <template>` compile with the
+- `build-app.ts --ios-sim <template>` and `--ios <template>` compile with a
   macOS Bun into the iOS template (`bun-ios-launcher.ts`).
-- `ios-bundle.ts` writes the `.app` and its `Info.plist`, then signs it ad hoc
-  for the Simulator.
+- `ios-bundle.ts` writes the `.app` and its `Info.plist`, then signs it. A
+  Simulator bundle is signed ad hoc. A device bundle requires
+  `--sign <identity>`; without it the build stops with an error.
 
 ## Evidence
 
@@ -105,8 +106,11 @@ All results are from the Simulator: iPhone 17 Pro, iOS 26.5 runtime,
   at the bottom, and the keypad relays out. Turning back to portrait gives a
   frame identical to the first.
 - **Background and foreground:** the PID is unchanged and the display keeps
-  its value. The `framesAcquired` count is 5 before backgrounding and still 5
-  after 5 s hidden.
+  its value. The `framesAcquired` count is 5 when the app is hidden and still
+  5 when it is shown again.
+- Rotation and background/foreground were run on the build before
+  `origin/main` was merged (`ih-calc-ios2`). The 36 tap was repeated on the
+  final tree.
 
 **Launch and memory, interleaved.** Machine: M1 Pro, 10 cores, 32 GB,
 macOS 27.0, load average 5–14. Each round launches macOS AOT Calc and then iOS
@@ -136,8 +140,9 @@ option and the router's `pointerLeave`. They were checked three ways:
 
 - **Native Glyphs driver.** Two interleaved pairs, control `origin/main`
   against this branch. Damage verify and output-damage verify were seeded in
-  the profile. Every segment reports `mismatches: 0` and
-  `shiftedMismatches: 0`. `shotdiff` gives 0 px on all 18 shots in both
+  the profile. In every segment the drive's damage verify reports
+  `mismatches: 0` and `shiftedMismatches: 0`. In each run, the output-damage
+  oracle checked 5 clipped frames, and all 5 were `verified: "match"`. `shotdiff` gives 0 px on all 18 shots in both
   pairs, and control-against-control is also 0.
 - **Browser `?renderer=skia`.** Calc opens centred as before. A mix of mouse
   clicks and CDP touch taps gives 36.
@@ -145,9 +150,13 @@ option and the router's `pointerLeave`. They were checked three ways:
 
 ## Device
 
-The device template links, and `build-app.ts --ios` compiles Calc into it. The
-`.app` is not signed and was not installed. No device is attached, and no
-signing identity or provisioning profile was used.
+The device template links. `build-app.ts calc --ios <template>` compiles Calc
+into a 204,043,858-byte arm64 executable for platform iOS (minos 18.0) that
+keeps `LC_ENCRYPTION_INFO_64`. The compiler must be the macOS Bun built from
+`bun-ios` (`build/release-macos`, with phase 1's `b490720349`). Phase 1
+found that the release Bun's Mach-O writer refuses that load command. The build then stops at bundling:
+a device bundle requires `--sign <identity>`. No identity or provisioning
+profile was used, so nothing was signed or installed. No device is attached.
 
 ## What is left
 

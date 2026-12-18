@@ -80,12 +80,12 @@ export function lagoonFolder(glyph: GlyphState) {
   };
 }
 
-/** Fit a custom symbol into the blank front panel on the 16px grid.
+/** Fit a custom symbol into the blank front panel on the 24px grid.
  * List rows can request an inside icon as large as the entire folder. */
 export function lagoonFolderInset(iconSize: number, rect: Rect): Rect {
-  const size = Math.min(rect.width, (iconSize * 7) / 16);
+  const size = Math.min(rect.width, (iconSize * 9) / 24);
   const left = rect.left + (rect.width - size) / 2;
-  const top = rect.top + (rect.height - size) / 2 + iconSize / 16;
+  const top = rect.top + (rect.height - size) / 2 + (iconSize * 2.5) / 24;
   return { left, top, right: left + size, bottom: top + size, width: size, height: size };
 }
 

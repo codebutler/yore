@@ -61,6 +61,7 @@ export const REGIONS = {
   georgia: { label: "Georgia", bounds: [39.9, 41, 46.9, 43.7] },
   netherlands: { label: "Netherlands", bounds: [3.2, 50.7, 7.3, 53.6] },
   europe: { label: "Europe", bounds: [-25, 35, 45, 72] },
+  "roman-empire": { label: "Roman Empire", bounds: [-9.5, 22.6, 41.6, 56.0] },
 } as const;
 export type AtlasRegion = keyof typeof REGIONS;
 export function isRegionalMap(value: unknown): value is Exclude<AtlasRegion, "us"> {
@@ -930,6 +931,28 @@ const LATVIA_EDITIONS = [
     "Classified roads at 1:500,000 accuracy. City labels come from the Atlas base map.",
   ),
 ];
+const ROMAN_EMPIRE_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "roman-empire",
+    id: "atlas-roman-empire-150",
+    year: 150,
+    label: "Roman Empire 150",
+    kind: "regional",
+    source: "Itiner-e (2024) & Hanson OXREP (2016)",
+    publisher: "Itiner-e / OXREP",
+    released: "2024",
+    licence: "CC BY 4.0",
+    datum: "WGS84",
+    routable: true,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Roman Empire (Europe, North Africa, Near East)",
+    note: "14,769 named Roman road segments (299,171 km) from Itiner-e and 1,387 ancient cities from Hanson (2016). Directions route on the ancient road network; travel times use modern highway estimates.",
+    noDirections: null,
+    mapLabel: "Roman Empire c. 150 CE",
+  },
+];
 const WORLD_EDITIONS: readonly EditionSpec[] = [
   {
     region: "world",
@@ -979,6 +1002,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     romania: ROMANIA_EDITIONS,
     moldova: MOLDOVA_EDITIONS,
     netherlands: NETHERLANDS_EDITIONS,
+    "roman-empire": ROMAN_EMPIRE_EDITIONS,
   }[region];
 }
 
@@ -1010,6 +1034,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...ROMANIA_EDITIONS,
     ...MOLDOVA_EDITIONS,
     ...NETHERLANDS_EDITIONS,
+    ...ROMAN_EMPIRE_EDITIONS,
     ...WORLD_EDITIONS,
   ].sort((a, b) => a.year - b.year),
 );

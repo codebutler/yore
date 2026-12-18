@@ -1337,6 +1337,7 @@ export class SkiaTree {
   lastPress: {
     id: WidgetId;
     pointerId: number;
+    pointerType: "mouse" | "touch" | "pen" | "unknown";
     x: number;
     y: number;
     time: number;
@@ -11644,7 +11645,7 @@ export class SkiaWidgetRenderer
       throw new Error("Skia check activation requires shared behavior");
     tree.flush();
     if (!this.#eligible(tree, id)) return;
-    const clickCount = this.#countPress(tree, id, x, y, pointerId);
+    const clickCount = this.#countPress(tree, id, x, y, pointerId, pointerType);
     if (node.kind in frameIntents) {
       const type = frameIntents[node.kind as keyof typeof frameIntents];
       tree.events({
@@ -11705,19 +11706,30 @@ export class SkiaWidgetRenderer
   }
 
   /** A press's click count: one more than the last press's when it was on the
-   * same widget, by the same pointer, within 500ms and 4px (a double-click). */
-  #countPress(tree: SkiaTree, id: WidgetId, x: number, y: number, pointerId?: number): number {
+   * same widget, by the same pointer, within 500ms and 4px (a double-click).
+   * Each finger on a touch screen is a pointer of its own, so two taps are
+   * one sequence when both were touches, as a browser counts a double-tap. */
+  #countPress(
+    tree: SkiaTree,
+    id: WidgetId,
+    x: number,
+    y: number,
+    pointerId: number | undefined,
+    pointerType: "mouse" | "touch" | "pen" | "unknown",
+  ): number {
     const now = performance.now();
     const prior = tree.lastPress;
     const count =
       pointerId !== undefined &&
       prior &&
       prior.id === id &&
-      prior.pointerId === pointerId &&
+      (prior.pointerId === pointerId ||
+        (pointerType === "touch" && prior.pointerType === "touch")) &&
       continuesClickSequence(prior, { x, y, time: now })
         ? prior.count + 1
         : 1;
-    tree.lastPress = pointerId === undefined ? null : { id, pointerId, x, y, time: now, count };
+    tree.lastPress =
+      pointerId === undefined ? null : { id, pointerId, pointerType, x, y, time: now, count };
     return count;
   }
 
@@ -11737,7 +11749,7 @@ export class SkiaWidgetRenderer
         id,
         operation: tree.inputs.beginButtonOperation(id, "pointer"),
         bounds: tree.visualRect(id),
-        clicks: this.#countPress(tree, id, sample.x, sample.y, pointerId),
+        clicks: this.#countPress(tree, id, sample.x, sample.y, pointerId, pointerType),
       };
       tree.buttonPointerOperations.set(pointerId, tracked);
     }

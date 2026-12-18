@@ -359,3 +359,25 @@ test("pointer press counts preserve double clicks and reset after cancellation o
     f.dispose();
   }
 });
+
+test("two taps are a double-tap though each finger is a pointer of its own", () => {
+  const f = fixture();
+  const counts: number[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => counts.push(event.clickCount));
+    f.root.flush();
+    const tap = (pointerId: number, pointerType: "touch" | "mouse" = "touch") => {
+      f.pointer({ pointerId, pointerType });
+      f.pointer({ pointerId, pointerType, type: "up", buttons: 0 });
+    };
+    tap(10);
+    tap(11);
+    expect(counts).toEqual([1, 2]);
+    // A mouse click after a tap starts a sequence of its own.
+    tap(1, "mouse");
+    expect(counts).toEqual([1, 2, 1]);
+  } finally {
+    f.dispose();
+  }
+});

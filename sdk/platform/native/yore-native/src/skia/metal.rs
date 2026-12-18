@@ -99,6 +99,21 @@ const USER_CANCELED_ERR: i32 = -128;
 #[cfg(target_os = "macos")]
 const KEY_ERROR_NUMBER: u32 = 0x6572_726e; // 'errn'
 
+/// Whether `layer` presents in step with the display. An iOS
+/// `CAMetalLayer` always does (it has no `displaySyncEnabled`).
+fn layer_display_sync(layer: &AnyObject) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let b: Bool = unsafe { msg_send![layer, displaySyncEnabled] };
+        b.as_bool()
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let _ = layer;
+        true
+    }
+}
+
 /// SDL's property for the platform window: an `NSWindow` on macOS, a
 /// `UIWindow` on iOS. Both answer `screen` (whose `maximumFramesPerSecond`
 /// is the display's fastest rate); nothing else is sent to it on iOS.
@@ -1454,6 +1469,40 @@ impl MetalApp {
                     out.values[3] = b.y as f64;
                     out.values[4] = b.button as f64;
                 }
+                // A finger on a touch screen (a trackpad's are not: SDL
+                // reports those as the mouse and its wheel): app event 39,
+                // [2..3] where it is in window points, [4] the phase (1 down,
+                // 2 move, 3 up, 4 cancelled), [5] the finger, [6] pressure.
+                SDL_EVENT_FINGER_DOWN
+                | SDL_EVENT_FINGER_MOTION
+                | SDL_EVENT_FINGER_UP
+                | SDL_EVENT_FINGER_CANCELED => {
+                    let f = unsafe { e.tfinger };
+                    if unsafe { SDL_GetTouchDeviceType(f.touch_id) } != SDL_TOUCH_DEVICE_DIRECT {
+                        continue;
+                    }
+                    let Some(t) = &target else {
+                        continue;
+                    };
+                    let mut w: c_int = 0;
+                    let mut h: c_int = 0;
+                    if !unsafe { SDL_GetWindowSize(t.window.get(), &mut w, &mut h) } {
+                        continue;
+                    }
+                    out.values[0] = 39.0;
+                    out.values[2] = f.x as f64 * w as f64;
+                    out.values[3] = f.y as f64 * h as f64;
+                    out.values[4] = match event_type {
+                        SDL_EVENT_FINGER_DOWN => 1.0,
+                        SDL_EVENT_FINGER_MOTION => 2.0,
+                        SDL_EVENT_FINGER_UP => 3.0,
+                        _ => 4.0,
+                    };
+                    // The finger's id, kept exact in a double (UIKit's are
+                    // object addresses, well under 2^53).
+                    out.values[5] = (f.finger_id & ((1 << 53) - 1)) as f64;
+                    out.values[6] = f.pressure as f64;
+                }
                 SDL_EVENT_MOUSE_WHEEL => {
                     let w = unsafe { e.wheel };
                     if let Some(t) = &target {
@@ -1682,6 +1731,10 @@ fn event_window(e: &SDL_Event) -> SDL_WindowID {
             SDL_EVENT_MOUSE_MOTION => e.motion.window_id,
             SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => e.button.window_id,
             SDL_EVENT_MOUSE_WHEEL => e.wheel.window_id,
+            SDL_EVENT_FINGER_DOWN
+            | SDL_EVENT_FINGER_MOTION
+            | SDL_EVENT_FINGER_UP
+            | SDL_EVENT_FINGER_CANCELED => e.tfinger.window_id,
             SDL_EVENT_PINCH_BEGIN | SDL_EVENT_PINCH_UPDATE | SDL_EVENT_PINCH_END => {
                 e.pinch.window_id
             }
@@ -2274,6 +2327,20 @@ fn make_app(
                 SDL_HINT_MAC_SCROLL_MOMENTUM.as_ptr(),
                 c"1".as_ptr(),
                 SDL_HINT_DEFAULT,
+            )
+        },
+        sdl_error(),
+    )?;
+    // A touch screen's fingers arrive as touches (app event 39), which the
+    // shared input policy turns into presses and pans; SDL's own mouse made
+    // from the first finger would press twice.
+    #[cfg(target_os = "ios")]
+    require(
+        unsafe {
+            SDL_SetHintWithPriority(
+                SDL_HINT_TOUCH_MOUSE_EVENTS.as_ptr(),
+                c"0".as_ptr(),
+                SDL_HINT_OVERRIDE,
             )
         },
         sdl_error(),
@@ -3204,10 +3271,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             .layer
             .borrow()
             .as_ref()
-            .map(|layer| {
-                let b: Bool = unsafe { msg_send![&**layer, displaySyncEnabled] };
-                b.as_bool()
-            })
+            .map(|layer| layer_display_sync(layer))
             .unwrap_or(false);
 
         let st = host.state.borrow();
@@ -3879,10 +3943,7 @@ pub unsafe extern "C" fn ys_frame_present(
             .layer
             .borrow()
             .as_ref()
-            .map(|layer| {
-                let b: Bool = unsafe { msg_send![&**layer, displaySyncEnabled] };
-                b.as_bool()
-            })
+            .map(|layer| layer_display_sync(layer))
             .unwrap_or(false);
         require(display_sync, "display sync turned off: frames could tear")?;
 
@@ -4080,7 +4141,17 @@ pub unsafe extern "C" fn ys_frame_present(
                 trace_h
             );
         }
-        {
+        // When the drawable reaches the screen, where Metal says so: the iOS
+        // Simulator's drawables have no presented handler, and their
+        // presents go unreported (no shown frame, no dropped one).
+        let reports_present: bool = unsafe {
+            let b: Bool = msg_send![
+                &*drawable,
+                respondsToSelector: sel!(addPresentedHandler:)
+            ];
+            b.as_bool()
+        };
+        if reports_present {
             let timing_cb = Arc::clone(&timing);
             // The loop trace's present ring (native_loop.rs), while it runs.
             let committed =
@@ -4110,11 +4181,11 @@ pub unsafe extern "C" fn ys_frame_present(
             unsafe {
                 let _: () = msg_send![&*drawable, addPresentedHandler: &*block];
             }
+            host.state
+                .borrow_mut()
+                .timings
+                .push_back(Arc::clone(&timing));
         }
-        host.state
-            .borrow_mut()
-            .timings
-            .push_back(Arc::clone(&timing));
 
         let with_transaction: bool = host
             .layer
@@ -4979,6 +5050,16 @@ pub unsafe extern "C" fn ys_window_display(w: u32, out: *mut f64, bytes: usize) 
                     }
                 }
                 *out.add(9) = if hz > 0.0 { hz } else { 0.0 };
+            }
+            // Four more values ask for the window's safe area (in window
+            // points): what a notch, rounded corners or a home indicator
+            // leave alone. A whole desktop window's is the window.
+            if bytes >= 14 * size_of::<f64>() {
+                let mut safe = SDL_Rect::default();
+                require(SDL_GetWindowSafeArea(window, &mut safe), sdl_error())?;
+                for (i, v) in [safe.x, safe.y, safe.w, safe.h].into_iter().enumerate() {
+                    *out.add(10 + i) = v as f64;
+                }
             }
         }
         Ok(1)

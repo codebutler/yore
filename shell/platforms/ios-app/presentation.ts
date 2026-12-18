@@ -1,9 +1,13 @@
-// The iOS app's presentation: one full-screen native window (SDL's UIKit
-// window, drawn by Skia on Metal) holding the whole desktop, as the YoreOS
-// Bun desktop and the browser's `?renderer=skia` desktop hold theirs
+// The iOS presentation: one full-screen native window (SDL's UIKit window,
+// drawn by Skia on Metal) holding the whole desktop, as the YoreOS Bun
+// desktop and the browser's `?renderer=skia` desktop hold theirs
 // (createSkiaDesktopEnvironment). iOS has no popup windows and no window an
 // app may size, so the macOS app's one-OS-window-per-Yore-window host does
 // not apply: Yore's windows, menus and popovers are roots on this surface.
+//
+// The surface does not know what runs on it: a session starter is handed
+// the surface's environment and returns the session (a packaged app's,
+// presentIosPackage; the whole desktop's, scripts/native/desktop-ios.ts).
 //
 // The window follows the screen: a rotation or an iPad's Split View resizes
 // it, and the desktop's geometry follows. The safe area (the notch, the
@@ -27,7 +31,10 @@ import {
 } from "../../../sdk/platform/native/skia/objects.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
-import { createSkiaDesktopEnvironment } from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
+import {
+  createSkiaDesktopEnvironment,
+  type SkiaDesktopEnvironment,
+} from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
   skiaDesktopBackgroundAt,
   skiaKeyboardIngress,
@@ -37,6 +44,7 @@ import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import type { FilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
@@ -50,6 +58,8 @@ import { windowSystem as frameSystem } from "../../../sdk/gui/internal/window-sy
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { unavailable } from "../unavailable.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
@@ -83,6 +93,44 @@ const sleep = (milliseconds: number) =>
     else setTimeout(done, milliseconds);
   });
 
+/** A session on the surface: the windows its input goes to, and its life. */
+export interface IosSurfaceSession {
+  readonly windows: DesktopWindowSystem;
+  /** Aborted when the session ends by itself. */
+  readonly signal: AbortSignal;
+  /** Starts what the session shows (the app as it opens by itself, the
+   *  desktop's boot); a failure ends the app with it. */
+  start(): Promise<void>;
+  /** Whether it shows a window yet: its first presented frame ends the
+   *  launch trace. */
+  hasWindow(): boolean;
+  /** The OS asked the app to quit: settles once the session has handled it. */
+  requestQuit(): Promise<unknown>;
+  dispose(): Promise<void>;
+}
+
+/** What the surface gives the session it starts. */
+export interface IosSurfaceHost {
+  readonly environment: UiEnvironment;
+  /** The surface's desktop: its controls' bounds, for a display host. */
+  readonly desktop: SkiaDesktopEnvironment;
+  /** The native window: its clipboard, its text input. */
+  readonly peer: NativeSkiaWindow;
+  /** The appearance (iOS's under the user's choices). */
+  readonly preferences: ReturnType<typeof createAppearancePreferences>;
+  /** Ends this session and starts a new one (a fault's Restart). */
+  restart(): void;
+  /** Hears the session leaving (a quit, a restart). */
+  readonly onSuspend: (callback: () => void) => () => void;
+  /** Whether the app is in the background, and each change. */
+  readonly visibility: {
+    readonly hidden: () => boolean;
+    readonly onChange: (callback: (hidden: boolean) => void) => () => void;
+  };
+}
+
+export type IosSessionStarter = (host: IosSurfaceHost) => Promise<IosSurfaceSession>;
+
 /** The iOS app has no system file panels and no Trash yet. */
 const iosFilePanels: FilePanelHost = {
   embeddable: false,
@@ -112,7 +160,9 @@ function safeInsets(peer: NativeSkiaWindow, status: NativeSkiaStatus) {
   };
 }
 
-export async function presentIosPackage(
+/** A packaged app on the surface: its own composition (startPackagedSession)
+ *  over the device's files. */
+export function presentIosPackage(
   pkg: AppPackage,
   native: NativeSkia,
   layout: SkiaLayoutProvider,
@@ -121,6 +171,48 @@ export async function presentIosPackage(
   bindings: readonly SingleAppBinding[],
   screen: IosScreenReport,
   audio?: (() => NativeAudioOutput) | null,
+) {
+  return presentIosSurface(native, layout, readAsset, screen, async (host) => {
+    const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
+    const session = await startPackagedSession(pkg, files, {
+      environment: host.environment,
+      platformName: "ios-app",
+      platform: {
+        isApple: true,
+        portableLinkBase: "https://yore.computer/",
+        filePanels: iosFilePanels,
+        faults: nativeFaultHost(() => {
+          host.restart();
+        }),
+        launchLink: () => null,
+        desktop: PLAIN_DESKTOP_PRESENTATION,
+      },
+      bindings,
+      clipboard: nativeClipboardHost(() => host.peer),
+      audio: audio ?? null,
+      preferences: host.preferences,
+      onSuspend: host.onSuspend,
+      visibility: host.visibility,
+    });
+    return {
+      windows: session.windows,
+      signal: session.signal,
+      start: () => session.openApp(),
+      hasWindow: session.hasWindow,
+      requestQuit: () => session.requestQuit(),
+      dispose: session.dispose,
+    };
+  });
+}
+
+/** Runs sessions on the full-screen surface until one ends by itself or
+ *  iOS quits the app; a fault's Restart starts the next. */
+export async function presentIosSurface(
+  native: NativeSkia,
+  layout: SkiaLayoutProvider,
+  readAsset: AssetReader,
+  screen: IosScreenReport,
+  startSession: IosSessionStarter,
 ) {
   const fonts = await loadCoreFontAssets(readAsset);
   const text = new SkiaText(native.kit, fonts);
@@ -138,7 +230,7 @@ export async function presentIosPackage(
       for (;;) {
         const restart = new AbortController();
         const result = await runSurface({
-          pkg,
+          startSession,
           native,
           layout,
           peer,
@@ -149,9 +241,6 @@ export async function presentIosPackage(
           keyboard,
           assets,
           preferences,
-          realFiles,
-          bindings,
-          audio: audio ?? null,
           restart,
         });
         status = result.status;
@@ -173,7 +262,7 @@ export async function presentIosPackage(
 }
 
 interface SurfaceRun {
-  readonly pkg: AppPackage;
+  readonly startSession: IosSessionStarter;
   readonly native: NativeSkia;
   readonly layout: SkiaLayoutProvider;
   readonly peer: NativeSkiaWindow;
@@ -184,9 +273,6 @@ interface SurfaceRun {
   readonly keyboard: UiKeyboard;
   readonly assets: ReturnType<typeof assetService>;
   readonly preferences: ReturnType<typeof createAppearancePreferences>;
-  readonly realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords };
-  readonly bindings: readonly SingleAppBinding[];
-  readonly audio: (() => NativeAudioOutput) | null;
   /** Aborted by a fault's Restart: the session ends and a new one starts. */
   readonly restart: AbortController;
 }
@@ -208,13 +294,17 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
   };
   /** Frames acquired, for the layout trace: none may be while hidden. */
   let framesAcquired = 0;
-  /** Set once the app has a window: its first presented frame ends the launch. */
+  /** Set once the session has a window: its first presented frame ends the launch. */
   let appShown = false;
   const launch = launchTrace("ios-app");
+  // A Canvas handed to a worker (an engine's or an emulator's) draws into
+  // RGBA pixels the desktop composites; iOS has no worker WebGL context.
+  const workerSurfaces = createNativePixelWorkerSurfaces(native.kit);
   const host = await createSkiaDesktopEnvironment({
     kit: native.kit,
     pictureContext: native.kit,
     effects: native.effects,
+    workerSurfaces,
     layout: run.layout,
     editingHost: {
       keyboardPlatform: "mac",
@@ -254,6 +344,13 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       geometry: status.geometry,
       acquireFrame(geometry) {
         if (deviceLost || status.hidden) return null;
+        // Two frames already wait on the GPU and the native host refuses a
+        // third ("presentation backpressure"): this one is drawn again once
+        // a slot is free, as the macOS window host leaves it for a later pump.
+        if (peer.poll().inFlight >= 2) {
+          unshown = true;
+          return null;
+        }
         let frame;
         try {
           frame = peer.acquireFrame(geometry);
@@ -307,26 +404,16 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
   const suspendListeners = new Set<() => void>();
   let focused = status.focused;
   const releases: Array<() => void> = [];
-  let owner: Awaited<ReturnType<typeof startPackagedSession>> | null = null;
+  let owner: IosSurfaceSession | null = null;
   try {
-    const files = createRealFileSystem({ ops: realFileOperations(), ...run.realFiles });
-    owner = await startPackagedSession(run.pkg, files, {
+    owner = await run.startSession({
       environment: host.environment,
-      platformName: "ios-app",
-      platform: {
-        isApple: true,
-        portableLinkBase: "https://yore.computer/",
-        filePanels: iosFilePanels,
-        faults: nativeFaultHost(() => {
-          restart.abort();
-        }),
-        launchLink: () => null,
-        desktop: PLAIN_DESKTOP_PRESENTATION,
-      },
-      bindings: run.bindings,
-      clipboard: nativeClipboardHost(() => peer),
-      audio: run.audio,
+      desktop: host,
+      peer,
       preferences,
+      restart() {
+        restart.abort();
+      },
       onSuspend(callback) {
         suspendListeners.add(callback);
         return () => {
@@ -385,9 +472,9 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         }
       },
     });
-    // Opened as the app opens by itself; a failure ends the app with it.
+    // Started as the session starts by itself; a failure ends the app with it.
     const start: { failure: { error: unknown } | null } = { failure: null };
-    session.openApp().catch((error: unknown) => {
+    session.start().catch((error: unknown) => {
       start.failure = { error };
     });
     const traceLayout = (why: string) => {
@@ -487,6 +574,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         } finally {
           stopTicker();
           host.dispose();
+          workerSurfaces.dispose();
         }
       }
     }

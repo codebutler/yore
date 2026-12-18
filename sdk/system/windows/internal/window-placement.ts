@@ -152,6 +152,13 @@ export function placeWindow(
     if (request.center) {
       const stop = host.observeSize((width, height) => {
         if (!width || !height || !host.current()) return;
+        // A window maximized before its size arrived (a phone's: every
+        // window is) fills the working area; centring it in the viewport
+        // would push it under the status bar.
+        if (windowSystem(appWindow).frameState().maximized) {
+          stop();
+          return;
+        }
         const screen = host.viewport();
         let left = snap(Math.max(0, (screen.width - width) / 2));
         let top = snap(Math.max(0, (screen.height - height) / 2));

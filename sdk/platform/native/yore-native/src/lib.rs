@@ -8,6 +8,12 @@
 #[cfg(feature = "input")]
 pub mod input;
 
+#[cfg(all(feature = "macos", target_vendor = "apple"))]
+pub mod apple;
+
+#[cfg(all(feature = "skia", target_os = "ios"))]
+pub mod ios;
+
 #[cfg(all(feature = "macos", target_os = "macos"))]
 pub mod macos;
 

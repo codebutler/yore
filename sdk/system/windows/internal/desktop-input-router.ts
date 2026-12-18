@@ -562,7 +562,13 @@ export class DesktopInputRouter {
     if (terminal) this.#pointerRoutes.delete(id);
     else route.buttons = buttons;
     try {
-      return route.target.root.pointer({ ...sample, pointerId: id, buttons });
+      const taken = route.target.root.pointer({ ...sample, pointerId: id, buttons });
+      // A touch pointer exists only while the finger touches: lifted, it
+      // hovers nothing (a browser's pointerleave after a touch's pointerup),
+      // so the control it tapped does not stay lit.
+      if (terminal && sample.pointerType === "touch" && this.#targetCurrent(route.target))
+        route.target.root.pointerLeave(id);
+      return taken;
     } catch (error) {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
       throw error;

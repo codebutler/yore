@@ -8,8 +8,8 @@ import { unavailable } from "../../unavailable.ts";
 import { bindClipboardHost } from "../../../../sdk/platform/clipboard.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindClipboard: SingleAppBinding = ({ clipboard }) => {
-  if (!clipboard) unavailable("The clipboard", "macos-app");
+const bindClipboard: SingleAppBinding = ({ clipboard, platformName }) => {
+  if (!clipboard) unavailable("The clipboard", platformName);
   return bindSeam("bindClipboardHost", () => bindClipboardHost(clipboard));
 };
 export default bindClipboard;

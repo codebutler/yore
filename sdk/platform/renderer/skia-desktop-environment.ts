@@ -24,7 +24,12 @@ import {
 import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
+import {
+  SkiaWidgetRenderer,
+  type SkiaLayoutProvider,
+  type SkiaTarget,
+  type SkiaTree,
+} from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
 import { storageHost } from "../storage-host.ts";
 import { outputDamageDisabled } from "./output-damage-debug.ts";
@@ -101,6 +106,9 @@ interface SkiaDesktopEnvironmentCommonOptions {
   /** Stable native GPU owner across transient presentation drawables. */
   readonly pictureContext?: object;
   readonly effects?: SkiaEffectMeshBackend;
+  /** The layout engine; Yoga's wasm on layout workers when absent. A host
+   *  with native Yoga (and no layout workers) supplies it. */
+  readonly layout?: SkiaLayoutProvider;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
   readonly typography?: TypographyState;
@@ -714,7 +722,7 @@ export async function createSkiaDesktopEnvironment(
       if (failures.length > 1)
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
-  })("broker", () => currentTrees().reverse());
+  })("broker", () => currentTrees().reverse(), undefined, options.layout);
   releaseRendererObjects = () => {
     renderer.releaseEngineObjects();
   };

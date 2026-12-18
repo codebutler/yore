@@ -66,9 +66,12 @@ Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, 
 
 University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
 
-## Norway 2006
+## Norway 2006 & 2007
 
-Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data 2006. 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data snapshots:
+
+- **Norway 2006**: 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+- **Norway 2007**: 723,553 road segments at 1:50,000 across 431 municipalities, including 161,934 numbered European, national and county routes and 2,878 named settlements.
 
 © Kartverket, CC BY 4.0.
 
@@ -736,6 +739,12 @@ then returns to the trip's own year. It changes nothing in the trip. A
 change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
+
+## Roman Empire c. 150 CE
+
+Choose **Roman Empire** in Layers for the ancient Roman road network at its second-century peak. 14,769 named Roman road segments (299,171 km) from Itiner-e and 1,387 ancient cities from Hanson (2016). Directions route on the ancient road network; travel times use modern highway estimates.
+
+Roads from [Itiner-e static version 2024](https://zenodo.org/records/17122148) (de Soto, Pažout, Brughmans et al., *Nature Scientific Data* 2025, CC BY 4.0). Ancient cities from J. W. Hanson (2016), *Cities of the Roman Empire* ([OXREP](https://doi.org/10.5287/bodleian:eqapevAn8), CC BY 4.0).
 
 ## World c. 1980s
 

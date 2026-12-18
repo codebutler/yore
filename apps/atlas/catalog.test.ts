@@ -73,6 +73,7 @@ describe("the edition catalog", () => {
               netherlands: "Atlas NL",
               world: "Atlas World",
               europe: "Atlas EUR",
+              "roman-empire": "Atlas Rome",
               us: "Atlas Data",
             }[e.region] +
             " " +
@@ -373,8 +374,12 @@ describe("the edition catalog", () => {
       version: 2,
       volumeName: "Atlas Data 1980",
     });
-    expect(ROAD_ROWS.at(-1)).toEqual({ id: "atlas-1980", label: "1980 Edition", sub: "GBF/DIME" });
-    expect(STREET_FILE_EDITIONS[0]).toBe("atlas-1980");
+    expect(ROAD_ROWS.filter((row) => !editionById(row.id)?.region).at(-1)).toEqual({
+      id: "atlas-1980",
+      label: "1980 Edition",
+      sub: "GBF/DIME",
+    });
+    expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)[0]).toBe("atlas-1980");
     expect(addressEditionYear("atlas-1980")).toBe(1980);
     expect(editionRoutes("atlas-1980")).toBe(false);
     expect(editionRoutes("atlas-1992")).toBe(true);

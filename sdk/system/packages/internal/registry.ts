@@ -567,6 +567,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas NC 2019",
   },
+  "atlas-roman-empire-150": {
+    pkgId: "atlas-roman-empire-150",
+    title: "Atlas Roman Empire 150",
+    isoName: "atlas-roman-empire-150.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-roman-empire-150/2.iso",
+    bytes: 7340032,
+    sha256: "5c8f502cd69eca3202ae832e4a7ae67bf96e903478a085844fbb99488595f0ba",
+    version: 2,
+    volumeName: "Atlas Rome 150",
+  },
   "atlas-new-zealand-2007": {
     pkgId: "atlas-new-zealand-2007",
     title: "Atlas New Zealand 2007",

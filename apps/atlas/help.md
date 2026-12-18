@@ -737,6 +737,12 @@ change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
 
+## Roman Empire c. 150 CE
+
+Choose **Roman Empire** in Layers for the ancient Roman road network at its second-century peak. 14,769 named Roman road segments (299,171 km) from Itiner-e and 1,387 ancient cities from Hanson (2016). Directions route on the ancient road network; travel times use modern highway estimates.
+
+Roads from [Itiner-e static version 2024](https://zenodo.org/records/17122148) (de Soto, Pažout, Brughmans et al., *Nature Scientific Data* 2025, CC BY 4.0). Ancient cities from J. W. Hanson (2016), *Cities of the Roman Empire* ([OXREP](https://doi.org/10.5287/bodleian:eqapevAn8), CC BY 4.0).
+
 ## World c. 1980s
 
 Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.

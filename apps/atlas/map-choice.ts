@@ -130,11 +130,14 @@ export function choiceFromEdition(id: string, fallbackYear: number): MapChoice {
   return { map: "base", year };
 }
 
+export function firstMapYear(region?: AtlasRegion): number {
+  return Math.min(YEAR_MIN, editionsOf(region)[0]?.year ?? YEAR_MIN);
+}
 export function lastMapYear(region?: AtlasRegion): number {
   return Math.max(YEAR_MAX, editionsOf(region).at(-1)?.year ?? YEAR_MAX);
 }
 export function clampYear(y: number, region?: AtlasRegion): number {
-  return Math.min(lastMapYear(region), Math.max(YEAR_MIN, Math.round(y)));
+  return Math.min(lastMapYear(region), Math.max(firstMapYear(region), Math.round(y)));
 }
 
 const isRecord = (v: unknown): v is { readonly [key: string]: unknown } =>

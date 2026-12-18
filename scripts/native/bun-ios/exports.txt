@@ -1,0 +1,2 @@
+_bi_probe_add
+_bi_probe_hello

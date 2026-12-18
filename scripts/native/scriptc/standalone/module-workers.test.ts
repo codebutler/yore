@@ -75,6 +75,23 @@ test("a worker's program is read where it starts, through a const, a default or 
   ]);
 });
 
+test("a start from an object URL runs code made at run time: listed, not refused", () => {
+  const source = [
+    'new Worker(URL.createObjectURL(new Blob(["x"])));',
+    'const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));',
+    'new Worker(blobUrl, { type: "module" });',
+    "let other = make();",
+    "new Worker(other);",
+  ].join("\n");
+  const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
+  expect(reading.programs).toEqual([]);
+  expect(reading.runtime).toEqual([
+    'apps/x/view.ts:1: new Worker(URL.createObjectURL(new Blob(["x"])))',
+    'apps/x/view.ts:3: new Worker(blobUrl, { type: "module" })',
+  ]);
+  expect(reading.unreadable).toEqual(["apps/x/view.ts:5: new Worker(other)"]);
+});
+
 test("an app's workers include those its forwarders' callers name, and those workers start", async () => {
   const root = await fixture("graph", {
     "apps/probe/main.ts": [

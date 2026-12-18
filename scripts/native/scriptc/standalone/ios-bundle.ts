@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { cp, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { bundleManifest, bundleVersion } from "./bundle.ts";
+import { bundleVersion } from "./bundle.ts";
 import { claimedSchemes, type PlistManifest } from "./info-plist.ts";
 
 /** Where an iOS build runs. */
@@ -88,11 +88,12 @@ ${lines.join("\n")}
 `;
 }
 
-/** Writes `out` (a new `.app`) for app `id` from `executable` and
- *  `resources`, then signs it: ad hoc, or with `sign` (a codesign
- *  identity) for a device. */
+/** Writes `out` (a new `.app`) for `manifest` (an app's, bundle.ts's
+ *  bundleManifest, or the desktop's) from `executable` and `resources`,
+ *  then signs it: ad hoc, or with `sign` (a codesign identity) for a
+ *  device. */
 export async function bundleIosApp(options: {
-  id: string;
+  manifest: PlistManifest;
   executable: string;
   resources: string;
   out: string;
@@ -110,7 +111,7 @@ export async function bundleIosApp(options: {
   }
   if (options.target === "device" && !options.sign)
     throw new Error("A device build is signed with an identity: give --sign <identity>");
-  const manifest = bundleManifest(options.id);
+  const { manifest } = options;
   const version = bundleVersion(options.version, null);
   const executable = resolve(options.executable);
   const minimumOs = minimumOsOf(execFileSync("otool", ["-l", executable], { encoding: "utf8" }));

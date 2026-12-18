@@ -99,6 +99,7 @@ export const TOOLS = [
   "scripts/e2e/retained-terminal-surface.mjs",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
+  "scripts/native/scriptc/standalone/bun-desktop-wren-worker.ts",
   "scripts/native/scriptc/standalone/bun-wren-worker.ts",
   "scripts/native/scriptc/standalone/reduced-wren-check.ts",
   "scripts/native/scriptc/standalone/wren-session-check.ts",

@@ -812,6 +812,27 @@ const NORWAY_EDITIONS: readonly EditionSpec[] = [
       "N50 topographic road centrelines supply no house-number ranges or routing topology.",
     mapLabel: "Norway 2006",
   },
+  {
+    region: "norway",
+    id: "atlas-norway-2007",
+    year: 2007,
+    label: "Norway 2007",
+    kind: "regional",
+    source: "N50 Kartdata Historiske Data 2007",
+    publisher: "Kartverket",
+    released: "2007-01-11",
+    licence: "CC BY 4.0 (Kartverket)",
+    datum: "ETRS89",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Norway (431 municipalities)",
+    note: "723,553 road segments at 1:50,000 across 431 municipalities, including 161,934 numbered European, national and county routes and 2,878 named settlements.",
+    noDirections:
+      "N50 topographic road centrelines supply no house-number ranges or routing topology.",
+    mapLabel: "Norway 2007",
+  },
 ];
 const SVALBARD_EDITIONS: readonly EditionSpec[] = [
   {

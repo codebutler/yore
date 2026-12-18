@@ -66,9 +66,12 @@ Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, 
 
 University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
 
-## Norway 2006
+## Norway 2006 & 2007
 
-Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data 2006. 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data snapshots:
+
+- **Norway 2006**: 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+- **Norway 2007**: 723,553 road segments at 1:50,000 across 431 municipalities, including 161,934 numbered European, national and county routes and 2,878 named settlements.
 
 © Kartverket, CC BY 4.0.
 

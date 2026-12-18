@@ -545,6 +545,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas NO 2006",
   },
+  "atlas-norway-2007": {
+    pkgId: "atlas-norway-2007",
+    title: "Atlas Norway 2007",
+    isoName: "atlas-norway-2007.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-norway-2007/1.iso",
+    bytes: 10223616,
+    sha256: "b6a22a5fd273c0d7cdef093397e14d902800fe712daae320c3140d4ed916c4c2",
+    version: 1,
+    volumeName: "Atlas NO 2007",
+  },
   "atlas-svalbard-2009": {
     pkgId: "atlas-svalbard-2009",
     title: "Atlas Svalbard 2009",

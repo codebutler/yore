@@ -14,7 +14,7 @@ Phase 1 is the runtime alone: no Yore UI.
 
 | # | Step | Result |
 |---|---|---|
-| 1 | JavaScriptCore for iOS with the AOT backend | **Yes; runs on the Simulator, builds for the device.** `jsc` and `testaot` build for `arm64-apple-ios18.0-simulator` and `arm64-apple-ios18.0`. With 3 small fork changes, the AOT runtime description (1178 layout facts plus the header) is byte-identical to macOS's. |
+| 1 | JavaScriptCore for iOS with the AOT backend | **Yes; runs on the Simulator, builds for the device.** `jsc` and `testaot` build for `arm64-apple-ios18.0-simulator`, and `jsc` for `arm64-apple-ios18.0` (`testaot` was not built for the device). With 3 small fork changes, the AOT runtime description (1178 layout facts plus the header) is byte-identical to macOS's. |
 | 2 | Bun runtime for iOS | **Yes, Simulator.** `bun-profile` links for the Simulator and runs `bun --revision`, scripts, workers, sockets, sqlite, Intl and wasm with the JIT off. The Rust side needed one mechanical sweep. It also links for the device (`arm64-apple-ios18.0`, every import present in the iPhoneOS SDK) but has not run there. |
 | 3 | `--compile --aot` → signed `.app` → `simctl launch --console` | **Yes, Simulator.** The **macOS** release Bun compiles the program ahead of time into the iOS template. The `.app` prints the probe's result, calls a statically linked C function through `bun:ffi`, and runs wasm, all with the JIT off. For the device, the same program compiles into a device executable and `.app`, after one fork fix to Bun's Mach-O writer. |
 | — | On a device | **Not run: no device attached** (`devicectl list devices` lists only the Simulator). The device `.app` is not signed: no usable identity and profile. See "Device". |
@@ -292,19 +292,29 @@ instead:
 - **Payload layout differs from the Simulator's.** On the device template
   Bun splits the payload into `__BUN` (r--, 448 KB), `__BUN_CODE` (r-x,
   1,040 KB) and `__BUN_DATA` (r--, 96 KB). On the Simulator template, with
-  either compiler, it is one r-x `__BUN` of 1.6 MB. The cause was not
-  investigated. On a device, only `__BUN_CODE` would be executable, which
-  suits code signing better.
+  either compiler, it is one r-x `__BUN` of 1.6 MB, as on macOS.
+  - The cause is header room. Splitting needs room for two more segment
+    commands; when it is missing, `split_payload` keeps one executable
+    segment. The Simulator and macOS templates have 152 bytes between the
+    load commands (2952 bytes) and `__text` (offset 3136). The device
+    template's `__text` starts at 16384, the page the encryption range
+    begins at, so it has room.
+  - All three templates use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), so
+    fixup format plays no part.
+  - So the device executable is the only one that went through the split,
+    the header rewrite and the new encryption-range remap. It is checked
+    statically only: `codesign --verify --strict` passes on the bare
+    executable (`valid on disk`, `satisfies its Designated Requirement`),
+    and `dyld_info -fixups` parses 137,239 fixups. dyld has never loaded it.
 - **Imports.** `check-ios-imports.py probe iphoneos`: 648 imports from 4
   libraries, none missing from the iPhoneOS SDK's `.tbd` files. The checker
   is validated by the macOS executable, which it fails for
   `___clear_cache` and `_pthread_jit_write_protect_np`.
 - **The `.app`.** `make-ios-app.sh … device` assembles `BunProbe.app`
-  (`CFBundleSupportedPlatforms` iPhoneOS) but does not sign it. The only
-  Apple Development identity on the machine has no matching provisioning
-  profile; the one profile present is another team's and expired in 2022. So
-  the executable carries only the linker's ad-hoc signature, and a device
-  would refuse it.
+  (`CFBundleSupportedPlatforms` iPhoneOS). Signing it for a device needs an
+  identity and a provisioning profile for its bundle id, and was not
+  attempted, since no device was attached to install it on. The executable
+  carries only the linker's ad-hoc signature, which a device refuses.
 - **Control.** The fixed compiler's output for the Simulator template runs
   and prints the same lines as above (`bi-launch-console-localc.log`).
 
@@ -354,7 +364,7 @@ share. Most of that is now done or measured:
 |---|---|---|
 | iOS JavaScriptCore with the AOT backend | 1–3 weeks, high risk | **Done** (3 fork commits). Device risk remains. |
 | Bun runtime for iOS | 2–4 weeks | **Simulator done.** About 1 week left: device bring-up; errors instead of panics for `fs.watch` and spawn; the address-space question. |
-| AOT for the iOS target | 1–2 weeks, unknown | **Done** by matching layouts. Ongoing cost: each Bun/WebKit sync must keep the iOS record equal (`findRuntimeDifference` says when it isn't), and the compiler should be built from the same commit. |
+| AOT for the iOS target | 1–2 weeks, unknown | **Done** by matching layouts. Ongoing cost: each Bun/WebKit sync must keep the iOS record equal (`findRuntimeDifference` says when it isn't), and the compiler must be built from `bun-ios`: the release compiler refuses the device template. |
 | Entry hook, static linking, signing, App Store layout | 1–2 weeks | Static linking and the `.app` are done for the Simulator. The entry hook remains: `UIApplicationMain` on the main thread, with Bun's loop driven from the CFRunLoop like the AppKit idle-wait hook. About 1 week. Device signing is about 1–2 days once a device and a team are available. |
 | Host port (SDL3/Skia iOS builds, UIKit window and loop, touch) | 3–5 weeks | Unchanged, and shared with ScriptC. |
 

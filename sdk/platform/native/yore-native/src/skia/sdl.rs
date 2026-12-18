@@ -278,7 +278,7 @@ pub struct SDL_MouseWheelEvent {
 pub type SDL_TouchID = u64;
 pub type SDL_FingerID = u64;
 /// `SDL_TouchDeviceType`: a touch screen's fingers are where they touch.
-pub const SDL_TOUCH_DEVICE_DIRECT: c_int = 1;
+pub const SDL_TOUCH_DEVICE_DIRECT: c_int = 0;
 
 #[repr(C)]
 #[derive(Copy, Clone)]

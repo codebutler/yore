@@ -10,10 +10,10 @@ import { createNativeSpeechAudio } from "../../../../sdk/platform/native/audio/s
 import { beginSpeechSession } from "../../../../sdk/system/speech/internal/lifetime.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindSpeech: SingleAppBinding = ({ audio }) => {
+const bindSpeech: SingleAppBinding = ({ audio, platformName }) => {
   const unbind = bindSeam("bindSpeechAudio", () =>
     bindSpeechAudio(() =>
-      audio ? createNativeSpeechAudio(audio()) : unavailable("Speech audio", "macos-app"),
+      audio ? createNativeSpeechAudio(audio()) : unavailable("Speech audio", platformName),
     ),
   );
   const end = beginSpeechSession();

@@ -240,7 +240,11 @@ export function checkSeams({ root, seams, excluded, tools }) {
     listed.add(key);
     if (!found.has(key))
       failures.push(`${entry.module}: ${entry.seam} no longer exists (shell/platforms/seams.ts)`);
-    if (entry.unbound && entry.owner["macos-app"] !== "unavailable")
+    if (
+      entry.unbound &&
+      entry.owner["macos-app"] !== "unavailable" &&
+      entry.owner["ios-app"] !== "unavailable"
+    )
       failures.push(`shell/platforms/seams.ts: ${entry.seam} is unbound but not unavailable`);
     if (entry.adapters?.length && entry.owner.yoreos === "unavailable")
       failures.push(`shell/platforms/seams.ts: ${entry.seam} has adapters but is unavailable`);

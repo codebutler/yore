@@ -21,7 +21,7 @@ import {
   environmentRootHost,
   type DesktopRootHost,
 } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
-import { unavailable } from "../unavailable.ts";
+import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
 export interface PackagedSessionOptions {
@@ -40,6 +40,15 @@ export interface PackagedSessionOptions {
   /** The appearance the app's windows paint with (the shared settings'
    *  accent and Light/Dark over macOS's), for code that reads it directly. */
   readonly preferences: AppearancePreferences;
+  /** The root presenting the app ("macos-app" when absent). */
+  readonly platformName?: StandalonePlatform;
+  /** Whether the app's window is hidden (an iOS app in the background), and
+   *  each change; absent where the host does not report it, which reaching
+   *  the visibility then says. */
+  readonly visibility?: {
+    hidden(): boolean;
+    onChange(callback: (hidden: boolean) => void): () => void;
+  };
 }
 
 /** The seams every packaged native app is given: Copy Link's web address. */
@@ -71,7 +80,9 @@ export async function startPackagedSession(
   }
   try {
     // The app's lifecycle: leaving (quit, a restart) is the window host's
-    // suspend; the window's visibility is not reported yet.
+    // suspend; the window's visibility is the host's where it reports it.
+    const platformName = options.platformName ?? "macos-app";
+    const visibility = options.visibility;
     cleanup.push(
       bindSeam("bindLifecycleHost", () =>
         bindLifecycleHost({
@@ -82,8 +93,12 @@ export async function startPackagedSession(
             };
           },
           onPageHide: options.onSuspend,
-          isPageHidden: () => unavailable("Window visibility", "macos-app"),
-          onVisibilityChange: () => unavailable("Window visibility", "macos-app"),
+          isPageHidden: () =>
+            visibility ? visibility.hidden() : unavailable("Window visibility", platformName),
+          onVisibilityChange: (callback) =>
+            visibility
+              ? visibility.onChange(callback)
+              : unavailable("Window visibility", platformName),
         }),
       ),
     );
@@ -110,6 +125,7 @@ export async function startPackagedSession(
       clipboard: options.clipboard ?? null,
       audio: options.audio ?? null,
       bindings: [...packagedBindings(options.platform), ...options.bindings],
+      platformName,
     });
     cleanup.push(() => runtime.dispose());
     return {

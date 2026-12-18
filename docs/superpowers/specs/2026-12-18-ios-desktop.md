@@ -20,7 +20,7 @@ compiler `codebutler/bun` `bun-ios` (1.5.0-canary.1+414877b2d) built at
 | Step | Result |
 |---|---|
 | Package the desktop | **Yes.** `bun scripts/native/scriptc/standalone/build-ios-desktop.ts --ios-sim <template> --out <dir>` builds `Yore.app`. It reuses the `ios-app` root (`presentIosSurface`) and the YoreOS desktop root (`createDesktopSession`) with one host adapter, `scripts/native/desktop-ios.ts`. There is no second iOS desktop. |
-| Boot to the desktop | **Yes.** Wallpaper, taskbar (quick launch, tray, clock) and desktop icons. First frame 4.4 s cold, 0.2–0.6 s warm. |
+| Boot to the desktop | **Yes.** Wallpaper, taskbar (quick launch, tray, clock) and desktop icons. First frame 4.4–9.7 s on the first launch after an install, 0.2–0.6 s after that. |
 | Start menu by tap | **Yes.** It opens in-surface; tapping Accessories drills into the submenu. |
 | Calc | **Yes.** Opened from quick launch; 7 + 8 = 15 by taps. |
 | Glyphs | **Yes**, from Start ▸ Accessories, once app programs run on the desktop thread (see "App workers"). |
@@ -31,35 +31,40 @@ compiler `codebutler/bun` `bun-ios` (1.5.0-canary.1+414877b2d) built at
 | Atlas (module workers) | **Works.** The US map renders, a drag pans, + zooms. |
 | Executor / Wallops | **Fails, desktop survives.** See "Emulators". |
 | Wine / Hover! | **Fails, desktop survives.** See "Emulators". |
-| Popups | **Generic, no per-app case.** Menus, popovers and dialogs draw inside the one Skia surface, as in phase 2. |
+| Terminal | **Works.** BusyBox `ash` (WASI wasm, interpreted) prompts; the iOS keyboard comes up and typed keys and Return reach the shell. The keyboard autocapitalizes and autocorrects (`ls` arrived as `Lses`), so the text input does not yet turn those off. |
+| Popups | **Generic, no per-app case.** Menus, popovers, dialogs and the Setup wizard draw inside the one Skia surface, as in phase 2. |
+| Seams iOS lacks | **Loud, desktop survives.** Cam shows `NO CAMERA API`. YoreNet shows the toast "YoreNet is not supported by this host yet." with Retry, and logs `native-webrtc-unavailable`. Opening codebutler.com starts Surf's Gecko engine, whose Setup wizard asks to download 61 MB; Cancel shows `Error: Install cancelled: gecko` in the tab. The Gecko engine itself was not installed. |
 
-Screenshots (all in `perf/id-run/`): `r3-boot`, `r3-start`, `r3-acc`,
-`calc-15`, `calc-dragged`, `r8-glyphs`, `r8-media`, `r3-clock`,
-`r8-amp-45s`, `r9-atlas-pan`, `r10-exec`, `r13-hover-6`, `r14-foot`,
-`r14-calc` (each with a 900 px `-s.png`).
+Screenshots (all in `perf/id-run/`, each with a 900 px `-s.png`). From the
+build of this branch's head (`id-build8`): `r15-boot`, `r15-start`,
+`r15-acc`, `r15-glyphs`, `r15-drag-calc`, `r15-calc15`, `r15-ext`,
+`r15-gecko`, `r15-gecko-cancel`, `r15-term-ls`, `r15-media`, `r15-cam`,
+`r15-clock`. From earlier builds of the same changes: `calc-dragged`,
+`r8-media`, `r3-clock`, `r8-amp-45s`, `r9-atlas-pan`, `r10-exec`,
+`r13-hover-6`.
 
 ## What changed
 
-- **Touch presses are touch** (`fdef479915`). The Skia renderer reported every
+- **Touch presses are touch.** The Skia renderer reported every
   press as `pointerType: "mouse"`, so the toolkit's touch rules (open a tile on
   one tap, drill into a Start menu folder on tap) never applied. A press now
   carries the pointer kind that made it. This was the reason Filer tiles and
   Start menu folders did nothing on the Simulator.
-- **Two taps are a double-tap** (`166882bfa0`). Each touch gesture is a pointer
+- **Two taps are a double-tap.** Each touch gesture is a pointer
   of its own, and the click counter only continued a sequence for the same
   pointer id, so a double-tap never counted. Two touch presses now continue
   one sequence; a mouse press still starts a new one.
-- **Native modules** (`de8f1e6fb6`). The macOS host's service storage, identity,
+- **Native modules.** The macOS host's service storage, identity,
   asset checkout and service-worker catalog move out of `desktop.ts` into
   modules of their own, so the iOS adapter uses them without `desktop.ts`.
-- **`presentIosSurface`** (`e99c94dd5b`). The `ios-app` root presents any
+- **`presentIosSurface`.** The `ios-app` root presents any
   session, not only one app package. It also leases pixel worker surfaces (an
   emulator's worker draws its own canvas), and skips a frame while two are in
   flight rather than throwing "presentation backpressure" out of the frame
   loop, which had crashed the desktop as soon as Wine drew.
-- **`appWorkers: false`** (`f2ccddd1f3`). A host may run every app program on
+- **`appWorkers: false`.** A host may run every app program on
   the desktop thread (below).
-- **The iOS desktop package** (`d6e7933ae4`): `desktop-ios.ts`,
+- **The iOS desktop package**: `desktop-ios.ts`,
   `bun-ios-desktop.ts`, `build-ios-desktop.ts`, the desktop's Wren worker
   entry, the module-worker prelude for programs started from object URLs, and
   the bundle manifest. `shell/platforms/seams.ts` lists `desktop-ios.ts` as an
@@ -124,12 +129,15 @@ interpreted; an emulator core is the worst case.
 - Executable 618.5 MB (`__BUN` 465 MB, `__TEXT` 149 MB). Resources about
   784 MB. `Yore.app` about 1.3 GB. (macOS packaged desktop: about 937 MB.)
 - Build: about 43 s wall, of which the AOT compile is 19–20 s.
-- `footprint -p` on the Simulator: **91 MB** idle on the desktop
-  (`phys_footprint_peak` 187 MB during boot), **113 MB** with Calc open. RSS
-  is 454 MB idle because it counts the mapped executable. RSS with Amp
-  playing: 1.18 GB, CPU about 140%. RSS with Atlas: 665 MB. Simulator
-  footprint accounting is not a device's, and not comparable with the macOS
-  565–631 MB footprint measured in
+- `phys_footprint` from `footprint -p` on the Simulator, single samples from
+  two launches: idle on the desktop 91 MB and 112 MB (`phys_footprint_peak`
+  187 and 200 MB during boot); Calc open 113 MB; Glyphs, Calc, Surf, Terminal
+  and Cam open 349 MB; those plus Clock 407 MB.
+- RSS (`ps`), a different metric, single samples: 454 MB idle, 665 MB with
+  Atlas, 1.18 GB with Amp playing (CPU about 140%). Footprint was not taken
+  for Amp or Atlas.
+- Simulator accounting is not a device's, and is not comparable with the
+  macOS 565–631 MB footprint in
   [the standalone measurements](2026-12-15-bun-standalone-measurements.md).
 
 ## Blockers
@@ -158,6 +166,8 @@ Both fail loudly and the desktop stays up.
 
 - Filer and Atlas open wider than the 834 pt screen. There is no fit-to-screen
   rule for a small surface on this host.
+- A desktop icon opens on one tap under touch, so a double-tap opens it
+  twice (two Surf tabs in `r15-ext`).
 - Not run on a device: no device step was taken and no signing identity used.
 
 ## Estimates
@@ -169,11 +179,13 @@ Both fail loudly and the desktop stays up.
 | Fit windows to a small surface on launch | about 1 day |
 | Executor starting: compile the emscripten glue and its pthread worker in as entries | 3–5 days |
 | Wine starting: guest worker as a compiled module worker, engine runtime compiled in instead of `importScripts` | 3–5 days |
-| Emulators at a usable speed: precompile wasm ahead of time into the executable (the fork's JSC has no wasm path without JIT) | **multi-week**, the real blocker for emulators on iOS |
+| Emulators at a usable speed: compile their wasm ahead of time into the executable. Wasm runs today, interpreted, about 54× slower than the macOS JIT. An ahead-of-time wasm path in the fork was not investigated; the figure is an estimate | **multi-week**, the real blocker for emulators on iOS |
+| Terminal keyboard: turn off autocapitalization and autocorrection for terminal and code input on iOS | about 1 day |
 
 ## Verification
 
-- iOS Simulator screenshots read for every row above.
+- iOS Simulator screenshots read for every row above. The `r15-*` set is a
+  fresh build of this branch's head, installed and run muted.
 - macOS standalone Glyphs, control (`origin/main`) against this branch,
   interleaved ctl, new, ctl, new: each run 18 screenshots, 17 damage-verify
   segments, all 0 mismatches and 0 shifted mismatches; shotdiff 18 × 0 px for

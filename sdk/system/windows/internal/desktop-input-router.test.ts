@@ -294,6 +294,20 @@ describe("DesktopInputRouter", () => {
     host.dispose();
   });
 
+  test("a lifted touch leaves the root it pressed; a mouse release keeps hovering", () => {
+    const host = fixture();
+    const app = host.add(1, "app", rect(0, 0, 100, 100));
+    const touch = { pointerId: 2, pointerType: "touch" } as const;
+    host.router.pointer({ type: "down", x: 5, y: 5, button: 0, buttons: 1, ...touch }, admitted);
+    host.router.pointer({ type: "up", x: 5, y: 5, button: 0, buttons: 0, ...touch }, admitted);
+    expect(app.root.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
+    expect(app.root.leaves).toEqual([2]);
+    host.router.pointer({ type: "down", x: 5, y: 5, button: 0, buttons: 1 }, admitted);
+    host.router.pointer({ type: "up", x: 5, y: 5, button: 0, buttons: 0 }, admitted);
+    expect(app.root.leaves).toEqual([2]);
+    host.dispose();
+  });
+
   test("a transparent surface passes outside-child input through to the window below", () => {
     const host = fixture();
     const app = host.add(1, "app", rect(0, 0, 100, 100));

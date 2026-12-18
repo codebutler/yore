@@ -19,7 +19,7 @@ import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleVersion } from "./bundle.ts";
+import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
 import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
@@ -471,15 +471,15 @@ export async function bundleBunWrenWorker(
   source: string,
   workers: ReadonlyMap<string, string> = new Map(),
   layout: PackagedLayout = "macos",
+  /** The worker's composition (a desktop's carries the debugger). */
+  program = fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url)),
 ) {
   const entry = join(source, "wren-worker-entry.ts");
   writeFileSync(
     entry,
     [
       ...packagedResourceRootLines(layout),
-      "await import(" +
-        JSON.stringify(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url))) +
-        ");",
+      "await import(" + JSON.stringify(program) + ");",
       "",
     ].join("\n"),
   );
@@ -551,16 +551,18 @@ export async function bundleBunPainterWorker(
  *  level drops what it is posted before it settles. `root` is the
  *  repository the programs are under; `served` gives a program the build
  *  serves another way (the audio graph worker, with its tasks compiled in)
- *  its entry's lines in place of importing the program. Returns the
- *  entries' paths. */
+ *  its entry's lines in place of importing the program; `layout` is the
+ *  bundle's, where the prelude finds its resources. Returns the entries'
+ *  paths. */
 export async function bundleBunModuleWorkers(
   source: string,
   workers: ReadonlyMap<string, string>,
   root = repository,
   served: ReadonlyMap<string, readonly string[]> = new Map(),
+  layout: PackagedLayout = "macos",
 ): Promise<string[]> {
   const prelude = join(source, "packaged-roots.ts");
-  writeFileSync(prelude, [...packagedResourceRootLines(), ""].join("\n"));
+  writeFileSync(prelude, [...packagedResourceRootLines(layout), ""].join("\n"));
   const entries: string[] = [];
   for (const [program, name] of workers) {
     const entry = join(source, name.replace(/\.mjs$/, ".entry.ts"));
@@ -759,6 +761,7 @@ async function writeSource(
       workers,
       repository,
       new Map([[AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)]]),
+      layout,
     );
   } else {
     const refusal = scriptcRefusal(id, packaged, [...sharedUiAssets(), ...selected.assets]);
@@ -806,15 +809,27 @@ function bunHasIdleWaitHook(bin: string): boolean {
   return exportsIdleWaitHook(execFileSync("dyld_info", ["-exports", bin], { encoding: "utf8" }));
 }
 
+/** The workers a packaged app's launcher starts by name (bun-launcher.ts),
+ *  bundled beside its main.ts. */
+function launcherWorkers(wren: boolean): string[] {
+  return [
+    "bidi-worker.mjs",
+    "svg-raster-worker.mjs",
+    "painter-worker.mjs",
+    ...(wren ? ["wren-worker.mjs"] : []),
+  ];
+}
+
 /** Compiles `entry` with Bun into the executable `out`; its modules read
  *  their resources from the bundle's `Contents/Resources/app`. The workers
- *  written beside it are entry points too, so the executable carries them
- *  (bun-launcher.ts starts them by name; `moduleWorkers`, the module
- *  workers' entries by program, by the URLs that name them). `aot` compiles it to machine code
- *  ahead of time (Bun's `--compile --aot`). */
-async function compileWithBun(
+ *  written beside it (`named`, started by those names) are entry points
+ *  too, so the executable carries them (`moduleWorkers`, the module
+ *  workers' entries by program, are started by the URLs that name them).
+ *  `aot` compiles it to machine code ahead of time (Bun's
+ *  `--compile --aot`). */
+export async function compileWithBun(
   entry: string,
-  wren: boolean,
+  named: readonly string[],
   out: string,
   aot: boolean,
   moduleWorkers: ReadonlyMap<string, string>,
@@ -832,13 +847,7 @@ async function compileWithBun(
       `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
     );
   const source = dirname(entry);
-  const workers = [
-    "bidi-worker.mjs",
-    "svg-raster-worker.mjs",
-    "painter-worker.mjs",
-    ...(wren ? ["wren-worker.mjs"] : []),
-    ...moduleWorkers.values(),
-  ];
+  const workers = [...named, ...moduleWorkers.values()];
   const build = await Bun.build({
     entrypoints: [entry, ...workers.map((name) => join(source, name))],
     // Every entry at the executable's module root, by its own name, whatever
@@ -910,7 +919,7 @@ export async function buildApp(id: string, args: string[]) {
     flags.loop,
   );
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot, workers);
+  if (flags.bun) await compileWithBun(entry, launcherWorkers(wren), executable, flags.aot, workers);
   else
     buildStandalone({
       name: id,
@@ -951,9 +960,9 @@ async function buildIosApp(
     "ios",
   );
   const executable = join(resolve(destination), id);
-  await compileWithBun(entry, wren, executable, true, workers, ios.template);
+  await compileWithBun(entry, launcherWorkers(wren), executable, true, workers, ios.template);
   await bundleIosApp({
-    id,
+    manifest: bundleManifest(id),
     executable,
     resources,
     out: bundle.out,

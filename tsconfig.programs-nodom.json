@@ -30,6 +30,7 @@
   ],
   "exclude": [
     "shell/platforms/macos-app/**",
+    "shell/platforms/ios-app/**",
     "apps/**/*.test.ts",
     "apps/**/*.test.tsx",
     "shell/**/*.test.ts",

@@ -69,6 +69,7 @@ import {
   type NativeWindowHost,
   type NativeWindowPolicy,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
+import { launchTrace } from "./launch-trace.ts";
 
 /** `YORE_NATIVE_LOOP_SLEEP_MS=8` puts back the run loops' old pacing for a
  *  measurement A/B: a fixed sleep after every turn, whatever the turn did
@@ -190,7 +191,7 @@ export interface AssetReader {
   rasterizeSvg?: (bytes: Uint8Array, signal?: AbortSignal) => Promise<CanvasPixels>;
 }
 
-function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
+export function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
   const now = readAsset.now;
   const rasterizeSvg = readAsset.rasterizeSvg;
   return {
@@ -633,6 +634,17 @@ export async function runStandaloneApp(
     },
     invalidated: wakeLoop,
   });
+  const launch = launchTrace("macos-app");
+  if (launch.enabled) {
+    // The first app window drawn ends the launch (a draw that wanted a
+    // frame and made one; no desktop is drawn before it here).
+    const draw = render.draw.bind(render);
+    render.draw = (win, leaveOut) => {
+      const drew = draw(win, leaveOut);
+      if (drew) launch.presented();
+      return drew;
+    };
+  }
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
     promiseFrom(() => {
       requireNativeFontRoles<string>(fonts, roles);

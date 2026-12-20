@@ -562,6 +562,29 @@ export async function readBlob(path: string): Promise<Blob> {
 }
 
 /**
+ * How many bytes the file at path holds, however the file stores them.
+ *
+ * A listing's `size` is absent for a file whose bytes are elsewhere (a
+ * seeded song or game is a reference to an asset): this answers for those
+ * too, without handing the bytes to the program as `readBlob` does.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * System.print(Files.size(Files.folder("documents") + "/todo.txt")) //> 29
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { folder, size } from "../../sdk/system/files.ts";
+ * console.log(await size(`${folder("documents")}/todo.txt`));
+ * ```
+ */
+export async function size(path: string): Promise<number> {
+  return (await readBlob(path)).size;
+}
+
+/**
  * The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
  *
  * For pictures, music and other binary files use `readBlob`.

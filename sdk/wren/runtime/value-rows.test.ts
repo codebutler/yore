@@ -332,7 +332,7 @@ describe("the declarations, under another name", () => {
     );
     // An empty sort formula falls back to its cell's (`or=cell`).
     expect(rowValueSource("Ledger", { columns: value }, "", lookup)).toBe(
-      '{|item, index|\n  return {"cells": [WrenchBind_.value_(item.name), WrenchBind_.value_(item.at)], "sortKeys": [WrenchBind_.value_(item.name), WrenchBind_.value_(item.stamp)]}\n}',
+      '{|item, index|\n  return {"cells": [WrenchBind_.value_(item.name), WrenchBind_.value_(item.at)], "sortKeys": [WrenchBind_.plain_(item.name), WrenchBind_.value_(item.stamp)]}\n}',
     );
   });
 

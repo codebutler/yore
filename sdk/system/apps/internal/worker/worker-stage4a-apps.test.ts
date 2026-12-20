@@ -46,7 +46,7 @@ import {
   vfsFolder,
 } from "../../../files/internal/vfs-folders.ts";
 
-const USAGE_ENTRY = new URL("../../../../../apps/usage/index.ts", import.meta.url).href;
+const PAINTER_ENTRY = new URL("./painter-app.fixture.ts", import.meta.url).href;
 const CARDS_ENTRY = new URL("../../../../../apps/cards/index.ts", import.meta.url).href;
 const HELP_ENTRY = new URL("../../../../../apps/help/index.ts", import.meta.url).href;
 const VIEWER_ENTRY = new URL("../../../../../apps/viewer/index.ts", import.meta.url).href;
@@ -410,35 +410,11 @@ function makeWorkerOptions(
   };
 }
 
-// ── 1. Disk Usage (`apps/usage`) ─────────────────────────────────────────
+// ── 1. A painter-worker app (painter-app.fixture.ts) ────────────────────
 
-test("apps/usage scans VFS, spawns painter worker, updates theme live, and cleans up", async () => {
+test("a worker app's painter worker attaches, paints, follows the theme live, and cleans up", async () => {
   const unbindStorage = bindTestStorage(new Map());
-  const docsPath = `${vfsFolder("home")}/Documents`;
-  const filePath = `${docsPath}/report.txt`;
-  const desktop = createTestDesktop("usage", {
-    files: new Map<string, FakeVfsEntry>([
-      [
-        vfsFolder("home"),
-        { path: vfsFolder("home"), name: "Home", type: "folder", modifiedAt: 1000 },
-      ],
-      [docsPath, { path: docsPath, name: "Documents", type: "folder", modifiedAt: 1000 }],
-      [
-        filePath,
-        { path: filePath, name: "report.txt", type: "file", size: 4096, modifiedAt: 1000 },
-      ],
-    ]),
-    dirs: new Map<string, readonly FakeVfsEntry[]>([
-      [
-        vfsFolder("home"),
-        [{ path: docsPath, name: "Documents", type: "folder", modifiedAt: 1000 }],
-      ],
-      [
-        docsPath,
-        [{ path: filePath, name: "report.txt", type: "file", size: 4096, modifiedAt: 1000 }],
-      ],
-    ]),
-  });
+  const desktop = createTestDesktop("painter-fixture");
 
   const spawnedUrls: string[] = [];
   const postedFrames: JsonValue[] = [];
@@ -481,7 +457,7 @@ test("apps/usage scans VFS, spawns painter worker, updates theme live, and clean
     };
   });
 
-  const handle = spawnAppWorker(makeWorkerOptions("usage", USAGE_ENTRY, desktop));
+  const handle = spawnAppWorker(makeWorkerOptions("painter-fixture", PAINTER_ENTRY, desktop));
   try {
     await handle.ready;
     const app = handle.module.create(desktop.context);
@@ -490,20 +466,20 @@ test("apps/usage scans VFS, spawns painter worker, updates theme live, and clean
     await until(
       () => {
         const win = desktop.windows[0];
-        return !!win && textOf(win).includes("Home Folder") && textOf(win).includes("4.0 KB");
+        return !!win && textOf(win).includes("Painter ready");
       },
       4000,
-      "usage scan rendered",
+      "painter fixture rendered",
     );
 
-    const win = required(desktop.windows[0], "usage window");
+    const win = required(desktop.windows[0], "painter fixture window");
     expect(spawnedUrls.length).toBe(1);
-    expect(spawnedUrls[0]).toContain("chart-worker.ts");
+    expect(spawnedUrls[0]).toContain("painter-app-worker.fixture.ts");
 
     // Simulate the canvas laying out so CanvasPainting attaches the surface.
     const canvas = required(
       find(win, (n) => n.kind === "canvas"),
-      "sunburst canvas",
+      "fixture canvas",
     );
     widgetKernel(canvas).dispatchEvent({
       type: "resize",

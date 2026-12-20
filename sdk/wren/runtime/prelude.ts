@@ -1284,13 +1284,16 @@ class WrenchBind_ {
     return v == null ? default : v
   }
   // A formula's result in a row value (a spec's @wren-formula with a
-  // target): text and numbers as they are, null as "", anything else as
-  // its text.
+  // target): text, numbers and widgets (a table cell may hold one) as they
+  // are, null as "", anything else as its text.
   static value_(v) {
     if (v == null) return ""
-    if (v is String || v is Num) return v
+    if (v is String || v is Num || v is WrenchWidgetNode_) return v
     return v.toString
   }
+  // The same for a formula standing in for another (an empty sort key
+  // falls back to its cell's): a widget gives "", having no text to sort by.
+  static plain_(v) { v is WrenchWidgetNode_ ? "" : value_(v) }
   // A two-way row needs a cell: what the formula gives must be a Signal.
   static cell_(v, label) {
     if (v is Signal) return v // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
@@ -1593,6 +1596,12 @@ export function preludeSource(
     ...(tray.some((t) => trayKind(t.kind)?.history)
       ? ['import "gui/undo-history" for UndoHistory as WrenchUndoHistory_']
       : ["class WrenchUndoHistory_ {}"]),
+    // A row value's formula may give a widget (a table cell holds one):
+    // WrenchBind_.value_ passes any widget through, so a form with value
+    // rows needs the root of every widget; any other program, a stand-in.
+    ...([...forms, ...userControls].some((f) => formDesigned(f.controls).some((d) => d.rows))
+      ? ['import "gui/widget-kernel" for WidgetNode as WrenchWidgetNode_']
+      : ["class WrenchWidgetNode_ {}"]),
     // The running program (a tray item's launch invite; the Verbs and
     // Exports registered after the project compiles, verbsSource).
     'import "system/program" for Program as WrenchProgram_',

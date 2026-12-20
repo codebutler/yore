@@ -8099,6 +8099,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
+- `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
 - `static readTexts(_)` → `system/files.Files.readTexts` — `readTexts(paths as List(of String)) as List(of String or Null)`. Reads several files as text at once, in the order given: null where there is no file (or it cannot be read).
 - `static writeText(_,_)` → `system/files.Files.writeText` — `writeText(path as String, text as String) as FileEntry`. Writes text to path as a text file and returns the file's entry.

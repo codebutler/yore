@@ -693,6 +693,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         if (body === undefined) throw new Error(`ENOENT: ${path}`);
         return body;
       },
+      // A file's bytes, counted as the desktop counts them.
+      size: async ({ path }) => {
+        await fileGate("read");
+        const body = files.get(path);
+        if (body === undefined) throw new Error(`ENOENT: ${path}`);
+        return new TextEncoder().encode(body).length;
+      },
       // One read for them all, as the desktop's is one transaction.
       readTexts: async ({ paths }) => {
         await fileGate("read");

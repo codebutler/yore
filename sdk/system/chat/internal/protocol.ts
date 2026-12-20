@@ -108,8 +108,9 @@ export interface PresencePayload {
   playingGame: string;
   meetingUntil?: number;
   meetingLabel?: string;
-  /** Their My Card, when it has anything on it (older peers send none and
-   *  ignore it: the signature covers whatever fields the hello has). */
+  /** Their My Card, in every hello that is not invisible; an empty card
+   *  means they cleared it, and none means no news (older peers send none
+   *  and ignore it: the signature covers whatever fields the hello has). */
   card?: ContactCard;
   ts: number;
   /** Trystero sender id, signed so another peer cannot replay this presence. */

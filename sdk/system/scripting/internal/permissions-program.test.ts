@@ -30,3 +30,10 @@ test("a Wren program is still asked", async () => {
   await checkProgramMay(program, "yorelink");
   expect(asked).toEqual(["Share as You"]);
 });
+
+test("a Wren program that ships with the desktop is not asked", async () => {
+  asked.length = 0;
+  const program = makeProgram({ title: "Cards", path: "/Apps/Personal", shipped: true, end() {} });
+  await checkProgramMay(program, "yorelink");
+  expect(asked).toEqual([]);
+});

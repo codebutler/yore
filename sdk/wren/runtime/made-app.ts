@@ -38,7 +38,7 @@ import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./run
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
-import { pathFor, readById, readText, stat } from "../../system/files.ts";
+import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
@@ -56,6 +56,8 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
+  /** It ships with the desktop (a bundled `.wap`): trusted (RunInfo.shipped). */
+  readonly shipped?: boolean;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -161,6 +163,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       app: id,
       mode: "app",
       title: program.title,
+      ...(program.shipped ? { shipped: true } : {}),
       path: program.path,
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
@@ -494,6 +497,7 @@ export function installedAppProgram(
   path: string,
   entry?: string,
   carried?: CarriedProject,
+  shipped = false,
 ): () => Promise<MadeAppProgram> {
   return async () => {
     // A carried project has no file record, and so no saved source path;
@@ -543,6 +547,11 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
+      // Trusted only when everything it runs ships too: a library read from
+      // a writable folder (the user's @libraries) is the user's code.
+      ...(shipped && Object.keys(libraries.texts).every((p) => !isWritablePath(p))
+        ? { shipped: true }
+        : {}),
     };
   };
 }

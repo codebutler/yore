@@ -350,6 +350,9 @@ export interface RunInfo {
   readonly mode: RunMode;
   /** Program.title — the project's name. */
   readonly title: string;
+  /** A made app that ships with the desktop (a bundled `.wap`): trusted
+   *  like the desktop's own code (ProgramSessionOptions.shipped). */
+  readonly shipped?: boolean;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
   /** What a form with StartUpPosition "remember" keys its last place by,
@@ -864,6 +867,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       dbg("block adopted", id, f?.doc.form.name ?? "program");
     },
+    ...(info.shipped ? { shipped: true } : {}),
     program: {
       title: info.title,
       path: info.path,

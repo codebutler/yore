@@ -655,6 +655,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas World 1985",
   },
+  "atlas-world-2005": {
+    pkgId: "atlas-world-2005",
+    title: "Atlas World c. 2005",
+    isoName: "atlas-world-2005.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-world-2005/1.iso",
+    bytes: 62128128,
+    sha256: "679da4e8878fec4cabe694deb76bf0591cbeef8c474605b8e5ed9c1339a960ed",
+    version: 1,
+    volumeName: "Atlas World 2005",
+  },
   ...Object.fromEntries(
     Array.from({ length: 13 }, (_, i) => 1995 + i).map((year) => {
       const pkgId = "atlas-mexico-national-" + String(year);
@@ -693,6 +704,17 @@ const PACKAGES: Record<string, PackageEntry> = {
       ];
     }),
   ),
+  "atlas-canada-1997": {
+    pkgId: "atlas-canada-1997",
+    title: "Atlas Canada 1997",
+    isoName: "atlas-canada-1997.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-canada-1997/1.iso",
+    bytes: 17956864,
+    sha256: "f6a0bc69fee4f1d95aa52b806627c6dceb5f8aaef1158a57f15df32a184323ae",
+    version: 1,
+    volumeName: "Atlas CA 1997",
+  },
   "atlas-canada-2001": {
     pkgId: "atlas-canada-2001",
     title: "Atlas Canada 2001",

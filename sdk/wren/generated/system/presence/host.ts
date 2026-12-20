@@ -15,8 +15,8 @@ export const bindings: readonly ServiceBinding[] = [
         if (live)
           a.fn({
             e: {
-              value: [...next],
-              previous: ((value) => (value == null ? null : [...value]))(prev),
+              value: next.map((x) => x),
+              previous: ((value) => (value == null ? null : value.map((x) => x)))(prev),
             },
           });
       });
@@ -34,7 +34,7 @@ export const bindings: readonly ServiceBinding[] = [
     isProxyPeerId: (a, _c) => M.isProxyPeerId(a.peerId),
     getRoster: (_a, _c) => {
       const r = M.getRoster();
-      return [...r];
+      return r.map((x) => x);
     },
     findPeerByPubkey: (a, _c) => {
       const r = M.findPeerByPubkey(a.pubkey);
@@ -50,7 +50,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
     recordsForPeer: (a, _c) => {
       const r = M.recordsForPeer(a.peerId);
-      return [...r];
+      return r.map((x) => x);
     },
     getStatus: (_a, _c) => M.getStatus(),
     getAwayMessage: (_a, _c) => M.getAwayMessage(),
@@ -80,7 +80,7 @@ export const bindings: readonly ServiceBinding[] = [
       buddies: {
         get: () => {
           const r = M.buddies.get();
-          return [...r];
+          return r.map((x) => x);
         },
       },
     },

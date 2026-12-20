@@ -18,6 +18,7 @@ import { encodeMeeting, decodeMeeting } from "./meeting-wire.ts";
 import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
 import { initialStatus, reduceStatus, visibleStatus, type StatusEvent } from "./status-policy.ts";
 import { presenceWorkerTransport } from "./transport.ts";
+import { isEmptyContactCard, type ContactCard } from "../../identity/internal/contact-card.ts";
 
 /** The bus signal fired whenever the roster or this user's own status changes. */
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
@@ -64,6 +65,8 @@ export interface RosterEntry {
   meetingUntil: number;
   /** Its title when they chose to show it, or an empty string. */
   meetingLabel: string;
+  /** Their My Card, or null when they publish none. */
+  card: ContactCard | null;
   /** When they last announced themselves, in milliseconds since 1970. */
   ts: number;
   /** The peer id their messages come from. */
@@ -179,6 +182,7 @@ export function putRoster(
     nowPlaying: trimActivity(inner.nowPlaying),
     playingGame: trimActivity(inner.playingGame),
     ...decodeMeeting(inner, Date.now()),
+    card: inner.card ?? null,
     ts: inner.ts,
   };
   roster.set(inner.pubkey, entry);
@@ -390,6 +394,8 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
     ...(shareMeetings && myStatus !== "invisible"
       ? encodeMeeting(myMeeting, Date.now(), now())
       : {}),
+    // An empty My Card is not published; invisible publishes nothing.
+    ...(!isEmptyContactCard(id.card) && myStatus !== "invisible" ? { card: id.card } : {}),
     ts: Date.now(),
     peerId: selfPeerId(),
     presenceVersion: 2,

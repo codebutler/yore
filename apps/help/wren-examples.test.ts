@@ -81,6 +81,8 @@ import { ProgressNotification } from "../../sdk/wren/generated/system/notify/Pro
 import { Apps } from "../../sdk/wren/generated/system/scripting/apps/Apps.ts";
 import { AppWindow } from "../../sdk/wren/generated/system/scripting/apps/AppWindow.ts";
 import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
+import { createTestContacts } from "../../sdk/wren/runtime/test-contacts.ts";
+import { EMPTY_CONTACT_CARD } from "../../sdk/system/identity/internal/contact-card.ts";
 import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
 import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
 import { FileSession } from "../../sdk/wren/generated/system/files/FileSession.ts";
@@ -522,10 +524,18 @@ function fakeDesktop() {
   // A throwaway key: sign and verify run the real Schnorr code, headless
   // and with no permission prompt.
   const keys = generateKeypair();
-  const card = { pubkey: keys.nostrPubkey, screenName: "Ada", profile: "" };
+  const card = {
+    pubkey: keys.nostrPubkey,
+    screenName: "Ada",
+    profile: "",
+    card: EMPTY_CONTACT_CARD,
+  };
   const identity = stub(Identity, {
     me: () => card,
     current: () => card,
+    setCard: ({ card: next }) => {
+      card.card = { ...EMPTY_CONTACT_CARD, ...next };
+    },
     sign: async ({ message }) =>
       bytesToHex(await signBytes(keys.nostrPrivKey, new Uint8Array(message))),
     verify: async ({ pubkey, message, signature }) => {
@@ -940,6 +950,8 @@ function fakeDesktop() {
         speech,
         yorenet,
         packages,
+        // An empty address book (the real one is a file in the Library).
+        createTestContacts().binding,
         // One synced folder (the real list reads IndexedDB).
         createTestShelf().bindings[1],
         // A YoreNet with this desktop alone on it.

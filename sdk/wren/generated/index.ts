@@ -53,6 +53,7 @@ import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
 import { MODULE as m_system_audio } from "./system/audio/index.ts";
 import { MODULE as m_system_awareness_publish } from "./system/awareness-publish/index.ts";
 import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
+import { MODULE as m_system_contacts } from "./system/contacts/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
@@ -132,6 +133,7 @@ export const GENERATED_MODULES = [
   m_system_audio,
   m_system_awareness_publish,
   m_system_clipboard,
+  m_system_contacts,
   m_system_dialog,
   m_system_files,
   m_system_identity,

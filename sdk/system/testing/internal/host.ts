@@ -16,6 +16,8 @@ import type { DriverModifiers, IncomingLetter } from "../../testing.ts";
 import type { MailFolder, MailItem } from "../../mail.ts";
 import type { PackageInfo } from "../../packages.ts";
 import type { SyncShare } from "../../sync.ts";
+import type { AddressBookCard, ContactUpdate } from "../../contacts.ts";
+import type { ContactCard } from "../../identity.ts";
 import type { PainterCommand } from "../../../platform/drawing/recording-surface.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 
@@ -48,6 +50,8 @@ export interface FormDriver {
   /** The window's command `name` (its Enabled, Checked, label and icon as
    *  the form left them); throws when the window has none. */
   command(name: string): Command;
+  /** Run the command `name` as the palette does, then its handler and blocks. */
+  run(name: string): Promise<void>;
   /** Whether the form is on screen. */
   isShown(): boolean;
   click(name: string): Promise<void>;
@@ -147,6 +151,14 @@ export interface FakeSet {
     sharedFolders(): readonly string[];
     shareFolder(path: string): Promise<void>;
     unshareFolder(path: string): Promise<void>;
+  };
+  /** The address book. `publish` plays a linked person publishing their
+   *  My Card: it tells the program's onCardsChange blocks and waits until
+   *  it has handled them. */
+  readonly contacts: {
+    cards(): readonly AddressBookCard[];
+    add(update: ContactUpdate): AddressBookCard;
+    publish(pubkey: string, card: ContactCard, screenName: string): Promise<boolean>;
   };
   /** The terminal a terminal program reads and writes. `type` and `close`
    *  resolve once the program next waits for input or has ended. */

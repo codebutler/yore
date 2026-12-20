@@ -49,6 +49,14 @@ export const TestWindow = defineClass("TestWindow", {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form.command("save").isEnabled())\n}\n```',
       },
     ),
+    run: method(
+      { name: t.string },
+      t.void,
+      "Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.",
+      {
+        docs: 'A dialog the handler shows is answered by a `nextDialog` given before.\n\n```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().run("addCard")\n```',
+      },
+    ),
     click: method({ name: t.string }, t.void, "Clicks the named control.", {
       docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().click("add")\n```',
     }),

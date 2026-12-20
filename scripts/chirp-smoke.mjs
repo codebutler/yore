@@ -76,15 +76,6 @@ if (!/Home/i.test(body) || !/Network/i.test(body) || !/Mentions/i.test(body)) {
 }
 console.log("PASS: Home + Network + Mentions tabs present");
 
-const cardsHelp = await page.evaluate(async () => {
-  const res = await fetch(new URL("apps/cards/help.md", location.href).href);
-  return await res.text();
-});
-if (!/Chat \(live\)/.test(cardsHelp) || !/\*\*Message\*\*/.test(cardsHelp)) {
-  throw new Error("FAIL: Cards help missing Chat (live) vs Message distinction");
-}
-console.log("PASS: Cards Chat (live) vs Message documented");
-
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");

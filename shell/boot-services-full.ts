@@ -1,4 +1,5 @@
 import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
+import { followPresence } from "../sdk/system/contacts/internal/follow.ts";
 import { initNetwork } from "./tray/yorenet.ts";
 import { initInternetToast } from "./internet-toast.ts";
 import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
@@ -316,10 +317,6 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { load } = await import("../sdk/system/contacts.ts");
             return load();
           },
-          "contacts.save": async (cards) => {
-            const { save } = await import("../sdk/system/contacts.ts");
-            return save(cards as Parameters<typeof save>[0]);
-          },
           "contacts.upsert": async (card) => {
             const { upsert } = await import("../sdk/system/contacts.ts");
             return upsert(card as Parameters<typeof upsert>[0]);
@@ -430,6 +427,10 @@ function createWorkerDesktopServices(): DesktopBootService {
           "identity.setProfile": async (text) => {
             const identity = await ensureIdentity();
             return identity.setProfile(text as string);
+          },
+          "identity.setCard": async (card) => {
+            const identity = await ensureIdentity();
+            return identity.setCard(card as Identity.ContactCard);
           },
           "identity.sign": async (message) => {
             const identity = await ensureIdentity();
@@ -753,6 +754,9 @@ function createNetworkBootService(): DesktopBootService {
     },
     beforeStartupItems(own) {
       own(installAwareness());
+      // Linked address-book cards follow what their people publish whenever
+      // they are seen on YoreNet, whether or not Cards is open.
+      own(followPresence());
     },
     beginShutdown() {
       active = false;

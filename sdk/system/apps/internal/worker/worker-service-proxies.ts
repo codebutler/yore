@@ -1055,7 +1055,6 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setContactsWorkerTransport({
       load: () => call<AddressBookCard[]>("contacts", "load", []),
-      save: (cards) => callVoid("contacts", "save", [cards]),
       upsert: (card) => call<AddressBookCard>("contacts", "upsert", [card]),
       remove: (cardId) => callVoid("contacts", "remove", [cardId]),
     }),
@@ -1675,6 +1674,10 @@ export function installWorkerServiceProxies(options: {
       setProfile: async (text) => {
         await callVoid("identity", "setProfile", [text]);
         if (cachedIdentity) cachedIdentity = { ...cachedIdentity, profile: text };
+      },
+      setCard: async (card) => {
+        await callVoid("identity", "setCard", [card]);
+        if (cachedIdentity) cachedIdentity = { ...cachedIdentity, card };
       },
       sign: (message) => call<string>("identity", "sign", [message]),
       signSystem: (signer, tag, fields) =>

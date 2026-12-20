@@ -615,6 +615,15 @@ export interface WorkerPublicIdentity {
   readonly pubkey: string;
   readonly screenName: string | null;
   readonly profile: string;
+  /** The user's My Card (system/identity ContactCard's fields). */
+  readonly card: {
+    readonly name: string;
+    readonly phone: string;
+    readonly email: string;
+    readonly address: string;
+    readonly website: string;
+    readonly note: string;
+  };
 }
 
 /** Mirrored known Mail peer entry for synchronous `mail.peers()` reads in workers. */

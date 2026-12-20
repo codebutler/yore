@@ -30,6 +30,9 @@ export const membersTestWindow = (o: M.TestWindow): ClassImpl<typeof D.TestWindo
         const r = o.command(a.name);
         return wrapCommand.wrap(r);
       },
+      run: async (a, _c) => {
+        await o.run(a.name);
+      },
       click: async (a, _c) => {
         await o.click(a.name);
       },
@@ -308,6 +311,17 @@ export const membersFakeSharing = (o: M.FakeSharing): ClassImpl<typeof D.FakeSha
   };
 };
 export const wrapFakeSharing = handleClass(D.FakeSharing, M.FakeSharing, membersFakeSharing);
+export const membersFakeContacts = (o: M.FakeContacts): ClassImpl<typeof D.FakeContacts> => {
+  return {
+    props: { cards: { get: () => o.cards.map((x) => x) } },
+    methods: {
+      add: (a, _c) => o.add(((r) => ({ ...compact(r) }))(a.update)),
+      publish: async (a, _c) => await o.publish(a.pubkey, compact(a.card), a.screenName),
+    },
+    events: {},
+  };
+};
+export const wrapFakeContacts = handleClass(D.FakeContacts, M.FakeContacts, membersFakeContacts);
 export const membersFakeTerminal = (o: M.FakeTerminal): ClassImpl<typeof D.FakeTerminal> => {
   return {
     props: {
@@ -424,6 +438,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.sharing;
         return wrapFakeSharing.wrap(r);
       },
+      contacts: () => {
+        const r = M.Fake.contacts;
+        return wrapFakeContacts.wrap(r);
+      },
       terminal: () => {
         const r = M.Fake.terminal;
         return wrapFakeTerminal.wrap(r);
@@ -444,6 +462,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeMail, {}),
   constructorsOf(D.FakeShelf, {}),
   constructorsOf(D.FakeSharing, {}),
+  constructorsOf(D.FakeContacts, {}),
   constructorsOf(D.FakeTerminal, {}),
   constructorsOf(D.FakeRandom, {}),
 ];

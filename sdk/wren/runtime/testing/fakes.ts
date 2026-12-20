@@ -43,6 +43,12 @@ import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
+import { createTestContacts } from "../test-contacts.ts";
+import {
+  cleanContactCard,
+  EMPTY_CONTACT_CARD,
+  type ContactCard,
+} from "../../../system/identity/internal/contact-card.ts";
 import type { FakeSet } from "../../../system/testing/internal/host.ts";
 import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/host.ts";
 import { fakePubkey } from "../test-delivery.ts";
@@ -345,7 +351,12 @@ export function notSettled(): NotSettledError {
 /** Build the fakes. Every state object is created once and emptied in place
  *  by `reset()`, so a host that holds `fakes.clipboard` keeps a live view. */
 export function createFakes(opts: FakeOptions = {}): Fakes {
-  const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+  const card: { pubkey: string; screenName: string; profile: string; card: ContactCard } = {
+    pubkey: "ab".repeat(32),
+    screenName: opts.screenName ?? "Ada",
+    profile: "",
+    card: EMPTY_CONTACT_CARD,
+  };
 
   // ── The networked services ───────────────────────────────────────────────
   // Kept, so a test can drive them and `reset` can empty them: the ones made
@@ -364,6 +375,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const sessions = own(opts.sessions, createTestSessionHub);
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
+  const contacts = own(undefined, () => createTestContacts(() => nowMs));
   /** Deliver everything the room, chat and session hubs have set off: true
    *  when something was. */
   const drainNetwork = async () =>
@@ -807,12 +819,17 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     sessions.user({ pubkey: card.pubkey, screenName: card.screenName }),
     ...shelf.bindings,
     sharing.binding,
+    contacts.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {
       me: () => card,
       current: () => card,
       setScreenName: () => {},
       setProfile: () => {},
+      // The user's My Card, kept for the test (Identity.me().card reads it).
+      setCard: ({ card: next }) => {
+        card.card = cleanContactCard(next) ?? EMPTY_CONTACT_CARD;
+      },
       sign: () => {
         throw new Error("Identity.sign: no key in a test run");
       },
@@ -1086,7 +1103,17 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         await settle("Fake.sharing.unshareFolder");
       },
     },
+    contacts: {
+      cards: () => contacts.cards(),
+      add: (update) => contacts.upsert(update),
+      async publish(pubkey, published, screenName) {
+        if (!contacts.publish(pubkey, published, screenName)) return false;
+        await settle("Fake.contacts.publish");
+        return true;
+      },
+    },
     reset() {
+      card.card = EMPTY_CONTACT_CARD;
       documents.reset();
       sockets.reset();
       nowMs = startInstant();

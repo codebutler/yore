@@ -42,6 +42,21 @@ Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009
 
 Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
 
+## Global Map national editions (2007–2009)
+
+Choose any country below in Layers for its 1:1,000,000 ISCGM Global Map 1.0 road network and settlements:
+
+- **Brazil 2007** (IBGE): 53,426 roads at 1:1 million across Brazil and 21,771 named settlements from two point layers. Global Map of Brazil © ISCGM/IBGE.
+- **Argentina 2007** (IGM Argentina): 8,039 classified primary and secondary roads at 1:1 million and 26 named settlement points. Global Map of Argentina © ISCGM / Instituto Geografico Militar de Argentina.
+- **Chile 2008** (IGM Chile): 22,079 classified roads at 1:1 million and 595 named settlement points. Global Map of Chile © International Steering Committee for Global Mapping / Instituto Geografico Militar de Chile.
+- **Colombia 2009** (IGAC): 7,801 unclassified roads at 1:1 million drawn as Other roads, with 1,105 named administrative centres. Global Map of Colombia © ISCGM / IGAC.
+- **India 2007** (Survey of India): 31,684 roads at 1:1 million across India and 15,873 named settlement points. Global Map of India © ISCGM/Survey of India.
+- **Indonesia 2007** (BIG Indonesia): 4,233 roads at 1:1 million across the Indonesian archipelago and 3,041 named settlement points. Global Map of Indonesia ©ISCGM/Indonesia.
+- **South Africa 2007** (NGI): 3,615 classified primary and secondary roads at 1:1 million and 772 named settlement points. Global Map of the Republic of South Africa © ISCGM/State Copyright, Chief Directorate of National Geo-spatial Information.
+- **Malaysia 2007** (JUPEM): 4,467 unclassified roads at 1:1 million drawn as Other roads, with 2,328 named settlements from two point layers. Global Map of Malaysia ©ISCGM/ The Department of Survey and Mapping Malaysia.
+- **Philippines 2009** (NAMRIA): 1,470 classified primary and secondary roads at 1:1 million and 1,411 named settlement points. Global Map of Philippines ©ISCGM/ National Mapping and Resource Information Authority, Philippines.
+- **Algeria 2007** (INCT): 3,988 roads at 1:1 million across Algeria and 864 named settlement points. Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria.
+
 ## Australia 2001 & 2006
 
 Choose Australia in Layers for two national road editions from Geoscience Australia:

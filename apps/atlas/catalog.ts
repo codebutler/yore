@@ -43,6 +43,16 @@ export const REGIONS = {
   canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
   germany: { label: "Germany", bounds: [5.8, 47.2, 15.1, 55.1] },
+  brazil: { label: "Brazil", bounds: [-74.0, -33.8, -32.3, 5.3] },
+  argentina: { label: "Argentina", bounds: [-73.6, -55.1, -53.6, -21.8] },
+  chile: { label: "Chile", bounds: [-75.7, -55.9, -66.4, -17.5] },
+  colombia: { label: "Colombia", bounds: [-81.8, -4.3, -66.8, 13.4] },
+  india: { label: "India", bounds: [68.1, 6.7, 97.4, 37.1] },
+  indonesia: { label: "Indonesia", bounds: [95.0, -11.0, 141.1, 6.1] },
+  "south-africa": { label: "South Africa", bounds: [16.4, -34.9, 32.9, -22.1] },
+  malaysia: { label: "Malaysia", bounds: [99.6, 0.8, 119.3, 7.4] },
+  philippines: { label: "Philippines", bounds: [116.9, 4.6, 126.7, 21.1] },
+  algeria: { label: "Algeria", bounds: [-8.7, 19.0, 12.0, 37.1] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
   australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
@@ -1063,6 +1073,96 @@ const GERMANY_EDITIONS: readonly EditionSpec[] = [
     mapLabel: "Germany 2007",
   },
 ];
+const BRAZIL_EDITIONS = [
+  globalMapEdition(
+    "brazil",
+    "2007-10-17",
+    "ISCGM / IBGE",
+    "Global Map of Brazil © ISCGM/IBGE. Attribution required for non-commercial use; contact IBGE for commercial use.",
+    "53,426 roads at 1:1 million across Brazil and 21,771 named settlements from two point layers.",
+  ),
+];
+const ARGENTINA_EDITIONS = [
+  globalMapEdition(
+    "argentina",
+    "2007-01-15",
+    "ISCGM / IGM Argentina",
+    "Global Map of Argentina © ISCGM / Instituto Geografico Militar de Argentina. Attribution required for non-commercial use.",
+    "8,039 classified primary and secondary roads at 1:1 million and 26 named settlement points.",
+  ),
+];
+const CHILE_EDITIONS = [
+  globalMapEdition(
+    "chile",
+    "2008-02-21",
+    "ISCGM / IGM Chile",
+    "Global Map of Chile © ISCGM / Instituto Geografico Militar de Chile. Attribution required.",
+    "22,079 classified roads at 1:1 million and 595 named settlement points.",
+  ),
+];
+const COLOMBIA_EDITIONS = [
+  globalMapEdition(
+    "colombia",
+    "2009-08-25",
+    "ISCGM / IGAC",
+    "Global Map of Colombia © ISCGM / IGAC. Attribution required for non-commercial use.",
+    "7,801 unclassified roads at 1:1 million drawn as Other roads, with 1,105 named administrative centres.",
+  ),
+];
+const INDIA_EDITIONS = [
+  globalMapEdition(
+    "india",
+    "2007-09-19",
+    "ISCGM / Survey of India",
+    "Global Map of India © ISCGM/Survey of India. Attribution required for non-commercial use.",
+    "31,684 roads at 1:1 million across India and 15,873 named settlement points.",
+  ),
+];
+const INDONESIA_EDITIONS = [
+  globalMapEdition(
+    "indonesia",
+    "2007-10-11",
+    "ISCGM / BIG Indonesia",
+    "Global Map of Indonesia ©ISCGM/Indonesia. Attribution required.",
+    "4,233 roads at 1:1 million across the Indonesian archipelago and 3,041 named settlement points.",
+  ),
+];
+const SOUTH_AFRICA_EDITIONS = [
+  globalMapEdition(
+    "south-africa",
+    "2007-05-21",
+    "ISCGM / Chief Directorate NGI",
+    "Global Map of the Republic of South Africa © ISCGM/State Copyright, Chief Directorate of National Geo-spatial Information.",
+    "3,615 classified primary and secondary roads at 1:1 million and 772 named settlement points.",
+  ),
+];
+const MALAYSIA_EDITIONS = [
+  globalMapEdition(
+    "malaysia",
+    "2007-03-26",
+    "ISCGM / JUPEM Malaysia",
+    "Global Map of Malaysia ©ISCGM/ The Department of Survey and Mapping Malaysia. Attribution required for non-commercial use.",
+    "4,467 unclassified roads at 1:1 million drawn as Other roads, with 2,328 named settlements from two point layers.",
+  ),
+];
+const PHILIPPINES_EDITIONS = [
+  globalMapEdition(
+    "philippines",
+    "2009-08-26",
+    "ISCGM / NAMRIA",
+    "Global Map of Philippines ©ISCGM/ National Mapping and Resource Information Authority, Philippines. Non-commercial attribution required.",
+    "1,470 classified primary and secondary roads at 1:1 million and 1,411 named settlement points.",
+  ),
+];
+const ALGERIA_EDITIONS = [
+  globalMapEdition(
+    "algeria",
+    "2007-07-19",
+    "ISCGM / INCT Algeria",
+    "Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria. Attribution required for non-commercial use.",
+    "3,988 roads at 1:1 million across Algeria and 864 named settlement points.",
+  ),
+];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
   return {
     us: EDITIONS,
@@ -1073,6 +1173,16 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     canada: CANADA_EDITIONS,
     france: FRANCE_EDITIONS,
     germany: GERMANY_EDITIONS,
+    brazil: BRAZIL_EDITIONS,
+    argentina: ARGENTINA_EDITIONS,
+    chile: CHILE_EDITIONS,
+    colombia: COLOMBIA_EDITIONS,
+    india: INDIA_EDITIONS,
+    indonesia: INDONESIA_EDITIONS,
+    "south-africa": SOUTH_AFRICA_EDITIONS,
+    malaysia: MALAYSIA_EDITIONS,
+    philippines: PHILIPPINES_EDITIONS,
+    algeria: ALGERIA_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
@@ -1106,6 +1216,16 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...CANADA_EDITIONS,
     ...FRANCE_EDITIONS,
     ...GERMANY_EDITIONS,
+    ...BRAZIL_EDITIONS,
+    ...ARGENTINA_EDITIONS,
+    ...CHILE_EDITIONS,
+    ...COLOMBIA_EDITIONS,
+    ...INDIA_EDITIONS,
+    ...INDONESIA_EDITIONS,
+    ...SOUTH_AFRICA_EDITIONS,
+    ...MALAYSIA_EDITIONS,
+    ...PHILIPPINES_EDITIONS,
+    ...ALGERIA_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,

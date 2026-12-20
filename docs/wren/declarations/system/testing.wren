@@ -32,6 +32,11 @@ class TestRun {
   // ends, and answers its terminal; in one test, the same running program
   // again.
   static terminal() as FakeTerminal
+
+  // Tells the project `verb` with `args`, as another program's `Apps.tell`
+  // would, and answers what its `Verbs` class answered; starts the project
+  // first when it is not running.
+  static tell(verb as String, args as Any) as Any
 }
 
 // One window of the running program, as a test reads and drives it.

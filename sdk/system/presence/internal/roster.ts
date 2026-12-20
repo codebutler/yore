@@ -18,7 +18,7 @@ import { encodeMeeting, decodeMeeting } from "./meeting-wire.ts";
 import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
 import { initialStatus, reduceStatus, visibleStatus, type StatusEvent } from "./status-policy.ts";
 import { presenceWorkerTransport } from "./transport.ts";
-import { isEmptyContactCard, type ContactCard } from "../../identity/internal/contact-card.ts";
+import type { ContactCard } from "../../identity/internal/contact-card.ts";
 
 /** The bus signal fired whenever the roster or this user's own status changes. */
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
@@ -394,8 +394,10 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
     ...(shareMeetings && myStatus !== "invisible"
       ? encodeMeeting(myMeeting, Date.now(), now())
       : {}),
-    // An empty My Card is not published; invisible publishes nothing.
-    ...(!isEmptyContactCard(id.card) && myStatus !== "invisible" ? { card: id.card } : {}),
+    // The My Card goes with every hello, an empty one included: an empty
+    // card says it was cleared, a hello with none says nothing about it.
+    // Invisible says nothing.
+    ...(myStatus !== "invisible" ? { card: id.card } : {}),
     ts: Date.now(),
     peerId: selfPeerId(),
     presenceVersion: 2,

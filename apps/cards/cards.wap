@@ -456,16 +456,24 @@ windows:
         _editing as String or Null
         _dirty as Bool
         _following as Bool
+        _gone as Bool
         _stop as Fn or Null
 
         formLoad(e as WindowLoadEvent) {
           _editing = null
           _dirty = false
           _following = false
+          _gone = false
           cards.set(Contacts.load())
-          Contacts.onCardsChange {|change| follow_(change.value) }
+          // A change that arrives once the window is unloading (its own
+          // last save's, say) has no deck left to show it.
+          Contacts.onCardsChange {|change|
+            if (!_gone) follow_(change.value)
+          }
           roster.set(Presence.buddies)
-          Presence.onBuddiesChange {|change| roster.set(change.value) }
+          Presence.onBuddiesChange {|change|
+            if (!_gone) roster.set(change.value)
+          }
           if (shown.value.count > 0) picked.set(shown.value[0])
           // The editor shows the picked card: a new pick saves the one
           // before it; the same card's changed copy shows its changes
@@ -479,10 +487,15 @@ windows:
         formUnload(e as WindowUnloadEvent) {
           if (_stop != null) _stop.call()
           save_()
+          _gone = true
         }
 
-        // Show a card (Verbs.focusCard, openContact).
+        // Show a card (Verbs.focusCard, openContact). The card may have been
+        // filed a moment ago (Buzz and Mail file, then ask), before its
+        // change reached the deck: read the address book itself.
         reveal(id as String) {
+          save_()
+          follow_(Contacts.getAll())
           var card = CardsView.find(shown.value, id)
           if (card != null) picked.set(card)
           this.show()
@@ -1084,6 +1097,26 @@ tests:
           form.nextDialog("MyCard").type("phoneBox", "555-0100").click("saveButton")
           form.run("myCard")
           Expect.value(Identity.me().card.phone).toEqual("555-0100")
+        }
+      }
+
+      Testie.test("Leaving and arriving") {|it|
+        it.should("save what was typed when the window closes before the pause") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          form.type("notesBox", "Bernoulli numbers")
+          form.close()
+          Expect.value(Fake.contacts.cards[0].body).toEqual("Bernoulli numbers")
+        }
+        it.should("show a card another app filed a moment ago") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          // Buzz and Mail file a card, then tell Cards to show it.
+          var card = Fake.contacts.add({"title": "Grace Hopper", "pubkey": Grace})
+          TestRun.tell("focusCard", {"id": card.id})
+          Expect.value(form["titleBox"].value).toEqual("Grace Hopper")
+          Expect.value(TestRun.tell("openContact", {"pubkey": Grace})).toEqual(card.id)
+          Expect.value(TestRun.tell("openContact", {"pubkey": Hedy})).toEqual(null)
         }
       }
 

@@ -38,5 +38,13 @@ export const TestRun = defineValue("TestRun", {
         docs: 'A terminal project shows no form, so `TestRun.start()` refuses it. Set\nits arguments with `Fake.terminal.setArgs` before; a program that has\nended is started again, with its output starting empty.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var terminal = TestRun.terminal()\n  terminal.type("Ada")\n  System.print(terminal.output)\n}\n```',
       },
     ),
+    tell: method(
+      { verb: t.string, args: t.any },
+      t.any,
+      "Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.",
+      {
+        docs: 'The verb runs in the running program, so it reaches its windows\n(`Windows.X`); a test that calls `Verbs.x(args)` itself runs it in the\ntest\'s own VM, where no window has loaded.\n\n```wren\nimport "system/testing" for TestRun\nif (false) System.print(TestRun.tell("pending", {}))\n```',
+      },
+    ),
   },
 });

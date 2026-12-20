@@ -9206,6 +9206,7 @@ Starts the project under test and opens its windows.
 - `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
 - `static open(_)` → `system/testing.TestRun.open` — `open(name as String) as TestWindow`. Starts the project with the window named `name` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
+- `static tell(_,_)` → `system/testing.TestRun.tell` — `tell(verb as String, args as Any) as Any`. Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.
 
 ## TestWindow (class, import "system/testing")
 

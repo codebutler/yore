@@ -185,6 +185,10 @@ export interface TestingContext {
    *  Main.run() attached to `fakes.terminal`; resolves once it waits for
    *  input or has ended. */
   terminal(): Promise<void>;
+  /** Boot the project if it is not running, tell it `verb` as another
+   *  program's Apps.tell would, and answer what its Verbs class answered
+   *  once the blocks it set off have run. */
+  tell(verb: string, args: JsonValue): Promise<JsonValue>;
   readonly fakes: FakeSet;
   /** Compare `frame` (drawn at 1×, light theme) with the stored snapshot
    *  `name`: none is stored → it is written (`new`). A new or different

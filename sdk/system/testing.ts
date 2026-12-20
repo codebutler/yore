@@ -155,6 +155,23 @@ export class TestRun {
     await cx.terminal();
     return terminalFor(cx);
   }
+
+  /**
+   * Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.
+   *
+   * The verb runs in the running program, so it reaches its windows
+   * (`Windows.X`); a test that calls `Verbs.x(args)` itself runs it in the
+   * test's own VM, where no window has loaded.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.tell("pending", {}))
+   * ```
+   */
+  static async tell(verb: string, args: JsonValue): Promise<JsonValue> {
+    return currentTest().tell(verb, args);
+  }
 }
 
 /** Every driver's one TestWindow, so one window is one Wren object. */

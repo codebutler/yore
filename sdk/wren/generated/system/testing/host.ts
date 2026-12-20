@@ -376,6 +376,7 @@ export const bindings: readonly ServiceBinding[] = [
         const r = await M.TestRun.terminal();
         return wrapFakeTerminal.wrap(r);
       },
+      tell: async (a, _c) => await M.TestRun.tell(a.verb, a.args),
     },
   }),
   constructorsOf(D.TestWindow, {}),

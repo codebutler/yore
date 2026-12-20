@@ -268,6 +268,14 @@ export const Files = defineService("Files", {
         docs: 'A Wren string is a sequence of bytes, so this works for any file: a\npicture, a song, a PDF. `bytes` walks them.\n\n```wren\nimport "system/files" for Files\nvar png = Files.readBlob(Files.folder("pictures") + "/dot.png")\nSystem.print(png.bytes[1]) //> 80\n```',
       },
     ),
+    size: method(
+      { path: t.string },
+      t.num,
+      "How many bytes the file at path holds, however the file stores them.",
+      {
+        docs: 'A listing\'s `size` is absent for a file whose bytes are elsewhere (a\nseeded song or game is a reference to an asset): this answers for those\ntoo, without handing the bytes to the program as `readBlob` does.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.size(Files.folder("documents") + "/todo.txt")) //> 29\n```',
+      },
+    ),
     readText: method(
       { path: t.string },
       t.string,

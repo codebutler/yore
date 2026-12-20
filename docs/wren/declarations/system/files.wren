@@ -160,6 +160,9 @@ class Files {
   // stores them.
   static readBlob(path as String) as Bytes
 
+  // How many bytes the file at path holds, however the file stores them.
+  static size(path as String) as Num
+
   // The text of the file at path (a note, a `.txt`, a `.wren` script),
   // decoded as UTF-8.
   static readText(path as String) as String

@@ -13,6 +13,7 @@ export type DesignRowKind =
   | "enum"
   | "color"
   | "font"
+  | "insets"
   | "list"
   | "path"
   | "dockLayout"

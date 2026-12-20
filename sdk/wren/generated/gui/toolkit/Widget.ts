@@ -11,6 +11,7 @@ import { DragOverSample } from "./DragOverSample.ts";
 import { DragStartSample } from "./DragStartSample.ts";
 import { DropSample } from "./DropSample.ts";
 import { Font } from "../../std/font/Font.ts";
+import { Insets } from "../../std/insets/Insets.ts";
 import { ItemAdopt } from "../drag-reorder/ItemAdopt.ts";
 import { ItemReorder } from "../drag-reorder/ItemReorder.ts";
 import { KeySample } from "./KeySample.ts";
@@ -362,10 +363,15 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getGap()", set: "this.gap(value)" },
       reads: t.num,
     }),
-    padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
-      wren: { get: "return this.getPadding()", set: "this.padding(value)" },
-      reads: t.num,
-    }),
+    padding: prop(
+      t.oneOf(t.num, t.value(Insets)),
+      "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      {
+        wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+        reads: t.value(Insets),
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
+      },
+    ),
     padX: prop(t.num, "Sets the padding on the left and right, in pixels.", {
       wren: { get: "return this.getPadX()", set: "this.padX(value)" },
       reads: t.num,
@@ -400,9 +406,13 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getPadR()", set: "this.padR(value)" },
     }),
     margin: prop(
-      t.optional(t.num),
-      "Sets the margin on all four sides, in pixels (the same as m).",
-      { wren: { get: "return this.getMargin()", set: "this.margin(value)" } },
+      t.optional(t.oneOf(t.num, t.value(Insets))),
+      "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      {
+        wren: { get: "return this.getMargin()", set: "this.margin(value)" },
+        reads: t.value(Insets),
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().margin(Insets.parse("6 10"))\nSystem.print(box.getMargin()) //> 6 10\n```',
+      },
     ),
     marginX: prop(t.optional(t.num), "Sets the margin on the left and right, in pixels.", {
       wren: { get: "return this.getMarginX()", set: "this.marginX(value)" },
@@ -1644,15 +1654,19 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     padding: method(
-      { value: t.num },
+      { value: t.oneOf(t.num, t.value(Insets)) },
       t.void,
-      "Sets the padding on all four sides, in pixels (the same as p).",
-      { fluent: true, nowait: true },
+      "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
+      },
     ),
     getPadding: method(
       {},
-      t.num,
-      "The padding, in pixels (the top side's, where the sides differ).",
+      t.value(Insets),
+      "The space inside each edge, in pixels: what each side was given, else the widget's own default.",
     ),
     padX: method({ value: t.num }, t.void, "Sets the padding on the left and right, in pixels.", {
       fluent: true,
@@ -1743,15 +1757,19 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     margin: method(
-      { value: t.optional(t.num) },
+      { value: t.optional(t.oneOf(t.num, t.value(Insets))) },
       t.void,
-      "Sets the margin on all four sides, in pixels (the same as m).",
-      { fluent: true, nowait: true },
+      "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().margin(Insets.parse("6 10"))\nSystem.print(box.getMargin()) //> 6 10\n```',
+      },
     ),
     getMargin: method(
       {},
-      t.optional(t.num),
-      "The margin, in pixels (the top side's, where the sides differ), or null where none was set.",
+      t.value(Insets),
+      "The space outside each edge, in pixels (0 on a side given none).",
     ),
     marginX: method(
       { value: t.optional(t.num) },

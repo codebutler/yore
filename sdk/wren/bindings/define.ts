@@ -84,6 +84,7 @@ export type DesignRow =
   | "color"
   | "readonly"
   | "font"
+  | "insets"
   | "list"
   | "path"
   | "dockLayout";

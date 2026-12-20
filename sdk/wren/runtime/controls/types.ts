@@ -55,6 +55,8 @@ export type PropSpec = PropSpecBase &
     | { readonly kind: "readonly" }
     /** A Font value's text (`serif 18px bold`). */
     | { readonly kind: "font" }
+    /** An Insets value's text, CSS-style (`12 14`): a padding or margin. */
+    | { readonly kind: "insets" }
     /** Items one per line, stored as a single newline-joined string. */
     | { readonly kind: "list" }
     | { readonly kind: "path" }
@@ -218,11 +220,11 @@ export interface ControlType {
   /** The Wren a form's build emits after `<Class>.new(…)` for a control
    *  holding `props`: one fluent call per stored row the widget does not
    *  already have, with its value as Wren, then how a widget sits in a
-   *  fixed box on a form. `color` and `font` name the classes the source
-   *  parses those rows with. Absent: not a widget type. */
+   *  fixed box on a form. `color`, `font` and `insets` name the classes
+   *  the source parses those rows with. Absent: not a widget type. */
   sourceCalls?(
     props: Readonly<Record<string, PropValue>>,
-    names: { readonly color: string; readonly font: string },
+    names: { readonly color: string; readonly font: string; readonly insets: string },
   ): string[];
   /** The sample value class an event's `e` is (`PressSample`); null for
    *  the runtime's own (drag) events. */

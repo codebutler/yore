@@ -108,6 +108,16 @@ export const ProgressDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "max",
       label: "Max",
       description: "Sets the value that means all done.",

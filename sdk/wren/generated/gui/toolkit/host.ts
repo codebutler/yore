@@ -20,6 +20,7 @@ import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
+import { Insets as T_Insets } from "../../../../std/insets.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { WindowFrameRect as U_WindowFrameRect } from "../../../../platform/renderer/window-frame-contract.ts";
@@ -431,7 +432,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.p(a.value);
       },
       padding: (a, _c) => {
-        o.padding(a.value);
+        o.padding(typeof a.value === "object" ? revive(T_Insets, a.value) : a.value);
       },
       getPadding: (_a, _c) => o.getPadding(),
       padX: (a, _c) => {
@@ -488,12 +489,15 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.m(a.value);
       },
       margin: (a, _c) => {
-        o.margin(nul(a.value));
+        o.margin(
+          a.value == null
+            ? null
+            : typeof a.value === "object"
+              ? revive(T_Insets, a.value)
+              : a.value,
+        );
       },
-      getMargin: (_a, _c) => {
-        const r = o.getMargin();
-        return nul(r);
-      },
+      getMargin: (_a, _c) => o.getMargin(),
       marginX: (a, _c) => {
         o.marginX(nul(a.value));
       },
@@ -1783,6 +1787,17 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
         o.bordered(opt(a.value));
       },
       isBordered: (_a, _c) => o.isBordered(),
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
+      borderEdges: (a, _c) => {
+        o.borderEdges(a.value);
+      },
+      getBorderEdges: (_a, _c) => o.getBorderEdges(),
     },
     events: { ...base.events },
   };

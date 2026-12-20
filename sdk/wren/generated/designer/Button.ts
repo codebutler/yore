@@ -163,16 +163,6 @@ export const ButtonDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "padX",
-      label: "Horizontal Padding",
-      description: "Sets the padding on the left and right, in pixels.",
-      kind: "number",
-      setter: "padX",
-      reader: "getPadX",
-      default: 16,
-      derived: true,
-    },
-    {
       key: "iconName",
       label: "Icon",
       description:
@@ -182,6 +172,16 @@ export const ButtonDesign: DesignerControl = {
       setter: "iconName",
       reader: "getIconName",
       default: "",
+    },
+    {
+      key: "letterSpacing",
+      label: "Letter Spacing",
+      description:
+        'Extra space between letters, in multiples of the text size ("inherit": the parent\'s).',
+      kind: "number",
+      setter: "letterSpacing",
+      reader: "getLetterSpacing",
+      default: null,
     },
     {
       key: "look",
@@ -214,6 +214,27 @@ export const ButtonDesign: DesignerControl = {
       setter: "look",
       reader: "getLook",
       default: "standard",
+    },
+    {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
+      key: "padding",
+      label: "Padding",
+      description:
+        "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      kind: "insets",
+      setter: "padding",
+      reader: "getPadding",
+      default: "3 16",
+      derived: true,
     },
     {
       key: "selected",
@@ -278,16 +299,6 @@ export const ButtonDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "middle",
-    },
-    {
-      key: "padY",
-      label: "Vertical Padding",
-      description: "Sets the padding on the top and bottom, in pixels.",
-      kind: "number",
-      setter: "padY",
-      reader: "getPadY",
-      default: 3,
-      derived: true,
     },
     {
       key: "visible",

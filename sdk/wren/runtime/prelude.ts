@@ -85,6 +85,7 @@ import {
   COLOR_CLASS,
   CONTAINER_CLASS,
   FONT_CLASS,
+  INSETS_CLASS,
   buildClassName,
   buildClassSource,
   controlImports,
@@ -200,6 +201,8 @@ function parsed(kind: string, expr: string): string {
     return `(${expr} is String && ${expr} != "" ? ${COLOR_CLASS}.parse(${expr}) : ${expr})`;
   if (kind === "font")
     return `(${expr} is String && ${expr} != "" ? ${FONT_CLASS}.parse(${expr}) : ${expr})`;
+  if (kind === "insets")
+    return `(${expr} is String && ${expr} != "" ? ${INSETS_CLASS}.parse(${expr}) : ${expr})`;
   if (kind === "list")
     return `(${expr} is String ? (${expr} == "" ? [] : ${expr}.split("\\n")) : ${expr})`;
   return expr;

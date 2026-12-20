@@ -31,6 +31,7 @@ import type {
 import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
+import { Insets as StdInsets } from "../../../std/insets.ts";
 import { FONT_FAMILIES } from "../../../std/font/families.ts";
 
 type TypographyFamily = NonNullable<TypographyState["family"]>;
@@ -1676,21 +1677,44 @@ export class Widget extends WidgetNode {
     return this.layout({ padding: insets(value) });
   }
 
-  /** Sets the padding on all four sides, in pixels (the same as p). */
-  padding(value: number): this {
-    return this.p(value);
-  }
-
-  /** The padding, in pixels (the top side's, where the sides differ). */
-  getPadding(): number {
-    return this.state.layout.padding?.top ?? this.state.layout.paddingTop ?? 0;
-  }
-
   /**
-   * Sets the padding on the left and right, in pixels.
+   * Sets the space inside the widget's edges: a number for every side, or
+   * Insets for each side on its own.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "std/insets" for Insets
+   * var box = Box.new().padding(Insets.parse("12 14"))
+   * System.print(box.getPadding()) //> 12 14
+   * ```
    *
    * @wren-default auto
    */
+  padding(value: number | StdInsets): this {
+    if (typeof value === "number") return this.p(value);
+    return this.layout({
+      padding: undefined,
+      paddingTop: value.top,
+      paddingRight: value.right,
+      paddingBottom: value.bottom,
+      paddingLeft: value.left,
+    });
+  }
+
+  /** The space inside each edge, in pixels: what each side was given, else the widget's own default. */
+  getPadding(): StdInsets {
+    const { layout } = this.state;
+    const own = recipeDefaults(this.state.paint.recipe)?.layout.padding;
+    return new StdInsets(
+      layout.paddingTop ?? layout.padding?.top ?? own?.top ?? 0,
+      layout.paddingRight ?? layout.padding?.right ?? own?.right ?? 0,
+      layout.paddingBottom ?? layout.padding?.bottom ?? own?.bottom ?? 0,
+      layout.paddingLeft ?? layout.padding?.left ?? own?.left ?? 0,
+    );
+  }
+
+  /** Sets the padding on the left and right, in pixels. */
   padX(value: number): this {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
@@ -1706,11 +1730,7 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /**
-   * Sets the padding on the top and bottom, in pixels.
-   *
-   * @wren-default auto
-   */
+  /** Sets the padding on the top and bottom, in pixels. */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
   }
@@ -1795,14 +1815,41 @@ export class Widget extends WidgetNode {
     return this.layout({ margin: insets(value) });
   }
 
-  /** Sets the margin on all four sides, in pixels (the same as m). */
-  margin(value: number | null): this {
-    return value === null ? this.layout({ margin: undefined }) : this.m(value);
+  /**
+   * Sets the space outside the widget's edges: a number for every side,
+   * Insets for each side on its own, or null for none.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "std/insets" for Insets
+   * var box = Box.new().margin(Insets.parse("6 10"))
+   * System.print(box.getMargin()) //> 6 10
+   * ```
+   *
+   * @wren-design
+   * @wren-default "0"
+   */
+  margin(value: number | StdInsets | null): this {
+    if (value === null) return this.layout({ margin: undefined });
+    if (typeof value === "number") return this.m(value);
+    return this.#marginSides({
+      top: value.top,
+      right: value.right,
+      bottom: value.bottom,
+      left: value.left,
+    });
   }
 
-  /** The margin, in pixels (the top side's, where the sides differ), or null where none was set. */
-  getMargin(): number | null {
-    return this.state.layout.margin?.top ?? null;
+  /** The space outside each edge, in pixels (0 on a side given none). */
+  getMargin(): StdInsets {
+    const margin = this.state.layout.margin;
+    return new StdInsets(
+      margin?.top ?? 0,
+      margin?.right ?? 0,
+      margin?.bottom ?? 0,
+      margin?.left ?? 0,
+    );
   }
 
   /** Sets the margin on the left and right, in pixels. */

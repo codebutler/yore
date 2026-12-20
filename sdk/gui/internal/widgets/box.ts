@@ -3,7 +3,18 @@
 
 import type { PaintRecipe } from "../../../platform/renderer/types.ts";
 import { parseFrTracks } from "../grid-tracks.ts";
+import type { Color } from "../../../std/color.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+
+/** Which edges a bordered box draws its border along. */
+export type BoxBorderEdges =
+  | "all"
+  | "top"
+  | "bottom"
+  | "left"
+  | "right"
+  | "top-bottom"
+  | "left-right";
 
 /** How a box lays its children out. */
 export type BoxFlow = "free" | "row" | "column" | "grid";
@@ -28,7 +39,7 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padX:Horizontal_Padding,padY:Vertical_Padding,rounded:Corner_Radius,justify,items:Align,bordered,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
  * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container
@@ -41,6 +52,8 @@ export class Box extends Widget {
   /** Whether Row Sizes was ever given: until then the row tracks are not this box's to rewrite. */
   #rowSizesGiven = false;
   #bordered = false;
+  #borderColor: Color | null = null;
+  #borderEdges: BoxBorderEdges = "all";
 
   /** Makes an empty box. */
   constructor(recipe: PaintRecipe = "plain") {
@@ -121,17 +134,65 @@ export class Box extends Widget {
   }
 
   /**
-   * Draws a thin border around the box (or, given false, none).
+   * Draws a thin border around the box (or, given false, none): along the
+   * edges `borderEdges` names, in `borderColor`.
    *
    * @wren-design
    */
   bordered(value = true): this {
     this.#bordered = value;
-    return value ? this.border(foregroundColor(0.5), 1) : this.noBorder();
+    return this.#applyBorder();
   }
 
   /** Whether the box has a border. */
   isBordered(): boolean {
     return this.#bordered;
+  }
+
+  /**
+   * The colour of a bordered box's border (null: the foreground at half strength).
+   *
+   * @wren-default null
+   */
+  borderColor(value: Color | null): this {
+    this.#borderColor = value;
+    return this.#applyBorder();
+  }
+
+  /** The border's colour, or null for the foreground at half strength. */
+  getBorderColor(): Color | null {
+    return this.#borderColor;
+  }
+
+  /**
+   * The edges a bordered box draws its border along: every one ("all"),
+   * one ("top", "bottom", "left", "right"), or a pair ("top-bottom",
+   * "left-right").
+   *
+   * @wren-default all
+   */
+  borderEdges(value: BoxBorderEdges): this {
+    this.#borderEdges = value;
+    return this.#applyBorder();
+  }
+
+  /** The edges a bordered box draws its border along. */
+  getBorderEdges(): BoxBorderEdges {
+    return this.#borderEdges;
+  }
+
+  /** The border the three rows call for, every edge cleared first. */
+  #applyBorder(): this {
+    this.noBorder().borderRight(null).borderBottom(null);
+    this.paint({ borderTop: undefined, borderLeft: undefined });
+    if (!this.#bordered) return this;
+    const color = this.#borderColor ?? foregroundColor(0.5);
+    const edges = this.#borderEdges;
+    if (edges === "all") return this.border(color, 1);
+    if (edges === "top" || edges === "top-bottom") this.borderTop(color);
+    if (edges === "bottom" || edges === "top-bottom") this.borderBottom(color);
+    if (edges === "left" || edges === "left-right") this.borderLeft(color);
+    if (edges === "right" || edges === "left-right") this.borderRight(color);
+    return this;
   }
 }

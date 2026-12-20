@@ -18,6 +18,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../sdk/gui/property-font.ts";
 import { Font } from "../../sdk/std/font.ts";
+import { Insets } from "../../sdk/std/insets.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
@@ -1304,6 +1305,14 @@ export function applyPropertyEdit(
         break;
       }
       default: {
+        // An insets row keeps its shortest CSS-style text ("12 14"), and
+        // refuses text that names no insets.
+        if (spec.kind === "insets" && typeof next === "string") {
+          const insets = Insets.parse(next);
+          if (!insets)
+            throw new PropertyEditError(`"${next}" is not one to four numbers of pixels.`);
+          next = insets.toString();
+        }
         // A derived row left empty (text) or at what the control's other rows
         // give it is unset, not stored: it keeps following them (and does not
         // show as changed).

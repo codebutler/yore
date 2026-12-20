@@ -50,6 +50,7 @@ import { wrenLiteral, wrenString } from "./wren-literal.ts";
  *  project may still declare a class `Button` or `Color`. */
 export const COLOR_CLASS = "WrenchColor_";
 export const FONT_CLASS = "WrenchFont_";
+export const INSETS_CLASS = "WrenchInsets_";
 export const STYLE_CLASS = "WrenchStyle_";
 /** The plain container's class (`@wren-role container`). */
 export const CONTAINER_CLASS = widgetClass(CONTAINER_DESIGN.widget);
@@ -135,6 +136,7 @@ export function controlImports(types: Iterable<string>): string[] {
     ),
     `import "std/color" for Color as ${COLOR_CLASS}`,
     `import "std/font" for Font as ${FONT_CLASS}`,
+    `import "std/insets" for Insets as ${INSETS_CLASS}`,
   ];
 }
 
@@ -371,7 +373,11 @@ export function scopeSource(scope: ControlScope): string[] {
       "required builtinControlType(spec.type)",
     );
     if (!kind.sourceCalls) throw new Error(`Wren source: ${spec.type} has no source generator.`);
-    const calls = kind.sourceCalls(spec.props, { color: COLOR_CLASS, font: FONT_CLASS });
+    const calls = kind.sourceCalls(spec.props, {
+      color: COLOR_CLASS,
+      font: FONT_CLASS,
+      insets: INSETS_CLASS,
+    });
     const group = exclusiveGroupCalls(
       design,
       `wrench-${scope.formName}-${parents.get(spec.id) ?? "form"}`,

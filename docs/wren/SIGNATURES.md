@@ -3698,8 +3698,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `maxH=(_)` (Wren) — `maxH=(value as String or Num or Length or Null)`. Sets the largest height the widget may have.
 - `gap` (Wren) — `gap as Num`. Sets the space between the children, in pixels.
 - `gap=(_)` (Wren) — `gap=(value as Num)`. Sets the space between the children, in pixels.
-- `padding` (Wren) — `padding as Num`. Sets the padding on all four sides, in pixels (the same as p).
-- `padding=(_)` (Wren) — `padding=(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `padding` (Wren) — `padding as Insets`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `padding=(_)` (Wren) — `padding=(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
 - `padX` (Wren) — `padX as Num`. Sets the padding on the left and right, in pixels.
 - `padX=(_)` (Wren) — `padX=(value as Num)`. Sets the padding on the left and right, in pixels.
 - `padY` (Wren) — `padY as Num`. Sets the padding on the top and bottom, in pixels.
@@ -3716,8 +3716,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padL=(_)` (Wren) — `padL=(value as Num or Null)`. The padding left of the content, in pixels.
 - `padR` (Wren) — `padR as Num or Null`. The padding right of the content, in pixels.
 - `padR=(_)` (Wren) — `padR=(value as Num or Null)`. The padding right of the content, in pixels.
-- `margin` (Wren) — `margin as Num or Null`. Sets the margin on all four sides, in pixels (the same as m).
-- `margin=(_)` (Wren) — `margin=(value as Num or Null)`. Sets the margin on all four sides, in pixels (the same as m).
+- `margin` (Wren) — `margin as Insets`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `margin=(_)` (Wren) — `margin=(value as Num or Insets or Null)`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
 - `marginX` (Wren) — `marginX as Num or Null`. Sets the margin on the left and right, in pixels.
 - `marginX=(_)` (Wren) — `marginX=(value as Num or Null)`. Sets the margin on the left and right, in pixels.
 - `marginY` (Wren) — `marginY as Num or Null`. Sets the margin on the top and bottom, in pixels.
@@ -3977,8 +3977,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getGap()` → `gui/toolkit.Widget.getGap` — `getGap() as Num`. The space between the children, in pixels.
 - `gaps(_,_)` → `gui/toolkit.Widget.gaps` — `gaps(row as Num, column as Num)`. The space between rows and between columns of children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value as Num)`. Sets the padding on all four sides, in pixels.
-- `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
-- `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Num`. The padding, in pixels (the top side's, where the sides differ).
+- `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Insets`. The space inside each edge, in pixels: what each side was given, else the widget's own default.
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
 - `getPadX()` → `gui/toolkit.Widget.getPadX` — `getPadX() as Num`. The padding left and right, in pixels (the left side's, where the sides differ).
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value as Num)`. Sets the padding on the top and bottom, in pixels.
@@ -4002,9 +4002,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padR(_)` → `gui/toolkit.Widget.padR` — `padR(value as Num)`. The padding right of the content, in pixels.
 - `getPadR()` → `gui/toolkit.Widget.getPadR` — `getPadR() as Num or Null`. The padding right of the content this side alone was given, in pixels, or null where the widget's padding decides.
 - `m(_)` → `gui/toolkit.Widget.m` — `m(value as Num)`. Sets the margin on all four sides, in pixels.
-- `margin()` → `gui/toolkit.Widget.margin` — `margin()`. Sets the margin on all four sides, in pixels (the same as m).
-- `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value as Num)`. Sets the margin on all four sides, in pixels (the same as m).
-- `getMargin()` → `gui/toolkit.Widget.getMargin` — `getMargin() as Num or Null`. The margin, in pixels (the top side's, where the sides differ), or null where none was set.
+- `margin()` → `gui/toolkit.Widget.margin` — `margin()`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value as Num or Insets)`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `getMargin()` → `gui/toolkit.Widget.getMargin` — `getMargin() as Insets`. The space outside each edge, in pixels (0 on a side given none).
 - `marginX()` → `gui/toolkit.Widget.marginX` — `marginX()`. Sets the margin on the left and right, in pixels.
 - `marginX(_)` → `gui/toolkit.Widget.marginX` — `marginX(value as Num)`. Sets the margin on the left and right, in pixels.
 - `getMarginX()` → `gui/toolkit.Widget.getMarginX` — `getMarginX() as Num or Null`. The margin left and right, in pixels (the left side's), or null where no margin was set.
@@ -4399,17 +4399,26 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderEdges` (Wren) — `borderEdges as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
+- `borderEdges=(_)` (Wren) — `borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
-- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
+- `borderColor()` → `gui/toolkit.Box.borderColor` — `borderColor()`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderColor(_)` → `gui/toolkit.Box.borderColor` — `borderColor(value as Color)`. The colour of a bordered box's border (null: the foreground at half strength).
+- `getBorderColor()` → `gui/toolkit.Box.getBorderColor` — `getBorderColor() as Color or Null`. The border's colour, or null for the foreground at half strength.
+- `borderEdges(_)` → `gui/toolkit.Box.borderEdges` — `borderEdges(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
+- `getBorderEdges()` → `gui/toolkit.Box.getBorderEdges` — `getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along.
 
 ## Button (class is Widget, import "gui/toolkit")
 
@@ -7791,6 +7800,25 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withItalic(_)` → `std/font.Font.withItalic` — `withItalic(italic as Bool) as Font`. A copy, italic or not.
 - `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline as Bool) as Font`. A copy, underlined or not.
 - `equals(_)` → `std/font.Font.equals` — `equals(other as Font) as Bool`. Whether other has the same face, size and styles (what `==` asks).
+
+## Insets (value, import "std/insets")
+
+Space on four sides, in pixels: top, right, bottom and left.
+
+- `static new(_,_,_,_)` (Wren) — `new(top as Num, right as Num, bottom as Num, left as Num)`. Insets of top, right, bottom and left pixels (each rounded, at least 0).
+- `static all(_)` → `std/insets.Insets.all` — `all(value as Num) as Insets`. The same space on every side.
+- `static symmetric(_,_)` → `std/insets.Insets.symmetric` — `symmetric(vertical as Num, horizontal as Num) as Insets`. Vertical space above and below, horizontal space left and right.
+- `static parse(_)` → `std/insets.Insets.parse` — `parse(text as String) as Insets or Null`. The insets a CSS-style text names (one to four numbers, top first and clockwise), or null when the text is not one.
+- `top` — `top as Num`. The space above, in pixels.
+- `right` — `right as Num`. The space on the right, in pixels.
+- `bottom` — `bottom as Num`. The space below, in pixels.
+- `left` — `left as Num`. The space on the left, in pixels.
+- `toString` → `std/insets.Insets.toString` — `toString as String (read-only)`. The shortest CSS-style text for these sides ("12 14", "6").
+- `withTop(_)` → `std/insets.Insets.withTop` — `withTop(top as Num) as Insets`. A copy with top pixels above.
+- `withRight(_)` → `std/insets.Insets.withRight` — `withRight(right as Num) as Insets`. A copy with right pixels on the right.
+- `withBottom(_)` → `std/insets.Insets.withBottom` — `withBottom(bottom as Num) as Insets`. A copy with bottom pixels below.
+- `withLeft(_)` → `std/insets.Insets.withLeft` — `withLeft(left as Num) as Insets`. A copy with left pixels on the left.
+- `equals(_)` → `std/insets.Insets.equals` — `equals(other as Insets) as Bool`. Whether other has the same four sides (what `==` asks).
 
 ## NumberFormat (service, import "std/number-format")
 

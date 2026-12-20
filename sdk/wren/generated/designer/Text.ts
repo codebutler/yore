@@ -196,14 +196,14 @@ export const TextDesign: DesignerControl = {
       default: "plain",
     },
     {
-      key: "padX",
-      label: "Horizontal Padding",
-      description: "Sets the padding on the left and right, in pixels.",
+      key: "letterSpacing",
+      label: "Letter Spacing",
+      description:
+        'Extra space between letters, in multiples of the text size ("inherit": the parent\'s).',
       kind: "number",
-      setter: "padX",
-      reader: "getPadX",
-      default: 0,
-      derived: true,
+      setter: "letterSpacing",
+      reader: "getLetterSpacing",
+      default: null,
     },
     {
       key: "lineHeight",
@@ -218,6 +218,16 @@ export const TextDesign: DesignerControl = {
       default: 1.2,
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "nowrap",
       label: "No Wrap",
       description:
@@ -226,6 +236,17 @@ export const TextDesign: DesignerControl = {
       setter: "nowrap",
       reader: "isNowrap",
       default: false,
+    },
+    {
+      key: "padding",
+      label: "Padding",
+      description:
+        "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      kind: "insets",
+      setter: "padding",
+      reader: "getPadding",
+      default: "0",
+      derived: true,
     },
     {
       key: "selected",
@@ -364,16 +385,6 @@ export const TextDesign: DesignerControl = {
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
       default: "top",
-    },
-    {
-      key: "padY",
-      label: "Vertical Padding",
-      description: "Sets the padding on the top and bottom, in pixels.",
-      kind: "number",
-      setter: "padY",
-      reader: "getPadY",
-      default: 0,
-      derived: true,
     },
     {
       key: "visible",

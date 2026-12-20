@@ -93,6 +93,13 @@ the goal; Load mostly wires what rows cannot say.
 - **A Timer the test VM itself makes** is fired through the program host a
   test last opened, not the test: test a Store's save on a program
   (`sdk/wren/runtime/store-persist.test.ts`), not on a Store the test made.
+- **A form's toolbar holds only commands.** A control that belongs in the
+  window's toolbar (Disk Usage's root Select and total) is designed in a
+  stand-in Box, then moved there from Load with `ToolbarItem.new(id,
+  label).content(control)` and `addToolbarItem`, and the stand-in hidden.
+- **A designed SplitView has only its Position row**: no persist key, so
+  the divider is not remembered, and no pane minimums. A designed window
+  has no minimum size either (Disk Usage's native 560×340 is gone).
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).

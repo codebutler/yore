@@ -374,6 +374,7 @@ function fakeDesktop() {
     move: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
     rename: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
     readBlob: ({ path }) => bytesOf(get(path)),
+    size: ({ path }) => bytesOf(get(path)).length,
     readText: ({ path }) => {
       const e = get(path);
       return e.body ?? new TextDecoder().decode(bytesOf(e));

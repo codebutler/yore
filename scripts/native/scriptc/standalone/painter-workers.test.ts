@@ -70,10 +70,10 @@ test("an app that starts a painter program the build cannot read fails to build"
 });
 
 test("an app's painter programs are the URL-named modules that run in a painter worker", () => {
-  // Disk Usage draws its chart in a worker of its own; every app can show
+  // Amp draws its visualizer in a worker of its own; every app can show
   // a retained picture, drawn by the desktop's picture worker.
-  expect(painterWorkerModules(["apps/usage/manifest.ts"])).toEqual([
-    "apps/usage/chart-worker.ts",
+  expect(painterWorkerModules(["apps/amp/manifest.ts"])).toEqual([
+    "apps/amp/viz-worker.ts",
     "sdk/platform/drawing/picture-worker.ts",
   ]);
   expect(painterWorkerModules(["apps/glyphs/manifest.ts"])).toEqual([
@@ -86,10 +86,10 @@ test("the packaged painter worker starts each compiled-in program and refuses an
   const macos = join(folder, "Probe.app/Contents/MacOS");
   await mkdir(source, { recursive: true });
   await mkdir(macos, { recursive: true });
-  // Disk Usage's two: each is loaded only when a worker starts it (one
+  // Amp's two: each is loaded only when a worker starts it (one
   // worker serves one program).
   const worker = await bundleBunPainterWorker(source, [
-    "apps/usage/chart-worker.ts",
+    "apps/amp/viz-worker.ts",
     "sdk/platform/drawing/picture-worker.ts",
   ]);
   const probe = join(source, "probe.ts");
@@ -115,10 +115,10 @@ test("the packaged painter worker starts each compiled-in program and refuses an
       '    worker.postMessage({ type: "frame", surface: 1, frame: { kind: "update", elapsed: 0, now: 0 } });',
       "  });",
       "console.log(JSON.stringify({",
-      '  chart: await start("apps/usage/chart-worker.ts"),',
+      '  chart: await start("apps/amp/viz-worker.ts"),',
       '  picture: await start("sdk/platform/drawing/picture-worker.ts"),',
-      '  versioned: await start("apps/usage/chart-worker.ts?v=2"),',
-      '  missing: await start("apps/usage/not-compiled.ts"),',
+      '  versioned: await start("apps/amp/viz-worker.ts?v=2"),',
+      '  missing: await start("apps/amp/not-compiled.ts"),',
       // A name every object answers is no program either.
       '  inherited: await start("constructor"),',
       "}));",

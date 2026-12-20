@@ -163,6 +163,11 @@ const CONTRACT_RULES = [
     match: (f) => f === ".github/workflows/e2e.yml",
     targets: ["scripts/e2e/check-guest-filter.test.js"],
   },
+  {
+    match: (f) =>
+      f.startsWith("infra/production/") || f === ".github/workflows/deploy-cloudflare.yml",
+    prefixes: ["infra/production/"],
+  },
   // Standalone/native integration tests that load specific apps by id through
   // shell/app-table.ts (kept explicitly since lazy manifest thunks do not fan
   // out every app's internal edits into the global app table).

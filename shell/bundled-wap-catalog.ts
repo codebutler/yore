@@ -38,6 +38,12 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     present: present("px-contact"),
   },
   {
+    path: "/Apps/Accessories/Disk Usage.wap",
+    url: new URL("../apps/usage/usage.wap", import.meta.url).href,
+    icon: "px-chart",
+    present: present("px-chart"),
+  },
+  {
     path: "/Apps/Personal/Tasks.wap",
     url: new URL("../apps/tasks/tasks.wap", import.meta.url).href,
     icon: "px-list-box",

@@ -161,6 +161,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.readBlob(a.path);
       return await bytesOf(r);
     },
+    size: async (a, _c) => await M.size(a.path),
     readText: async (a, _c) => await M.readText(a.path),
     readTexts: async (a, _c) => {
       const r = await M.readTexts([...a.paths]);

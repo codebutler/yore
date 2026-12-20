@@ -804,7 +804,7 @@ class AskProbe {
   }
 }
 
-test("a Wren program is untrusted unless it ships with the desktop", async () => {
+test("a shipped Wren program is marked shipped, never trusted, and still runs host calls", async () => {
   const { programSpec } = await import("../../system/program/internal/program.ts");
   const { environment } = createSandboxEnvironment({});
   const plain = new ProgramSession({ environment, program: { title: "Script", path: "" } });
@@ -814,10 +814,17 @@ test("a Wren program is untrusted unless it ships with the desktop", async () =>
     program: { title: "Cards", path: "/Apps/Personal", app: "cards" },
   });
   try {
-    expect(programSpec(plain.program).trusted).toBe(false);
-    expect(programSpec(shipped.program).trusted).toBe(true);
+    expect(programSpec(plain.program).shipped).toBe(false);
+    expect(programSpec(shipped.program).shipped).toBe(true);
+    // The bindings refuse to run a script as a trusted Program: a shipped
+    // one is not trusted, so its host calls go through.
+    expect(programSpec(shipped.program).trusted).toBe(false);
+    await shipped.open(await prepare(), { thread: "worker" });
+    const show = 'import "gui/toolkit" for Window\nvar win = Window.new()\nwin.show()';
+    expect((await shipped.execute(show)).rc).toBe(0);
   } finally {
     await plain.dispose();
     await shipped.dispose();
+    environment.dispose();
   }
 });

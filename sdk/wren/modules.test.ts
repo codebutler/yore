@@ -14,6 +14,7 @@ import { createVM } from "./index.ts";
 import { bindHost } from "./bindings/dispatch.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { AppFactoryContext, AppManifest } from "../system/apps.ts";
+import type { Program } from "../system/program/internal/program.ts";
 import { emitWrenModule } from "./bindings/emit-wren.ts";
 import { emitProgram } from "./gen/emit-ts.ts";
 import { readProgram } from "./gen/program.ts";
@@ -30,7 +31,6 @@ const { bindIdentityPersistence } =
   await import("../system/identity/internal/identity-persistence.ts");
 const { generateKeypair } = await import("../system/identity/internal/keys.ts");
 const { makeProgram } = await import("../system/program/internal/program.ts");
-type Program = import("../system/program/internal/program.ts").Program;
 
 for (const thread of ["main", "worker"] as const) {
   test(`${thread}: a registered module loads once, on first import`, async () => {

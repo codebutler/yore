@@ -23,7 +23,8 @@ export interface ProgramSpec {
   readonly app?: string;
   /** The desktop's own TypeScript (an app's factory, AppFactoryContext.program):
    *  trusted code, never asked whether it may act as the user
-   *  (`checkProgramMay`). A Wren program never is. */
+   *  (`checkProgramMay`). A Wren program is only when it ships with the
+   *  desktop (a bundled `.wap` in /Apps: program-session.ts `shipped`). */
   readonly trusted?: boolean;
   /** End it now: its embedder stops it (its VM is disposed). */
   end(): void;

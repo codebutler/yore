@@ -56,6 +56,8 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
+  /** It ships with the desktop (a bundled `.wap`): trusted (RunInfo.shipped). */
+  readonly shipped?: boolean;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -161,6 +163,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       app: id,
       mode: "app",
       title: program.title,
+      ...(program.shipped ? { shipped: true } : {}),
       path: program.path,
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
@@ -494,6 +497,7 @@ export function installedAppProgram(
   path: string,
   entry?: string,
   carried?: CarriedProject,
+  shipped = false,
 ): () => Promise<MadeAppProgram> {
   return async () => {
     // A carried project has no file record, and so no saved source path;
@@ -543,6 +547,7 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
+      ...(shipped ? { shipped: true } : {}),
     };
   };
 }

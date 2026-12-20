@@ -78,6 +78,8 @@ export function appVolumes(
             mime: "application/x-yore-wap",
             icon: { base: icon },
             ...presentation,
+            // A file the desktop ships: its program is trusted (made-app.ts).
+            shipped: true,
           };
         }),
       )),
@@ -88,6 +90,9 @@ export function appVolumes(
         parent: undefined,
         path: folder + "/" + entry.name,
         writable: false,
+        // A user's installed copy never ships with the desktop, whatever its
+        // record says.
+        shipped: undefined,
       })),
     ];
   };

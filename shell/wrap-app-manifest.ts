@@ -23,6 +23,7 @@ function installedApp(
   path: string,
   manifest: Omit<AppManifest, "module">,
   carried?: CarriedProject,
+  shipped = false,
 ): AppManifest {
   const kind = madeKind(id, manifest.kind);
   const verbNames = Object.keys(manifest.verbs ?? {});
@@ -33,7 +34,7 @@ function installedApp(
         runtime.installedAppModule(
           id,
           kind,
-          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried),
+          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried, shipped),
         ),
       ),
     ...(verbNames.length
@@ -50,11 +51,13 @@ function installedApp(
 /** Every app entry comes from the same installed file; no parallel catalog.
  *  `carried` is the project when it is not a file at `path` (a packaged
  *  app's resources: its text and libraries); without it a launch reads
- *  `path`. */
+ *  `path`. `shipped`: the file is one the desktop ships (a bundled `.wap`
+ *  the /Apps volume serves), so its program is trusted like a native app. */
 export function installedWrapRows(
   path: string,
   project: ProjectDoc,
   carried?: CarriedProject,
+  shipped = false,
 ): Array<[string, AppManifest]> {
   const icon = project.project.icon;
   const { app } = project.project;
@@ -84,6 +87,6 @@ export function installedWrapRows(
         : {}),
       installedPath: path,
     };
-    return [entry.id, installedApp(entry.id, path, manifest, carried)];
+    return [entry.id, installedApp(entry.id, path, manifest, carried, shipped)];
   });
 }

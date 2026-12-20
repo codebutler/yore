@@ -368,6 +368,8 @@ test("native app volumes expose bundled Waps with launch identities from YAML", 
     expect(calc?.appId).toBe("calc");
     expect(calc?.launchable).toBe(true);
     expect(calc?.writable).toBe(false);
+    // A bundled file is one the desktop ships: its program is trusted.
+    expect(calc?.shipped).toBe(true);
     const gameEntry = await vfs.stat(game.path);
     expect(typeof gameEntry?.appId).toBe("string");
     expect(gameEntry?.launchable).toBe(true);
@@ -393,6 +395,8 @@ test("Apps exposes installed Waps inside custom nested folders", async () => {
       body: "version: 11\n",
       appId: "demo",
       launchable: true,
+      // A user's file cannot claim to ship with the desktop.
+      shipped: true,
     });
     expect((await vfs.list("/Apps")).map((entry) => entry.name)).toContain("Custom");
     expect((await vfs.list("/Apps/Custom")).map((entry) => entry.name)).toContain("Nested");
@@ -401,6 +405,7 @@ test("Apps exposes installed Waps inside custom nested folders", async () => {
       "Demo.wap",
     );
     expect((await vfs.stat(path))?.appId).toBe("demo");
+    expect((await vfs.stat(path))?.shipped).toBeUndefined();
     expect(await vfs.readText(path)).toBe("version: 11\n");
   } finally {
     await vfs.dispose();

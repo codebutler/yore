@@ -803,3 +803,21 @@ class AskProbe {
     });
   }
 }
+
+test("a Wren program is untrusted unless it ships with the desktop", async () => {
+  const { programSpec } = await import("../../system/program/internal/program.ts");
+  const { environment } = createSandboxEnvironment({});
+  const plain = new ProgramSession({ environment, program: { title: "Script", path: "" } });
+  const shipped = new ProgramSession({
+    environment,
+    shipped: true,
+    program: { title: "Cards", path: "/Apps/Personal", app: "cards" },
+  });
+  try {
+    expect(programSpec(plain.program).trusted).toBe(false);
+    expect(programSpec(shipped.program).trusted).toBe(true);
+  } finally {
+    await plain.dispose();
+    await shipped.dispose();
+  }
+});

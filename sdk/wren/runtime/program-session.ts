@@ -69,6 +69,10 @@ interface OwnedForm extends SessionForm {
 export interface ProgramSessionOptions {
   readonly environment: UiEnvironment;
   readonly program: Omit<ProgramSpec, "end" | "ask" | "trusted">;
+  /** The program ships with the desktop (a bundled `.wap` in /Apps, read
+   *  from a file the user cannot change): the desktop's own, never asked
+   *  before it acts as the user. Every other Wren program is asked. */
+  readonly shipped?: boolean;
   /** Optional admission for both verbs and exports, including service asks.
    *  An adapter may wait/reject (the desktop waits for startup); it cannot
    *  fire or answer the request. Without a gate, delivery stays synchronous. */
@@ -117,9 +121,10 @@ export class ProgramSession {
     this.#options = options;
     this.program = makeProgram({
       ...options.program,
-      // A Wren program is never the desktop's own: it is asked before it
-      // acts as the user (checkProgramMay), whatever its adapter passed.
-      trusted: false,
+      // A Wren program is asked before it acts as the user
+      // (checkProgramMay), whatever its adapter passed, unless it ships with
+      // the desktop: a bundled app is the desktop's own, like a native one.
+      trusted: options.shipped === true,
       // Services (including a document's Export menu) ask through the same
       // ledger as external callers. An adapter cannot omit this tracking.
       ask: (kind, name, value) => this.ask(kind, name, value),

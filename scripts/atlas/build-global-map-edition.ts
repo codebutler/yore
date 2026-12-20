@@ -179,6 +179,116 @@ const editions = {
     credit:
       "Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria",
   },
+  gmth10: {
+    region: "thailand",
+    district: "TH",
+    year: 2000,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Thailand ©ISCGM/ Royal Thai Survey Department",
+  },
+  gmvn10: {
+    region: "vietnam",
+    district: "VN",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit:
+      "Global Map of Vietnam ©ISCGM/ Department of Survey and Mapping, Ministry of Natural Resources and Environment - Vietnam",
+  },
+  gmpk10: {
+    region: "pakistan",
+    district: "PK",
+    year: 2008,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Pakistan © ISCGM/Survey of Pakistan",
+  },
+  gmbd10: {
+    region: "bangladesh",
+    district: "BD",
+    year: 2001,
+    shape2d: true,
+    wgs84NoPrj: true,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Bangladesh © ISCGM/ Survey of Bangladesh",
+  },
+  gmsa10: {
+    region: "saudi-arabia",
+    district: "SA",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of The Kingdom of Saudi Arabia © ISCGM/General Commission for Survey (GCS)",
+  },
+  gmlk10: {
+    region: "sri-lanka",
+    district: "LK",
+    year: 2000,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Sri Lanka ©ISCGM/ Survey Department, Sri Lanka",
+  },
+  gmmm10: {
+    region: "myanmar",
+    district: "MM",
+    year: 2003,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Myanmar ©ISCGM/ Survey Department, Myanmar",
+  },
+  gmnp10: {
+    region: "nepal",
+    district: "NP",
+    year: 2000,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Nepal ©ISCGM/ Survey Department, Nepal",
+  },
+  gmrs20: {
+    region: "serbia",
+    district: "RS",
+    year: 2013,
+    shape2d: true,
+    roadLayer: "roadl_srb",
+    settlementLayers: ["builtupp_srb"],
+    credit: "Global Map of Serbia ©ISCGM/ Republic Geodetic Authority, Serbia",
+  },
+  gmuy10: {
+    region: "uruguay",
+    district: "UY",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Uruguay © ISCGM / Servicio Geográfico Militar, Uruguay",
+  },
+  gmcu10: {
+    region: "cuba",
+    district: "CU",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Cuba ©ISCGM / ONHG",
+  },
+  gmet10: {
+    region: "ethiopia",
+    district: "ET",
+    year: 2008,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Ethiopia © ISCGM/EMA",
+  },
+  gmgh10: {
+    region: "ghana",
+    district: "GH",
+    year: 2007,
+    settlementLayers: ["mispopp"],
+    credit: "Global Map of Ghana © ISCGM/Survey Department of Ghana",
+  },
+  gmtn10: {
+    region: "tunisia",
+    district: "TN",
+    year: 2008,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Tunisia © ISCGM/Office de la Topographie et de la Cartographie, Tunisia",
+  },
+  gmsd10: {
+    region: "sudan",
+    district: "SD",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of Sudan © ISCGM/Sudan National Survey Corporation",
+  },
 };
 const match = Object.entries(editions).find(([id]) => id === requestedRelease);
 if (!match || !directory || !output)
@@ -188,9 +298,11 @@ if (!match || !directory || !output)
 const [release, edition] = match;
 const pins = readFileSync(new URL(`./global-map/${release}.sha256`, import.meta.url), "utf8");
 const japaneseExport = release === "gmjp10";
-// The two matching GSI ArcInfo exports both declare geographic WGS84 in decimal degrees.
-// Only the pinned Japanese shapefiles lack .prj sidecars.
-const japanesePrj =
+const wgs84NoPrj = japaneseExport || ("wgs84NoPrj" in edition && edition.wgs84NoPrj);
+const shape2d = japaneseExport || release === "gmau10" || ("shape2d" in edition && edition.shape2d);
+// Some pinned Global Map exports (GSI Japan, Survey of Bangladesh) omit .prj sidecars
+// while declaring geographic WGS84 decimal degrees in their metadata.
+const wgs84Prj =
   'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]';
 function layer(dir: string, name: string, accept: readonly (1 | 3 | 11 | 13)[]) {
   function file(ext: string) {
@@ -205,7 +317,7 @@ function layer(dir: string, name: string, accept: readonly (1 | 3 | 11 | 13)[]) 
     {
       shp: file("shp"),
       dbf: file("dbf"),
-      prj: japaneseExport ? japanesePrj : file("prj").toString("utf8"),
+      prj: wgs84NoPrj ? wgs84Prj : file("prj").toString("utf8"),
       cpg: release === "gmmd10" ? "ISO-8859-2" : null,
     },
     { accept, what: name, datums: ["WGS84"] },
@@ -215,8 +327,9 @@ function layer(dir: string, name: string, accept: readonly (1 | 3 | 11 | 13)[]) 
 }
 
 const roadLayer = "roadLayer" in edition ? edition.roadLayer : japaneseExport ? "transl" : "roadl";
-const routeType = japaneseExport ? "RTT" : "rtt";
-const roads = layer(directory, roadLayer, japaneseExport || release === "gmau10" ? [3] : [13]);
+const roads = layer(directory, roadLayer, shape2d ? [3] : [13]);
+const roadFieldNames = roads.table.fields.map((f) => f.name);
+const routeType = roadFieldNames.find((n) => n.toLowerCase() === "rtt") ?? "rtt";
 assertFields(roads.table, japaneseExport ? [routeType, "F_CODE"] : [routeType], roadLayer);
 function* records() {
   for (const [i, shape] of roads.shapes.entries()) {
@@ -239,8 +352,9 @@ function* records() {
 function* localities(dir: string): Generator<Locality> {
   let offset = 0;
   for (const name of edition.settlementLayers) {
-    const places = layer(dir, name, japaneseExport || release === "gmau10" ? [1] : [11]);
-    const nameField = japaneseExport ? "NAM" : "nam";
+    const places = layer(dir, name, shape2d ? [1] : [11]);
+    const nameField =
+      places.table.fields.find((f) => f.name.toLowerCase() === "nam")?.name ?? "nam";
     assertFields(places.table, [nameField], name);
     for (const [i, shape] of places.shapes.entries()) {
       const point = shape.parts[0];

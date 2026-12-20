@@ -53,6 +53,21 @@ export const REGIONS = {
   malaysia: { label: "Malaysia", bounds: [99.6, 0.8, 119.3, 7.4] },
   philippines: { label: "Philippines", bounds: [116.9, 4.6, 126.7, 21.1] },
   algeria: { label: "Algeria", bounds: [-8.7, 19.0, 12.0, 37.1] },
+  thailand: { label: "Thailand", bounds: [97.4, 5.6, 105.7, 20.5] },
+  vietnam: { label: "Vietnam", bounds: [102.1, 8.5, 109.5, 23.4] },
+  pakistan: { label: "Pakistan", bounds: [60.8, 20.7, 79.4, 37.0] },
+  bangladesh: { label: "Bangladesh", bounds: [88.0, 20.7, 92.7, 26.7] },
+  "saudi-arabia": { label: "Saudi Arabia", bounds: [34.5, 16.3, 55.7, 32.2] },
+  "sri-lanka": { label: "Sri Lanka", bounds: [79.6, 5.9, 81.9, 9.9] },
+  myanmar: { label: "Myanmar", bounds: [92.1, 9.8, 101.2, 28.5] },
+  nepal: { label: "Nepal", bounds: [80.0, 26.3, 88.2, 30.5] },
+  serbia: { label: "Serbia", bounds: [18.8, 41.8, 23.0, 46.2] },
+  uruguay: { label: "Uruguay", bounds: [-58.5, -35.0, -53.1, -30.0] },
+  cuba: { label: "Cuba", bounds: [-85.0, 19.8, -74.1, 23.3] },
+  ethiopia: { label: "Ethiopia", bounds: [33.0, 3.4, 48.0, 14.9] },
+  ghana: { label: "Ghana", bounds: [-3.3, 4.7, 1.3, 11.2] },
+  tunisia: { label: "Tunisia", bounds: [7.5, 30.2, 11.6, 37.4] },
+  sudan: { label: "Sudan", bounds: [21.8, 3.5, 38.6, 23.1] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
   australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
@@ -1163,6 +1178,142 @@ const ALGERIA_EDITIONS = [
     "3,988 roads at 1:1 million across Algeria and 864 named settlement points.",
   ),
 ];
+const THAILAND_EDITIONS = [
+  globalMapEdition(
+    "thailand",
+    "2000-11-28",
+    "ISCGM / Royal Thai Survey Department",
+    "Global Map of Thailand ©ISCGM/ Royal Thai Survey Department. Attribution required for non-commercial use.",
+    "2,697 classified roads at 1:1 million across Thailand and 28 named settlement points.",
+  ),
+];
+const VIETNAM_EDITIONS = [
+  globalMapEdition(
+    "vietnam",
+    "2007-03-23",
+    "ISCGM / DSM MONRE Vietnam",
+    "Global Map of Vietnam ©ISCGM/ Department of Survey and Mapping, Ministry of Natural Resources and Environment - Vietnam. Attribution required for non-commercial use.",
+    "1,457 roads at 1:1 million across Vietnam (from 1:500,000 topographic maps) and 660 named settlement points.",
+  ),
+];
+const PAKISTAN_EDITIONS = [
+  globalMapEdition(
+    "pakistan",
+    "2008-04-14",
+    "ISCGM / Survey of Pakistan",
+    "Global Map of Pakistan © ISCGM/Survey of Pakistan. Attribution required for non-commercial use.",
+    "8,044 roads at 1:1 million across Pakistan and 550 named settlement points.",
+  ),
+];
+const BANGLADESH_EDITIONS = [
+  globalMapEdition(
+    "bangladesh",
+    "2001-07-22",
+    "ISCGM / Survey of Bangladesh",
+    "Global Map of Bangladesh © ISCGM/ Survey of Bangladesh. Attribution required for non-commercial use; commercial use not permitted.",
+    "1,558 primary roads at 1:1 million across Bangladesh and 462 named settlements from two point layers.",
+  ),
+];
+const SAUDI_ARABIA_EDITIONS = [
+  globalMapEdition(
+    "saudi-arabia",
+    "2007-06-21",
+    "ISCGM / General Commission for Survey",
+    "Global Map of The Kingdom of Saudi Arabia © ISCGM/General Commission for Survey (GCS). Attribution required for non-commercial use.",
+    "2,940 roads at 1:1 million across Saudi Arabia and 1,197 named settlement points.",
+  ),
+];
+const SRI_LANKA_EDITIONS = [
+  globalMapEdition(
+    "sri-lanka",
+    "2000-11-28",
+    "ISCGM / Survey Department, Sri Lanka",
+    "Global Map of Sri Lanka ©ISCGM/ Survey Department, Sri Lanka. Attribution required for non-commercial use.",
+    "1,295 primary roads at 1:1 million across Sri Lanka and 14 named settlement points.",
+  ),
+];
+const MYANMAR_EDITIONS = [
+  globalMapEdition(
+    "myanmar",
+    "2003-07-12",
+    "ISCGM / Survey Department, Myanmar",
+    "Global Map of Myanmar ©ISCGM/ Survey Department, Myanmar. Attribution required for non-commercial use.",
+    "2,211 roads at 1:1 million across Myanmar and 269 named settlements from two point layers.",
+  ),
+];
+const NEPAL_EDITIONS = [
+  globalMapEdition(
+    "nepal",
+    "2000-11-28",
+    "ISCGM / Survey Department, Nepal",
+    "Global Map of Nepal ©ISCGM/ Survey Department, Nepal. Attribution required for non-commercial use.",
+    "381 roads at 1:1 million across Nepal and 1,198 named settlement points.",
+  ),
+];
+const SERBIA_EDITIONS = [
+  globalMapEdition(
+    "serbia",
+    "2013-05-07",
+    "ISCGM / Republic Geodetic Authority, Serbia",
+    "Global Map of Serbia ©ISCGM/ Republic Geodetic Authority, Serbia. Attribution required for non-commercial use.",
+    "1,683 classified roads at 1:1 million across Serbia and 1,105 named settlement points.",
+    "Global Map Serbia 2.0",
+  ),
+];
+const URUGUAY_EDITIONS = [
+  globalMapEdition(
+    "uruguay",
+    "2007-12-03",
+    "ISCGM / Servicio Geográfico Militar, Uruguay",
+    "Global Map of Uruguay © ISCGM / Servicio Geográfico Militar, Uruguay. Attribution required for non-commercial use.",
+    "3,300 roads at 1:1 million across Uruguay (from 1:500,000 digital maps) and 241 named settlement points.",
+  ),
+];
+const CUBA_EDITIONS = [
+  globalMapEdition(
+    "cuba",
+    "2007-06-18",
+    "ISCGM / ONHG Cuba",
+    "Global Map of Cuba ©ISCGM / ONHG. Attribution required for non-commercial use.",
+    "2,003 classified roads at 1:1 million across Cuba (from GEOCUBA 1:250,000 maps) and 345 named settlement points.",
+  ),
+];
+const ETHIOPIA_EDITIONS = [
+  globalMapEdition(
+    "ethiopia",
+    "2008-05-15",
+    "ISCGM / Ethiopian Mapping Agency",
+    "Global Map of Ethiopia © ISCGM/EMA. Attribution required for non-commercial use.",
+    "2,272 roads at 1:1 million across Ethiopia and 1,659 named settlements from two point layers.",
+  ),
+];
+const GHANA_EDITIONS = [
+  globalMapEdition(
+    "ghana",
+    "2007-03-14",
+    "ISCGM / Survey Department of Ghana",
+    "Global Map of Ghana © ISCGM/Survey Department of Ghana. Attribution required for non-commercial use.",
+    "2,013 classified primary and secondary roads at 1:1 million across Ghana and 938 named settlement points.",
+  ),
+];
+const TUNISIA_EDITIONS = [
+  globalMapEdition(
+    "tunisia",
+    "2008-11-20",
+    "ISCGM / Office de la Topographie et de la Cartographie",
+    "Global Map of Tunisia © ISCGM/Office de la Topographie et de la Cartographie, Tunisia. Attribution required for non-commercial use.",
+    "4,767 roads at 1:1 million across Tunisia and 704 named settlements from two point layers.",
+  ),
+];
+const SUDAN_EDITIONS = [
+  globalMapEdition(
+    "sudan",
+    "2007-08-27",
+    "ISCGM / Sudan National Survey Corporation",
+    "Global Map of Sudan © ISCGM/Sudan National Survey Corporation. Attribution required for non-commercial use.",
+    "6,127 roads at 1:1 million across pre-2011 Sudan and 418 named settlement points.",
+  ),
+];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
   return {
     us: EDITIONS,
@@ -1183,6 +1334,21 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     malaysia: MALAYSIA_EDITIONS,
     philippines: PHILIPPINES_EDITIONS,
     algeria: ALGERIA_EDITIONS,
+    thailand: THAILAND_EDITIONS,
+    vietnam: VIETNAM_EDITIONS,
+    pakistan: PAKISTAN_EDITIONS,
+    bangladesh: BANGLADESH_EDITIONS,
+    "saudi-arabia": SAUDI_ARABIA_EDITIONS,
+    "sri-lanka": SRI_LANKA_EDITIONS,
+    myanmar: MYANMAR_EDITIONS,
+    nepal: NEPAL_EDITIONS,
+    serbia: SERBIA_EDITIONS,
+    uruguay: URUGUAY_EDITIONS,
+    cuba: CUBA_EDITIONS,
+    ethiopia: ETHIOPIA_EDITIONS,
+    ghana: GHANA_EDITIONS,
+    tunisia: TUNISIA_EDITIONS,
+    sudan: SUDAN_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
@@ -1226,6 +1392,21 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...MALAYSIA_EDITIONS,
     ...PHILIPPINES_EDITIONS,
     ...ALGERIA_EDITIONS,
+    ...THAILAND_EDITIONS,
+    ...VIETNAM_EDITIONS,
+    ...PAKISTAN_EDITIONS,
+    ...BANGLADESH_EDITIONS,
+    ...SAUDI_ARABIA_EDITIONS,
+    ...SRI_LANKA_EDITIONS,
+    ...MYANMAR_EDITIONS,
+    ...NEPAL_EDITIONS,
+    ...SERBIA_EDITIONS,
+    ...URUGUAY_EDITIONS,
+    ...CUBA_EDITIONS,
+    ...ETHIOPIA_EDITIONS,
+    ...GHANA_EDITIONS,
+    ...TUNISIA_EDITIONS,
+    ...SUDAN_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,

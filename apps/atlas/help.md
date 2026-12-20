@@ -42,9 +42,9 @@ Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009
 
 Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
 
-## Global Map national editions (2007–2009)
+## Global Map national editions (2000–2013)
 
-Choose any country below in Layers for its 1:1,000,000 ISCGM Global Map 1.0 road network and settlements:
+Choose any country below in Layers for its 1:1,000,000 ISCGM Global Map road network and settlements:
 
 - **Brazil 2007** (IBGE): 53,426 roads at 1:1 million across Brazil and 21,771 named settlements from two point layers. Global Map of Brazil © ISCGM/IBGE.
 - **Argentina 2007** (IGM Argentina): 8,039 classified primary and secondary roads at 1:1 million and 26 named settlement points. Global Map of Argentina © ISCGM / Instituto Geografico Militar de Argentina.
@@ -56,6 +56,21 @@ Choose any country below in Layers for its 1:1,000,000 ISCGM Global Map 1.0 road
 - **Malaysia 2007** (JUPEM): 4,467 unclassified roads at 1:1 million drawn as Other roads, with 2,328 named settlements from two point layers. Global Map of Malaysia ©ISCGM/ The Department of Survey and Mapping Malaysia.
 - **Philippines 2009** (NAMRIA): 1,470 classified primary and secondary roads at 1:1 million and 1,411 named settlement points. Global Map of Philippines ©ISCGM/ National Mapping and Resource Information Authority, Philippines.
 - **Algeria 2007** (INCT): 3,988 roads at 1:1 million across Algeria and 864 named settlement points. Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria.
+- **Thailand 2000** (Royal Thai Survey Department): 2,697 classified roads at 1:1 million across Thailand and 28 named settlement points. Global Map of Thailand ©ISCGM/ Royal Thai Survey Department.
+- **Vietnam 2007** (DSM MONRE): 1,457 roads at 1:1 million across Vietnam (from 1:500,000 topographic maps) and 660 named settlement points. Global Map of Vietnam ©ISCGM/ Department of Survey and Mapping, Ministry of Natural Resources and Environment - Vietnam.
+- **Pakistan 2008** (Survey of Pakistan): 8,044 roads at 1:1 million across Pakistan and 550 named settlement points. Global Map of Pakistan © ISCGM/Survey of Pakistan.
+- **Bangladesh 2001** (Survey of Bangladesh): 1,558 primary roads at 1:1 million across Bangladesh and 462 named settlements from two point layers. Global Map of Bangladesh © ISCGM/ Survey of Bangladesh.
+- **Saudi Arabia 2007** (GCS): 2,940 roads at 1:1 million across Saudi Arabia and 1,197 named settlement points. Global Map of The Kingdom of Saudi Arabia © ISCGM/General Commission for Survey (GCS).
+- **Sri Lanka 2000** (Survey Department): 1,295 primary roads at 1:1 million across Sri Lanka and 14 named settlement points. Global Map of Sri Lanka ©ISCGM/ Survey Department, Sri Lanka.
+- **Myanmar 2003** (Survey Department): 2,211 roads at 1:1 million across Myanmar and 269 named settlements from two point layers. Global Map of Myanmar ©ISCGM/ Survey Department, Myanmar.
+- **Nepal 2000** (Survey Department): 381 roads at 1:1 million across Nepal and 1,198 named settlement points. Global Map of Nepal ©ISCGM/ Survey Department, Nepal.
+- **Serbia 2013** (RGA): 1,683 classified roads at 1:1 million across Serbia and 1,105 named settlement points. Global Map of Serbia ©ISCGM/ Republic Geodetic Authority, Serbia.
+- **Uruguay 2007** (SGM): 3,300 roads at 1:1 million across Uruguay (from 1:500,000 digital maps) and 241 named settlement points. Global Map of Uruguay © ISCGM / Servicio Geográfico Militar, Uruguay.
+- **Cuba 2007** (ONHG): 2,003 classified roads at 1:1 million across Cuba (from GEOCUBA 1:250,000 maps) and 345 named settlement points. Global Map of Cuba ©ISCGM / ONHG.
+- **Ethiopia 2008** (EMA): 2,272 roads at 1:1 million across Ethiopia and 1,659 named settlements from two point layers. Global Map of Ethiopia © ISCGM/EMA.
+- **Ghana 2007** (Survey Department): 2,013 classified primary and secondary roads at 1:1 million across Ghana and 938 named settlement points. Global Map of Ghana © ISCGM/Survey Department of Ghana.
+- **Tunisia 2008** (OTC): 4,767 roads at 1:1 million across Tunisia and 704 named settlements from two point layers. Global Map of Tunisia © ISCGM/Office de la Topographie et de la Cartographie, Tunisia.
+- **Sudan 2007** (SNSC): 6,127 roads at 1:1 million across pre-2011 Sudan and 418 named settlement points. Global Map of Sudan © ISCGM/Sudan National Survey Corporation.
 
 ## Australia 2001 & 2006
 

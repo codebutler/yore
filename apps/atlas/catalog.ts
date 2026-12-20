@@ -68,6 +68,47 @@ export const REGIONS = {
   ghana: { label: "Ghana", bounds: [-3.3, 4.7, 1.3, 11.2] },
   tunisia: { label: "Tunisia", bounds: [7.5, 30.2, 11.6, 37.4] },
   sudan: { label: "Sudan", bounds: [21.8, 3.5, 38.6, 23.1] },
+  "burkina-faso": { label: "Burkina Faso", bounds: [-5.45, 9.42, 2.18, 15.03] },
+  bahrain: { label: "Bahrain", bounds: [50.27, 25.59, 50.85, 26.33] },
+  brunei: { label: "Brunei", bounds: [114.02, 4.29, 115.29, 5.09] },
+  bhutan: { label: "Bhutan", bounds: [88.82, 26.66, 92.16, 27.78] },
+  botswana: { label: "Botswana", bounds: [19.95, -26.33, 29.39, -17.75] },
+  belize: { label: "Belize", bounds: [-89.3, 15.83, -88.08, 18.55] },
+  "dr-congo": { label: "DR Congo", bounds: [12.25, -13.3, 31.32, 5.14] },
+  congo: { label: "Congo", bounds: [11.24, -5.04, 18.65, 3.75] },
+  "cote-divoire": { label: "Côte d’Ivoire", bounds: [-8.58, 4.31, -2.46, 10.79] },
+  dominica: { label: "Dominica", bounds: [-61.53, 15.16, -61.19, 15.69] },
+  guatemala: { label: "Guatemala", bounds: [-92.26, 13.7, -88.23, 17.86] },
+  "guinea-bissau": { label: "Guinea-Bissau", bounds: [-16.66, 10.99, -13.59, 12.73] },
+  "hong-kong": { label: "Hong Kong", bounds: [113.82, 22.17, 114.37, 22.6] },
+  honduras: { label: "Honduras", bounds: [-89.3, 13.01, -83.72, 16.47] },
+  jordan: { label: "Jordan", bounds: [34.91, 29.14, 39.12, 32.79] },
+  laos: { label: "Laos", bounds: [100.04, 13.87, 107.56, 22.55] },
+  lebanon: { label: "Lebanon", bounds: [35.05, 33.04, 36.59, 34.72] },
+  "saint-lucia": { label: "Saint Lucia", bounds: [-61.13, 13.65, -60.83, 14.15] },
+  mali: { label: "Mali", bounds: [-12.29, 10.11, 4.29, 25.04] },
+  mongolia: { label: "Mongolia", bounds: [88.07, 42.26, 118.63, 51.7] },
+  mauritius: { label: "Mauritius", bounds: [57.26, -20.57, 57.85, -19.93] },
+  mozambique: { label: "Mozambique", bounds: [30.76, -26.91, 40.88, -10.52] },
+  niger: { label: "Niger", bounds: [0.31, 11.82, 13.53, 18.99] },
+  nicaragua: { label: "Nicaragua", bounds: [-87.73, 10.86, -83.25, 14.85] },
+  oman: { label: "Oman", bounds: [52.14, 16.62, 59.88, 26.28] },
+  panama: { label: "Panama", bounds: [-83, 7.21, -77.62, 9.68] },
+  "papua-new-guinea": { label: "Papua New Guinea", bounds: [140.95, -10.74, 155.93, -1.39] },
+  palestine: { label: "Palestine", bounds: [34.17, 31.17, 35.61, 32.59] },
+  singapore: { label: "Singapore", bounds: [103.57, 1.22, 104.05, 1.51] },
+  senegal: { label: "Senegal", bounds: [-17.56, 12.29, -11.32, 16.71] },
+  "el-salvador": { label: "El Salvador", bounds: [-90.14, 13.14, -87.72, 14.46] },
+  syria: { label: "Syria", bounds: [35.48, 32.29, 42.35, 37.33] },
+  eswatini: { label: "Eswatini", bounds: [30.74, -27.37, 32.18, -25.7] },
+  togo: { label: "Togo", bounds: [-0.18, 6.06, 1.85, 11.19] },
+  "saint-vincent": { label: "Saint Vincent", bounds: [-61.51, 12.48, -61.07, 13.43] },
+  samoa: { label: "Samoa", bounds: [-172.85, -14.1, -171.37, -13.39] },
+  kosovo: { label: "Kosovo", bounds: [20.01, 41.89, 21.83, 43.29] },
+  zambia: { label: "Zambia", bounds: [21.96, -17.99, 33.6, -8.33] },
+  "saint-helena": { label: "Saint Helena", bounds: [-5.81, -16.05, -5.61, -15.87] },
+  zanzibar: { label: "Zanzibar", bounds: [39.14, -6.5, 39.91, -4.82] },
+  liberia: { label: "Liberia", bounds: [-11.52, 4.31, -7.39, 8.57] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
   australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
@@ -1314,6 +1355,397 @@ const SUDAN_EDITIONS = [
     "6,127 roads at 1:1 million across pre-2011 Sudan and 418 named settlement points.",
   ),
 ];
+const BURKINA_FASO_EDITIONS = [
+  globalMapEdition(
+    "burkina-faso",
+    "2003-07-12",
+    "ISCGM / IGB Burkina Faso",
+    "Global Map of Burkina Faso © ISCGM/Institut Geographique du Burkina. Attribution required for non-commercial use.",
+    "1,255 classified primary and secondary roads at 1:1 million across Burkina Faso and 1,595 named settlements from two point layers.",
+  ),
+];
+const BAHRAIN_EDITIONS = [
+  globalMapEdition(
+    "bahrain",
+    "2007-05-07",
+    "ISCGM / SLRB Bahrain",
+    "Global Map of Bahrain © ISCGM/Survey and Land Registration Bureau, Topography Survey Directorate. Attribution required for non-commercial use.",
+    "545 primary roads at 1:1 million across Bahrain. City labels come from the Atlas base map.",
+  ),
+];
+const BRUNEI_EDITIONS = [
+  globalMapEdition(
+    "brunei",
+    "2008-03-31",
+    "ISCGM / Survey Department, Brunei",
+    "Global Map of Brunei © ISCGM/Survey Department, Ministry of Development, Brunei. Attribution required for non-commercial use.",
+    "1,233 classified roads at 1:1 million across Brunei and 200 named settlements from two point layers.",
+  ),
+];
+const BHUTAN_EDITIONS = [
+  globalMapEdition(
+    "bhutan",
+    "2008-06-05",
+    "ISCGM / NLCS Bhutan",
+    "Global Map of Bhutan © ISCGM/ Royal Government of Bhutan - National Land Commission Secretariat (NLCS). Attribution required for non-commercial use.",
+    "279 classified roads at 1:1 million across Bhutan. City labels come from the Atlas base map.",
+  ),
+];
+const BOTSWANA_EDITIONS = [
+  globalMapEdition(
+    "botswana",
+    "2003-07-12",
+    "ISCGM / Surveys and Mapping, Botswana",
+    "Global Map of Botswana © ISCGM/Surveys and Mapping, Ministry Lands and Housing, Botswana. Attribution required for non-commercial use.",
+    "285 classified primary and secondary roads at 1:1 million across Botswana and 222 named settlements from two point layers.",
+  ),
+];
+const BELIZE_EDITIONS = [
+  globalMapEdition(
+    "belize",
+    "2008-04-30",
+    "ISCGM / Belize",
+    "Global Map of Belize copyright ISCGM. Attribution required for non-commercial use.",
+    "17,529 roads at 1:1 million across Belize and 287 named settlements from two point layers.",
+  ),
+];
+const DR_CONGO_EDITIONS = [
+  globalMapEdition(
+    "dr-congo",
+    "2008-05-08",
+    "ISCGM / IGC DRC",
+    "Global Map of The Democratic Republic of Congo © ISCGM/Geographic Institute of Congo of DRC. Attribution required for non-commercial use.",
+    "6,993 roads at 1:1 million across the Democratic Republic of the Congo and 2,219 named settlement points.",
+  ),
+];
+const CONGO_EDITIONS = [
+  globalMapEdition(
+    "congo",
+    "2008-05-23",
+    "ISCGM / CERGEC",
+    "Global Map of Republic of Congo © ISCGM/CERGEC. Attribution required for non-commercial use.",
+    "332 roads at 1:1 million across the Republic of the Congo and 777 named settlements from two point layers.",
+  ),
+];
+const COTE_DIVOIRE_EDITIONS = [
+  globalMapEdition(
+    "cote-divoire",
+    "2016-07-21",
+    "ISCGM / CCT BNETD",
+    "Global Map of Cote d’Ivoire © ISCGM, CCT/BNETD. Attribution required for non-commercial use.",
+    "7,571 roads at 1:1 million across Côte d’Ivoire and 816 named settlement points.",
+    "Global Map Côte d’Ivoire 2.0",
+  ),
+];
+const DOMINICA_EDITIONS = [
+  globalMapEdition(
+    "dominica",
+    "2007-12-19",
+    "ISCGM / Lands and Surveys, Dominica",
+    "Global Map of Dominica ©ISCGM / Lands and Surveys Division, Dominica. Attribution required for non-commercial use.",
+    "2,367 classified roads at 1:1 million across Dominica and 68 named settlements from two point layers.",
+  ),
+];
+const GUATEMALA_EDITIONS = [
+  globalMapEdition(
+    "guatemala",
+    "2007-07-12",
+    "ISCGM / IGN Guatemala",
+    "Global Map of Guatemala ©ISCGM/ Ing. Alfredo Obiols Gomez, Guatemala. Attribution required for non-commercial use.",
+    "8,037 classified roads at 1:1 million across Guatemala. City labels come from the Atlas base map.",
+  ),
+];
+const GUINEA_BISSAU_EDITIONS = [
+  globalMapEdition(
+    "guinea-bissau",
+    "2008-06-03",
+    "ISCGM / DGGC Guinea-Bissau",
+    "Global Map of Guinea Bissau © ISCGM/Direccao Geral de Geografia c Cadastro. Attribution required for non-commercial use.",
+    "190 classified roads at 1:1 million across Guinea-Bissau and 38 named settlement points.",
+  ),
+];
+const HONG_KONG_EDITIONS = [
+  globalMapEdition(
+    "hong-kong",
+    "2008-02-18",
+    "ISCGM / Lands Department, Hong Kong",
+    "Global Map of Hong Kong, China © ISCGM/ Lands Department, the Government of the Hong Kong SAR. Attribution required for non-commercial use.",
+    "206 primary roads at 1:1 million across Hong Kong. City labels come from the Atlas base map.",
+  ),
+];
+const HONDURAS_EDITIONS = [
+  globalMapEdition(
+    "honduras",
+    "2008-05-08",
+    "ISCGM / DGCG Honduras",
+    "Global Map of Honduras © ISCGM/Direccion General de Catastro y Geografia, General Direction for Cadastre and Geography. Attribution required for non-commercial use.",
+    "476 classified primary and secondary roads at 1:1 million across Honduras and 23,897 named settlement points.",
+  ),
+];
+const JORDAN_EDITIONS = [
+  globalMapEdition(
+    "jordan",
+    "2006-12-08",
+    "ISCGM / RJGC Jordan",
+    "Global Map of Jordan ©ISCGM/RJGC. Attribution required for non-commercial use.",
+    "736 classified roads at 1:1 million across Jordan and 239 named settlement points.",
+  ),
+];
+const LAOS_EDITIONS = [
+  globalMapEdition(
+    "laos",
+    "2000-11-28",
+    "ISCGM / NGD Laos",
+    "Global Map of Laos ©ISCGM/ National Geographic Department Prime Minister’s Office, Laos. Attribution required for non-commercial use.",
+    "627 classified primary and secondary roads at 1:1 million across Laos and 293 named settlement points.",
+  ),
+];
+const LEBANON_EDITIONS = [
+  globalMapEdition(
+    "lebanon",
+    "2007-08-14",
+    "ISCGM / CNRS Lebanon",
+    "Global Map of Lebanon © ISCGM/National Council for Scientific Research - Remote Sensing Center. Attribution required for non-commercial use.",
+    "1,504 classified primary and secondary roads at 1:1 million across Lebanon and 72 named settlements from two point layers.",
+  ),
+];
+const SAINT_LUCIA_EDITIONS = [
+  globalMapEdition(
+    "saint-lucia",
+    "2008-05-13",
+    "ISCGM / Survey and Mapping, Saint Lucia",
+    "Global Map of St Lucia © ISCGM / Survey and Mapping Department, Ministry of Physical Development, St Lucia. Attribution required for non-commercial use.",
+    "2,740 roads at 1:1 million across Saint Lucia and 146 named settlement points.",
+  ),
+];
+const MALI_EDITIONS = [
+  globalMapEdition(
+    "mali",
+    "2012-05-10",
+    "ISCGM / IGM Mali",
+    "Global Map of Mali © ISCGM/IGM. Attribution required for non-commercial use.",
+    "10,828 roads at 1:1 million across Mali and 5,733 named settlement points.",
+    "Global Map Mali 2.0",
+  ),
+];
+const MONGOLIA_EDITIONS = [
+  globalMapEdition(
+    "mongolia",
+    "2001-12-04",
+    "ISCGM / ALAGaC Mongolia",
+    "Global Map of Mongolia ©ISCGM/ State Administration of Geodesy and Cartography Mongolia. Attribution required for non-commercial use.",
+    "1,353 classified primary and secondary roads at 1:1 million across Mongolia and 375 named settlement points.",
+  ),
+];
+const MAURITIUS_EDITIONS = [
+  globalMapEdition(
+    "mauritius",
+    "2009-01-16",
+    "ISCGM / Ministry of Housing and Lands, Mauritius",
+    "Global Map of Mauritius © ISCGM/ Ministry of Housing and Lands. Attribution required for non-commercial use.",
+    "3,169 roads at 1:1 million across Mauritius. City labels come from the Atlas base map.",
+  ),
+];
+const MOZAMBIQUE_EDITIONS = [
+  globalMapEdition(
+    "mozambique",
+    "2008-01-18",
+    "ISCGM / CENACARTA",
+    "Global Map of Mozambique © ISCGM/CENACARTA. Attribution required for non-commercial use.",
+    "2,114 classified primary and secondary roads at 1:1 million across Mozambique and 418 named settlements from two point layers.",
+  ),
+];
+const NIGER_EDITIONS = [
+  globalMapEdition(
+    "niger",
+    "2007-11-21",
+    "ISCGM / IGN Niger",
+    "Global Map of Niger © ISCGM/IGN.N. Attribution required for non-commercial use.",
+    "528 roads at 1:1 million across Niger and 588 named settlements from two point layers.",
+  ),
+];
+const NICARAGUA_EDITIONS = [
+  globalMapEdition(
+    "nicaragua",
+    "2008-05-13",
+    "ISCGM / INETER",
+    "Global Map of Nicaragua © ISCGM / INETER. Attribution required for non-commercial use.",
+    "5,559 classified primary and secondary roads at 1:1 million across Nicaragua. City labels come from the Atlas base map.",
+  ),
+];
+const OMAN_EDITIONS = [
+  globalMapEdition(
+    "oman",
+    "2008-04-15",
+    "ISCGM / NSA Oman",
+    "Global Map of Oman ©ISCGM/ Head of National Survey Authority, Oman. Attribution required for non-commercial use.",
+    "1,836 classified roads at 1:1 million across Oman and 359 named settlements from two point layers.",
+  ),
+];
+const PANAMA_EDITIONS = [
+  globalMapEdition(
+    "panama",
+    "2002-03-28",
+    "ISCGM / IGN Tommy Guardia",
+    "Global Map of Panama © ISCGM / Instituto Geografico Nacional Tommy Guardia. Attribution required for non-commercial use.",
+    "1,243 unclassified roads at 1:1 million drawn as Other roads across Panama. City labels come from the Atlas base map.",
+  ),
+];
+const PAPUA_NEW_GUINEA_EDITIONS = [
+  globalMapEdition(
+    "papua-new-guinea",
+    "2008-04-15",
+    "ISCGM / National Mapping Bureau, PNG",
+    "Global Map of Papua New Guinea © ISCGM/ National Mapping Bureau. Attribution required for non-commercial use.",
+    "61,272 unclassified roads at 1:1 million drawn as Other roads across Papua New Guinea and 22 named settlement points.",
+  ),
+];
+const PALESTINE_EDITIONS = [
+  globalMapEdition(
+    "palestine",
+    "2008-03-18",
+    "ISCGM / Ministry of Planning, Palestine",
+    "Global Map of Palestine © ISCGM / Palestinian National Authority, Ministry of Planning, Geographic Center and Technical Support. Attribution required for non-commercial use.",
+    "1,768 roads at 1:1 million across Palestine. City labels come from the Atlas base map.",
+  ),
+];
+const SINGAPORE_EDITIONS = [
+  globalMapEdition(
+    "singapore",
+    "2007-06-05",
+    "ISCGM / MINDEF Singapore",
+    "Global Map of Singapore ©ISCGM/ MINDEF Public Affairs, Singapore. Attribution required for non-commercial use.",
+    "1,224 classified roads at 1:1 million across Singapore.",
+  ),
+];
+const SENEGAL_EDITIONS = [
+  globalMapEdition(
+    "senegal",
+    "2008-05-21",
+    "ISCGM / DTGC Senegal",
+    "Global Map of Senegal © ISCGM/DTGC. Attribution required for non-commercial use.",
+    "1,711 roads at 1:1 million across Senegal and 625 named settlements from two point layers.",
+  ),
+];
+const EL_SALVADOR_EDITIONS = [
+  globalMapEdition(
+    "el-salvador",
+    "2013-07-03",
+    "ISCGM / CNR El Salvador",
+    "Global Map of El Salvador ©ISCGM / Centro Nacional de Registros, El Salvador. Attribution required for non-commercial use.",
+    "277 classified roads at 1:1 million across El Salvador. City labels come from the Atlas base map.",
+    "Global Map El Salvador 2.0",
+  ),
+];
+const SYRIA_EDITIONS = [
+  globalMapEdition(
+    "syria",
+    "2008-08-13",
+    "ISCGM / GORS Syria",
+    "Global Map of Syria ©ISCGM/ GORS. Attribution required for non-commercial use.",
+    "1,849 classified roads at 1:1 million across Syria and 276 named settlement points.",
+  ),
+];
+const ESWATINI_EDITIONS = [
+  globalMapEdition(
+    "eswatini",
+    "2004-06-23",
+    "ISCGM / Surveyor General, Eswatini",
+    "Global Map of Swaziland © ISCGM/Surveyor General’s Department. Attribution required for non-commercial use.",
+    "333 roads at 1:1 million across Eswatini (from 1988 1:250,000 topographic maps) and 315 named settlements from two point layers.",
+  ),
+];
+const TOGO_EDITIONS = [
+  globalMapEdition(
+    "togo",
+    "2014-10-17",
+    "ISCGM / DGC Togo",
+    "Global Map of Togo © ISCGM/Direction General of Cartography - DGC Togo. Attribution required for non-commercial use.",
+    "1,921 roads at 1:1 million across Togo and 931 named settlement points.",
+    "Global Map Togo 2.0",
+  ),
+];
+const SAINT_VINCENT_EDITIONS = [
+  globalMapEdition(
+    "saint-vincent",
+    "2008-06-03",
+    "ISCGM / Lands and Surveys, St. Vincent",
+    "Global Map of St. Vincent and the Grenadines © ISCGM/ Lands and Surveys Department. Attribution required for non-commercial use.",
+    "6,358 roads at 1:1 million across Saint Vincent and the Grenadines and 25 named settlement points.",
+  ),
+];
+const SAMOA_EDITIONS = [
+  globalMapEdition(
+    "samoa",
+    "2004-11-25",
+    "ISCGM / MNRE Samoa",
+    "Global Map of Samoa © ISCGM / The Ministry of Natural Resources and Environment, Samoa. Attribution required for non-commercial use.",
+    "59 classified roads at 1:1 million across Samoa and 40 named settlement points.",
+  ),
+];
+const KOSOVO_EDITIONS = [
+  globalMapEdition(
+    "kosovo",
+    "2011-08-19",
+    "ISCGM / Kosovo Cadastral Agency",
+    "Global Map of Kosovo ©ISCGM/ Kosovo Cadastral Agency. Attribution required for non-commercial use.",
+    "316 classified roads at 1:1 million across Kosovo and 70 named settlement points.",
+    "Global Map Kosovo 2.0",
+  ),
+];
+const ZAMBIA_EDITIONS = [
+  globalMapEdition(
+    "zambia",
+    "2012-05-10",
+    "ISCGM / Survey Department, Zambia",
+    "Global Map of Zambia © ISCGM/Survey Department, Zambia. Attribution required for non-commercial use.",
+    "2,015 roads at 1:1 million across Zambia and 69 named settlement points.",
+    "Global Map Zambia 2.0",
+  ),
+];
+const SAINT_HELENA_EDITIONS = [
+  globalMapEdition(
+    "saint-helena",
+    "2013-02-15",
+    "ISCGM / GIS Office, St Helena",
+    "Global Map of St Helena © ISCGM/The GIS Office, within the Property Division, St Helena. Attribution required for non-commercial use.",
+    "143 unclassified roads drawn as Other roads across Saint Helena (from the 1989 1:10,000 Ordnance Survey map).",
+    "Global Map Saint Helena 2.0",
+  ),
+];
+const ZANZIBAR_EDITIONS = [
+  globalMapEdition(
+    "zanzibar",
+    "2013-03-21",
+    "ISCGM / Department of Surveys and Mapping, Zanzibar",
+    "Global Map of Zanzibar © ISCGM/ Department of Surveys and Mapping, Zanzibar. Attribution required for non-commercial use.",
+    "3,901 classified primary and secondary roads across Zanzibar (from the 1985 1:50,000 Basic Map of Zanzibar) and 58 named settlement points.",
+    "Global Map Zanzibar 2.0",
+  ),
+];
+const LIBERIA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "liberia",
+    id: "atlas-liberia-2007",
+    year: 2007,
+    label: "Liberia 2007",
+    kind: "regional",
+    source: "UNMIL Liberia Roads (2007)",
+    publisher: "UNMIL / UNDP / Government of Liberia",
+    released: "2007-01-01",
+    licence: "Open attribution (UNMIL GIS Unit); populated places from GeoNames (CC BY 4.0)",
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Liberia",
+    note: "3,544 classified road and track segments across Liberia (244 paved, 817 primary routes, 2,483 tracks) from UNMIL with 6,310 GeoNames populated places.",
+    noDirections:
+      "UNMIL road centrelines supply no house-number ranges or verified routing topology.",
+    mapLabel: "Liberia 2007",
+  },
+];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
   return {
     us: EDITIONS,
@@ -1349,6 +1781,47 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     ghana: GHANA_EDITIONS,
     tunisia: TUNISIA_EDITIONS,
     sudan: SUDAN_EDITIONS,
+    "burkina-faso": BURKINA_FASO_EDITIONS,
+    bahrain: BAHRAIN_EDITIONS,
+    brunei: BRUNEI_EDITIONS,
+    bhutan: BHUTAN_EDITIONS,
+    botswana: BOTSWANA_EDITIONS,
+    belize: BELIZE_EDITIONS,
+    "dr-congo": DR_CONGO_EDITIONS,
+    congo: CONGO_EDITIONS,
+    "cote-divoire": COTE_DIVOIRE_EDITIONS,
+    dominica: DOMINICA_EDITIONS,
+    guatemala: GUATEMALA_EDITIONS,
+    "guinea-bissau": GUINEA_BISSAU_EDITIONS,
+    "hong-kong": HONG_KONG_EDITIONS,
+    honduras: HONDURAS_EDITIONS,
+    jordan: JORDAN_EDITIONS,
+    laos: LAOS_EDITIONS,
+    lebanon: LEBANON_EDITIONS,
+    "saint-lucia": SAINT_LUCIA_EDITIONS,
+    mali: MALI_EDITIONS,
+    mongolia: MONGOLIA_EDITIONS,
+    mauritius: MAURITIUS_EDITIONS,
+    mozambique: MOZAMBIQUE_EDITIONS,
+    niger: NIGER_EDITIONS,
+    nicaragua: NICARAGUA_EDITIONS,
+    oman: OMAN_EDITIONS,
+    panama: PANAMA_EDITIONS,
+    "papua-new-guinea": PAPUA_NEW_GUINEA_EDITIONS,
+    palestine: PALESTINE_EDITIONS,
+    singapore: SINGAPORE_EDITIONS,
+    senegal: SENEGAL_EDITIONS,
+    "el-salvador": EL_SALVADOR_EDITIONS,
+    syria: SYRIA_EDITIONS,
+    eswatini: ESWATINI_EDITIONS,
+    togo: TOGO_EDITIONS,
+    "saint-vincent": SAINT_VINCENT_EDITIONS,
+    samoa: SAMOA_EDITIONS,
+    kosovo: KOSOVO_EDITIONS,
+    zambia: ZAMBIA_EDITIONS,
+    "saint-helena": SAINT_HELENA_EDITIONS,
+    zanzibar: ZANZIBAR_EDITIONS,
+    liberia: LIBERIA_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
@@ -1407,6 +1880,47 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...GHANA_EDITIONS,
     ...TUNISIA_EDITIONS,
     ...SUDAN_EDITIONS,
+    ...BURKINA_FASO_EDITIONS,
+    ...BAHRAIN_EDITIONS,
+    ...BRUNEI_EDITIONS,
+    ...BHUTAN_EDITIONS,
+    ...BOTSWANA_EDITIONS,
+    ...BELIZE_EDITIONS,
+    ...DR_CONGO_EDITIONS,
+    ...CONGO_EDITIONS,
+    ...COTE_DIVOIRE_EDITIONS,
+    ...DOMINICA_EDITIONS,
+    ...GUATEMALA_EDITIONS,
+    ...GUINEA_BISSAU_EDITIONS,
+    ...HONG_KONG_EDITIONS,
+    ...HONDURAS_EDITIONS,
+    ...JORDAN_EDITIONS,
+    ...LAOS_EDITIONS,
+    ...LEBANON_EDITIONS,
+    ...SAINT_LUCIA_EDITIONS,
+    ...MALI_EDITIONS,
+    ...MONGOLIA_EDITIONS,
+    ...MAURITIUS_EDITIONS,
+    ...MOZAMBIQUE_EDITIONS,
+    ...NIGER_EDITIONS,
+    ...NICARAGUA_EDITIONS,
+    ...OMAN_EDITIONS,
+    ...PANAMA_EDITIONS,
+    ...PAPUA_NEW_GUINEA_EDITIONS,
+    ...PALESTINE_EDITIONS,
+    ...SINGAPORE_EDITIONS,
+    ...SENEGAL_EDITIONS,
+    ...EL_SALVADOR_EDITIONS,
+    ...SYRIA_EDITIONS,
+    ...ESWATINI_EDITIONS,
+    ...TOGO_EDITIONS,
+    ...SAINT_VINCENT_EDITIONS,
+    ...SAMOA_EDITIONS,
+    ...KOSOVO_EDITIONS,
+    ...ZAMBIA_EDITIONS,
+    ...SAINT_HELENA_EDITIONS,
+    ...ZANZIBAR_EDITIONS,
+    ...LIBERIA_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,

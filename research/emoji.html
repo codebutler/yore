@@ -5,8 +5,15 @@
 <base href="../">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yoremoji · Emoji coverage</title>
-<link rel="icon" href="img/icons/yore/yoremoji/alien_monster.svg">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2IiBzaGFwZS1yZW5kZXJpbmc9ImNyaXNwRWRnZXMiPgo8cGF0aCBmaWxsPSIjMzAyMTNlIiBkPSJNMyAwaDF2MUgzek0xMiAwaDF2MUgxMnpNMiAxaDF2MUgyek00IDFoMXYxSDR6TTExIDFoMXYxSDExek0xMyAxaDF2MUgxM3pNMSAyaDF2MUgxek01IDJoMXYxSDV6TTEwIDJoMXYxSDEwek0xNCAyaDF2MUgxNHpNMiAzaDF2MUgyek00IDNoOHYxSDR6TTEzIDNoMXYxSDEzek0zIDRoMnYxSDN6TTExIDRoMnYxSDExek0yIDVoMXYxSDJ6TTEzIDVoMXYxSDEzek0xIDZoMXYxSDF6TTE0IDZoMXYxSDE0ek0wIDdoMXYxSDB6TTUgN2gxdjFINXpNMTAgN2gxdjFIMTB6TTE1IDdoMXYxSDE1ek0wIDhoMXYxSDB6TTUgOGgxdjFINXpNMTAgOGgxdjFIMTB6TTE1IDhoMXYxSDE1ek0wIDloMXYxSDB6TTE1IDloMXYxSDE1ek0xIDEwaDF2MUgxek03IDEwaDJ2MUg3ek0xNCAxMGgxdjFIMTR6TTIgMTFoMXYxSDJ6TTEzIDExaDF2MUgxM3pNMyAxMmgxMHYxSDN6TTMgMTNoNHYxSDN6TTEwIDEzaDR2MUgxMHpNMyAxNGg0djFIM3pNMTAgMTRoNHYxSDEweiIvPgo8cGF0aCBmaWxsPSIjOTVmZmJkIiBkPSJNMyAxaDF2MUgzek0xMiAxaDF2MUgxMnoiLz4KPHBhdGggZmlsbD0iIzE0ODI4MCIgZD0iTTIgMmgxdjFIMnpNNCAyaDF2MUg0ek0xMSAyaDF2MUgxMXpNMTMgMmgxdjFIMTN6TTMgM2gxdjFIM3pNMTIgM2gxdjFIMTJ6Ii8+CjxwYXRoIGZpbGw9IiM0NGRiYjYiIGQ9Ik0zIDJoMXYxSDN6TTEyIDJoMXYxSDEyeiIvPgo8cGF0aCBmaWxsPSIjZmZjYWZmIiBkPSJNNSA0aDZ2MUg1ek0zIDVoMnYxSDN6TTExIDVoMnYxSDExek0yIDZoMXYxSDJ6TTEzIDZoMXYxSDEzek0xIDdoMXYxSDF6TTE0IDdoMXYxSDE0ek0xIDhoMXYxSDF6Ii8+CjxwYXRoIGZpbGw9IiNlMDk1ZjciIGQ9Ik01IDVoNnYxSDV6TTMgNmgxMHYxSDN6TTIgN2gzdjFIMnpNNiA3aDR2MUg2ek0xMSA3aDN2MUgxMXpNMiA4aDN2MUgyek02IDhoNHYxSDZ6TTExIDhoNHYxSDExek0yIDloMTJ2MUgyek0zIDEwaDR2MUgzek05IDEwaDR2MUg5eiIvPgo8cGF0aCBmaWxsPSIjOGU1OWMxIiBkPSJNMSA5aDF2MUgxek0xNCA5aDF2MUgxNHpNMiAxMGgxdjFIMnpNMTMgMTBoMXYxSDEzek0zIDExaDEwdjFIM3oiLz4KPC9zdmc+Cg==">
 <style>
+  @font-face {
+    font-family: "Yoremoji";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("fonts/Yoremoji.ttf") format("truetype");
+  }
   :root {
     color-scheme: light dark;
     --page: #faf9f6;
@@ -50,11 +57,23 @@
   button:disabled { opacity: .5; cursor: default }
   :focus-visible { outline: 3px solid var(--purple); outline-offset: 2px }
   img { image-rendering: pixelated }
+  .yoremoji {
+    font-family: "Yoremoji";
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    user-select: none;
+  }
   header,.row,nav button,.controls,section h2 { display: flex; align-items: center; gap: 14px }
   header { min-height: 88px }
   h1 { display: flex; gap: 14px; align-items: center; font-size: 21px; letter-spacing: -.045em; margin-right: auto }
+  h1 .yoremoji { width: 40px; height: 40px; font-size: 35px }
   h1 strong { font-size: 30px; font-weight: 850; letter-spacing: -.06em }
-  h1 span { border-left: 1px solid var(--control); padding-left: 14px }
+  h1 span:not(.yoremoji) { border-left: 1px solid var(--control); padding-left: 14px }
   .outlined { background: var(--surface); border: 1.5px solid var(--ink); padding: 9px 15px; border-radius: 8px; box-shadow: 2px 2px var(--shade) }
   .outlined:hover { background: var(--lavender); color: var(--ink) }
   .outlined:active { transform: translate(2px,2px); box-shadow: none }
@@ -65,10 +84,10 @@
     box-shadow: 3px 3px var(--shade); padding: 26px 32px; margin-bottom: 34px;
   }
   .sky { position: absolute; inset: 0 0 0 58%; z-index: -1; overflow: hidden }
-  .sky img, .sky svg { position: absolute }
-  .rocket { left: 43%; top: calc(50% - 72px); width: 144px }
-  .cloud { width: 128px; bottom: -24px; left: 12% }
-  .cloud.small { width: 96px; left: auto; right: -14px; bottom: 20% }
+  .sky .yoremoji, .sky img, .sky svg { position: absolute }
+  .rocket { left: 43%; top: calc(50% - 72px); width: 144px; height: 144px; font-size: 126px }
+  .cloud { width: 128px; height: 128px; font-size: 112px; bottom: -24px; left: 12% }
+  .cloud.small { width: 96px; height: 96px; font-size: 84px; left: auto; right: -14px; bottom: 20% }
   .sky svg { width: 100%; height: 100% }
   .label,nav h2 { font: bold 12px var(--mono); letter-spacing: .09em; text-transform: uppercase }
   #percent { font-size: 54px; line-height: 1.12; letter-spacing: -.06em; font-weight: 800 }
@@ -113,7 +132,7 @@
   :where(#results:not(.compare)) .tile.missing { background: #efedf1; border: 1px dashed #c5c2ce }
   :where(#results:not(.compare)) .tile.missing span { filter: grayscale(1); opacity: .52 }
   .tile:hover,.tile:focus-visible { background: #f5f1ff; border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple) }
-  .tile:hover span,.tile:focus-visible span { opacity: 1; filter: none }
+  .tile:hover .native,.tile:focus-visible .native { opacity: 1; filter: none }
   #more { margin: 4px auto; display: flex }
   #empty { text-align: center; padding: 60px 0 }
   #empty p { margin-bottom: 18px }
@@ -145,7 +164,7 @@
   .review { font: 20px var(--mono); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px }
   [hidden] { display: none !important }
   @media (prefers-color-scheme: dark) {
-    nav img, .tile img, .preview img { filter: drop-shadow(0 0 1px #ede3ff99) }
+    nav img, nav .yoremoji, .tile img, .tile .yoremoji, .preview img, .preview .yoremoji { filter: drop-shadow(0 0 1px #ede3ff99) }
     .outlined, dialog { border-color: var(--control) }
     .banner { border-color: #9984e5 }
     .track { background: #211936; border-color: #cbbfff }
@@ -164,9 +183,9 @@
     main { grid-template-columns: 1fr }
     nav { display: none }
     select { display: block }
-    .rocket { width:112px; left: 36%; top: calc(50% - 56px) }
-    .cloud { width: 80px; bottom: -14px }
-    .cloud.small { width: 64px }
+    .rocket { width: 112px; height: 112px; font-size: 98px; left: 36%; top: calc(50% - 56px) }
+    .cloud { width: 80px; height: 80px; font-size: 70px; bottom: -14px }
+    .cloud.small { width: 64px; height: 64px; font-size: 56px }
   }
   @media(max-width: 660px) {
     body { padding: 0 14px 30px }
@@ -176,8 +195,8 @@
     dialog { padding: 18px }
     #detail .row { gap: 8px; font-size: 13px }
     #about { padding: 3px }
-    h1 span, #about span, .cloud.small { display: none }
-    h1 img { width: 30px }
+    h1 span:not(.yoremoji), #about span, .cloud.small { display: none }
+    h1 img, h1 .yoremoji { width: 30px; height: 30px; font-size: 26.25px }
     .outlined { padding: 8px 10px; font-size: 13px }
     .banner { padding: 18px 15px; margin-bottom: 22px }
     .banner .row { width: 72%; display: block; margin: 5px 0 14px }
@@ -186,7 +205,7 @@
     #totals { font-size: 12px; gap: 6px; flex-wrap: wrap }
     #totals span + span::before { margin-right: 6px }
     .sky { left: 70%; bottom: 28% }
-    .rocket { width: 80px; top: 12px; left: 10% }
+    .rocket { width: 80px; height: 80px; font-size: 70px; top: 12px; left: 10% }
     .cloud { display: none }
     .tabs { width: 100% }
     .tabs button { flex: auto; padding: 8px 4px; gap: 4px }
@@ -194,7 +213,7 @@
   }
 </style>
 <header>
-  <h1><img width="40" alt="" src="img/icons/yore/yoremoji/alien_monster.svg"><strong>Yoremoji</strong><span>Emoji coverage</span></h1>
+  <h1><span class="yoremoji" aria-hidden="true">👾</span><strong>Yoremoji</strong><span>Emoji coverage</span></h1>
   <button id="about" aria-label="About the macOS comparison">
     <span id="system"></span>
     <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v2"/></svg>
@@ -223,9 +242,9 @@
           <path d="M35 78h5v5h-5zM198 152h6v6h-6zM365 22h6v6h-6z"/>
         </g>
       </svg>
-      <img class="cloud" alt="" src="img/icons/yore/yoremoji/cloud.svg">
-      <img class="cloud small" alt="" src="img/icons/yore/yoremoji/cloud.svg">
-      <img class="rocket" alt="" src="img/icons/yore/yoremoji/rocket.svg">
+      <span class="yoremoji cloud" aria-hidden="true">☁️</span>
+      <span class="yoremoji cloud small" aria-hidden="true">☁️</span>
+      <span class="yoremoji rocket" aria-hidden="true">🚀</span>
     </div>
     <p class="label">Yoremoji coverage</p>
     <div class="row"><strong id="percent"></strong><div class="track"><div id="fill"></div></div></div>
@@ -280,7 +299,7 @@
     <div><div class="preview"><span class="native" id="native"></span></div><span id="middle">System</span></div>
     <div><div class="preview" id="art"></div>Yoremoji</div>
   </div>
-  <div class="row"><button class="outlined" id="copy">Copy emoji</button><a id="svg">Yoremoji SVG ↗</a>
+  <div class="row"><button class="outlined" id="copy">Copy emoji</button><a id="font" href="fonts/Yoremoji.ttf" download="Yoremoji.ttf">Yoremoji.ttf ↓</a>
     <button class="review" id="previous" aria-label="Previous emoji">←</button>
     <button class="review" id="next" aria-label="Next emoji">→</button>
   </div>
@@ -294,22 +313,35 @@
   let systemName = "System";
   const tabs = document.querySelectorAll("[data-status]");
   const categoryIcons = {
-    "All categories": "alien_monster", "Smileys & Emotion": "grinning_face",
-    "People & Body": "waving_hand", "Animals & Nature": "frog",
-    "Food & Drink": "bread", "Travel & Places": "rocket", "Activities": "pool_8_ball",
-    "Objects": "paperclip", "Symbols": "red_heart", "Flags": "triangular_flag",
-    "Component": "sparkles"
+    "All categories": "👾", "Smileys & Emotion": "😀",
+    "People & Body": "👋", "Animals & Nature": "🐸",
+    "Food & Drink": "🍞", "Travel & Places": "🚀", "Activities": "🎱",
+    "Objects": "📎", "Symbols": "❤️", "Flags": "🚩",
+    "Component": "✨"
   };
   const all = "All categories";
   const pageSize = 60;
   let inventory = [], matches = [], status = "all", limit = pageSize;
 
-  function artwork(file, size, base = artPath) {
+  function artwork(file, size, base = legacyPath) {
     const image = new Image(size, size);
     image.alt = "";
     image.loading = "lazy";
     image.src = base + file;
     return image;
+  }
+
+  function yoremojiGlyph(emoji, size) {
+    const span = document.createElement("span");
+    span.className = "yoremoji";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = emoji;
+    if (size) {
+      span.style.width = size + "px";
+      span.style.height = size + "px";
+      span.style.fontSize = (size * 14 / 16) + "px";
+    }
+    return span;
   }
 
   function counts(entries) {
@@ -338,7 +370,7 @@
       button.title = `${group} · ${stats.drawn} drawn out of ${stats.all}`;
       button.innerHTML = `<span class="category">${group}<span class="count">${stats.drawn}/${stats.all}</span>
         <span class="mini"><i style="width:${100 * stats.drawn / stats.all}%"></i></span></span>`;
-      button.prepend(artwork(categoryIcons[group] + ".svg", 24));
+      button.prepend(yoremojiGlyph(categoryIcons[group], 24));
       button.onclick = () => {
         $("category").value = group;
         filter();
@@ -413,9 +445,9 @@
           tile.append(label,
             sample("Dotto", item.legacy && artwork(item.legacy, 48, legacyPath)),
             sample(systemName, item.supported && symbol),
-            sample("Yoremoji", item.file && artwork(item.file, 48)));
+            sample("Yoremoji", item.file && yoremojiGlyph(item.emoji, 48)));
         } else if (item.file) {
-          tile.append(artwork(item.file, 32));
+          tile.append(yoremojiGlyph(item.emoji, 32));
         } else {
           const symbol = document.createElement("span");
           symbol.className = "native";
@@ -438,9 +470,8 @@
     $("name").textContent = item.name;
     $("codes").textContent = item.codes;
     $("native").textContent = item.supported ? item.emoji : "–";
-    $("art").replaceChildren(item.file ? artwork(item.file, 96) : "Missing");
-    $("svg").hidden = !item.file;
-    if (item.file) $("svg").href = artPath + item.file;
+    $("art").replaceChildren(item.file ? yoremojiGlyph(item.emoji, 96) : "Missing");
+    $("font").hidden = !item.file;
     $("copy").textContent = "Copy emoji";
     if (!$("detail").open) $("detail").showModal();
   }

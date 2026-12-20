@@ -231,6 +231,15 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
 
 // The query filter — `query` is already trimmed + lowercased by the view's
 // debounce; an empty query passes the join through untouched.
-export function filterPairs(pairs: Pair[], query: string): Pair[] {
-  return query ? pairs.filter((p) => p.file.toLowerCase().includes(query)) : pairs;
+export function filterPairs(
+  pairs: Pair[],
+  query: string,
+  yoremojiFileToEmoji?: Record<string, string>,
+): Pair[] {
+  if (!query) return pairs;
+  return pairs.filter(
+    (p) =>
+      p.file.toLowerCase().includes(query) ||
+      (p.set.id === "yoremoji" && !!yoremojiFileToEmoji?.[p.file]?.includes(query)),
+  );
 }

@@ -29,7 +29,12 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
-import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
+import {
+  clockLabel,
+  containsMentionOf,
+  DEFAULT_SMILEY_EMOJI,
+  messageTokens,
+} from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
 import { DEFAULT_MESSAGE_COLOR } from "../../sdk/net/chat/message.ts";
 
@@ -142,18 +147,15 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const span = new Text().style("inline");
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
-        // lineAlign takes EM for a number; a bare -3 reads as -3em and drops
-        // the glyph a line down.
         span.child(
-          new Image()
-            .lazy()
-            .fill()
-            .pixelated()
-            .source(tok.src)
-            .w(16)
-            .h(16)
-            .inlineFlex()
-            .lineAlign(-0.2),
+          new Text(tok.emoji)
+            .style("inline")
+            .uiFont()
+            .size(14)
+            .weight(400)
+            .italic(false)
+            .lineHeight(1)
+            .letterSpacing(0),
         );
       } else if (tok.kind === "mention") {
         const m = new Text()
@@ -310,13 +312,12 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .background(bgButton())
     .tooltip("Insert emoji")
     .child(
-      new Image()
-        .lazy()
-        .fill()
-        .pixelated()
-        .source("img/icons/yore/yoremoji/smiling_face_with_smiling_eyes.svg")
-        .w(16)
-        .h(16),
+      new Text(DEFAULT_SMILEY_EMOJI)
+        .style("inline")
+        .uiFont()
+        .size(14)
+        .lineHeight(1)
+        .letterSpacing(0),
     )
     .onClick((e) => {
       composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom });

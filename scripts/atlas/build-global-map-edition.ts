@@ -1,6 +1,6 @@
 // bun scripts/atlas/build-global-map-edition.ts release source-directory output.iso
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { atIndex } from "../../apps/atlas/must.ts";
 import type { Locality } from "../../apps/atlas/tiger/format.ts";
@@ -102,6 +102,83 @@ const editions = {
     settlementLayers: [],
     credit: "Global Map of Latvia ©ISCGM / Latvian Geospatial Information Agency",
   },
+  gmbr10: {
+    region: "brazil",
+    district: "BR",
+    year: 2007,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Brazil © ISCGM/IBGE",
+  },
+  gmar10: {
+    region: "argentina",
+    district: "AR",
+    year: 2007,
+    roadLayer: "road",
+    settlementLayers: ["mispopp"],
+    credit: "Global Map of Argentina © ISCGM / Instituto Geografico Militar de Argentina",
+  },
+  gmcl10: {
+    region: "chile",
+    district: "CL",
+    year: 2008,
+    settlementLayers: ["builtupp"],
+    credit:
+      "Global Map of Chile © International Steering Committee for Global Mapping / Instituto Geografico Militar de Chile",
+  },
+  gmco10: {
+    region: "colombia",
+    district: "CO",
+    year: 2009,
+    unclassifiedOverview: true,
+    settlementLayers: ["polbndp"],
+    credit: "Global Map of Colombia © ISCGM / IGAC",
+  },
+  gmin10: {
+    region: "india",
+    district: "IN",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit: "Global Map of India © ISCGM/Survey of India",
+  },
+  gmid10: {
+    region: "indonesia",
+    district: "ID",
+    year: 2007,
+    settlementLayers: ["mispopp"],
+    credit: "Global Map of Indonesia ©ISCGM/Indonesia",
+  },
+  gmza10: {
+    region: "south-africa",
+    district: "ZA",
+    year: 2007,
+    settlementLayers: ["mispopp"],
+    credit:
+      "Global Map of the Republic of South Africa © ISCGM/State Copyright, Chief Directorate of National Geo-spatial Information",
+  },
+  gmmy10: {
+    region: "malaysia",
+    district: "MY",
+    year: 2007,
+    unclassifiedOverview: true,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit: "Global Map of Malaysia ©ISCGM/ The Department of Survey and Mapping Malaysia",
+  },
+  gmph10: {
+    region: "philippines",
+    district: "PH",
+    year: 2009,
+    settlementLayers: ["builtupp"],
+    credit:
+      "Global Map of Philippines ©ISCGM/ National Mapping and Resource Information Authority, Philippines",
+  },
+  gmdz10: {
+    region: "algeria",
+    district: "DZ",
+    year: 2007,
+    settlementLayers: ["builtupp"],
+    credit:
+      "Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria",
+  },
 };
 const match = Object.entries(editions).find(([id]) => id === requestedRelease);
 if (!match || !directory || !output)
@@ -137,7 +214,7 @@ function layer(dir: string, name: string, accept: readonly (1 | 3 | 11 | 13)[]) 
   return result;
 }
 
-const roadLayer = japaneseExport ? "transl" : "roadl";
+const roadLayer = "roadLayer" in edition ? edition.roadLayer : japaneseExport ? "transl" : "roadl";
 const routeType = japaneseExport ? "RTT" : "rtt";
 const roads = layer(directory, roadLayer, japaneseExport || release === "gmau10" ? [3] : [13]);
 assertFields(roads.table, japaneseExport ? [routeType, "F_CODE"] : [routeType], roadLayer);
@@ -194,3 +271,7 @@ buildRegionalDisc(
   output,
   localities(directory),
 );
+const bytes = statSync(output).size;
+const sha256 = createHash("sha256").update(readFileSync(output)).digest("hex");
+writeFileSync(`${output}.json`, JSON.stringify({ bytes, sha256 }, null, 2) + "\n");
+console.log(JSON.stringify({ release, output, bytes, sha256 }));

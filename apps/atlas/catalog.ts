@@ -42,6 +42,7 @@ export const REGIONS = {
   "mexico-national": { label: "Mexico", bounds: [-118.5, 14.4, -86.6, 32.8] },
   canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
+  germany: { label: "Germany", bounds: [5.8, 47.2, 15.1, 55.1] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
   australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
@@ -996,6 +997,28 @@ const WORLD_EDITIONS: readonly EditionSpec[] = [
     mapLabel: "World c. 1980s",
   },
 ];
+const GERMANY_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "germany",
+    id: "atlas-germany-2007",
+    year: 2007,
+    label: "Germany 2007",
+    kind: "regional",
+    source: "BKG DLM250 2007",
+    publisher: "BKG",
+    released: "2007",
+    licence: "dl-de/by-2-0 (BKG)",
+    datum: "ETRS89",
+    routable: true,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Germany (16 Länder)",
+    note: "256,266 operational road segments at 1:250,000 across Germany (20,625 Autobahn, 44,998 Bundesstraße, 65,822 Landesstraße, and 124,821 Kreis- and connecting road segments; 194,318 named) with 12,340 inhabited municipalities.",
+    noDirections: null,
+    mapLabel: "Germany 2007",
+  },
+];
 export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
   return {
     us: EDITIONS,
@@ -1005,6 +1028,7 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     "mexico-national": MEXICO_NATIONAL_EDITIONS,
     canada: CANADA_EDITIONS,
     france: FRANCE_EDITIONS,
+    germany: GERMANY_EDITIONS,
     georgia: GEORGIA_EDITIONS,
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
@@ -1037,6 +1061,7 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...MEXICO_NATIONAL_EDITIONS,
     ...CANADA_EDITIONS,
     ...FRANCE_EDITIONS,
+    ...GERMANY_EDITIONS,
     ...GEORGIA_EDITIONS,
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,

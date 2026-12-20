@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { admitGlyphData, joinPairs, loadGlyphData, ALL_SET_ID } from "./store.ts";
+import { admitGlyphData, filterPairs, joinPairs, loadGlyphData, ALL_SET_ID } from "./store.ts";
 
 const asset = (path: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../img/icons/${path}`, import.meta.url), "utf8"));
@@ -31,6 +31,9 @@ test("Glyphs preserves emoji inversion and empty sidecar fallbacks", () => {
     attribution,
   );
   expect(data.yoremojiFileToEmoji).toEqual({ "smile.svg": "🙂", "face.svg": "😀" });
+  expect(
+    filterPairs(joinPairs(data, "yoremoji"), "😀", data.yoremojiFileToEmoji).map((p) => p.file),
+  ).toEqual(["face.svg"]);
   expect(data.nounAttribution).toBe(attribution);
   expect(admitGlyphData({}, {}, {})).toEqual({
     manifest: {},

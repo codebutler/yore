@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { recordingWindowEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { TileGrid } from "../../sdk/gui/tile-grid.ts";
-import { Image } from "../../sdk/gui/image.ts";
+import { Text } from "../../sdk/gui/text.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import type { Widget } from "../../sdk/gui/widget.ts";
@@ -119,7 +119,7 @@ test("Glyphs recycles tiles across mono and color sets while keeping click selec
     mounted.flush();
 
     // Tiles now show Yoremoji in place of the monochrome icons.
-    // Recycling clears the mask and selection and adds an Image child.
+    // Recycling clears the mask and selection and adds a Text child rendered via Yoremoji.ttf.
     const visibleEmojiFrames = spacer.childNodes.filter((frame) => {
       const top = (widgetKernel(frame).state.layout.top as { value: number }).value;
       return top >= 2888 && top < 2888 + 180;
@@ -132,7 +132,7 @@ test("Glyphs recycles tiles across mono and color sets while keeping click selec
       const glyph = glyphOf(tile);
       expect(glyph.getMask()).toBeNull();
       expect(glyph.childNodes).toHaveLength(1);
-      expect(glyph.childNodes[0]).toBeInstanceOf(Image);
+      expect(glyph.childNodes[0]).toBeInstanceOf(Text);
       expect(widgetKernel(tile).state.semantics.selected).toBe(false);
       if (tile.getTooltip() === "😀") emojiZeroTile = tile;
     }
@@ -140,19 +140,20 @@ test("Glyphs recycles tiles across mono and color sets while keeping click selec
 
     // Clicking the recycled tile selects the new emoji.
     if (!emojiZeroTile) throw new Error("Expected 😀 tile");
+    expect((glyphOf(emojiZeroTile).childNodes[0] as Text).getText()).toBe("😀");
     host.renderer.emit(pressEvent(emojiZeroTile.id));
     mounted.flush();
     expect(widgetKernel(emojiZeroTile).state.semantics.selected).toBe(true);
 
-    // Capture the Image widget before scrolling back to mono to confirm it disposes on Color→Mono.
-    const emojiImg = glyphOf(emojiZeroTile).childNodes[0];
-    expect(emojiImg?.lifecycle).toBe("mounted");
+    // Capture the Text widget before scrolling back to mono to confirm it disposes on Emoji→Mono.
+    const emojiText = glyphOf(emojiZeroTile).childNodes[0];
+    expect(emojiText?.lifecycle).toBe("mounted");
 
-    // Scroll all the way back to the top (mono icons): Color→Mono recycling clears Image and sets mask.
+    // Scroll all the way back to the top (mono icons): Emoji→Mono recycling clears Text and sets mask.
     host.renderer.emit({ type: "scroll", id: grid.id, top: 0, left: 0, width: 84, height: 5800 });
     for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 45));
     mounted.flush();
-    expect(emojiImg?.lifecycle).toBe("disposed");
+    expect(emojiText?.lifecycle).toBe("disposed");
 
     const topFrames = spacer.childNodes.filter((frame) => {
       const top = (widgetKernel(frame).state.layout.top as { value: number }).value;

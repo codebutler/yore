@@ -3,9 +3,9 @@
 // gate-checked DOM-free). Loads img/icons/manifest.json and renders a sidebar
 // of sets, a filter box, a lazy grid of tiles, and a statusbar with details.
 //
-// Render strategy (faithful to the original): monochrome sets paint via
-// currentColor mask so they follow the theme; color sets render as <img>.
-// Only tiles near the viewport exist. Creation attaches the mask/src; leaving
+// Render strategy: monochrome sets paint via currentColor mask so they follow
+// the theme; Yoremoji renders Unicode characters via fonts/Yoremoji.ttf; other
+// color sets (cursors) render as <img>. Only tiles near the viewport exist.
 // the 200 px window disposes it, so resources stay bounded to visible + buffer
 // instead of accumulating all 2000+ icons. While the window is hidden the grid parks
 // (visible list → empty), releasing every tile; reopening re-renders from
@@ -108,7 +108,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // ── derived (the join/filter logic lives in the store) ──
   const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
-  const filtered = computed<Pair[]>(() => filterPairs(pairs.get(), search.get()));
+  const filtered = computed<Pair[]>(() =>
+    filterPairs(pairs.get(), search.get(), data.get()?.yoremojiFileToEmoji),
+  );
   // What the grid actually renders: nothing while parked (hidden window), so
   // every tile disposes and its mask/img resource is released.
   const visible = computed<Pair[]>(() => (parked.get() ? [] : filtered.get()));
@@ -186,13 +188,17 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // current tile in O(1) instead of creating a computed + effect per tile,
   // and keep each tile's reusable DOM-free slot so TileGrid can rebind leaving
   // tiles in place during flings instead of disposing and rebuilding them.
+  type TileMode = "mask" | "image" | "emoji";
+
   interface TileSlot {
     pair: Pair;
     key: string;
     glyph: Box;
     img: Image | null;
+    emojiText: Text | null;
     url: string;
-    mono: boolean;
+    emoji: string;
+    mode: TileMode;
     tooltip: string;
     selected: boolean;
   }
@@ -227,14 +233,29 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     return p.set.id === "yoremoji" ? d?.yoremojiFileToEmoji[p.file] || stem : stem;
   }
 
+  function tileMode(set: IconSet): TileMode {
+    if (set.id === "yoremoji") return "emoji";
+    return set.mono ? "mask" : "image";
+  }
+
+  function makeEmojiText(emoji: string): Text {
+    // Yoremoji's 16×16 sprites use a 1600/1400 em advance, so 21px fills the
+    // 24×24 glyph box crisply via fonts/Yoremoji.ttf in both DOM and Skia.
+    return new Text(emoji).style("inline").uiFont().size(21).lineHeight(1).letterSpacing(0);
+  }
+
   function buildTile(p: Pair, tile: Widget): void {
     const d = data.get();
     const key = `${p.set.id}/${p.file}`;
-    const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
+    const mode = tileMode(p.set);
+    const url = mode === "emoji" ? "" : `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
+    const emoji = mode === "emoji" ? d?.yoremojiFileToEmoji[p.file] || "" : "";
     const tooltip = tileTooltip(p, d);
-    const img = p.set.mono ? null : new Image().lazy().fill().pixelated();
-    const glyph = new Box().w(24).h(24);
+    const img = mode === "image" ? new Image().lazy().fill().pixelated() : null;
+    const emojiText = mode === "emoji" ? makeEmojiText(emoji) : null;
+    const glyph = new Box().w(24).h(24).flexRow().items("center").justify("center");
     if (img) glyph.child(img);
+    if (emojiText) glyph.child(emojiText);
     const sel = activeSelection.get();
     const isSelected = !!sel && sel.setId === p.set.id && sel.file === p.file;
     const slot: TileSlot = {
@@ -242,8 +263,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       key,
       glyph,
       img,
+      emojiText,
       url,
-      mono: p.set.mono,
+      emoji,
+      mode,
       tooltip,
       selected: isSelected,
     };
@@ -271,7 +294,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .child(glyph);
     // Only realized tiles exist; the layout's 200 px overscan prefetches them.
     if (img) img.source(url);
-    else glyph.mask(url);
+    else if (mode === "mask") glyph.mask(url);
   }
 
   function recycleTile(p: Pair, tile: Widget): void {
@@ -300,23 +323,52 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       tile.tooltip(tooltip);
     }
 
-    const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
-    if (p.set.mono) {
+    const mode = tileMode(p.set);
+    const url = mode === "emoji" ? "" : `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
+    const emoji = mode === "emoji" ? d?.yoremojiFileToEmoji[p.file] || "" : "";
+    if (mode === "mask") {
       if (slot.img) {
         slot.glyph.remove(slot.img);
         slot.img.dispose();
         slot.img = null;
       }
-      if (!slot.mono || slot.url !== url) {
-        slot.mono = true;
+      if (slot.emojiText) {
+        slot.glyph.remove(slot.emojiText);
+        slot.emojiText.dispose();
+        slot.emojiText = null;
+      }
+      if (slot.mode !== "mask" || slot.url !== url) {
+        slot.mode = "mask";
         slot.url = url;
+        slot.emoji = "";
         slot.glyph.mask(url);
       }
-    } else {
-      if (slot.mono) {
-        slot.mono = false;
-        slot.glyph.mask(null);
+    } else if (mode === "emoji") {
+      if (slot.mode === "mask") slot.glyph.mask(null);
+      if (slot.img) {
+        slot.glyph.remove(slot.img);
+        slot.img.dispose();
+        slot.img = null;
       }
+      slot.mode = "emoji";
+      slot.url = "";
+      if (!slot.emojiText) {
+        slot.emojiText = makeEmojiText(emoji);
+        slot.emoji = emoji;
+        slot.glyph.child(slot.emojiText);
+      } else if (slot.emoji !== emoji) {
+        slot.emoji = emoji;
+        slot.emojiText.text(emoji);
+      }
+    } else {
+      if (slot.mode === "mask") slot.glyph.mask(null);
+      if (slot.emojiText) {
+        slot.glyph.remove(slot.emojiText);
+        slot.emojiText.dispose();
+        slot.emojiText = null;
+      }
+      slot.mode = "image";
+      slot.emoji = "";
       let createdImg = false;
       if (!slot.img) {
         slot.img = new Image().lazy().fill().pixelated();

@@ -53,8 +53,9 @@ describe("infra/production/prepare.py", () => {
     const servedCount = stagedAssets.filter((rel) => rel !== "_headers").length;
     expect(servedCount).toBeGreaterThan(5_000);
     expect(servedCount).toBeLessThan(CLOUDFLARE_STATIC_ASSET_LIMIT);
-    // Keep comfortable headroom below the 20,000 cap (currently ~14,600 files).
-    expect(stagedAssets.length).toBeLessThan(18_000);
+    // Individual Yoremoji SVGs are excluded (served via fonts/Yoremoji.ttf),
+    // keeping staged assets around ~10,630 — well below the 20,000 cap.
+    expect(stagedAssets.length).toBeLessThan(12_000);
   });
 
   test("stages essential runtime, site, Worker, and smoke-checked files", () => {
@@ -91,7 +92,6 @@ describe("infra/production/prepare.py", () => {
       "fonts/Yoremoji.ttf",
       "img/icons/manifest.json",
       "img/icons/yore/yoremoji/emoji-map.json",
-      "img/icons/yore/yoremoji/alien_monster.svg",
       "img/icons/dotto/emoji-map.json",
       "img/icons/pixelarticons/brush.svg",
       "docs/wren/index.md",
@@ -184,9 +184,14 @@ describe("infra/production/prepare.py", () => {
         rel.startsWith("vendor/patches/") || rel.startsWith("vendor/wren-testie/"),
         `unexpected vendor build/test file: ${rel}`,
       ).toBe(false);
+      expect(
+        rel.startsWith("img/icons/yore/yoremoji/") && rel.endsWith(".svg"),
+        `unexpected Yoremoji source SVG: ${rel}`,
+      ).toBe(false);
       expect(testPattern.test(rel), `unexpected test/fixture file: ${rel}`).toBe(false);
     }
 
+    expect(stagedSet.has("img/icons/yore/yoremoji/alien_monster.svg")).toBe(false);
     expect(stagedSet.has("vendor/build.sh")).toBe(false);
     expect(stagedSet.has("vendor/package.json")).toBe(false);
   });

@@ -1078,13 +1078,13 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
  *  caller's behalf (sdk/system/scripting/internal/app-service.ts: the app's
  *  existence, the caller's permission, then the app's instance). */
 function appService(m: ModuleIR, member: string): string {
-  return `appWrenService<Service>(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+  return `appWrenService<Service>(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c)`;
 }
 
 /** The expression asking for the caller's permission to use an app's
  *  member without loading the app (a bus property: existence + permission). */
 function appAccessCall(m: ModuleIR, member: string): string {
-  return `appAccess(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+  return `appAccess(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c)`;
 }
 
 /** An app module's `Service`: what its create() publishes as wrenService,
@@ -1156,7 +1156,7 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
       if (!live) return;
       const e = ${sample};
       delivered = delivered
-        .then(() => appStillAllowed(${id}, c.signal))
+        .then(() => appStillAllowed(${id}, c))
         .then(
           (ok) => { if (ok && !c.signal.aborted) a.fn({ e }); },
           (error: unknown) => { console.warn(${str(`wren: a change of ${app}.${busChange} was dropped: its permission check failed`)}, error); },

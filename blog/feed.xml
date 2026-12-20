@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-14T02:11:54Z</updated>
+  <updated>2026-12-20T21:20:08Z</updated>
+  <entry>
+    <title>Disk Usage as a project</title>
+    <id>2026-12-20-disk-usage-as-a-project</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-20-disk-usage-as-a-project.md"/>
+    <published>2026-12-20T21:20:08Z</published>
+    <updated>2026-12-20T21:20:08Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="usage"/>
+    <category term="ui"/>
+    <summary>Disk Usage was about 950 lines of native TypeScript spread over a view, a store, a model and a painter worker. It is now one Wrench project. The port found two places where the Wrench runtime said less than the app needed: a table cell could not be a widget, and a file served from the site had no size.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2874" title="Pull request"/>
+    <link rel="related" href="claude-code:c59aa35e-39c0-46a9-9d8d-fbdfe1e60513 (agent a00b177f)" title="Session"/>
+    <content type="text/markdown" src="2026-12-20-disk-usage-as-a-project.md"/>
+  </entry>
   <entry>
     <title>Scoping PR unit tests by reverse import graph</title>
     <id>2026-12-14-scoping-ci-tests-by-import-graph</id>

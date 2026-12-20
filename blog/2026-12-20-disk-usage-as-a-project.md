@@ -64,19 +64,21 @@ without any code of the app's.
 **A cell could not be a widget.** The native name column is a whole row of
 parts: a twisty, a percentage pill, an icon and the name. A designed
 DataTable column has a `cell` formula, and the generated code passed every
-value through `WrenchBind_.value_`, which ends in `v.toString`. My first name
-column showed `instance of WidgetNode` in every row. The DataTable itself
-already accepted widget cells, because TypeScript callers pass them. The
+value through `WrenchBind_.value_`, which ends in `v.toString`. Reading it
+before writing the column showed a widget cell would arrive as its text. The
+DataTable itself already accepted widget cells, because TypeScript callers
+pass them. The
 fix was in the prelude: widgets pass through unchanged. A column whose sort
 falls back to its cell, as a widget column does when it has no sort formula,
 now sorts by `""` (`WrenchBind_.plain_`) instead of failing. This is generic.
 Nothing in it knows about Disk Usage.
 
-**A file served from the site has no size.** My first scan of the Home folder
-came to a few kilobytes. The native app reported 7.4 MB. Games, Documents and
-Music are `file:` entries in the seeded home, served by the site, and their
-records carry no `size`. The native scanner had quietly called
-`readBlob(path).size` on up to 400 of them. A Wren program can read bytes, but
+**A file served from the site has no size.** Most of the Home folder's
+7.4 MB is in Games, Documents and Music, which are `file:` entries in the
+seeded home, served by the site. Their records carry no `size`. Reading the
+native scanner closely showed it quietly called `readBlob(path).size` on up
+to 400 of them; a port that summed `entry.size` would have shown a few
+kilobytes and looked plausible. A Wren program can read bytes, but
 pulling a 5 MB game across the worker wire to count it would be absurd. So
 `sdk/system/files.ts` gained `size(path)`. It is public, so the bindings
 generator made it `Files.size` in Wren with no extra step. The test fakes
@@ -121,10 +123,26 @@ rules' known gaps rather than working around them in the app:
   are designed in a stand-in Box. Load moves them into the window's toolbar
   as `ToolbarItem`s and hides the stand-in.
 
+There are smaller differences too. The name column is a fixed 222 pixels
+where native flexed. The root picker is the bordered Select field rather
+than native's compact menu button. Clicking a twisty does not also select
+its row. The name cell is a widget tree built by a module class from the
+cell formula, because a designed DataTable has no row template. The table
+renders every row again on each expand, and with about five widgets in each
+name cell I have not measured how that feels on a large folder.
+
+One mistake of my own showed up only beside the native window. I gave the
+form the native app's 860×520, but a Wrench form's size is its body, not its
+frame, so the first window came out about 54 pixels taller. The form is now
+858×466, and the frame matches native's.
+
+![The Wrench Disk Usage at the same state as the native screenshot above: Home Folder expanded, same totals](assets/2026-12-20-disk-usage-as-a-project/after-wap.png)
+
 ## What I'd tell the next person
 
-- Check the numbers against the old app before anything else. The empty
-  scan looked plausible until it sat beside the 7.4 MB that native showed.
+- Read the old app's data path, not only its UI. The `readBlob` fallback
+  was one line in a store, and without it every total would have been
+  wrong by megabytes.
 - When a runtime path turns values into text, ask whether the widget below it
   already accepts something richer. Here the DataTable did, and the fix was
   three lines in the prelude.

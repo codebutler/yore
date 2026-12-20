@@ -245,12 +245,18 @@ export function rowValueSource(
       const target = f.formula.target;
       if (target === undefined) continue;
       let text = f.text.trim();
-      if (!text && f.formula.or !== undefined)
+      // A formula left empty falls back to another (`or=`: a sort key to its
+      // cell's). That one may give a widget its own field takes (a cell);
+      // here it gives its text, never the widget (WrenchBind_.plain_).
+      let fallback = false;
+      if (!text && f.formula.or !== undefined) {
         text =
           all.find((o) => o.entry === f.entry && o.formula.field === f.formula.or)?.text.trim() ??
           "";
+        fallback = text !== "";
+      }
       const list = targets.get(target) ?? [];
-      list.push(text ? `WrenchBind_.value_(${text})` : wrenLiteral(""));
+      list.push(text ? `WrenchBind_.${fallback ? "plain_" : "value_"}(${text})` : wrenLiteral(""));
       targets.set(target, list);
     }
   }

@@ -38,7 +38,7 @@ import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./run
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
-import { pathFor, readById, readText, stat } from "../../system/files.ts";
+import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
@@ -547,7 +547,11 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
-      ...(shipped ? { shipped: true } : {}),
+      // Trusted only when everything it runs ships too: a library read from
+      // a writable folder (the user's @libraries) is the user's code.
+      ...(shipped && Object.keys(libraries.texts).every((p) => !isWritablePath(p))
+        ? { shipped: true }
+        : {}),
     };
   };
 }

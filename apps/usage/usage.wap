@@ -26,8 +26,8 @@ windows:
     window:
       name: UsageForm
       text: Disk Usage
-      width: 860
-      height: 520
+      width: 858
+      height: 466
       handlers:
         Load: formLoad
         Unload: formUnload
@@ -37,8 +37,8 @@ windows:
         name: body
         x: 0
         y: 0
-        width: 860
-        height: 520
+        width: 858
+        height: 466
         tabIndex: 0
         props:
           flow: column
@@ -47,7 +47,7 @@ windows:
       - id: c_toolbarStandIn
         type: Box
         name: toolbarStandIn
-        width: 860
+        width: 858
         height: 30
         tabIndex: 1
         parent: c_body
@@ -60,7 +60,7 @@ windows:
       - id: c_rootSelect
         type: Select
         name: rootSelect
-        width: 136
+        width: 120
         height: 24
         tabIndex: 2
         parent: c_toolbarStandIn
@@ -86,11 +86,12 @@ windows:
           foreground: foreground@0.6
           nowrap: true
           verticalAlignment: middle
+          widthSizing: hug
       - id: c_split
         type: SplitView
         name: split
-        width: 860
-        height: 464
+        width: 858
+        height: 410
         tabIndex: 4
         parent: c_body
         props:
@@ -103,7 +104,7 @@ windows:
         x: 0
         y: 0
         width: 460
-        height: 464
+        height: 410
         tabIndex: 5
         parent: c_split
         slot: a
@@ -156,8 +157,8 @@ windows:
         name: chartPane
         x: 0
         y: 0
-        width: 399
-        height: 464
+        width: 397
+        height: 410
         tabIndex: 6
         parent: c_split
         slot: b
@@ -169,8 +170,8 @@ windows:
       - id: c_chart
         type: Canvas
         name: chart
-        width: 391
-        height: 456
+        width: 389
+        height: 402
         tabIndex: 7
         parent: c_chartPane
         handlers:
@@ -184,7 +185,7 @@ windows:
       - id: c_statusBar
         type: StatusBar
         name: statusBar
-        width: 860
+        width: 858
         height: 26
         tabIndex: 8
         parent: c_body

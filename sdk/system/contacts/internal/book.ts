@@ -156,7 +156,9 @@ export function load(): Promise<AddressBookCard[]> {
     });
   }
   if (!loadPromise) loadPromise = loadOnce();
-  return loadPromise;
+  // The cards as they are now, not as the first read found them: a window
+  // opened after an edit must see it.
+  return loadPromise.then(() => snapshot.slice());
 }
 
 async function persist(): Promise<void> {

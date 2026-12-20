@@ -78,8 +78,8 @@ first PR of the pair marks the `.wap` files bundled in `/Apps` as shipped and
 lets them act without asking.
 
 The first attempt did the obvious thing and marked the run's Program
-`trusted`. Every shipped Wrench app then failed to start: Tasks, Calc, Cards,
-all of them, with
+`trusted`. Every shipped Wrench app then hit the same error at launch, Tasks
+included:
 
 ```
 The run could not reach its Verbs class
@@ -124,6 +124,14 @@ There was a third, uglier one at close. Blocks the address book queued after
 the window began unloading tried to touch tray items that were already gone
 ("The form's components exist once it has loaded"). A `_gone` flag set at the
 end of Unload makes those late blocks return quietly.
+
+The last bug turned up while taking the screenshots for this post. A card
+linked from the page *before* Cards opened showed as unlinked. The address
+book's `load()` cached its first read as a promise and answered that
+promise ever after, so every later caller got the deck as it was at boot.
+Edits made while Cards was running reached it through the bus property and
+hid the problem. Opening Cards after an edit did not. `load()` now resolves
+to the current cards, and `book.test.ts` checks that.
 
 ## Testing what other apps do to you
 

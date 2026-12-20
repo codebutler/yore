@@ -634,7 +634,7 @@ windows:
         height: 36
         tabIndex: 0
         props:
-          text: What everyone who has your card sees. It reaches them whenever you are both on YoreNet.
+          text: Anyone on YoreNet can read this while you are online. Leave out what you keep to yourself.
       - id: d_nameCaption
         type: Text
         name: nameCaption
@@ -1008,7 +1008,7 @@ resources:
 
       ## Cards that keep themselves current
 
-      Everyone can publish a **My Card** (in the title's command list): a name, phone, email, website, address and a note. When a card is linked to someone's YoreNet key, their published card appears on it and follows their changes whenever you are both online, so a number they change is the one you have. The card's name follows theirs until you give it a name of your own. Your notes are never touched.
+      Everyone can publish a **My Card** (in the title's command list): a name, phone, email, website, address and a note. It goes out with your presence, so anyone on YoreNet can read it while you are online; leave out what you would not hand a stranger. When a card is linked to someone's YoreNet key, their published card appears on it and follows their changes whenever you are both online, so a number they change is the one you have. The card's name follows theirs until you give it a name of your own. Your notes are never touched.
 
       ## Reaching people
 

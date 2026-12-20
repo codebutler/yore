@@ -49,6 +49,86 @@ describe("shipped .wap apps", () => {
   }
 });
 
+// A look is a designer row, never code (.claude/rules/wrench-apps.md): a
+// form's code that restyles one of its designed controls, or the form
+// itself, is a row the designer cannot show or edit. Moving it into the
+// control's props (or mobile:) row, or adding the row to the toolkit, is the
+// fix; there is no ledger.
+const LOOK_MEMBERS = [
+  "background",
+  "foreground",
+  "font",
+  "size",
+  "weight",
+  "letterSpacing",
+  "lineHeight",
+  "textAlign",
+  "verticalAlignment",
+  "padding",
+  "p",
+  "padX",
+  "padY",
+  "padT",
+  "padB",
+  "padL",
+  "padR",
+  "padTSafeArea",
+  "padBSafeArea",
+  "margin",
+  "m",
+  "marginX",
+  "marginY",
+  "mT",
+  "mB",
+  "mL",
+  "mR",
+  "gap",
+  "rounded",
+  "bordered",
+  "borderColor",
+  "borderEdges",
+  "border",
+  "borderTop",
+  "borderBottom",
+  "borderLeft",
+  "borderRight",
+  "noBorder",
+  "opacity",
+  "tooltip",
+  "ariaLabel",
+  "variant",
+  "look",
+  "iconName",
+  "minW",
+  "maxW",
+  "minH",
+  "maxH",
+  "w",
+  "h",
+];
+
+describe("shipped .wap apps keep their looks in the designer", () => {
+  for (const path of WAPS) {
+    test(`${path.split("/").slice(-2).join("/")}: no form code sets a look on a designed control`, () => {
+      const project = load(path);
+      const found: string[] = [];
+      for (const form of project.forms) {
+        const receivers = ["this", ...form.doc.controls.map((c) => c.name)];
+        const look = new RegExp(
+          `\\b(${receivers.join("|")})\\.(${LOOK_MEMBERS.join("|")})\\s*(\\(|=(?!=))`,
+          "g",
+        );
+        form.doc.code.split("\n").forEach((line, i) => {
+          if (/^\s*\/\//.test(line)) return;
+          for (const m of line.matchAll(look))
+            found.push(`${form.doc.form.name}:${String(i + 1)}: ${m[1] ?? ""}.${m[2] ?? ""}`);
+        });
+      }
+      expect(found).toEqual([]);
+    });
+  }
+});
+
 describe("shipped .wap apps are typed", () => {
   let check: (path: string) => { unit: string; findings: string[] }[];
   beforeAll(async () => {

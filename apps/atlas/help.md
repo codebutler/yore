@@ -75,6 +75,12 @@ Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data snapshot
 
 © Kartverket, CC BY 4.0.
 
+## Germany 2007
+
+Choose Germany in Layers for BKG’s Digitales Landschaftsmodell 1:250,000 (DLM250 2007). 256,266 operational road segments at 1:250,000 across Germany (20,625 Autobahn, 44,998 Bundesstraße, 65,822 Landesstraße, and 124,821 Kreis- and connecting road segments; 194,318 named) with 12,340 inhabited municipalities.
+
+© GeoBasis-DE / BKG, Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0).
+
 ## Svalbard 2009
 
 Choose Svalbard in Layers for the Norwegian Polar Institute’s S100 Kartdata 2009. 447 roads and 341 vehicle tracks at 1:100,000 with 47 named settlements, stations and mines across Spitsbergen and the archipelago.

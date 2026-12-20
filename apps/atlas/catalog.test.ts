@@ -70,6 +70,7 @@ describe("the edition catalog", () => {
               "mexico-national": "Atlas MXN",
               canada: "Atlas CA",
               france: "Atlas FR",
+              germany: "Atlas DE",
               netherlands: "Atlas NL",
               world: "Atlas World",
               europe: "Atlas EUR",

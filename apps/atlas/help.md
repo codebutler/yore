@@ -149,9 +149,12 @@ Choose Europe in Layers to step through European map years. The Europe 2005 cata
 
 ## Canada street editions
 
-Choose Canada in Layers for the May 2001, June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+Choose Canada in Layers for the 1997, May 2001, June 2005, January 2006 and July 2007 road networks:
 
-Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
+- **Canada 1997**: 534,610 operational road segments at 1:250,000 across 24 NRCan VMap Level 1 libraries (201,438 named) and 23,359 named built-up areas and settlements.
+- **Canada 2001, 2005, 2006 & 2007**: In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+
+Adapted from Natural Resources Canada’s VMap Level 1 and Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 
 ## France road editions
 
@@ -752,9 +755,12 @@ Choose **Roman Empire** in Layers for the ancient Roman road network at its seco
 
 Roads from [Itiner-e static version 2024](https://zenodo.org/records/17122148) (de Soto, Pažout, Brughmans et al., *Nature Scientific Data* 2025, CC BY 4.0). Ancient cities from J. W. Hanson (2016), *Cities of the Roman Empire* ([OXREP](https://doi.org/10.5287/bodleian:eqapevAn8), CC BY 4.0).
 
-## World c. 1980s
+## World c. 1980s & c. 2005
 
-Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.
+Select World under Region for global road editions on the Atlas world base:
+
+- **World c. 1980s**: VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers.
+- **World c. 2005**: CIESIN / ITOS (SEDAC) gROADS v1. 2,198,706 global road segments compiled from national and regional road datasets spanning roughly 1980–2010 across all six inhabited continents, paired with 34,264 populated places (population 15,000+) from GeoNames. CC BY 4.0.
 
 ## History layers
 

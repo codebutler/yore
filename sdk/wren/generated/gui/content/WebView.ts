@@ -33,6 +33,11 @@ export const WebView = defineClass("WebView", {
         reads: t.optional(t.value(WebViewSandbox)),
       },
     ),
+    bordered: prop(
+      t.bool,
+      "Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.",
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" }, reads: t.bool },
+    ),
   },
   methods: {
     source: method(
@@ -95,6 +100,13 @@ export const WebView = defineClass("WebView", {
       t.optional(t.value(WebViewSandbox)),
       "What the page may do, or null where the view was never sandboxed (the desktop's own permissions).",
     ),
+    bordered: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.",
+      { fluent: true, nowait: true },
+    ),
+    isBordered: method({}, t.bool, "Whether the page has a frame around it."),
     postMessage: method(
       { message: t.any },
       t.void,

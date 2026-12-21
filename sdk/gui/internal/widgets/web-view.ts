@@ -70,6 +70,7 @@ export class WebView extends Widget {
     | { readonly document: string; readonly desktopChrome?: boolean }
     | null = null;
   #sandbox: WebViewSandbox | undefined;
+  #bordered = true;
   #engine: {
     readonly starting: AbortController;
     readonly canvases: Canvas[];
@@ -293,6 +294,29 @@ export class WebView extends Widget {
     return this.onWebViewNavigationEvent((event) => {
       handler(event.navigation);
     });
+  }
+
+  /** A page scrolls inside the view, so Fill sets no floor at its width
+   *  (a browser's iframe would otherwise hold it at 300 pixels). */
+  protected override scrollsOwnContent(): boolean {
+    return true;
+  }
+
+  /**
+   * Draws the frame around the page (true, the default) or none, for a
+   * page that sits flush in its pane.
+   *
+   * @wren-design
+   * @wren-default true
+   */
+  bordered(value = true): this {
+    this.#bordered = value;
+    return value ? this.paint({ border: undefined }) : this.noBorder();
+  }
+
+  /** Whether the page has a frame around it. */
+  isBordered(): boolean {
+    return this.#bordered;
   }
 
   override onLink(handler: (href: string) => void): this {

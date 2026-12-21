@@ -567,6 +567,8 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
 - `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
@@ -576,6 +578,9 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.

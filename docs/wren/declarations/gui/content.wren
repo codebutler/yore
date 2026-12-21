@@ -1153,6 +1153,14 @@ class WebView is Widget {
   // runs the page with the desktop's own permissions.
   sandbox=(value as WebViewSandbox)
 
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered as Bool
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered=(value as Bool)
+
   // Shows the page at an address (null: nothing).
   source() as WebView
 
@@ -1183,6 +1191,17 @@ class WebView is Widget {
   // What the page may do, or null where the view was never sandboxed (the
   // desktop's own permissions).
   getSandbox() as WebViewSandbox or Null
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered() as WebView
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered(value as Bool) as WebView
+
+  // Whether the page has a frame around it.
+  isBordered() as Bool
 
   // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
   // document.

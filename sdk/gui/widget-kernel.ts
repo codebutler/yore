@@ -1290,13 +1290,22 @@ export class WidgetNode {
     return (this.parent ? this.parent.#frameSize(axis) : null) ?? stored;
   }
 
+  /** Whether the widget's content scrolls inside it whatever its layout
+   *  says (a web page): Fill then keeps no floor at the content's minimum,
+   *  as for a box that scrolls. */
+  protected scrollsOwnContent(): boolean {
+    return false;
+  }
+
   #sizingContext(): SizingContext {
     const { position: own, overflowX, overflowY } = this.state.layout;
+    const selfScrolls = this.scrollsOwnContent();
     const shrinksX =
+      selfScrolls ||
       overflowX === "auto" ||
       overflowX === "scroll" ||
       this.state.paint.typography?.ellipsis === true;
-    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const shrinksY = selfScrolls || overflowY === "auto" || overflowY === "scroll";
     const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
     if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;

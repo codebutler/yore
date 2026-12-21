@@ -714,6 +714,10 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
         const r = o.getSandbox();
         return nul(r);
       },
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
       postMessage: (a, _c) => {
         o.postMessage(a.message);
       },

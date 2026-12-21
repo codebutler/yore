@@ -54,6 +54,16 @@ export const WebViewDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "bordered",
+      label: "Bordered",
+      description:
+        "Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.",
+      kind: "boolean",
+      setter: "bordered",
+      reader: "isBordered",
+      default: true,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

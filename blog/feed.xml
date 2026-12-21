@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-20T21:51:21Z</updated>
+  <updated>2026-12-21T03:35:23Z</updated>
+  <entry>
+    <title>Three iPad rough edges, fixed where they live</title>
+    <id>2026-12-21-three-ipad-rough-edges</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-three-ipad-rough-edges.md"/>
+    <published>2026-12-21T03:35:23Z</published>
+    <updated>2026-12-21T03:35:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="touch"/>
+    <category term="windows"/>
+    <category term="text-input"/>
+    <category term="skia"/>
+    <category term="native"/>
+    <summary>The first Yore desktop on the iPad Simulator had three rough edges: windows wider than the screen, `ls` autocorrected to `Lses`, and a double-tap that opened an app twice. Each one was a missing piece of generic policy, not an iPad bug, so each fix went into the layer every host shares.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent ios-touch-ux)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-three-ipad-rough-edges.md"/>
+  </entry>
   <entry>
     <title>Cards learns to keep itself current</title>
     <id>2026-12-20-cards-keeps-itself-current</id>

@@ -305,7 +305,7 @@ load average 88–140), the YouTube counter's home → watch → home runs gave:
 Invalid runs: three timed out in Setup, and one lost its watch navigation to
 YouTube's own home-page `?themeRefresh=1` reload. That run predates the
 counter's home settle and its `superseded` rule, and was reclassified by hand.
-The JIT-on death was the app pthread (`em-pthread-20`) failing with `memory
+The JIT-on death (#2889) was the app pthread (`em-pthread-20`) failing with `memory
 access out of bounds`, about 6 s after the watch title. Surf showed "Gecko
 engine stopped", and the counter's next navigation started a new engine. The
 lightweight thread trace captured no stack. JIT-on runs logged 24–62 compile

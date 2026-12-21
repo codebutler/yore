@@ -26,7 +26,7 @@ import {
   scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
-  webAssemblyImageLines,
+  webAssemblyImage,
   writeAppPackage,
 } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
@@ -211,21 +211,33 @@ test("--aot is offered only by a Bun whose build help lists it", () => {
   ).toBe(false);
 });
 
-test("an executable compiled ahead of time names every staged WebAssembly module from its entry", async () => {
+test("an executable compiled ahead of time names the WebAssembly its program names, and only that", async () => {
   const work = join(folder, "image-names");
   await mkdir(join(work, "source"), { recursive: true });
   await mkdir(join(work, "resources/vendor/engine"), { recursive: true });
   await writeFile(join(work, "resources/vendor/engine/engine.wasm"), "\0asm\x01\0\0\0");
   await writeFile(join(work, "resources/top.wasm"), "\0asm\x01\0\0\0");
-  await writeFile(join(work, "resources/notes.txt"), "not code");
-  const lines = webAssemblyImageLines(join(work, "source"), join(work, "resources"));
+  // Staged with a content folder, but named by no code: left out, as the
+  // desktop's QEMU, whose compile alone took a 17.9 GB footprint, must be.
+  await writeFile(join(work, "resources/unnamed.wasm"), "\0asm\x01\0\0\0");
+  const image = webAssemblyImage(join(work, "source"), join(work, "resources"), [
+    "vendor/engine/engine.wasm",
+    "top.wasm",
+    "notes.txt",
+    "top.wasm",
+  ]);
   // A relative string literal ending in .wasm, in code that runs, is what
   // Bun's compiler takes as a module to put in the image.
-  expect(lines[0]).toBe(
+  expect(image.lines[0]).toBe(
     'const __yoreImageWebAssembly = ["../resources/top.wasm","../resources/vendor/engine/engine.wasm"];',
   );
-  expect(lines[1]).toContain("__yoreImageWebAssembly");
-  expect(webAssemblyImageLines(join(work, "source"), join(work, "source"))).toEqual([]);
+  expect(image.lines[1]).toContain("__yoreImageWebAssembly");
+  expect(image).toMatchObject({ modules: 2, bytes: 16 });
+  expect(webAssemblyImage(join(work, "source"), join(work, "resources"), ["notes.txt"])).toEqual({
+    lines: [],
+    modules: 0,
+    bytes: 0,
+  });
 });
 
 /** Whether this Bun compiles ahead of time (bun-ios's; CI's does not). */
@@ -234,7 +246,7 @@ const compilesAheadOfTime = bunCompilesAheadOfTime(
 );
 
 test.skipIf(!compilesAheadOfTime)(
-  "a staged WebAssembly module that only the resources hold is compiled into the image",
+  "a named WebAssembly module that only the resources hold is compiled into the image",
   async () => {
     const work = join(folder, "image-compile");
     await mkdir(join(work, "source"), { recursive: true });
@@ -250,7 +262,7 @@ test.skipIf(!compilesAheadOfTime)(
       join(work, "build.ts"),
       [
         `import { compileWithBun } from ${JSON.stringify(fileURLToPath(new URL("./build-app.ts", import.meta.url)))};`,
-        `await compileWithBun(${JSON.stringify(join(work, "source/main.ts"))}, [], ${JSON.stringify(join(work, "out"))}, true, new Map(), undefined, ${JSON.stringify(join(work, "resources"))});`,
+        `await compileWithBun(${JSON.stringify(join(work, "source/main.ts"))}, [], ${JSON.stringify(join(work, "out"))}, true, new Map(), undefined, { resources: ${JSON.stringify(join(work, "resources"))}, staged: ["vendor/one.wasm"] });`,
         "",
       ].join("\n"),
     );

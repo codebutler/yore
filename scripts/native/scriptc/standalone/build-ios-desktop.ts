@@ -189,7 +189,10 @@ export async function buildIosDesktop(args: readonly string[]) {
     true,
     workers,
     options.template,
-    resources,
+    {
+      resources,
+      staged: [...packaged.files, ...packaged.folders.flatMap((folder) => folder.files)],
+    },
   );
   console.log(
     `[ios-desktop] compiled ahead of time in ${((performance.now() - started) / 1000).toFixed(1)} s`,

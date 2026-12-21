@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   symlinkSync,
 } from "node:fs";
@@ -756,6 +757,8 @@ async function writeSource(
   // start, each an entry of its own, and the data files they all name.
   const packaged = packagedWorkers(graph, [...painters, ...tasks]);
   let workers: ReadonlyMap<string, string> = new Map();
+  // The staged files the app's code names (its WebAssembly goes in the image).
+  let named: string[] = [];
   if (bun) {
     workers = new Map(
       packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
@@ -771,12 +774,12 @@ async function writeSource(
       console.log(
         `[build-app] staging ${folder.path}/: ${String(folder.files.length)} files, ${(folder.bytes / 1048576).toFixed(1)} MB`,
       );
-    stageBundleAssets(repository, resources, [
-      ...sharedUiAssets(),
+    named = [
       ...selected.assets,
       ...packaged.files,
       ...packaged.folders.flatMap((folder) => folder.files),
-    ]);
+    ];
+    stageBundleAssets(repository, resources, [...sharedUiAssets(), ...named]);
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers, layout);
     await bundleBunModuleWorkers(
@@ -807,7 +810,7 @@ async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets, workers };
+  return { resources, entry, wren, assets: selected.assets, workers, named };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -843,31 +846,44 @@ function launcherWorkers(wren: boolean): string[] {
   ];
 }
 
-/** The lines that name every WebAssembly module staged under `resources`
- *  to Bun's ahead-of-time compiler, from an entry in `entryDir`.
+/** The WebAssembly modules an executable compiled ahead of time puts in its
+ *  image: those among `staged` (repository paths, staged under `resources`)
+ *  that its program names, and an entry in `entryDir` names them to Bun.
  *
  *  An executable compiled ahead of time (iOS, which forbids a JIT) runs
- *  WebAssembly through JavaScriptCore's interpreter unless the module's
- *  code is in the executable's image, where Bun puts the OMG code of every
- *  `.wasm` its program names by a relative path. The run time finds that
- *  code by the module's bytes, whichever path read them and whichever
- *  worker compiled them, so naming the staged files once from the entry is
- *  enough, and the bytes stay in the resources rather than the image.
- *  Measured on the iPad Simulator: fib(27) 0.7 ms from the image against
- *  19 ms interpreted. */
-export function webAssemblyImageLines(entryDir: string, resources: string): string[] {
-  const files = readdirSync(resources, { recursive: true, encoding: "utf8" })
-    .filter((path) => path.endsWith(".wasm"))
-    .map((path) => {
-      const named = relative(entryDir, join(resources, path));
-      return named.startsWith(".") ? named : `./${named}`;
-    })
-    .sort();
-  if (!files.length) return [];
-  return [
-    `const __yoreImageWebAssembly = ${JSON.stringify(files)};`,
-    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.imageWebAssembly"), __yoreImageWebAssembly)) throw new TypeError("Cannot record the image WebAssembly");',
-  ];
+ *  WebAssembly through JavaScriptCore's interpreter unless the module's code
+ *  is in the executable's image, where Bun puts the code of every `.wasm` its
+ *  program names by a relative path. The run time finds that code by the
+ *  module's bytes, whichever path read them and whichever worker compiled
+ *  them, so naming each module once from the entry is enough, and its bytes
+ *  stay in the resources. Measured on the iPad Simulator: fib(27) 0.7 ms from
+ *  the image against 19 ms interpreted.
+ *
+ *  Only what the program names (packagedWorkers' files and folders), never
+ *  every staged module: the desktop stages whole content folders, and
+ *  compiling all 55 of their modules took a 50.7 GB peak footprint and then
+ *  crashed (one QEMU module alone, 17.9 GB and the same crash); the 28 the
+ *  desktop names took 2.6 GB. */
+export function webAssemblyImage(
+  entryDir: string,
+  resources: string,
+  staged: readonly string[],
+): { lines: string[]; modules: number; bytes: number } {
+  const modules = [...new Set(staged.filter((path) => path.endsWith(".wasm")))].sort();
+  const bytes = modules.reduce((sum, path) => sum + statSync(join(resources, path)).size, 0);
+  const names = modules.map((path) => {
+    const named = relative(entryDir, join(resources, path));
+    return named.startsWith(".") ? named : `./${named}`;
+  });
+  if (!names.length) return { lines: [], modules: 0, bytes: 0 };
+  return {
+    lines: [
+      `const __yoreImageWebAssembly = ${JSON.stringify(names)};`,
+      'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.imageWebAssembly"), __yoreImageWebAssembly)) throw new TypeError("Cannot record the image WebAssembly");',
+    ],
+    modules: names.length,
+    bytes,
+  };
 }
 
 /** Compiles `entry` with Bun into the executable `out`; its modules read
@@ -886,9 +902,10 @@ export async function compileWithBun(
   /** The Bun runtime the executable is made from, when not this Bun (the
    *  iOS template, scripts/native/bun-ios/). */
   template?: string,
-  /** The staged resources: compiled ahead of time, every WebAssembly
-   *  module there is compiled into the image (webAssemblyImageLines). */
-  resources?: string,
+  /** Compiled ahead of time: the WebAssembly modules among `staged` (staged
+   *  under `resources`) that its program names, which go in its image
+   *  (webAssemblyImage). */
+  image?: { readonly resources: string; readonly staged: readonly string[] },
 ) {
   if (
     aot &&
@@ -900,9 +917,13 @@ export async function compileWithBun(
       `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
     );
   const source = dirname(entry);
-  if (aot && resources) {
-    const lines = webAssemblyImageLines(source, resources);
-    if (lines.length) writeFileSync(entry, [...lines, readFileSync(entry, "utf8")].join("\n"));
+  if (aot && image) {
+    const named = webAssemblyImage(source, image.resources, image.staged);
+    console.log(
+      `[build-app] ${String(named.modules)} WebAssembly modules (${(named.bytes / 1048576).toFixed(1)} MB) compiled into the image`,
+    );
+    if (named.lines.length)
+      writeFileSync(entry, [...named.lines, readFileSync(entry, "utf8")].join("\n"));
   }
   const workers = [...named, ...moduleWorkers.values()];
   const build = await Bun.build({
@@ -1009,7 +1030,7 @@ async function buildIosApp(
   ios: { readonly target: IosTarget; readonly template: string },
   bundle: { readonly out: string; readonly version: string; readonly sign?: string },
 ) {
-  const { resources, entry, wren, workers } = await writeSource(
+  const { resources, entry, wren, workers, named } = await writeSource(
     id,
     destination,
     true,
@@ -1017,15 +1038,10 @@ async function buildIosApp(
     "ios",
   );
   const executable = join(resolve(destination), id);
-  await compileWithBun(
-    entry,
-    launcherWorkers(wren),
-    executable,
-    true,
-    workers,
-    ios.template,
+  await compileWithBun(entry, launcherWorkers(wren), executable, true, workers, ios.template, {
     resources,
-  );
+    staged: named,
+  });
   await bundleIosApp({
     manifest: bundleManifest(id),
     executable,

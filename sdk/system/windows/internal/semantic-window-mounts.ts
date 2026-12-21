@@ -16,6 +16,8 @@ import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { createWindowActions } from "./window-actions.ts";
+import { maximizeWindow } from "../../windows.ts";
+import { workingArea } from "./index.ts";
 import type { UiEnvironment, UiMount } from "../../../platform/ui-environment.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import { Window } from "../../../gui/toolkit.ts";
@@ -73,6 +75,10 @@ export interface NormalWindowPresentationRequest {
   readonly contentWidth: number | null;
   readonly contentHeight: number | null;
   readonly noResize: boolean;
+  /** The frame's smallest size (the manifest's `minWidth`/`minHeight` when
+   *  a number), or null for the renderer's floor. */
+  readonly minWidth: number | null;
+  readonly minHeight: number | null;
   readonly exactInitialSize: boolean;
   readonly aspectBody: boolean;
   readonly center: boolean;
@@ -168,6 +174,14 @@ export function environmentDesktopWindowComposition(
               if (event.type === "geometry-settled") listener();
             }),
           geometry: { load: loadGeom, save: saveGeom },
+          workArea: workingArea,
+          maximize: () => {
+            maximizeWindow(appWindow);
+          },
+          onGestureStart: (listener) =>
+            frameSystem(appWindow).onFrameEvent((event) => {
+              if (event.type === "drag-start" || event.type === "resize-start") listener();
+            }),
         };
         initializeWindowSize(appWindow, request, placement);
         placeWindow(appWindow, request, placement);
@@ -213,6 +227,8 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
     contentWidth: manifest.contentWidth ?? null,
     contentHeight: manifest.contentHeight ?? null,
     noResize: manifest.noResize === true,
+    minWidth: typeof manifest.minWidth === "number" ? manifest.minWidth : null,
+    minHeight: typeof manifest.minHeight === "number" ? manifest.minHeight : null,
     exactInitialSize: manifest.exactInitialSize === true,
     aspectBody: !!manifest.aspectBody,
     center: manifest.center === true,

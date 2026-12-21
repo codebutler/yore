@@ -12,7 +12,7 @@ import {
   environmentRootHost,
   type NormalWindowPresentationRequest,
 } from "./semantic-window-mounts.ts";
-import { placeWindow, type WindowPlacementHost } from "./window-placement.ts";
+import { fitWindowToWorkArea, placeWindow, type WindowPlacementHost } from "./window-placement.ts";
 
 type Geometry = { left: number; top: number; width: number; height: number };
 
@@ -86,16 +86,17 @@ test("a centred window that would open exactly on another of its app's steps off
     const place = (taken: { left: number; top: number }[]) => {
       const win = new Window({ frame: { name: "Note" } }).child(new Box());
       host.environment.mount(win);
-      let resize = () => {};
+      const listeners: ((width: number, height: number) => void)[] = [];
+      const resize = () => {
+        for (const listener of listeners) listener(300, 200);
+      };
       const placement: WindowPlacementHost = {
         mobile: false,
         current: () => true,
         size: () => ({ width: 300, height: 200 }),
         // Its size arrives on the first resize, which the test then sends.
         observeSize: (listener) => {
-          resize = () => {
-            listener(300, 200);
-          };
+          listeners.push(listener);
           return () => {};
         },
         microtask: () => {},
@@ -106,6 +107,9 @@ test("a centred window that would open exactly on another of its app's steps off
         isSnapped: () => false,
         onGeometrySettled: () => () => {},
         geometry: { load: () => null, save() {} },
+        workArea: () => ({ left: 0, top: 0, width: 1024, height: 690 }),
+        maximize: () => {},
+        onGestureStart: () => () => {},
       };
       placeWindow(win, { ...REQUEST, center: true, dialog }, placement);
       resize();
@@ -150,6 +154,9 @@ test("a centred window maximized before its size arrives stays where maximizing 
       isSnapped: () => false,
       onGeometrySettled: () => () => {},
       geometry: { load: () => null, save() {} },
+      workArea: () => ({ left: 0, top: 62, width: 402, height: 778 }),
+      maximize: () => {},
+      onGestureStart: () => () => {},
     };
     placeWindow(win, { ...REQUEST, center: true }, placement);
     // The phone shell maximizes it under the status bar, then its size lands.
@@ -164,6 +171,103 @@ test("a centred window maximized before its size arrives stays where maximizing 
   }
 });
 
+// An iPad's 834-point-wide work area (a 1210-point screen, less the taskbar).
+const IPAD = { left: 0, top: 0, width: 834, height: 1170 };
+const LIMITS = { minWidth: 220, minHeight: 60, resizable: true, maximizable: true };
+
+test("a window that fits the work area is left exactly where it is", () => {
+  expect(fitWindowToWorkArea({ width: 834, height: 500 }, IPAD, LIMITS)).toEqual({ kind: "fits" });
+  expect(fitWindowToWorkArea({ width: 600, height: 420 }, IPAD, LIMITS)).toEqual({ kind: "fits" });
+});
+
+test("a window wider than the work area takes its width and starts at its edge", () => {
+  // Filer is 860 wide, Atlas 1040 (minimum 720 x 540): both shrink to fit.
+  expect(fitWindowToWorkArea({ width: 860, height: 500 }, IPAD, LIMITS)).toEqual({
+    kind: "resize",
+    geometry: { left: 0, width: 834 },
+  });
+  expect(
+    fitWindowToWorkArea({ width: 1040, height: 660 }, IPAD, {
+      ...LIMITS,
+      minWidth: 720,
+      minHeight: 540,
+    }),
+  ).toEqual({ kind: "resize", geometry: { left: 0, width: 834 } });
+  // Both axes, with the area below a top strut.
+  expect(
+    fitWindowToWorkArea(
+      { width: 1000, height: 900 },
+      { left: 0, top: 62, width: 402, height: 778 },
+      LIMITS,
+    ),
+  ).toEqual({ kind: "resize", geometry: { left: 0, width: 402, top: 62, height: 778 } });
+});
+
+test("a window whose minimum does not fit maximizes, or moves when it cannot", () => {
+  const big = { ...LIMITS, minWidth: 900 };
+  expect(fitWindowToWorkArea({ width: 1000, height: 600 }, IPAD, big)).toEqual({
+    kind: "maximize",
+  });
+  // A fixed-size window that cannot maximize keeps its size at the area's edge.
+  expect(
+    fitWindowToWorkArea({ width: 1000, height: 600 }, IPAD, {
+      ...LIMITS,
+      resizable: false,
+      maximizable: false,
+    }),
+  ).toEqual({ kind: "move", geometry: { left: 0 } });
+});
+
+test("an opening window too wide for the work area is fitted once its size arrives", () => {
+  const host = recordingWindowEnvironment(834, 1210);
+  try {
+    const win = new Window({ frame: { name: "Filer" } }).child(new Box());
+    host.environment.mount(win);
+    let size = { width: 860, height: 500 };
+    let resize = () => {};
+    let gesture = () => {};
+    const placement: WindowPlacementHost = {
+      mobile: false,
+      current: () => true,
+      size: () => ({ width: 0, height: 0 }),
+      observeSize: (listener) => {
+        resize = () => {
+          listener(size.width, size.height);
+        };
+        return () => {
+          resize = () => {};
+        };
+      },
+      microtask: () => {},
+      viewport: () => ({ width: 834, height: 1210 }),
+      nextPosition: () => ({ left: 120, top: 80 }),
+      geometryKey: () => null,
+      appWindowPlaces: () => [],
+      isSnapped: () => false,
+      onGeometrySettled: () => () => {},
+      geometry: { load: () => null, save() {} },
+      workArea: () => IPAD,
+      maximize: () => {},
+      onGestureStart: (listener) => {
+        gesture = listener;
+        return () => {};
+      },
+    };
+    placeWindow(win, { ...REQUEST, width: 860, height: 500 }, placement);
+    resize();
+    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 0, top: 80, width: 834 });
+    // Once the user moves or resizes it, it is theirs: nothing refits it.
+    gesture();
+    win.setGeometry({ left: 40, width: 900 });
+    size = { width: 900, height: 500 };
+    resize();
+    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 40, width: 900 });
+    win.dispose();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 const REQUEST: NormalWindowPresentationRequest = {
   app: "probe",
   title: "Note",
@@ -172,6 +276,8 @@ const REQUEST: NormalWindowPresentationRequest = {
   contentWidth: null,
   contentHeight: null,
   noResize: false,
+  minWidth: null,
+  minHeight: null,
   exactInitialSize: false,
   aspectBody: false,
   center: false,

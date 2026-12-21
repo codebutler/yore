@@ -33,6 +33,77 @@ export function cascadePosition(index: number): { left: number; top: number } {
 }
 
 type Geometry = { left: number; top: number; width: number; height: number };
+
+/** The part of the screen windows open in: the viewport less the taskbar,
+ *  a phone's status bar and any other strut (`workingArea()`). */
+export interface PlacementWorkArea {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A frame's smallest size when nothing else says: the resize grip's own
+ *  floor in both renderers (`window-frame-renderer.ts`, the Skia resize). */
+const FRAME_MIN_WIDTH = 220;
+const FRAME_MIN_HEIGHT = 60;
+
+/**
+ * What to do with a window that opens bigger than the work area (a 1040-point
+ * Atlas on an 834-point iPad), so it opens on the screen whatever the host:
+ *
+ * - "fits": nothing; it is no bigger than the work area. A window that fits
+ *   is never moved, so placement on a screen it fits is unchanged.
+ * - "resize": each axis that is too big takes the work area's size and
+ *   starts at its edge. Axes that fit keep their size and place.
+ * - "maximize": the window cannot be made small enough (its minimum is
+ *   bigger than the work area) but can be maximized, which fills the work
+ *   area at whatever size that is.
+ * - "move": it can neither shrink nor maximize (a fixed-size window): it
+ *   starts at the work area's edge on each axis that is too big, so its
+ *   titlebar and top-left are on the screen and the rest hangs off.
+ */
+export type WindowFit =
+  | { readonly kind: "fits" }
+  | { readonly kind: "resize"; readonly geometry: Partial<Geometry> }
+  | { readonly kind: "maximize" }
+  | { readonly kind: "move"; readonly geometry: { left?: number; top?: number } };
+
+export function fitWindowToWorkArea(
+  frame: { readonly width: number; readonly height: number },
+  area: PlacementWorkArea,
+  limits: {
+    readonly minWidth: number;
+    readonly minHeight: number;
+    readonly resizable: boolean;
+    readonly maximizable: boolean;
+  },
+): WindowFit {
+  // No screen measured yet (a headless host before its first geometry):
+  // nothing to fit against.
+  if (!(area.width > 0 && area.height > 0)) return { kind: "fits" };
+  const wide = frame.width > area.width;
+  const tall = frame.height > area.height;
+  if (!wide && !tall) return { kind: "fits" };
+  const shrinks =
+    limits.resizable &&
+    (!wide || limits.minWidth <= area.width) &&
+    (!tall || limits.minHeight <= area.height);
+  if (shrinks)
+    return {
+      kind: "resize",
+      geometry: {
+        ...(wide ? { left: area.left, width: area.width } : {}),
+        ...(tall ? { top: area.top, height: area.height } : {}),
+      },
+    };
+  if (limits.maximizable) return { kind: "maximize" };
+  return {
+    kind: "move",
+    geometry: { ...(wide ? { left: area.left } : {}), ...(tall ? { top: area.top } : {}) },
+  };
+}
+
 export interface WindowPlacementHost {
   readonly mobile: boolean;
   current(): boolean;
@@ -40,6 +111,12 @@ export interface WindowPlacementHost {
   observeSize(listener: (width: number, height: number) => void): () => void;
   microtask(callback: () => void): void;
   viewport(): { width: number; height: number };
+  /** Where windows open: the viewport less the desktop's struts. */
+  workArea(): PlacementWorkArea;
+  /** Maximizes the window (a window that cannot shrink to the work area). */
+  maximize(): void;
+  /** The user starts to move or resize the window. */
+  onGestureStart(listener: () => void): () => void;
   nextPosition(): { left: number; top: number };
   geometryKey(): string | null;
   /** Where the top-left corners of the app's other showing windows are. */
@@ -177,4 +254,47 @@ export function placeWindow(
       appWindow.own(stop);
     }
   }
+  fitOnOpen(appWindow, request, host);
+}
+
+/**
+ * Keeps an opening window on the screen (`fitWindowToWorkArea`). Its size
+ * comes from several places that land at different moments — the manifest's
+ * frame, a remembered size, a content size measured after layout, the
+ * default fallback — so every size it reports while opening is fitted, after
+ * the centring above has placed it. Opening ends when the user first moves
+ * or resizes it; after that the window is the user's to size. (Not at a
+ * settled geometry: a renderer settles every programmatic placement too.)
+ */
+function fitOnOpen(
+  appWindow: Window,
+  request: NormalWindowPresentationRequest,
+  host: WindowPlacementHost,
+): void {
+  if (host.mobile) return;
+  let opening = true;
+  const fit = (width: number, height: number) => {
+    if (!opening || !width || !height || !host.current()) return;
+    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
+    const decision = fitWindowToWorkArea({ width, height }, host.workArea(), {
+      minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
+      minHeight: request.minHeight ?? FRAME_MIN_HEIGHT,
+      resizable: !request.noResize,
+      maximizable: appWindow.canMaximize(),
+    });
+    if (decision.kind === "resize" || decision.kind === "move")
+      appWindow.setGeometry(decision.geometry);
+    else if (decision.kind === "maximize") host.maximize();
+  };
+  const stopSize = host.observeSize(fit);
+  const stopGesture = host.onGestureStart(() => {
+    opening = false;
+    stopSize();
+  });
+  appWindow.own(() => {
+    stopSize();
+    stopGesture();
+  });
+  const size = host.size();
+  fit(size.width, size.height);
 }

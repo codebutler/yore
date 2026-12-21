@@ -289,6 +289,7 @@ windows:
         binds:
           text: "article.value == null ? \"\" : article.value.title"
         props:
+          heightSizing: hug
           margin: "12 14 4 14"
           style: heading2
           widthSizing: fill
@@ -1020,6 +1021,8 @@ windows:
         open_(id as String) {
           composing.set(false)
           pickedId.set(id)
+          // A new post opens at its top.
+          articleScroll.scrollTo(0, 0)
           var copy = BeaconView.find(headlines.value, id)
           if (copy != null && picked.value != copy) picked.set(copy)
           if (_news != null) _news.markRead(id, true)

@@ -5,6 +5,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { ListView } from "./list-view.ts";
+import { Sidebar } from "./sidebar.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
 import { Tree } from "./tree.ts";
 import { Widget } from "./widget.ts";
@@ -25,14 +26,29 @@ export type ListDetailOpts = ListDetailOptions;
 
 function findSelectionWidgets(
   root: WidgetNode,
-  out: Array<ListView | Tree> = [],
-): Array<ListView | Tree> {
-  if (root instanceof ListView || root instanceof Tree) {
+  out: Array<ListView | Tree | Sidebar> = [],
+): Array<ListView | Tree | Sidebar> {
+  if (root instanceof ListView || root instanceof Tree || root instanceof Sidebar) {
     out.push(root);
     return out;
   }
   for (const child of root.childNodes) findSelectionWidgets(child, out);
   return out;
+}
+
+/**
+ * Calls `pick` whenever the user picks a row in a list, tree or sidebar
+ * under `root` (a sidebar's pick of the row already picked included): on a
+ * phone, a pick goes to what it opens. `wired` keeps a control from being
+ * wired twice when its tree is scanned again.
+ */
+export function wirePicks(root: WidgetNode, wired: WeakSet<WidgetNode>, pick: () => void): void {
+  for (const control of findSelectionWidgets(root)) {
+    if (wired.has(control)) continue;
+    wired.add(control);
+    if (control instanceof ListView || control instanceof Sidebar) control.onChange(pick);
+    else control.onSelect(pick);
+  }
 }
 
 // On narrow viewports (`compactBelowPx`, default 520px), defaults to single-pane
@@ -104,13 +120,7 @@ export class ListDetail extends SplitView {
     const drill = () => {
       if (this._isCompact()) this._showDetail();
     };
-    const controls = findSelectionWidgets(list);
-    for (const control of controls) {
-      if (this.#wired.has(control)) continue;
-      this.#wired.add(control);
-      if (control instanceof ListView) control.onChange(drill);
-      else control.onSelect(drill);
-    }
+    wirePicks(list, this.#wired, drill);
     // A press inside the list drills too: picking the row already picked
     // changes nothing, and a designed form places its list after this runs.
     if (!this.#wired.has(list)) {

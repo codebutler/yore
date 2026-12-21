@@ -41,8 +41,9 @@ import {
   dockCenter,
   dockLayout,
   pathOfPanel,
+  phoneActivePanel,
+  phonePanels,
   pinPanel,
-  projectCompactAutoHide,
   reconcile,
   removePanel,
   reorderTab,
@@ -63,10 +64,10 @@ import {
   type DockTree,
   type DropTarget,
 } from "../dock-layout-model.ts";
-import { coarsePointer, initializeMobileShell } from "../../../platform/mobile.ts";
+import { coarsePointer } from "../../../platform/mobile.ts";
 import type { DockFloatHost } from "../dock-float-host.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { Dispose } from "../../widget-kernel.ts";
+import type { Dispose, WidgetNode } from "../../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
 import {
@@ -94,6 +95,8 @@ import { Surface } from "./surface.ts";
 import { Button } from "./button.ts";
 import { Window } from "./window.ts";
 import { DesignSurface } from "./design-surface.ts";
+import { SplitView, phoneLayoutAt } from "./split-view.ts";
+import { wirePicks } from "./list-detail.ts";
 import {
   type MotionFrame,
   Widget,
@@ -225,6 +228,20 @@ interface CenterShell {
 
 type Shell = SplitShell | TabsShell | CenterShell;
 
+/** The phone layout: one screen of the open panels (as tabs), then the
+ *  center, drilled like a ListDetail (SplitView's "drill"): a forward bar
+ *  over the panels, a back bar over the center. */
+interface PhoneShell {
+  readonly split: SplitView;
+  /** Pane A: holds the panels' frame. */
+  readonly panels: Box;
+  /** Pane B: holds the center. */
+  readonly center: Box;
+  frame: DockPanelFrame | null;
+  /** The panels the frame shows, joined. */
+  key: string;
+}
+
 /** An auto-hidden panel whose content exists: a slide-out, laid out even while
  *  closed (hidden, never display-less) so a scroll offset or a half-typed
  *  field survives the panel's time in the strip. */
@@ -324,8 +341,6 @@ const HOVER_OPEN_MS = 300;
 const HOVER_CLOSE_MS = 400;
 const SLIDE_MS = 150;
 const STRIP_PX = 22;
-const COMPACT_STRIP_PX = 28;
-const COMPACT_WIDTH_PX = 600;
 /** Tool-window chrome above the panel body: the compact utility titlebar
  *  plus the frame's top border. */
 const FLOAT_TITLE_PX = 16;
@@ -512,10 +527,16 @@ export class DockLayout extends Widget {
   readonly #pinned = new Map<string, PinnedShell>();
   readonly #modes = new Map<string, ModeState>();
   readonly #mode = signal(DOCK_DEFAULT_MODE);
+  /** Whether the layout is narrow enough for its phone layout. */
   readonly #compact = signal(false);
   #hostWidth: number | null = null;
-  #compactCache: { canonical: DockLayoutValue; projected: DockLayoutValue } | null = null;
-  #compactBackdrop: Box | null = null;
+  #phone: PhoneShell | null = null;
+  /** The screen a phone starts on (`phonePane`). */
+  #phoneStart: "panels" | "center" = "panels";
+  readonly #backLabel = signal("");
+  readonly #centerLabel = signal("");
+  /** Lists, trees and sidebars in panels already wired to drill on a pick. */
+  readonly #pickWired = new WeakSet<WidgetNode>();
   readonly #openPanel = signal<string | null>(null);
   #flyout: FlyoutState | null = null;
   /** Close animation still running after `#flyout` is cleared. An immediate
@@ -526,6 +547,7 @@ export class DockLayout extends Widget {
   readonly #onLayoutChange = new HandlerSlot<(value: DockLayoutValue) => void>();
   #drag: DragState | null = null;
   #rendered: DockLayoutValue | null = null;
+  #renderedPhone = false;
   /** One ownership scope per render. Frames and panel content built in a
    *  render are kept across later ones, so their bindings must not belong to
    *  the render effect (which disposes what it owned each time it re-runs):
@@ -573,7 +595,7 @@ export class DockLayout extends Widget {
       if (!this.#restored) this.#restore(widgetStateIn(services, "DockLayout"));
     });
 
-    this.#compact.set(initializeMobileShell());
+    this.#compact.set(phoneLayoutAt(null, () => this.#screenWidth()));
     this.relative().flexCol().items("stretch").minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     // Slide-outs overlay the stage, so the stage is their positioning box.
@@ -606,10 +628,6 @@ export class DockLayout extends Widget {
       if (event.id !== this.id || !(event.width > 0)) return;
       this.#hostWidth = event.width;
       this.#syncCompact();
-      if (this.#flyout && untrack(() => this.#compact.get())) {
-        const pinned = this.#pinned.get(this.#flyout.panel);
-        if (pinned) this.#clampPinnedExtent(pinned);
-      }
     });
 
     // Only the current mode's value and compact state are dependencies:
@@ -618,11 +636,22 @@ export class DockLayout extends Widget {
     this.own(
       effect(() => {
         const value = this.#displayedValue();
+        const phone = this.#compact.get();
         untrack(() => {
           root((dispose) => {
             this.#renderScopes.push(dispose);
-            this.#render(value);
+            this.#render(value, phone);
           });
+        });
+      }),
+    );
+    // The phone's bars follow the labels the program gives.
+    this.own(
+      effect(() => {
+        this.#backLabel.get();
+        this.#centerLabel.get();
+        untrack(() => {
+          this.#syncPhoneLabels();
         });
       }),
     );
@@ -642,6 +671,8 @@ export class DockLayout extends Widget {
     this.afterMount(() => {
       this.#syncCompact();
       if (!this.#restored) this.#restore(null);
+      // The window's title is the forward bar's label until one is given.
+      this.#syncPhoneLabels();
     });
     // Floats open once the layout is in a window (they need an owner).
     this.afterMount(() => {
@@ -835,6 +866,9 @@ export class DockLayout extends Widget {
     if (!entry) throw new Error(`no dock panel "${id}"`);
     for (const old of entry.host.childNodes) old.dispose();
     entry.host.replaceChildren([widget]);
+    wirePicks(entry.host, this.#pickWired, () => {
+      this.#phoneToCenter();
+    });
     return this;
   }
 
@@ -876,6 +910,12 @@ export class DockLayout extends Widget {
   /** Open a panel: reopen a closed one where it last sat, activate a docked
    *  one, slide an auto-hidden one out. */
   show(id: string): this {
+    if (untrack(() => this.#compact.get())) {
+      if (!isPanelOpen(this.value(), id))
+        this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
+      this.#phoneShow(id);
+      return this;
+    }
     const displayed = untrack(() => this.#displayedValue());
     if (autoHideSideOf(displayed, id)) {
       this.#openFlyout(id, "command");
@@ -886,15 +926,6 @@ export class DockLayout extends Widget {
       return this;
     }
     this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
-    if (
-      untrack(() => this.#compact.get()) &&
-      autoHideSideOf(
-        untrack(() => this.#displayedValue()),
-        id,
-      )
-    ) {
-      this.#openFlyout(id, "command");
-    }
     return this;
   }
 
@@ -922,17 +953,84 @@ export class DockLayout extends Widget {
 
   /** Dock an auto-hidden panel back where it was pinned from. */
   unpin(id: string): this {
-    if (untrack(() => this.#compact.get()) && !autoHideSideOf(this.value(), id)) {
-      if (this.#flyout?.panel === id) this.#closeFlyout({ restoreFocus: false });
-      return this;
-    }
     return this.#apply((value) => unpinPanel(value, id, this.#mode_().defaultLayout));
   }
 
-  /** @internal Whether the layout is currently projecting docked panels as
-   *  collapsed auto-hide overlay drawers for a narrow/mobile viewport. */
+  /** @internal Whether the layout is in its phone layout: the open panels'
+   *  screen, then the center's. */
   _isCompact(): boolean {
     return this.#compact.get();
+  }
+
+  /** @internal The phone's drill, while the layout is in its phone layout. */
+  _phoneSplit(): SplitView | null {
+    return this.#phone?.split ?? null;
+  }
+
+  /**
+   * Which screen a phone shows first: "panels" (the open panels, as tabs,
+   * with a bar forward to the work area) or "center" (the work area, with a
+   * bar back to the panels). Set while a phone shows the layout, it moves
+   * there. A pick in a panel's list, tree or sidebar goes to the center.
+   *
+   * @wren-design label=Phone_Pane
+   * @wren-default panels
+   */
+  phonePane(pane: "panels" | "center"): this {
+    this.#phoneStart = pane;
+    this.#phone?.split._setCompactPane(pane === "center" ? "b" : "a");
+    return this;
+  }
+
+  /** The screen a phone shows: "panels" or "center". */
+  getPhonePane(): "panels" | "center" {
+    const split = this.#phone?.split;
+    if (!split) return this.#phoneStart;
+    return split._getCompactPane() === "b" ? "center" : "panels";
+  }
+
+  /**
+   * The back bar's text over the work area on a phone ("" for the shown
+   * panel's title).
+   *
+   * @wren-design label=Back_Label
+   * @wren-default ""
+   */
+  backLabel(text: string): this {
+    this.#backLabel.set(text);
+    return this;
+  }
+
+  /** The back bar's text on a phone, as given ("" for the panel's title). */
+  getBackLabel(): string {
+    return this.#backLabel.get();
+  }
+
+  /** `backLabel()` that follows a signal. */
+  bindBackLabel(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.backLabel(text.get())));
+  }
+
+  /**
+   * The work area's name on the phone's forward bar over the panels ("" for
+   * the window's title): the folder a mail list shows, say.
+   *
+   * @wren-design label=Center_Label
+   * @wren-default ""
+   */
+  centerLabel(text: string): this {
+    this.#centerLabel.set(text);
+    return this;
+  }
+
+  /** The work area's name on the phone's forward bar, as given. */
+  getCenterLabel(): string {
+    return this.#centerLabel.get();
+  }
+
+  /** `centerLabel()` that follows a signal. */
+  bindCenterLabel(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.centerLabel(text.get())));
   }
 
   /** Float a panel in its own tool window at `rect` (desktop pixels) — by
@@ -1435,47 +1533,27 @@ export class DockLayout extends Widget {
     return this.#mode_().value;
   }
 
-  #projectCompact(canonical: DockLayoutValue): DockLayoutValue {
-    if (this.#compactCache?.canonical === canonical) return this.#compactCache.projected;
-    const projected = projectCompactAutoHide(canonical);
-    this.#compactCache = { canonical, projected };
-    return projected;
-  }
-
   #displayedValue(): DockLayoutValue {
-    const canonical = this.#signal().get();
-    return this.#compact.get() ? this.#projectCompact(canonical) : canonical;
+    return this.#signal().get();
   }
 
-  #isCoarseOrCompact(): boolean {
-    return (
-      untrack(() => this.#compact.get()) ||
-      coarsePointer() ||
-      (this.environment?.services.pointer?.coarse?.() ?? false)
-    );
+  #isCoarse(): boolean {
+    return coarsePointer() || (this.environment?.services.pointer?.coarse?.() ?? false);
   }
 
-  #stripPx(): number {
-    return untrack(() => this.#compact.get()) ? COMPACT_STRIP_PX : STRIP_PX;
+  #screenWidth(): number {
+    return this.environment?.services.geometry.read().width ?? 0;
   }
 
+  /** The phone layout when narrower than a phone (the same rule SplitView
+   *  keeps, so a layout and the splits in it agree); never while a designer
+   *  presents the layout. */
   #syncCompact(): void {
-    const design = this.#isDesignContent();
     const narrow =
-      !design &&
-      (initializeMobileShell() ||
-        (this.#hostWidth !== null && this.#hostWidth > 0 && this.#hostWidth <= COMPACT_WIDTH_PX));
+      !this.#isDesignContent() && phoneLayoutAt(this.#hostWidth, () => this.#screenWidth());
     if (narrow === untrack(() => this.#compact.get())) return;
     this.#closeFlyout({ animate: false });
     this.#compact.set(narrow);
-    const pxWidth = narrow ? COMPACT_STRIP_PX : STRIP_PX;
-    this.#strips.left.w(pxWidth);
-    this.#strips.right.w(pxWidth);
-    this.#strips.top.h(pxWidth);
-    this.#strips.bottom.h(pxWidth);
-    // Rebuild strip tabs so touch padding follows the new compact state.
-    this.#stripKeys = { left: "", right: "", top: "", bottom: "" };
-    this.#syncStrips(untrack(() => this.#displayedValue()));
   }
 
   /** Until the user changes something, a mode's arrangement is re-derived from
@@ -1543,9 +1621,15 @@ export class DockLayout extends Widget {
 
   // ── Rendering ─────────────────────────────────────────────────────────────
 
-  #render(value: DockLayoutValue): void {
-    if (value === this.#rendered) return;
+  #render(value: DockLayoutValue, phone: boolean): void {
+    if (value === this.#rendered && phone === this.#renderedPhone) return;
+    const entering = phone && !this.#renderedPhone;
     this.#rendered = value;
+    this.#renderedPhone = phone;
+    if (phone) {
+      this.#renderPhone(value, entering);
+      return;
+    }
     const previous = this.#shells;
     const next = new Map<DockTree, Shell>();
     // Two phases, because the DOM renderer can only move an element with its
@@ -1601,6 +1685,8 @@ export class DockLayout extends Widget {
         floatingOf(value, id) !== null;
       if (entry.built && !held && entry.host.parent !== this.#park) this.#park.child(entry.host);
     }
+    // Back from the phone layout: its content has moved into the arrangement.
+    this.#disposePhone();
     const kept = new Set(next.values());
     for (const shell of previous.values()) {
       if (kept.has(shell)) continue;
@@ -1617,6 +1703,153 @@ export class DockLayout extends Widget {
     }
     this.#syncStrips(value);
     this.#syncFloats(value);
+  }
+
+  // ── Phone layout ──────────────────────────────────────────────────────────
+  //
+  // Narrower than a phone, every open panel — docked, auto-hidden or
+  // floating — is a tab of one screen, and the center is the next screen:
+  // SplitView's "drill", so the bars, Escape and a drilled split inside the
+  // center (Mail's list over its reader) behave as a ListDetail's do. The
+  // arrangement is left as it is; the desktop one comes back when the layout
+  // is wide again. Content moves between the two, never rebuilt.
+
+  #renderPhone(value: DockLayoutValue, entering: boolean): void {
+    const panels = phonePanels(value).filter((id) => this.#panels.has(id));
+    const phone = this.#phone ?? this.#buildPhone();
+    const key = panels.join("\u0000");
+    let stale: DockPanelFrame | null = null;
+    if (key !== phone.key) {
+      stale = phone.frame;
+      const kept = stale?.activePanel();
+      const active =
+        kept !== undefined && panels.includes(kept) ? kept : phoneActivePanel(value, panels);
+      phone.frame = active === null ? null : this.#buildPhoneFrame(panels, active);
+      phone.key = key;
+      if (phone.frame) phone.panels.child(phone.frame);
+    }
+    if (phone.split.parent !== this.#shellHost) this.#shellHost.child(phone.split);
+    // Moved once both ends are live, as the desktop render's moves are.
+    this.flush();
+    const frame = phone.frame;
+    if (frame) this.#syncPanes(frame, panels);
+    if (this.#centerSlot.parent !== phone.center) phone.center.child(this.#centerSlot);
+    for (const entry of this.#panels.values()) {
+      if (entry.built && !panels.includes(entry.spec.id) && entry.host.parent !== this.#park)
+        this.#park.child(entry.host);
+    }
+    if (entering) this.#disposeDesktop();
+    if (stale) {
+      stale.releaseTools();
+      stale.dispose();
+    }
+    phone.split.showA(panels.length > 0);
+    this.#syncStrips(value);
+    this.#syncFloats(value);
+    this.#syncPhoneLabels();
+    this.#wirePanelPicks();
+  }
+
+  #buildPhone(): PhoneShell {
+    const panels = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
+    const center = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
+    const split = new SplitView(panels, center, { mobileBehavior: "drill" })._forceCompact(true);
+    split._setCompactPane(this.#phoneStart === "center" ? "b" : "a");
+    this.#phone = { split, panels, center, frame: null, key: "" };
+    return this.#phone;
+  }
+
+  /** The panels screen: the open panels as tabs, each closable. No pushpin
+   *  and no drag: a phone has no edges to pin to or windows to float in. */
+  #buildPhoneFrame(panels: readonly string[], active: string): DockPanelFrame {
+    const items = panels.map((id) => {
+      const spec = this.#panels.get(id)?.spec;
+      const entry = id === active ? this.#entry(id) : this.#panels.get(id);
+      return {
+        id,
+        title: spec?.title ?? id,
+        icon: spec?.icon,
+        closable: spec?.closable,
+        tools: entry?.tools ?? [],
+        menu: spec?.menu,
+      };
+    });
+    const frame = new DockPanelFrame(items, active)
+      .onActivate((panel) => {
+        this.#phoneActivate(frame, panel);
+      })
+      .onClose((panel) => this.close(panel));
+    return frame;
+  }
+
+  #phoneActivate(frame: DockPanelFrame, panel: string): void {
+    const entry = this.#entry(panel);
+    frame.setActivePanel(panel);
+    if (entry) frame.setItemTools(panel, entry.tools ?? []);
+    this.#syncPanes(frame, phonePanels(this.value()));
+    this.#syncPhoneLabels();
+    this.#wirePanelPicks();
+  }
+
+  /** `show(id)` on a phone: the panels screen, with `id` in front. */
+  #phoneShow(id: string): void {
+    const phone = this.#phone;
+    if (!phone) return;
+    if (phone.frame && phone.frame.activePanel() !== id) this.#phoneActivate(phone.frame, id);
+    phone.split._setCompactPane("a");
+  }
+
+  /** A pick in a panel's list, tree or sidebar opens it in the center. */
+  #phoneToCenter(): void {
+    if (!untrack(() => this.#compact.get())) return;
+    this.#phone?.split._setCompactPane("b");
+  }
+
+  #wirePanelPicks(): void {
+    for (const entry of this.#panels.values()) {
+      if (!entry.built) continue;
+      wirePicks(entry.host, this.#pickWired, () => {
+        this.#phoneToCenter();
+      });
+    }
+  }
+
+  /** The bars' text: the back bar names the panel shown (unless the program
+   *  names it), the forward bar the work area (else the window's title). */
+  #syncPhoneLabels(): void {
+    const phone = this.#phone;
+    if (!phone) return;
+    const active = phone.frame?.activePanel() ?? null;
+    const title = active === null ? "" : (this.#panels.get(active)?.spec.title ?? active);
+    const back = untrack(() => this.#backLabel.get());
+    phone.split.backLabel(back || title || "Back");
+    const center = untrack(() => this.#centerLabel.get());
+    const win = this.#ownerWindow();
+    const titled = win ? untrack(() => win.getTitle()) : "";
+    phone.split._forwardLabel(center || titled || "Next");
+  }
+
+  /** Leaving the desktop arrangement for the phone's: its frames, splits and
+   *  slide-outs go (their content has moved into the phone's). */
+  #disposeDesktop(): void {
+    this.#closeFlyout({ animate: false });
+    for (const shell of this.#shells.values())
+      if (shell.kind === "tabs") shell.widget.releaseTools();
+    for (const shell of this.#shells.values()) if (shell.kind !== "center") shell.widget.dispose();
+    this.#shells = new Map();
+    for (const shell of this.#pinned.values()) {
+      shell.frame.releaseTools();
+      shell.container.dispose();
+    }
+    this.#pinned.clear();
+  }
+
+  #disposePhone(): void {
+    const phone = this.#phone;
+    if (!phone) return;
+    this.#phone = null;
+    phone.frame?.releaseTools();
+    phone.split.dispose();
   }
 
   /** Reuse order: the same node object (an untouched subtree, kept whole);
@@ -1835,7 +2068,7 @@ export class DockLayout extends Widget {
 
   #buildStrip(side: DockSide): Box {
     const vertical = side === "left" || side === "right";
-    const stripPx = this.#stripPx();
+    const stripPx = STRIP_PX;
     const strip = widgetKernel(new Box().flexNone().gap(2).background(buttonColor()))
       .semantics({ role: "toolbar", label: `Auto-hidden panels, ${side} edge` })
       .hidden();
@@ -1851,8 +2084,10 @@ export class DockLayout extends Widget {
 
   /** Rebuild a strip's tabs when its panel list changes; hide it when empty. */
   #syncStrips(value: DockLayoutValue): void {
+    // A phone has no edge strips: its auto-hidden panels are tabs too.
+    const phone = untrack(() => this.#compact.get());
     for (const side of DOCK_SIDES) {
-      const panels = value.autoHide[side];
+      const panels = phone ? [] : value.autoHide[side];
       const key = panels.join("\u0000");
       if (key === this.#stripKeys[side]) continue;
       this.#stripKeys[side] = key;
@@ -1909,7 +2144,7 @@ export class DockLayout extends Widget {
         return { type: "consume" };
       })
       .onHoverChange((hovered) => {
-        if (this.#isCoarseOrCompact()) return;
+        if (this.#isCoarse()) return;
         this.#cancelHover();
         if (hovered) {
           if (this.#flyout?.panel !== panel) {
@@ -1919,7 +2154,7 @@ export class DockLayout extends Widget {
           }
         } else this.#closeUnlessSticky();
       });
-    const touchSized = this.#isCoarseOrCompact();
+    const touchSized = this.#isCoarse();
     if (vertical)
       tab
         .flexCol()
@@ -2005,45 +2240,6 @@ export class DockLayout extends Widget {
     };
   }
 
-  #compactMaxExtent(side: DockSide): number | null {
-    if (!untrack(() => this.#compact.get())) return null;
-    const vertical = side === "left" || side === "right";
-    let room = 0;
-    if (this.#stage.lifecycle === "mounted") {
-      try {
-        const rect = this.#stage.measure();
-        room = vertical ? rect.width : rect.height;
-      } catch {
-        // headless renderer without measure support
-      }
-    }
-    if (!(room > 0) && vertical && this.#hostWidth && this.#hostWidth > 0) {
-      room = Math.max(0, this.#hostWidth - this.#stripPx() * 2);
-    }
-    if (!(room > 0)) return null;
-    return Math.max(DOCK_MIN_PX, Math.floor(room - 20));
-  }
-
-  #clampPinnedExtent(shell: PinnedShell): void {
-    const cap = this.#compactMaxExtent(shell.side);
-    if (cap === null) return;
-    const desired = Math.max(
-      autoHideExtent(
-        untrack(() => this.#displayedValue()),
-        shell.panel,
-      ),
-      this.#autoHideMin(shell.panel, shell.side),
-    );
-    const next = Math.min(desired, cap);
-    if (next === shell.extent) return;
-    shell.extent = next;
-    const vertical = shell.side === "left" || shell.side === "right";
-    widgetKernel(shell.container).layout({
-      width: vertical ? px(next) : undefined,
-      height: vertical ? undefined : px(next),
-    });
-  }
-
   /** Anchor a slide-out to its edge of the stage, divider on the inner side.
    *  The extent is at least the panel's declared minimum, so a default or a
    *  saved size from before that floor cannot open the flyout smaller. */
@@ -2052,11 +2248,8 @@ export class DockLayout extends Widget {
     const vertical = side === "left" || side === "right";
     const axis = vertical ? "x" : "y";
     const moved = shell.side !== side || !shell.divider;
-    const compact = untrack(() => this.#compact.get());
     const min = this.#autoHideMin(shell.panel, side);
-    const cap = this.#compactMaxExtent(side);
-    const rawSize = Math.max(extent, min);
-    const size = cap !== null ? Math.min(rawSize, cap) : rawSize;
+    const size = Math.max(extent, min);
     shell.side = side;
     shell.extent = size;
     widgetKernel(container).layout({
@@ -2084,8 +2277,7 @@ export class DockLayout extends Widget {
       min,
       undefined,
     );
-    if (!compact && size !== extent)
-      this.#apply((value) => resizeAutoHide(value, shell.panel, size));
+    if (size !== extent) this.#apply((value) => resizeAutoHide(value, shell.panel, size));
   }
 
   #buildFlyoutDivider(panel: string, axis: "x" | "y"): SplitDivider & { axis: "x" | "y" } {
@@ -2124,8 +2316,7 @@ export class DockLayout extends Widget {
       },
       onCommit: () => {
         const pinned = shell();
-        if (pinned && !untrack(() => this.#compact.get()))
-          this.#apply((value) => resizeAutoHide(value, panel, pinned.extent));
+        if (pinned) this.#apply((value) => resizeAutoHide(value, panel, pinned.extent));
       },
     });
     return { ...divider, axis };
@@ -2152,23 +2343,6 @@ export class DockLayout extends Widget {
         if (this.#flyout && !this.#flyout.sticky) this.#closeFlyout({ restoreFocus: false });
       });
     }
-  }
-
-  #ensureCompactBackdrop(): Box {
-    if (this.#compactBackdrop) return this.#compactBackdrop;
-    const backdrop = new Box()
-      .absolute()
-      .inset(0)
-      .z(9)
-      .background(foregroundColor(0.2))
-      .hidden()
-      .onClick(() => {
-        this.#closeFlyout({ restoreFocus: false });
-        return { type: "consume" };
-      });
-    this.#compactBackdrop = backdrop;
-    this.#stage.child(backdrop);
-    return backdrop;
   }
 
   /** Slide an auto-hidden panel out. `hover` shows it until the pointer
@@ -2199,11 +2373,6 @@ export class DockLayout extends Widget {
       this.#pinned.get(panel),
       "dock-layout.ts: expected this.#pinned.get(panel)",
     );
-    const compact = untrack(() => this.#compact.get());
-    if (compact) {
-      this.#clampPinnedExtent(shell);
-      this.#ensureCompactBackdrop().hidden(false);
-    }
     this.#flyout = { panel, sticky: how !== "hover", releaseEscape: null };
     this.#openPanel.set(panel);
     this.#stage.clip();
@@ -2250,7 +2419,6 @@ export class DockLayout extends Widget {
     const flyout = this.#flyout;
     this.#flyout = null;
     this.#openPanel.set(null);
-    this.#compactBackdrop?.hidden(true);
     flyout.releaseEscape?.();
     const shell = this.#pinned.get(flyout.panel);
     const host = this.#panels.get(flyout.panel)?.host;
@@ -2676,7 +2844,10 @@ export class DockLayout extends Widget {
 
   /** Open (or re-open after a reload or mode switch) the tool windows the
    *  value lists, and close the ones it no longer does. */
-  #syncFloats(value: DockLayoutValue): void {
+  #syncFloats(given: DockLayoutValue): void {
+    // A phone has no tool windows: its floating panels are tabs of its
+    // panels screen, and float again when the layout is wide.
+    const value = untrack(() => this.#compact.get()) ? { ...given, floating: [] } : given;
     for (const shell of this.#floats.values()) {
       if (floatingOf(value, shell.panel)) continue;
       if (shell.window) this.#closeFloat(shell);

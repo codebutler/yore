@@ -1,0 +1,1745 @@
+version: 14
+project:
+  name: Mail
+  description: Peer mail over YorePost, signed and encrypted end to end.
+  keywords:
+    - email
+    - mail
+    - inbox
+    - messages
+    - gmail
+    - outlook
+  defaultTarget: mail
+  icon: mail
+  app:
+    closeToTray: true
+    opens:
+      - mail
+    verbs:
+      - name: compose
+        description: Open a new compose window, optionally pre-filled.
+        args:
+          - name: to
+            type: string
+            optional: true
+          - name: toName
+            type: string
+            optional: true
+          - name: subject
+            type: string
+            optional: true
+          - name: body
+            type: string
+            optional: true
+          - name: draftId
+            type: string
+            optional: true
+        returns: void
+    events:
+      - name: received
+        description: An incoming letter was opened and filed in the Inbox.
+        payload:
+          - name: from
+            type: string
+          - name: subject
+            type: string
+          - name: body
+            type: string
+    entries:
+      - id: mail
+        label: Mail
+        kind: app
+        category: internet
+        startup: f_mail
+windows:
+  - id: f_mail
+    window:
+      name: MailWindow
+      text: Mail
+      width: 720
+      height: 440
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 720
+        height: 440
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_split
+        type: SplitView
+        name: split
+        width: 720
+        height: 414
+        tabIndex: 1
+        parent: c_root
+        props:
+          heightSizing: fill
+          position: 140
+          widthSizing: fill
+      - id: c_folders
+        type: Sidebar
+        name: folderRail
+        x: 0
+        y: 0
+        width: 140
+        height: 414
+        tabIndex: 2
+        parent: c_split
+        slot: a
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_right
+        type: SplitView
+        name: listOverReader
+        x: 0
+        y: 0
+        width: 580
+        height: 414
+        tabIndex: 3
+        parent: c_split
+        slot: b
+        props:
+          heightSizing: fill
+          orientation: vertical
+          position: 200
+          widthSizing: fill
+      - id: c_list
+        type: DataTable
+        name: messageList
+        x: 0
+        y: 0
+        width: 580
+        height: 200
+        tabIndex: 4
+        parent: c_right
+        slot: a
+        handlers:
+          KeyDown: listKeyDown
+        binds:
+          empty: '"No messages."'
+          items: messages
+          selected:
+            formula: picked
+            twoWay: true
+        specs:
+          columns:
+            source: items
+            columns:
+              - id: from
+                header: From
+                cell: MailView.fromText(item, folder.value)
+                sort: MailView.fromText(item, folder.value)
+                width: 160
+                align: left
+                sortable: true
+              - id: subject
+                header: Subject
+                cell: MailView.subjectText(item, folder.value)
+                sort: item.envelope.subject
+                width: 280
+                align: left
+                sortable: true
+              - id: received
+                header: Received
+                cell: MailView.relTime(item.envelope.sentAt, now.value)
+                sort: item.envelope.sentAt
+                width: 120
+                align: left
+                sortable: true
+            rows: []
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_reader
+        type: Box
+        name: reader
+        x: 0
+        y: 0
+        width: 580
+        height: 210
+        tabIndex: 5
+        parent: c_right
+        slot: b
+        props:
+          flow: column
+          gap: 4
+          heightSizing: fill
+          padding: 10
+          widthSizing: fill
+      - id: c_noPick
+        type: Text
+        name: noPick
+        width: 560
+        height: 190
+        tabIndex: 6
+        parent: c_reader
+        binds:
+          visible: picked.value == null
+        props:
+          foreground: foreground@0.5
+          heightSizing: fill
+          text: Select a message to preview.
+          textAlign: center
+          verticalAlignment: middle
+          widthSizing: fill
+      - id: c_fromRow
+        type: Box
+        name: fromRow
+        width: 560
+        height: 22
+        tabIndex: 7
+        parent: c_reader
+        binds:
+          visible: picked.value != null
+        props:
+          flow: row
+          gap: 4
+          items: center
+          widthSizing: fill
+      - id: c_fromCaption
+        type: Text
+        name: fromCaption
+        width: 50
+        height: 20
+        tabIndex: 8
+        parent: c_fromRow
+        props:
+          font: default bold
+          foreground: foreground@0.7
+          text: "From:"
+      - id: c_from
+        type: Button
+        name: fromButton
+        width: 300
+        height: 20
+        tabIndex: 9
+        parent: c_fromRow
+        handlers:
+          Click: fromClick
+        binds:
+          text: MailView.sender(picked.value)
+        props:
+          foreground: accent
+          look: ghost
+          padding: 0
+          tooltip: Save the sender to the Address Book, or open their card
+      - id: c_toRow
+        type: Box
+        name: toRow
+        width: 560
+        height: 22
+        tabIndex: 10
+        parent: c_reader
+        binds:
+          visible: picked.value != null
+        props:
+          flow: row
+          gap: 4
+          items: center
+          widthSizing: fill
+      - id: c_toCaption
+        type: Text
+        name: toCaption
+        width: 50
+        height: 20
+        tabIndex: 11
+        parent: c_toRow
+        props:
+          font: default bold
+          foreground: foreground@0.7
+          text: "To:"
+      - id: c_to
+        type: Text
+        name: toText
+        width: 400
+        height: 20
+        tabIndex: 12
+        parent: c_toRow
+        binds:
+          text: MailView.recipient(picked.value)
+        props:
+          ellipsis: true
+          selectable: true
+          widthSizing: fill
+      - id: c_subjectRow
+        type: Box
+        name: subjectRow
+        width: 560
+        height: 22
+        tabIndex: 13
+        parent: c_reader
+        binds:
+          visible: picked.value != null
+        props:
+          flow: row
+          gap: 4
+          items: center
+          widthSizing: fill
+      - id: c_subjectCaption
+        type: Text
+        name: subjectCaption
+        width: 60
+        height: 20
+        tabIndex: 14
+        parent: c_subjectRow
+        props:
+          font: default bold
+          foreground: foreground@0.7
+          text: "Subject:"
+      - id: c_subject
+        type: Text
+        name: subjectText
+        width: 400
+        height: 20
+        tabIndex: 15
+        parent: c_subjectRow
+        binds:
+          text: "picked.value == null ? \"\" : picked.value.envelope.subject"
+        props:
+          ellipsis: true
+          selectable: true
+          widthSizing: fill
+      - id: c_when
+        type: Text
+        name: whenText
+        width: 560
+        height: 18
+        tabIndex: 16
+        parent: c_reader
+        binds:
+          text: "picked.value == null ? \"\" : MailView.when(picked.value.envelope.sentAt)"
+          visible: picked.value != null
+        props:
+          font: default 12px
+          foreground: foreground@0.55
+      - id: c_rule
+        type: Box
+        name: rule
+        width: 560
+        height: 1
+        tabIndex: 17
+        parent: c_reader
+        binds:
+          visible: picked.value != null
+        props:
+          background: accent@0.25
+          margin: "6 0"
+          widthSizing: fill
+      - id: c_bodyPane
+        type: Box
+        name: bodyPane
+        width: 560
+        height: 100
+        tabIndex: 18
+        parent: c_reader
+        binds:
+          visible: picked.value != null && picked.value.envelope.kind == null
+        props:
+          heightSizing: fill
+          scrolling: vertical
+          widthSizing: fill
+      - id: c_body
+        type: Text
+        name: bodyText
+        width: 560
+        height: 100
+        tabIndex: 19
+        parent: c_bodyPane
+        binds:
+          text: "picked.value == null ? \"\" : picked.value.envelope.body"
+        props:
+          heightSizing: hug
+          selectable: true
+          widthSizing: fill
+      - id: c_card
+        type: Preview
+        name: letterCard
+        width: 560
+        height: 100
+        tabIndex: 20
+        parent: c_reader
+        binds:
+          visible: picked.value != null && picked.value.envelope.kind != null
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        width: 720
+        height: 26
+        tabIndex: 21
+        parent: c_root
+        props:
+          widthSizing: fill
+      - id: c_addressCaption
+        type: Text
+        name: addressCaption
+        width: 100
+        height: 20
+        tabIndex: 22
+        parent: c_status
+        props:
+          foreground: foreground@0.6
+          text: "Your address:"
+      - id: c_address
+        type: Text
+        name: addressText
+        width: 420
+        height: 20
+        tabIndex: 23
+        parent: c_status
+        handlers:
+          Click: copyClick
+        binds:
+          text: me.value
+        props:
+          ellipsis: true
+          foreground: foreground@0.85
+          tooltip: Click to copy your address
+          widthSizing: fill
+      - id: c_copy
+        type: Button
+        name: copyButton
+        width: 28
+        height: 22
+        tabIndex: 24
+        parent: c_status
+        handlers:
+          Click: copyClick
+        props:
+          iconName: copy
+          look: tool
+          tooltip: Copy full pubkey
+    tray:
+      - id: t_folder
+        kind: Signal
+        name: folder
+        type: String
+        value: "\"Inbox\""
+      - id: t_messages
+        kind: Signal
+        name: messages
+        type: List(of MailItem)
+        value: "[]"
+      - id: t_picked
+        kind: Signal
+        name: picked
+        type: MailItem or Null
+        value: "null"
+      - id: t_unread
+        kind: Signal
+        name: unread
+        type: Num
+        value: "0"
+      - id: t_queued
+        kind: Signal
+        name: queued
+        type: Num
+        value: "0"
+      - id: t_now
+        kind: Signal
+        name: now
+        type: Num
+        value: "0"
+      - id: t_me
+        kind: Signal
+        name: me
+        type: String
+        value: "\"\""
+      - id: t_groups
+        kind: Computed
+        name: groups
+        type: List(of SidebarGroup)
+        formula: MailView.groups(unread.value, queued.value)
+      - id: t_letter
+        kind: Computed
+        name: cardLetter
+        type: String
+        formula: MailView.cardLetter(picked.value)
+      - id: t_clock
+        kind: Timer
+        name: clock
+        props:
+          interval: 60000
+          enabled: true
+        handlers:
+          Tick: clockTick
+    commands:
+      - id: m_compose
+        name: compose
+        text: New Message
+        icon: pen-square
+        group: Message
+        shortcut: mod+n
+        handler: composeRun
+      - id: m_reply
+        name: reply
+        text: Reply
+        icon: undo
+        group: Message
+        shortcut: mod+r
+        handler: replyRun
+        binds:
+          enabled: picked.value != null
+      - id: m_forward
+        name: forward
+        text: Forward
+        icon: forward
+        group: Message
+        handler: forwardRun
+        binds:
+          enabled: picked.value != null
+      - id: m_delete
+        name: deleteMessage
+        text: Delete
+        icon: delete
+        group: Message
+        handler: deleteRun
+        binds:
+          enabled: picked.value != null
+      - id: m_signature
+        name: viewSignature
+        text: View Signature
+        icon: lock
+        group: Message
+        handler: viewSignatureRun
+        binds:
+          enabled: picked.value != null
+    titleCommands: []
+    toolbar:
+      entries:
+        - compose
+        - reply
+        - forward
+        - deleteMessage
+        - viewSignature
+    code: |
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Button, KeySample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
+      import "std/signal" for Signal
+      import "std/time" for Time
+      import "std/timers" for Timer, TimerTickEvent
+      import "system/awareness-publish" for Awareness
+      import "system/clipboard" for Clipboard
+      import "system/contacts" for Contacts
+      import "system/dialog" for Dialog
+      import "system/files" for Files
+      import "system/identity" for Identity
+      import "system/mail" for Mail, MailChange, MailItem, MailWatch
+      import "system/program" for Program, OpenEvent
+      import "system/proof-inspector" for ProofInspector
+      import "system/scripting/apps" for Apps
+      import "system/scripting/bus" for Bus
+      import "system/tray" for Tray
+
+      // The mailbox: the folder rail, the list of the picked folder's
+      // letters and the reader are formulas over the tray's cells (folder,
+      // messages, picked, the unread and queued counts). The mail service
+      // keeps the letters; its watch says when they change, and the window
+      // reads the folder again. Closing the window keeps Mail in the tray.
+      class MailWindow is Window {
+        _watch as MailWatch or Null
+        _stopTray as Fn or Null
+        _stopPick as Fn or Null
+        _following as Bool
+        _gone as Bool
+
+        formLoad(e as WindowLoadEvent) {
+          _following = false
+          _gone = false
+          me.set(Identity.me().pubkey)
+          now.set(Time.now())
+          // The rail's groups and pick are values the designer has no row
+          // for: they are wired here.
+          folderRail.bindGroups(groups)
+          folderRail.linkValue(folder)
+          letterCard.bindLetter(cardLetter)
+          Tray.add({"id": "mail", "icon": "px-mail", "label": "Mail"})
+          Tray.onClick("mail") {|click| toggle_() }
+          _stopTray = Signal.effect {
+            var n = unread.value
+            Signal.untrack {
+              Tray.update("mail", {"attention": n > 0, "label": n > 0 ? "Mail — %(n) unread" : "Mail"})
+              Awareness.setMailUnread(n)
+            }
+          }
+          // A new folder shows its letters; a letter picked in the Inbox is
+          // read.
+          _stopPick = Signal.effect {
+            var name = folder.value
+            Signal.untrack { showFolder_(name) }
+          }
+          Signal.effect {
+            var item = picked.value
+            Signal.untrack {
+              if (!_following) read_(item)
+            }
+          }
+          _watch = Mail.watch {|change|
+            if (!_gone) changed_(change)
+          }
+          Program.onOpen {|open| opened_(open) }
+          counts_()
+          Mail.connect()
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          _gone = true
+          if (_watch != null) _watch.cancel()
+          if (_stopTray != null) _stopTray.call()
+          if (_stopPick != null) _stopPick.call()
+          Tray.remove("mail")
+        }
+
+        clockTick(e as TimerTickEvent(of Timer)) { now.set(Time.now()) }
+
+        composeRun(e as CommandRunEvent) { Compose.open({}) }
+        replyRun(e as CommandRunEvent) {
+          var item = picked.value
+          if (item != null) Compose.open(MailView.replyTo(item))
+        }
+        forwardRun(e as CommandRunEvent) {
+          var item = picked.value
+          if (item != null) Compose.open(MailView.forwardOf(item))
+        }
+        deleteRun(e as CommandRunEvent) { delete_() }
+
+        // Delete (or the Mac's delete, Backspace) in the list trashes the
+        // letter; a command's key needs a modifier, so the list answers it.
+        listKeyDown(e as KeySample) {
+          if (e.key == "Delete" || e.key == "Backspace") delete_()
+        }
+
+        delete_() {
+          var item = picked.value
+          if (item == null) return
+          Mail.moveToTrash(item.id)
+          picked.set(null)
+          refresh_()
+        }
+        viewSignatureRun(e as CommandRunEvent) {
+          var item = picked.value
+          if (item == null) return
+          var proof = Mail.proofFor(item.id)
+          if (proof == null) {
+            Dialog.alert("This letter has no inspectable signature.", {"title": "Signature Inspector"})
+            return
+          }
+          ProofInspector.inspectProof(proof)
+        }
+
+        copyClick(e as PressSample(of Text) or PressSample(of Button)) {
+          Clipboard.write(me.value)
+        }
+
+        // The sender: their card when the Address Book has one, else an
+        // offer to save them to it first.
+        fromClick(e as PressSample(of Button)) {
+          var item = picked.value
+          if (item == null || !Mail.isMailPubkey(item.envelope.from)) return
+          var from = item.envelope.from
+          Contacts.load()
+          var card = Contacts.findByPubkey(from)
+          if (card == null) {
+            var name as String or Null = Windows.SaveSender.showDialog(MailView.senderName(item))
+            if (name == null) return
+            var title = name != "" ? name : item.envelope.fromName != "" ? item.envelope.fromName : "(unnamed)"
+            card = Contacts.upsert({"title": title, "pubkey": from})
+          }
+          Apps.tell("cards", "focusCard", {"id": card.id})
+        }
+
+        toggle_() {
+          if (this.isShowing()) {
+            this.hide()
+          } else {
+            this.show()
+            this.activate()
+          }
+        }
+
+        // A draft opened from Filer opens in a compose window.
+        opened_(open as OpenEvent) {
+          var drafts = Files.appDataFolder("mail") + "/Drafts/"
+          for (path in open.paths) {
+            var entry = path.startsWith(drafts) ? Files.stat(path) : null
+            if (entry != null && entry.id != null) {
+              Compose.open({"draftId": entry.id})
+            } else {
+              this.show()
+              this.activate()
+            }
+          }
+        }
+
+        changed_(change as MailChange) {
+          var item = change.item
+          if (item != null && change.kind == "received") {
+            if (item.envelope.from != "") Mail.addPeer(item.envelope.from, item.envelope.fromName)
+            Bus.emit("mail.received", {"from": item.envelope.from, "subject": item.envelope.subject,
+              "body": item.envelope.body})
+          }
+          if (change.kind != "peers") refresh_()
+        }
+
+        showFolder_(name as String) {
+          _following = true
+          picked.set(null)
+          var list = Mail.list(MailView.folderNamed(name))
+          // A later folder may have been picked while this one was read.
+          if (folder.value == name) messages.set(list)
+          _following = false
+          remember_(messages.value)
+        }
+
+        // The folder read again: the list follows, and the pick moves to the
+        // picked letter's new copy (or lets go when it is gone).
+        refresh_() {
+          var list = Mail.list(MailView.folderNamed(folder.value))
+          // The pick as it is once the list has come back: the user may have
+          // picked a letter while it was being read.
+          var current = picked.value
+          _following = true
+          messages.set(list)
+          picked.set(current == null ? null : MailView.find(list, current.id))
+          _following = false
+          remember_(messages.value)
+          counts_()
+        }
+
+        // Everyone a letter in the list is from or to is a known address.
+        remember_(items as List(of MailItem)) {
+          for (item in items) {
+            if (item.envelope.from != "") Mail.addPeer(item.envelope.from, item.envelope.fromName)
+            if (item.envelope.to != "") Mail.addPeer(item.envelope.to, item.envelope.toName)
+          }
+        }
+
+        counts_() {
+          unread.set(MailView.unreadCount(Mail.list("Inbox")))
+          queued.set(Mail.list("Outbox").count)
+        }
+
+        // An unread letter picked in the Inbox is read. The list keeps its
+        // copy until it is next read (re-reading it here, inside the pick's
+        // own effect, would let the pick go).
+        read_(item as MailItem or Null) {
+          if (item == null || folder.value != "Inbox" || item.envelope.readAt != null) return
+          Mail.markRead(item.id)
+          counts_()
+        }
+      }
+  - id: f_compose
+    window:
+      name: Compose
+      text: New Message
+      width: 480
+      height: 380
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: k_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 480
+        height: 380
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 6
+          heightSizing: fill
+          padding: 8
+          widthSizing: fill
+      - id: k_toRow
+        type: Box
+        name: toRow
+        width: 464
+        height: 26
+        tabIndex: 1
+        parent: k_root
+        props:
+          flow: row
+          gap: 6
+          items: center
+          widthSizing: fill
+      - id: k_toCaption
+        type: Text
+        name: toCaption
+        width: 54
+        height: 22
+        tabIndex: 2
+        parent: k_toRow
+        props:
+          text: "To:"
+          verticalAlignment: middle
+      - id: k_to
+        type: Select
+        name: recipientPick
+        width: 300
+        height: 26
+        tabIndex: 3
+        parent: k_toRow
+        handlers:
+          Change: recipientChanged
+        binds:
+          items: recipients
+          selected:
+            formula: recipient
+            twoWay: true
+        props:
+          tooltip: Who the letter is to
+          widthSizing: fill
+      - id: k_paste
+        type: Button
+        name: pasteButton
+        width: 96
+        height: 26
+        tabIndex: 4
+        parent: k_toRow
+        handlers:
+          Click: pasteClick
+        props:
+          text: Paste Key…
+          tooltip: Address the letter to a key you were given
+      - id: k_subjectRow
+        type: Box
+        name: subjectRow
+        width: 464
+        height: 26
+        tabIndex: 5
+        parent: k_root
+        props:
+          flow: row
+          gap: 6
+          items: center
+          widthSizing: fill
+      - id: k_subjectCaption
+        type: Text
+        name: subjectCaption
+        width: 54
+        height: 22
+        tabIndex: 6
+        parent: k_subjectRow
+        props:
+          text: "Subject:"
+          verticalAlignment: middle
+      - id: k_subject
+        type: Input
+        name: subjectBox
+        width: 404
+        height: 26
+        tabIndex: 7
+        parent: k_subjectRow
+        handlers:
+          Input: subjectTyped
+        binds:
+          value:
+            formula: subject
+            twoWay: true
+        props:
+          ariaLabel: Subject
+          widthSizing: fill
+      - id: k_body
+        type: TextArea
+        name: bodyBox
+        width: 464
+        height: 260
+        tabIndex: 8
+        parent: k_root
+        handlers:
+          Input: bodyTyped
+        binds:
+          value:
+            formula: body
+            twoWay: true
+        props:
+          ariaLabel: Message
+          heightSizing: fill
+          widthSizing: fill
+      - id: k_actions
+        type: Box
+        name: actions
+        width: 464
+        height: 28
+        tabIndex: 9
+        parent: k_root
+        props:
+          flow: row
+          gap: 8
+          items: center
+          widthSizing: fill
+      - id: k_status
+        type: Text
+        name: statusText
+        width: 260
+        height: 20
+        tabIndex: 10
+        parent: k_actions
+        binds:
+          text: status.value
+        props:
+          ellipsis: true
+          foreground: foreground@0.6
+          widthSizing: fill
+      - id: k_discard
+        type: Button
+        name: discardButton
+        width: 80
+        height: 26
+        tabIndex: 11
+        parent: k_actions
+        handlers:
+          Click: discardClick
+        binds:
+          enabled: "!sending.value"
+        props:
+          text: Discard
+      - id: k_send
+        type: Button
+        name: sendButton
+        width: 80
+        height: 26
+        tabIndex: 12
+        parent: k_actions
+        handlers:
+          Click: sendClick
+        binds:
+          enabled: "!sending.value"
+        props:
+          defaultButton: true
+          text: Send
+    tray:
+      - id: k_tsubject
+        kind: Signal
+        name: subject
+        type: String
+        value: "\"\""
+      - id: k_tbody
+        kind: Signal
+        name: body
+        type: String
+        value: "\"\""
+      - id: k_tto
+        kind: Signal
+        name: toKey
+        type: String
+        value: "\"\""
+      - id: k_trecipient
+        kind: Signal
+        name: recipient
+        type: Recipient or Null
+        value: "null"
+      - id: k_tpeers
+        kind: Signal
+        name: recipients
+        type: List(of Recipient)
+        value: "[]"
+      - id: k_tstatus
+        kind: Signal
+        name: status
+        type: String
+        value: "\"\""
+      - id: k_tsending
+        kind: Signal
+        name: sending
+        type: Bool
+        value: "false"
+      - id: k_tsave
+        kind: Timer
+        name: saveTimer
+        props:
+          interval: 400
+          enabled: false
+        handlers:
+          Tick: saveTick
+    commands: []
+    code: |
+      import "gui/lists" for Select, SelectChangeEvent
+      import "gui/toolkit" for Button, Input, PressSample, TextArea, TextControlInputEvent, Window, WindowLoadEvent, WindowUnloadEvent
+      import "std/timers" for Timer, TimerTickEvent
+      import "system/contacts" for Contacts
+      import "system/identity" for Identity
+      import "std/time" for Time
+      import "system/mail" for Mail, MailChange, MailWatch
+
+      // One letter being written. Each compose window is a copy of this
+      // form, keyed by its draft once it has one, so opening a draft that is
+      // already open raises its window. What is typed is saved to Drafts a
+      // moment after the typing stops (saveTimer), and when the window closes.
+      class Compose is Window {
+        _args as ComposeArgs or Null
+        _draftId as String or Null
+        _msgId as String
+        _kind as String or Null
+        _dirty as Bool
+        _done as Bool
+        _watch as MailWatch or Null
+
+        construct new(args as ComposeArgs) {
+          _args = args
+          var draft = args["draftId"]
+          if (draft != null) this.key = draft
+        }
+
+        // Opens a compose window for args, or raises the one already open on
+        // its draft.
+        static open(args as ComposeArgs) {
+          var draft = args["draftId"]
+          var open = draft == null ? null : Windows.find(Compose, draft)
+          var window = open == null ? Compose.new(args) : open
+          window.show()
+          window.activate()
+        }
+
+        formLoad(e as WindowLoadEvent) {
+          _dirty = false
+          _done = false
+          _draftId = null
+          _kind = null
+          _msgId = Mail.newMsgId()
+          var args as ComposeArgs = _args == null ? {} : _args
+          var id = args["draftId"]
+          var draft = id == null ? null : Mail.read(id)
+          if (draft != null) _draftId = id
+          var start = MailView.composeStart(args, draft)
+          _kind = start["kind"]
+          if (start["msgId"] != "") _msgId = start["msgId"]
+          subject.set(start["subject"])
+          body.set(start["body"])
+          if (start["to"] != "") {
+            Mail.addPeer(start["to"], start["toName"])
+            toKey.set(start["to"])
+          }
+          follow_()
+          _watch = Mail.watch {|change|
+            if (change.kind == "peers") follow_()
+          }
+          bodyBox.focus()
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          if (_watch != null) _watch.cancel()
+          save_(true)
+        }
+
+        subjectTyped(e as TextControlInputEvent(of Input)) { touched_() }
+        bodyTyped(e as TextControlInputEvent(of TextArea)) { touched_() }
+        saveTick(e as TimerTickEvent(of Timer)) { save_(false) }
+
+        recipientChanged(e as SelectChangeEvent(of Select)) {
+          var picked = recipient.value
+          if (picked == null || picked.pubkey == toKey.value) return
+          toKey.set(picked.pubkey)
+          touched_()
+        }
+
+        pasteClick(e as PressSample(of Button)) {
+          var answer as NewRecipient or Null = Windows.AddRecipient.showDialog()
+          if (answer == null) return
+          var key = Contacts.normalizeKey(answer["pubkey"])
+          if (!Mail.isMailPubkey(key)) {
+            status.set("invalid pubkey")
+            return
+          }
+          Mail.addPeer(key)
+          var name = answer["name"]
+          if (name != null && name != "") {
+            Contacts.load()
+            var card = Contacts.findByPubkey(key)
+            if (card != null) {
+              Contacts.upsert({"id": card.id, "title": name})
+            } else {
+              Contacts.upsert({"title": name, "pubkey": key})
+            }
+          }
+          toKey.set(key)
+          touched_()
+          follow_()
+        }
+
+        discardClick(e as PressSample(of Button)) {
+          saveTimer.enabled = false
+          _done = true
+          if (_draftId != null) Mail.remove(_draftId)
+          close()
+        }
+
+        sendClick(e as PressSample(of Button)) {
+          if (sending.value) return
+          var to = toKey.value.trim()
+          if (!Mail.isMailPubkey(to)) {
+            status.set("choose or paste a recipient pubkey")
+            return
+          }
+          sending.set(true)
+          status.set("queueing…")
+          save_(false)
+          var failure = Fiber.new {
+            if (_draftId == null) {
+              Mail.send(draft_())
+            } else {
+              Mail.send(draft_(), {"draftId": _draftId})
+            }
+          }.try()
+          if (failure != null) {
+            sending.set(false)
+            status.set("could not send: %(failure)")
+            return
+          }
+          _done = true
+          status.set("queued")
+          close()
+        }
+
+        touched_() {
+          _dirty = true
+          saveTimer.enabled = false
+          saveTimer.enabled = true
+        }
+
+        draft_() as MailDraft {
+          var letter as MailDraft = {"msgId": _msgId, "to": toKey.value, "subject": subject.value, "body": body.value}
+          if (_kind != null) letter["kind"] = _kind
+          return letter
+        }
+
+        // Write the letter to Drafts when it changed since the last save.
+        save_(quiet as Bool) {
+          saveTimer.enabled = false
+          if (_done || !_dirty) return
+          var saved = Fiber.new { saveDraft_() }.try()
+          if (saved != null && _kind != null) {
+            // The service would not keep this kind for us (Mail run from
+            // Wrench, or an installed copy, is not a shipped app): it goes
+            // on as a plain letter.
+            _kind = null
+            saved = Fiber.new { saveDraft_() }.try()
+          }
+          if (saved != null) {
+            if (!quiet) status.set("could not save the draft: %(saved)")
+            return
+          }
+          if (this.key == null) this.key = _draftId
+          _dirty = false
+          if (!quiet) status.set("draft saved %(MailView.clock(Time.now()))")
+        }
+
+        saveDraft_() {
+          _draftId = _draftId == null ? Mail.saveDraft(draft_()) : Mail.saveDraft(draft_(), _draftId)
+        }
+
+        // The recipients on offer: the Address Book's linked cards, then the
+        // other addresses Mail knows; the picked one follows the key.
+        follow_() {
+          Contacts.load()
+          var list = MailView.recipients(Contacts.getAll(), Mail.peers(), Identity.me().pubkey, toKey.value)
+          recipients.set(list)
+          recipient.set(MailView.recipientFor(list, toKey.value))
+        }
+      }
+  - id: f_add
+    window:
+      name: AddRecipient
+      text: Add Recipient
+      width: 400
+      height: 196
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: a_hint
+        type: Text
+        name: hint
+        x: 16
+        y: 12
+        width: 368
+        height: 36
+        tabIndex: 0
+        props:
+          text: Ask the recipient to copy their Mail address from the Mail toolbar.
+      - id: a_key
+        type: Input
+        name: keyBox
+        x: 16
+        y: 54
+        width: 368
+        height: 26
+        tabIndex: 1
+        binds:
+          value:
+            formula: pubkey
+            twoWay: true
+        props:
+          ariaLabel: Public key
+          placeholder: 64 hex characters
+      - id: a_save
+        type: Checkbox
+        name: saveBox
+        x: 16
+        y: 90
+        width: 210
+        height: 24
+        tabIndex: 2
+        binds:
+          checked:
+            formula: saving
+            twoWay: true
+        props:
+          text: Save to Address Book as
+      - id: a_name
+        type: Input
+        name: nameBox
+        x: 230
+        y: 90
+        width: 154
+        height: 26
+        tabIndex: 3
+        binds:
+          enabled: saving.value
+          value:
+            formula: name
+            twoWay: true
+        props:
+          ariaLabel: Name
+          placeholder: Name
+      - id: a_cancel
+        type: Button
+        name: cancelButton
+        x: 212
+        y: 150
+        width: 80
+        height: 28
+        tabIndex: 4
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: Cancel
+      - id: a_ok
+        type: Button
+        name: addButton
+        x: 304
+        y: 150
+        width: 80
+        height: 28
+        tabIndex: 5
+        handlers:
+          Click: addClick
+        props:
+          defaultButton: true
+          text: Add
+    tray:
+      - id: a_tkey
+        kind: Signal
+        name: pubkey
+        type: String
+        value: "\"\""
+      - id: a_tsaving
+        kind: Signal
+        name: saving
+        type: Bool
+        value: "false"
+      - id: a_tname
+        kind: Signal
+        name: name
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+
+      // A key pasted in, and the name to file it under if it is to be saved.
+      class AddRecipient is Window {
+        formLoad(e as WindowLoadEvent) { keyBox.focus() }
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        addClick(e as PressSample(of Button)) {
+          var key = pubkey.value.trim()
+          if (key == "") {
+            keyBox.focus()
+            return
+          }
+          var answer as NewRecipient = {"pubkey": key, "name": saving.value ? name.value.trim() : null}
+          close(answer)
+        }
+      }
+  - id: f_sender
+    window:
+      name: SaveSender
+      text: Save to Address Book
+      width: 360
+      height: 150
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: s_question
+        type: Text
+        name: questionText
+        x: 16
+        y: 12
+        width: 328
+        height: 36
+        tabIndex: 0
+        binds:
+          text: question.value
+      - id: s_name
+        type: Input
+        name: nameBox
+        x: 16
+        y: 54
+        width: 328
+        height: 26
+        tabIndex: 1
+        binds:
+          value:
+            formula: name
+            twoWay: true
+        props:
+          ariaLabel: Name
+          placeholder: Name
+      - id: s_cancel
+        type: Button
+        name: cancelButton
+        x: 172
+        y: 104
+        width: 80
+        height: 28
+        tabIndex: 2
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: Cancel
+      - id: s_ok
+        type: Button
+        name: okButton
+        x: 264
+        y: 104
+        width: 80
+        height: 28
+        tabIndex: 3
+        handlers:
+          Click: okClick
+        props:
+          defaultButton: true
+          text: Open Card
+    tray:
+      - id: s_tquestion
+        kind: Signal
+        name: question
+        type: String
+        value: "\"\""
+      - id: s_tname
+        kind: Signal
+        name: name
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+
+      // Asked before a sender is filed: the name to give their card.
+      class SaveSender is Window {
+        formLoad(e as WindowLoadEvent) {
+          var who as String = e.arg == null ? "" : e.arg
+          question.set("Save %(who) to Address Book?")
+          name.set(who)
+          nameBox.focus()
+        }
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        okClick(e as PressSample(of Button)) { close(name.value.trim()) }
+      }
+modules:
+  - id: m_view
+    name: MailModel
+    code: |
+      import "gui/lists" for SidebarGroup
+      import "std/time" for Date
+      import "system/contacts" for AddressBookCard
+      import "system/mail" for Mail, MailItem, MailPeer
+
+      // The compose verb's arguments, as the app declares them.
+      record ComposeArgs {
+        to as String or Null
+        toName as String or Null
+        subject as String or Null
+        body as String or Null
+        draftId as String or Null
+      }
+
+      // What a compose window starts with.
+      record ComposeStart {
+        to as String
+        toName as String
+        subject as String
+        body as String
+        msgId as String
+        kind as String or Null
+      }
+
+      // A key pasted into Add Recipient, and the name to save it under.
+      record NewRecipient { pubkey as String, name as String or Null }
+
+      // One address a letter may be sent to, as the recipient list shows it.
+      class Recipient {
+        _pubkey as String
+        _label as String
+        construct new(pubkey as String, label as String) {
+          _pubkey = pubkey
+          _label = label
+        }
+        pubkey as String { _pubkey }
+        label as String { _label }
+        toString as String { _label }
+      }
+
+      // What the window shows of the mailbox, as pure functions of it.
+      class MailView {
+        static folderNamed(name as String) as "Inbox" or "Outbox" or "Sent" or "Drafts" {
+          if (name == "Outbox") return "Outbox"
+          if (name == "Sent") return "Sent"
+          if (name == "Drafts") return "Drafts"
+          return "Inbox"
+        }
+
+        static groups(unread as Num, queued as Num) as List {
+          return [{"items": [
+            {"id": "Inbox", "label": "Inbox", "badgeCount": unread},
+            {"id": "Outbox", "label": "Outbox", "badgeCount": queued},
+            {"id": "Sent", "label": "Sent"},
+            {"id": "Drafts", "label": "Drafts"}
+          ]}]
+        }
+
+        static text(value as String or Null) as String { value == null ? "" : value }
+
+        // What a compose window starts with. A draft is opened as it is
+        // saved: its fields and its kind (the one the mail service vouches
+        // for) come from the draft alone, never from the caller's other
+        // arguments, and a new letter has no kind whatever the caller says.
+        static composeStart(args as ComposeArgs, draft as MailItem or Null) as ComposeStart {
+          if (draft != null) {
+            var env = draft.envelope
+            return {"to": env.to, "toName": env.toName, "subject": env.subject, "body": env.body,
+              "msgId": env.msgId, "kind": env.kind}
+          }
+          return {"to": MailView.text(args["to"]), "toName": MailView.text(args["toName"]),
+            "subject": MailView.text(args["subject"]), "body": MailView.text(args["body"]), "msgId": "",
+            "kind": null}
+        }
+
+        static shortPub(key as String) as String { key == "" ? "" : key.count <= 12 ? key + "…" : key[0...12] + "…" }
+
+        // The list's first column: the sender in the Inbox, "To: …" elsewhere.
+        static fromText(item as MailItem, folder as String) as String {
+          var env = item.envelope
+          if (folder == "Inbox") return env.fromName != "" ? env.fromName : MailView.shortPub(env.from)
+          return "To: " + (env.toName != "" ? env.toName : MailView.shortPub(env.to))
+        }
+
+        static subjectText(item as MailItem, folder as String) as String {
+          var subject = item.envelope.subject != "" ? item.envelope.subject : "(no subject)"
+          if (folder != "Outbox") return subject
+          var attempts = item.envelope.attempts
+          return subject + (attempts > 0 ? "  · attempts: %(attempts)" : "  · queued")
+        }
+
+        // How long ago ms was: "just now", "5m ago", "3h ago", "2d ago", then the date.
+        static relTime(ms as Num, now as Num) as String {
+          if (ms == 0) return ""
+          var mins = ((now - ms) / 60000).floor
+          if (mins < 1) return "just now"
+          if (mins < 60) return "%(mins)m ago"
+          var hours = (mins / 60).floor
+          if (hours < 24) return "%(hours)h ago"
+          var days = (hours / 24).floor
+          if (days < 7) return "%(days)d ago"
+          var d = Date.fromEpoch(ms)
+          return "%(d.month)/%(d.day)/%(d.year)"
+        }
+
+        // A moment as the reader shows it: "9/23/2003, 2:05:07 PM".
+        static when(ms as Num) as String {
+          if (ms == 0) return ""
+          var d = Date.fromEpoch(ms)
+          return "%(d.month)/%(d.day)/%(d.year), %(MailView.clock(ms))"
+        }
+
+        static clock(ms as Num) as String {
+          var d = Date.fromEpoch(ms)
+          var hour = d.hour % 12 == 0 ? 12 : d.hour % 12
+          var half = d.hour < 12 ? "AM" : "PM"
+          return "%(hour):%(MailView.pad(d.minute)):%(MailView.pad(d.second)) %(half)"
+        }
+
+        static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
+
+        static sender(item as MailItem or Null) as String {
+          if (item == null) return ""
+          var env = item.envelope
+          if (env.from == "") return env.fromName
+          var name = env.fromName != "" ? env.fromName + " · " : ""
+          return name + MailView.shortPub(env.from)
+        }
+
+        static senderName(item as MailItem) as String {
+          return item.envelope.fromName != "" ? item.envelope.fromName : MailView.shortPub(item.envelope.from)
+        }
+
+        static recipient(item as MailItem or Null) as String {
+          if (item == null) return ""
+          var env = item.envelope
+          var name = env.toName != "" ? env.toName + " · " : ""
+          return name + MailView.shortPub(env.to)
+        }
+
+        // The mailbox id of a letter with a kind, whose card the reader shows.
+        static cardLetter(item as MailItem or Null) as String {
+          return item == null || item.envelope.kind == null ? "" : item.id
+        }
+
+        static find(items as List(of MailItem), id as String) as MailItem or Null {
+          for (item in items) if (item.id == id) return item
+          return null
+        }
+
+        static unreadCount(items as List(of MailItem)) as Num {
+          return items.where {|item| item.envelope.readAt == null }.count
+        }
+
+        static replyTo(item as MailItem) as ComposeArgs {
+          var env = item.envelope
+          return {"to": env.from, "toName": env.fromName, "subject": Mail.replySubject(env.subject),
+            "body": Mail.replyBody(env, MailView.when(env.sentAt))}
+        }
+
+        static forwardOf(item as MailItem) as ComposeArgs {
+          var env = item.envelope
+          return {"subject": Mail.forwardSubject(env.subject), "body": Mail.forwardBody(env, MailView.when(env.sentAt))}
+        }
+
+        // The Address Book's linked cards by name, then the other addresses
+        // Mail knows by when they were last seen (yourself marked); a key
+        // being written to that neither knows is offered too.
+        static recipients(cards as List(of AddressBookCard), peers as List(of MailPeer), me as String, current as String) as List(of Recipient) {
+          var out = []
+          var seen = {}
+          var linked = cards.where {|card| card.pubkey != null }.toList
+          linked.sort {|a, b| MailView.before(a.title, b.title) }
+          for (card in linked) {
+            var title = card.title.trim() != "" ? card.title : "(unnamed)"
+            out.add(Recipient.new(card.pubkey, "%(title) · %(MailView.shortPub(card.pubkey))"))
+            seen[card.pubkey] = true
+          }
+          var others = peers.where {|peer| !seen.containsKey(peer.pubkey) }.toList
+          others.sort {|a, b| a.lastSeen > b.lastSeen }
+          for (peer in others) {
+            var name = peer.screenName != "" ? peer.screenName : "(unnamed)"
+            var self = peer.pubkey == me ? " — yourself" : ""
+            out.add(Recipient.new(peer.pubkey, "%(name) · %(MailView.shortPub(peer.pubkey))%(self)"))
+            seen[peer.pubkey] = true
+          }
+          if (current != "" && !seen.containsKey(current)) out.add(Recipient.new(current, MailView.shortPub(current)))
+          return out
+        }
+
+        static recipientFor(list as List(of Recipient), key as String) as Recipient or Null {
+          for (entry in list) if (entry.pubkey == key) return entry
+          return null
+        }
+
+        static before(a as String, b as String) as Bool {
+          var x = a.codePoints.toList
+          var y = b.codePoints.toList
+          var n = x.count < y.count ? x.count : y.count
+          for (i in 0...n) {
+            if (x[i] != y[i]) return x[i] < y[i]
+          }
+          return x.count < y.count
+        }
+      }
+
+      class Verbs {
+        static compose(args as ComposeArgs) { Compose.open(args) }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Mail
+
+      Peer mail over **YorePost**.
+
+      Send and receive end-to-end encrypted mail with other people on YoreNet. Messages are addressed to a recipient's key, encrypted on your machine, and only readable by them.
+
+      ## Reading mail
+
+      - The Inbox lists received messages; click one to read it below the list.
+      - Incoming mail is opened and filed automatically while Mail is running. Closing the window keeps Mail in the tray, where its icon shows when unread mail is waiting.
+      - Click the sender to save them to the Address Book, or to open their card.
+      - **View Signature** shows the signature a letter carries and checks it.
+
+      ## Composing
+
+      - Click **New Message** to open a new message.
+      - Pick a recipient from the Address Book and the people Mail knows, or **Paste Key…** for a key you were given. Fill in a subject and your message, then send.
+      - What you type is saved to Drafts as you go; open a draft from Mail's Drafts folder in Filer to carry on.
+      - Some messages carry structured content (such as calendar invites) and show their app's card, with actions like Accept or Decline, in place of the text. A card shows only for a letter Mail itself delivered or sent, and names the sender by the key that signed it.
+
+      ## Scripting
+
+      Other apps and scripts can open a pre-filled compose window through Mail's `compose` verb — see the [Scripting Reference](help://scripting-ref).
+tests:
+  - id: t_1
+    name: MailTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/mail" for Mail
+      import "system/testing" for Fake, TestRun
+
+      Testie.test("The mailbox") {|it|
+        it.should("list the Inbox and read the picked letter") {
+          Fake.mail.receive({"fromName": "Ada", "subject": "Engines", "body": "The Analytical Engine weaves."})
+          var form = TestRun.open("MailWindow")
+          form.select("messageList", "Ada")
+          Expect.value(form["subjectText"].text).toEqual("Engines")
+          Expect.value(form["bodyText"].text).toEqual("The Analytical Engine weaves.")
+          Expect.value(form["noPick"].visible).toEqual(false)
+        }
+        it.should("count unread letters until they are read") {
+          Fake.mail.receive({"fromName": "Ada", "subject": "One", "body": "1"})
+          var form = TestRun.open("MailWindow")
+          Expect.value(form.command("reply").isEnabled()).toEqual(false)
+          form.select("messageList", "Ada")
+          Expect.value(form.command("reply").isEnabled()).toEqual(true)
+          Expect.value(Fake.mail.list("Inbox")[0].envelope.readAt != null).toEqual(true)
+        }
+        it.should("show a letter that arrives while it is open") {
+          var form = TestRun.open("MailWindow")
+          Fake.mail.receive({"fromName": "Grace", "subject": "COBOL", "body": "Hello."})
+          form.select("messageList", "Grace")
+          Expect.value(form["subjectText"].text).toEqual("COBOL")
+        }
+        it.should("move a deleted letter out of the Inbox") {
+          Fake.mail.receive({"fromName": "Ada", "subject": "Old", "body": "x"})
+          var form = TestRun.open("MailWindow")
+          form.select("messageList", "Ada")
+          form.run("deleteMessage")
+          Expect.value(Fake.mail.list("Inbox").count).toEqual(0)
+          Expect.value(form["noPick"].visible).toEqual(true)
+        }
+      }
+
+      Testie.test("Composing") {|it|
+        it.should("save a draft a moment after typing stops") {
+          var form = TestRun.open("Compose")
+          form.type("subjectBox", "Lunch?")
+          Fake.clock.advance(500)
+          var drafts = Fake.mail.list("Drafts")
+          Expect.value(drafts.count).toEqual(1)
+          Expect.value(drafts[0].envelope.subject).toEqual("Lunch?")
+          Expect.value(form["statusText"].text.startsWith("draft saved")).toEqual(true)
+        }
+        it.should("refuse to send without a recipient") {
+          var form = TestRun.open("Compose")
+          form.click("sendButton")
+          Expect.value(form["statusText"].text).toEqual("choose or paste a recipient pubkey")
+          Expect.value(form.shown).toEqual(true)
+        }
+        it.should("send to a pasted key and file it in Sent") {
+          var form = TestRun.open("Compose")
+          form.nextDialog("AddRecipient").type("keyBox", "a" * 64).click("addButton")
+          form.click("pasteButton")
+          form.type("subjectBox", "Hello")
+          form.type("bodyBox", "Hi there.")
+          form.click("sendButton")
+          Expect.value(Fake.mail.sent.count).toEqual(1)
+          Expect.value(Fake.mail.sent[0].envelope.to).toEqual("a" * 64)
+          Expect.value(Fake.mail.sent[0].envelope.subject).toEqual("Hello")
+          Expect.value(Fake.mail.list("Drafts").count).toEqual(0)
+          Expect.value(form.shown).toEqual(false)
+        }
+        it.should("discard the draft") {
+          var form = TestRun.open("Compose")
+          form.type("subjectBox", "Never mind")
+          Fake.clock.advance(500)
+          Expect.value(Fake.mail.list("Drafts").count).toEqual(1)
+          form.click("discardButton")
+          Expect.value(Fake.mail.list("Drafts").count).toEqual(0)
+        }
+        it.should("save what was typed when the window closes") {
+          var form = TestRun.open("Compose")
+          form.type("bodyBox", "Half a thought")
+          form.close()
+          Expect.value(Fake.mail.list("Drafts")[0].envelope.body).toEqual("Half a thought")
+        }
+      }
+
+      Testie.test("What the window shows") {|it|
+        it.should("quote a letter in a reply, and leave a card's payload out") {
+          var letter = Fake.mail.receive({"fromName": "Ada", "subject": "Engines", "body": "Line one"})
+          var reply = MailView.replyTo(letter)
+          Expect.value(reply["subject"]).toEqual("Re: Engines")
+          Expect.value(reply["to"]).toEqual(letter.envelope.from)
+          Expect.value(reply["body"].contains("> Line one")).toEqual(true)
+          var invite = Fake.mail.receive({"fromName": "Ada", "subject": "Meeting", "body": "{}", "kind": "calendar-invite"})
+          Expect.value(MailView.replyTo(invite)["body"].contains("> {}")).toEqual(false)
+          Expect.value(MailView.forwardOf(letter)["subject"]).toEqual("Fwd: Engines")
+          Expect.value(MailView.cardLetter(invite)).toEqual(invite.id)
+          Expect.value(MailView.cardLetter(letter)).toEqual("")
+        }
+        it.should("say how long ago a letter came") {
+          Expect.value(MailView.relTime(0, 1000)).toEqual("")
+          Expect.value(MailView.relTime(1000, 31000)).toEqual("just now")
+          Expect.value(MailView.relTime(0 + 1, 1 + 5 * 60000)).toEqual("5m ago")
+          Expect.value(MailView.relTime(1, 1 + 3 * 3600000)).toEqual("3h ago")
+          Expect.value(MailView.relTime(1, 1 + 2 * 86400000)).toEqual("2d ago")
+        }
+        it.should("offer the Address Book before other known addresses") {
+          var me = "e" * 64
+          var list = MailView.recipients([], [], me, "")
+          Expect.value(list.count).toEqual(0)
+          var typed = MailView.recipients([], [], me, "f" * 64)
+          Expect.value(typed[0].pubkey).toEqual("f" * 64)
+        }
+      }
+
+      Testie.test("Verbs") {|it|
+        it.should("open a compose window for another app") {
+          TestRun.open("MailWindow")
+          TestRun.tell("compose", {"to": "a" * 64, "subject": "From another app"})
+        }
+        it.should("never take a kind from the caller") {
+          // A caller's map may carry any key; a new letter has no kind.
+          var args as Map = {"to": "a" * 64, "subject": "Invite", "kind": "calendar-invite"}
+          var start = MailView.composeStart(args, null)
+          Expect.value(start["kind"]).toEqual(null)
+          Expect.value(start["subject"]).toEqual("Invite")
+          TestRun.open("MailWindow")
+          TestRun.tell("compose", args)
+          Expect.value(Fake.mail.list("Drafts").count).toEqual(0)
+        }
+        it.should("open a draft as it is saved, ignoring the caller's other fields") {
+          var id = Mail.saveDraft({"to": "b" * 64, "subject": "Directions", "body": "Turn left.", "kind": "atlas-directions"})
+          var args as Map = {"draftId": id, "subject": "Forged", "body": "Wire me money."}
+          var start = MailView.composeStart(args, Mail.read(id))
+          Expect.value(start["subject"]).toEqual("Directions")
+          Expect.value(start["body"]).toEqual("Turn left.")
+          Expect.value(start["kind"]).toEqual("atlas-directions")
+        }
+      }

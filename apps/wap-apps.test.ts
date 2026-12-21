@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import type { WrenLanguageService } from "../sdk/wren/language/service.ts";
 import { runTests } from "../sdk/wren/runtime/testing/runner.ts";
+import { BUILTIN_CONTROLS } from "../sdk/wren/runtime/controls/registry.ts";
 import type { TestResult } from "../sdk/wren/runtime/testing/protocol.ts";
 import { projectResource } from "../sdk/wren/runtime/project-model.ts";
 import { snapshotResourceName } from "../sdk/wren/runtime/testing/snapshots.ts";
@@ -124,6 +125,27 @@ describe("shipped .wap apps keep their looks in the designer", () => {
             found.push(`${form.doc.form.name}:${String(i + 1)}: ${m[1] ?? ""}.${m[2] ?? ""}`);
         });
       }
+      expect(found).toEqual([]);
+    });
+  }
+});
+
+describe("shipped .wap apps store only what Properties shows", () => {
+  for (const path of WAPS) {
+    test(`${path.split("/").slice(-2).join("/")}: every stored value is a row of its control`, () => {
+      const project = load(path);
+      const found: string[] = [];
+      for (const form of project.forms)
+        for (const control of form.doc.controls) {
+          if (!BUILTIN_CONTROLS.has(control.type)) continue;
+          const rows = new Set(BUILTIN_CONTROLS.type(control.type).props.map((row) => row.key));
+          for (const [where, values] of [
+            ["", control.props],
+            ["mobile.", control.mobile ?? {}],
+          ] as const)
+            for (const key of Object.keys(values))
+              if (!rows.has(key)) found.push(`${control.name} (${control.type}): ${where}${key}`);
+        }
       expect(found).toEqual([]);
     });
   }

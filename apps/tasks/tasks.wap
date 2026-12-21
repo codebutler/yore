@@ -129,7 +129,7 @@ windows:
           flow: row
           gap: 14
           items: center
-          padX: 10
+          padding: "0 10"
           widthSizing: fill
       - id: c_taskdone
         type: Checkbox

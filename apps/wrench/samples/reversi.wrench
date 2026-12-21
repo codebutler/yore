@@ -35,7 +35,7 @@ windows:
           Click: newClick
         props:
           text: New Game
-          padX: 8
+          padding: "3 8"
       - id: c_score
         type: Text
         name: scoreText

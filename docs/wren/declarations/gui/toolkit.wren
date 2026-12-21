@@ -1028,6 +1028,14 @@ class Widget is WidgetNode {
   // neither scrolls nor zooms under it, or gives them back (false).
   ownsTouch=(value as Bool)
 
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable as Bool
+
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable=(value as Bool)
+
   // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
   imageRendering as "auto" or "pixelated" or "crisp-edges" or Null
 
@@ -2659,8 +2667,16 @@ class Widget is WidgetNode {
   // reorder item around it.
   noDrag() as Widget
 
-  // Lets the user select and copy the widget's text.
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
   selectable() as Widget
+
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable(on as Bool) as Widget
+
+  // Whether the user may select and copy the widget's text.
+  isSelectable() as Bool
 
   // Scales the widget's pictures up in sharp pixels.
   pixelated() as Widget

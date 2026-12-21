@@ -690,6 +690,11 @@ export const Widget = defineClass("Widget", {
         reads: t.optional(t.bool),
       },
     ),
+    selectable: prop(
+      t.bool,
+      "Lets the user select and copy the widget's text (false: the text is not selectable again).",
+      { wren: { get: "return this.isSelectable()", set: "this.selectable(value)" }, reads: t.bool },
+    ),
     imageRendering: prop(
       t.optional(t.enum(["auto", "pixelated", "crisp-edges"])),
       'How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".',
@@ -2931,10 +2936,13 @@ export const Widget = defineClass("Widget", {
       "Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.",
       { fluent: true, nowait: true },
     ),
-    selectable: method({}, t.void, "Lets the user select and copy the widget's text.", {
-      fluent: true,
-      nowait: true,
-    }),
+    selectable: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the user select and copy the widget's text (false: the text is not selectable again).",
+      { fluent: true, nowait: true },
+    ),
+    isSelectable: method({}, t.bool, "Whether the user may select and copy the widget's text."),
     pixelated: method({}, t.void, "Scales the widget's pictures up in sharp pixels.", {
       fluent: true,
       nowait: true,

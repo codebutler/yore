@@ -1051,9 +1051,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       noDrag: (_a, _c) => {
         o.noDrag();
       },
-      selectable: (_a, _c) => {
-        o.selectable();
+      selectable: (a, _c) => {
+        o.selectable(opt(a.on));
       },
+      isSelectable: (_a, _c) => o.isSelectable(),
       pixelated: (_a, _c) => {
         o.pixelated();
       },

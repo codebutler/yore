@@ -54,6 +54,7 @@ export class Box extends Widget {
   #bordered = false;
   #borderColor: Color | null = null;
   #borderEdges: BoxBorderEdges = "all";
+  #borderDrawn = false;
 
   /** Makes an empty box. */
   constructor(recipe: PaintRecipe = "plain") {
@@ -183,6 +184,9 @@ export class Box extends Widget {
 
   /** The border the three rows call for, every edge cleared first. */
   #applyBorder(): this {
+    // A box never bordered keeps no border state at all (its edges inherit nothing).
+    if (!this.#bordered && !this.#borderDrawn) return this;
+    this.#borderDrawn = true;
     this.noBorder().borderRight(null).borderBottom(null);
     this.paint({ borderTop: undefined, borderLeft: undefined });
     if (!this.#bordered) return this;

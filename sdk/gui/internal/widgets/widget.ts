@@ -1833,6 +1833,7 @@ export class Widget extends WidgetNode {
   margin(value: number | StdInsets | null): this {
     if (value === null) return this.layout({ margin: undefined });
     if (typeof value === "number") return this.m(value);
+    if (value.equals(StdInsets.all(0))) return this.layout({ margin: undefined });
     return this.#marginSides({
       top: value.top,
       right: value.right,
@@ -3213,9 +3214,14 @@ export class Widget extends WidgetNode {
     return this.interactions({ dragBlock: true });
   }
 
-  /** Lets the user select and copy the widget's text. */
-  selectable(): this {
-    return this.paint({ selectableText: true });
+  /** Lets the user select and copy the widget's text (false: the text is not selectable again). */
+  selectable(on = true): this {
+    return this.paint({ selectableText: on || undefined });
+  }
+
+  /** Whether the user may select and copy the widget's text. */
+  isSelectable(): boolean {
+    return this.state.paint.selectableText === true;
   }
 
   /** Scales the widget's pictures up in sharp pixels. */

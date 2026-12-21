@@ -113,7 +113,7 @@ windows:
           flow: row
           gap: 6
           items: center
-          padX: 8
+          padding: "0 8"
           widthSizing: fill
       - id: c_rowIcon
         type: Icon
@@ -237,8 +237,7 @@ windows:
         props:
           borderColor: accent
           heightSizing: hug
-          padX: 8
-          padY: 6
+          padding: "6 8"
           rounded: 3
           widthSizing: fill
       - id: c_notes

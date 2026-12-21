@@ -55,7 +55,7 @@ windows:
           flow: row
           gap: 8
           items: center
-          padX: 6
+          padding: "0 6"
           widthSizing: fill
       - id: c_rootSelect
         type: Select

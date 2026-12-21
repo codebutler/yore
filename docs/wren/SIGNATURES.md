@@ -3798,6 +3798,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pointerEvents=(_)` (Wren) — `pointerEvents=(value as "auto" or "none" or Null)`. Whether the widget takes presses ("auto") or lets them through ("none").
 - `ownsTouch` (Wren) — `ownsTouch as Bool or Null`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
 - `ownsTouch=(_)` (Wren) — `ownsTouch=(value as Bool)`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
+- `selectable` (Wren) — `selectable as Bool`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `selectable=(_)` (Wren) — `selectable=(value as Bool)`. Lets the user select and copy the widget's text (false: the text is not selectable again).
 - `imageRendering` (Wren) — `imageRendering as "auto" or "pixelated" or "crisp-edges" or Null`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `imageRendering=(_)` (Wren) — `imageRendering=(value as "auto" or "pixelated" or "crisp-edges" or Null)`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `objectFit` (Wren) — `objectFit as "contain" or "cover" or "fill" or "none" or "scale-down" or Null`. How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".
@@ -4244,7 +4246,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `reorderable(_)` → `gui/toolkit.Widget.reorderable` — `reorderable(options as ReorderableOptions)`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
 - `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id as String)`. Makes this widget one item, with a stable id, of the reorderable strip around it.
 - `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.
-- `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text.
+- `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `selectable(_)` → `gui/toolkit.Widget.selectable` — `selectable(on as Bool)`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `isSelectable()` → `gui/toolkit.Widget.isSelectable` — `isSelectable() as Bool`. Whether the user may select and copy the widget's text.
 - `pixelated()` → `gui/toolkit.Widget.pixelated` — `pixelated()`. Scales the widget's pictures up in sharp pixels.
 - `imageRendering()` → `gui/toolkit.Widget.imageRendering` — `imageRendering()`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `imageRendering(_)` → `gui/toolkit.Widget.imageRendering` — `imageRendering(value as "auto" or "pixelated" or "crisp-edges")`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".

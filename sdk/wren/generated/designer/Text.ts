@@ -249,6 +249,16 @@ export const TextDesign: DesignerControl = {
       derived: true,
     },
     {
+      key: "selectable",
+      label: "Selectable",
+      description:
+        "Lets the user select and copy the widget's text (false: the text is not selectable again).",
+      kind: "boolean",
+      setter: "selectable",
+      reader: "isSelectable",
+      default: false,
+    },
+    {
       key: "selected",
       label: "Selected",
       description:

@@ -190,7 +190,11 @@ async function boot(msg: BootMessage) {
           error !== null && (typeof error === "object" || typeof error === "function")
             ? Reflect.get(error, "code") || Reflect.get(error, "errno")
             : undefined;
-        console.warn(`[yore-vfs] ${op} ${args[0]} !! ${String(fields ?? error)}`);
+        const round = vfsClient.lastRound;
+        const seen = round
+          ? ` (round op ${String(round.op)}: ${String(round.earlyWakes)} early wakes, status ${String(round.status)}, ${String(round.bytes.length)}b ${JSON.stringify(new TextDecoder().decode(round.bytes.subarray(0, 64)))})`
+          : "";
+        console.warn(`[yore-vfs] ${op} ${args[0]} !! ${String(fields ?? error)}${seen}`);
         throw error;
       }
     };

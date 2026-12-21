@@ -565,6 +565,49 @@ describe("SyncVfsClient.write", () => {
   });
 });
 
+describe("SyncVfsClient rounds", () => {
+  test("a wake before the servicer answers is not the answer", async () => {
+    // Atomics.wait returns on any notify of the turn slot. On iOS one came
+    // with the turn still the servicer's, and the client decoded its own
+    // request path as the reply. A servicer that notifies first and answers
+    // later must still be read only once it has answered.
+    const sab = createSab(256);
+    const servicer = new Worker(
+      URL.createObjectURL(
+        new Blob(
+          [
+            `onmessage = ({ data: sab }) => {
+               const ctrl = new Int32Array(sab, 0, ${String(DATA_OFFSET / 4)});
+               const data = new Uint8Array(sab, ${String(DATA_OFFSET)});
+               while (Atomics.load(ctrl, 0) !== 1) Atomics.wait(ctrl, 0, 0, 5);
+               setTimeout(() => {
+                 Atomics.notify(ctrl, 0); // a wake, not an answer
+                 setTimeout(() => {
+                   const reply = new TextEncoder().encode('{"type":"file","size":3}');
+                   data.set(reply);
+                   ctrl[2] = 0;
+                   ctrl[4] = reply.length;
+                   Atomics.store(ctrl, 0, 0);
+                   Atomics.notify(ctrl, 0);
+                 }, 40);
+               }, 40);
+             };`,
+          ],
+          { type: "application/javascript" },
+        ),
+      ),
+    );
+    servicer.postMessage(sab);
+    try {
+      const client = new SyncVfsClient(sab, { onGo: () => {} });
+      expect(client.stat("/System Folder/System")).toEqual({ type: "file", size: 3 });
+      expect(client.lastRound?.earlyWakes).toBe(1);
+    } finally {
+      void servicer.terminate();
+    }
+  });
+});
+
 describe("OP.MOVE (servicer, no worker)", () => {
   // Drive the servicer directly: encode a MOVE (src in path, dst in the data
   // region), service it, read back the status.

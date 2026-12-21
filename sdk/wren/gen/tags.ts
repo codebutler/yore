@@ -178,6 +178,15 @@ export interface Tags {
    *  (`selectedKey`, `onSelectionChange`) gives `selectedItem`. `dim` names
    *  the row's boolean a designer sets on the copies it sketches. */
   readonly rows?: { readonly dim?: string };
+  /** `@wren-cell-template` (a boolean field of a list of records with an
+   *  `id`, in a spec's record): the entries whose field is true are columns
+   *  whose cells a designer's template fills, one slot per entry id. */
+  readonly cellTemplate?: true;
+  /** `@wren-cells` (the hook that asks for a cell: `onCellNeeded`, beside
+   *  `onCellReleased`): a designer's cell templates fill the cells it asks
+   *  for, and `cells(column) {|item, index| widget }` builds them per item
+   *  of the class's `@wren-rows`. */
+  readonly cells?: true;
   /** `@wren-ts-only <reason>` / `@wren-after-release <reason>` (a class, a
    *  member, a field, a module export): the declaration is public in
    *  TypeScript and left out of Wren, by design or until the work lands.
@@ -260,6 +269,8 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-formula": { sites: ["field"], arg: "text" },
   "wren-rows": { sites: ["member"], arg: "text" },
   "wren-rows-from": { sites: ["field"], arg: "word" },
+  "wren-cell-template": { sites: ["field"], arg: "none" },
+  "wren-cells": { sites: ["member"], arg: "none" },
   "wren-ts-only": { sites: ["class", "member", "field"], arg: "text" },
   "wren-after-release": { sites: ["class", "member", "field"], arg: "text" },
   "wren-tray-dispose": { sites: ["class"], arg: "word" },
@@ -550,6 +561,14 @@ export function readTags(
         if (w) t.rowsFrom = w;
         break;
       }
+      case "wren-cell-template":
+        if (words.length) fail(`takes no argument.`);
+        else t.cellTemplate = true;
+        break;
+      case "wren-cells":
+        if (words.length) fail(`takes no argument.`);
+        else t.cells = true;
+        break;
       case "wren-ts-only":
       case "wren-after-release": {
         const kind = name === "wren-ts-only" ? "ts-only" : "after-release";

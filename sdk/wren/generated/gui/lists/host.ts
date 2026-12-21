@@ -17,6 +17,7 @@ import type { SidebarGroup as U_SidebarGroup } from "../../../../gui/internal/wi
 import type { SidebarItemSpec as U_SidebarItemSpec } from "../../../../gui/internal/widgets/sidebar.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
+import { wrapBox } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
@@ -182,14 +183,15 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
         const r = o.rowWidget(a.id);
         return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
-      getRowWidgets: (_a, _c) => {
-        const r = o.getRowWidgets();
-        return r.map((x) => wrapWidgetNode.wrap(x));
-      },
       visibleRowIds: (_a, _c) => {
         const r = o.visibleRowIds();
         return [...r];
       },
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
+        return r.map((x) => wrapWidget.wrap(x));
+      },
+      visibleRange: (_a, _c) => o.visibleRange(),
     },
     events: {
       ...base.events,
@@ -221,6 +223,16 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
       RowBuilt: (fire) => {
         o.onRowBuilt((p0) => {
           fire({ e: { id: p0 } });
+        });
+      },
+      CellNeeded: (fire) => {
+        o.onCellNeeded((p0) => {
+          fire({ e: { key: p0.key, column: p0.column, cell: wrapBox.wrap(p0.cell) } });
+        });
+      },
+      CellReleased: (fire) => {
+        o.onCellReleased((p0) => {
+          fire({ e: { key: p0.key, column: p0.column, cell: wrapBox.wrap(p0.cell) } });
         });
       },
     },

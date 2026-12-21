@@ -690,7 +690,7 @@ class Widget is WidgetNode {
 
   // Sets the space inside the widget's edges: a number for every side, or
   // Insets for each side on its own.
-  padding=(value as Num or Insets)
+  padding=(value as Num or Insets or Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets))
 
   // Sets the padding on the left and right, in pixels.
   padX as Num
@@ -1016,10 +1016,10 @@ class Widget is WidgetNode {
   // Slants the text (on), or sets it upright.
   italic=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)
 
   // Whether the widget takes presses ("auto") or lets them through ("none").
@@ -1727,6 +1727,10 @@ class Widget is WidgetNode {
   // Sets the space inside the widget's edges: a number for every side, or
   // Insets for each side on its own.
   padding(value as Num or Insets) as Widget
+
+  // Follows a signal with the space inside the widget's edges (see
+  // `padding`).
+  bindPadding(signal as Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets)) as Widget
 
   // The space inside each edge, in pixels: what each side was given, else the
   // widget's own default.
@@ -2604,10 +2608,10 @@ class Widget is WidgetNode {
   // Follows a signal with whether the text is italic.
   bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor() as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
 
   // The pointer's look over the widget, or null where none was set (or the
@@ -3581,6 +3585,16 @@ class TextControl is Widget {
   // or "characters".
   autocapitalize=(value as "none" or "sentences" or "words" or "characters" or Null)
 
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect as Bool or Null
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect=(value as Bool or Null)
+
   // Sets whether misspelled words are underlined.
   spellcheck as Bool or Null
 
@@ -3641,6 +3655,20 @@ class TextControl is Widget {
   // What an on-screen keyboard capitalizes, or null where the field never
   // said.
   getAutocapitalize() as "none" or "sentences" or "words" or "characters" or Null
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect() as TextControl
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect(value as Bool) as TextControl
+
+  // Whether an on-screen keyboard may replace words, or null where the field
+  // never said.
+  getAutocorrect() as Bool or Null
 
   // Sets whether misspelled words are underlined.
   spellcheck() as TextControl

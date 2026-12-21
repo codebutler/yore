@@ -63,6 +63,7 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     isNarrowViewport: () => false,
     onNarrowViewportChange: () => () => {},
     onError: (action) => errors.push(action),
+    reportLaunchFailure: (app) => errors.push(`launch:${app.id}`),
     ...overrides,
   };
   const owner = createQuickLaunchInstance(dependencies);
@@ -381,6 +382,57 @@ test("subscription cleanup failure still retires views and cancels pending frame
     await f.vfs.mkAlias(`${directory}/Later`, appPath);
     f.scheduler.advance(500);
     expect(view.childNodes).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a pinned app that cannot load or show gets the launch alert", async () => {
+  for (const app of [
+    () => Promise.reject(new Error("Cannot find module")),
+    () =>
+      fixturePromise(() => ({
+        show: () => {
+          throw new Error("no window host");
+        },
+      })),
+  ]) {
+    const f = await fixture({ loadAppModule: app });
+    try {
+      await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
+      f.open();
+      await settle(() => !!f.findPin("Calc"));
+      f.press(f.pin("Calc"));
+      await settle(() => f.errors.length > 1);
+      expect(f.errors).toEqual(["launch:calc", "Open pin"]);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test("a mobile pin tile whose app cannot load gets the launch alert", async () => {
+  const f = await fixture({
+    isMobile: () => true,
+    loadAppModule: () => Promise.reject(new Error("Cannot find module")),
+  });
+  try {
+    await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
+    const taskbarHost = f.open();
+    const mobileGrid = requiredFixtureValue(
+      createMobileQuickLaunchGridFor(taskbarHost, () => {}),
+      "mobile Quick Launch grid builds from the taskbar Quick Launch host",
+    );
+    const menuSurface = new Surface().child(mobileGrid).open(f.environment);
+    await settle(() => nodes(mobileGrid).some((node) => node.state.semantics.label === "Calc"));
+    const tile = requiredFixtureValue(
+      nodes(mobileGrid).find((node) => node.state.semantics.label === "Calc"),
+      "Calc mobile pin tile rendered",
+    );
+    f.press(tile);
+    await settle(() => f.errors.length > 1);
+    expect(f.errors).toEqual(["launch:calc", "Open pin"]);
+    menuSurface.dispose();
   } finally {
     await f.close();
   }

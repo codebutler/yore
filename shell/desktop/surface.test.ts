@@ -75,6 +75,31 @@ test("shared desktop single selection does not consume its double-click open han
   f.environment.dispose();
 });
 
+test("a touch double-tap on a desktop icon opens it once", () => {
+  // A tap opens under touch, and the second tap of a double-tap continues
+  // the same click sequence (clickCount 2): it must not open again.
+  const f = fixture();
+  const tap = {
+    type: "press",
+    id: f.tile.id,
+    button: 0,
+    clientX: 700,
+    clientY: 60,
+    clickCount: 1,
+    pointerType: "touch",
+    bounds,
+    modifiers,
+  } as const;
+  f.renderer.emit(tap);
+  expect(f.calls).toEqual(["open"]);
+  f.renderer.emit({ ...tap, clickCount: 2 });
+  expect(f.calls).toEqual(["open"]);
+  f.renderer.emit({ ...tap, clickCount: 1 });
+  expect(f.calls).toEqual(["open", "open"]);
+  f.surface.dispose();
+  f.environment.dispose();
+});
+
 test("desktop icon, label and selection follow the wallpaper contrast together", () => {
   const previousPicture = desktopPictureProp.get();
   desktopPictureProp.set(null);

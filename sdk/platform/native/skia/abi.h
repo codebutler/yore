@@ -621,6 +621,11 @@ YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffe
                                 uint32_t noise, int additive) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_text_input_active(uint32_t h) YORE_NOEXCEPT;
+/* `enabled` is 0 to stop text input, or a traits word to start it: bit 0
+ * set, bit 1 autocorrect off, bits 2-3 capitalization (0 sentences, 1 none,
+ * 2 words, 3 characters), bit 4 a hidden password. A plain 1 is prose (the
+ * OS defaults). A changed word restarts an active input with the new traits.
+ * `packTextEntry` in renderer/text-entry.ts packs it. */
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;

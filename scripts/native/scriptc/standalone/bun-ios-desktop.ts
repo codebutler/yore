@@ -24,7 +24,7 @@ function wrenWorker() {
     if (
       message.type === "surface" &&
       message.op === "attach" &&
-      (message.target.type !== "drawing-command-stream" || message.kitModule)
+      message.target.type !== "drawing-command-stream"
     )
       throw new Error("Native Wren workers require a command-stream drawing target");
     raw.postMessage(message, [...transfer]);

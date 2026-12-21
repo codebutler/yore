@@ -63,10 +63,36 @@ export interface DataTableColumn {
   readonly maxWidth?: number;
   /** How its cells' content aligns ("left" by default). */
   readonly align?: "left" | "right" | "center";
+  /**
+   * The program fills the column's cells on request: the table asks for the
+   * cell of each row it shows through `onCellNeeded` and gives it back
+   * through `onCellReleased` (a row's own `cells` entry for the column is
+   * not shown, though it still sorts by its `sortKeys`).
+   */
+  readonly requested?: boolean;
+}
+
+/** A cell a table asks its program to fill (`onCellNeeded`), or gives back
+ *  (`onCellReleased`): a cell of a column whose cells are `requested`. */
+export interface DataTableCellRequest {
+  /** The id of the row the cell is in. */
+  readonly key: string;
+  /** The id of the cell's column. */
+  readonly column: string;
+  /** The cell: an empty box the program puts the cell's content in (`child`). */
+  readonly cell: Box;
 }
 
 /** One cell's content: text, a number, or a widget (a glyph and a name). */
 export type DataTableCell = string | number | Widget;
+
+/** Where the rows a table has made are, in the order shown (`visibleRange`). */
+export interface DataTableRowRange {
+  /** The first one's place. */
+  readonly start: number;
+  /** One past the last one's place. */
+  readonly end: number;
+}
 
 /**
  * One row of a data table: its id and its cells, in column order. A widget
@@ -153,6 +179,14 @@ export interface DataTableDesignColumn {
   readonly sortable: boolean;
   /** A static row's cells in this column are numbers, so they sort as numbers. */
   readonly valueType?: "text" | "number";
+  /**
+   * The column's cells are a designed template (the controls a designer
+   * places in the column's cell), built for each row the table shows
+   * (`requested`); its `cell` formula is not used.
+   *
+   * @wren-cell-template
+   */
+  readonly template?: boolean;
 }
 
 /** One row a designed static table shows: its id and its cells by column id. */
@@ -279,6 +313,12 @@ export class DataTable extends Widget {
   #keyed = false;
   #pickedKey: string | null = null;
   readonly #selectionChange = new Listeners<(key: string | null) => void>();
+  /** The columns whose cells the program fills (`requested`). */
+  #requested = new Set<string>();
+  /** The boxes of the requested cells of the realized rows: row id → column id → box. */
+  #cellBoxes = new Map<string, Map<string, Box>>();
+  readonly #cellNeeded = new Listeners<(request: DataTableCellRequest) => void>();
+  readonly #cellReleased = new Listeners<(request: DataTableCellRequest) => void>();
 
   /** Whether the last render had a column and a row. */
   readonly #hasRows = signal(false);
@@ -382,6 +422,7 @@ export class DataTable extends Widget {
   /** Sets the columns. */
   columns(columns: readonly DataTableColumn[]): this {
     this.#columns = columns;
+    this.#requested = new Set(columns.filter((c) => c.requested).map((c) => c.id));
     this.#model.setColumns(
       columns.map((column, index) => ({
         ...column,
@@ -446,12 +487,13 @@ export class DataTable extends Widget {
    */
   design(spec: DataTableDesign): this {
     this.columns(
-      spec.columns.map(({ id, header, width, align, sortable }) => ({
+      spec.columns.map(({ id, header, width, align, sortable, template }) => ({
         id,
         header,
         width,
         align,
         sortable,
+        ...(template ? { requested: true } : {}),
       })),
     );
     if (spec.persistKey) this.persist(spec.persistKey);
@@ -584,15 +626,58 @@ export class DataTable extends Widget {
     return this.#rowById.get(id);
   }
 
-  /** Its row widgets, in the order shown: the rows built now (a long table
-   *  builds only the rows near the view). */
-  getRowWidgets(): readonly WidgetNode[] {
-    return [...this.#rowWidgets];
-  }
-
   /** The rows' ids in the order shown (sorted). */
   visibleRowIds(): string[] {
     return this.#model.visibleRows().map((row) => row.id);
+  }
+
+  /** The row widgets that exist now, in the order shown (sorted): every row,
+   *  or past 400 rows the ones near the view (`visibleRange`). */
+  getRowWidgets(): readonly Widget[] {
+    return this.#rowWidgets;
+  }
+
+  /** Where the rows that exist now are, in the order shown: rows `start`
+   *  up to (not including) `end`. */
+  visibleRange(): DataTableRowRange {
+    return { start: this.#range.start, end: this.#range.end };
+  }
+
+  /**
+   * A cell of a `requested` column is coming into view (its row was made, or
+   * scrolled near the view): put its content in `e.cell`. A cell stays while
+   * its row is shown, whatever new data or sorting comes.
+   *
+   * @wren-cells
+   */
+  onCellNeeded(handler: (request: DataTableCellRequest) => void): this {
+    this.#cellNeeded.add(handler);
+    return this;
+  }
+
+  /**
+   * A requested cell left the view (its row left the data or the view, or
+   * its column went or stopped being requested): `e.cell` is the program's
+   * again, to dispose with whatever it built in it.
+   */
+  onCellReleased(handler: (request: DataTableCellRequest) => void): this {
+    this.#cellReleased.add(handler);
+    return this;
+  }
+
+  /** Gives back every requested cell whose row or column is not in `kept`,
+   *  taking it out of its table cell first. */
+  #releaseCells(kept: ReadonlyMap<string, ReadonlyMap<string, Box>>): void {
+    for (const [key, boxes] of this.#cellBoxes)
+      for (const [column, cell] of boxes) {
+        if (kept.get(key)?.get(column) === cell) continue;
+        cell.parent?.remove(cell);
+        if (this.#cellReleased.size === 0) {
+          cell.dispose();
+          continue;
+        }
+        for (const handler of this.#cellReleased.values()) handler({ key, column, cell });
+      }
   }
 
   #headerCell(header: TableGridModelHeader): TableHeaderCell {
@@ -663,6 +748,8 @@ export class DataTable extends Widget {
     this.#hasRows.set(headers.length > 0 && count > 0);
     if (!headers.length) {
       for (const widget of this.#cellWidgets) widget.parent?.remove(widget);
+      this.#releaseCells(new Map());
+      this.#cellBoxes = new Map();
       this.#renderedTable?.dispose();
       this.#renderedTable = null;
       this.#head = null;
@@ -788,6 +875,8 @@ export class DataTable extends Widget {
     this.#range = range;
     const body = requiredValue(table.childNodes[1], "data-table.ts: expected table body");
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
+    const boxes = new Map<string, Map<string, Box>>();
+    const needed: DataTableCellRequest[] = [];
     const rows = this.#model.rowsIn(range.start, range.end);
     for (let offset = 0; offset < rows.length; offset++) {
       const index = range.start + offset;
@@ -854,7 +943,20 @@ export class DataTable extends Widget {
         if (!column) this.#bodyCells.set(valueCell.columnId, (column = []));
         column.push(cell);
         const content = itemAt(valueCell.row.cells, this.#columns.indexOf(spec));
-        if (content instanceof WidgetNode) {
+        if (this.#requested.has(valueCell.columnId)) {
+          // The program fills it: the same box while the row stays.
+          const key = value.original.id;
+          let box = this.#cellBoxes.get(key)?.get(valueCell.columnId);
+          if (!box) {
+            box = new Box().minW(0);
+            needed.push({ key, column: valueCell.columnId, cell: box });
+          }
+          let held = boxes.get(key);
+          if (!held) boxes.set(key, (held = new Map<string, Box>()));
+          held.set(valueCell.columnId, box);
+          if (cell.childNodes.length !== 1 || cell.childNodes[0] !== box)
+            cell.text("").replaceChildren([box]);
+        } else if (content instanceof WidgetNode) {
           cell.text("").replaceChildren([content]);
         } else {
           cell.replaceChildren([]).text(String(content ?? ""));
@@ -876,6 +978,10 @@ export class DataTable extends Widget {
       for (const spacer of this.#spacers ?? []) spacer.dispose();
       this.#spacers = null;
     }
+    // Requested cells that leave go back to the program before their table
+    // cells are disposed (which would take them along).
+    this.#releaseCells(boxes);
+    this.#cellBoxes = boxes;
     for (const [id, cells] of oldCells) {
       for (const [column, cell] of cells) {
         if (this.#cellsByRow.get(id)?.get(column) === cell) continue;
@@ -886,6 +992,7 @@ export class DataTable extends Widget {
       }
     }
     for (const [id, row] of oldRows) if (!this.#rowById.has(id)) row.dispose();
+    for (const request of needed) for (const handler of this.#cellNeeded.values()) handler(request);
   }
 
   #containsWidget(id: WidgetId): boolean {

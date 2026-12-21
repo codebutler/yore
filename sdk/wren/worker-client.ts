@@ -43,14 +43,9 @@ import {
 import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
 import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
-import { kitModule } from "../platform/drawing/kit-module.ts";
+import { ATTACH_DEBUG } from "../platform/drawing/kit-module.ts";
+import { flagLog } from "../platform/perf-debug.ts";
 import { importRoots } from "./module-names.ts";
-
-/** The page's compiled CanvasKit for an attach, once it has one. */
-const withKit = () => {
-  const module = kitModule(SITE_ROOT);
-  return module ? { kitModule: module } : {};
-};
 
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
@@ -67,7 +62,9 @@ let nextVMId = -1;
 export async function createWorkerVM(
   host: VMHost,
   bootstrap: string,
-  onDeath: () => void,
+  /** The VM's end: `null` when disposed, the error when its thread died
+   *  (a send failed, the worker crashed or exited). */
+  onDeath: (error: Error | null) => void,
   debug?: ClientDebug,
   watchdogOpts?: WrenWatchdogOptions,
   modules: Readonly<Record<string, string>> = {},
@@ -119,8 +116,9 @@ export async function createWorkerVM(
 
   /** Settles when the terminated worker's thread has exited. */
   let exited = Promise.resolve();
-  function die(error: Error) {
+  function die(error: Error, disposed = false) {
     if (!worker) return;
+    if (!disposed) flagLog(ATTACH_DEBUG, "canvas-attach", "wren vm died", error.message);
     alive = false;
     paused = false;
     clock?.dispose();
@@ -137,7 +135,7 @@ export async function createWorkerVM(
     for (const job of pending.values()) job.reject(error);
     pending.clear();
     for (const reply of replies.splice(0)) reply.reject(error);
-    onDeath();
+    onDeath(disposed ? null : error);
   }
 
   type Settling = Exclude<Request, { type: "surface" | "record" }>;
@@ -453,6 +451,10 @@ export async function createWorkerVM(
       surfaceEvents.set(surface, events);
       const sendAttach = (resolved: typeof transfer) => {
         if (!worker || !surfaceEvents.has(surface)) return;
+        flagLog(ATTACH_DEBUG, "canvas-attach", "wren attach", {
+          surface,
+          target: resolved.type,
+        });
         try {
           postDrawingTarget(worker, resolved, {
             type: "surface",
@@ -461,11 +463,17 @@ export async function createWorkerVM(
             size,
             appearance,
             root: SITE_ROOT,
-            ...withKit(),
             trace: readLocalStorage(FRAME_DEBUG) === "1",
             ...(options?.software ? { software: true } : {}),
           });
         } catch (error) {
+          flagLog(
+            ATTACH_DEBUG,
+            "canvas-attach",
+            "wren attach failed",
+            surface,
+            errorMessage(error),
+          );
           die(new Error(errorMessage(error)));
         }
       };
@@ -556,7 +564,7 @@ export async function createWorkerVM(
     inspectGlobals: () =>
       settle({ type: "inspect", id: nextRequest++ }).then((settled) => settled.globals ?? []),
     dispose: () => {
-      die(new Error("wren: VM disposed"));
+      die(new Error("wren: VM disposed"), true);
       return exited;
     },
     ...(debuggerControl ? { debugger: debuggerControl } : {}),

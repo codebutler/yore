@@ -1849,6 +1849,9 @@ pub(crate) struct MetalHost {
     file_promises: Cell<u32>,
     print_handle: Cell<u32>,
     text_accessibility: Cell<u32>,
+    /// The traits word the active text input was last started with
+    /// (`ys_host_text_input`), or 0 while it is stopped.
+    text_input_traits: Cell<c_int>,
     accessibility_tree: Cell<u32>,
     layer: RefCell<Option<Retained<AnyObject>>>,
     output_mode: bool,
@@ -2558,6 +2561,7 @@ fn make_window(
         file_promises: Cell::new(0),
         print_handle: Cell::new(0),
         text_accessibility: Cell::new(0),
+        text_input_traits: Cell::new(0),
         accessibility_tree: Cell::new(0),
         layer: RefCell::new(None),
         output_mode,
@@ -5170,6 +5174,7 @@ pub unsafe extern "C" fn ys_host_text_input(
         let host = get_host(h)?;
         let win = host.window.get();
         if enabled == 0 {
+            host.text_input_traits.set(0);
             if unsafe { SDL_TextInputActive(win) } {
                 require(unsafe { SDL_StopTextInput(win) }, sdl_error())?;
             }
@@ -5194,11 +5199,105 @@ pub unsafe extern "C" fn ys_host_text_input(
             };
             require(unsafe { SDL_SetTextInputArea(win, &rect, 0) }, sdl_error())?;
         }
-        if !unsafe { SDL_TextInputActive(win) } {
-            require(unsafe { SDL_StartTextInput(win) }, sdl_error())?;
+        // Started again only when it is stopped or its traits change: on iOS
+        // a restart re-adds the keyboard's text field.
+        if !unsafe { SDL_TextInputActive(win) } || host.text_input_traits.get() != enabled {
+            start_text_input(win, enabled)?;
+            #[cfg(target_os = "ios")]
+            set_smart_text_traits(win, enabled & 2 != 0);
+            host.text_input_traits.set(enabled);
         }
         Ok(1)
     })
+}
+
+/// Starts (or restarts) text input with the keyboard traits packed in
+/// `word` (`packTextEntry` in `renderer/text-entry.ts`, documented at
+/// `ys_host_text_input` in `abi.h`): bit 1 autocorrect off, bits 2–3
+/// capitalization (0 sentences, 1 none, 2 words, 3 characters), bit 4 a
+/// hidden password. A plain 1 is prose: SDL's defaults, as before traits.
+fn start_text_input(win: *mut SDL_Window, word: c_int) -> Result<(), String> {
+    if word == 1 {
+        return require(unsafe { SDL_StartTextInput(win) }, sdl_error());
+    }
+    let props = unsafe { SDL_CreateProperties() };
+    require(props != 0, sdl_error())?;
+    let capitalization = match (word >> 2) & 3 {
+        1 => SDL_CAPITALIZE_NONE,
+        2 => SDL_CAPITALIZE_WORDS,
+        3 => SDL_CAPITALIZE_LETTERS,
+        _ => SDL_CAPITALIZE_SENTENCES,
+    };
+    let kind = if word & 16 != 0 {
+        SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN
+    } else {
+        SDL_TEXTINPUT_TYPE_TEXT
+    };
+    let started = unsafe {
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER.as_ptr(), kind)
+            && SDL_SetNumberProperty(
+                props,
+                SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER.as_ptr(),
+                capitalization,
+            )
+            && SDL_SetBooleanProperty(
+                props,
+                SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN.as_ptr(),
+                word & 2 == 0,
+            )
+            && SDL_StartTextInputWithProperties(win, props)
+    };
+    let error = if started { None } else { Some(sdl_error()) };
+    unsafe { SDL_DestroyProperties(props) };
+    match error {
+        None => Ok(()),
+        Some(error) => Err(error),
+    }
+}
+
+/// UIKit's smart quotes, smart dashes and smart insert/delete on SDL's
+/// keyboard text field, which SDL's text input properties do not cover:
+/// off for verbatim text (a typed `"` stays `"`, `--` stays `--`), the
+/// system's default otherwise. SDL adds the field to its root view
+/// controller's view; the keyboard reads the traits again on
+/// `reloadInputViews`.
+#[cfg(target_os = "ios")]
+fn set_smart_text_traits(win: *mut SDL_Window, verbatim: bool) {
+    // UITextSmart*Type: 0 default, 1 no.
+    let value: isize = if verbatim { 1 } else { 0 };
+    unsafe {
+        let props = SDL_GetWindowProperties(win);
+        let window = SDL_GetPointerProperty(
+            props,
+            SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER.as_ptr(),
+            ptr::null_mut(),
+        ) as *mut AnyObject;
+        if window.is_null() {
+            return;
+        }
+        let controller: *mut AnyObject = msg_send![window, rootViewController];
+        if controller.is_null() {
+            return;
+        }
+        let view: *mut AnyObject = msg_send![controller, view];
+        if view.is_null() {
+            return;
+        }
+        let subviews: *mut AnyObject = msg_send![view, subviews];
+        let count: usize = msg_send![subviews, count];
+        let field_class = class!(UITextField);
+        for index in 0..count {
+            let child: *mut AnyObject = msg_send![subviews, objectAtIndex: index];
+            let is_field: Bool = msg_send![child, isKindOfClass: field_class];
+            if !is_field.as_bool() {
+                continue;
+            }
+            let _: () = msg_send![child, setSmartQuotesType: value];
+            let _: () = msg_send![child, setSmartDashesType: value];
+            let _: () = msg_send![child, setSmartInsertDeleteType: value];
+            let _: () = msg_send![child, reloadInputViews];
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

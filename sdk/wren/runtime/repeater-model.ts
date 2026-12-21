@@ -10,13 +10,66 @@ import { defined as checkedInvariant } from "../invariants.ts";
 // members skips them. Which types hold a template is the generated designer
 // metadata's answer (its `template`), never a type name.
 
-import type { DesignTemplate } from "../bindings/designer.ts";
+import type { DesignSlot, DesignTemplate } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { isTrayFieldKey, trayKind, trayRowWith } from "./tray-model.ts";
 
 const TEMPLATES = new Map<string, DesignTemplate>(
   DESIGNER_CONTROLS.flatMap((d) => (d.template ? [[d.widget, d.template] as const] : [])),
 );
+
+/** How a control type's cells take templates (`@wren-cells`). */
+export type CellTemplates = Extract<DesignSlot["via"], { readonly kind: "cells" }>;
+
+const CELLS = new Map<string, CellTemplates>(
+  DESIGNER_CONTROLS.flatMap((d) => {
+    const via = d.slots.map((s) => s.via).find((v): v is CellTemplates => v.kind === "cells");
+    return via ? [[d.widget, via] as const] : [];
+  }),
+);
+
+/** How a control type's cells take templates (`@wren-cells`: a table's
+ *  template columns, one slot each); null when they do not. Which types do
+ *  is the generated designer metadata's answer. */
+export function cellTemplatesOf(type: string): CellTemplates | null {
+  return CELLS.get(type) ?? null;
+}
+
+type SpecValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly SpecValue[]
+  | { readonly [key: string]: SpecValue };
+
+/** The entries of a spec value at `path` (through lists of records). */
+function entriesAt(value: SpecValue | undefined, path: readonly string[]): SpecValue[] {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value))
+    return (value as readonly SpecValue[]).flatMap((v) => entriesAt(v, path));
+  if (!path.length) return [value];
+  if (typeof value !== "object") return [];
+  const [head, ...rest] = path;
+  return head === undefined ? [] : entriesAt((value as Record<string, SpecValue>)[head], rest);
+}
+
+/** A control's template columns now: the ids of the entries of its
+ *  `@wren-cells` spec whose template field is true, in order (none for a
+ *  type whose cells take no templates). The slot names of its cell
+ *  templates. */
+export function templateColumns(control: {
+  readonly type: string;
+  readonly specs?: Readonly<Record<string, unknown>>;
+}): string[] {
+  const via = cellTemplatesOf(control.type);
+  if (!via) return [];
+  return entriesAt(control.specs?.[via.spec] as SpecValue | undefined, via.path).flatMap((e) => {
+    if (typeof e !== "object" || e === null || Array.isArray(e)) return [];
+    const r = e as Record<string, SpecValue>;
+    return r[via.field] === true && typeof r.id === "string" ? [r.id] : [];
+  });
+}
 
 /** The row template a control type's widget declares (`@wren-template`):
  *  the generated members its rows and pick go through; null when it holds
@@ -36,9 +89,10 @@ export function rowsRunAcross(control: {
   return across !== undefined && control.props?.[across.key] === across.value;
 }
 
-/** Whether a control type's controls are a row template. */
+/** Whether a control type's controls are a row template, or (`@wren-cells`)
+ *  its columns' cell templates. */
 export function holdsTemplate(type: string): boolean {
-  return TEMPLATES.has(type);
+  return TEMPLATES.has(type) || CELLS.has(type);
 }
 
 /** The Repeater's rows that are not widget properties: Items (`=`, the list
@@ -57,6 +111,8 @@ interface Nested {
   readonly id: string;
   readonly type: string;
   readonly parent?: string;
+  readonly slot?: string;
+  readonly specs?: Readonly<Record<string, unknown>>;
 }
 
 interface Placed extends Nested {
@@ -91,6 +147,68 @@ export function templateMap(
     }
   }
   return out;
+}
+
+/** The key of a template: its container's id for a row template, and
+ *  `<container id>#<column>` for a column's cell template. */
+export function templateKey(container: string, column: string | null): string {
+  return column === null ? container : `${container}#${column}`;
+}
+
+/** Each template control's template, by id: its key (`templateKey`), its
+ *  container and (a cell template's) its column — the slot of the
+ *  container's child it is in. A control under a cell-template container
+ *  in no template column now (its column went, or stopped being a
+ *  template) is in no template: it is built nowhere. */
+export function templateUnits(
+  controls: readonly Nested[],
+): Map<
+  string,
+  { readonly key: string; readonly container: string; readonly column: string | null }
+> {
+  const byId = new Map(controls.map((c) => [c.id, c]));
+  const out = new Map<
+    string,
+    { readonly key: string; readonly container: string; readonly column: string | null }
+  >();
+  for (const [id, containerId] of templateMap(controls)) {
+    const container = byId.get(containerId);
+    if (!container) continue;
+    if (!cellTemplatesOf(container.type)) {
+      out.set(id, { key: containerId, container: containerId, column: null });
+      continue;
+    }
+    // The container's direct child this control is in names the column.
+    let top = byId.get(id);
+    while (top && top.parent !== containerId) top = top.parent ? byId.get(top.parent) : undefined;
+    const column = top?.slot;
+    if (column === undefined || !templateColumns(container).includes(column)) continue;
+    out.set(id, { key: templateKey(containerId, column), container: containerId, column });
+  }
+  return out;
+}
+
+/** The controls of the cell template in `container`'s `column` (every
+ *  depth, in z-order) and how tall one cell is: the box its top-level
+ *  controls cover from the slot's top-left (at least a pixel), or 24 with
+ *  none yet. */
+export function cellTemplate<T extends Placed>(
+  controls: readonly T[],
+  container: Placed,
+  column: string,
+): { readonly controls: T[]; readonly width: number; readonly height: number } {
+  const key = templateKey(container.id, column);
+  const units = templateUnits(controls);
+  const cell = controls.filter((c) => units.get(c.id)?.key === key);
+  const top = cell.filter((c) => c.parent === container.id);
+  if (!top.length) return { controls: cell, width: container.width, height: 24 };
+  let width = 1;
+  let height = 1;
+  for (const c of top) {
+    width = Math.max(width, c.x + c.width);
+    height = Math.max(height, c.y + c.height);
+  }
+  return { controls: cell, width, height };
 }
 
 /** The ids of the Repeater's template controls (every depth), in z-order. */

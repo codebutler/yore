@@ -308,6 +308,37 @@ test("virtual icon tiles handle press, context press, and marquee", () => {
   mounted.dispose();
 });
 
+test("IconGrid opens a tile once on a touch double-tap and on a mouse double-click", () => {
+  const grid = new IconGrid()
+    .iconTile({ id: "a", icon: "file", label: "Alpha" })
+    .iconTile({ id: "b", icon: "file", label: "Beta" });
+  const opened: string[] = [];
+  grid.onOpen((id) => opened.push(id));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "touch-open-grid");
+  const tile = requiredFixtureValue(grid.tileWidget("a"), 'requires grid.tileWidget("a")');
+  const press = (clickCount: number, pointerType: "mouse" | "touch") =>
+    renderer.emit({
+      type: "press",
+      id: tile.id,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      clickCount,
+      pointerType,
+      bounds: { left: 0, top: 0, right: 80, bottom: 60, width: 80, height: 60 },
+      modifiers,
+    });
+  press(1, "touch");
+  press(2, "touch");
+  expect(opened).toEqual(["a"]);
+  press(1, "mouse");
+  expect(opened).toEqual(["a"]);
+  press(2, "mouse");
+  expect(opened).toEqual(["a", "a"]);
+  mounted.dispose();
+});
+
 test("IconGrid typeahead selects a matching label", () => {
   const grid = new IconGrid()
     .iconTile({ id: "a", icon: "file", label: "Alpha" })

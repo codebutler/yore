@@ -17,14 +17,20 @@ function fakeTimers() {
       return pending.length;
     },
   };
-  return { globals, pending };
+  const fire = (index: number) => {
+    const callback = pending[index];
+    if (!callback) throw new Error(`no timer ${String(index)}`);
+    callback();
+  };
+  return { globals, fire };
 }
 
 test("counts each timer's fires by the stack that made it, busiest first", () => {
-  const { globals, pending } = fakeTimers();
+  const { globals, fire } = fakeTimers();
   let clock = 0;
   const lines: string[] = [];
-  let stack = "Error\n    at feedObstacles (desktop-visual.ts:96:19)\n    at start (desktop-visual.ts:110:1)";
+  let stack =
+    "Error\n    at feedObstacles (desktop-visual.ts:96:19)\n    at start (desktop-visual.ts:110:1)";
   const trace = installTimerTrace({
     globals,
     now: () => clock,
@@ -35,8 +41,8 @@ test("counts each timer's fires by the stack that made it, busiest first", () =>
   globals.setInterval(() => ran++, 100);
   stack = "Error\n    at sleep (presentation.ts:110:5)";
   globals.setTimeout(() => ran++, 250);
-  for (let i = 0; i < 3; i++) pending[0]!();
-  pending[1]!();
+  for (let i = 0; i < 3; i++) fire(0);
+  fire(1);
   const entries = trace.flush();
   expect(ran).toBe(4);
   expect(entries).toEqual([
@@ -51,24 +57,24 @@ test("counts each timer's fires by the stack that made it, busiest first", () =>
   expect(lines[0]).toStartWith("[timer-trace] ");
   trace.uninstall();
   globals.setTimeout(() => ran++, 0);
-  pending[2]!();
+  fire(2);
   expect(trace.flush()).toEqual([]);
 });
 
 test("a window's end logs the window", () => {
-  const { globals, pending } = fakeTimers();
+  const { globals, fire } = fakeTimers();
   let clock = 0;
   const lines: string[] = [];
   installTimerTrace({ globals, now: () => clock, log: (line) => lines.push(line), windowMs: 1000 });
   globals.setInterval(() => {}, 100);
-  pending[0]!();
+  fire(0);
   clock = 1200;
-  pending[0]!();
+  fire(0);
   expect(lines.length).toBe(1);
 });
 
 test("the site leaves out the trace's own frames", () => {
-  expect(timerSite("Error\n at traced (timer-trace.ts:1:1)\n at a (x.ts:1:1)\n at b (y.ts:2:2)", 1)).toBe(
-    "a (x.ts:1:1)",
-  );
+  expect(
+    timerSite("Error\n at traced (timer-trace.ts:1:1)\n at a (x.ts:1:1)\n at b (y.ts:2:2)", 1),
+  ).toBe("a (x.ts:1:1)");
 });

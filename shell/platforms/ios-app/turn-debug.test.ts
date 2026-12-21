@@ -82,5 +82,6 @@ test("work counted between turns is not the next turn's", () => {
   h.tick(20);
   h.debug.mark("events");
   h.debug.end();
-  expect(JSON.parse((h.lines[0] ?? "").slice("[ios-turn] ".length)).turn).toEqual({});
+  const logged = JSON.parse((h.lines[0] ?? "").slice("[ios-turn] ".length)) as { turn: unknown };
+  expect(logged.turn).toEqual({});
 });

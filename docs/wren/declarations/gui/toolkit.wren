@@ -5287,6 +5287,18 @@ class SplitView is Widget {
   // to the second when a row is picked.
   phonePane=(value as "first" or "second")
 
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands as List(of String)
+
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands=(value as List(of String))
+
   // Shows or hides pane A (the divider hides with it).
   showA as Bool
 
@@ -5346,6 +5358,15 @@ class SplitView is Widget {
 
   // The pane a phone shows when it shows one at a time: "first" or "second".
   getPhonePane() as "first" or "second"
+
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands(names as List(of String)) as SplitView
+
+  // The commands the phone's back bar offers, by name.
+  getPhoneCommands() as List(of String)
 
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView

@@ -27,4 +27,10 @@ export class FormParseError extends Error {
 }
 
 /** The rows of a command a formula may drive (its `binds:`). */
-export const COMMAND_BIND_KEYS: readonly string[] = ["enabled", "checked", "text", "icon"];
+export const COMMAND_BIND_KEYS: readonly string[] = [
+  "enabled",
+  "visible",
+  "checked",
+  "text",
+  "icon",
+];

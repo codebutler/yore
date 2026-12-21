@@ -228,6 +228,8 @@ One command an app declares once and shows on any surface.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Null)`. Sets the text a tooltip shows; null shows the label.
 - `enabled` (Wren) — `enabled as Bool`. Lets the command run, or greys it out.
 - `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the command run, or greys it out.
+- `visible` (Wren) — `visible as Bool`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
+- `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
 - `checked` (Wren) — `checked as Bool or Null`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked=(_)` (Wren) — `checked=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `indicator` (Wren) — `indicator as "check" or "radio"`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
@@ -257,6 +259,9 @@ One command an app declares once and shows on any surface.
 - `enabled(_)` → `gui/commands.Command.enabled` — `enabled(value as Bool)`. Lets the command run, or greys it out.
 - `isEnabled()` → `gui/commands.Command.isEnabled` — `isEnabled() as Bool`. Whether the command can run.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal; binding again replaces the earlier signal.
+- `visible(_)` → `gui/commands.Command.visible` — `visible(value as Bool)`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
+- `isVisible()` → `gui/commands.Command.isVisible` — `isVisible() as Bool`. Whether the command is offered.
+- `bindVisible(_)` (Wren) — `bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `visible()` that follows a signal; binding again replaces the earlier signal.
 - `checked()` → `gui/commands.Command.checked` — `checked()`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
@@ -269,7 +274,7 @@ One command an app declares once and shows on any surface.
 - `getChildren()` → `gui/commands.Command.getChildren` — `getChildren() as List(of Command)`. The child commands of the submenu, if they were set (empty otherwise).
 - `tag(_)` → `gui/commands.Command.tag` — `tag(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
 - `getTag()` → `gui/commands.Command.getTag` — `getTag() as Any`. The value kept with `tag`, or null.
-- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled or nothing handles it.
+- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled, hidden or nothing handles it.
 - `menuItem()` → `gui/commands.Command.menuItem` — `menuItem() as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
 - `menuItem(_)` → `gui/commands.Command.menuItem` — `menuItem(options as CommandMenuItemOptions) as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
 - `toolButton()` → `gui/commands.Command.toolButton` — `toolButton() as Button`. A toolbar button that follows the command: in the "tool" look (the default) its glyph, or its label as text when it has none; in the "iconLabel" look its glyph over its label. Its tooltip reads "Label (hint)"; it is pressed while checked and disabled while the command is, and a command with a submenu opens it (a text button of one draws the labeled-picker caret after its label, `Button.dropdown()`, an icon button the corner caret). Pressing it leaves the focus where it was, so the command acts on the focused editor.
@@ -5134,6 +5139,8 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `backLabel=(_)` (Wren) — `backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
 - `phonePane` (Wren) — `phonePane as "first" or "second"`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
 - `phonePane=(_)` (Wren) — `phonePane=(value as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `phoneCommands` (Wren) — `phoneCommands as List(of String)`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
+- `phoneCommands=(_)` (Wren) — `phoneCommands=(value as List(of String))`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
 - `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
 - `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
 - `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
@@ -5150,6 +5157,8 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `bindBackLabel(_)` (Wren) — `bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `backLabel()` that follows a signal (the folder a list shows).
 - `phonePane(_)` → `gui/toolkit.SplitView.phonePane` — `phonePane(pane as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
 - `getPhonePane()` → `gui/toolkit.SplitView.getPhonePane` — `getPhonePane() as "first" or "second"`. The pane a phone shows when it shows one at a time: "first" or "second".
+- `phoneCommands(_)` → `gui/toolkit.SplitView.phoneCommands` — `phoneCommands(names as List(of String))`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
+- `getPhoneCommands()` → `gui/toolkit.SplitView.getPhoneCommands` — `getPhoneCommands() as List(of String)`. The commands the phone's back bar offers, by name.
 - `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
 - `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
 - `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.
@@ -6050,6 +6059,12 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `startupLayout=(_)` (Wren) — `startupLayout=(value as String)`. A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.
 - `empty` (Wren) — `empty as String`. The note shown while it has no panels ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no panels ("" shows none).
+- `phonePane` (Wren) — `phonePane as "panels" or "center"`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `phonePane=(_)` (Wren) — `phonePane=(value as "panels" or "center")`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `backLabel` (Wren) — `backLabel as String`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `backLabel=(_)` (Wren) — `backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `centerLabel` (Wren) — `centerLabel as String`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
+- `centerLabel=(_)` (Wren) — `centerLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
 - `mode` (Wren) — `mode as String`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `mode=(_)` (Wren) — `mode=(value as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec as DockPanelSpec)`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
@@ -6076,6 +6091,14 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `pin(_)` → `gui/tools.DockLayout.pin` — `pin(id as String)`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
 - `pin(_,_)` → `gui/tools.DockLayout.pin` — `pin(id as String, side as "left" or "right" or "top" or "bottom")`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
 - `unpin(_)` → `gui/tools.DockLayout.unpin` — `unpin(id as String)`. Dock an auto-hidden panel back where it was pinned from.
+- `phonePane(_)` → `gui/tools.DockLayout.phonePane` — `phonePane(pane as "panels" or "center")`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `getPhonePane()` → `gui/tools.DockLayout.getPhonePane` — `getPhonePane() as "panels" or "center"`. The screen a phone shows: "panels" or "center".
+- `backLabel(_)` → `gui/tools.DockLayout.backLabel` — `backLabel(text as String)`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `getBackLabel()` → `gui/tools.DockLayout.getBackLabel` — `getBackLabel() as String`. The back bar's text on a phone, as given ("" for the panel's title).
+- `bindBackLabel(_)` (Wren) — `bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `backLabel()` that follows a signal.
+- `centerLabel(_)` → `gui/tools.DockLayout.centerLabel` — `centerLabel(text as String)`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
+- `getCenterLabel()` → `gui/tools.DockLayout.getCenterLabel` — `getCenterLabel() as String`. The work area's name on the phone's forward bar, as given.
+- `bindCenterLabel(_)` (Wren) — `bindCenterLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `centerLabel()` that follows a signal.
 - `float(_)` → `gui/tools.DockLayout.float` — `float(id as String)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
 - `float(_,_)` → `gui/tools.DockLayout.float` — `float(id as String, rect as DockFloatRect)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
 - `dock(_)` → `gui/tools.DockLayout.dock` — `dock(id as String)`. Dock a floating or auto-hidden panel back where it came from.

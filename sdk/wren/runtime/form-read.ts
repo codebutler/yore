@@ -476,6 +476,7 @@ export function parseCommand(raw: unknown, at: string): CommandSpec {
     toggle: raw.toggle === true,
     checked: raw.checked === true,
     enabled: raw.enabled !== false,
+    visible: raw.visible !== false,
     handler: handler || null,
     tag: text(raw.tag, `${at}.tag`),
     ...commandBinds(raw.binds, `${at}.binds`),

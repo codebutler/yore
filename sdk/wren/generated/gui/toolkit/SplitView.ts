@@ -87,6 +87,14 @@ export const SplitView = defineClass("SplitView", {
         docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
       },
     ),
+    phoneCommands: prop(
+      t.list(t.string),
+      'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      {
+        wren: { get: "return this.getPhoneCommands()", set: "this.phoneCommands(value)" },
+        reads: t.list(t.string),
+      },
+    ),
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
       wren: { get: "return this.isShowA()", set: "this.showA(value)" },
       bind: "bindShowA",
@@ -168,6 +176,17 @@ export const SplitView = defineClass("SplitView", {
       {},
       t.enum(["first", "second"]),
       'The pane a phone shows when it shows one at a time: "first" or "second".',
+    ),
+    phoneCommands: method(
+      { names: t.list(t.string) },
+      t.void,
+      'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      { fluent: true, nowait: true },
+    ),
+    getPhoneCommands: method(
+      {},
+      t.list(t.string),
+      "The commands the phone's back bar offers, by name.",
     ),
     showA: method(
       { on: t.optional(t.bool) },

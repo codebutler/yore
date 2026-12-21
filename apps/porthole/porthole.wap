@@ -87,7 +87,7 @@ windows:
           text: item.name
           tooltip: item.detail
         props:
-          padX: 8
+          padding: "0 8"
           verticalAlignment: middle
           widthSizing: fill
       - id: c_documents

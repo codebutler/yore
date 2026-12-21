@@ -18,6 +18,7 @@ import { setWidgetDesignMode, setWidgetDesignRows } from "../../../gui/internal/
 import * as Toolkit from "../../../gui/toolkit.ts";
 import { Color, foregroundColor, type Widget } from "../../../gui/toolkit.ts";
 import { Font } from "../../../std/font.ts";
+import { Insets } from "../../../std/insets.ts";
 import { storage } from "../../../system/prefs/app-state.ts";
 import { validateArgs } from "../../../system/scripting/dictionary.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
@@ -84,6 +85,7 @@ function live(kind: PropSpec["kind"], value: PropValue): unknown {
   if (value === null) return null;
   if (kind === "color") return Color.parse(String(value));
   if (kind === "font") return Font.parse(String(value)) ?? Font.parse("default 14px");
+  if (kind === "insets") return Insets.parse(String(value));
   if (kind === "list") return String(value) === "" ? [] : String(value).split("\n");
   return value;
 }
@@ -519,7 +521,7 @@ export function widgetControlType(
     if (!param) return null;
     const [name, type] = param;
     let wire: unknown = v;
-    if (kind === "font") return null;
+    if (kind === "font" || kind === "insets") return null;
     if (kind === "color") {
       if (v === null || live(kind, v) !== null) return null;
       wire = null;
@@ -533,7 +535,7 @@ export function widgetControlType(
   };
   const sourceCalls = (
     props: Readonly<Record<string, PropValue>>,
-    names: { readonly color: string; readonly font: string },
+    names: { readonly color: string; readonly font: string; readonly insets: string },
   ): string[] => {
     const { values, calls } = freshWidget();
     const out = calls.map(([member, ...args]) => `.${member}(${args.map(wrenLiteral).join(", ")})`);
@@ -542,6 +544,7 @@ export function widgetControlType(
       if (kind === "color") return `${names.color}.parse(${wrenString(String(v))})`;
       if (kind === "font")
         return `(${names.font}.parse(${wrenString(String(v))}) || ${names.font}.parse("default 14px"))`;
+      if (kind === "insets") return `${names.insets}.parse(${wrenString(String(v))})`;
       if (kind === "list") return wrenLiteral(String(v) === "" ? [] : String(v).split("\n"));
       return wrenLiteral(v);
     };

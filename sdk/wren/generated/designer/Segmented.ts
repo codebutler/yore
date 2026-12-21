@@ -127,6 +127,16 @@ export const SegmentedDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "segmentLabels",
       label: "Segments",
       description:
@@ -134,6 +144,15 @@ export const SegmentedDesign: DesignerControl = {
       kind: "list",
       setter: "segmentLabels",
       reader: "getSegmentLabels",
+      default: "",
+    },
+    {
+      key: "value",
+      label: "Selected",
+      description: "Selects the segment whose value is `value`.",
+      kind: "text",
+      setter: "value",
+      reader: "getValue",
       default: "",
     },
     {

@@ -13,6 +13,7 @@ import { GENERATED_MODULES } from "../generated/index.ts";
 import * as Toolkit from "../../gui/toolkit.ts";
 import { Color } from "../../std/color.ts";
 import { Font } from "../../std/font.ts";
+import { Insets } from "../../std/insets.ts";
 import { storedValue } from "./designer.ts";
 
 type AnyWidget = Record<string, (value?: unknown) => unknown> & { dispose(): void };
@@ -22,6 +23,7 @@ function live(kind: string, value: DesignValue): unknown {
   if (value === null) return null;
   if (kind === "color") return Color.parse(String(value));
   if (kind === "font") return Font.parse(String(value));
+  if (kind === "insets") return Insets.parse(String(value));
   if (kind === "list") return String(value) === "" ? [] : String(value).split("\n");
   return value;
 }
@@ -111,9 +113,9 @@ describe("designer metadata", () => {
         .map((r) => r.key)
         .sort();
     // Every control's Accessible Name is derived: its default is the name the widget gives itself.
-    expect(derived("Button")).toEqual(["ariaLabel", "font", "padX", "padY", "rounded"]);
-    expect(derived("Text")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
-    expect(derived("Box")).toEqual(["ariaLabel", "padX", "padY", "rounded"]);
+    expect(derived("Button")).toEqual(["ariaLabel", "font", "padding", "rounded"]);
+    expect(derived("Text")).toEqual(["ariaLabel", "padding", "rounded"]);
+    expect(derived("Box")).toEqual(["ariaLabel", "padding", "rounded"]);
     expect(derived("Input")).toEqual(["ariaLabel"]);
   });
 

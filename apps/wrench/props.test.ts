@@ -595,22 +595,30 @@ describe("a derived row's default follows the control's other rows", () => {
 
   test("a tool Button with a glyph shows padding 0, and a stored 0 is not bold", () => {
     const d = toolButton();
-    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(0);
-    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
-    const zero = toolButton({ padX: 0 });
-    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padX).toBe(
-      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padX,
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padding).toBe("0");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padding).toBe("0");
+    const zero = toolButton({ padding: "0" });
+    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padding).toBe(
+      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padding,
     );
-    // A standard Button's default is the face's 16 / 3, and 0 is bold there.
-    const standard = setProp(doc(), "c_a", "padX", 0);
-    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 16, padY: 3 });
-    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padX).toBe(0);
+    // A standard Button's default is the face's 3 / 16, and 0 is bold there.
+    const standard = setProp(doc(), "c_a", "padding", "0");
+    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padding: "3 16" });
+    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padding).toBe("0");
   });
 
   test("12 on a tool Button with a glyph differs from its default (bold)", () => {
-    const d = toolButton({ padX: 12 });
-    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(12);
-    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+    const d = toolButton({ padding: "0 12" });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padding).toBe("0 12");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padding).toBe("0");
+  });
+
+  test("an insets row keeps its shortest text and refuses text that is no insets", () => {
+    const d = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "4 8 4 8");
+    expect(controlById(d, "t1")?.props.padding).toBe("4 8");
+    expect(() =>
+      applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "wide"),
+    ).toThrow("is not one to four numbers");
   });
 
   test("an icon Button's Accessible Name defaults to its caption, and an explicit one is bold", () => {
@@ -648,16 +656,16 @@ describe("a derived row's default follows the control's other rows", () => {
         ).props,
     ).toBe(false);
     // A value that differs from the default is still stored, an explicit 12 included.
-    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padX", 12);
+    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "0 12");
     expect(
       requiredFixtureValue(
         controlById(wide, "t1"),
         'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(wide, "t1")',
-      ).props.padX,
-    ).toBe(12);
-    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padX", 0);
+      ).props.padding,
+    ).toBe("0 12");
+    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padding", "0");
     expect(
-      "padX" in
+      "padding" in
         requiredFixtureValue(
           controlById(back, "t1"),
           'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
@@ -681,9 +689,9 @@ describe("a derived row's default follows the control's other rows", () => {
           controlById(back, "t1"),
           'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
         ),
-        new Set(["padX", "look"]),
+        new Set(["padding", "look"]),
       ),
-    ).toEqual({ padX: 0 });
+    ).toEqual({ padding: "0" });
     expect(
       unsetDerivedValues(
         BUILTIN_CONTROLS,
@@ -699,8 +707,8 @@ describe("a derived row's default follows the control's other rows", () => {
   test("editing the look moves the default the grid compares with", () => {
     const d = toolButton();
     const label = setProp(d, "t1", "look", "iconLabel");
-    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padX: 8, padY: 5 });
-    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padY).toBe(5);
+    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padding: "5 8" });
+    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padding).toBe("5 8");
   });
 });
 
@@ -950,7 +958,7 @@ describe("a placed UserControl's defaults are its own", () => {
     inner = setProp(inner, "c_btn", "iconName", "play");
     inner = setFormProp(inner, "exposed", [
       { name: "caption", control: "c_btn", prop: "text" },
-      { name: "gap", control: "c_btn", prop: "padX" },
+      { name: "gap", control: "c_btn", prop: "padding" },
     ]);
     const types = projectControls({ ...project, userControls: [{ id, doc: inner }] });
     const host = addControl(blankForm(), "Pad", { rect: { x: 0, y: 0 }, id: "u1" }).doc;
@@ -958,8 +966,8 @@ describe("a placed UserControl's defaults are its own", () => {
     const { values } = valuesFor(types, host, ["u1"]);
     expect(defaults.caption).toBe(values.caption);
     // The inner tool Button with a glyph reads 0, not Box's null.
-    expect(defaults.gap).toBe(0);
-    expect(values.gap).toBe(0);
+    expect(defaults.gap).toBe("0");
+    expect(values.gap).toBe("0");
   });
 });
 

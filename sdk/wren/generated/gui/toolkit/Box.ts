@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { Widget } from "./Widget.ts";
 
 export const Box = defineClass("Box", {
@@ -86,10 +87,24 @@ export const Box = defineClass("Box", {
         reads: t.string,
       },
     ),
-    bordered: prop(t.bool, "Draws a thin border around the box (or, given false, none).", {
-      wren: { get: "return this.isBordered()", set: "this.bordered(value)" },
-      reads: t.bool,
-    }),
+    bordered: prop(
+      t.bool,
+      "Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.",
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" }, reads: t.bool },
+    ),
+    borderColor: prop(
+      t.optional(t.value(Color)),
+      "The colour of a bordered box's border (null: the foreground at half strength).",
+      { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
+    ),
+    borderEdges: prop(
+      t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]),
+      'The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").',
+      {
+        wren: { get: "return this.getBorderEdges()", set: "this.borderEdges(value)" },
+        reads: t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]),
+      },
+    ),
   },
   methods: {
     flow: method(
@@ -124,9 +139,31 @@ export const Box = defineClass("Box", {
     bordered: method(
       { value: t.optional(t.bool) },
       t.void,
-      "Draws a thin border around the box (or, given false, none).",
+      "Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.",
       { fluent: true, nowait: true },
     ),
     isBordered: method({}, t.bool, "Whether the box has a border."),
+    borderColor: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "The colour of a bordered box's border (null: the foreground at half strength).",
+      { fluent: true, nowait: true },
+    ),
+    getBorderColor: method(
+      {},
+      t.optional(t.value(Color)),
+      "The border's colour, or null for the foreground at half strength.",
+    ),
+    borderEdges: method(
+      { value: t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]) },
+      t.void,
+      'The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").',
+      { fluent: true, nowait: true },
+    ),
+    getBorderEdges: method(
+      {},
+      t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]),
+      "The edges a bordered box draws its border along.",
+    ),
   },
 });

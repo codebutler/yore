@@ -62,7 +62,7 @@ test("stored control metadata shares live defaults without probing derived widge
     builtinControlType("Button"),
     'expected builtinControlType("Button")',
   );
-  expect(effectiveDefaults(button, { look: "tool" }, "button1")).toHaveProperty("padX");
+  expect(effectiveDefaults(button, { look: "tool" }, "button1")).toHaveProperty("padding");
 });
 
 test("the project reader has no live widget, prelude emitter or generated dispatch dependency", async () => {

@@ -55,7 +55,7 @@ windows:
           flow: row
           gap: 8
           items: center
-          padX: 6
+          padding: "0 6"
           widthSizing: fill
       - id: c_rootSelect
         type: Select
@@ -305,7 +305,6 @@ windows:
           _generation = 0
           _chartWidth = 1
           _chartHeight = 1
-          this.background = Color.window
           // A form's toolbar holds its commands; the scan root and the total
           // are controls, offered to it as toolbar items under the names its
           // arrangement gives them. Their designed row only stands in for

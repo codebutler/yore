@@ -45,6 +45,7 @@ import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_canonical } from "./std/canonical/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
+import { MODULE as m_std_insets } from "./std/insets/index.ts";
 import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
 import { MODULE as m_std_strings } from "./std/strings/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
@@ -125,6 +126,7 @@ export const GENERATED_MODULES = [
   m_std_canonical,
   m_std_color,
   m_std_font,
+  m_std_insets,
   m_std_number_format,
   m_std_strings,
   m_std_time,

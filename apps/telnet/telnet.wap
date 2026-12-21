@@ -87,7 +87,7 @@ windows:
           text: item.name
           tooltip: "item.description.value == \"\" ? \"%(item.host.value):%(item.port.value)\" : item.description.value"
         props:
-          padX: 8
+          padding: "0 8"
           verticalAlignment: middle
           widthSizing: fill
       - id: c_sessions

@@ -15,6 +15,8 @@ export type NativeSessionConfig = {
   appId?: string;
   trace?: string;
   rtcLibrary?: string;
+  /** The natives are linked into `library` (a single-file executable). */
+  linked?: boolean;
 };
 
 const sessionConfigSchema = z.looseObject({
@@ -26,6 +28,7 @@ const sessionConfigSchema = z.looseObject({
   appId: z.string().optional(),
   trace: z.string().optional(),
   rtcLibrary: z.string().optional(),
+  linked: z.boolean().optional(),
 });
 export function parseNativeSessionConfig(serialized: string | undefined): NativeSessionConfig {
   if (serialized === undefined) throw new TypeError("Native session configuration is missing");

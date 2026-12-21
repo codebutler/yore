@@ -30,6 +30,11 @@ import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
 import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
+import {
+  EMBEDDED_ASSET_NAMING,
+  signSingleExecutable,
+  writeEmbeddedResources,
+} from "./single-file.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -274,9 +279,11 @@ export function stageBundleAssets(
 
 /** Where a Bun-compiled app's bundle keeps its parts: a macOS `.app`
  *  (`Contents/MacOS/<id>`, `Contents/Resources/app`, the Skia library in
- *  `Contents/Resources/native`), or an iOS `.app`, flat (`<App>.app/<id>`,
- *  `<App>.app/app`, Skia linked into the executable). */
-export type PackagedLayout = "macos" | "ios";
+ *  `Contents/Resources/native`), an iOS `.app`, flat (`<App>.app/<id>`,
+ *  `<App>.app/app`, Skia linked into the executable), or a single macOS
+ *  executable (`single`): the resources embedded in it (`/$bunfs/root/app`,
+ *  beside its compiled entries) and every native library linked into it. */
+export type PackagedLayout = "macos" | "ios" | "single";
 
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
  *  each worker's entry): installs the bundle's resource folder (`layout`'s)
@@ -289,11 +296,13 @@ export type PackagedLayout = "macos" | "ios";
  *  and `Bun.main` is the running realm's entry. */
 export function packagedResourceRootLines(layout: PackagedLayout = "macos"): string[] {
   const resources =
-    layout === "ios"
-      ? '__yoreJoin(__yoreDirname(process.execPath), "app")'
-      : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app")';
+    layout === "single"
+      ? '__yoreJoin(__yoreDirname(Bun.main), "app")'
+      : layout === "ios"
+        ? '__yoreJoin(__yoreDirname(process.execPath), "app")'
+        : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app")';
   const native =
-    layout === "ios"
+    layout === "ios" || layout === "single"
       ? "process.execPath"
       : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/native/libyore-skia.dylib")';
   return [
@@ -333,6 +342,12 @@ function bundleFlags(args: readonly string[]) {
     /** An iOS app (`--ios-sim <template>` / `--ios <template>`): made from
      *  the iOS Bun template the native host is linked into. */
     ios?: { readonly target: IosTarget; readonly template: string };
+    /** A single macOS executable (`--single <template>`): made from the
+     *  fork-Bun template the native host is linked into
+     *  (scripts/native/bun-single-file/build-template.sh), written to
+     *  `--output <file>`. */
+    single?: string;
+    output?: string;
     sign?: string;
   } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
@@ -341,6 +356,10 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs the iOS Bun template`);
       flags.ios = { target: arg === "--ios" ? "device" : "simulator", template: resolve(value) };
+    } else if (arg === "--single" || arg === "--output") {
+      const value = args[++i];
+      if (!value) throw new Error(`${arg} needs a path`);
+      flags[arg.slice(2) as "single" | "output"] = resolve(value);
     } else if (arg === "--sign") {
       const value = args[++i];
       if (!value) throw new Error("--sign needs a codesign identity");
@@ -377,7 +396,18 @@ function bundleFlags(args: readonly string[]) {
       );
     return { flags, rest };
   }
-  if (flags.sign) throw new Error("--sign signs an iOS app: give --ios");
+  if (flags.single) {
+    // One file: no bundle, no library beside it, nothing to carry.
+    if (!flags.bun) throw new Error("A single executable is a Bun build: give --bun");
+    if (!flags.output) throw new Error("A single executable needs --output <file>");
+    if (flags.bundle || flags.library || flags.rtc || flags.yoga || flags.yogaSource)
+      throw new Error(
+        "A single executable's native code is linked into its template: drop --bundle, --library, --rtc, --yoga and --yoga-source",
+      );
+    return { flags, rest };
+  }
+  if (flags.output) throw new Error("--output names a single executable: give --single");
+  if (flags.sign) throw new Error("--sign signs an iOS app or a single executable");
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
@@ -414,6 +444,14 @@ export async function mainEntrySource(
         // The resource root is set from the bundle's resource folder before
         // any module that reads it loads.
         ...packagedResourceRootLines(layout),
+        // A single executable embeds its resources: importing them puts
+        // them in the executable (single-file.ts).
+        ...(layout === "single"
+          ? [
+              'const { embedded } = await import("./resources.ts");',
+              'if (embedded.length === 0) throw new Error("No embedded resources");',
+            ]
+          : []),
         'const { appPackage } = await import("./package.ts");',
         ...(wren
           ? [
@@ -427,13 +465,13 @@ export async function mainEntrySource(
           ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
             JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
             ");"
-          : "const { runBunPackagedApp } = await import(" +
+          : "const { runBunPackagedApp, linkedLibraries } = await import(" +
             JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
             ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
-        `await runBunPackagedApp(appPackage, bindings${wren ? ", (createWorker) => bindPackagedWren(createWorker, wrenBindings)" : ""});`,
+        `await runBunPackagedApp(appPackage, bindings${wren ? ", (createWorker) => bindPackagedWren(createWorker, wrenBindings)" : layout === "single" ? ", undefined" : ""}${layout === "single" ? ", linkedLibraries()" : ""});`,
         "",
       ].join("\n")
     : [
@@ -734,7 +772,10 @@ async function writeSource(
   // stdlib sources), while its workers compile into the executable
   // (compileWithBun). For a ScriptC build, the bidi worker (its assets are
   // packed into the binary by buildStandalone).
-  const resources = join(resolve(destination), "resources");
+  // A single executable's resources are staged beside its entries, so they
+  // embed at the module root's app/ (packagedResourceRootLines).
+  const resources =
+    layout === "single" ? join(source, "app") : join(resolve(destination), "resources");
   rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
   // What the app's code starts and names, read from all the app code its
@@ -777,6 +818,7 @@ async function writeSource(
       ...packaged.files,
       ...packaged.folders.flatMap((folder) => folder.files),
     ]);
+    if (layout === "single") writeEmbeddedResources(source, resources);
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers, layout);
     await bundleBunModuleWorkers(
@@ -859,6 +901,9 @@ export async function compileWithBun(
   /** The Bun runtime the executable is made from, when not this Bun (the
    *  iOS template, scripts/native/bun-ios/). */
   template?: string,
+  /** The executable embeds the resources staged under `<source>/app`
+   *  (a single executable): each keeps its path there. */
+  embed = false,
 ) {
   if (
     aot &&
@@ -879,6 +924,7 @@ export async function compileWithBun(
     // (with enough of them, a directory above the checkout).
     root: source,
     target: "bun",
+    ...(embed ? { naming: { asset: EMBEDDED_ASSET_NAMING } } : {}),
     compile: {
       outfile: out,
       autoloadDotenv: false,
@@ -907,6 +953,10 @@ export async function buildApp(id: string, args: string[]) {
         JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,
       )
     : undefined;
+  if (flags.single) {
+    await buildSingleApp(id, destination, flags.single, flags.output ?? "", flags.sign);
+    return;
+  }
   if (flags.ios) {
     await buildIosApp(id, destination, flags.ios, {
       out: flags.bundle ?? "",
@@ -995,6 +1045,21 @@ async function buildIosApp(
   });
 }
 
+/** Builds app `id` as one macOS executable: its source under `destination`,
+ *  compiled from the `template` its native host is linked into, its
+ *  resources embedded, then signed with the hardened runtime. */
+async function buildSingleApp(
+  id: string,
+  destination: string,
+  template: string,
+  output: string,
+  sign: string | undefined,
+) {
+  const { entry, wren, workers } = await writeSource(id, destination, true, undefined, "single");
+  await compileWithBun(entry, launcherWorkers(wren), output, false, workers, template, true);
+  signSingleExecutable(output, sign);
+}
+
 /** What `--help` (or no arguments) prints. */
 const USAGE = `Usage:
   build-app.ts <app> --bun [--aot] [--loop appkit] --library <libyore-skia.dylib>
@@ -1002,6 +1067,8 @@ const USAGE = `Usage:
                --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> --bun --aot --ios-sim|--ios <iOS Bun template> [--sign <identity>]
                --version <v> --bundle <out>.app <work dir>
+  build-app.ts <app> --bun --single <macOS Bun template> [--sign <identity>]
+               --output <executable> <work dir>
   build-app.ts <app> <renderer FFI profile> <output dir> [Yoga FFI profile]   (ScriptC)
 A bundle needs --version while package.json has none. See docs/native-desktop-manual.md.`;
 

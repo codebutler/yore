@@ -8,28 +8,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Worker } from "node:worker_threads";
-import type { Request, Response } from "../../../../sdk/wren/worker-protocol.ts";
 import { runIosDesktop } from "../../desktop-ios.ts";
-import { nodeWorker } from "../../node-worker.ts";
 import { nativeServiceWorkerFactories } from "../../service-worker-factories.ts";
 import type { AssetReader } from "../../../../shell/platforms/macos-app/window.ts";
-import { started, withBunPackagedPlatform } from "./bun-launcher.ts";
-
-/** The Wren worker compiled into the executable: worker_threads carries no
- *  OffscreenCanvas, so its VMs draw on a command stream. */
-function wrenWorker() {
-  const raw = started("wren-worker.mjs", new Worker("./wren-worker.mjs"));
-  return nodeWorker<Request, Response>(raw, (message, transfer) => {
-    if (
-      message.type === "surface" &&
-      message.op === "attach" &&
-      message.target.type !== "drawing-command-stream"
-    )
-      throw new Error("Native Wren workers require a command-stream drawing target");
-    raw.postMessage(message, [...transfer]);
-  });
-}
+import { commandStreamWrenWorker, withBunPackagedPlatform } from "./bun-launcher.ts";
 
 function resourceRoot(): string {
   const root: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
@@ -68,7 +50,7 @@ export async function runBunIosDesktop() {
         workers: {
           ...nativeServiceWorkerFactories,
           painter: painterWorker,
-          wren: wrenWorker,
+          wren: commandStreamWrenWorker,
         },
         // Log On as this user, a launch argument (`SIMCTL_CHILD_YORE_DESKTOP_USER`).
         ...(process.env["YORE_DESKTOP_USER"] ? { user: process.env["YORE_DESKTOP_USER"] } : {}),

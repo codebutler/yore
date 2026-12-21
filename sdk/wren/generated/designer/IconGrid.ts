@@ -54,6 +54,93 @@ export const IconGridDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "cursor",
+      label: "Cursor",
+      description: "The pointer's look over the widget (null: its parent's).",
+      kind: "enum",
+      options: [
+        {
+          value: "default",
+          label: "Default",
+        },
+        {
+          value: "pointer",
+          label: "Pointer",
+        },
+        {
+          value: "text",
+          label: "Text",
+        },
+        {
+          value: "grab",
+          label: "Grab",
+        },
+        {
+          value: "grabbing",
+          label: "Grabbing",
+        },
+        {
+          value: "move",
+          label: "Move",
+        },
+        {
+          value: "cell",
+          label: "Cell",
+        },
+        {
+          value: "copy",
+          label: "Copy",
+        },
+        {
+          value: "crosshair",
+          label: "Crosshair",
+        },
+        {
+          value: "not-allowed",
+          label: "Not allowed",
+        },
+        {
+          value: "none",
+          label: "None",
+        },
+        {
+          value: "zoom-in",
+          label: "Zoom in",
+        },
+        {
+          value: "zoom-out",
+          label: "Zoom out",
+        },
+        {
+          value: "col-resize",
+          label: "Col resize",
+        },
+        {
+          value: "row-resize",
+          label: "Row resize",
+        },
+        {
+          value: "ew-resize",
+          label: "Ew resize",
+        },
+        {
+          value: "ns-resize",
+          label: "Ns resize",
+        },
+        {
+          value: "nesw-resize",
+          label: "Nesw resize",
+        },
+        {
+          value: "nwse-resize",
+          label: "Nwse resize",
+        },
+      ],
+      setter: "cursor",
+      reader: "getCursor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

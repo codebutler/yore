@@ -5,6 +5,7 @@
 
 import { controlShape } from "./controls/catalog.ts";
 import type { ControlSpec } from "./form-model.ts";
+import { templateColumns } from "./repeater-model.ts";
 
 /** Whether controls of this type can hold others. A type only the project
  *  knows (a UserControl) may: the controls that name it as their parent
@@ -27,11 +28,12 @@ export function parentMap(controls: readonly ControlSpec[]): Map<string, string 
   return parent;
 }
 
-/** A container's slots now: its named ones, or one per value of its slot
- *  list (a TabbedPane's tabs, from its Tabs row). */
+/** A container's slots now: its named ones, one per value of its slot
+ *  list (a TabbedPane's tabs, from its Tabs row), and one per template
+ *  column (`@wren-cells`: a table's designed cells, by column id). */
 export function slotNames(container: ControlSpec): string[] {
   const shape = controlShape(container.type);
-  const fixed = shape.slots.map((s) => s.name);
+  const fixed = [...shape.slots.map((s) => s.name), ...templateColumns(container)];
   if (shape.slotList) {
     const value = container.props[shape.slotList];
     return [

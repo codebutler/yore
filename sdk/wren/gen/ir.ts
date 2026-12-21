@@ -85,6 +85,9 @@ export interface FieldIR {
   /** `@wren-rows-from`: the value of this spec field under which the rows
    *  come from Items. */
   readonly rowsFrom?: string;
+  /** `@wren-cell-template`: a spec's boolean field saying its entry (a
+   *  column) has a designed cell template. */
+  readonly cellTemplate?: true;
 }
 
 export interface ParamIR {
@@ -149,6 +152,10 @@ export interface MethodIR extends FunctionIR {
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
     | { readonly kind: "each" }
+    /** `cells(column) {|item, index| … }`: a `@wren-cells` class's cells
+     *  of one column, one widget per item of its `@wren-rows` (std/signal's
+     *  `cells_`), built while the table shows the item's row. */
+    | { readonly kind: "cells" }
     /** `items(source) {|item, index| … }`: a list with the on-request rows
      *  API keeps one row per item of a list, kept by identity (std/signal's
      *  `rows_`). With `default` (a class that declares the rows API and its
@@ -358,6 +365,10 @@ export interface ClassIR extends DocIR {
   /** `@wren-rows dim=<field>`: the row's boolean a designer's sketched
    *  copies set. */
   readonly rowsDim?: string;
+  /** `@wren-cells`: the hook asking for a cell (`onCellNeeded`) takes a
+   *  designer's cell templates; `cells(column, render)` builds them. A
+   *  subclass inherits it. */
+  readonly cells?: true;
   /** `@wren-tray`: a non-visual class Wrench's component tray holds an
    *  instance of (F16 § 4); the tag's text names its glyph (`icon=clock`). */
   readonly tray?: { readonly spec: string };

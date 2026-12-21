@@ -19,6 +19,8 @@ import {
   setSpec,
 } from "./form-model.ts";
 import { formDesigned } from "./prelude.ts";
+import { buildClassSource, rowBuilderName } from "./control-source.ts";
+import { slotNames as slotNamesOf } from "./control-tree.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { readYaml } from "./project-yaml.ts";
 import {
@@ -406,5 +408,142 @@ describe("the declarations, under another name", () => {
       lookup,
     );
     expect(requireFixture(still, "value-rows.test.ts:384: expected still").rows).toBeUndefined();
+  });
+});
+
+describe("a designed cell template", () => {
+  /** A table of people whose Name column is a designed cell: a label bound
+   *  to the item and a button whose handler gets the row's item and place. */
+  function templateForm() {
+    let doc = setSpec(tableForm(), "c_table", "columns", {
+      source: "items",
+      columns: [
+        { ...column, cell: "", template: true },
+        { ...column, id: "age", header: "Age", cell: "item.age", sort: "" },
+      ],
+      rows: [],
+    });
+    doc = setBind(doc, "c_table", "items", { formula: "names" });
+    doc = addControl(doc, "Text", {
+      id: "c_label",
+      name: "nameLabel",
+      parent: "c_table",
+      slot: "name",
+      rect: { x: 0, y: 0, width: 100, height: 18 },
+    }).doc;
+    doc = addControl(doc, "Button", {
+      id: "c_pick",
+      name: "pickButton",
+      parent: "c_table",
+      slot: "name",
+      rect: { x: 104, y: 0, width: 40, height: 18 },
+    }).doc;
+    doc = setBind(doc, "c_label", "text", { formula: "item.name.value" });
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_pick" ? { ...c, handlers: { Click: "pickClick" } } : c,
+      ),
+      code:
+        'import "gui/toolkit" for Window\n\nclass Window1 is Window {\n  pickClick(e, item, index) {\n    System.print("picked %(item.name.value) at %(index)")\n  }\n}\n' +
+        "class Person {\n  construct new(name, age) {\n    _name = Signal.new(name)\n    _age = age\n  }\n  name { _name }\n  age { _age }\n}\n",
+      tray: [
+        {
+          id: "t_names",
+          kind: "Signal",
+          name: "names",
+          type: "List(of Person)",
+          value: '[Person.new("Ada", 36), Person.new("Grace", 85)]',
+          props: {},
+        },
+      ],
+    };
+    return doc;
+  }
+
+  test("the template's controls are the cell's, not the form's; its column's spec rows say nothing", () => {
+    const doc = templateForm();
+    expect(slotNamesOf(doc.controls[0])).toEqual(["name"]);
+    expect(doc.controls.find((c) => c.id === "c_label")?.slot).toBe("name");
+    const source = buildClassSource({
+      name: "Window1",
+      kind: "form",
+      controls: doc.controls,
+      frame: { width: 400, height: 300 },
+      backColor: null,
+    });
+    // One cell builder for the template column, none for the plain one.
+    expect(source).toContain(`static ${rowBuilderName("c_table#name")}(form, item, index)`);
+    expect(source).not.toContain(rowBuilderName("c_table#age"));
+    // The form itself builds no template control.
+    const build = source.slice(0, source.indexOf(rowBuilderName("c_table#name")));
+    expect(build).not.toContain('"c_label"');
+  });
+
+  test("a column that stops being designed, or goes, takes its cell's controls with it in the same edit", () => {
+    const doc = templateForm();
+    const ids = (d: typeof doc) => d.controls.map((c) => c.id);
+    const columns = (template: boolean, keep = true) => ({
+      source: "items",
+      columns: [
+        ...(keep ? [{ ...column, cell: "item.name.value", template }] : []),
+        { ...column, id: "age", header: "Age", cell: "item.age", sort: "" },
+      ],
+      rows: [],
+    });
+    // Another spec change (a header) keeps the cell's controls.
+    const renamed = setSpec(doc, "c_table", "columns", {
+      ...columns(true),
+      columns: columns(true).columns.map((c) => (c.id === "age" ? { ...c, header: "Years" } : c)),
+    });
+    expect(ids(renamed)).toEqual(["c_table", "c_label", "c_pick"]);
+    // Unchecking Designed cell removes them, and so does removing the column.
+    expect(ids(setSpec(doc, "c_table", "columns", columns(false)))).toEqual(["c_table"]);
+    expect(ids(setSpec(doc, "c_table", "columns", columns(true, false)))).toEqual(["c_table"]);
+    // A child with no slot sits in the first template column, so it stays.
+    const slotless = {
+      ...doc,
+      controls: doc.controls.map((c) => (c.id === "c_pick" ? { ...c, slot: undefined } : c)),
+    };
+    expect(
+      ids(setSpec(slotless, "c_table", "columns", renamed.controls[0].specs?.columns ?? null)),
+    ).toEqual(["c_table", "c_label", "c_pick"]);
+  });
+
+  test("cells are built per row, kept by item identity, follow their item and go with their row", async () => {
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", templateForm()));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      const labels = () =>
+        run.rows("people").map((r) => run.get(requireFixture(r.nameLabel, "label"), "text"));
+      expect(labels()).toEqual(["Ada", "Grace"]);
+      expect(cellTexts(run.widget("people")).map((r) => r[1])).toEqual(["36", "85"]);
+      const before = run.rows("people").map((r) => r.nameLabel);
+      // A reorder and a new item: the kept items keep their cells.
+      await run.vm.interpret(
+        'Windows.Window1.names.set([Windows.Window1.names.value[1], Windows.Window1.names.value[0], Person.new("Lin", 7)])',
+      );
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      expect(labels()).toEqual(["Grace", "Ada", "Lin"]);
+      const after = run.rows("people").map((r) => r.nameLabel);
+      expect(after.slice(0, 2)).toEqual([before[1], before[0]]);
+      // A field the binding reads: the cell follows.
+      await run.vm.interpret('Windows.Window1.names.value[1].name.set("Ada L.")');
+      await run.settled();
+      expect(labels()).toEqual(["Grace", "Ada L.", "Lin"]);
+      // A handler gets the row's item and its place now.
+      expect(
+        await run.fire(requireFixture(run.rows("people")[1].pickButton, "pick"), "Click"),
+      ).toBe(0);
+      expect(run.vm.output()).toContain("picked Ada L. at 1\n");
+      // An item that leaves takes its cell (and its binding) with it.
+      await run.vm.interpret("Windows.Window1.names.set([Windows.Window1.names.value[2]])");
+      await run.settled();
+      expect(labels()).toEqual(["Lin"]);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      await run.vm.dispose();
+    }
   });
 });

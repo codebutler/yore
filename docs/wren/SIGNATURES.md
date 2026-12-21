@@ -2064,15 +2064,20 @@ A table of rows under sortable, resizable, reorderable column headers — Filer'
 - `multiSelect()` → `gui/lists.DataTable.multiSelect` — `multiSelect()`. The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.
 - `rowWidget(_)` → `gui/lists.DataTable.rowWidget` — `rowWidget(id as String) as Widget or Null`. The widget of the row with this id, while it is shown.
 - `visibleRowIds()` → `gui/lists.DataTable.visibleRowIds` — `visibleRowIds() as List(of String)`. The rows' ids in the order shown (sorted).
+- `getRowWidgets()` → `gui/lists.DataTable.getRowWidgets` — `getRowWidgets() as List(of Widget)`. The row widgets that exist now, in the order shown (sorted): every row, or past 400 rows the ones near the view (`visibleRange`).
+- `visibleRange()` → `gui/lists.DataTable.visibleRange` — `visibleRange() as DataTableRowRange`. Where the rows that exist now are, in the order shown: rows `start` up to (not including) `end`.
 - `items(_,_)` (Wren) — `items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num))`. Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render gives an item's row as a value (a Map of the row's fields), and every row goes to data with the item's key as its id, kept as long as the item is (by identity) wherever it moves.
 - `linkSelectedItem(_)` (Wren) — `linkSelectedItem(cell as Signal(of Any))`. Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedKey) writes the row's item, and an item that leaves the list clears the cell.
 - `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
+- `cells(_,_)` (Wren) — `cells(of T)(column as String, render as Fn(T, Num))`. Fills a column's cells (a column whose cells are requested): render makes the widget the cell of an item's row shows, built when the table shows the row and kept, by the item's identity, until the row leaves.
 - `onSelectionChange(_)` → `gui/lists.DataTable.onSelectionChange` — `onSelectionChange(fn as Fn(DataTableSelectionChangeEvent))`. The user picked a row (a click, or the arrow keys): its id. The table keeps the pick from then on (see `selectedKey`).
 - `onRowClick(_)` → `gui/lists.DataTable.onRowClick` — `onRowClick(fn as Fn(DataTableRowClick))`. Runs when a row is clicked, or reached by the arrow keys.
 - `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn as Fn(DataTableRowDblClickEvent))`. Runs when a row is double-clicked, or Enter is pressed on it.
 - `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn as Fn(DataTableRowContext))`. Runs when a row is right-clicked.
 - `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn as Fn(DataTableBackgroundContextMenuInfo))`. Runs when the table's empty area is right-clicked.
 - `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn as Fn(DataTableRowBuiltEvent))`. A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.
+- `onCellNeeded(_)` → `gui/lists.DataTable.onCellNeeded` — `onCellNeeded(fn as Fn(DataTableCellRequest))`. A cell of a `requested` column is coming into view (its row was made, or scrolled near the view): put its content in `e.cell`. A cell stays while its row is shown, whatever new data or sorting comes.
+- `onCellReleased(_)` → `gui/lists.DataTable.onCellReleased` — `onCellReleased(fn as Fn(DataTableCellRequest))`. A requested cell left the view (its row left the data or the view, or its column went or stopped being requested): `e.cell` is the program's again, to dispose with whatever it built in it.
 
 ## FileTile (class is Text, import "gui/lists")
 
@@ -2502,6 +2507,7 @@ One column of a data table: its id, header, width and how it sorts and aligns.
 - `minWidth` — `minWidth as Num or Null`. The least width a drag leaves it.
 - `maxWidth` — `maxWidth as Num or Null`. The greatest width a drag gives it.
 - `align` — `align as "left" or "right" or "center" or Null`. How its cells' content aligns ("left" by default).
+- `requested` — `requested as Bool or Null`. The program fills the column's cells on request: the table asks for the cell of each row it shows through `onCellNeeded` and gives it back through `onCellReleased` (a row's own `cells` entry for the column is not shown, though it still sorts by its `sortKeys`).
 
 ## DataTableRow (value, import "gui/lists")
 
@@ -2539,6 +2545,22 @@ The table's empty area was right-clicked: where.
 - `x` — `x as Num`. The pointer's x on the page.
 - `y` — `y as Num`. The pointer's y on the page.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowRange (value, import "gui/lists")
+
+Where the rows a table has made are, in the order shown (`visibleRange`).
+
+- `start` — `start as Num`. The first one's place.
+- `end` — `end as Num`. One past the last one's place.
+
+## DataTableCellRequest (value, import "gui/lists")
+
+A cell a table asks its program to fill (`onCellNeeded`), or gives back (`onCellReleased`): a cell of a column whose cells are `requested`.
+
+- `key` — `key as String`. The id of the row the cell is in.
+- `column` — `column as String`. The id of the cell's column.
+- `cell` — `cell as Box`. The cell: an empty box the program puts the cell's content in (`child`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## IconGridTileContext (value, import "gui/lists")
@@ -2968,7 +2990,7 @@ A desktop icon. A name alone makes a small symbol tinted in the text colour; a s
 - `name` (Wren) — `name as String`. Shows a small text-coloured icon by name.
 - `name=(_)` (Wren) — `name=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows a small text-coloured icon by name.
 - `iconName` (Wren) — `iconName as String`. The named icon in either look (setting it replaces a composite picture).
-- `iconName=(_)` (Wren) — `iconName=(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `iconName=(_)` (Wren) — `iconName=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The named icon in either look (setting it replaces a composite picture).
 - `look` (Wren) — `look as "symbol" or "picture"`. Draws a text-coloured symbol or a composed file/app picture.
 - `look=(_)` (Wren) — `look=(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
 - `metrics` (Wren) — `metrics as IconMetrics or Null`. Sets the sizes of a composed icon.
@@ -2982,6 +3004,7 @@ A desktop icon. A name alone makes a small symbol tinted in the text colour; a s
 - `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows a small text-coloured icon by name.
 - `getName()` → `gui/pictures.Icon.getName` — `getName() as String`. The small icon's name ("" when showing a composed picture).
 - `iconName(_)` → `gui/pictures.Icon.iconName` — `iconName(value as String)`. The named icon in either look (setting it replaces a composite picture).
+- `bindIconName(_)` (Wren) — `bindIconName(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `iconName()` that follows a signal.
 - `getIconName()` → `gui/pictures.Icon.getIconName` — `getIconName() as String`. The icon's name when its picture is a plain named icon, else "".
 - `look(_)` → `gui/pictures.Icon.look` — `look(value as "symbol" or "picture")`. Draws a text-coloured symbol or a composed file/app picture.
 - `getLook()` → `gui/pictures.Icon.getLook` — `getLook() as "symbol" or "picture"`. Whether this is a small symbol or a composed picture.
@@ -3699,7 +3722,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gap` (Wren) — `gap as Num`. Sets the space between the children, in pixels.
 - `gap=(_)` (Wren) — `gap=(value as Num)`. Sets the space between the children, in pixels.
 - `padding` (Wren) — `padding as Insets`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
-- `padding=(_)` (Wren) — `padding=(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `padding=(_)` (Wren) — `padding=(value as Num or Insets or Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets))`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
 - `padX` (Wren) — `padX as Num`. Sets the padding on the left and right, in pixels.
 - `padX=(_)` (Wren) — `padX=(value as Num)`. Sets the padding on the left and right, in pixels.
 - `padY` (Wren) — `padY as Num`. Sets the padding on the top and bottom, in pixels.
@@ -3792,8 +3815,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `wordBreak=(_)` (Wren) — `wordBreak=(value as "normal" or "break-all" or "break-word" or Null)`. How long words break at the edge: "normal", "break-all" or "break-word".
 - `italic` (Wren) — `italic as Bool or Null`. Slants the text (on), or sets it upright.
 - `italic=(_)` (Wren) — `italic=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Slants the text (on), or sets it upright.
-- `cursor` (Wren) — `cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null`. The pointer's look over the widget.
-- `cursor=(_)` (Wren) — `cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)`. The pointer's look over the widget.
+- `cursor` (Wren) — `cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null`. The pointer's look over the widget (null: its parent's).
+- `cursor=(_)` (Wren) — `cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)`. The pointer's look over the widget (null: its parent's).
 - `pointerEvents` (Wren) — `pointerEvents as "auto" or "none" or Null`. Whether the widget takes presses ("auto") or lets them through ("none").
 - `pointerEvents=(_)` (Wren) — `pointerEvents=(value as "auto" or "none" or Null)`. Whether the widget takes presses ("auto") or lets them through ("none").
 - `ownsTouch` (Wren) — `ownsTouch as Bool or Null`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
@@ -3980,6 +4003,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gaps(_,_)` → `gui/toolkit.Widget.gaps` — `gaps(row as Num, column as Num)`. The space between rows and between columns of children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value as Num)`. Sets the padding on all four sides, in pixels.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `bindPadding(_)` (Wren) — `bindPadding(signal as Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets))`. Follows a signal with the space inside the widget's edges (see `padding`).
 - `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Insets`. The space inside each edge, in pixels: what each side was given, else the widget's own default.
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
 - `getPadX()` → `gui/toolkit.Widget.getPadX` — `getPadX() as Num`. The padding left and right, in pixels (the left side's, where the sides differ).
@@ -4227,8 +4251,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `italic(_)` → `gui/toolkit.Widget.italic` — `italic(on as Bool)`. Slants the text (on), or sets it upright.
 - `isItalic()` → `gui/toolkit.Widget.isItalic` — `isItalic() as Bool or Null`. Whether the text is slanted, or null where it takes its parent's.
 - `bindItalic(_)` (Wren) — `bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is italic.
-- `cursor()` → `gui/toolkit.Widget.cursor` — `cursor()`. The pointer's look over the widget.
-- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
+- `cursor()` → `gui/toolkit.Widget.cursor` — `cursor()`. The pointer's look over the widget (null: its parent's).
+- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget (null: its parent's).
 - `getCursor()` → `gui/toolkit.Widget.getCursor` — `getCursor() as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null`. The pointer's look over the widget, or null where none was set (or the pointer is an image).
 - `cursorImage(_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.

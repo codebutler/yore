@@ -682,7 +682,7 @@ class Widget is WidgetNode {
 
   // Sets the space inside the widget's edges: a number for every side, or
   // Insets for each side on its own.
-  padding=(value as Num or Insets)
+  padding=(value as Num or Insets or Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets))
 
   // Sets the padding on the left and right, in pixels.
   padX as Num
@@ -1008,10 +1008,10 @@ class Widget is WidgetNode {
   // Slants the text (on), or sets it upright.
   italic=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)
 
   // Whether the widget takes presses ("auto") or lets them through ("none").
@@ -1719,6 +1719,10 @@ class Widget is WidgetNode {
   // Sets the space inside the widget's edges: a number for every side, or
   // Insets for each side on its own.
   padding(value as Num or Insets) as Widget
+
+  // Follows a signal with the space inside the widget's edges (see
+  // `padding`).
+  bindPadding(signal as Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets)) as Widget
 
   // The space inside each edge, in pixels: what each side was given, else the
   // widget's own default.
@@ -2596,10 +2600,10 @@ class Widget is WidgetNode {
   // Follows a signal with whether the text is italic.
   bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor() as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
 
   // The pointer's look over the widget, or null where none was set (or the

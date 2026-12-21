@@ -1,6 +1,8 @@
 // A new window's first frame is complete: it is held back from presentation
 // until the masks and images it shows have loaded, or a short deadline
-// passes (`SkiaTree.updateFirstPaintHold`).
+// passes (`SkiaTree.updateFirstPaintHold`). The deadline runs on a clock the
+// test advances (`SkiaTarget.deadlines`), never on wall time, so a runner that
+// stalls between turns cannot release a window early (#2917).
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,12 +33,43 @@ maskSurface.dispose();
 
 const TILE = Color.rgb(200, 30, 40);
 
+/** A deadline clock that moves only when the test advances it. */
+function manualDeadlines() {
+  let now = 0;
+  const timers = new Set<{ readonly at: number; readonly fn: () => void }>();
+  return {
+    now: () => now,
+    after(ms: number, fn: () => void) {
+      const timer = { at: now + ms, fn };
+      timers.add(timer);
+      return () => {
+        timers.delete(timer);
+      };
+    },
+    /** Moves the clock on, running each timer that falls due. */
+    advance(ms: number) {
+      now += ms;
+      for (const timer of [...timers].sort((a, b) => a.at - b.at))
+        if (timer.at <= now && timers.delete(timer)) timer.fn();
+    },
+  };
+}
+
+/** Blocks the thread for `ms` of wall time, as a loaded runner stalls. */
+function stall(ms: number) {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    // spin
+  }
+}
+
 /** A window of `tiles` masked tiles at (`left`, `top`) on a 480×360 surface,
  *  whose mask reads wait for the test (`arrive`, `fail`). */
 function heldWindow(options: { tiles?: number; left?: number; top?: number } = {}) {
   const surface = requireFixture(kit.MakeSurface(480, 360), "expected a surface");
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
+  const deadlines = manualDeadlines();
   const reads = new Map<string, { resolve: (bytes: Uint8Array) => void; reject: () => void }>();
   const tiles = Array.from({ length: options.tiles ?? 6 }, (_, i) =>
     new Box()
@@ -63,6 +96,7 @@ function heldWindow(options: { tiles?: number; left?: number; top?: number } = {
     scale: 1,
     palette: themePalette("light"),
     reducedMotion: true,
+    deadlines,
     invalidate: () => {
       invalidations++;
     },
@@ -132,6 +166,7 @@ function heldWindow(options: { tiles?: number; left?: number; top?: number } = {
     tileShown,
     windowDrawn,
     turns,
+    deadlines,
     invalidations: () => invalidations,
     async arriveAll() {
       // The reads start from the mask jobs' queue.
@@ -168,6 +203,24 @@ test("a window whose masks are loading is held back, then shown with them", asyn
   }
 });
 
+test("a runner that stalls past the deadline's length does not release a held window", async () => {
+  const w = heldWindow();
+  try {
+    w.root.reveal(false);
+    expect(w.windowDrawn()).toBe(false);
+    await w.turns();
+    // More wall time than the whole hold, between two turns.
+    stall(FIRST_PAINT_HOLD_MS + 60);
+    await w.turns();
+    expect(w.windowDrawn()).toBe(false);
+    expect(w.tree.firstPaintHeld).toBe(true);
+    await w.arriveAll();
+    expect(w.tileShown()).toBe(true);
+  } finally {
+    w.dispose();
+  }
+});
+
 test("a window away from the surface's origin is held for the masks it shows", async () => {
   const w = heldWindow({ left: 200, top: 160 });
   try {
@@ -192,13 +245,15 @@ test("a window with nothing loading is shown on its first frame", () => {
   }
 });
 
-test("a hold never outlives its deadline: the window shows, asking for a frame", async () => {
+test("a hold never outlives its deadline: the window shows, asking for a frame", () => {
   const w = heldWindow();
   try {
     w.root.reveal(false);
     expect(w.windowDrawn()).toBe(false);
     const asked = w.invalidations();
-    await Bun.sleep(FIRST_PAINT_HOLD_MS + 20);
+    w.deadlines.advance(FIRST_PAINT_HOLD_MS - 1);
+    expect(w.windowDrawn()).toBe(false);
+    w.deadlines.advance(1);
     expect(w.tree.firstPaintHeld).toBe(false);
     expect(w.invalidations()).toBeGreaterThan(asked);
     expect(w.windowDrawn()).toBe(true);
@@ -232,7 +287,7 @@ test("a window hidden while held is not shown by its deadline, and holds again w
     w.root.visible(false);
     w.mounted.flush();
     expect(w.tree.firstPaintHeld).toBe(false);
-    await Bun.sleep(FIRST_PAINT_HOLD_MS + 20);
+    w.deadlines.advance(FIRST_PAINT_HOLD_MS + 20);
     w.root.visible(true);
     w.mounted.flush();
     expect(w.tree.firstPaintHeld).toBe(true);
@@ -244,11 +299,11 @@ test("a window hidden while held is not shown by its deadline, and holds again w
   }
 });
 
-test("a window closed while held lets its deadline go", async () => {
+test("a window closed while held lets its deadline go", () => {
   const w = heldWindow();
   w.root.reveal(false);
   expect(w.windowDrawn()).toBe(false);
   w.dispose();
-  await Bun.sleep(FIRST_PAINT_HOLD_MS + 20);
+  w.deadlines.advance(FIRST_PAINT_HOLD_MS + 20);
   expect(w.tree.firstPaintHeld).toBe(false);
 });

@@ -2927,6 +2927,18 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
         o.orientation(a.value);
       },
       getOrientation: (_a, _c) => o.getOrientation(),
+      mobileBehavior: (a, _c) => {
+        o.mobileBehavior(a.value);
+      },
+      getMobileBehavior: (_a, _c) => o.getMobileBehavior(),
+      backLabel: (a, _c) => {
+        o.backLabel(a.text);
+      },
+      getBackLabel: (_a, _c) => o.getBackLabel(),
+      phonePane: (a, _c) => {
+        o.phonePane(a.pane);
+      },
+      getPhonePane: (_a, _c) => o.getPhonePane(),
       showA: (a, _c) => {
         o.showA(opt(a.on));
       },

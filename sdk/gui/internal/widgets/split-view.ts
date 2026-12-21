@@ -149,6 +149,9 @@ export class SplitView extends Widget {
   readonly #drawerOpen: Signal<boolean> = signal(false);
   readonly #drillPane: Signal<"a" | "b"> = signal("a");
   #hostWidth: number | null = null;
+  /** `mobileBehavior()` and `backLabel()` given after construction (they win over the options). */
+  #behaviorSet: SplitViewMobileBehavior | null = null;
+  #backLabelSet: string | null = null;
   #compactChrome: {
     readonly bar: Box;
     readonly toggle: Button;
@@ -202,19 +205,18 @@ export class SplitView extends Widget {
       this.#restore(widgetStateIn(services, "SplitView"));
     });
     this.children([paneA, this.divider, paneB]);
-    if (this.#behavior() !== "none") {
-      this.onResize((event) => {
-        if (event.id !== this.id || !(event.width > 0)) return;
-        this.#hostWidth = event.width;
-        this.#syncCompact();
-        if (untrack(() => this.#compact.get() && this.#drawerOpen.get())) {
-          this.#applyCompactState();
-        }
-      });
-      this.afterMount(() => {
-        this.#syncCompact();
-      });
-    }
+    // Watched whatever the phone layout is now: `mobileBehavior()` may change it.
+    this.onResize((event) => {
+      if (event.id !== this.id || !(event.width > 0)) return;
+      this.#hostWidth = event.width;
+      this.#syncCompact();
+      if (untrack(() => this.#compact.get() && this.#drawerOpen.get())) {
+        this.#applyCompactState();
+      }
+    });
+    this.afterMount(() => {
+      this.#syncCompact();
+    });
     this.own(() => {
       this.#releaseCompactEscape?.();
       this.#releaseCompactEscape = null;
@@ -231,6 +233,9 @@ export class SplitView extends Widget {
         } else {
           this.#restoreDesktopState(showA, showB);
         }
+        untrack(() => {
+          this.#refreshAncestors();
+        });
       }),
     );
     // A ratio split gives pane B its share back when it reappears.
@@ -317,6 +322,85 @@ export class SplitView extends Widget {
   /** How the panes are laid out: "horizontal" (side by side) or "vertical". */
   getOrientation(): "horizontal" | "vertical" {
     return this.#axis === "y" ? "vertical" : "horizontal";
+  }
+
+  /**
+   * How the split adapts on a phone (narrower than 520 pixels): "drawer"
+   * (the first pane slides over the second from a button), "drill" (one
+   * pane at a time: the first, then the second under a back bar), "stack"
+   * (one above the other) or "none" (as on the desktop). A horizontal
+   * split uses a drawer and a vertical one stays as it is unless told.
+   *
+   * @wren-design label=Phone_Layout
+   * @wren-default auto
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * System.print(split.getMobileBehavior()) //> drawer
+   * split.mobileBehavior("drill")
+   * System.print(split.getMobileBehavior()) //> drill
+   * ```
+   */
+  mobileBehavior(value: SplitViewMobileBehavior): this {
+    if (value === this.#behavior()) return this;
+    this.#behaviorSet = value;
+    // Leave the old phone layout, then take the new one if the split is narrow.
+    if (untrack(() => this.#compact.get())) {
+      this.#setDrawerOpen(false);
+      this.#compact.set(false);
+    }
+    this.#syncCompact();
+    return this;
+  }
+
+  /** How the split adapts on a phone: "drawer", "drill", "stack" or "none". */
+  getMobileBehavior(): SplitViewMobileBehavior {
+    return this.#behavior();
+  }
+
+  /**
+   * The text of the back bar over the second pane when a phone shows one
+   * pane at a time (the "drill" layout).
+   *
+   * @wren-design label=Back_Label
+   * @wren-default Back
+   */
+  backLabel(text: string): this {
+    this.#backLabelSet = text;
+    if (untrack(() => this.#compact.get())) this.#applyCompactState();
+    return this;
+  }
+
+  /** The back bar's text on a phone. */
+  getBackLabel(): string {
+    return this.#backLabelSet ?? this.#opts.backLabel ?? "Back";
+  }
+
+  /**
+   * Which pane a phone shows when it shows one at a time (the "drill"
+   * layout): "first", or "second" under its back bar. The user moves
+   * between them: a back bar goes to the first, and a list split
+   * (`ListDetail`) goes to the second when a row is picked.
+   *
+   * @wren-design label=Phone_Pane
+   * @wren-default first
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * split.phonePane("second")
+   * System.print(split.getPhonePane()) //> second
+   * ```
+   */
+  phonePane(pane: "first" | "second"): this {
+    this._setCompactPane(pane === "second" ? "b" : "a");
+    return this;
+  }
+
+  /** The pane a phone shows when it shows one at a time: "first" or "second". */
+  getPhonePane(): "first" | "second" {
+    return this.#drillPane.get() === "b" ? "second" : "first";
   }
 
   /** @internal Whether compact single-pane mode is currently active. */
@@ -570,6 +654,7 @@ export class SplitView extends Widget {
   // ── Responsive compact mode ────────────────────────────────────────────────
 
   #behavior(): SplitViewMobileBehavior {
+    if (this.#behaviorSet) return this.#behaviorSet;
     if (this.#opts.mobileBehavior) return this.#opts.mobileBehavior;
     return this.#axis === "x" ? "drawer" : "none";
   }
@@ -579,7 +664,13 @@ export class SplitView extends Widget {
   }
 
   #syncCompact(): void {
-    if (this.#behavior() === "none") return;
+    if (this.#behavior() === "none") {
+      if (untrack(() => this.#compact.get())) {
+        this.#setDrawerOpen(false);
+        this.#compact.set(false);
+      }
+      return;
+    }
     const threshold = this.#compactThreshold();
     let width = this.#hostWidth;
     if (width === null && initializeMobileShell()) {
@@ -772,8 +863,10 @@ export class SplitView extends Widget {
       const onDetail = untrack(() => this.#drillPane.get()) === "b";
       chrome.backdrop.hidden(true);
       chrome.backing.hidden(true);
-      chrome.bar.justify("start").hidden(!onDetail);
-      const backLabel = this.#opts.backLabel ?? "Back";
+      // One back bar at a time: a split drilled into its second pane inside
+      // this one's second pane shows its own, and goes back first.
+      chrome.bar.justify("start").hidden(!onDetail || this.#drilledInside(this.paneB));
+      const backLabel = this.getBackLabel();
       chrome.toggle.iconName("chevron-left").text(backLabel).ariaLabel(backLabel);
       widgetKernel(this.paneA).layout(fillPane);
       widgetKernel(this.paneB).layout(fillPane);
@@ -834,6 +927,30 @@ export class SplitView extends Widget {
       zIndex: 12,
     });
     secondary.hidden(false);
+  }
+
+  /** Whether a split inside `root` shows its second pane under its own back bar. */
+  #drilledInside(root: Widget): boolean {
+    for (const child of root.childNodes) {
+      if (!(child instanceof Widget) || child.isHidden()) continue;
+      if (child instanceof SplitView && child.#showsBackBar()) return true;
+      if (this.#drilledInside(child)) return true;
+    }
+    return false;
+  }
+
+  #showsBackBar(): boolean {
+    return (
+      untrack(() => this.#compact.get() && this.#drillPane.get() === "b") &&
+      this.#behavior() === "drill"
+    );
+  }
+
+  /** A drilled split around this one shows its back bar only while this one does not. */
+  #refreshAncestors(): void {
+    for (let at = this.parent; at; at = at.parent) {
+      if (at instanceof SplitView && untrack(() => at.#compact.get())) at.#applyCompactState();
+    }
   }
 
   #restoreDesktopState(showA: boolean, showB: boolean): void {

@@ -62,6 +62,16 @@ export const SplitViewDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "backLabel",
+      label: "Back Label",
+      description:
+        'The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).',
+      kind: "text",
+      setter: "backLabel",
+      reader: "getBackLabel",
+      default: "Back",
+    },
+    {
       key: "background",
       label: "Background",
       description:
@@ -165,6 +175,55 @@ export const SplitViewDesign: DesignerControl = {
       setter: "orientation",
       reader: "getOrientation",
       default: "horizontal",
+    },
+    {
+      key: "mobileBehavior",
+      label: "Phone Layout",
+      description:
+        'How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.',
+      kind: "enum",
+      options: [
+        {
+          value: "drawer",
+          label: "Drawer",
+        },
+        {
+          value: "drill",
+          label: "Drill",
+        },
+        {
+          value: "stack",
+          label: "Stack",
+        },
+        {
+          value: "none",
+          label: "None",
+        },
+      ],
+      setter: "mobileBehavior",
+      reader: "getMobileBehavior",
+      default: "drawer",
+      derived: true,
+    },
+    {
+      key: "phonePane",
+      label: "Phone Pane",
+      description:
+        'Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.',
+      kind: "enum",
+      options: [
+        {
+          value: "first",
+          label: "First",
+        },
+        {
+          value: "second",
+          label: "Second",
+        },
+      ],
+      setter: "phonePane",
+      reader: "getPhonePane",
+      default: "first",
     },
     {
       key: "position",

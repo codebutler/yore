@@ -176,8 +176,8 @@ export class Sidebar extends Widget {
   }
 
   /**
-   * Replaces the groups of rows (their counts and badges included); the
-   * picked row stays picked when its id is still there.
+   * Replaces the groups of rows (their counts and badges included; null:
+   * none); the picked row stays picked when its id is still there.
    *
    * @example
    * ```wren
@@ -186,12 +186,14 @@ export class Sidebar extends Widget {
    * rail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])
    * System.print(rail.getGroups()[0].items[0].badgeCount) //> 3
    * ```
+   *
+   * @wren-design label=Groups row=formula
    */
-  groups(groups: readonly SidebarGroup[]): this {
+  groups(groups: readonly SidebarGroup[] | null): this {
     // Drawn untracked: a binding's effect calls this, and must follow only
     // the groups it was given.
     untrack(() => {
-      this.#build(groups);
+      this.#build(groups ?? []);
     });
     return this;
   }
@@ -245,7 +247,11 @@ export class Sidebar extends Widget {
     return this.own(effect(() => this.empty(text.get())));
   }
 
-  /** Picks the row whose id is `value` (null: none). */
+  /**
+   * Picks the row whose id is `value` (null: none).
+   *
+   * @wren-design label=Value
+   */
   value(value: string | null): this {
     this.#current.set(value);
     return this;

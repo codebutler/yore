@@ -584,7 +584,10 @@ describe("F3 controls", () => {
       // Every prop the Properties window can edit has a stored default
       // (geometry, name and tabIndex live on the spec); a derived row's
       // default depends on the other rows, so a new control stores none.
-      const derived = new Set(kind.design.rows.filter((r) => r.derived).map((r) => r.key));
+      // A formula row (a value only a formula gives) stores nothing either.
+      const derived = new Set(
+        kind.design.rows.filter((r) => r.derived || r.kind === "formula").map((r) => r.key),
+      );
       for (const spec of kind.props) {
         if (["name", "left", "top", "width", "height", "tabIndex"].includes(spec.key)) continue;
         if (derived.has(spec.key)) expect(c.props).not.toHaveProperty(spec.key);

@@ -1727,13 +1727,13 @@ class Sidebar is Widget {
   // Makes the rail with its groups of rows, none picked.
   construct new(groups as List(of SidebarGroup))
 
-  // Replaces the groups of rows (their counts and badges included); the
-  // picked row stays picked when its id is still there.
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
   groups as List(of SidebarGroup)
 
-  // Replaces the groups of rows (their counts and badges included); the
-  // picked row stays picked when its id is still there.
-  groups=(value as List(of SidebarGroup) or Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))
 
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels as List(of String)
@@ -1753,8 +1753,12 @@ class Sidebar is Widget {
   // Picks the row whose id is `value` (null: none).
   value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
-  // Replaces the groups of rows (their counts and badges included); the
-  // picked row stays picked when its id is still there.
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups() as Sidebar
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
   groups(groups as List(of SidebarGroup)) as Sidebar
 
   // The groups of rows, as last given.

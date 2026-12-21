@@ -909,19 +909,21 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
       ...base.methods,
       groups: (a, _c) => {
         o.groups(
-          a.groups.map((x) =>
-            ((r) => ({
-              ...compact(r),
-              items: r.items.map((x) =>
+          a.groups == null
+            ? null
+            : a.groups.map((x) =>
                 ((r) => ({
                   ...compact(r),
-                  label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
-                  trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                  items: r.items.map((x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
+                      trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                    }))(x),
+                  ),
+                  extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
                 }))(x),
               ),
-              extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
-            }))(x),
-          ),
         );
       },
       getGroups: (_a, _c) => {

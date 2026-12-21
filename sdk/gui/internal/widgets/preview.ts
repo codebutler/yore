@@ -66,6 +66,8 @@ export class Preview extends Widget {
   /**
    * Shows the card for the letter with mailbox id `id` (null: nothing). The
    * same id again changes nothing.
+   *
+   * @wren-design label=Letter row=formula
    */
   letter(id: string | null): this {
     if (id === this.#letter) return this;

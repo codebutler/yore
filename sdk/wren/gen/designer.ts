@@ -552,6 +552,8 @@ export async function probeDesigner(
         continue;
       }
       const withDefaults: DesignRow[] = rows.map(({ defaultTag, ...row }) => {
+        // A formula row stores nothing: there is no default to read.
+        if (row.kind === "formula") return { ...row, default: null };
         if (defaultTag !== undefined && defaultTag !== DERIVED_DEFAULT)
           return { ...row, default: literal(defaultTag) };
         const read = widget[row.reader];

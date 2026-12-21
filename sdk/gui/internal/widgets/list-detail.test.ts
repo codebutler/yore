@@ -72,3 +72,57 @@ test("ListDetail drills from list to detail with a Back bar on narrow viewports"
     host.environment.dispose();
   }
 });
+
+test("nested phone drills show one back bar: the innermost goes back first", () => {
+  const host = recordingEnvironment(390, true);
+  try {
+    const inner = new ListDetail(new Box(), new Text("Reader")).orientation("vertical");
+    const outer = new ListDetail(new Box(), inner).backLabel("Folders").phonePane("second");
+    const mounted = widgetKernel(outer).mount(host.renderer, "root", host.environment);
+    host.renderer.emit({ type: "resize", id: outer.id, width: 390, height: 700 });
+    host.renderer.emit({ type: "resize", id: inner.id, width: 390, height: 600 });
+    const outerBar = outer.childNodes[0] as Box;
+    const innerBar = inner.childNodes[0] as Box;
+
+    // Starts on the second pane (the list), under the outer "Folders" bar.
+    expect(outer.getPhonePane()).toBe("second");
+    expect(outerBar.isHidden()).toBe(false);
+    expect((outerBar.childNodes[0] as Button).getText()).toBe("Folders");
+    expect(innerBar.isHidden()).toBe(true);
+
+    // Drilling into the reader hands the bar to the inner split.
+    inner._showDetail();
+    expect(outerBar.isHidden()).toBe(true);
+    expect(innerBar.isHidden()).toBe(false);
+
+    // Its Back returns to the list, and the outer bar comes back.
+    (innerBar.childNodes[0] as Button).activate();
+    expect(inner._activeCompactPane()).toBe("list");
+    expect(innerBar.isHidden()).toBe(true);
+    expect(outerBar.isHidden()).toBe(false);
+    mounted.dispose();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a split's phone layout is a row: none leaves the phone layout", () => {
+  const host = recordingEnvironment(390, true);
+  try {
+    const split = new ListDetail(new Box(), new Box());
+    expect(split.getMobileBehavior()).toBe("drill");
+    const mounted = widgetKernel(split).mount(host.renderer, "root", host.environment);
+    host.renderer.emit({ type: "resize", id: split.id, width: 390, height: 700 });
+    expect(split._isCompact()).toBe(true);
+    split.mobileBehavior("none");
+    expect(split._isCompact()).toBe(false);
+    expect(split.paneA.isHidden()).toBe(false);
+    expect(split.paneB.isHidden()).toBe(false);
+    split.mobileBehavior("stack");
+    expect(split._isCompact()).toBe(true);
+    expect(split.getMobileBehavior()).toBe("stack");
+    mounted.dispose();
+  } finally {
+    host.environment.dispose();
+  }
+});

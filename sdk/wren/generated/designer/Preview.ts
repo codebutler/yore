@@ -128,6 +128,16 @@ export const PreviewDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "letter",
+      label: "Letter",
+      description:
+        "Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.",
+      kind: "formula",
+      setter: "letter",
+      reader: "getLetter",
+      default: null,
+    },
+    {
       key: "margin",
       label: "Margin",
       description:

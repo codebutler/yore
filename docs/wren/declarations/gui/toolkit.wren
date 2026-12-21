@@ -5270,6 +5270,40 @@ class SplitView is Widget {
   // its size along the new direction.
   orientation=(value as "horizontal" or "vertical")
 
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior as "drawer" or "drill" or "stack" or "none"
+
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior=(value as "drawer" or "drill" or "stack" or "none")
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel as String
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel=(value as String)
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane as "first" or "second"
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane=(value as "first" or "second")
+
   // Shows or hides pane A (the divider hides with it).
   showA as Bool
 
@@ -5300,6 +5334,32 @@ class SplitView is Widget {
 
   // How the panes are laid out: "horizontal" (side by side) or "vertical".
   getOrientation() as "horizontal" or "vertical"
+
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior(value as "drawer" or "drill" or "stack" or "none") as SplitView
+
+  // How the split adapts on a phone: "drawer", "drill", "stack" or "none".
+  getMobileBehavior() as "drawer" or "drill" or "stack" or "none"
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel(text as String) as SplitView
+
+  // The back bar's text on a phone.
+  getBackLabel() as String
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane(pane as "first" or "second") as SplitView
+
+  // The pane a phone shows when it shows one at a time: "first" or "second".
+  getPhonePane() as "first" or "second"
 
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView

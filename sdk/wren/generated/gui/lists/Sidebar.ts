@@ -53,33 +53,35 @@ export const Sidebar = defineClass("Sidebar", {
   },
   props: {
     groups: prop(
-      t.list(
-        t.record(
-          {
-            header: t.optional(t.string),
-            items: t.list(
-              t.record(
-                {
-                  id: t.string,
-                  label: t.oneOf(t.string, t.handle(Widget)),
-                  count: t.optional(t.num),
-                  badgeCount: t.optional(t.num),
-                  leadingDot: t.optional(t.bool),
-                  leadingDotTooltip: t.optional(t.string),
-                  trailingIcon: t.optional(t.string),
-                  trailing: t.optional(t.handle(Widget)),
-                  disabled: t.optional(t.bool),
-                  stacked: t.optional(t.bool),
-                },
-                "SidebarItemSpec",
+      t.optional(
+        t.list(
+          t.record(
+            {
+              header: t.optional(t.string),
+              items: t.list(
+                t.record(
+                  {
+                    id: t.string,
+                    label: t.oneOf(t.string, t.handle(Widget)),
+                    count: t.optional(t.num),
+                    badgeCount: t.optional(t.num),
+                    leadingDot: t.optional(t.bool),
+                    leadingDotTooltip: t.optional(t.string),
+                    trailingIcon: t.optional(t.string),
+                    trailing: t.optional(t.handle(Widget)),
+                    disabled: t.optional(t.bool),
+                    stacked: t.optional(t.bool),
+                  },
+                  "SidebarItemSpec",
+                ),
               ),
-            ),
-            extra: t.optional(t.handle(Widget)),
-          },
-          "SidebarGroup",
+              extra: t.optional(t.handle(Widget)),
+            },
+            "SidebarGroup",
+          ),
         ),
       ),
-      "Replaces the groups of rows (their counts and badges included); the picked row stays picked when its id is still there.",
+      "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
       {
         wren: { get: "return this.getGroups()", set: "this.groups(value)" },
         bind: "bindGroups",
@@ -111,35 +113,37 @@ export const Sidebar = defineClass("Sidebar", {
   methods: {
     groups: method(
       {
-        groups: t.list(
-          t.record(
-            {
-              header: t.optional(t.string),
-              items: t.list(
-                t.record(
-                  {
-                    id: t.string,
-                    label: t.oneOf(t.string, t.handle(Widget)),
-                    count: t.optional(t.num),
-                    badgeCount: t.optional(t.num),
-                    leadingDot: t.optional(t.bool),
-                    leadingDotTooltip: t.optional(t.string),
-                    trailingIcon: t.optional(t.string),
-                    trailing: t.optional(t.handle(Widget)),
-                    disabled: t.optional(t.bool),
-                    stacked: t.optional(t.bool),
-                  },
-                  "SidebarItemSpec",
+        groups: t.optional(
+          t.list(
+            t.record(
+              {
+                header: t.optional(t.string),
+                items: t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      label: t.oneOf(t.string, t.handle(Widget)),
+                      count: t.optional(t.num),
+                      badgeCount: t.optional(t.num),
+                      leadingDot: t.optional(t.bool),
+                      leadingDotTooltip: t.optional(t.string),
+                      trailingIcon: t.optional(t.string),
+                      trailing: t.optional(t.handle(Widget)),
+                      disabled: t.optional(t.bool),
+                      stacked: t.optional(t.bool),
+                    },
+                    "SidebarItemSpec",
+                  ),
                 ),
-              ),
-              extra: t.optional(t.handle(Widget)),
-            },
-            "SidebarGroup",
+                extra: t.optional(t.handle(Widget)),
+              },
+              "SidebarGroup",
+            ),
           ),
         ),
       },
       t.void,
-      "Replaces the groups of rows (their counts and badges included); the picked row stays picked when its id is still there.",
+      "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
       {
         fluent: true,
         nowait: true,

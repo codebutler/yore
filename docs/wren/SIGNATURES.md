@@ -2447,15 +2447,16 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
-- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the groups of rows (their counts and badges included); the picked row stays picked when its id is still there.
-- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Replaces the groups of rows (their counts and badges included); the picked row stays picked when its id is still there.
+- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
-- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the groups of rows (their counts and badges included); the picked row stays picked when its id is still there.
+- `groups()` → `gui/lists.Sidebar.groups` — `groups()`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
 - `getGroups()` → `gui/lists.Sidebar.getGroups` — `getGroups() as List(of SidebarGroup)`. The groups of rows, as last given.
 - `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. `groups()` that follows a signal (counts that change, a list of feeds).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
@@ -5083,6 +5084,12 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `paneB` → `gui/toolkit.SplitView.paneB` — `paneB as Widget (read-only)`. The second pane (right, or bottom).
 - `orientation` (Wren) — `orientation as "horizontal" or "vertical"`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
 - `orientation=(_)` (Wren) — `orientation=(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `mobileBehavior` (Wren) — `mobileBehavior as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `mobileBehavior=(_)` (Wren) — `mobileBehavior=(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `backLabel` (Wren) — `backLabel as String`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `backLabel=(_)` (Wren) — `backLabel=(value as String)`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `phonePane` (Wren) — `phonePane as "first" or "second"`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `phonePane=(_)` (Wren) — `phonePane=(value as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
 - `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
 - `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
 - `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
@@ -5092,6 +5099,12 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `divider` → `gui/toolkit.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between the panes.
 - `orientation(_)` → `gui/toolkit.SplitView.orientation` — `orientation(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
 - `getOrientation()` → `gui/toolkit.SplitView.getOrientation` — `getOrientation() as "horizontal" or "vertical"`. How the panes are laid out: "horizontal" (side by side) or "vertical".
+- `mobileBehavior(_)` → `gui/toolkit.SplitView.mobileBehavior` — `mobileBehavior(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `getMobileBehavior()` → `gui/toolkit.SplitView.getMobileBehavior` — `getMobileBehavior() as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone: "drawer", "drill", "stack" or "none".
+- `backLabel(_)` → `gui/toolkit.SplitView.backLabel` — `backLabel(text as String)`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `getBackLabel()` → `gui/toolkit.SplitView.getBackLabel` — `getBackLabel() as String`. The back bar's text on a phone.
+- `phonePane(_)` → `gui/toolkit.SplitView.phonePane` — `phonePane(pane as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `getPhonePane()` → `gui/toolkit.SplitView.getPhonePane` — `getPhonePane() as "first" or "second"`. The pane a phone shows when it shows one at a time: "first" or "second".
 - `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
 - `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
 - `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.

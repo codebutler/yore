@@ -662,14 +662,15 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         if (own instanceof Box) {
           // A Box content is the flow box, as a running form's Box is: its
           // own border and padding inset the children.
-          // Its children never hold it open past the wrapper (a Fill row
-          // whose ellipsized Text is wider than the row).
+          // Its children never hold it wider than the wrapper (a Fill row
+          // whose ellipsized Text is wider than the row); its height keeps
+          // its content's floor, as a running form's flow box does.
           applyFlowLayout(
             own
               .relative()
               .boxBorder()
               .widthSizing(Sizing.fill({ min: 0 }))
-              .heightSizing(Sizing.fill({ min: 0 })),
+              .heightSizing("fill"),
             item.flow,
           );
           continue;

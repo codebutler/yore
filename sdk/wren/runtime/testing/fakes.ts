@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../../../../vendor/zod/zod.mjs";
 import { defined } from "../../invariants.ts";
 import { itemAt } from "../../../std/array.ts";
 // The desktop services a headless Wren program talks to, as fakes: files,

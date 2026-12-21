@@ -95,6 +95,11 @@ windows:
           variant: pill-xs
           value: All
           margin: 6 10
+        mobile:
+          variant: pill
+          margin: 8 10
+          height: 36
+          width: 370
       - id: c_tasklist
         type: ListView
         name: taskList
@@ -131,6 +136,8 @@ windows:
           items: center
           padding: "0 10"
           widthSizing: fill
+        mobile:
+          height: 40
       - id: c_taskdone
         type: Checkbox
         name: doneBox
@@ -265,6 +272,7 @@ windows:
       import "std/signal" for Signal
       import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
+      import "system/screen" for Screen
       import "system/awareness-publish" for Awareness
 
       // The list is a ListView over the shown Computed (the store's tasks,

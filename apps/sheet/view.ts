@@ -29,6 +29,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
 // Style/format commands: [id, dispatch key, label, glyph]. `key` is both the
@@ -221,6 +222,8 @@ function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
 
   // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.
+  const mobile = isMobile();
+  const formulaH = mobile ? 38 : 22;
   const fxLabel = new Text()
     .text("fx")
     .w(36)
@@ -228,7 +231,7 @@ function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
     .justify("center")
     .align("center")
     .lineHeight(1)
-    .size(12)
+    .size(mobile ? 14 : 12)
     .italic()
     .foreground(foregroundColor(0.7))
     .borderRight(accentColor(0.25))
@@ -236,18 +239,18 @@ function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const formula = new Input({ bare: true })
     .growAuto()
     .minW(0)
-    .h(22)
-    .lineHeight("22px")
+    .h(formulaH)
+    .lineHeight(`${String(formulaH)}px`)
     .border(transparent(), 0)
-    .padX(6)
+    .padX(mobile ? 8 : 6)
     .padY(0)
     .background(transparent())
     .foreground(foregroundColor())
-    .size(12);
+    .size(mobile ? 14 : 12);
   const formulaBar = new Box()
     .flexRow()
     .items("stretch")
-    .h(22)
+    .h(formulaH)
     .background(bgWindow())
     .borderBottom(accentColor(0.3))
     .children([fxLabel, formula]);

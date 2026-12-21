@@ -31,6 +31,20 @@ const rule = (opacity: string) => `1px solid ${opacity}`;
 const PAPER = `:host-context(.yore-window[skin="paper"]) `;
 const PAPER_INACTIVE = `:host-context(.yore-window[skin="paper"]:not(.active)) `;
 
+// Phone/touch slim scrollbars: apply both in light DOM (`html.mobile`) and
+// inside every window's shadow root (`:host-context(html.mobile)`).
+const mobile = (part: string) => `html.mobile ${part},\n:host-context(html.mobile) ${part}`;
+const mobileThin = (part: string) =>
+  [
+    ...THIN.flatMap((selector) => [
+      `html.mobile ${selector}${part}`,
+      `:host-context(html.mobile) ${selector}${part}`,
+    ]),
+    `html.mobile [data-yore-scrollbars="thin"] ${part}`,
+    `:host-context(html.mobile) [data-yore-scrollbars="thin"] ${part}`,
+    `:host-context(html.mobile .yore-window[skin="paper"]) ${part}`,
+  ].join(",\n");
+
 export const SCROLLBAR_CSS = `
 ::-webkit-scrollbar { width: ${String(S.size)}px; height: ${String(S.size)}px; }
 /* Only the natural-direction buttons show: decrement at the start,
@@ -92,5 +106,30 @@ ${PAPER_INACTIVE}::-webkit-scrollbar-corner,
 ${PAPER_INACTIVE}::-webkit-scrollbar-thumb,
 ${PAPER_INACTIVE}::-webkit-scrollbar-button {
   background: transparent; background-image: none; border-color: transparent;
+}
+${mobile("::-webkit-scrollbar")},
+${mobileThin("::-webkit-scrollbar")} {
+  width: ${String(S.mobileSize)}px;
+  height: ${String(S.mobileSize)}px;
+}
+${mobile("::-webkit-scrollbar-button:vertical:start:decrement")},
+${mobile("::-webkit-scrollbar-button:vertical:end:increment")},
+${mobile("::-webkit-scrollbar-button:horizontal:start:decrement")},
+${mobile("::-webkit-scrollbar-button:horizontal:end:increment")},
+${mobileThin("::-webkit-scrollbar-button:vertical:start:decrement")},
+${mobileThin("::-webkit-scrollbar-button:vertical:end:increment")},
+${mobileThin("::-webkit-scrollbar-button:horizontal:start:decrement")},
+${mobileThin("::-webkit-scrollbar-button:horizontal:end:increment")} {
+  display: none;
+  width: 0;
+  height: 0;
+}
+${mobile("::-webkit-scrollbar-track")},
+${mobile("::-webkit-scrollbar-corner")} {
+  background: transparent;
+  border: 0;
+}
+${mobile("::-webkit-scrollbar-thumb")} {
+  border-radius: ${String(S.mobileThumbRadius)}px;
 }
 `;

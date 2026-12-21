@@ -35,6 +35,7 @@ import {
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { confirmSmbWritesStop } from "../../sdk/system/smb.ts";
 import { on } from "../../sdk/system/bus.ts";
@@ -124,23 +125,23 @@ class IpInput {
   readonly root: Widget;
   private octets: Input[];
 
-  constructor(initial: string) {
+  constructor(initial: string, compact = false) {
     this.root = new Text()
       .style("inline")
       .flexRow()
+      .minW(0)
       .border(accent(0.4))
       .background(bgInput())
-      .padY(2)
+      .padY(compact ? 4 : 2)
       .padX(4)
       .focusWithin(new Style().focusRing());
-    this.octets = [0, 1, 2, 3].map((i) =>
-      new Input({ bare: true })
+    this.octets = [0, 1, 2, 3].map((i) => {
+      const inp = new Input({ bare: true })
         .size(16)
         .foreground(fg(0.95))
         .background(transparent())
         .noBorder()
         .focusStyle(new Style().focusRing("none"))
-        .w(30)
         .textAlign("center")
         .padY(1)
         .padX(0)
@@ -158,8 +159,9 @@ class IpInput {
           const clean = v.replace(/\D/g, "");
           if (clean !== v) this.octets[i]?.value(clean);
           if (clean.length === 3) this.octets[i + 1]?.focus();
-        }),
-    );
+        });
+      return compact ? inp.grow().minW(24) : inp.w(30);
+    });
     this.octets.forEach((inp, i) => {
       this.root.child(inp);
       if (i < 3) {
@@ -199,17 +201,18 @@ interface Hooks {
 }
 
 function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkView, "dispose"> {
+  const mobile = isMobile();
   const tab = signal("general");
   const vstatus = signal<VnetStatus>(readStatus());
   const validation = signal("");
   const saveStatus = signal("");
 
-  const ipInput = new IpInput("0.0.0.0");
-  const subnetMaskInput = new IpInput("0.0.0.0");
-  const preferredDnsInput = new IpInput("0.0.0.0");
-  const alternateDnsInput = new IpInput("0.0.0.0");
-  const dhcpStartInput = new IpInput("0.0.0.0");
-  const dhcpEndInput = new IpInput("0.0.0.0");
+  const ipInput = new IpInput("0.0.0.0", mobile);
+  const subnetMaskInput = new IpInput("0.0.0.0", mobile);
+  const preferredDnsInput = new IpInput("0.0.0.0", mobile);
+  const alternateDnsInput = new IpInput("0.0.0.0", mobile);
+  const dhcpStartInput = new IpInput("0.0.0.0", mobile);
+  const dhcpEndInput = new IpInput("0.0.0.0", mobile);
   // IPv6 is identity-derived (`gatewayCidr6: "auto"`). The boxes show the
   // live LAN address + prefix; Apply keeps storing the sentinel so a displayed
   // literal is never snapshotted as a manual override.
@@ -257,14 +260,30 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       .child(new Text().style("inline").size(16).text(label));
   }
 
-  /** Two-column aligned-rows grid. */
+  /** Two-column aligned-rows grid (stacked vertically on mobile so IP inputs never overflow). */
   function alignedRows(rows: Array<[string, Widget]>, indented = false): Box {
+    if (mobile) {
+      const grid = new Box().flexCol().gap(8).minW(0);
+      if (indented) grid.padL(10).mT(2);
+      for (const [labelText, inputW] of rows) {
+        grid.child(
+          new Box()
+            .flexCol()
+            .gap(3)
+            .minW(0)
+            .wFull()
+            .child(new Text(labelText).size(14).foreground(fg(0.8)))
+            .child(inputW.wFull().minW(0)),
+        );
+      }
+      return grid;
+    }
     const grid = new Box().flexCol().gap(3);
     if (indented) grid.padL(14).mT(2);
     for (const [labelText, inputW] of rows) {
       // Grid's implicit column-stretch (the classic layout) has no flexbox
       // equivalent by default — grow() reproduces it explicitly.
-      const row = new FormRow(labelText, inputW.grow(), { labelWidth: 180, gap: 6 });
+      const row = new FormRow(labelText, inputW.grow().minW(0), { labelWidth: 180, gap: 6 });
       row.labelWidget.size(16).foreground(fg(0.8)).nowrap();
       grid.child(row);
     }
@@ -493,13 +512,23 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   }
 
   const servicesTable = new DataTable()
-    .columns([
-      { id: "status", header: "", width: 24, resizable: false },
-      { id: "label", header: "Service", width: 150 },
-      { id: "ipv4", header: "IPv4", width: 145 },
-      { id: "ipv6", header: "IPv6", width: 250 },
-      { id: "copy", header: "", width: 60, sortable: false, resizable: false },
-    ])
+    .columns(
+      mobile
+        ? [
+            { id: "status", header: "", width: 20, resizable: false },
+            { id: "label", header: "Service", width: 105 },
+            { id: "ipv4", header: "IPv4", width: 110 },
+            { id: "ipv6", header: "IPv6", width: 145 },
+            { id: "copy", header: "", width: 54, sortable: false, resizable: false },
+          ]
+        : [
+            { id: "status", header: "", width: 24, resizable: false },
+            { id: "label", header: "Service", width: 150 },
+            { id: "ipv4", header: "IPv4", width: 145 },
+            { id: "ipv6", header: "IPv6", width: 250 },
+            { id: "copy", header: "", width: 60, sortable: false, resizable: false },
+          ],
+    )
     .bindData(
       computed(() =>
         serviceRows.get().map((r) => {

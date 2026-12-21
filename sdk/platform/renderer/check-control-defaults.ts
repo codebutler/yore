@@ -13,7 +13,37 @@ export const CHECK_CONTROL_DEFAULTS = {
   markTransitionMs: 60,
   /** Where the box sits on a line of text, in em (CSS vertical-align). */
   lineAlign: -0.15,
+  /** Phone/touch dimensions: larger box and comfortable row height. */
+  mobile: {
+    size: 22,
+    mark: 16,
+    gap: 10,
+    radioDot: 10,
+    rowMinHeight: 44,
+  },
 } as const;
+
+export interface CheckControlMetrics {
+  readonly size: number;
+  readonly mark: number;
+  readonly gap: number;
+  readonly radioDot: number;
+  readonly rowMinHeight: number | null;
+}
+
+/** Resolve desktop or mobile check-control dimensions from the single typed source. */
+export function checkControlMetrics(mobile = false): CheckControlMetrics {
+  if (!mobile) {
+    return {
+      size: CHECK_CONTROL_DEFAULTS.size,
+      mark: CHECK_CONTROL_DEFAULTS.mark,
+      gap: CHECK_CONTROL_DEFAULTS.gap,
+      radioDot: CHECK_CONTROL_DEFAULTS.radioDot,
+      rowMinHeight: null,
+    };
+  }
+  return CHECK_CONTROL_DEFAULTS.mobile;
+}
 
 export interface CheckControlPaint extends PaintState {
   readonly background: ThemeColor;

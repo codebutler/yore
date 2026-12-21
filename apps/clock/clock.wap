@@ -61,7 +61,7 @@ windows:
           padding: 12 14 14
           widthSizing: fill
         mobile:
-          gap: 18
+          gap: 12
           height: 784
           justify: around
           padding: 24 20
@@ -76,8 +76,8 @@ windows:
         parent: c_body
         props: {}
         mobile:
-          height: 304
-          width: 304
+          height: 260
+          width: 260
       - id: c_readout
         type: Box
         name: readout
@@ -146,7 +146,7 @@ windows:
           padding: 8 0 0
           widthSizing: fill
         mobile:
-          height: 230
+          height: 268
           width: 350
       - id: c_header
         type: Box
@@ -163,7 +163,7 @@ windows:
           margin: 0 0 4
           widthSizing: fill
         mobile:
-          height: 24
+          height: 42
           width: 350
       - id: c_previous
         type: Button
@@ -181,6 +181,10 @@ windows:
           padding: 1 6
           tooltip: Previous month
           ariaLabel: Previous month
+        mobile:
+          padding: 8 12
+          height: 40
+          width: 42
       - id: c_monthtitle
         type: Text
         name: monthTitle
@@ -195,7 +199,7 @@ windows:
           textAlign: center
           widthSizing: fill
         mobile:
-          width: 294
+          width: 266
       - id: c_next
         type: Button
         name: next
@@ -212,6 +216,10 @@ windows:
           padding: 1 6
           tooltip: Next month
           ariaLabel: Next month
+        mobile:
+          padding: 8 12
+          height: 40
+          width: 42
       - id: c_calendargrid
         type: Box
         name: calendarGrid
@@ -1713,8 +1721,11 @@ modules:
           for (i in 0...42) {
             var day = i - first + 1
             var adjacent = day < 1 || day > count
-            if (day < 1) day = previous + day
-            if (day > count) day = day - count
+            if (day < 1) {
+              day = previous + day
+            } else if (day > count) {
+              day = day - count
+            }
             var today = !adjacent && year * 10000 + month * 100 + day == todayKey
             out.add({"text": day.toString, "shown": i < places, "adjacent": adjacent, "today": today})
           }
@@ -1793,6 +1804,11 @@ tests:
           Expect.value(days.where {|d| d["shown"] }.count).toEqual(35)
           Expect.value(days.where {|d| d["today"] }.map {|d| d["text"] }.toList).toEqual(["12"])
         }
+        it.should("lead September 2003 with August's last day, not the next month's first") {
+          var days = ClockCalendar.days(2003, 9, 0)
+          Expect.value(days.take(3).map {|d| d["text"] }.toList).toEqual(["31", "1", "2"])
+          Expect.value(days[0]["adjacent"]).toEqual(true)
+        }
         it.should("give February 2004 its leap day") {
           var days = ClockCalendar.days(2004, 2, 0)
           Expect.value(days.where {|d| !d["adjacent"] }.count).toEqual(29)
@@ -1849,8 +1865,12 @@ userControls:
         handlers:
           Paint: facePaint
         props:
+          ariaLabel: Analog clock face
           heightSizing: fill
           widthSizing: fill
+        mobile:
+          height: 260
+          width: 260
     tray:
       - id: t_tick
         kind: Timer
@@ -1875,10 +1895,7 @@ userControls:
       // The face redraws on its own tray Timer, which runs only while the
       // clock is shown (and never in the designer).
       class AnalogClock is UserControl {
-        controlLoad(e as WindowLoadEvent) {
-          face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
-          resume()
-        }
+        controlLoad(e as WindowLoadEvent) { resume() }
         controlUnload(e as WindowUnloadEvent) { pause() }
         pause() {
           tick.enabled = false

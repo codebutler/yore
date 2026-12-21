@@ -10,8 +10,11 @@ import {
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
+import { isTouch } from "../../sdk/system/environment.ts";
 
 export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
+  const touch = isTouch();
+  const barHeight = touch ? 46 : 36;
   const hidden = signal(true);
   const unavailable = signal(true);
   const available = computed(() => !unavailable.get());
@@ -29,13 +32,13 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
   const button = (icon: string, label: string, action: () => void) =>
     new Button()
       .look("ghost")
-      .w(24)
-      .h(26)
+      .w(touch ? 38 : 24)
+      .h(touch ? 38 : 26)
       .minW(0)
       .p(0)
       .ariaLabel(label)
       .tooltip(label)
-      .child(new Icon(icon).size(14))
+      .child(new Icon(icon).size(touch ? 18 : 14))
       .onClick(action);
   const close = () => {
     hidden.set(true);
@@ -49,7 +52,7 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
     .top(0)
     .left(0)
     .right(0)
-    .h(36)
+    .h(barHeight)
     .boxBorder()
     .flexRow()
     .items("center")
@@ -105,8 +108,8 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
   });
   const open = () => {
     hidden.set(false);
-    terminal.top(36);
-    gutter.top(36);
+    terminal.top(barHeight);
+    gutter.top(barHeight);
     terminal.fit();
     terminal.search(input.getValue());
     input.selectAll();

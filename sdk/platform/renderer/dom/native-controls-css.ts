@@ -19,6 +19,11 @@ const uiFont = domFontFamily("ui") ?? "sans-serif";
 const checkMask = `url(../../../../../${ICON_ASSETS[C.checkIcon]}) center/contain no-repeat`;
 // Centres the thumb on the track.
 const thumbOffset = (S.trackHeight - S.thumbHeight) / 2 - S.borderWidth;
+const CM = C.mobile;
+const SM = S.mobile;
+const mobileThumbOffset = (SM.trackHeight - SM.thumbHeight) / 2 - S.borderWidth;
+const mobileScope = (selector: string) =>
+  `html.mobile ${selector},\n:host-context(html.mobile) ${selector}`;
 const box = `input[type="checkbox"], input[type="radio"]`;
 const range = `input[type="range"]`;
 const vertical = `${range}[data-yore-orientation="vertical"]`;
@@ -45,6 +50,11 @@ export const SLIDER_LABEL_ATTRIBUTE = "data-yore-slider-label";
 export const SLIDER_LABELLED_HEIGHT = sliderIntrinsicSize("horizontal", [
   { value: 0, label: "0" },
 ]).height;
+const MOBILE_SLIDER_LABELLED_HEIGHT = sliderIntrinsicSize(
+  "horizontal",
+  [{ value: 0, label: "0" }],
+  true,
+).height;
 const wrapper = `[${SLIDER_WRAPPER_ATTRIBUTE}]`;
 const wrapperVertical = `${wrapper}[data-yore-orientation="vertical"]`;
 const wrapped = `${wrapper} > ${range}`;
@@ -252,4 +262,49 @@ ${marksLayer} > [${SLIDER_LABEL_ATTRIBUTE}] {
   line-height: ${String(Math.ceil(S.labelSize * 1.25))}px;
   color: ${fg(S.markOpacity)};
 }
+/* Phone/touch native controls: larger check/radio boxes and touch-sized slider thumbs. */
+${mobileScope('input[type="checkbox"]')},
+${mobileScope('input[type="radio"]')} {
+  width: ${String(CM.size)}px;
+  height: ${String(CM.size)}px;
+}
+${mobileScope('input[type="radio"]')} { border-radius: ${String(CM.size / 2)}px; }
+${mobileScope('input[type="checkbox"]::before')} {
+  width: ${String(CM.mark)}px;
+  height: ${String(CM.mark)}px;
+}
+${mobileScope('input[type="radio"]::before')} {
+  width: ${String(CM.radioDot)}px;
+  height: ${String(CM.radioDot)}px;
+  border-radius: ${String(CM.radioDot / 2)}px;
+}
+${mobileScope(range)} { height: ${String(SM.height)}px; }
+${mobileScope(`${range}::-webkit-slider-runnable-track`)} { height: ${String(SM.trackHeight)}px; }
+${mobileScope(`${range}::-moz-range-track`)} { height: ${String(SM.trackHeight)}px; }
+${mobileScope(`${range}::-webkit-slider-thumb`)} {
+  width: ${String(SM.thumbWidth)}px;
+  height: ${String(SM.thumbHeight)}px;
+  margin-top: ${String(mobileThumbOffset)}px;
+}
+${mobileScope(`${range}::-moz-range-thumb`)} {
+  width: ${String(SM.thumbWidth)}px;
+  height: ${String(SM.thumbHeight)}px;
+}
+${mobileScope(vertical)} { width: ${String(SM.height)}px; }
+${mobileScope(`${vertical}::-webkit-slider-runnable-track`)} { width: ${String(SM.trackHeight)}px; height: auto; }
+${mobileScope(`${vertical}::-moz-range-track`)} { width: ${String(SM.trackHeight)}px; height: auto; }
+${mobileScope(`${vertical}::-moz-range-thumb`)} {
+  width: ${String(SM.thumbHeight)}px;
+  height: ${String(SM.thumbWidth)}px;
+}
+${mobileScope(`${vertical}::-webkit-slider-thumb`)} {
+  width: ${String(SM.thumbHeight)}px;
+  height: ${String(SM.thumbWidth)}px;
+  margin-top: 0;
+  margin-left: ${String(mobileThumbOffset)}px;
+}
+${mobileScope(wrapper)} { height: ${String(SM.height)}px; }
+${mobileScope(wrapperVertical)} { width: ${String(SM.height)}px; height: ${String(S.width)}px; }
+${mobileScope(`${wrapper}[${SLIDER_LABELLED_ATTRIBUTE}]`)} { height: ${String(MOBILE_SLIDER_LABELLED_HEIGHT)}px; }
+${mobileScope(`${wrapper}[${SLIDER_LABELLED_ATTRIBUTE}] > ${range}`)} { height: ${String(SM.height)}px; }
 `;

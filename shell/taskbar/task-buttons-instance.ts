@@ -40,6 +40,9 @@ import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { glyphFromName } from "../../sdk/system/icons/policy.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
+import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
 type TaskModel = {
   readonly identity: string;
   readonly win: Window;
@@ -114,7 +117,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   class SwitcherSurface extends Surface {
     constructor() {
       super({ shadow: false });
-      this.fixed().z(1000);
+      this.fixed().z(Z_LAYERS.taskbar - 1);
     }
   }
   function titleFor(win: Window) {
@@ -349,6 +352,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
 
   function createRoot(): Box {
     const narrowViewport = signal(viewport().width <= 640);
+    const mobile = isMobile();
     const root = new Box()
       .controlId("yore-tasks")
       .flexRow()
@@ -356,7 +360,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .minW(0)
       .growAuto()
       .gap(2)
-      .p(2)
+      .p(mobile ? 0 : 2)
       .overflow("hidden");
     root.own(
       effect(() =>
@@ -366,7 +370,6 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     const taskModels = new Map<string, TaskModel>();
     const order = signal<string[]>([]);
     const version = signal(0);
-    const mobile = isMobile();
     const mobileState = signal(mobile);
     const drawerOpen = signal(false);
     const orderedModels = computed(() => {
@@ -432,6 +435,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     root.child(taskStrip);
     const switcherLabel = signal("—");
     const switcherGlyph = signal<GlyphSpec | null>(null);
+    const switcherCount = signal(0);
     const switcherHasAnyWindow = signal(false);
     const switcherHasWindow = signal(false);
     const switcherCloseLabel = signal("Close window");
@@ -444,7 +448,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .minW(0)
       .growAuto()
       .h("100%")
-      .padL(12)
+      .padL(10)
       .cursor("pointer")
       .bindSelected(drawerOpen)
       .selectedStyle(new Style().background(accentColor(0.18)))
@@ -458,10 +462,32 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       badge: 5,
       accent: 1,
     })
-      .mR(6)
+      .flexNone()
       .inheritForeground()
       .bindVisible(switcherHasWindow);
     switcherIcon.own(effect(() => switcherIcon.spec(switcherGlyph.get())));
+    const switcherBadge = new Box()
+      .controlId("yore-task-switcher-badge")
+      .inlineFlex()
+      .flexNone()
+      .items("center")
+      .justify("center")
+      .gap(2)
+      .padX(5)
+      .padY(1)
+      .border(accentColor(0.45))
+      .background(accentColor(0.1))
+      .foreground(accentColor(0.95))
+      .size(12)
+      .lineHeight(1.1)
+      .child(
+        new Text()
+          .style("inline")
+          .bindText(
+            computed(() => (switcherHasWindow.get() ? `${String(switcherCount.get())} ▾` : "▾")),
+          )
+          .nowrap(),
+      );
     const switcherClose = new Button()
       .type("button")
       .relative()
@@ -469,8 +495,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .minW(0)
       .minH(0)
       .p(0)
-      .w(32)
-      .h(32)
+      .w(38)
+      .h("100%")
+      .borderLeft(accentColor(0.2))
       .inlineFlex()
       .items("center")
       .justify("center")
@@ -506,23 +533,30 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     const switcherTitle = new Text()
       .style("inline")
       .growAuto()
+      .minW(0)
       .uppercase()
       .bindText(switcherLabel)
       .ellipsis()
       .bindForeground(computed(() => (switcherHasWindow.get() ? fg(0.85) : fg(0.6))));
-    switcher.child(switcherIcon).child(switcherTitle).child(switcherClose);
+    switcher.child(switcherIcon).child(switcherTitle).child(switcherBadge).child(switcherClose);
     root.child(switcher);
 
-    let drawer: { surface: SwitcherSurface; items: Signal<TaskModel[]> } | null = null;
+    let drawer: {
+      surface: SwitcherSurface;
+      items: Signal<TaskModel[]>;
+      disposeBindings: () => void;
+    } | null = null;
     const closeDrawer = () => {
       if (!drawerOpen.get()) return;
       drawerOpen.set(false);
       const current = drawer;
       drawer = null;
-      if (current)
+      if (current) {
+        current.disposeBindings();
         void current.surface.exit({ opacity: 0, translateY: px(-4) }, 140).then(() => {
           current.surface.dispose();
         });
+      }
     };
     const renderDrawer = (wins: Window[]) => {
       if (!drawer) return;
@@ -540,9 +574,17 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         closeDrawer();
         return;
       }
+      const environment = desktopEnvironment();
+      closeOtherTaskbarOverlays(environment, "switcher");
       const surface = new SwitcherSurface()
         .controlId("yore-switcher-drawer")
-        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
+        .top(
+          calculatedLength(
+            px(MOBILE_TASKBAR_HEIGHT),
+            "add",
+            environmentLength("safe-area-inset-top"),
+          ),
+        )
         .left(0)
         .right(0)
         .bottom(0)
@@ -550,6 +592,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       const content = new Box()
         .flexCol()
         .h("100%")
+        .padBSafeArea(16)
         .background(windowColor())
         .borderBottom(accentColor(0.55))
         .repeatingLinearGradient(0, [
@@ -590,7 +633,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
             .items("center")
             .gap(8)
             .minH(56)
-            .padX(18)
+            .padL(18)
+            .padR(10)
             .size(16)
             .borderBottom(accentColor(0.2))
             .overflow("hidden")
@@ -623,16 +667,17 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           const close = new Button()
             .type("button")
             .flexNone()
-            .minW(0)
+            .minW(44)
+            .minH(44)
             .p(0)
-            .w(36)
-            .h(36)
+            .w(44)
+            .h(44)
             .inlineFlex()
             .items("center")
             .justify("center")
             .noDrag()
             .ariaLabel(`Close ${model.title.get()}`)
-            .child(new Icon("close").w(14).h(14))
+            .child(new Icon("close").w(16).h(16))
             .onClick((event) => {
               event.consume();
               collapseDrawerRow(row, () => closeWindow(win));
@@ -642,15 +687,34 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         },
         new Box().flexCol(),
       );
-      content.children([showDesktop, rows]);
+      const inner = widgetKernel(new Box().flexCol()).layout({
+        marginLeft: environmentLength("safe-area-inset-left"),
+        marginRight: environmentLength("safe-area-inset-right"),
+      });
+      inner.children([showDesktop, rows]);
+      content.child(inner);
       surface.child(content);
       widgetKernel(surface)
         .onOutsidePressEvent((event) => {
           if (event.targetWidgets.includes(switcher.id)) return;
           closeDrawer();
         })
-        .open(desktopEnvironment());
-      drawer = { surface, items };
+        .open(environment);
+      const cleanups: Dispose[] = [
+        registerTaskbarOverlay(environment, "switcher", closeDrawer),
+        environment.services.keyboard.push("switcher-drawer", (event) => {
+          if (event.kind !== "down" || event.key !== "Escape") return;
+          closeDrawer();
+          return true;
+        }),
+      ];
+      drawer = {
+        surface,
+        items,
+        disposeBindings: () => {
+          for (const dispose of cleanups.splice(0)) dispose();
+        },
+      };
       drawerOpen.set(true);
       surface.enter({ opacity: 0, translateY: px(-4) }, 140);
     };
@@ -754,6 +818,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         switcherActiveModel = switcherActiveWin
           ? (taskModels.get(taskButtonIdentity(switcherActiveWin)) ?? null)
           : null;
+        switcherCount.set(wins.length);
         switcherHasAnyWindow.set(wins.length > 0);
         switcherHasWindow.set(switcherActiveWin !== null);
         switcherCloseLabel.set(
@@ -762,9 +827,11 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         switcherLabel.set(
           switcherActiveWin
             ? titleFor(switcherActiveWin)
-            : wins.length
-              ? `${String(wins.length)} windows`
-              : "—",
+            : wins.length === 1
+              ? "1 window"
+              : wins.length
+                ? `${String(wins.length)} windows`
+                : "—",
         );
         switcherGlyph.set(switcherActiveWin ? glyphForWindow(switcherActiveWin) : null);
         if (drawerOpen.get()) renderDrawer(wins);

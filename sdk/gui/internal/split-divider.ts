@@ -6,6 +6,7 @@
 // px/ratio arithmetic and DockLayout its N-way one without forking this.
 
 import type { Color } from "../../std/color.ts";
+import { coarsePointer } from "../../platform/mobile.ts";
 import { Style } from "./style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./widgets/box.ts";
@@ -38,6 +39,8 @@ export interface SplitDivider {
   readonly handle: Box;
   /** Publish the separator's current value for assistive technology. */
   value(now: number, min: number, max: number | undefined): void;
+  /** Refresh touch hit-target padding from the mounted environment's pointer capability. */
+  syncPointer(): void;
 }
 
 export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
@@ -108,17 +111,29 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
       .child(line)
       .onDrag(onDrag),
   ).onKeyEvent(onKey);
-  if (axis === "x") {
-    handle.w(dividerPx + 8).marginX(-4);
-    line.top(0).bottom(0).left(4).w(dividerPx);
-  } else {
-    handle.h(dividerPx + 8).marginY(-4);
-    line.left(0).right(0).top(4).h(dividerPx);
-  }
+  const applyHitPad = (pad: number): void => {
+    if (axis === "x") {
+      handle.w(dividerPx + pad * 2).marginX(-pad);
+      line.top(0).bottom(0).left(pad).w(dividerPx);
+    } else {
+      handle.h(dividerPx + pad * 2).marginY(-pad);
+      line.left(0).right(0).top(pad).h(dividerPx);
+    }
+  };
+  const syncPointer = (): void => {
+    const coarse =
+      coarsePointer() || (widgetKernel(handle).environment?.services.pointer?.coarse?.() ?? false);
+    applyHitPad(coarse ? 12 : 4);
+  };
+  applyHitPad(coarsePointer() ? 12 : 4);
+  handle.onResize(() => {
+    syncPointer();
+  });
 
   return {
     handle,
     value: (now, min, max) =>
       widgetKernel(handle).semantics({ valueNow: now, valueMin: min, valueMax: max }),
+    syncPointer,
   };
 }

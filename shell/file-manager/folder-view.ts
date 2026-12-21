@@ -1,4 +1,5 @@
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { isMobile, isTouch } from "../../sdk/system/environment.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename, fileTileWidth, makeFileTile } from "../../sdk/gui/desktop.ts";
 import { IconGridLabel, commitIconGridLabelRename } from "../../sdk/gui/desktop.ts";
@@ -821,6 +822,25 @@ export function createFolderView(opts: {
     // Dimmed, not disabled: opening it is how it mounts.
     if (unmountedVolume(entry)) tile.opacity(0.5).tooltip("Not mounted. Double-click to mount it.");
     else if (entry.volume === true && entry.readOnly === true) tile.tooltip("Read only");
+    // Real touch devices already get single-tap open via IconGrid; in mobile
+    // layout mode with a mouse (?mobile=1), mirror single-tap open/drill-in so
+    // phone users never have to double-click.
+    if (isMobile()) {
+      tile.onClick((event) => {
+        if (
+          event.pointerType === "touch" ||
+          event.clickCount !== 1 ||
+          event.modifiers.shift ||
+          event.modifiers.ctrl ||
+          event.modifiers.meta
+        ) {
+          return;
+        }
+        if (entry.type === "folder" || (!opts.dialogParent && isGridEntrySelectable(entry))) {
+          dispatchFolderAction(() => onOpen(entry));
+        }
+      });
+    }
     let draggingPaths: readonly string[] = [];
     let releaseHold: (() => void) | null = null;
     const priorOpacity = new Map<string, number | undefined>();
@@ -959,24 +979,35 @@ export function createFolderView(opts: {
           .child(label),
       );
     }
+    const compactList = isMobile();
     const rowsNow = () =>
       entries.map((r) => {
         const nameCell = nameCells.get(r.path);
         if (!nameCell) throw new Error(`Missing folder name cell: ${r.path}`);
+        const sizeText = r.type === "folder" ? "—" : formatBytes(r.size || 0);
+        const kindText = kindLabel(r);
         return {
           id: r.path,
-          cells: [
-            nameCell,
-            kindLabel(r),
-            r.type === "folder" ? "—" : formatBytes(r.size || 0),
-            r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
-          ],
-          sortKeys: [
-            (r.label || r.name || "").toLowerCase(),
-            kindLabel(r),
-            r.type === "folder" ? -1 : r.size || 0,
-            r.modifiedAt || 0,
-          ],
+          cells: compactList
+            ? [nameCell, kindText, sizeText]
+            : [
+                nameCell,
+                kindText,
+                sizeText,
+                r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
+              ],
+          sortKeys: compactList
+            ? [
+                (r.label || r.name || "").toLowerCase(),
+                kindText,
+                r.type === "folder" ? -1 : r.size || 0,
+              ]
+            : [
+                (r.label || r.name || "").toLowerCase(),
+                kindText,
+                r.type === "folder" ? -1 : r.size || 0,
+                r.modifiedAt || 0,
+              ],
           selected: sel.has(r.path),
           muted: unmountedVolume(r) || (r.type !== "folder" && !isGridEntrySelectable(r)),
         };
@@ -1064,11 +1095,25 @@ export function createFolderView(opts: {
           parent: opts.parent ?? null,
         });
       })
-      .persist("folder-view.list");
+      .persist(compactList ? "folder-view.list.mobile" : "folder-view.list");
     grid.onRowBuilt((id) => {
       const entry = byPath.get(id);
       const row = grid.rowWidget(id);
       if (!entry || !row) return;
+      row.onClick((event) => {
+        if (
+          event.clickCount !== 1 ||
+          (event.pointerType !== "touch" && !isMobile()) ||
+          event.modifiers.shift ||
+          event.modifiers.ctrl ||
+          event.modifiers.meta
+        ) {
+          return;
+        }
+        if (entry.type === "folder" || (!opts.dialogParent && isGridEntrySelectable(entry))) {
+          dispatchFolderAction(() => onOpen(entry));
+        }
+      });
       wireRowTransfer(
         row.cursor("default"),
         entry,
@@ -1083,16 +1128,40 @@ export function createFolderView(opts: {
       if (event.id === grid.id) listFocused = event.focused;
     });
     listGrid = grid;
-    const tableSlot = new Box().flexCol().grow().minH(0).child(grid);
+    const tableSlot = new Box().flexCol().grow().minH(0).minW(0).child(grid);
+
+    const compactCols = (availWidth: number) => {
+      const kindW = 74;
+      const sizeW = 72;
+      const nameW = Math.max(150, Math.floor(availWidth - kindW - sizeW - 12));
+      return [
+        { id: "name", header: "Name", sortable: true, width: nameW },
+        { id: "type", header: "Kind", sortable: true, width: kindW },
+        { id: "size", header: "Size", sortable: true, width: sizeW, align: "right" as const },
+      ];
+    };
 
     grid
-      .columns([
-        { id: "name", header: "Name", sortable: true, width: 280 },
-        { id: "type", header: "Kind", sortable: true, width: 110 },
-        { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
-        { id: "modified", header: "Modified", sortable: true, width: 150 },
-      ])
+      .columns(
+        compactList
+          ? compactCols(370)
+          : [
+              { id: "name", header: "Name", sortable: true, width: 280 },
+              { id: "type", header: "Kind", sortable: true, width: 110 },
+              { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+              { id: "modified", header: "Modified", sortable: true, width: 150 },
+            ],
+      )
       .data(rowsNow());
+    if (compactList) {
+      let lastWidth = 0;
+      tableSlot.onResize(({ width }) => {
+        if (width > 0 && Math.abs(width - lastWidth) >= 8) {
+          lastWidth = width;
+          grid.columns(compactCols(width));
+        }
+      });
+    }
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
 
     return wrap.child(tableSlot);
@@ -1212,7 +1281,7 @@ export function createFolderView(opts: {
 
   function buildColumnStrip(): ColumnBrowser {
     const strip = new ColumnBrowser()
-      .columnWidth(COLUMN_WIDTH)
+      .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)
       .onRowNeeded(({ column, item, row }) => {
         const owner = columns.find((c) => c.path === column);
         const entry = owner?.entries.find((e) => e.path === item.id);
@@ -1229,6 +1298,14 @@ export function createFolderView(opts: {
         } else {
           clickColumnEntry(entry, column, press);
           openForDrill(entry);
+          if (
+            isTouch() &&
+            entry.type !== "folder" &&
+            !opts.dialogParent &&
+            isGridEntrySelectable(entry)
+          ) {
+            dispatchFolderAction(() => onOpen(entry));
+          }
         }
       })
       // Clicking a column's empty space backs the focus out to that column's

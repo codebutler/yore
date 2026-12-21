@@ -30,6 +30,7 @@ import {
   type SelectOption,
   Box,
   DockLayout,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -40,6 +41,7 @@ import {
   run,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { PdfThumbnails } from "./thumbnails.ts";
 
 /** How much of the text before a Find match its row shows. */
@@ -52,6 +54,10 @@ const PANEL_COLUMN_PX = 224;
  *  sidebar was. */
 const VIEWER_DEFAULT_LAYOUT = dockLayout(
   dockSplit("x", [dockTabs(["thumbs", "outline", "search"]), dockCenter()], [PANEL_COLUMN_PX, 1]),
+);
+const VIEWER_MOBILE_LAYOUT = ["thumbs", "outline", "search"].reduce(
+  (layout, panel) => closePanel(layout, panel),
+  VIEWER_DEFAULT_LAYOUT,
 );
 
 export interface SearchMatchItem {
@@ -114,6 +120,7 @@ export interface ViewerViewHandle {
 }
 
 function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
+  const mobile = isMobile();
   const outlineNodes = signal<TreeNode[]>([]);
   const outlineExpanded = signal<Set<string>>(new Set());
   const outlineValue = signal<string | null>(null);
@@ -170,6 +177,12 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       .group("View")
       .shortcut("-", "mod+-")
       .onRun(h.onZoomOut),
+    new Command("viewer.fit-width", "Fit Width")
+      .icon("arrows-horizontal")
+      .group("View")
+      .onRun(() => {
+        h.onZoomChange("fit-width");
+      }),
     new Command("viewer.find", "Find…")
       .icon("search")
       .group("Edit")
@@ -186,10 +199,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // are toolbar items.
   const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
-    .w(46)
+    .w(mobile ? 52 : 46)
     .minW(0)
-    .h(22)
-    .minH(22)
+    .h(mobile ? 34 : 22)
+    .minH(mobile ? 34 : 22)
     .align("center")
     .inputMode("numeric")
     .ariaLabel("Page number")
@@ -209,7 +222,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   });
   const pageTotal = new Text().opacity(0.7).nowrap().bindText(pageTotalText);
   const zoomSelect = new Select([])
-    .minW(104)
+    .minW(mobile ? 96 : 104)
+    .minH(mobile ? 34 : 0)
     .tooltip("Zoom")
     .ariaLabel("Zoom")
     .bindEntries(zoomOptions)
@@ -225,18 +239,56 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   window.addToolbarItem(
     new ToolbarItem("viewer.zoom", "Zoom").icon("arrows-horizontal").content(zoomSelect),
   );
+  if (mobile) {
+    const mobileZoomBtn = (label: string, aria: string, onClick: () => void) =>
+      new Button(label)
+        .look("tool")
+        .focusOnPress(false)
+        .minW(36)
+        .minH(34)
+        .padX(8)
+        .ariaLabel(aria)
+        .onClick(onClick);
+    window.addToolbarItem(
+      new ToolbarItem("viewer.mobile-zoom", "Zoom Controls").icon("arrows-horizontal").content(
+        new Box()
+          .flexNone()
+          .flexRow()
+          .items("center")
+          .gap(4)
+          .child(mobileZoomBtn("−", "Zoom out", h.onZoomOut))
+          .child(
+            mobileZoomBtn("Fit", "Fit width", () => {
+              h.onZoomChange("fit-width");
+            }),
+          )
+          .child(mobileZoomBtn("+", "Zoom in", h.onZoomIn)),
+      ),
+    );
+  }
   window.toolbar(
-    [
-      "viewer.previous-page",
-      "viewer.page",
-      "viewer.next-page",
-      "separator",
-      "viewer.zoom-out",
-      "viewer.zoom",
-      "viewer.zoom-in",
-      "flexible-space",
-      "viewer.find",
-    ],
+    mobile
+      ? [
+          "viewer.previous-page",
+          "viewer.page",
+          "viewer.next-page",
+          "separator",
+          "viewer.mobile-zoom",
+          "viewer.zoom",
+          "flexible-space",
+          "viewer.find",
+        ]
+      : [
+          "viewer.previous-page",
+          "viewer.page",
+          "viewer.next-page",
+          "separator",
+          "viewer.zoom-out",
+          "viewer.zoom",
+          "viewer.zoom-in",
+          "flexible-space",
+          "viewer.find",
+        ],
     { id: "main" },
   );
 
@@ -382,7 +434,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // The panels dock, tab, float and auto-hide like Burst's; Panels▾ at the
   // end of the status bar opens a closed one.
-  const dock = new DockLayout({ persistKey: "viewer.dock", defaultLayout: VIEWER_DEFAULT_LAYOUT })
+  const dock = new DockLayout({
+    persistKey: mobile ? "viewer.dock.mobile" : "viewer.dock",
+    defaultLayout: mobile ? VIEWER_MOBILE_LAYOUT : VIEWER_DEFAULT_LAYOUT,
+  })
     .panel({ id: "thumbs", title: "Pages", minWidth: 150, content: thumbsPane })
     .panel({ id: "outline", title: "Contents", minWidth: 150, content: outlinePane })
     .panel({ id: "search", title: "Find", minWidth: 150, content: searchPane })

@@ -1,6 +1,7 @@
 // Retained tab item infrastructure (#950).
 
 import type { ReadSignal, Signal } from "../../../std/signal.ts";
+import { connectedTabMinWidth } from "../tab-overflow.ts";
 import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Widget, autoLength } from "./widget.ts";
@@ -43,9 +44,12 @@ export class Tab<T extends string> extends Widget {
     // the tab's own flex container). So does a label after a glyph, which is
     // a child like the glyph.
     if (option.iconOnly) this.tooltip(option.label).semantics({ label: option.label });
-    else if (variant === "connected" || variant === "connected-bottom")
+    else if (variant === "connected" || variant === "connected-bottom") {
+      this.minW(
+        connectedTabMinWidth(option.label.length, Boolean(option.icon), Boolean(option.trailing)),
+      );
       this.child(new Text(option.label).style("inline").ellipsis().minW(0));
-    else if (option.icon) this.child(new Text(option.label).style("inline"));
+    } else if (option.icon) this.child(new Text(option.label).style("inline"));
     else this.text(option.label);
     if (option.end) this.mL(autoLength());
     this.semantics({ role: "tab", focusable: true })

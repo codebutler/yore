@@ -33,12 +33,14 @@ export function create(context: AppFactoryContext) {
       // 640 + 2px borders = 642; 480 + 20px titlebar + 2px = 502.
       width: 642,
       height: 502,
-      minWidth: 420,
+      minWidth: 320,
       minHeight: 340,
     },
     (window) => {
       const view = buildDoomView(window);
-      driver = createDoomDriver(view.stage);
+      driver = createDoomDriver(view.stage, (handler) => {
+        view.onTouchKey(handler);
+      });
       return { driver: () => driver };
     },
     {

@@ -45,9 +45,29 @@ virtual desktops, animated wallpapers, screensavers, and window effects.
 You can make wallpapers, screensavers, and desktop games in Wrench too.
 Large content libraries, models, and some engines install on demand.
 
-## Run locally
+## Run it
 
-Use Bun to install development dependencies and start the server:
+Yore runs in a browser, as a native macOS desktop, as standalone Mac apps,
+and on the iOS Simulator. Every host uses the same shell, apps and toolkit.
+
+| Host | Status | Needs |
+|---|---|---|
+| [Browser](#browser) | Supported | Bun and a modern browser |
+| [macOS native desktop](#macos-native-desktop) | In development | Apple Silicon, the Skia and SDL caches |
+| [Standalone Mac app](#standalone-mac-app) | In development | The native setup and a Skia FFI library |
+| [Standalone app, AOT](#standalone-mac-app) | Experimental | The above and the [fork Bun](vendor/bun/README.md) |
+| [Packaged desktop](#packaged-desktop) | In development | The native setup and WebRTC |
+| [iOS Simulator](#ios) | Experimental | Xcode, iOS builds of the Bun and WebKit forks |
+| [iOS device](#ios) | Experimental, never run | The above, a device and a signing identity |
+
+The native hosts need a one-time setup with some long builds (Skia, and the
+fork Bun at about half an hour). The
+[native desktop manual](docs/native-desktop-manual.md) has every step. The
+caches need roughly 20–40 GB, all outside the checkout; the manual lists
+[where they are](docs/native-desktop-manual.md#disk-space). The commands below
+assume that setup is done.
+
+### Browser
 
 ```sh
 bun install
@@ -70,10 +90,83 @@ and isolation headers the desktop needs. In production, `boot.js` registers
 isolation. The source tree is the deployed site. Use HTTPS when hosting it;
 localhost works for development.
 
-For the native macOS development host, follow the
-[native setup guide](docs/native-desktop-manual.md), then run
-`bun run native:desktop`. It requires Apple Silicon, Bun, and the native
-dependencies described there. Native app and service coverage is still growing.
+### macOS native desktop
+
+The whole desktop in a macOS window, drawn by Skia on Metal, with source
+loaded straight from the checkout. It needs Apple Silicon, the Xcode
+command-line tools, CMake, Ninja, and the Skia and SDL caches
+([first setup](docs/native-desktop-manual.md#first-setup)). WebRTC and ANGLE
+are optional.
+
+```sh
+bun run native:desktop
+bun run native:desktop --app calc   # open an app at startup
+```
+
+If a cache is missing, the launcher names it and the command that builds it,
+then stops without building or changing anything. Native app and service
+coverage is still growing.
+
+### Standalone Mac app
+
+One app, such as Calc or Glyphs, as its own `.app` with a Bun-compiled
+executable. It needs the native setup and a Skia FFI library built from this
+checkout ([steps](docs/native-desktop-manual.md#standalone-mac-apps)).
+
+```sh
+bun scripts/native/scriptc/standalone/build-app.ts calc --bun --version 0.1.0 \
+  --library <ffi dir>/libyore-skia.dylib --bundle <out>/Calc.app <work dir>
+open <out>/Calc.app
+```
+
+`--aot` compiles the app to machine code ahead of time. `--loop appkit` makes
+it sleep in AppKit's run loop instead of polling. Both need the
+[codebutler/bun fork](vendor/bun/README.md): run the script with
+`"$(vendor/bun/build.sh)"` instead of `bun`. The first `--bun` build also
+needs Yoga's source archive once (`--yoga-source <archive>`); the error
+message says where to get it.
+
+### Packaged desktop
+
+The whole desktop as a relocatable `Yore.app` with a compiled executable:
+
+```sh
+bun run native:package --library <ffi dir>/libyore-skia.dylib --output <out>/Yore.app
+open <out>/Yore.app
+```
+
+See [packaging the native desktop](docs/native-desktop-packaging.md) for the
+FFI build, signing and the smoke test.
+
+### iOS
+
+A single app or the whole desktop on the iOS Simulator. It is a Bun
+executable compiled ahead of time into an iOS Bun template, with no web
+views. It needs Xcode, iOS builds of the codebutler Bun and WebKit forks, and
+Yore's natives linked into the template. The
+[manual's iOS section](docs/native-desktop-manual.md#ios) covers that chain.
+
+```sh
+BUN=<macOS build of the fork Bun>
+"$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --version 0.1.0 \
+  --ios-sim <template> --bundle <out>/Calc.app <work dir>
+"$BUN" scripts/native/scriptc/standalone/build-ios-desktop.ts --version 0.1.0 \
+  --ios-sim <template> --bundle <out>/Yore.app <work dir>
+```
+
+Install and launch with CoreSimulator's own `simctl`. On Xcode 27.3,
+`xcrun simctl` can stall while it sets up Xcode first.
+
+```sh
+simctl=/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl
+"$simctl" list devices booted                  # pick a <udid>
+"$simctl" install <udid> <out>/Calc.app
+"$simctl" launch --console-pty <udid> computer.yore.calc   # the desktop: computer.yore.desktop
+```
+
+Yore has not run on a real iPhone or iPad yet. `--ios <template>` builds a
+device executable, and `--sign <identity>` signs the bundle. No script embeds
+a provisioning profile, and nothing has been installed on a device.
 
 ## How it fits together
 

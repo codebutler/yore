@@ -11,21 +11,25 @@ import {
   Box,
   Command,
   Badge,
+  Icon,
   Sidebar,
   DataTable,
   SplitView,
   EmptyState,
   Spacer,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
   Box as TableCellBox,
   type SidebarGroup,
+  Style,
   Text,
   Button,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   fromText,
@@ -68,6 +72,8 @@ interface MailViewControls {
 }
 
 function mailView(window: Window, opts: MailViewOpts): MailViewControls {
+  const mobile = isMobile();
+  const mobileScreen = signal<"list" | "reader" | "folders">("list");
   const folderSig = signal<string>("Inbox");
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);
@@ -144,7 +150,10 @@ function mailView(window: Window, opts: MailViewOpts): MailViewControls {
     })
     .onChange((v) => {
       const folder = MAIL_FOLDERS.find((f) => f === v);
-      if (folder) opts.onSelectFolder(folder);
+      if (folder) {
+        opts.onSelectFolder(folder);
+        if (mobile) mobileScreen.set("list");
+      }
     })
     .grow();
   const foldersSlot = new Box().flexCol().minH(0).background(bgWindow());
@@ -233,29 +242,12 @@ function mailView(window: Window, opts: MailViewOpts): MailViewControls {
   preview.child(previewEmpty);
   preview.child(previewContent);
 
-  // ── layout: folders | (list / preview) ──────────────────────────────────────
-  const listOverPreview = new SplitView(listWrap, preview, {
-    mode: "px",
-    axis: "y",
-    persistKey: "mail.list.h",
-    defaultPx: 200,
-    min: 80,
-    max: 600,
-  });
-  const main = new SplitView(foldersSlot, listOverPreview, {
-    mode: "px",
-    axis: "x",
-    persistKey: "mail.folders.w",
-    defaultPx: 140,
-    min: 100,
-    max: 360,
-  });
-
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Text()
     .style("inline")
     .cursor("pointer")
     .foreground(fg(0.85))
+    .minW(0)
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
   const copyBtn = new Button()
@@ -263,6 +255,7 @@ function mailView(window: Window, opts: MailViewOpts): MailViewControls {
     .icon("copy")
     .tooltip("Copy full pubkey")
     .onClick(() => opts.onCopyAddress());
+  if (mobile) copyBtn.minW(36).h(36);
   const statusbar = new Box()
     .flexRow()
     .items("center")
@@ -275,14 +268,247 @@ function mailView(window: Window, opts: MailViewOpts): MailViewControls {
     .size(14)
     .foreground(fg(0.5))
     .children([
-      new Text().style("inline").text("Your address:").foreground(fg(0.6)),
+      new Text().style("inline").flexNone().text("Your address:").foreground(fg(0.6)),
       idValue,
       new Spacer(),
       copyBtn,
     ]);
 
   const root = window;
-  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([main, statusbar]);
+  if (mobile) {
+    // Compact stacked message list (Sender + Subject + Date) with full-height
+    // master → reader drill-down and a dedicated Folders switcher screen.
+    const folderBtn = new Button()
+      .look("ghost")
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .minH(38)
+      .padX(8)
+      .onClick(() => {
+        mobileScreen.set("folders");
+      })
+      .children([
+        new Icon("folder").w(16).h(16),
+        new Text().style("inline").weight(700).size(15).bindText(folderSig),
+        new Icon("chevron-down").w(14).h(14).opacity(0.65),
+      ]);
+    const listHeader = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padX(6)
+      .padY(4)
+      .flexNone()
+      .background(accent(0.05))
+      .borderBottom(accent(0.2))
+      .children([folderBtn, new Spacer()]);
+
+    const mobileRows = each(items, (r) => {
+      const folder = MAIL_FOLDERS.find((f) => f === folderSig.get()) ?? "Inbox";
+      const sender = fromText(r, folder);
+      const subject = r.envelope.subject || "(no subject)";
+      const time = relTime(r.envelope.sentAt, nowMs);
+      const isSelected = computed(() => selectedSig.get() === r.id);
+      const row = new Box()
+        .flexCol()
+        .gap(3)
+        .padX(12)
+        .padY(10)
+        .minH(56)
+        .minW(0)
+        .wFull()
+        .cursor("pointer")
+        .borderBottom(accent(0.16))
+        .bindSelected(isSelected)
+        .selectedStyle(new Style().background(accent(0.16)))
+        .children([
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(8)
+            .minW(0)
+            .children([
+              new Text(sender)
+                .style("inline")
+                .weight(700)
+                .size(15)
+                .grow()
+                .minW(0)
+                .nowrap()
+                .ellipsis(),
+              new Text(time).style("inline").flexNone().size(12).foreground(fg(0.55)),
+            ]),
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(6)
+            .minW(0)
+            .children([
+              new Text(subject)
+                .style("inline")
+                .size(14)
+                .foreground(fg(0.8))
+                .grow()
+                .minW(0)
+                .nowrap()
+                .ellipsis(),
+              ...(folder === "Outbox"
+                ? [
+                    new Text(
+                      r.envelope.attempts > 0
+                        ? `attempts: ${String(r.envelope.attempts)}`
+                        : "queued",
+                    )
+                      .style("inline")
+                      .flexNone()
+                      .size(11)
+                      .foreground(fg(0.5)),
+                  ]
+                : []),
+            ]),
+        ])
+        .onClick(() => {
+          opts.onRowClick(r.id);
+          mobileScreen.set("reader");
+        });
+      return row;
+    })
+      .flexCol()
+      .grow()
+      .minH(0)
+      .minW(0)
+      .scrollY();
+
+    const mobileListEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(
+      emptyShown,
+    );
+    const mobileListScreen = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .minW(0)
+      .bindVisible(computed(() => mobileScreen.get() === "list"))
+      .children([
+        listHeader,
+        new Box()
+          .flexCol()
+          .grow()
+          .minH(0)
+          .minW(0)
+          .relative()
+          .children([mobileRows, mobileListEmpty]),
+      ]);
+
+    const backToListBtn = new Button()
+      .look("ghost")
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .minH(38)
+      .padX(8)
+      .ariaLabel("Back to messages")
+      .children([new Icon("chevron-left").w(16).h(16), new Text("Back").style("inline").size(14)])
+      .onClick(() => {
+        mobileScreen.set("list");
+      });
+    const quickReplyBtn = new Button()
+      .look("ghost")
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .minH(38)
+      .padX(8)
+      .ariaLabel("Reply")
+      .children([new Icon("undo").w(16).h(16), new Text("Reply").style("inline").size(14)])
+      .onClick(() => opts.onReply());
+    const quickDeleteBtn = new Button()
+      .look("ghost")
+      .minW(38)
+      .minH(38)
+      .padX(8)
+      .ariaLabel("Delete message")
+      .tooltip("Delete")
+      .child(new Icon("delete").w(16).h(16))
+      .onClick(() => opts.onDelete());
+    const readerHeader = new Box()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .padX(6)
+      .padY(4)
+      .flexNone()
+      .background(accent(0.05))
+      .borderBottom(accent(0.2))
+      .children([backToListBtn, new Spacer(), quickReplyBtn, quickDeleteBtn]);
+    const mobileReaderScreen = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .minW(0)
+      .bindVisible(computed(() => mobileScreen.get() === "reader"))
+      .children([readerHeader, preview]);
+
+    const foldersHeader = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padX(6)
+      .padY(4)
+      .flexNone()
+      .background(accent(0.05))
+      .borderBottom(accent(0.2))
+      .children([
+        new Button()
+          .look("ghost")
+          .flexRow()
+          .items("center")
+          .gap(4)
+          .minH(38)
+          .padX(8)
+          .children([
+            new Icon("chevron-left").w(16).h(16),
+            new Text("Back").style("inline").size(14),
+          ])
+          .onClick(() => {
+            mobileScreen.set("list");
+          }),
+        new Text("Folders").style("inline").weight(700).size(15),
+      ]);
+    const mobileFoldersScreen = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .minW(0)
+      .bindVisible(computed(() => mobileScreen.get() === "folders"))
+      .children([foldersHeader, foldersSlot.grow()]);
+
+    root
+      .flexCol()
+      .fill()
+      .background(bgWindow())
+      .foreground(fg())
+      .children([mobileListScreen, mobileReaderScreen, mobileFoldersScreen, statusbar]);
+  } else {
+    // ── layout: folders | (list / preview) ──────────────────────────────────────
+    const listOverPreview = new SplitView(listWrap, preview, {
+      mode: "px",
+      axis: "y",
+      persistKey: "mail.list.h",
+      defaultPx: 200,
+      min: 80,
+      max: 600,
+    });
+    const main = new SplitView(foldersSlot, listOverPreview, {
+      mode: "px",
+      axis: "x",
+      persistKey: "mail.folders.w",
+      defaultPx: 140,
+      min: 100,
+      max: 360,
+    });
+    root.flexCol().fill().background(bgWindow()).foreground(fg()).children([main, statusbar]);
+  }
 
   applyColumns("Inbox");
 
@@ -322,6 +548,7 @@ function mailView(window: Window, opts: MailViewOpts): MailViewControls {
     clearPreview: () => {
       previewShown.set(false);
       hasSelection.set(false);
+      if (mobile) mobileScreen.set("list");
     },
     previewBodyHost,
   };

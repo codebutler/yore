@@ -47,6 +47,21 @@ export const Z_BANDS: Readonly<Record<ZBand, number>> = Object.freeze({
 
 export const EDGE_MARGIN = 8;
 
+/** Viewport widths narrower than this use in-place submenu drill-down rather
+ *  than side-by-side flyouts that would overlap the parent menu. */
+export const NARROW_MENU_WIDTH = 480;
+
+/** Whether a menu in this viewport should navigate submenus in-place inside a
+ *  single card instead of opening overlapping side flyouts. */
+export function usesDrillDownSubmenu(viewportWidth: number, touchOrMobile: boolean): boolean {
+  return touchOrMobile || viewportWidth < NARROW_MENU_WIDTH;
+}
+
+/** Maximum menu card width that still leaves `margin` on both viewport edges. */
+export function clampMenuMaxWidth(viewportWidth: number, margin = EDGE_MARGIN): number {
+  return Math.max(120, viewportWidth - 2 * margin);
+}
+
 /** How far a floating layer (a popover, a menu) slides out of its anchor as
  *  it opens and back as it closes, and for how long. */
 export const SLIDE_PX = 8;

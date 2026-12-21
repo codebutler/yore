@@ -3,6 +3,7 @@
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
 import {
   Artboard,
@@ -122,6 +123,7 @@ export interface BrushDriver {
   setBg(hex: string): void;
   swapColors(): void;
   clearAll(): void;
+  fitToViewport(): void;
   flushSave(): Promise<void>;
   scheduleSave(): void;
   loadInto(): Promise<void>;
@@ -193,19 +195,30 @@ export function createBrushDriver(
 ): BrushDriver {
   const view = entry.view;
 
+  const mobile = isMobile();
+  const initialW = mobile ? 360 : 480;
+  const initialH = 320;
+
   // The artwork and the stroke preview each claim persistent drawing storage;
   // the claim is made before mount so the renderer creates it with the canvas.
   const mkCanvas = (): Canvas =>
     claimCanvasDrawing(
-      new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated(),
+      new Canvas()
+        .backing(initialW, initialH)
+        .w(initialW)
+        .h(initialH)
+        .absolute()
+        .top(0)
+        .left(0)
+        .pixelated(),
     );
   const base = mkCanvas().cursor("crosshair").ownsTouch();
   const preview = mkCanvas().pointerEvents("none");
   // Peer cursors: shapes + name tags, not pixels — a VectorCanvas, not a
   // bitmap one, so share.ts never needs a drawing thread to paint them.
-  const cursors = new VectorCanvas({ width: 480, height: 320, content: [], overlay: [] })
-    .w(480)
-    .h(320)
+  const cursors = new VectorCanvas({ width: initialW, height: initialH, content: [], overlay: [] })
+    .w(initialW)
+    .h(initialH)
     .absolute()
     .top(0)
     .left(0)
@@ -215,8 +228,8 @@ export function createBrushDriver(
     cursors.scene({ width: w, height: h, content: [], overlay: [] });
   let baseSurface: CanvasDrawing | null = null;
   let previewSurface: CanvasDrawing | null = null;
-  let backingWidth = 480;
-  let backingHeight = 320;
+  let backingWidth = initialW;
+  let backingHeight = initialH;
 
   function currentBase(): CanvasDrawing {
     if (!baseSurface) throw new Error("Brush base surface is not ready");
@@ -231,7 +244,7 @@ export function createBrushDriver(
   // The artwork's size, in pixels (1 backing px == 1 CSS px). The artboard
   // positions its handles from it; a handle drag proposes a new one, applied
   // by preserveResize on commit.
-  const artSize = signal({ width: 480, height: 320 });
+  const artSize = signal({ width: initialW, height: initialH });
   const artwork = new Box().children([base, preview]);
   wrap
     .surface(artwork)
@@ -269,6 +282,27 @@ export function createBrushDriver(
   // the box depending on placeholder-propagation behaviour at all.
   function setCanvasBox(w: number, h: number): void {
     for (const canvas of [base, preview, cursors]) canvas.w(w).h(h);
+  }
+
+  let fittedToView = false;
+  function fitToViewport(): void {
+    const r = wrap.rect();
+    const availW = Math.max(120, Math.floor(r.width) - 20);
+    const availH = Math.max(120, Math.floor(r.height) - 20);
+    if (fittedToView) {
+      fittedToView = false;
+      setCanvasBox(backingWidth, backingHeight);
+      artSize.set({ width: backingWidth, height: backingHeight });
+      view.setStatus("Zoom: 100%");
+      return;
+    }
+    const scale = Math.min(1, availW / backingWidth, availH / backingHeight);
+    const dw = Math.max(1, Math.round(backingWidth * scale));
+    const dh = Math.max(1, Math.round(backingHeight * scale));
+    fittedToView = scale < 1;
+    setCanvasBox(dw, dh);
+    artSize.set({ width: dw, height: dh });
+    view.setStatus(`Zoom: ${String(Math.round(scale * 100))}%`);
   }
 
   function resizeCanvas(w: number, h: number, reason: HistoryLabel = "Resize canvas"): void {
@@ -886,6 +920,7 @@ export function createBrushDriver(
     setBg,
     swapColors,
     clearAll,
+    fitToViewport,
     flushSave,
     scheduleSave,
     loadInto,

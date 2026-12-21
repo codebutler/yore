@@ -6,12 +6,16 @@ import {
   transparentColor,
   windowColor,
 } from "../../sdk/gui/toolkit.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+
+/** Touch-friendly mobile top taskbar height (excluding safe-area-inset-top). */
+export const MOBILE_TASKBAR_HEIGHT = 44;
 
 /** Shared taskbar appearance; the desktop composition owns docking and children. */
 export function createTaskbarSurface(): Surface {
   return new Surface({ shadow: false })
     .controlId("yore-taskbar")
-    .z(1000)
+    .z(Z_LAYERS.taskbar)
     .flexRow()
     .items("stretch")
     .boxBorder()
@@ -32,7 +36,7 @@ export class StartMenuSurface extends Surface {
   constructor() {
     super({ shadow: false });
     this.fixed()
-      .z(801)
+      .z(Z_LAYERS.taskbar - 1)
       .thinScrollbarScope()
       .font('"VT323", monospace')
       .size(15)

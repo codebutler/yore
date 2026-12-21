@@ -42,6 +42,7 @@ import {
   dockLayout,
   pathOfPanel,
   pinPanel,
+  projectCompactAutoHide,
   reconcile,
   removePanel,
   reorderTab,
@@ -62,6 +63,7 @@ import {
   type DockTree,
   type DropTarget,
 } from "../dock-layout-model.ts";
+import { coarsePointer, initializeMobileShell } from "../../../platform/mobile.ts";
 import type { DockFloatHost } from "../dock-float-host.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { Dispose } from "../../widget-kernel.ts";
@@ -322,6 +324,8 @@ const HOVER_OPEN_MS = 300;
 const HOVER_CLOSE_MS = 400;
 const SLIDE_MS = 150;
 const STRIP_PX = 22;
+const COMPACT_STRIP_PX = 28;
+const COMPACT_WIDTH_PX = 600;
 /** Tool-window chrome above the panel body: the compact utility titlebar
  *  plus the frame's top border. */
 const FLOAT_TITLE_PX = 16;
@@ -508,6 +512,10 @@ export class DockLayout extends Widget {
   readonly #pinned = new Map<string, PinnedShell>();
   readonly #modes = new Map<string, ModeState>();
   readonly #mode = signal(DOCK_DEFAULT_MODE);
+  readonly #compact = signal(false);
+  #hostWidth: number | null = null;
+  #compactCache: { canonical: DockLayoutValue; projected: DockLayoutValue } | null = null;
+  #compactBackdrop: Box | null = null;
   readonly #openPanel = signal<string | null>(null);
   #flyout: FlyoutState | null = null;
   /** Close animation still running after `#flyout` is cleared. An immediate
@@ -565,6 +573,7 @@ export class DockLayout extends Widget {
       if (!this.#restored) this.#restore(widgetStateIn(services, "DockLayout"));
     });
 
+    this.#compact.set(initializeMobileShell());
     this.relative().flexCol().items("stretch").minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     // Slide-outs overlay the stage, so the stage is their positioning box.
@@ -593,12 +602,22 @@ export class DockLayout extends Widget {
     this.#park = new Box().hidden();
     this.#floatHold = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
     this.children([this.#strips.top, middle, this.#strips.bottom, this.#park, this.#floatHold]);
+    this.onResize((event) => {
+      if (event.id !== this.id || !(event.width > 0)) return;
+      this.#hostWidth = event.width;
+      this.#syncCompact();
+      if (this.#flyout && untrack(() => this.#compact.get())) {
+        const pinned = this.#pinned.get(this.#flyout.panel);
+        if (pinned) this.#clampPinnedExtent(pinned);
+      }
+    });
 
-    // Only the current mode's value is a dependency: building a panel's
-    // content must not subscribe the render to whatever signals it reads.
+    // Only the current mode's value and compact state are dependencies:
+    // building a panel's content must not subscribe the render to whatever
+    // signals it reads.
     this.own(
       effect(() => {
-        const value = this.#signal().get();
+        const value = this.#displayedValue();
         untrack(() => {
           root((dispose) => {
             this.#renderScopes.push(dispose);
@@ -621,11 +640,12 @@ export class DockLayout extends Widget {
     });
     // Shown with no host to remember for: it keeps the default.
     this.afterMount(() => {
+      this.#syncCompact();
       if (!this.#restored) this.#restore(null);
     });
     // Floats open once the layout is in a window (they need an owner).
     this.afterMount(() => {
-      this.#syncFloats(this.value());
+      this.#syncFloats(untrack(() => this.#displayedValue()));
     });
     this.own(() => {
       this.#unregisterPeer?.();
@@ -824,7 +844,7 @@ export class DockLayout extends Widget {
    *  windows on. */
   floating(on = true): this {
     this.#floating = on;
-    if (this.lifecycle === "mounted") this.#syncFloats(this.value());
+    if (this.lifecycle === "mounted") this.#syncFloats(untrack(() => this.#displayedValue()));
     return this;
   }
 
@@ -856,19 +876,31 @@ export class DockLayout extends Widget {
   /** Open a panel: reopen a closed one where it last sat, activate a docked
    *  one, slide an auto-hidden one out. */
   show(id: string): this {
-    if (autoHideSideOf(this.value(), id)) {
+    const displayed = untrack(() => this.#displayedValue());
+    if (autoHideSideOf(displayed, id)) {
       this.#openFlyout(id, "command");
       return this;
     }
-    if (floatingOf(this.value(), id)) {
+    if (floatingOf(displayed, id)) {
       this.#floats.get(id)?.window?.activate();
       return this;
     }
-    return this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
+    this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
+    if (
+      untrack(() => this.#compact.get()) &&
+      autoHideSideOf(
+        untrack(() => this.#displayedValue()),
+        id,
+      )
+    ) {
+      this.#openFlyout(id, "command");
+    }
+    return this;
   }
 
   /** Closes a panel; `show` (or the View menu) reopens it where it was. */
   close(id: string): this {
+    if (this.#flyout?.panel === id) this.#closeFlyout({ animate: false });
     return this.#apply((value) => closePanel(value, id));
   }
 
@@ -890,7 +922,17 @@ export class DockLayout extends Widget {
 
   /** Dock an auto-hidden panel back where it was pinned from. */
   unpin(id: string): this {
+    if (untrack(() => this.#compact.get()) && !autoHideSideOf(this.value(), id)) {
+      if (this.#flyout?.panel === id) this.#closeFlyout({ restoreFocus: false });
+      return this;
+    }
     return this.#apply((value) => unpinPanel(value, id, this.#mode_().defaultLayout));
+  }
+
+  /** @internal Whether the layout is currently projecting docked panels as
+   *  collapsed auto-hide overlay drawers for a narrow/mobile viewport. */
+  _isCompact(): boolean {
+    return this.#compact.get();
   }
 
   /** Float a panel in its own tool window at `rect` (desktop pixels) — by
@@ -1136,6 +1178,7 @@ export class DockLayout extends Widget {
 
   protected override designModeChanged(value: boolean): void {
     super.designModeChanged(value);
+    this.#syncCompact();
     this.#offerCommands();
     this.#syncPeer();
   }
@@ -1154,6 +1197,7 @@ export class DockLayout extends Widget {
 
   override _publishLifecycle(): void {
     super._publishLifecycle();
+    this.#syncCompact();
     this.#offerCommands();
     this.#syncPeer();
   }
@@ -1364,7 +1408,7 @@ export class DockLayout extends Widget {
     // Ask for what shows now; a held panel that no longer shows asks when
     // it first does.
     this.#asksHeld = false;
-    const value = this.value();
+    const value = untrack(() => this.#displayedValue());
     const showing = new Set<string>();
     const walk = (node: DockTree): void => {
       if (node.kind === "tabs") showing.add(node.active);
@@ -1389,6 +1433,49 @@ export class DockLayout extends Widget {
 
   #signal(): Signal<DockLayoutValue> {
     return this.#mode_().value;
+  }
+
+  #projectCompact(canonical: DockLayoutValue): DockLayoutValue {
+    if (this.#compactCache?.canonical === canonical) return this.#compactCache.projected;
+    const projected = projectCompactAutoHide(canonical);
+    this.#compactCache = { canonical, projected };
+    return projected;
+  }
+
+  #displayedValue(): DockLayoutValue {
+    const canonical = this.#signal().get();
+    return this.#compact.get() ? this.#projectCompact(canonical) : canonical;
+  }
+
+  #isCoarseOrCompact(): boolean {
+    return (
+      untrack(() => this.#compact.get()) ||
+      coarsePointer() ||
+      (this.environment?.services.pointer?.coarse?.() ?? false)
+    );
+  }
+
+  #stripPx(): number {
+    return untrack(() => this.#compact.get()) ? COMPACT_STRIP_PX : STRIP_PX;
+  }
+
+  #syncCompact(): void {
+    const design = this.#isDesignContent();
+    const narrow =
+      !design &&
+      (initializeMobileShell() ||
+        (this.#hostWidth !== null && this.#hostWidth > 0 && this.#hostWidth <= COMPACT_WIDTH_PX));
+    if (narrow === untrack(() => this.#compact.get())) return;
+    this.#closeFlyout({ animate: false });
+    this.#compact.set(narrow);
+    const pxWidth = narrow ? COMPACT_STRIP_PX : STRIP_PX;
+    this.#strips.left.w(pxWidth);
+    this.#strips.right.w(pxWidth);
+    this.#strips.top.h(pxWidth);
+    this.#strips.bottom.h(pxWidth);
+    // Rebuild strip tabs so touch padding follows the new compact state.
+    this.#stripKeys = { left: "", right: "", top: "", bottom: "" };
+    this.#syncStrips(untrack(() => this.#displayedValue()));
   }
 
   /** Until the user changes something, a mode's arrangement is re-derived from
@@ -1748,11 +1835,12 @@ export class DockLayout extends Widget {
 
   #buildStrip(side: DockSide): Box {
     const vertical = side === "left" || side === "right";
+    const stripPx = this.#stripPx();
     const strip = widgetKernel(new Box().flexNone().gap(2).background(buttonColor()))
       .semantics({ role: "toolbar", label: `Auto-hidden panels, ${side} edge` })
       .hidden();
-    if (vertical) strip.flexCol().items("stretch").w(STRIP_PX).padY(4);
-    else strip.flexRow().items("stretch").h(STRIP_PX).padX(4);
+    if (vertical) strip.flexCol().items("stretch").w(stripPx).padY(4);
+    else strip.flexRow().items("stretch").h(stripPx).padX(4);
     const edge = foregroundColor(0.15);
     if (side === "left") strip.borderRight(edge);
     else if (side === "right") strip.borderLeft(edge);
@@ -1821,6 +1909,7 @@ export class DockLayout extends Widget {
         return { type: "consume" };
       })
       .onHoverChange((hovered) => {
+        if (this.#isCoarseOrCompact()) return;
         this.#cancelHover();
         if (hovered) {
           if (this.#flyout?.panel !== panel) {
@@ -1830,8 +1919,13 @@ export class DockLayout extends Widget {
           }
         } else this.#closeUnlessSticky();
       });
-    if (vertical) tab.flexCol().padY(6).padX(2);
-    else tab.padX(6).padY(2);
+    const touchSized = this.#isCoarseOrCompact();
+    if (vertical)
+      tab
+        .flexCol()
+        .padY(touchSized ? 10 : 6)
+        .padX(touchSized ? 4 : 2);
+    else tab.padX(touchSized ? 10 : 6).padY(touchSized ? 4 : 2);
     if (spec?.icon) tab.child(new Icon(spec.icon).w(12).h(12));
     tab.child(label);
     return tab;
@@ -1911,6 +2005,45 @@ export class DockLayout extends Widget {
     };
   }
 
+  #compactMaxExtent(side: DockSide): number | null {
+    if (!untrack(() => this.#compact.get())) return null;
+    const vertical = side === "left" || side === "right";
+    let room = 0;
+    if (this.#stage.lifecycle === "mounted") {
+      try {
+        const rect = this.#stage.measure();
+        room = vertical ? rect.width : rect.height;
+      } catch {
+        // headless renderer without measure support
+      }
+    }
+    if (!(room > 0) && vertical && this.#hostWidth && this.#hostWidth > 0) {
+      room = Math.max(0, this.#hostWidth - this.#stripPx() * 2);
+    }
+    if (!(room > 0)) return null;
+    return Math.max(DOCK_MIN_PX, Math.floor(room - 20));
+  }
+
+  #clampPinnedExtent(shell: PinnedShell): void {
+    const cap = this.#compactMaxExtent(shell.side);
+    if (cap === null) return;
+    const desired = Math.max(
+      autoHideExtent(
+        untrack(() => this.#displayedValue()),
+        shell.panel,
+      ),
+      this.#autoHideMin(shell.panel, shell.side),
+    );
+    const next = Math.min(desired, cap);
+    if (next === shell.extent) return;
+    shell.extent = next;
+    const vertical = shell.side === "left" || shell.side === "right";
+    widgetKernel(shell.container).layout({
+      width: vertical ? px(next) : undefined,
+      height: vertical ? undefined : px(next),
+    });
+  }
+
   /** Anchor a slide-out to its edge of the stage, divider on the inner side.
    *  The extent is at least the panel's declared minimum, so a default or a
    *  saved size from before that floor cannot open the flyout smaller. */
@@ -1919,7 +2052,11 @@ export class DockLayout extends Widget {
     const vertical = side === "left" || side === "right";
     const axis = vertical ? "x" : "y";
     const moved = shell.side !== side || !shell.divider;
-    const size = Math.max(extent, this.#autoHideMin(shell.panel, side));
+    const compact = untrack(() => this.#compact.get());
+    const min = this.#autoHideMin(shell.panel, side);
+    const cap = this.#compactMaxExtent(side);
+    const rawSize = Math.max(extent, min);
+    const size = cap !== null ? Math.min(rawSize, cap) : rawSize;
     shell.side = side;
     shell.extent = size;
     widgetKernel(container).layout({
@@ -1944,10 +2081,11 @@ export class DockLayout extends Widget {
     }
     requiredValue(shell.divider, "dock-layout.ts: expected shell.divider").value(
       size,
-      this.#autoHideMin(shell.panel, side),
+      min,
       undefined,
     );
-    if (size !== extent) this.#apply((value) => resizeAutoHide(value, shell.panel, size));
+    if (!compact && size !== extent)
+      this.#apply((value) => resizeAutoHide(value, shell.panel, size));
   }
 
   #buildFlyoutDivider(panel: string, axis: "x" | "y"): SplitDivider & { axis: "x" | "y" } {
@@ -1986,7 +2124,8 @@ export class DockLayout extends Widget {
       },
       onCommit: () => {
         const pinned = shell();
-        if (pinned) this.#apply((value) => resizeAutoHide(value, panel, pinned.extent));
+        if (pinned && !untrack(() => this.#compact.get()))
+          this.#apply((value) => resizeAutoHide(value, panel, pinned.extent));
       },
     });
     return { ...divider, axis };
@@ -2015,12 +2154,29 @@ export class DockLayout extends Widget {
     }
   }
 
+  #ensureCompactBackdrop(): Box {
+    if (this.#compactBackdrop) return this.#compactBackdrop;
+    const backdrop = new Box()
+      .absolute()
+      .inset(0)
+      .z(9)
+      .background(foregroundColor(0.2))
+      .hidden()
+      .onClick(() => {
+        this.#closeFlyout({ restoreFocus: false });
+        return { type: "consume" };
+      });
+    this.#compactBackdrop = backdrop;
+    this.#stage.child(backdrop);
+    return backdrop;
+  }
+
   /** Slide an auto-hidden panel out. `hover` shows it until the pointer
    *  leaves; anything else keeps it until an outside press, Escape, or its
    *  tab. `key` also moves focus into it. */
   #openFlyout(panel: string, how: "hover" | "click" | "key" | "command"): void {
     this.#cancelHover();
-    const value = this.value();
+    const value = untrack(() => this.#displayedValue());
     if (!autoHideSideOf(value, panel)) return;
     if (this.#flyout?.panel === panel) {
       if (how !== "hover") this.#flyout.sticky = true;
@@ -2043,6 +2199,11 @@ export class DockLayout extends Widget {
       this.#pinned.get(panel),
       "dock-layout.ts: expected this.#pinned.get(panel)",
     );
+    const compact = untrack(() => this.#compact.get());
+    if (compact) {
+      this.#clampPinnedExtent(shell);
+      this.#ensureCompactBackdrop().hidden(false);
+    }
     this.#flyout = { panel, sticky: how !== "hover", releaseEscape: null };
     this.#openPanel.set(panel);
     this.#stage.clip();
@@ -2089,6 +2250,7 @@ export class DockLayout extends Widget {
     const flyout = this.#flyout;
     this.#flyout = null;
     this.#openPanel.set(null);
+    this.#compactBackdrop?.hidden(true);
     flyout.releaseEscape?.();
     const shell = this.#pinned.get(flyout.panel);
     const host = this.#panels.get(flyout.panel)?.host;
@@ -2130,6 +2292,7 @@ export class DockLayout extends Widget {
   // ── Drag to dock ──────────────────────────────────────────────────────────
 
   #onGrip(sample: DockPanelGrip): void {
+    if (untrack(() => this.#compact.get())) return;
     if (sample.phase === "down") {
       this.#endDrag();
       let strip: Rect | null = null;
@@ -2398,8 +2561,9 @@ export class DockLayout extends Widget {
 
   #standardPanelItems(panel: string, spec: DockPanelSpec): MenuItem[] {
     const value = this.value();
+    const compact = untrack(() => this.#compact.get());
     const items: MenuItem[] = [];
-    if (this.#floatHost && !floatingOf(value, panel)) {
+    if (!compact && this.#floatHost && !floatingOf(value, panel)) {
       items.push({
         label: "Float",
         iconName: "external-link",
@@ -2408,22 +2572,24 @@ export class DockLayout extends Widget {
         },
       });
     }
-    if (autoHideSideOf(value, panel)) {
-      items.push({
-        label: "Dock",
-        iconName: "pin-sideways",
-        action: () => {
-          this.unpin(panel);
-        },
-      });
-    } else if (isPanelVisible(value, panel)) {
-      items.push({
-        label: "Auto Hide",
-        iconName: "pin",
-        action: () => {
-          this.pin(panel);
-        },
-      });
+    if (!compact) {
+      if (autoHideSideOf(value, panel)) {
+        items.push({
+          label: "Dock",
+          iconName: "pin-sideways",
+          action: () => {
+            this.unpin(panel);
+          },
+        });
+      } else if (isPanelVisible(value, panel)) {
+        items.push({
+          label: "Auto Hide",
+          iconName: "pin",
+          action: () => {
+            this.pin(panel);
+          },
+        });
+      }
     }
     if (spec.closable !== false) {
       items.push({

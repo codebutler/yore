@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { bindBootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { bindMobileHost } from "../sdk/platform/mobile.ts";
-import { runBootSession } from "./boot-session.ts";
+import { mountBootCurtain, showLogin } from "./boot-session.ts";
 
 // Boot's selected hosts and curtain cache are process scoped. Exercise the
 // failure in a child so it cannot leave a stale curtain in another fixture.
 if (process.env.PC_BOOT_PANEL_FAILURE === "1") {
-  test("a mobile notice mount failure rejects boot instead of leaving it pending", async () => {
+  test("a mobile login panel mount failure rejects instead of leaving boot pending", async () => {
     const releaseMobile = bindMobileHost({
       initializeShell: () => true,
       coarsePointer: () => true,
@@ -19,8 +19,9 @@ if (process.env.PC_BOOT_PANEL_FAILURE === "1") {
     });
     try {
       // No application/window owner is installed. This is the real modal constructor
-      // failure, after the real toolkit has loaded and constructed its body.
-      const failure = await runBootSession().then(
+      // failure, after the real toolkit has loaded and constructed the mobile login body.
+      const curtain = mountBootCurtain();
+      const failure = await showLogin({ required: true, curtain }).then(
         () => null,
         (error: unknown) => error,
       );
@@ -32,7 +33,7 @@ if (process.env.PC_BOOT_PANEL_FAILURE === "1") {
     }
   });
 } else {
-  test("boot propagates mobile notice setup failures", async () => {
+  test("boot propagates login panel setup failures on mobile", async () => {
     const child = Bun.spawn([process.execPath, "test", import.meta.path], {
       env: { ...process.env, PC_BOOT_PANEL_FAILURE: "1" },
       stdout: "pipe",

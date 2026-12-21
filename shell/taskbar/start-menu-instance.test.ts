@@ -4,6 +4,7 @@ import type { KeyInput } from "../../sdk/platform/keyboard.ts";
 import { Box, type Surface } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { createStartMenu, type StartMenuDependencies } from "./start-menu-instance.ts";
+import { registerTaskbarOverlay } from "./overlay-coordinator.ts";
 
 function fixture(overrides: Partial<StartMenuDependencies> = {}) {
   const host = recordingEnvironment(1024, false);
@@ -177,6 +178,42 @@ test("keyboard Run retains its native completion through reentrant menu disposal
     await observed;
   } finally {
     own.mockRestore();
+    owner.menu.dispose();
+    owner.environment.dispose();
+  }
+});
+
+test("mobile Start menu skips initial row highlight and closes sibling taskbar overlays on open", async () => {
+  const owner = fixture({ isMobile: () => true });
+  const closedSiblings: string[] = [];
+  const offSibling = registerTaskbarOverlay(owner.environment, "switcher", () => {
+    closedSiblings.push("switcher");
+  });
+  try {
+    await owner.menu.toggleStartMenu();
+    await settle();
+    expect(closedSiblings).toEqual(["switcher"]);
+    const main = owner.roots[0];
+    expect(main).toBeDefined();
+    // Mobile Start menu anchors below the 44px taskbar + safe-area-inset-top.
+    expect(main?.state.layout.top).toEqual({
+      unit: "calculation",
+      left: { unit: "px", value: 44 },
+      operator: "add",
+      right: { unit: "environment", name: "safe-area-inset-top" },
+    });
+    // No row starts keyboard-highlighted on mobile before a key is pressed.
+    const allNodes = (node: {
+      state: { semantics: { selected?: boolean } };
+      childNodes: readonly unknown[];
+    }): Array<{ state: { semantics: { selected?: boolean } } }> => [
+      node,
+      ...node.childNodes.flatMap((child) => allNodes(child as typeof node)),
+    ];
+    const selectedOnOpen = allNodes(main).filter((n) => n.state.semantics.selected === true);
+    expect(selectedOnOpen).toHaveLength(0);
+  } finally {
+    offSibling();
     owner.menu.dispose();
     owner.environment.dispose();
   }

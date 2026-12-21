@@ -18,9 +18,42 @@ import { list, readBlob, stat, watch, folder } from "../../sdk/system/files.ts";
 import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { ROM_EXTS, SYSTEMS, systemForFilename } from "./manifest.ts";
-import { Box, Canvas, IconGrid, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Canvas,
+  IconGrid,
+  hexColor as hex,
+  type KeyStrokeSample,
+  Text,
+} from "../../sdk/gui/toolkit.ts";
 import { startRetro, type RetroSession } from "../../sdk/lib/retro.ts";
-import type { RetroView } from "./view.ts";
+import type { RetroTouchKey, RetroView } from "./view.ts";
+
+class RetroInputCanvas extends Canvas {
+  #keyListeners: Array<(sample: KeyStrokeSample) => unknown> = [];
+  override onKeyStroke(handler: Parameters<Canvas["onKeyStroke"]>[0]): this {
+    this.#keyListeners.push(handler);
+    return super.onKeyStroke(handler);
+  }
+  sendVirtualKey(kind: "down" | "up", spec: RetroTouchKey): void {
+    const sample: KeyStrokeSample = {
+      kind,
+      key: spec.key,
+      code: spec.code,
+      keyCode: spec.keyCode,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+    };
+    for (const listener of this.#keyListeners) listener(sample);
+  }
+}
 
 // Metadata remains opaque. These accessors preserve native property lookup,
 // including primitive boxing and the original getter receiver and read order.
@@ -268,10 +301,17 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     requestGallery();
   });
 
-  let screen: Canvas | null = null;
+  let screen: RetroInputCanvas | null = null;
   let session: RetroSession | null = null;
   let starting: AbortController | null = null;
   let game: Game | null = null;
+  view.handle.onTouchKey((kind, spec) => {
+    if (spec.code === "Escape") {
+      if (kind === "down" && game) void commands.games.run();
+      return;
+    }
+    screen?.sendVirtualKey(kind, spec);
+  });
 
   /** Ends the running console and removes its screen. */
   function clearScreen(invalidate = true): void {
@@ -305,7 +345,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
    *  to the session. */
   function newScreen(): Canvas {
     clearScreen(false);
-    const next = new Canvas()
+    const next = new RetroInputCanvas()
       .absolute()
       .inset(0)
       .w("100%")
@@ -480,6 +520,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     ])
       command.enabled(running);
     commands.games.enabled(!!game);
+    view.handle.setPlaying(!!game);
     commands.pause.label(game?.paused ? "Resume" : "Pause").icon(game?.paused ? "play" : "pause");
     commands.mute
       .label(game?.muted ? "Unmute" : "Mute")

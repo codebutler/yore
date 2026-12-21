@@ -20,6 +20,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 
 export interface ComposeViewOpts {
   onPickRecipient: (bounds: { left: number; bottom: number }) => unknown;
@@ -44,12 +45,18 @@ interface ComposeViewControls {
   focusBody(): void;
 }
 
-function fieldLabel(text: string): Text {
-  return new Text().text(text).w(64).size(13).foreground(fg(0.7));
+function fieldLabel(text: string, compact: boolean): Text {
+  return new Text()
+    .text(text)
+    .w(compact ? 56 : 64)
+    .flexNone()
+    .size(13)
+    .foreground(fg(0.7));
 }
 
 function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls {
-  const toLabel = new Text().text("Select recipient…").grow().ellipsis();
+  const mobile = isMobile();
+  const toLabel = new Text().text("Select recipient…").grow().minW(0).ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
   const toButton = new Button()
@@ -58,9 +65,9 @@ function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls
     .gap(6)
     .grow()
     .minW(0)
-    .padX(8)
+    .padX(mobile ? 10 : 8)
     .padY(0)
-    .h(24)
+    .h(mobile ? 38 : 24)
     .background(bgInput())
     .border(accent(0.4))
     .textAlign("left")
@@ -80,6 +87,7 @@ function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls
     .onInput(() => {
       opts.onSubjectInput();
     });
+  if (mobile) subject.minH(38);
 
   const headers = new Box()
     .flexCol()
@@ -91,12 +99,14 @@ function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls
         .flexRow()
         .items("center")
         .gap(6)
-        .children([fieldLabel("To:"), toButton]),
+        .minW(0)
+        .children([fieldLabel("To:", mobile), toButton]),
       new Box()
         .flexRow()
         .items("center")
         .gap(6)
-        .children([fieldLabel("Subject:"), subject]),
+        .minW(0)
+        .children([fieldLabel("Subject:", mobile), subject]),
     ]);
 
   const body = new TextArea()
@@ -109,9 +119,13 @@ function composeView(window: Window, opts: ComposeViewOpts): ComposeViewControls
       opts.onBodyInput();
     });
 
-  const status = new Text().text("").grow().ellipsis().size(12).foreground(fg(0.6));
+  const status = new Text().text("").grow().minW(0).ellipsis().size(12).foreground(fg(0.6));
   const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());
   const sendBtn = new Button().text("Send").onClick(() => opts.onSend());
+  if (mobile) {
+    discardBtn.minH(40).padX(14);
+    sendBtn.minH(40).padX(16);
+  }
   const actions = new Box()
     .flexRow()
     .items("center")

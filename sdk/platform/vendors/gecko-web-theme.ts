@@ -1,4 +1,10 @@
-import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
+import {
+  themePalette,
+  themeSurfaces,
+  type AccentId,
+  type PaletteToken,
+  type ThemeMode,
+} from "../theme-palette.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrowSvg } from "../renderer/scrollbar-art.ts";
 import { MONO_FONT_STACK, CORE_FONT_FACES } from "../font-assets.ts";
 
@@ -42,7 +48,7 @@ export function webControlCss(
   image: ThemeImage = inlineThemeImage,
 ): string {
   const palette = themePalette(mode, accent);
-  const color = (name: keyof typeof palette, opacity = 1) =>
+  const color = (name: PaletteToken, opacity = 1) =>
     `rgba(${palette[name].rgb.join(",")},${String(opacity)})`;
   const a = color("accent");
   const fg = color("foreground");

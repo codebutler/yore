@@ -14,7 +14,7 @@ export const Appearance = defineService("Appearance", {
   wire: "system/appearance.Appearance",
   description:
     "The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.",
-  docs: 'Every change applies at once, to every window, and is remembered. These\nsettings are the user\'s own taste, so a program may change them without\nasking (Settings ▸ Appearance shows the same ones). The Compiz-era effects\n(wobbly windows, genie minimize, the close dissolves) run only where the\nbrowser can draw windows as textures (`effectsAvailable`); elsewhere the\nsettings are kept but nothing plays.\n\n```wren\nimport "system/appearance" for Appearance\nAppearance.setAccent("green")\nSystem.print(Appearance.accentId()) //> green\nSystem.print(Appearance.accentSwatches().count) //> 8\n```',
+  docs: 'Every change applies at once, to every window, and is remembered. These\nsettings are the user\'s own taste, so a program may change them without\nasking (Settings ▸ Appearance shows the same ones). The Compiz-era effects\n(wobbly windows, genie minimize, the close dissolves) run only where the\nbrowser can draw windows as textures (`effectsAvailable`); elsewhere the\nsettings are kept but nothing plays.\n\n```wren\nimport "system/appearance" for Appearance\nAppearance.setAccent("green")\nSystem.print(Appearance.accentId()) //> green\nSystem.print(Appearance.accentSwatches().count) //> 9\n```',
   props: {
     desktopPicture: prop(
       t.optional(t.value(DesktopPicture)),
@@ -93,12 +93,12 @@ export const Appearance = defineService("Appearance", {
     ),
     accentId: method(
       {},
-      t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]),
+      t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray", "lagoon"]),
       'The desktop\'s accent colour, by id ("blue", "green"…).',
     ),
     setAccent: method(
       { id: t.string },
-      t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]),
+      t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray", "lagoon"]),
       "Changes the accent colour everywhere at once (remembered); an unknown id is blue.",
     ),
     textCaretStyle: method(

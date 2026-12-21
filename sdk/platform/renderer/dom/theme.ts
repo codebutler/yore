@@ -14,6 +14,16 @@ export function projectBrowserPreferences(preferences: AppearancePreferences): (
     document.documentElement.setAttribute("data-accent", current.accent);
     document.documentElement.setAttribute("data-color-scheme", current.colorScheme);
     document.documentElement.style.colorScheme = current.colorScheme;
+    // Inherited switches reach existing icons inside shadow roots too.
+    // CSS "initial" selects the fallback in var(), including each sprite URL.
+    const lagoon = current.palette.iconSet === "lagoon";
+    const style = document.documentElement.style;
+    style.setProperty("--lagoon-transform", lagoon ? "initial" : "none");
+    style.setProperty("--lagoon-image", lagoon ? "initial" : "none");
+    style.setProperty("--lagoon-mask", lagoon ? "none" : "initial");
+    style.setProperty("--lagoon-fill", lagoon ? "transparent" : "initial");
+    style.setProperty("--lagoon-art", lagoon ? "1" : "0");
+    style.setProperty("--lagoon-original", lagoon ? "0" : "1");
     document.documentElement.style.setProperty(
       "--text-caret-shape",
       current.textCaretStyle ?? "block",

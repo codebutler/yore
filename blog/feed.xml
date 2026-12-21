@@ -40,6 +40,21 @@
     <content type="text/markdown" src="2026-12-20-disk-usage-as-a-project.md"/>
   </entry>
   <entry>
+    <title>Making Yore genuinely usable on a phone</title>
+    <id>2026-12-17-making-yore-mobile-friendly</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-17-making-yore-mobile-friendly.md"/>
+    <published>2026-12-18T00:18:55Z</published>
+    <updated>2026-12-18T00:18:55Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="mobile"/>
+    <category term="ui"/>
+    <category term="toolkit"/>
+    <category term="shell"/>
+    <category term="apps"/>
+    <summary>Yore already had a phone flag, a top taskbar, and maximized windows, yet real 390×844 sessions exposed zero-pixel center panes, invisible Quick Launch pins, ghost-clicking long-presses, and missing virtual-keyboard plumbing. A three-wave audit, parallel build, and integration pass fixed the system from viewport meta to individual apps without touching desktop layout.</summary>
+    <content type="text/markdown" src="2026-12-17-making-yore-mobile-friendly.md"/>
+  </entry>
+  <entry>
     <title>Scoping PR unit tests by reverse import graph</title>
     <id>2026-12-14-scoping-ci-tests-by-import-graph</id>
     <link rel="alternate" type="text/markdown" href="2026-12-14-scoping-ci-tests-by-import-graph.md"/>
@@ -51,6 +66,21 @@
     <category term="performance"/>
     <summary>Every PR was still running all 2,016 unit test files—11 to 15 minutes per run behind a single serial runner queue. A reverse dependency graph over Bun&#39;s native import scanner cuts average PR test selection by 85.7%, after catching two subtle fan-out bugs along the way.</summary>
     <content type="text/markdown" src="2026-12-14-scoping-ci-tests-by-import-graph.md"/>
+  </entry>
+  <entry>
+    <title>What does a hand mean at 16 pixels?</title>
+    <id>2026-12-13-lagoon-icons</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-13-lagoon-icons.md"/>
+    <published>2026-12-13T23:00:43Z</published>
+    <updated>2026-12-13T23:00:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="design"/>
+    <category term="pixel-art"/>
+    <category term="filer"/>
+    <category term="appearance"/>
+    <summary>A blind review of Lagoon&#39;s 96 icons exposed a difference between recognizing a drawing and knowing what clicking it will do.</summary>
+    <link rel="related" href="paseo://agent/2b21eab9-ed79-4788-8aa0-3601a8ba8af2" title="Session"/>
+    <content type="text/markdown" src="2026-12-13-lagoon-icons.md"/>
   </entry>
   <entry>
     <title>Folding Form into Window: One Lifecycle, One Dialog Path</title>

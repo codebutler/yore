@@ -1,8 +1,10 @@
 import type { RgbColor, ThemeColor } from "./renderer/color-contract.ts";
 
-export type ThemePalette = Readonly<
-  Record<Exclude<Extract<ThemeColor, { token: string }>["token"], "inherit">, RgbColor>
->;
+export type PaletteToken = Exclude<Extract<ThemeColor, { token: string }>["token"], "inherit">;
+export type ThemePalette = Readonly<Record<PaletteToken, RgbColor>> & {
+  readonly desktop: RgbColor;
+  readonly iconSet?: "lagoon";
+};
 export type ThemeMode = "light" | "dark";
 type Rgb = readonly [number, number, number];
 
@@ -42,6 +44,7 @@ export const THEME_PALETTES = {
         accent: [70, 78, 88],
         foreground: [55, 60, 68],
       },
+      lagoon: { accent: [61, 84, 167], foreground: [44, 48, 69] },
     },
     colors: {
       warning: [184, 78, 20],
@@ -89,6 +92,7 @@ export const THEME_PALETTES = {
         accent: [175, 185, 200],
         foreground: [205, 212, 222],
       },
+      lagoon: { accent: [157, 183, 255], foreground: [231, 233, 244] },
     },
     colors: {
       warning: [255, 176, 84],
@@ -144,6 +148,28 @@ export function themeSurfaces(mode: ThemeMode, accent: AccentId = "blue"): Theme
   const theme = sourceTheme(mode);
   const selected = theme && sourceAccent(theme, accent);
   if (!theme || !selected) throw new Error("Unknown theme or accent");
+  // Neutral window chrome leaves the strongest colours to the sprites.
+  if (accent === "lagoon") {
+    return mode === "light"
+      ? {
+          window: [247, 247, 250],
+          background: [247, 247, 250],
+          button: [230, 232, 240],
+          desktop: [188, 203, 233],
+          input: [255, 255, 255],
+          scrollTrack: [238, 239, 246],
+          start: [209, 219, 248],
+        }
+      : {
+          window: [39, 41, 51],
+          background: [39, 41, 51],
+          button: [48, 51, 64],
+          desktop: [21, 23, 35],
+          input: [28, 30, 39],
+          scrollTrack: [34, 36, 46],
+          start: [56, 65, 95],
+        };
+  }
   const { colors, scrollTrack } = theme;
   const from = theme.accents.blue.accent;
   const to = selected.accent;
@@ -173,11 +199,13 @@ export function themePalette(mode: ThemeMode, accent: AccentId = "blue"): ThemeP
     opacity: 1,
   });
   return {
+    ...(accent === "lagoon" ? { iconSet: accent } : {}),
     accent: rgb(colors.accent),
     foreground: rgb(colors.foreground),
     background: rgb(colors.background),
     window: rgb(colors.window),
     button: rgb(colors.button),
+    desktop: rgb(colors.desktop),
     input: rgb(colors.input),
     scrollTrack: rgb(colors.scrollTrack),
     start: rgb(colors.start),
@@ -209,6 +237,7 @@ export function printPalette(): ThemePalette {
     background: paper,
     window: paper,
     button: paper,
+    desktop: paper,
     input: paper,
     scrollTrack: paper,
     start: paper,

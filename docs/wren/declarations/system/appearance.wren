@@ -63,11 +63,11 @@ class Appearance {
   static setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool
 
   // The desktop's accent colour, by id ("blue", "green"…).
-  static accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+  static accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"
 
   // Changes the accent colour everywhere at once (remembered); an unknown id
   // is blue.
-  static setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+  static setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"
 
   // The insertion caret in text fields and editors. Defaults to a block.
   static textCaretStyle() as "block" or "bar" or "underline"
@@ -130,7 +130,7 @@ class DesktopPictureChoice {
 // One accent colour the desktop offers.
 class AccentSwatch {
   // Its id, what `setAccent` takes.
-  id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"
+  id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"
 
   // Its name, as the Appearance panel shows it.
   label as String

@@ -89,6 +89,11 @@ export const ListView = defineClass("ListView", {
         reads: t.bool,
       },
     ),
+    ruled: prop(
+      t.bool,
+      "Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.",
+      { wren: { get: "return this.isRuled()", set: "this.ruled(value)" }, reads: t.bool },
+    ),
     bordered: prop(
       t.bool,
       "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
@@ -203,6 +208,13 @@ export const ListView = defineClass("ListView", {
       t.bool,
       "Whether a row is picked when the button goes down on it (`selectOnPress`).",
     ),
+    ruled: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.",
+      { fluent: true, nowait: true },
+    ),
+    isRuled: method({}, t.bool, "Whether every row draws a hairline under it (`ruled`)."),
     bordered: method(
       { value: t.bool },
       t.void,

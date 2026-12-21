@@ -442,8 +442,18 @@ export class SplitView extends Widget {
    * ```
    */
   phonePane(pane: "first" | "second"): this {
-    this._setCompactPane(pane === "second" ? "b" : "a");
+    // Untracked: a binding follows its own signal, never the pane it moves.
+    untrack(() => {
+      this._setCompactPane(pane === "second" ? "b" : "a");
+    });
     return this;
+  }
+
+  /** `phonePane()` that follows a signal: each change moves a phone to that
+   *  pane (a New Post shows its editor), and the user still moves between
+   *  them until the signal changes again. */
+  bindPhonePane(pane: ReadSignal<"first" | "second">): this {
+    return this.own(effect(() => this.phonePane(pane.get())));
   }
 
   /** The pane a phone shows when it shows one at a time: "first" or "second". */

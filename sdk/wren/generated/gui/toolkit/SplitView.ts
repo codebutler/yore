@@ -83,6 +83,7 @@ export const SplitView = defineClass("SplitView", {
       'Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.',
       {
         wren: { get: "return this.getPhonePane()", set: "this.phonePane(value)" },
+        bind: "bindPhonePane",
         reads: t.enum(["first", "second"]),
         docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
       },
@@ -170,6 +171,15 @@ export const SplitView = defineClass("SplitView", {
         fluent: true,
         nowait: true,
         docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+      },
+    ),
+    bindPhonePane: method(
+      { signal: t.follows(t.enum(["first", "second"])) },
+      t.void,
+      "`phonePane()` that follows a signal: each change moves a phone to that pane (a New Post shows its editor), and the user still moves between them until the signal changes again.",
+      {
+        wren: 'Signal.bind_(this, "phonePane", signal) {|v| this.phonePane(v) }\nreturn this',
+        fluent: true,
       },
     ),
     getPhonePane: method(

@@ -280,6 +280,7 @@ async function boot(message: GeckoBoot): Promise<void> {
       writeText: (text) => call("clipboard-write", [text]),
     },
     glTrace: message.glTrace,
+    threadFullDebug: message.threadDebug && message.threadFullDebug,
     nativeWebGL: isNativeWebGLWorkerSurface(message.canvas) ? message.canvas.module : undefined,
     log: message.debug ? log : undefined,
   });

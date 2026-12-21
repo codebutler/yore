@@ -179,5 +179,5 @@ weak host.
   wondering.
 
 Still owed, in #2920: the WebKit batch fix, the QEMU trap, Executor's
-menubar sitting under the iOS status bar, and a few iOS gaps outside the
-emulators (the Viewer's 3D surface, YoreNet, doubled text input).
+menubar sitting under the iOS status bar, and two iOS gaps outside the
+emulators (the Viewer's 3D surface and YoreNet).

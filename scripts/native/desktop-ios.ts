@@ -348,13 +348,6 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
               // An iOS launch carries no invite link yet.
               launchLink: () => null,
               desktop: PLAIN_DESKTOP_PRESENTATION,
-              // The executable runs only what was compiled into it, and an
-              // app worker imports its app's entry by URL at run time, so
-              // every app's program runs on this thread (compiled ahead of
-              // time through the manifest's `module` import). Its engine,
-              // painter and audio workers are compiled in and still run off
-              // it.
-              appWorkers: false,
             },
             onSuspend: (callback) => surface.onSuspend(callback),
           });

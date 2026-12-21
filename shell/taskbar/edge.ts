@@ -10,7 +10,7 @@
 // Mobile (Windows CE layout) is locked to the top edge — docking is a
 // desktop affordance only.
 
-import { reserveStrut } from "../../sdk/system/windows/internal/index.ts";
+import { reserveStrut, strutsChanged } from "../../sdk/system/windows/internal/index.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { emit } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
@@ -20,6 +20,8 @@ import { viewport } from "../../sdk/platform/viewport.ts";
 
 interface TaskbarBounds {
   rect(): { readonly width: number; readonly height: number };
+  /** The bar's own laid-out size changed (its first layout included). */
+  onOwnResize(handler: () => void): void;
 }
 
 import { TOPIC_EDGE } from "../../sdk/system/windows/state.ts";
@@ -32,6 +34,10 @@ const edgeState = signal<TaskbarEdge>("bottom");
 export const taskbarEdge: ReadSignal<TaskbarEdge> = { get: () => edgeState.get() };
 let releaseStrut: (() => void) | null = null;
 let bar: TaskbarBounds | null = null;
+// Whether `bar` has been laid out. Before its first layout a widget's box is
+// the whole screen, so a strut read then claims every pixel and the window
+// system clamps every open window to y 0 (#2888).
+let barLaidOut = false;
 let ownerToken = 0;
 
 export function isVertical(edge: string = edgeState.get()) {
@@ -65,7 +71,7 @@ export function applyEdge(edge: string, { persist = true } = {}): void {
     // 0 automatically. Vertical edges reserve the bar's width; horizontal
     // edges reserve its height.
     size: () => {
-      if (!bar) return 0;
+      if (!bar || !barLaidOut) return 0;
       const rect = bar.rect();
       return isVertical(next) ? rect.width : rect.height;
     },
@@ -81,6 +87,15 @@ export function applyEdge(edge: string, { persist = true } = {}): void {
 export function initEdge(taskbar: TaskbarBounds): Dispose {
   const token = ++ownerToken;
   bar = taskbar;
+  barLaidOut = false;
+  // Every size the bar reports moves the work area: the first one gives
+  // the strut its size, a later one (an edge change, a taller bar) resizes
+  // it, and the window system keeps windows in the new area.
+  taskbar.onOwnResize(() => {
+    if (bar !== taskbar || ownerToken !== token) return;
+    barLaidOut = true;
+    strutsChanged();
+  });
   // Mobile is pinned to the top; desktop restores the saved edge.
   // (storage.get's defaultValue param is typed `null`-only, so apply the
   // "bottom" fallback with ?? — identical semantics.)
@@ -94,5 +109,6 @@ export function initEdge(taskbar: TaskbarBounds): Dispose {
     releaseStrut?.();
     releaseStrut = null;
     bar = null;
+    barLaidOut = false;
   };
 }

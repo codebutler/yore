@@ -191,14 +191,12 @@ windows:
         handlers:
           MouseDown: postPressed
         props:
-          flow: row
-          gap: 8
-          items: center
-          padding: "4 8"
           widthSizing: fill
       - id: c_dot
         type: Box
         name: unreadDot
+        x: 8
+        y: 10
         width: 7
         height: 7
         tabIndex: 12
@@ -208,26 +206,18 @@ windows:
         props:
           background: accent
           rounded: 4
-      - id: c_rowText
-        type: Box
-        name: rowText
-        width: 200
-        height: 34
-        tabIndex: 13
-        parent: c_row
-        props:
-          flow: column
-          widthSizing: fill
       - id: c_rowTitle
         type: Text
         name: rowTitle
-        width: 200
+        x: 23
+        y: 4
+        width: 209
         height: 18
-        tabIndex: 14
-        parent: c_rowText
+        tabIndex: 13
+        parent: c_row
         binds:
-          text: item.title
           font: BeaconView.titleFont(unread.value.contains(item.id))
+          text: item.title
         props:
           ellipsis: true
           nowrap: true
@@ -235,10 +225,12 @@ windows:
       - id: c_rowMeta
         type: Text
         name: rowMeta
-        width: 200
+        x: 23
+        y: 22
+        width: 209
         height: 16
-        tabIndex: 15
-        parent: c_rowText
+        tabIndex: 14
+        parent: c_row
         binds:
           text: item.byline
         props:

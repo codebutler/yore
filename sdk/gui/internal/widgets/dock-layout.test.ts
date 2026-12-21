@@ -52,7 +52,6 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
   dock.floating();
 }
 import { DockPanelFrame } from "./dock-panel-frame.ts";
-import { Button } from "./button.ts";
 import { Sidebar } from "./sidebar.ts";
 import { Text } from "./text.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";

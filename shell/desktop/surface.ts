@@ -37,6 +37,7 @@ import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
 import { lightInkForPicture } from "./contrast.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { pressOpens } from "../../sdk/gui/internal/press-opens.ts";
+import { debugFlag } from "../../sdk/platform/perf-debug.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 /** `desktopFolder` is the folder the desktop shows (`folder("desktop")`): a
@@ -397,7 +398,15 @@ export function desktopIconSurface(
       // is also a double-click) cannot open it twice.
       tile.onClick((event) => {
         select(model.id);
-        if (!pressOpens(event)) return { type: "stop-propagation" };
+        const opens = pressOpens(event);
+        // `localStorage["yore.desktop.openDebug"]="1"`: every press on a
+        // desktop icon, and whether it opened the icon.
+        if (debugFlag("yore.desktop.openDebug"))
+          console.log(
+            `[desktop-open] ${model.id} ${event.pointerType ?? "?"} ` +
+              `count=${event.clickCount} opens=${opens}`,
+          );
+        if (!opens) return { type: "stop-propagation" };
         ownIconCompletion(model.onOpen());
         return { type: "consume" };
       });

@@ -58,6 +58,20 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+/** Whether `path` is inside the folder `top` (both without `..`). */
+const within = (top: string, path: string) => path.startsWith(top === "/" ? top : `${top}/`);
+
+/** The real path of the nearest folder above `path` that exists, with the
+ *  rest of `path` under it: where an item moved there ends up. */
+async function landing(path: string): Promise<string> {
+  for (let folder = dirname(path); ; folder = dirname(folder))
+    try {
+      return join(await realpath(folder), relative(folder, path));
+    } catch (error) {
+      if (code(error) !== "ENOENT") throw error;
+    }
+}
+
 export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
   const now = options.now ?? (() => new Date());
   const device = options.device ?? (async (path: string) => (await lstat(path)).dev);
@@ -150,11 +164,18 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const written = /^Path=(.*)$/m.exec(text)?.[1];
       if (!written) throw new Error(`${info} does not say where the item was`);
       const from = decodeURIComponent(written);
-      // A volume's record can come from any machine: it may only name a place
-      // on that volume.
-      if (from.split("/").includes(".."))
-        throw new Error(`${info} names a place outside its volume`);
-      const path = from.startsWith("/") ? from : join(dirname(root), from);
+      let path: string;
+      if ((await realpath(root)) === (await realpath(options.home))) {
+        if (!from.startsWith("/")) throw new Error(`${info} does not name an absolute place`);
+        path = from;
+      } else {
+        // A volume's record can come from any machine: it may only name a
+        // place on that volume, and not through a link that leads off it.
+        const top = await realpath(dirname(root));
+        path = join(top, from);
+        if (from.startsWith("/") || !within(top, path) || !within(top, await landing(path)))
+          throw new Error(`${info} names a place outside its volume`);
+      }
       if (await exists(path))
         throw Object.assign(new Error(`“${path}” already exists`), { code: "EEXIST" });
       await mkdir(dirname(path), { recursive: true });

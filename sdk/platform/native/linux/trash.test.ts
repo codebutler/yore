@@ -101,11 +101,16 @@ test("an item on another volume goes to that volume's trash, with a path inside 
 test("a volume's record cannot put an item outside the volume", async () => {
   await writeFile(join(root, "usb/photos/p.png"), "x");
   const trashed = await trash.trash(join(root, "usb/photos/p.png"));
-  await writeFile(
-    join(root, `usb/.Trash-${String(uid)}/info/p.png.trashinfo`),
-    "[Trash Info]\nPath=../docs/p.png\n",
-  );
-  expect(await failure(() => trash.restore(trashed))).toContain("outside its volume");
+  const info = join(root, `usb/.Trash-${String(uid)}/info/p.png.trashinfo`);
+  // Up and out, an absolute place (only the home Trash writes those), and a
+  // link on the volume that leads off it.
+  await symlink(join(root, "docs"), join(root, "usb/link"));
+  for (const path of ["../docs/p.png", join(root, "docs/p.png"), "link/p.png", "link/new/p.png"]) {
+    await writeFile(info, `[Trash Info]\nPath=${path}\n`);
+    expect(await failure(() => trash.restore(trashed))).toContain("outside its volume");
+  }
+  expect(await readdir(join(root, "docs"))).toEqual([]);
+  expect(await readFile(trashed, "utf8")).toBe("x");
 });
 
 test("emptying deletes the items and their records, folders included", async () => {

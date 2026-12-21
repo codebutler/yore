@@ -122,6 +122,42 @@ function observe(callback: (sample: RawInputSample) => void): Dispose {
 export function contextMenuShielded(): boolean {
   return [...shields].some((block) => block());
 }
+/** The bare desktop's context-menu policy, shared by every host: a
+ *  conditional action may take the request ("handled": nothing else hears
+ *  it), else a right-click taker hears it, else the desktop's own menu
+ *  opens ("requested"). "ignored" when nothing listens. `consume` runs once,
+ *  before the takers or the menu, when anything takes the request. */
+function desktopContextPolicy(
+  sample: DesktopRightClickSample,
+  consume: () => void = () => {},
+): "handled" | "requested" | "ignored" {
+  let handled = false;
+  for (const callback of Array.from(desktopContextActions)) {
+    if (desktopContextActions.has(callback) && callback(sample) === "consume") handled = true;
+  }
+  if (handled) {
+    consume();
+    return "handled";
+  }
+  const callbacks = desktopRightClicks.size ? desktopRightClicks : desktopContextRequests;
+  if (callbacks.size) consume();
+  for (const callback of Array.from(callbacks)) callback(sample);
+  return callbacks.size ? "requested" : "ignored";
+}
+
+/** A context-menu gesture on the bare desktop, reported by a host whose
+ *  own events have none: on a native desktop it is a secondary press (a
+ *  right click, or a touch long press), which the shared desktop input
+ *  router reports here. A browser reports its `contextmenu` event through
+ *  `bindInputObservers` instead. Shielded while a full-screen takeover owns
+ *  input. Returns what became of it (the router traces it under
+ *  `localStorage["yore.desktop.contextDebug"]="1"`). */
+export function requestDesktopContextMenu(
+  sample: DesktopRightClickSample,
+): "shielded" | "handled" | "requested" | "ignored" {
+  return contextMenuShielded() ? "shielded" : desktopContextPolicy(sample);
+}
+
 export function bindInputObservers(host: InputObservers): Dispose {
   if (inputObservers) throw new Error("Input observers are already bound");
   inputObservers = host;
@@ -134,18 +170,12 @@ export function bindInputObservers(host: InputObservers): Dispose {
         return;
       }
       if (input.type === "contextmenu" && input.background) {
-        let handled = false;
-        for (const callback of Array.from(desktopContextActions)) {
-          if (desktopContextActions.has(callback) && callback(input.sample) === "consume")
-            handled = true;
-        }
-        if (handled) {
-          input.consume();
+        if (
+          desktopContextPolicy(input.sample, () => {
+            input.consume();
+          }) === "handled"
+        )
           return;
-        }
-        const callbacks = desktopRightClicks.size ? desktopRightClicks : desktopContextRequests;
-        if (callbacks.size) input.consume();
-        for (const callback of Array.from(callbacks)) callback(input.sample);
       }
       for (const callback of Array.from(observations)) {
         if (observations.has(callback)) callback(input);

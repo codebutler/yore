@@ -1756,14 +1756,6 @@ export async function startNativeDesktop(options: {
               },
               admission,
             );
-          if (kind === 3 && button === 2)
-            observeInput({
-              type: "contextmenu",
-              sample: { x: eventValue(2), y: eventValue(3), ...mods },
-              background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
-              // There is no additional OS context-menu default after observation.
-              consume() {},
-            });
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
           revokeRemoteDesktopControl();

@@ -84,7 +84,7 @@ describe("infra/production/prepare.py", () => {
       "apps/help/store.ts",
       "apps/glyphs/store.ts",
       "apps/buzz/buzz-model.ts",
-      "apps/beacon/view.ts",
+      "apps/beacon/beacon.wap",
       "blog/feed.xml",
       "data/macos-emoji.json",
       "data/UNICODE-LICENSE.txt",

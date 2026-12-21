@@ -26,6 +26,8 @@ type BootMessage = {
   framePort?: MessagePort;
   vfsSab: SharedArrayBuffer;
   vfsDebug?: boolean;
+  /** localStorage["yore.executor.bootDebug"]="1": time the engine's load. */
+  bootDebug?: boolean;
   scrapText?: string;
   args: string[];
   idbfsDir: string;
@@ -148,7 +150,16 @@ async function boot(msg: BootMessage) {
   // mac-volume servicer over `msg.vfsSab`. This replaces the retired pc_vfs C
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
+  const bootStarted = performance.now();
+  const bootStage = (stage: string) => {
+    if (msg.bootDebug)
+      self.postMessage({
+        type: "log",
+        text: `[executor-boot] worker ${stage} +${(performance.now() - bootStarted).toFixed(0)} ms`,
+      });
+  };
   const factory = await loadExecutorFactory();
+  bootStage("glue loaded");
 
   // One futex client serves every mount; a per-mount wrapper turns VFSFS's
   // mount-relative paths back into the full guest paths ("/mac/...", "/ext/...")
@@ -351,6 +362,7 @@ async function boot(msg: BootMessage) {
 
   module = executorModule(await factory(config));
   booted = true;
+  bootStage("engine instantiated");
 
   // Periodic pref flush (cheap: IDBFS diffs mtimes).
   syncTimer = setInterval(() => {

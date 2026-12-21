@@ -153,10 +153,19 @@ export class Box extends Widget {
    * ```
    */
   scrolling(value: BoxScrolling): this {
+    const before = this.#scrolling;
     this.#scrolling = value;
-    const y = value === "vertical" || value === "both";
-    const x = value === "horizontal" || value === "both";
-    return this.layout({ overflowX: x ? "auto" : undefined, overflowY: y ? "auto" : undefined });
+    const scrolls = (v: BoxScrolling, axis: "x" | "y") =>
+      v === "both" || v === (axis === "x" ? "horizontal" : "vertical");
+    // Only an axis whose scrolling changes is written, so a clip set on the
+    // box (a form's container clips what is placed in it) stays on the
+    // other axis.
+    const changes: { overflowX?: "auto" | undefined; overflowY?: "auto" | undefined } = {};
+    if (scrolls(value, "x") !== scrolls(before, "x"))
+      changes.overflowX = scrolls(value, "x") ? "auto" : undefined;
+    if (scrolls(value, "y") !== scrolls(before, "y"))
+      changes.overflowY = scrolls(value, "y") ? "auto" : undefined;
+    return Object.keys(changes).length ? this.layout(changes) : this;
   }
 
   /** Which ways the box scrolls content that does not fit. */

@@ -19,8 +19,8 @@
 // Socket failures and error closes are kept with their time relative to the
 // watch navigation, so a hit can be checked for a dropped connection before
 // the first TypeError. The guest is TLS, so they name hosts, not URLs. Not
-// measured: the old counter's `player_es6` chunk count (no host-side view of
-// guest URLs).
+// measured: the old counter's `player_es6` chunk count. The engine logs a
+// guest URL only when its load fails or stops, so no successful load shows.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";

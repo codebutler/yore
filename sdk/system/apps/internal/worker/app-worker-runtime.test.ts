@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { createAppRuntime } from "../app-runtime.ts";
+import { isLaunchCancellation } from "../launch-failure.ts";
 import type { AppFactoryContext, AppManifest, AppProcessScope } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
@@ -82,7 +83,10 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
       servicesChanged: () => {},
       onWindowClosed: () => () => {},
       appDied: ({ id, label }, error) => void deaths.push({ id, label, message: error.message }),
-      launchFailed: ({ id, label }) => void launchFailures.push({ id, label }),
+      // What the reporter would show: it ignores cancellations.
+      launchFailed: ({ id, label }, error) => {
+        if (!isLaunchCancellation(error)) launchFailures.push({ id, label });
+      },
     },
     scheduling: {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -158,6 +162,40 @@ test("a worker app whose entry cannot load is one launch failure, not a death", 
       deaths: [],
       launchFailures: [{ id: "fixture", label: "Fixture" }],
     });
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("a worker app's failed create crosses as its message, keeping the worker stack", async () => {
+  const { runtime, launchFailures } = runtimeHarness(
+    new URL("./app-worker-throw.fixture.ts", import.meta.url).href,
+  );
+  try {
+    const failure = await runtime.openApp("fixture").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe("fixture create failed");
+    expect((failure as Error).stack).toContain("app-worker-throw.fixture.ts");
+    expect(launchFailures).toEqual([{ id: "fixture", label: "Fixture" }]);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("a worker app's cancelled show stays a cancel across the worker", async () => {
+  const { runtime, launchFailures } = runtimeHarness(
+    new URL("./app-worker-cancel.fixture.ts", import.meta.url).href,
+  );
+  try {
+    const failure = await runtime.openApp("fixture").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect((failure as { code?: unknown }).code).toBe("CANCELLED");
+    expect(launchFailures).toEqual([]);
   } finally {
     await runtime.dispose();
   }

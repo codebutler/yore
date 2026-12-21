@@ -1451,6 +1451,8 @@ export function spawnAppWorker(
               ? new YoreError(message.error, message.errorCode)
               : new Error(message.error)
             : null;
+        if (replyErr && message.errorName) replyErr.name = message.errorName;
+        if (replyErr && message.errorStack) replyErr.stack = message.errorStack;
         if (!waiting) {
           if (replyErr && failed) failed(replyErr);
           return;

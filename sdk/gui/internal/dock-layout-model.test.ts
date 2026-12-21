@@ -35,6 +35,7 @@ import {
   parseNamedLayouts,
   pathOfPanel,
   pinPanel,
+  projectCompactAutoHide,
   reconcile,
   removePanel,
   reorderTab,
@@ -1203,4 +1204,30 @@ test("describeDockLayout counts where each panel is", () => {
     "c",
   );
   expect(describeDockLayout(serialize(value))).toBe("1 docked, 1 auto-hidden, 1 closed");
+});
+
+test("projectCompactAutoHide projects docked and floating panels to edge strips without mutating input", () => {
+  const desktop = floatPanel(
+    dockLayout(
+      dockSplit(
+        "x",
+        [dockTabs(["places", "find"]), dockCenter(), dockTabs(["preview"])],
+        [190, 1, 210],
+      ),
+    ),
+    "find",
+    { x: 40, y: 40, width: 220, height: 300 },
+  );
+  const before = serialize(desktop);
+  const compact = projectCompactAutoHide(desktop);
+  expect(serialize(desktop)).toBe(before);
+  expect(compact.root).toEqual(dockCenter());
+  expect(compact.floating).toEqual([]);
+  expect(compact.autoHide.left).toEqual(["places"]);
+  expect(compact.autoHide.right).toEqual(["preview", "find"]);
+  expect(compact.autoHideSize.places).toBe(190);
+  expect(compact.autoHideSize.preview).toBe(210);
+  expect(compact.autoHideSize.find).toBe(220);
+  const empty = dockLayout(dockCenter());
+  expect(projectCompactAutoHide(empty)).toBe(empty);
 });

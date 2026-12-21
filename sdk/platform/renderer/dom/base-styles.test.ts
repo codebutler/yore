@@ -28,3 +28,10 @@ test("a thin scrollbar scope reaches its box and every scroller inside it", () =
     '[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:end:increment',
   );
 });
+
+test("mobile scrollbars use 6px gutters and hide chevron buttons in light and shadow DOM", () => {
+  expect(SCROLLBAR_CSS).toContain("html.mobile ::-webkit-scrollbar");
+  expect(SCROLLBAR_CSS).toContain(":host-context(html.mobile) ::-webkit-scrollbar");
+  expect(SCROLLBAR_CSS).toContain("width: 6px;");
+  expect(SCROLLBAR_CSS).toContain("display: none;");
+});

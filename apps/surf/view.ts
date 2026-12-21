@@ -248,7 +248,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
         ),
       ),
     )
-    .grow();
+    .grow()
+    .minW(0);
 
   // The focused tab's address as crumbs; typing starts from the real one.
   effect(() => {
@@ -662,7 +663,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
   cx.window.addToolbarItem(
     new ToolbarItem("surf.address", "Address")
       .icon("link")
-      .content(new Box().grow().flexRow().items("stretch").m(0).child(addressField)),
+      .content(new Box().grow().minW(0).flexRow().items("stretch").m(0).child(addressField)),
   );
   cx.window.addToolbarItem(
     new ToolbarItem("surf.activity", "Activity").icon("globe").content(throbber),

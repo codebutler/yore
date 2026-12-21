@@ -1,12 +1,63 @@
 // Retained SplitView widget (#950).
 
 import type { Color } from "../../../std/color.ts";
+import type { LayoutState } from "../../../platform/renderer/types.ts";
+import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { widgetStateIn, type WidgetStateStore } from "../host-services.ts";
-import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
-import { Widget, percent, px, accentColor } from "./widget.ts";
+import { Button } from "./button.ts";
+import {
+  Widget,
+  percent,
+  px,
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  windowColor,
+} from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+
+/** How a horizontal split adapts when narrower than `compactBelowPx`. */
+export type SplitViewMobileBehavior = "drawer" | "drill" | "stack" | "none";
+
+const DEFAULT_COMPACT_BELOW_PX = 520;
+const COMPACT_BAR_PX = 38;
+
+type PaneLayoutSnapshot = Pick<
+  LayoutState,
+  | "grow"
+  | "shrink"
+  | "basis"
+  | "width"
+  | "height"
+  | "minWidth"
+  | "position"
+  | "top"
+  | "bottom"
+  | "left"
+  | "right"
+  | "zIndex"
+>;
+
+function snapshotPaneLayout(widget: Widget): PaneLayoutSnapshot {
+  const l = widgetKernel(widget).state.layout;
+  return {
+    grow: l.grow,
+    shrink: l.shrink,
+    basis: l.basis,
+    width: l.width,
+    height: l.height,
+    minWidth: l.minWidth,
+    position: l.position,
+    top: l.top,
+    bottom: l.bottom,
+    left: l.left,
+    right: l.right,
+    zIndex: l.zIndex,
+  };
+}
 
 /** How a split sizes its panes, what it remembers, and how its divider looks. */
 export interface SplitViewOptions {
@@ -41,6 +92,17 @@ export interface SplitViewOptions {
   readonly dividerHoverColor?: Color;
   /** Which pane keeps its size in px mode: "a" (the default) or "b". */
   readonly fixedPane?: "a" | "b";
+  /** How a narrow split adapts below `compactBelowPx`: `"drawer"` (default for
+   *  horizontal splits), `"drill"` (master → detail with back bar, default for
+   *  `ListDetail`), `"stack"` (vertical stack), or `"none"` (always side by side). */
+  readonly mobileBehavior?: SplitViewMobileBehavior;
+  /** Container width threshold (px) below which compact mode engages (520 by default). */
+  readonly compactBelowPx?: number;
+  /** Label shown on the compact drawer toggle button (defaults to the pane's
+   *  accessible label, `"Sidebar"`, or `"Panel"`). */
+  readonly secondaryLabel?: string;
+  /** Label shown on the compact `"drill"` back button (`"Back"` by default). */
+  readonly backLabel?: string;
 }
 
 export type SplitViewOpts = SplitViewOptions;
@@ -83,6 +145,22 @@ export class SplitView extends Widget {
   #separator: SplitDivider;
   readonly #shownA: Signal<boolean> = signal(true);
   readonly #shownB: Signal<boolean> = signal(true);
+  readonly #compact: Signal<boolean> = signal(false);
+  readonly #drawerOpen: Signal<boolean> = signal(false);
+  readonly #drillPane: Signal<"a" | "b"> = signal("a");
+  #hostWidth: number | null = null;
+  #compactChrome: {
+    readonly bar: Box;
+    readonly toggle: Button;
+    readonly backdrop: Box;
+    readonly backing: Box;
+  } | null = null;
+  #savedDesktop: {
+    readonly paneA: PaneLayoutSnapshot;
+    readonly paneB: PaneLayoutSnapshot;
+    readonly selfPosition: LayoutState["position"];
+  } | null = null;
+  #releaseCompactEscape: (() => void) | null = null;
   #dragStartSize = 0;
   #cancelPx: number | null = null;
   #cancelRatio = 0.5;
@@ -124,13 +202,35 @@ export class SplitView extends Widget {
       this.#restore(widgetStateIn(services, "SplitView"));
     });
     this.children([paneA, this.divider, paneB]);
+    if (this.#behavior() !== "none") {
+      this.onResize((event) => {
+        if (event.id !== this.id || !(event.width > 0)) return;
+        this.#hostWidth = event.width;
+        this.#syncCompact();
+        if (untrack(() => this.#compact.get() && this.#drawerOpen.get())) {
+          this.#applyCompactState();
+        }
+      });
+      this.afterMount(() => {
+        this.#syncCompact();
+      });
+    }
+    this.own(() => {
+      this.#releaseCompactEscape?.();
+      this.#releaseCompactEscape = null;
+    });
     this.own(
       effect(() => {
         const showA = this.#shownA.get();
         const showB = this.#shownB.get();
-        this.paneA.hidden(!showA);
-        this.paneB.hidden(!showB);
-        this.divider.hidden(!(showA && showB));
+        const compact = this.#compact.get();
+        this.#drawerOpen.get();
+        this.#drillPane.get();
+        if (compact) {
+          this.#applyCompactState();
+        } else {
+          this.#restoreDesktopState(showA, showB);
+        }
       }),
     );
     // A ratio split gives pane B its share back when it reappears.
@@ -217,6 +317,40 @@ export class SplitView extends Widget {
   /** How the panes are laid out: "horizontal" (side by side) or "vertical". */
   getOrientation(): "horizontal" | "vertical" {
     return this.#axis === "y" ? "vertical" : "horizontal";
+  }
+
+  /** @internal Whether compact single-pane mode is currently active. */
+  _isCompact(): boolean {
+    return this.#compact.get();
+  }
+
+  override _publishLifecycle(): void {
+    super._publishLifecycle();
+    if (this.lifecycle === "mounted") {
+      this.#separator.syncPointer();
+      this.#syncCompact();
+    }
+  }
+
+  /** @internal Whether the compact overlay drawer is currently open. */
+  _isCompactDrawerOpen(): boolean {
+    return this.#compact.get() && this.#drawerOpen.get();
+  }
+
+  /** @internal Opens or closes the compact overlay drawer. */
+  _setCompactDrawerOpen(open: boolean): void {
+    this.#setDrawerOpen(open);
+  }
+
+  /** @internal The active pane in compact `"drill"` mode (`"a"` or `"b"`). */
+  _getCompactPane(): "a" | "b" {
+    return this.#drillPane.get();
+  }
+
+  /** @internal Switches the active pane in compact `"drill"` mode (`"a"` or `"b"`). */
+  _setCompactPane(pane: "a" | "b"): void {
+    this.#drillPane.set(pane);
+    this.#syncCompactEscape();
   }
 
   /** Shows or hides pane A (the divider hides with it). */
@@ -380,13 +514,21 @@ export class SplitView extends Widget {
     if (value === null) return;
     const next = this.#clampPx(value);
     this.#currentPx = next;
-    const pane = this.#fixedPane();
-    widgetKernel(pane).layout({
+    const patch = {
       grow: 0,
       shrink: 0,
       basis: px(next),
       ...(this.#axis === "x" ? { width: px(next) } : { height: px(next) }),
-    });
+    };
+    if (this.#savedDesktop) {
+      const slot = this.#opts.fixedPane === "b" ? "paneB" : "paneA";
+      this.#savedDesktop = {
+        ...this.#savedDesktop,
+        [slot]: { ...this.#savedDesktop[slot], ...patch },
+      };
+    } else {
+      widgetKernel(this.#fixedPane()).layout(patch);
+    }
     this.#separator.value(
       Math.round(next),
       this.#opts.min ?? 0,
@@ -397,7 +539,15 @@ export class SplitView extends Widget {
   #applyRatio(value: number): void {
     const next = this.#clampRatio(value);
     this.#currentRatio = next;
-    widgetKernel(this.paneA).layout({ grow: 0, shrink: 0, basis: percent(next * 100) });
+    const patch = { grow: 0, shrink: 0, basis: percent(next * 100) };
+    if (this.#savedDesktop) {
+      this.#savedDesktop = {
+        ...this.#savedDesktop,
+        paneA: { ...this.#savedDesktop.paneA, ...patch },
+      };
+    } else {
+      widgetKernel(this.paneA).layout(patch);
+    }
     this.#separator.value(
       Math.round(next * 100),
       Math.round((this.#opts.min ?? 0) * 100),
@@ -406,7 +556,301 @@ export class SplitView extends Widget {
   }
 
   #clearRatio(): void {
-    widgetKernel(this.paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
+    const patch = { grow: 1, shrink: 1, basis: px(0) };
+    if (this.#savedDesktop) {
+      this.#savedDesktop = {
+        ...this.#savedDesktop,
+        paneA: { ...this.#savedDesktop.paneA, ...patch },
+      };
+    } else {
+      widgetKernel(this.paneA).layout(patch);
+    }
+  }
+
+  // ── Responsive compact mode ────────────────────────────────────────────────
+
+  #behavior(): SplitViewMobileBehavior {
+    if (this.#opts.mobileBehavior) return this.#opts.mobileBehavior;
+    return this.#axis === "x" ? "drawer" : "none";
+  }
+
+  #compactThreshold(): number {
+    return this.#opts.compactBelowPx ?? DEFAULT_COMPACT_BELOW_PX;
+  }
+
+  #syncCompact(): void {
+    if (this.#behavior() === "none") return;
+    const threshold = this.#compactThreshold();
+    let width = this.#hostWidth;
+    if (width === null && initializeMobileShell()) {
+      const envWidth = this.environment?.services.geometry.read().width ?? 0;
+      width = envWidth > 0 ? envWidth : threshold - 1;
+    }
+    const narrow = width !== null && width > 0 && width < threshold;
+    if (narrow === untrack(() => this.#compact.get())) return;
+    if (!narrow) this.#setDrawerOpen(false);
+    this.#compact.set(narrow);
+    this.#syncCompactEscape();
+  }
+
+  #setDrawerOpen(open: boolean): void {
+    if (untrack(() => this.#drawerOpen.get()) === open) return;
+    this.#drawerOpen.set(open);
+    this.#syncCompactEscape();
+  }
+
+  #syncCompactEscape(): void {
+    this.#releaseCompactEscape?.();
+    this.#releaseCompactEscape = null;
+    if (!this.environment || !untrack(() => this.#compact.get())) return;
+    const behavior = this.#behavior();
+    if (behavior === "drawer" && untrack(() => this.#drawerOpen.get())) {
+      this.#releaseCompactEscape = this.environment.services.keyboard.push(
+        "split-compact-drawer",
+        (event) => {
+          if (event.kind !== "down" || event.key !== "Escape") return;
+          this.#setDrawerOpen(false);
+          return true;
+        },
+        { tier: "transient" },
+      );
+    } else if (behavior === "drill" && untrack(() => this.#drillPane.get()) === "b") {
+      this.#releaseCompactEscape = this.environment.services.keyboard.push(
+        "split-compact-drill",
+        (event) => {
+          if (event.kind !== "down" || event.key !== "Escape") return;
+          this._setCompactPane("a");
+          return true;
+        },
+        { tier: "transient" },
+      );
+    }
+  }
+
+  #secondaryIsPaneB(): boolean {
+    return this.#opts.fixedPane === "b";
+  }
+
+  #secondaryLabel(): string {
+    if (this.#opts.secondaryLabel) return this.#opts.secondaryLabel;
+    const secondary = this.#secondaryIsPaneB() ? this.paneB : this.paneA;
+    const aria = widgetKernel(secondary).state.semantics.label;
+    if (aria && aria.trim().length > 0) return aria.trim();
+    return this.#secondaryIsPaneB() ? "Panel" : "Sidebar";
+  }
+
+  #drawerWidth(): number {
+    const hostW =
+      this.#hostWidth && this.#hostWidth > 0
+        ? this.#hostWidth
+        : (this.environment?.services.geometry.read().width ?? 390);
+    const maxW = Math.max(180, Math.floor(hostW * 0.85));
+    const desired = Math.max(220, this.#currentPx ?? this.#opts.defaultPx ?? 240);
+    return Math.min(desired, maxW);
+  }
+
+  #ensureCompactChrome() {
+    if (this.#compactChrome) return this.#compactChrome;
+    const toggle = new Button()
+      .look("ghost")
+      .inlineFlex()
+      .items("center")
+      .flexNone()
+      .minH(30)
+      .padX(10)
+      .padY(4)
+      .gap(6)
+      .iconSize(14)
+      .border(accentColor(0.32))
+      .rounded(3)
+      .onClick(() => {
+        if (this.#behavior() === "drill") {
+          this._setCompactPane("a");
+        } else {
+          this.#setDrawerOpen(!untrack(() => this.#drawerOpen.get()));
+        }
+        return { type: "consume" };
+      });
+    const bar = new Box()
+      .flexRow()
+      .flexNone()
+      .items("center")
+      .h(COMPACT_BAR_PX)
+      .padX(6)
+      .padY(3)
+      .gap(6)
+      .z(13)
+      .background(buttonColor())
+      .borderBottom(accentColor(0.22))
+      .child(toggle)
+      .hidden();
+    const backdrop = new Box()
+      .absolute()
+      .top(COMPACT_BAR_PX)
+      .left(0)
+      .right(0)
+      .bottom(0)
+      .z(10)
+      .background(foregroundColor(0.22))
+      .hidden()
+      .onClick(() => {
+        this.#setDrawerOpen(false);
+        return { type: "consume" };
+      });
+    const backing = new Box()
+      .absolute()
+      .top(COMPACT_BAR_PX)
+      .bottom(0)
+      .z(11)
+      .background(windowColor())
+      .hidden();
+    this.insert(bar, 0);
+    this.child(backdrop);
+    this.child(backing);
+    this.#compactChrome = { bar, toggle, backdrop, backing };
+    return this.#compactChrome;
+  }
+
+  #applyCompactState(): void {
+    const showA = untrack(() => this.#shownA.get());
+    const showB = untrack(() => this.#shownB.get());
+    if (!this.#savedDesktop) {
+      this.#savedDesktop = {
+        paneA: snapshotPaneLayout(this.paneA),
+        paneB: snapshotPaneLayout(this.paneB),
+        selfPosition: widgetKernel(this).state.layout.position,
+      };
+    }
+    const chrome = this.#ensureCompactChrome();
+    const behavior = this.#behavior();
+    this.relative().flexCol().items("stretch");
+    this.divider.hidden(true);
+
+    const fillPane: Partial<LayoutState> = {
+      grow: 1,
+      shrink: 1,
+      basis: px(0),
+      width: undefined,
+      height: undefined,
+      minWidth: px(0),
+      position: undefined,
+      top: undefined,
+      bottom: undefined,
+      left: undefined,
+      right: undefined,
+      zIndex: undefined,
+    };
+
+    // If only one (or neither) pane is logically visible, show it full width
+    // without compact drawer/back chrome.
+    if (!showA || !showB) {
+      chrome.bar.hidden(true);
+      chrome.backdrop.hidden(true);
+      chrome.backing.hidden(true);
+      widgetKernel(this.paneA).layout(fillPane);
+      widgetKernel(this.paneB).layout(fillPane);
+      this.paneA.hidden(!showA);
+      this.paneB.hidden(!showB);
+      return;
+    }
+
+    if (behavior === "stack") {
+      chrome.bar.hidden(true);
+      chrome.backdrop.hidden(true);
+      chrome.backing.hidden(true);
+      widgetKernel(this.paneA).layout(fillPane);
+      widgetKernel(this.paneB).layout(fillPane);
+      this.paneA.hidden(false);
+      this.paneB.hidden(false);
+      return;
+    }
+
+    if (behavior === "drill") {
+      const onDetail = untrack(() => this.#drillPane.get()) === "b";
+      chrome.backdrop.hidden(true);
+      chrome.backing.hidden(true);
+      chrome.bar.justify("start").hidden(!onDetail);
+      const backLabel = this.#opts.backLabel ?? "Back";
+      chrome.toggle.iconName("chevron-left").text(backLabel).ariaLabel(backLabel);
+      widgetKernel(this.paneA).layout(fillPane);
+      widgetKernel(this.paneB).layout(fillPane);
+      this.paneA.hidden(onDetail);
+      this.paneB.hidden(!onDetail);
+      return;
+    }
+
+    // Default: "drawer"
+    const rightSide = this.#secondaryIsPaneB();
+    const primary = rightSide ? this.paneA : this.paneB;
+    const secondary = rightSide ? this.paneB : this.paneA;
+    const open = untrack(() => this.#drawerOpen.get());
+    const label = this.#secondaryLabel();
+
+    chrome.bar.justify(rightSide ? "end" : "start").hidden(false);
+    if (open) {
+      chrome.toggle.iconName("close").text(`Close ${label}`).ariaLabel(`Close ${label}`);
+    } else {
+      chrome.toggle.iconName("sidebar").text(label).ariaLabel(label);
+    }
+
+    widgetKernel(primary).layout(fillPane);
+    primary.hidden(false);
+
+    if (!open) {
+      chrome.backdrop.hidden(true);
+      chrome.backing.hidden(true);
+      secondary.hidden(true);
+      widgetKernel(secondary).layout(fillPane);
+      return;
+    }
+
+    const drawerW = this.#drawerWidth();
+    chrome.backdrop.hidden(false);
+    widgetKernel(chrome.backing).layout({
+      left: rightSide ? undefined : px(0),
+      right: rightSide ? px(0) : undefined,
+      top: px(COMPACT_BAR_PX),
+      bottom: px(0),
+      width: px(drawerW),
+    });
+    chrome.backing.shadow(foregroundColor(0.3), rightSide ? -2 : 2, 0, 12).hidden(false);
+    if (rightSide) chrome.backing.borderLeft(accentColor(0.28));
+    else chrome.backing.borderRight(accentColor(0.28));
+    widgetKernel(secondary).layout({
+      position: "absolute",
+      top: px(COMPACT_BAR_PX),
+      bottom: px(0),
+      left: rightSide ? undefined : px(0),
+      right: rightSide ? px(0) : undefined,
+      width: px(drawerW),
+      height: undefined,
+      minWidth: px(0),
+      grow: undefined,
+      shrink: undefined,
+      basis: undefined,
+      zIndex: 12,
+    });
+    secondary.hidden(false);
+  }
+
+  #restoreDesktopState(showA: boolean, showB: boolean): void {
+    if (this.#compactChrome) {
+      this.#compactChrome.bar.hidden(true);
+      this.#compactChrome.backdrop.hidden(true);
+      this.#compactChrome.backing.hidden(true);
+    }
+    if (this.#savedDesktop) {
+      const saved = this.#savedDesktop;
+      this.#savedDesktop = null;
+      if (this.#axis === "x") this.flexRow().items("stretch");
+      else this.flexCol().items("stretch");
+      widgetKernel(this).layout({ position: saved.selfPosition });
+      widgetKernel(this.paneA).layout(saved.paneA);
+      widgetKernel(this.paneB).layout(saved.paneB);
+    }
+    this.paneA.hidden(!showA);
+    this.paneB.hidden(!showB);
+    this.divider.hidden(!(showA && showB));
   }
 
   #axisSize(widget: Widget): number {

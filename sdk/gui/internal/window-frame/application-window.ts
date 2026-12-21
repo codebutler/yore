@@ -40,7 +40,10 @@ export function buildApplicationWindow(
 ): WindowFrameNode {
   const frame = new WindowFrameNode(hooks);
   widgetKernel(frame.flexCol()).content({ windowFrame: options });
-  if (options.mobile)
+  const compactMobileAlert = !!options.mobile && options.dialog === "alert" && !options.sheet;
+  const fullScreenMobileDialog =
+    !!options.mobile && options.dialog === "resizable" && !options.sheet;
+  if (options.mobile && !compactMobileAlert)
     frame
       .noBorder()
       .borderTop(transparentColor(), 0)
@@ -50,7 +53,7 @@ export function buildApplicationWindow(
   if (options.dialog === "alert") {
     frame
       .minW(280)
-      .maxW(440)
+      .maxW(compactMobileAlert ? calculatedLength(viewportWidth(100), "subtract", px(24)) : 440)
       .maxH(calculatedLength(viewportHeight(100), "subtract", px(32)));
   } else if (options.dialog === "resizable") {
     frame
@@ -61,7 +64,7 @@ export function buildApplicationWindow(
   }
   if (options.sheet) {
     applySheetLayout(frame);
-  } else if (options.mobile && options.dialog && options.dialog !== "floating") {
+  } else if (fullScreenMobileDialog) {
     frame
       .fixed()
       .inset(0)
@@ -188,15 +191,16 @@ function buildTitlebar(
   const gap = compact ? 10 : 14;
   const leftStart = compact ? 4 : 6;
   const buttons: WinButton[] = [];
+  const touchCloseSize = 40;
   if (!options.noClose)
-    buttons.push(new WinButton("close", touchDialog ? 36 : buttonSize, isPaper));
+    buttons.push(new WinButton("close", touchDialog ? touchCloseSize : buttonSize, isPaper));
   if (!options.noMinimize) buttons.push(new WinButton("min", buttonSize));
   if (!options.noMaximize) buttons.push(new WinButton("max", buttonSize));
   buttons.forEach((button, index) => {
     button
       .absolute()
-      .top(touchDialog ? 4.5 : buttonTop)
-      .left(leftStart + index * gap);
+      .top(touchDialog ? (height - touchCloseSize) / 2 : buttonTop)
+      .left((touchDialog ? 4 : leftStart) + index * gap);
     bar.child(button);
   });
   const title = widgetKernel(

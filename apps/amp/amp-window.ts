@@ -276,7 +276,7 @@ export function createAmpDriver(
         .flexRow()
         .items("center")
         .gap(8)
-        .padY(3)
+        .padY(isMobile() ? 8 : 3)
         .padX(8)
         .cursor("pointer")
         .foreground(fg(0.75))

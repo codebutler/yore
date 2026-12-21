@@ -14,6 +14,13 @@
     font-display: swap;
     src: url("fonts/Yoremoji.ttf") format("truetype");
   }
+  @font-face {
+    font-family: "DottoEmoji";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("fonts/DottoEmoji.ttf") format("truetype");
+  }
   :root {
     color-scheme: light dark;
     --page: #faf9f6;
@@ -57,8 +64,7 @@
   button:disabled { opacity: .5; cursor: default }
   :focus-visible { outline: 3px solid var(--purple); outline-offset: 2px }
   img { image-rendering: pixelated }
-  .yoremoji {
-    font-family: "Yoremoji";
+  .yoremoji, .dotto {
     font-style: normal;
     font-weight: 400;
     line-height: 1;
@@ -68,6 +74,8 @@
     flex-shrink: 0;
     user-select: none;
   }
+  .yoremoji { font-family: "Yoremoji" }
+  .dotto { font-family: "DottoEmoji" }
   header,.row,nav button,.controls,section h2 { display: flex; align-items: center; gap: 14px }
   header { min-height: 88px }
   h1 { display: flex; gap: 14px; align-items: center; font-size: 21px; letter-spacing: -.045em; margin-right: auto }
@@ -164,7 +172,7 @@
   .review { font: 20px var(--mono); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px }
   [hidden] { display: none !important }
   @media (prefers-color-scheme: dark) {
-    nav img, nav .yoremoji, .tile img, .tile .yoremoji, .preview img, .preview .yoremoji { filter: drop-shadow(0 0 1px #ede3ff99) }
+    nav img, nav .yoremoji, .tile img, .tile .yoremoji, .tile .dotto, .preview img, .preview .yoremoji, .preview .dotto { filter: drop-shadow(0 0 1px #ede3ff99) }
     .outlined, dialog { border-color: var(--control) }
     .banner { border-color: #9984e5 }
     .track { background: #211936; border-color: #cbbfff }
@@ -323,17 +331,9 @@
   const pageSize = 60;
   let inventory = [], matches = [], status = "all", limit = pageSize;
 
-  function artwork(file, size, base = legacyPath) {
-    const image = new Image(size, size);
-    image.alt = "";
-    image.loading = "lazy";
-    image.src = base + file;
-    return image;
-  }
-
-  function yoremojiGlyph(emoji, size) {
+  function glyph(emoji, size, className = "yoremoji") {
     const span = document.createElement("span");
-    span.className = "yoremoji";
+    span.className = className;
     span.setAttribute("aria-hidden", "true");
     span.textContent = emoji;
     if (size) {
@@ -342,6 +342,14 @@
       span.style.fontSize = (size * 14 / 16) + "px";
     }
     return span;
+  }
+
+  function yoremojiGlyph(emoji, size) {
+    return glyph(emoji, size, "yoremoji");
+  }
+
+  function dottoGlyph(emoji, size) {
+    return glyph(emoji, size, "dotto");
   }
 
   function counts(entries) {
@@ -443,7 +451,7 @@
           symbol.className = "native";
           symbol.textContent = item.emoji;
           tile.append(label,
-            sample("Dotto", item.legacy && artwork(item.legacy, 48, legacyPath)),
+            sample("Dotto", item.legacyEmoji && dottoGlyph(item.legacyEmoji, 48)),
             sample(systemName, item.supported && symbol),
             sample("Yoremoji", item.file && yoremojiGlyph(item.emoji, 48)));
         } else if (item.file) {
@@ -465,7 +473,7 @@
     current = matches.indexOf(item);
     $("previous").disabled = current === 0;
     $("next").disabled = current === matches.length - 1;
-    $("legacy").replaceChildren(item.legacy ? artwork(item.legacy, 96, legacyPath) : "Missing");
+    $("legacy").replaceChildren(item.legacyEmoji ? dottoGlyph(item.legacyEmoji, 96) : "Missing");
     $("group").textContent = item.group;
     $("name").textContent = item.name;
     $("codes").textContent = item.codes;
@@ -545,7 +553,7 @@
       systemName = "macOS";
     } catch { /* Local fonts may be unavailable or blocked by the browser. */ }
     $("middle").textContent = systemName;
-    const legacy = new Map(Object.entries(dotto).map(([emoji, file]) => [normalize(emoji), file]));
+    const legacy = new Map(Object.entries(dotto).map(([emoji, file]) => [normalize(emoji), { emoji, file }]));
     const files = new Map(Object.entries(yore).map(([emoji, file]) => [normalize(emoji), file]));
     const unsupported = new Set(mac.unsupported);
     $("extra-label").textContent = "Include beyond macOS (+" + unsupported.size + ")";
@@ -553,8 +561,9 @@
       entries.map(([emoji, name]) => {
         const key = normalize(emoji);
         const file = files.get(key);
+        const legacyEntry = legacy.get(key);
         const codes = Array.from(emoji, c => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");
-        return { emoji, key, file, supported: !unsupported.has(emoji), legacy: legacy.get(key), codes, group, name, tone: /[🏻-🏿]/u.test(emoji),
+        return { emoji, key, file, supported: !unsupported.has(emoji), legacy: legacyEntry?.file, legacyEmoji: legacyEntry?.emoji, codes, group, name, tone: /[🏻-🏿]/u.test(emoji),
           status: file ? "drawn" : "missing", search: normalize([name, codes, file].join(" ")) };
       }));
     $("system").textContent = "macOS " + mac.macOS.replace(/\.0$/, "");

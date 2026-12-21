@@ -1,12 +1,17 @@
 // A ListView's row: the host a program fills (`onRowNeeded`) (toolkit consolidation PR 4;
 // it carries what ListRow was).
 
+import { coarsePointer, initializeMobileShell } from "../../../platform/mobile.ts";
 import { Style } from "../style.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import type { PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import { type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
+
+function isTouchRow(): boolean {
+  return initializeMobileShell() || coarsePointer();
+}
 
 let makeRow: () => ListViewRow;
 
@@ -57,24 +62,27 @@ export class ListViewRow extends RepeaterRow {
    *  never makes one. */
   protected constructor(recipe: PaintRecipe = "list-row") {
     super(recipe);
+    const touch = isTouchRow();
     this.flexRow()
       .items("center")
       .gap(8)
-      .padY(6)
-      .padX(10)
+      .padY(touch ? 10 : 6)
+      .padX(touch ? 12 : 10)
       .cursor("pointer")
       .paintState("hover", new Style().background(accentColor(0.1)))
       .paintState("selected", new Style().background(accentColor(0.2)));
+    if (touch) this.minH(44);
   }
 
   /** The default row's look (ListView's ListViewItem row): compact, the
    *  list's foreground at 0.85, a stronger selected wash. */
   protected itemLook(): this {
+    const touch = isTouchRow();
     this.#itemLook = true;
-    return this.flexNone()
-      .gap(6)
-      .padX(10)
-      .padY(3)
+    this.flexNone()
+      .gap(touch ? 8 : 6)
+      .padX(touch ? 12 : 10)
+      .padY(touch ? 10 : 3)
       .cursor("pointer")
       .paintForeground(foregroundColor(0.85))
       .ellipsis()
@@ -83,6 +91,8 @@ export class ListViewRow extends RepeaterRow {
         "selected",
         new Style().background(accentColor(0.28)).foreground(foregroundColor()),
       );
+    if (touch) this.minH(44);
+    return this;
   }
 
   /** A widget at the row's start (a glyph, a checkbox). */
@@ -113,6 +123,7 @@ export class ListViewRow extends RepeaterRow {
       paddingRight: 0,
       paddingTop: 0,
       paddingBottom: 0,
+      minHeight: undefined,
       gap: 0,
     })
       .paint({ states })

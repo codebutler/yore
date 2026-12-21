@@ -78,6 +78,216 @@ To produce a self-contained `Yore.app` with a compiled Bun executable, see
 [native desktop packaging](native-desktop-packaging.md). Development launch
 continues to load source and assets directly from the checkout.
 
+## Standalone Mac apps
+
+`scripts/native/scriptc/standalone/build-app.ts` packages one app as its own
+`.app`, with no Yore desktop around it. Native TypeScript apps (Glyphs) and
+the shipped Wrench apps (Calc, Clock, Tasks) both build. `build-app.ts --help` prints the flags.
+
+You need the Skia and SDL caches from [First setup](#first-setup), and a Skia
+FFI library built from the same checkout. A library from an earlier revision
+is refused before anything compiles, with the native source that changed:
+
+```sh
+bun scripts/native/build-skia-ffi.mjs \
+  --cache "$HOME/Library/Caches/Yore Native/skia" \
+  --sdl "$HOME/Library/Caches/Yore Native/sdl3-3.4.16/install" \
+  --output <ffi dir>
+```
+
+A `--bun` bundle also carries native Yoga, which `build-app.ts` builds and
+caches under `~/Library/Caches/Yore Native/yoga`. The first build on a machine
+needs Yoga's pinned source archive once:
+
+```sh
+curl -fsSL https://codeload.github.com/react/yoga/tar.gz/f42d532527974a4504e644f6836946ad108d4133 \
+  -o yoga-f42d532.tar.gz
+```
+
+Then build and launch:
+
+```sh
+bun scripts/native/scriptc/standalone/build-app.ts calc --bun --version 0.1.0 \
+  --library <ffi dir>/libyore-skia.dylib \
+  --yoga-source yoga-f42d532.tar.gz \
+  --bundle <out>/Calc.app <work dir>
+open <out>/Calc.app
+```
+
+- `--version` is required while `package.json` has no `version`.
+- `<work dir>` receives the generated source, the staged resources and the
+  executable. `--bundle` must name a path that does not exist yet.
+- Add `--rtc <libyore-rtc.dylib>` to carry YoreNet's WebRTC library.
+- The executable is `Contents/MacOS/<Label>` (`Calc.app/Contents/MacOS/Calc`).
+  Run it directly to see its log in the terminal. `YORE_NATIVE_LAUNCH_TRACE=1`
+  logs the launch timings.
+- The app keeps its preferences in
+  `~/Library/Application Support/Yore/Profiles/<app id>`.
+
+The build embeds the Bun that runs it. Stock Bun works, but the app's loop
+then polls about every 8 ms and the build warns about it.
+
+### Ahead-of-time builds
+
+`--aot` (with `--bun`) has Bun compile the app to machine code ahead of time
+(`bun build --compile --aot`, which Bun marks experimental). It needs a Bun
+that has `--aot`: the fork Bun below. Stock Bun 1.4.x does not, and the build
+refuses rather than quietly making a JIT executable.
+
+```sh
+BUN="$(vendor/bun/build.sh)"
+"$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --loop appkit \
+  --version 0.1.0 --library <ffi dir>/libyore-skia.dylib \
+  --bundle <out>/Calc.app <work dir>
+```
+
+An AOT executable runs no code from disk: whatever a worker imports at run
+time must be compiled in, or it fails with `it isn't in this executable`.
+WebAssembly loaded at run time is interpreted, roughly 50 times slower than
+under the JIT, which is why the bundle carries native Yoga. See
+[the iOS desktop notes](superpowers/specs/2026-12-18-ios-desktop.md#wasm-and-generated-code-without-jit)
+for measurements.
+
+### The fork Bun
+
+`--loop appkit` and `--aot` need Bun built from the pinned commit of
+[codebutler/bun](https://github.com/codebutler/bun). `vendor/bun/build.sh`
+prints the path of a verified build. It reuses one from its cache
+(`~/Library/Caches/Yore Native/bun/<commit>/bun`; set `YORE_BUN_CACHE` to use
+another cache with the same layout), and otherwise builds it. A build takes
+about half an hour and needs:
+
+- stock Bun **1.4.5** first on `PATH` (it runs Bun's own build scripts; any
+  other version is refused before anything is cloned);
+- LLVM 23 (`brew install llvm@23`), rustup, CMake and Ninja.
+
+See [vendor/bun/README.md](../vendor/bun/README.md) for why the fork exists
+and how it is verified. `--loop appkit` bakes `YORE_NATIVE_LOOP=appkit` into
+the app and fails the build if the embedded Bun lacks the fork's idle-wait
+hook.
+
+## iOS
+
+Yore runs on the iOS Simulator as a Bun executable compiled ahead of time
+into an **iOS Bun template**: Bun's runtime built for iOS, with Skia, SDL3,
+Yoga and Yore's native host linked in statically. It draws with Skia on
+Metal and takes touch input, with no web views. It can run a single app or
+the whole desktop. This is experimental, and it has **never run on a real
+device**.
+
+What works and what does not is recorded in
+[phase 2](superpowers/specs/2026-12-18-bun-ios-phase2.md) (Calc) and
+[the iOS desktop](superpowers/specs/2026-12-18-ios-desktop.md). In short: the
+desktop, Start menu, Calc, Glyphs, Filer, Clock, Amp, Atlas and Terminal run;
+Executor and Wine fail with an error and the desktop keeps running; camera,
+YoreNet, URL opening, file panels and PDF report themselves unavailable.
+
+The chain has three steps, each needing Xcode.
+
+**1. Bun for iOS.** Check out the `bun-ios` branches of
+[codebutler/bun](https://github.com/codebutler/bun) and
+[codebutler/WebKit](https://github.com/codebutler/WebKit), with
+`BUN_WEBKIT_PATH` pointing at the WebKit checkout. Use stock Bun 1.4.5 and
+LLVM 23, as for the fork Bun. In the Bun checkout:
+
+```sh
+GIT_SHA=414877b2d9eae778f93a59aa328729f4f1661a48 \
+  bun scripts/build.ts --profile=ios-simulator --target=bun-profile   # build/release-ios-simulator
+```
+
+`GIT_SHA` makes the iOS runtime claim the revision of the macOS compiler
+(`vendor/bun/build.sh`'s commit): Bun only compiles into a template whose
+revision matches its own. A device needs `--profile=ios`
+(`build/release-ios`) and a macOS compiler built from `bun-ios` too, because
+the release compiler refuses the device template:
+
+```sh
+GIT_SHA=414877b2d9eae778f93a59aa328729f4f1661a48 \
+  bun scripts/build.ts --profile=release-local --buildDir=build/release-macos --target=bun-profile
+```
+
+Phase 1's [build notes](superpowers/specs/2026-12-17-bun-ios-phase1.md#reproducing)
+have the details and timings (a Simulator Bun took about 30 minutes, 3 CPU-hours).
+
+**2. The template.** `scripts/native/bun-ios/build-natives.sh` builds SDL3,
+Skia, Yoga and the native host for iOS and links them into the Bun runtime
+from step 1:
+
+```sh
+PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim --out <natives dir> \
+  --skia "$HOME/Library/Caches/Yore Native/skia/skia" \
+  --sdl-source <SDL3-3.4.16 source> \
+  --yoga-source <yoga dir>/yoga-f42d532527974a4504e644f6836946ad108d4133 \
+  --bun <bun-ios checkout> --bun-build <bun-ios checkout>/build/release-ios-simulator
+```
+
+- `--skia` is the Skia checkout inside the cache from [First setup](#first-setup).
+- `--sdl-source` is the SDL 3.4.16 tarball from First setup, extracted.
+- `--yoga-source` is the patched source tree that
+  `YOGA_SOURCE_ARCHIVE=yoga-f42d532.tar.gz bun scripts/native/scriptc/yoga/build-dylib.mjs <yoga dir>`
+  leaves in its output directory.
+- It needs the Rust targets `aarch64-apple-ios-sim` and `aarch64-apple-ios`,
+  and Homebrew LLVM's `llvm-nm` and `llvm-strip` on `PATH`.
+- `--out` must be outside the checkout. The template is `<natives dir>/template`.
+  Use `--target device` with `build/release-ios` for a device template.
+
+**3. Build and launch.** Compile with a macOS fork Bun of the same revision:
+`vendor/bun/build.sh`'s Bun, or the `bun-ios` macOS build from step 1.
+
+```sh
+BUN=<macOS fork Bun>
+"$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --version 0.1.0 \
+  --ios-sim <natives dir>/template --bundle <out>/Calc.app <work dir>
+"$BUN" scripts/native/scriptc/standalone/build-ios-desktop.ts --version 0.1.0 \
+  --ios-sim <natives dir>/template --bundle <out>/Yore.app <work dir>
+```
+
+The bundle is flat (`Calc.app/Calc`, `Calc.app/app/…`) and signed ad hoc,
+which the Simulator accepts. Its bundle ID is `computer.yore.<app id>`;
+the desktop's is `computer.yore.desktop`. Install and launch it with
+CoreSimulator's own `simctl`:
+
+```sh
+simctl=/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl
+"$simctl" list devices available          # pick a <udid>; create devices in Xcode
+"$simctl" boot <udid> && open -a Simulator
+"$simctl" install <udid> <out>/Calc.app
+"$simctl" launch --console-pty <udid> computer.yore.calc
+```
+
+On Xcode 27.3, `xcrun simctl` stalled while Xcode ran its first-launch setup
+(it began installing components and had not returned after 25 seconds),
+while CoreSimulator's `simctl` answered at once. `scripts/native/bun-ios/build-probe.sh`
+uses the same path. CoreSimulator's service is unreachable from a sandboxed
+shell, so run these commands outside any command sandbox.
+
+### On a device
+
+Not done yet. `--ios <device template>` compiles a device executable, and
+`--sign <identity>` signs the bundle with a codesigning identity; without
+`--sign` a device build stops. No script embeds a provisioning profile or
+entitlements, no device has been paired, and nothing has been installed.
+Phase 1 lists the risks only a device settles: code signing of the compiled
+code, the address space Bun reserves, and launch policy.
+
+## Disk space
+
+The native builds need roughly 20–40 GB in all, most of it Skia, the fork Bun
+build and the iOS WebKit build. Everything is outside the checkout, so you
+can delete any of it and rebuild later:
+
+| What | Where |
+|---|---|
+| Skia, SDL3, WebRTC, ANGLE, Yoga | `~/Library/Caches/Yore Native/{skia,sdl3-3.4.16,rtc,angle,yoga}` |
+| The fork Bun (source checkout and builds) | `~/Library/Caches/Yore Native/bun`, or `$YORE_BUN_CACHE` |
+| ScriptC toolchains | `~/Library/Caches/Yore Native/scriptc-*` |
+| iOS Bun and WebKit checkouts, the iOS natives and template | wherever you put them (`--out`, `BUN_WEBKIT_PATH`) |
+| Built FFI libraries, work dirs, bundles | wherever you put them (`--output`, `<work dir>`, `--bundle`) |
+
+Profiles are data, not caches: the development desktop keeps
+`~/Library/Application Support/Yore Native Test`, and packaged and standalone
+apps keep `~/Library/Application Support/Yore`.
+
 ## Use and quit
 
 First-run launch shows the shared Log On panel. Accept the saved/generated name

@@ -197,6 +197,22 @@ export function create(context: AppFactoryContext) {
       },
       onSwapColors: () => getEntry()?.driver?.swapColors(),
       onClear: () => getEntry()?.driver?.clearAll(),
+      onUndo: () => {
+        getEntry()?.history?.undo();
+      },
+      onRedo: () => {
+        getEntry()?.history?.redo();
+      },
+      onFit: () => {
+        getEntry()?.driver?.fitToViewport();
+      },
+      onSave: () => {
+        const entry = getEntry();
+        if (!entry?.driver) return;
+        void entry.driver.flushSave().then(() => {
+          entry.view.setStatus("Saved");
+        });
+      },
       onShare: () => {
         const entry = getEntry();
         if (entry) return onShareClick(entry);

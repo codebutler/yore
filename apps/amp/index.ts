@@ -88,12 +88,6 @@ const VIZ_H = 150;
 const SEQUENCER_H = 140;
 const PLAYLIST_H = CTRL_H + VIZ_H;
 
-const PANEL_TITLE: Record<PanelId, string> = {
-  viz: "Viz",
-  playlist: "Playlist",
-  sequencer: "Sequencer",
-};
-
 // window-manager/index.js's workingArea() rect, as onLayout hands it.
 interface AmpWorkArea {
   top: number;
@@ -762,6 +756,7 @@ export function create() {
     if (isHidden) showSingleWindow(win);
     else hideSingleWindow(win);
     syncPanelStates();
+    relayoutMobile?.();
   }
   function syncPanelStates(): void {
     for (const id of ["viz", "playlist", "sequencer"] as PanelId[]) {
@@ -843,6 +838,7 @@ export function create() {
   };
 
   async function mountPlayerWindows(): Promise<void> {
+    const mobile = isMobile();
     const [lead, viz, playlist, seq] = await Promise.all([
       mountToolkitWindow(
         {
@@ -903,9 +899,9 @@ export function create() {
           height: PLAYLIST_H,
           independentClose: true,
           mobileClusterSeparator: "subtle",
-          dockTo: "Amp",
-          dockSide: "right",
-          dockFitHeight: true,
+          ...(mobile
+            ? { dockTo: "Viz", dockSide: "bottom" as const }
+            : { dockTo: "Amp", dockSide: "right" as const, dockFitHeight: true }),
         },
         (window) => buildPlaylistView(window, driver),
       ),
@@ -925,9 +921,9 @@ export function create() {
           height: SEQUENCER_H,
           independentClose: true,
           mobileClusterSeparator: "subtle",
-          dockTo: "Viz",
-          dockSide: "bottom",
-          dockFitWidth: false,
+          ...(mobile
+            ? { dockTo: "Playlist", dockSide: "bottom" as const }
+            : { dockTo: "Viz", dockSide: "bottom" as const, dockFitWidth: false }),
           userClosed: true,
         },
         (window) => buildSequencerView(window, driver),
@@ -964,11 +960,12 @@ export function create() {
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../sdk/system/windows/cluster.ts");
-    restoreClusterDocks("amp");
+    if (!mobile) restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 
     installLayout();
     syncPanelStates();
+    relayoutMobile?.();
   }
 
   // Cluster layout: desktop docking + a mobile vertical stack (classic parity).
@@ -977,7 +974,7 @@ export function create() {
       for (const w of [leadWin, vizWin, playlistWin, seqWin]) {
         if (w) unmaximizeWindow(w);
       }
-      const ctrlH = 132;
+      const ctrlH = 160;
       const isOpen = (id: PanelId): boolean => {
         const el = panelWinFor(id);
         return !!el && !el.isClosed() && !el.isMinimized();
@@ -988,13 +985,13 @@ export function create() {
       const x = wa.left;
       const w = wa.width;
       let y = wa.top;
-      setWindowGeom("Amp", { left: x, top: y, width: w, height: ctrlH }, "amp");
+      leadWin?.setGeometry({ left: x, top: y, width: w, height: ctrlH });
       y += ctrlH;
       for (let i = 0; i < subs.length; i++) {
         const panelId = subs[i];
         if (!panelId) throw new RangeError(`Panel index ${String(i)} is out of range`);
-        const h = i === subs.length - 1 ? wa.height - (y - wa.top) : each;
-        setWindowGeom(PANEL_TITLE[panelId], { left: x, top: y, width: w, height: h }, "amp");
+        const h = i === subs.length - 1 ? wa.top + wa.height - y : each;
+        panelWinFor(panelId)?.setGeometry({ left: x, top: y, width: w, height: h });
         y += h;
       }
     }
@@ -1060,6 +1057,12 @@ export function create() {
     ensureTrayIcon();
     if (!leadWin) return;
     showWindowGroup(leadWin);
+    relayoutMobile?.();
+    if (isMobile()) {
+      void import("../../sdk/system/windows/cluster.ts").then(() => {
+        relayoutMobile?.();
+      });
+    }
     clockDebug("cluster shown");
     syncPanelStates();
     refreshTrayPlayingState();

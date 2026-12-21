@@ -9,6 +9,7 @@
       width: "100%",
       height: "100%",
       overflow: "hidden",
+      overscrollBehavior: "none",
       background: "var(--bg-desktop, var(--bg-button))",
       touchAction: "manipulation",
     });

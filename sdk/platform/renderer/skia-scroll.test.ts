@@ -74,6 +74,12 @@ test("scrollbar geometry places the bars in layout's gutter and moves thumbs wit
     axis: "horizontal",
     part: "start",
   });
+  // Mobile mode uses thin buttonless scrollbars with full-track thumb travel.
+  const mobileBar = skiaScrollbarGeometry(metrics, { right: 6, bottom: 0 }, true);
+  expect(mobileBar.vertical?.start.height).toBe(0);
+  expect(mobileBar.vertical?.end.height).toBe(0);
+  expect(mobileBar.vertical?.thumb.top).toBe(0);
+  expect(mobileBar.corner).toBeNull();
 });
 
 test("Skia paints scrollbars above overflowing content and honors hidden chrome", () => {

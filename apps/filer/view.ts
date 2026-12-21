@@ -31,6 +31,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   ICON_SIZES,
@@ -126,6 +127,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 }
 
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
+  const mobile = isMobile();
   const viewMode = signal<FilerViewMode>("icons");
   const iconSize = signal(loadIconSize());
   const findQuery = signal("");
@@ -141,6 +143,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .value(opts.initialPath)
     .onSelect((id) => {
       opts.onTreeSelect(id);
+      if (mobile) dock.close("places");
     })
     .onToggle((id, expanded) => {
       opts.onTreeToggle(id, expanded);
@@ -388,20 +391,26 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     if (tab) documents.paneContent(id, tab.pane);
   });
 
-  const dock = new DockLayout({
-    persistKey: "filer.dock",
-    // Find is a tab beside Places that starts closed: Find or its View
-    // command opens it there.
-    defaultLayout: closePanel(
-      dockLayout(
-        dockSplit(
-          "x",
-          [dockTabs(["places", "find"]), dockCenter(), dockTabs(["preview"])],
-          [190, 1, 210],
-        ),
+  const baseDockLayout = closePanel(
+    dockLayout(
+      dockSplit(
+        "x",
+        [dockTabs(["places", "find"]), dockCenter(), dockTabs(["preview"])],
+        [190, 1, 210],
       ),
-      "find",
     ),
+    "find",
+  );
+  const defaultLayout = mobile
+    ? closePanel(closePanel(baseDockLayout, "places"), "preview")
+    : baseDockLayout;
+
+  const dock = new DockLayout({
+    persistKey: mobile ? "filer.dock.mobile" : "filer.dock",
+    // Find is a tab beside Places that starts closed: Find or its View
+    // command opens it there. On mobile, Places and Preview also start closed
+    // so Filer opens straight to a full-width folder view.
+    defaultLayout,
   })
     .panel({ id: "places", title: "Places", icon: "folder", minWidth: 140, content: treeBox })
     .panel({ id: "find", title: "Find", icon: "search", minWidth: 140, content: findBox })

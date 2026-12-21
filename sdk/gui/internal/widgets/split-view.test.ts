@@ -409,3 +409,74 @@ test("a ratio split's restored panes take the stored share, mounted as a root or
   expect(inserted.isShowB()).toBe(true);
   expect(widgetKernel(inserted.paneA).state.layout.basis).toEqual({ unit: "percent", value: 30 });
 });
+
+test("horizontal SplitView enters compact drawer mode below compactBelowPx without mutating persisted state", () => {
+  const { values, renderer, mount } = store();
+  const split = new SplitView(new Box().ariaLabel("Locations"), new Box(), {
+    defaultPx: 180,
+    persistKey: "t.mobile",
+    persistShown: true,
+  });
+  mount(split);
+
+  // Desktop width (> 520): unchanged side-by-side.
+  renderer.emit({ type: "resize", id: split.id, width: 640, height: 480 });
+  expect(split._isCompact()).toBe(false);
+  expect(split.paneA.isHidden()).toBe(false);
+  expect(split.paneB.isHidden()).toBe(false);
+  expect(split.divider.isHidden()).toBe(false);
+
+  // Narrow width (< 520): primary paneB fills width, secondary paneA hidden until toggled.
+  renderer.emit({ type: "resize", id: split.id, width: 390, height: 700 });
+  expect(split._isCompact()).toBe(true);
+  expect(split.paneA.isHidden()).toBe(true);
+  expect(split.paneB.isHidden()).toBe(false);
+  expect(split.divider.isHidden()).toBe(true);
+  expect(split.isShowA()).toBe(true);
+  expect(values.size).toBe(0);
+
+  // Opening the drawer overlays paneA without mutating storage.
+  split._setCompactDrawerOpen(true);
+  expect(split._isCompactDrawerOpen()).toBe(true);
+  expect(split.paneA.isHidden()).toBe(false);
+  expect(widgetKernel(split.paneA).state.layout.position).toBe("absolute");
+  expect(values.size).toBe(0);
+
+  // Widening back restores desktop side-by-side layout and original width.
+  renderer.emit({ type: "resize", id: split.id, width: 640, height: 480 });
+  expect(split._isCompact()).toBe(false);
+  expect(split._isCompactDrawerOpen()).toBe(false);
+  expect(split.paneA.isHidden()).toBe(false);
+  expect(split.divider.isHidden()).toBe(false);
+  expect(widgetKernel(split.paneA).state.layout.position).toBeUndefined();
+  expect(widgetKernel(split.paneA).state.layout.width).toEqual({ unit: "px", value: 180 });
+  expect(values.size).toBe(0);
+});
+
+test("SplitView respects mobileBehavior: none and stack, and coarse pointer enlarges divider hit target", () => {
+  const host = recordingEnvironment(390, true);
+  hosts.push(host);
+  Object.assign(host.environment.services, {
+    pointer: { read: () => null, coarse: () => true },
+  });
+  const fixed = new SplitView(new Box(), new Box(), {
+    defaultPx: 160,
+    mobileBehavior: "none",
+  });
+  widgetKernel(fixed).mount(host.renderer, "fixed", host.environment);
+  host.renderer.emit({ type: "resize", id: fixed.id, width: 390, height: 500 });
+  expect(fixed._isCompact()).toBe(false);
+  // Coarse pointer enlarges the 1px divider hit target to 25px (1 + 24).
+  expect(widgetKernel(fixed.divider).state.layout.width).toEqual({ unit: "px", value: 25 });
+
+  const stacked = new SplitView(new Box(), new Box(), {
+    defaultPx: 160,
+    mobileBehavior: "stack",
+  });
+  widgetKernel(stacked).mount(host.renderer, "stacked", host.environment);
+  host.renderer.emit({ type: "resize", id: stacked.id, width: 390, height: 500 });
+  expect(stacked._isCompact()).toBe(true);
+  expect(widgetKernel(stacked).state.layout.mode).toBe("column");
+  expect(stacked.paneA.isHidden()).toBe(false);
+  expect(stacked.paneB.isHidden()).toBe(false);
+});

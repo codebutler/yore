@@ -1226,7 +1226,8 @@ export function setSpec(doc: WindowDoc, id: string, key: string, value: DesignJs
   if (!control || !cellTemplatesOf(control.type)) return next;
   const columns = new Set(templateColumns(control));
   const gone = next.controls
-    .filter((c) => c.parent === id && (c.slot === undefined || !columns.has(c.slot)))
+    // (No slot is the first slot, as `slotOf` reads it.)
+    .filter((c) => c.parent === id && (c.slot === undefined ? !columns.size : !columns.has(c.slot)))
     .map((c) => c.id);
   return gone.length ? deleteControls(next, gone) : next;
 }

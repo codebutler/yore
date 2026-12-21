@@ -480,6 +480,36 @@ describe("a designed cell template", () => {
     expect(build).not.toContain('"c_label"');
   });
 
+  test("a column that stops being designed, or goes, takes its cell's controls with it in the same edit", () => {
+    const doc = templateForm();
+    const ids = (d: typeof doc) => d.controls.map((c) => c.id);
+    const columns = (template: boolean, keep = true) => ({
+      source: "items",
+      columns: [
+        ...(keep ? [{ ...column, cell: "item.name.value", template }] : []),
+        { ...column, id: "age", header: "Age", cell: "item.age", sort: "" },
+      ],
+      rows: [],
+    });
+    // Another spec change (a header) keeps the cell's controls.
+    const renamed = setSpec(doc, "c_table", "columns", {
+      ...columns(true),
+      columns: columns(true).columns.map((c) => (c.id === "age" ? { ...c, header: "Years" } : c)),
+    });
+    expect(ids(renamed)).toEqual(["c_table", "c_label", "c_pick"]);
+    // Unchecking Designed cell removes them, and so does removing the column.
+    expect(ids(setSpec(doc, "c_table", "columns", columns(false)))).toEqual(["c_table"]);
+    expect(ids(setSpec(doc, "c_table", "columns", columns(true, false)))).toEqual(["c_table"]);
+    // A child with no slot sits in the first template column, so it stays.
+    const slotless = {
+      ...doc,
+      controls: doc.controls.map((c) => (c.id === "c_pick" ? { ...c, slot: undefined } : c)),
+    };
+    expect(
+      ids(setSpec(slotless, "c_table", "columns", renamed.controls[0].specs?.columns ?? null)),
+    ).toEqual(["c_table", "c_label", "c_pick"]);
+  });
+
   test("cells are built per row, kept by item identity, follow their item and go with their row", async () => {
     const run = await startTestRun(replaceForm(blankProject(), "f_1", templateForm()));
     try {

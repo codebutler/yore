@@ -113,7 +113,14 @@ export function buildRtc({ cache, fetch = false }) {
   mkdirSync(build, { recursive: true });
   const config = join(build, "yore-mbedtls-config.h");
   writeFileSync(config, pin.mbedtlsConfig.map((name) => `#define ${name}\n`).join(""));
-  const flags = `-DMBEDTLS_USER_CONFIG_FILE='"${config}"'`;
+  // The prefix maps keep this machine's paths out of the objects (assert
+  // messages, lambda type names), so a library or an executable that links
+  // these archives says nothing about where it was built.
+  const flags = [
+    `-DMBEDTLS_USER_CONFIG_FILE='"${config}"'`,
+    `-ffile-prefix-map=${source}=rtc`,
+    `-ffile-prefix-map=${build}=rtc-build`,
+  ].join(" ");
   const common = [
     "-G",
     "Ninja",

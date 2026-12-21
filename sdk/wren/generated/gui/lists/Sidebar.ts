@@ -4,7 +4,6 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
-import { SidebarGroup } from "./SidebarGroup.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -52,40 +51,6 @@ export const Sidebar = defineClass("Sidebar", {
     ),
   },
   props: {
-    groups: prop(
-      t.list(
-        t.record(
-          {
-            header: t.optional(t.string),
-            items: t.list(
-              t.record(
-                {
-                  id: t.string,
-                  label: t.oneOf(t.string, t.handle(Widget)),
-                  count: t.optional(t.num),
-                  badgeCount: t.optional(t.num),
-                  leadingDot: t.optional(t.bool),
-                  leadingDotTooltip: t.optional(t.string),
-                  trailingIcon: t.optional(t.string),
-                  trailing: t.optional(t.handle(Widget)),
-                  disabled: t.optional(t.bool),
-                  stacked: t.optional(t.bool),
-                },
-                "SidebarItemSpec",
-              ),
-            ),
-            extra: t.optional(t.handle(Widget)),
-          },
-          "SidebarGroup",
-        ),
-      ),
-      "Replaces the rows with these groups (the picked row stays picked by its id).",
-      {
-        wren: { get: "return this.getGroups()", set: "this.groups(value)" },
-        bind: "bindGroups",
-        reads: t.list(t.value(SidebarGroup)),
-      },
-    ),
     itemLabels: prop(
       t.list(t.string),
       "Replaces the rows with one per label, in one group (its id is the label).",
@@ -141,7 +106,6 @@ export const Sidebar = defineClass("Sidebar", {
       "Replaces the rows with these groups (the picked row stays picked by its id).",
       { fluent: true, nowait: true },
     ),
-    getGroups: method({}, t.list(t.value(SidebarGroup)), "The groups of rows shown."),
     bindGroups: method(
       {
         signal: t.follows(

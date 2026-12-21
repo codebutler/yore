@@ -3213,6 +3213,14 @@ class Box is Widget {
   // "left-right").
   borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")
 
+  // Which ways the box scrolls its content when it does not fit: not at all
+  // ("none", the default), "vertical", "horizontal" or "both".
+  scrolling as "both" or "horizontal" or "vertical" or "none"
+
+  // Which ways the box scrolls its content when it does not fit: not at all
+  // ("none", the default), "vertical", "horizontal" or "both".
+  scrolling=(value as "both" or "horizontal" or "vertical" or "none")
+
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow(value as "free" or "row" or "column" or "grid") as Box
 
@@ -3264,6 +3272,13 @@ class Box is Widget {
 
   // The edges a bordered box draws its border along.
   getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"
+
+  // Which ways the box scrolls its content when it does not fit: not at all
+  // ("none", the default), "vertical", "horizontal" or "both".
+  scrolling(value as "both" or "horizontal" or "vertical" or "none") as Box
+
+  // Which ways the box scrolls content that does not fit.
+  getScrolling() as "both" or "horizontal" or "vertical" or "none"
 }
 
 // A push button: the user clicks it (or presses Enter or Space on it) to act.

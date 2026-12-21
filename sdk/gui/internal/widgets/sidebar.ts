@@ -181,11 +181,6 @@ export class Sidebar extends Widget {
     return this;
   }
 
-  /** The groups of rows shown. */
-  getGroups(): readonly SidebarGroup[] {
-    return this.#groups;
-  }
-
   /** Follows a signal of the groups of rows (see `groups`). */
   bindGroups(groups: ReadSignal<readonly SidebarGroup[]>): this {
     return this.own(effect(() => this.groups(groups.get())));

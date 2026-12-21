@@ -1799,6 +1799,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
         o.borderEdges(a.value);
       },
       getBorderEdges: (_a, _c) => o.getBorderEdges(),
+      scrolling: (a, _c) => {
+        o.scrolling(a.value);
+      },
+      getScrolling: (_a, _c) => o.getScrolling(),
     },
     events: { ...base.events },
   };

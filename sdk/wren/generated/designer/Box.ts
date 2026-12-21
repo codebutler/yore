@@ -334,6 +334,34 @@ export const BoxDesign: DesignerControl = {
       default: "",
     },
     {
+      key: "scrolling",
+      label: "Scrolling",
+      description:
+        'Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".',
+      kind: "enum",
+      options: [
+        {
+          value: "both",
+          label: "Both",
+        },
+        {
+          value: "horizontal",
+          label: "Horizontal",
+        },
+        {
+          value: "vertical",
+          label: "Vertical",
+        },
+        {
+          value: "none",
+          label: "None",
+        },
+      ],
+      setter: "scrolling",
+      reader: "getScrolling",
+      default: "none",
+    },
+    {
       key: "gap",
       label: "Spacing",
       description: "Sets the space between the children, in pixels.",

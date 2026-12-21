@@ -25,7 +25,9 @@
 #                  checkout (no gn gen, no ninja): a relink that leaves a shared Skia build untouched.
 #   --prebuilt-sdl   link the SDL3 already installed in <out>/sdl instead of configuring and building it.
 # Writes <out>/template (stripped, ad-hoc signed), template.profile and template.linker-map
-# (symbolize crashes with the map).
+# (symbolize crashes with the map), and template.stamp.json: the commit and a hash of the native
+# sources it was linked from (template-stamp.ts), which build-app.ts and build-ios-desktop.ts compare
+# with their checkout before they build. The checkout needs `bun install` (the stamp reads zod).
 # Needs Xcode, cmake, ninja, cargo with the aarch64-apple-ios(-sim) targets, and llvm-nm/llvm-strip
 # on PATH (Homebrew llvm).
 set -euo pipefail
@@ -64,6 +66,11 @@ jobs="$(sysctl -n hw.ncpu)"
 cc=(xcrun --sdk "$sdk" clang -target "$triple")
 cxx=(xcrun --sdk "$sdk" clang++ -target "$triple")
 step() { echo "[build-natives] $*" >&2; }
+
+# The sources as they are before anything is compiled; sealed into the stamp after the link, if
+# nothing changed meanwhile. A template without a stamp is refused, so a failed link leaves none.
+rm -f "$out/template.stamp.json"
+bun "$here/template-stamp.ts" snapshot "$out/template.sources.json"
 
 step "entry"
 "${cc[@]}" -O2 -c "$here/entry.c" -o "$out/entry.o"
@@ -148,3 +155,6 @@ done
 flags+=(-weak_framework CoreHaptics -lobjc)
 "$here/relink-ios-template.sh" "$bun_src" "$profile" "$bun_build" "$out/template" "$out/exports.txt" \
   "${archives[@]}" -- "${flags[@]}"
+
+step "stamp"
+bun "$here/template-stamp.ts" seal "$out/template.sources.json" "$out/template" "$target"

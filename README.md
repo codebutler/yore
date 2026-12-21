@@ -155,6 +155,15 @@ export YORE_SKIA_FFI_LIBRARY=<ffi dir>/libyore-skia.dylib   # draws the app icon
   --ios-sim <template> --bundle <out>/Yore.app <work dir>
 ```
 
+A template is linked once and reused by every iOS build, so it can fall
+behind the checkout. `build-natives.sh` writes `template.stamp.json` beside
+it: the commit and a hash of each native source it was linked from. Both
+build scripts compare that stamp with the checkout first. If the native
+sources differ, they stop, list the files and name the relink command.
+`--allow-stale-template` builds anyway and prints the same list. Check a
+template by hand with
+`bun scripts/native/bun-ios/template-stamp.ts check <template>`.
+
 The bundle's app icon is the app's glyph (the desktop's is the computer) on
 a full-bleed tile, compiled by Xcode's `actool` into an asset catalog. Most
 glyphs are SVG, which the build draws with a macOS Skia FFI library: the one

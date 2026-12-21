@@ -24,6 +24,7 @@ import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
+import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
@@ -333,6 +334,10 @@ function bundleFlags(args: readonly string[]) {
     /** An iOS app (`--ios-sim <template>` / `--ios <template>`): made from
      *  the iOS Bun template the native host is linked into. */
     ios?: { readonly target: IosTarget; readonly template: string };
+    /** `--allow-stale-template`: build against an iOS template whose stamp
+     *  names other native sources than the checkout's (template-stamp.ts),
+     *  printing what differs. */
+    allowStaleTemplate?: boolean;
     sign?: string;
     /** The macOS Skia library an iOS build draws its app icon with. */
     iconLibrary?: string;
@@ -343,6 +348,8 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs the iOS Bun template`);
       flags.ios = { target: arg === "--ios" ? "device" : "simulator", template: resolve(value) };
+    } else if (arg === ALLOW_STALE_FLAG) {
+      flags.allowStaleTemplate = true;
     } else if (arg === "--sign") {
       const value = args[++i];
       if (!value) throw new Error("--sign needs a codesign identity");
@@ -384,6 +391,8 @@ function bundleFlags(args: readonly string[]) {
     return { flags, rest };
   }
   if (flags.sign) throw new Error("--sign signs an iOS app: give --ios");
+  if (flags.allowStaleTemplate)
+    throw new Error(`${ALLOW_STALE_FLAG} is about an iOS template: give --ios-sim or --ios`);
   if (flags.iconLibrary) throw new Error("--icon-library draws an iOS app's icon: give --ios");
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
@@ -912,6 +921,12 @@ export async function buildApp(id: string, args: string[]) {
       )
     : undefined;
   if (flags.ios) {
+    // A template linked from other native sources is refused before anything
+    // is built (template-stamp.ts).
+    requireCurrentTemplate(flags.ios.template, {
+      allowStale: flags.allowStaleTemplate ?? false,
+      target: flags.ios.target === "device" ? "device" : "sim",
+    });
     await buildIosApp(id, destination, flags.ios, {
       out: flags.bundle ?? "",
       version: version ?? "",
@@ -1014,7 +1029,8 @@ const USAGE = `Usage:
                [--rtc <libyore-rtc.dylib>] [--yoga <libyore-yoga.dylib> | --yoga-source <archive>]
                --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> --bun --aot --ios-sim|--ios <iOS Bun template> [--sign <identity>]
-               [--icon-library <macOS libyore-skia.dylib>] --version <v> --bundle <out>.app <work dir>
+               [--icon-library <macOS libyore-skia.dylib>] [--allow-stale-template]
+               --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> <renderer FFI profile> <output dir> [Yoga FFI profile]   (ScriptC)
 A bundle needs --version while package.json has none. See docs/native-desktop-manual.md.`;
 

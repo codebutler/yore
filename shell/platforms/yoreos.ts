@@ -27,6 +27,7 @@ import { createDesktopWindowMounts } from "../../sdk/system/windows/internal/bro
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { reportLaunchFailure } from "../../sdk/system/apps/internal/launch-alert.ts";
 import { createDesktopUiDisposer } from "../desktop-ui-disposal.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geom-store.ts";
@@ -200,6 +201,8 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
           void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
             title: `${label} Quit`,
           }),
+        // A launch that fails says so, whichever launcher dropped it.
+        launchFailed: reportLaunchFailure,
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

@@ -78,6 +78,9 @@ export function desktopSessionFixture(
       isNarrowViewport,
       onNarrowViewportChange,
       onError,
+      reportLaunchFailure: (app, error) => {
+        onError(app.id, error);
+      },
     },
     startMenu: {
       desktopEnvironment,

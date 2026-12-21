@@ -310,8 +310,8 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       keyboardPlatform: "mac",
       readClipboard: () => peer.readClipboardText(),
       writeClipboard: (value) => peer.writeClipboardText(value),
-      textInput: (rect, active) => {
-        peer.textInput(rect, active);
+      textInput: (rect, active, textEntry) => {
+        peer.textInput(rect, active, textEntry);
       },
     },
     text: { ownership: "supplied", value: run.text },
@@ -533,7 +533,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       if (LAYOUT_DEBUG && traced < 40 && session.hasWindow() && ++turns % 10 === 0)
         traceLayout(`turn ${String(turns)} (${String(++traced)})`);
       const editing = focused ? host.renderer.editingTarget() : null;
-      peer.textInput(editing?.caret ?? null, editing !== null);
+      peer.textInput(editing?.caret ?? null, editing !== null, editing?.textEntry);
       let busy = false;
       for (const event of peer.events()) {
         busy = true;

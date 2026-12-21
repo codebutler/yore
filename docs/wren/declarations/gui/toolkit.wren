@@ -3563,6 +3563,16 @@ class TextControl is Widget {
   // or "characters".
   autocapitalize=(value as "none" or "sentences" or "words" or "characters" or Null)
 
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect as Bool or Null
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect=(value as Bool or Null)
+
   // Sets whether misspelled words are underlined.
   spellcheck as Bool or Null
 
@@ -3623,6 +3633,20 @@ class TextControl is Widget {
   // What an on-screen keyboard capitalizes, or null where the field never
   // said.
   getAutocapitalize() as "none" or "sentences" or "words" or "characters" or Null
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect() as TextControl
+
+  // Sets whether an on-screen keyboard may replace words it thinks are
+  // misspelled. Turn it off where text must arrive exactly as typed: a
+  // command, a path, an address, code. A password field never autocorrects.
+  autocorrect(value as Bool) as TextControl
+
+  // Whether an on-screen keyboard may replace words, or null where the field
+  // never said.
+  getAutocorrect() as Bool or Null
 
   // Sets whether misspelled words are underlined.
   spellcheck() as TextControl

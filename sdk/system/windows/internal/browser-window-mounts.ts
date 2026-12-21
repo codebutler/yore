@@ -9,7 +9,7 @@ import {
 } from "./window-placement.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { maximizeWindow, playRevealEffect } from "../../windows.ts";
-import { bindWindowGestures } from "./index.ts";
+import { bindWindowGestures, workingArea } from "./index.ts";
 import { installDocumentWindow } from "../../documents.ts";
 import type { Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -152,6 +152,14 @@ async function completeBrowserNormalWindow(
         if (event.type === "geometry-settled") listener();
       }),
     geometry: state.dependencies.geometry,
+    workArea: workingArea,
+    maximize: () => {
+      maximizeWindow(appWindow);
+    },
+    onGestureStart: (listener) =>
+      frameSystem(appWindow).onFrameEvent((event) => {
+        if (event.type === "drag-start" || event.type === "resize-start") listener();
+      }),
   };
   initializeWindowSize(appWindow, request, placement);
 

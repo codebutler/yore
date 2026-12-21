@@ -1238,7 +1238,7 @@ describe("derived rows are saved against their own default (Button padding)", ()
       controlById(parseForm(serializeForm(doc)), "b1"),
       'form-model.test.ts:1075: expected controlById(parseForm(serializeForm(doc)), "b1")',
     );
-  const padX = (doc: WindowDoc) => {
+  const padding = (doc: WindowDoc) => {
     const instance = BUILTIN_CONTROLS.type("Button").build(
       "run",
       requireFixture(
@@ -1246,7 +1246,7 @@ describe("derived rows are saved against their own default (Button padding)", ()
         'form-model.test.ts:1077: expected controlById(doc, "b1")',
       ).props,
     );
-    const value = instance.get("padX");
+    const value = String(instance.get("padding"));
     instance.dispose();
     return value;
   };
@@ -1271,7 +1271,7 @@ describe("derived rows are saved against their own default (Button padding)", ()
       requireFixture(
         controlById(doc, "b1"),
         'form-model.test.ts:1085: expected controlById(doc, "b1")',
-      ).props.padX,
+      ).props.padding,
     ).toBeUndefined();
     expect(
       changedProps(
@@ -1280,11 +1280,12 @@ describe("derived rows are saved against their own default (Button padding)", ()
           'form-model.test.ts:1086: expected controlById(doc, "b1")',
         ),
       ),
-    ).not.toHaveProperty("padX");
+    ).not.toHaveProperty("padding");
+    expect(padding(doc)).toBe("3 16");
   });
 
-  test("12 is an explicit value on a tool Button with a glyph (it reads 0): it survives a save", () => {
-    const doc = button({ look: "tool", iconName: "play", padX: 12 });
+  test("3 12 is an explicit value on a tool Button with a glyph (it reads 0): it survives a save", () => {
+    const doc = button({ look: "tool", iconName: "play", padding: "3 12" });
     expect(
       changedProps(
         requireFixture(
@@ -1292,26 +1293,26 @@ describe("derived rows are saved against their own default (Button padding)", ()
           'form-model.test.ts:1091: expected controlById(doc, "b1")',
         ),
       ),
-    ).toMatchObject({ padX: 12 });
-    expect(padX(doc)).toBe(12);
-    expect(reloaded(doc).props.padX).toBe(12);
-    expect(padX(parseForm(serializeForm(doc)))).toBe(12);
+    ).toMatchObject({ padding: "3 12" });
+    expect(padding(doc)).toBe("3 12");
+    expect(reloaded(doc).props.padding).toBe("3 12");
+    expect(padding(parseForm(serializeForm(doc)))).toBe("3 12");
   });
 
-  test("0 on a standard Button survives, and 16 there is just the default", () => {
-    const zero = button({ padX: 0 });
-    expect(reloaded(zero).props.padX).toBe(0);
-    expect(padX(parseForm(serializeForm(zero)))).toBe(0);
+  test("0 on a standard Button survives, and 3 16 there is just the default", () => {
+    const zero = button({ padding: "0" });
+    expect(reloaded(zero).props.padding).toBe("0");
+    expect(padding(parseForm(serializeForm(zero)))).toBe("0");
     expect(
       changedProps(
         requireFixture(
-          controlById(button({ padX: 16 }), "b1"),
-          'form-model.test.ts:1101: expected controlById(button({ padX: 16 }), "b1")',
+          controlById(button({ padding: "3 16" }), "b1"),
+          'form-model.test.ts:1101: expected controlById(button({ padding: "3 16" }), "b1")',
         ),
       ),
-    ).not.toHaveProperty("padX");
+    ).not.toHaveProperty("padding");
     // 0 on a tool Button with a glyph IS its default: not written.
-    const tool = button({ look: "tool", iconName: "play", padX: 0 });
+    const tool = button({ look: "tool", iconName: "play", padding: "0" });
     expect(
       changedProps(
         requireFixture(
@@ -1319,8 +1320,8 @@ describe("derived rows are saved against their own default (Button padding)", ()
           'form-model.test.ts:1104: expected controlById(tool, "b1")',
         ),
       ),
-    ).not.toHaveProperty("padX");
-    expect(padX(parseForm(serializeForm(tool)))).toBe(0);
+    ).not.toHaveProperty("padding");
+    expect(padding(parseForm(serializeForm(tool)))).toBe("0");
   });
 });
 

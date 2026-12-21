@@ -566,7 +566,7 @@ describe("SyncVfsClient.write", () => {
 });
 
 describe("SyncVfsClient rounds", () => {
-  test("a wake before the servicer answers is not the answer", async () => {
+  test("a wake before the servicer answers is not the answer", () => {
     // Atomics.wait returns on any notify of the turn slot. On iOS one came
     // with the turn still the servicer's, and the client decoded its own
     // request path as the reply. A servicer that notifies first and answers
@@ -603,7 +603,7 @@ describe("SyncVfsClient rounds", () => {
       expect(client.stat("/System Folder/System")).toEqual({ type: "file", size: 3 });
       expect(client.lastRound?.earlyWakes).toBe(1);
     } finally {
-      void servicer.terminate();
+      servicer.terminate();
     }
   });
 });

@@ -86,7 +86,6 @@ import {
   Style,
   Text,
   ListView,
-  Sizing,
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
 
@@ -2343,9 +2342,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const instance = kind.build("design", designProps(item.control));
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
-        // Its content never holds the wrapper open (a row whose ellipsized
-        // Text is wider than the row): the wrapper's size is the item's.
-        instance.widget.widthSizing(Sizing.fill({ min: 0 })).heightSizing(Sizing.fill({ min: 0 }));
+        instance.widget.widthSizing("fill").heightSizing("fill");
         // Its slots (a SplitView's panes, a TabbedPane's pages — one per tab,
         // so again whenever its Tabs change) hold the controls placed in
         // them; a Toolbar lays its controls out itself, in its own widget.

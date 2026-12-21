@@ -133,9 +133,14 @@ export function createAppRuntime({
   const manifestOf = (id: string): AppManifest | undefined => APPS[id];
   // Every launch reports its failure here before it rejects (launch-failure.ts):
   // launchers fire and forget, so this is the one place a failure is seen.
+  // Only a launch of an app the catalog carries is reported. An id it does
+  // not carry never came from a launcher the user chose it in (they list the
+  // catalog): a program or a handoff asked, and missingApp's refusal is its
+  // answer to handle (a standalone app refuses every other app by design).
   const launchFailed = (id: string, error: unknown) => {
-    if (isDisposed()) return;
-    events.launchFailed?.({ id, label: manifestOf(id)?.label ?? id }, error);
+    const manifest = manifestOf(id);
+    if (isDisposed() || !manifest) return;
+    events.launchFailed?.({ id, label: manifest.label || id }, error);
   };
   const isMounted = (win: Window) => win.lifecycle === "mounted";
   const currentInstance = (record: ProcessRecord): AppInstance | null => record.instance;

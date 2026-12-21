@@ -19,6 +19,7 @@
 // This mirrors the file-opener's candidateAppsFor / openEntryWith split
 // ("Open With ▸"), but for arbitrary verbs rather than open-handlers.
 
+import { propertyAt } from "../../../std/record.ts";
 import { APPS, loadAppModule } from "../../apps.ts";
 import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
 import { appFileActions } from "./file-handlers.ts";
@@ -73,7 +74,9 @@ export async function runFileAction(
     mod = await loadAppModule(appId);
   } catch (error) {
     // The menu drops the click's promise: the app that could not start says so.
-    reportLaunchFailure({ id: appId, label: APPS[appId]?.label || appId }, error);
+    // An app the catalog does not carry is refused, not failed (app-runtime.ts).
+    const app = propertyAt(APPS, appId);
+    if (app) reportLaunchFailure({ id: appId, label: app.label || appId }, error);
     throw error;
   }
   if (typeof mod.runFileAction !== "function") {

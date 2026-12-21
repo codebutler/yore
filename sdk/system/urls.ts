@@ -140,7 +140,8 @@ export async function dispatchUrl(raw: string) {
       return true;
     }
   } catch (error) {
-    reportLaunchFailure({ id: appId, label: entry?.label || appId }, error);
+    // An app the catalog does not carry is refused, not failed (app-runtime.ts).
+    if (entry) reportLaunchFailure({ id: appId, label: entry.label || appId }, error);
     throw error;
   }
   // Default: launch the app. Apps that need to consume the payload

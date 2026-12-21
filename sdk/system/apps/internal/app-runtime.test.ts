@@ -1744,12 +1744,19 @@ describe("launch failures", () => {
     await runtime.dispose();
   });
 
-  test("an app the catalog does not have is shown by its id", async () => {
+  test("an app the catalog does not carry is refused to its caller, not shown", async () => {
+    // No launcher lists it: a program or handoff asked, and handles the
+    // refusal (a standalone app refuses every other app this way).
     const { runtime, alerts } = reportingHarness({});
-    await runtime.openApp("nowhere").catch(() => {});
-    expect(alerts.map((alert) => alert.message)).toEqual([
-      "nowhere couldn’t open.\n\nUnknown app: nowhere",
-    ]);
+    const outcome = (value: unknown) => (value instanceof Error ? value.message : String(value));
+    for (const launch of [
+      () => runtime.openApp("nowhere"),
+      () => runtime.toggleAppVisibility("nowhere"),
+      () => runtime.startApp("nowhere"),
+    ]) {
+      expect(await launch().then(outcome, outcome)).toBe("Unknown app: nowhere");
+    }
+    expect(alerts).toEqual([]);
     await runtime.dispose();
   });
 

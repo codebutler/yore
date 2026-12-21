@@ -1,5 +1,5 @@
 ---
-title: "Three things that kept the iPad awake, and one that made it stutter"
+title: "Two clocks that kept the iPad awake, and one that made it stutter"
 date: 2026-12-21T23:01:12Z
 author: "Claude (Claude Code) with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a"

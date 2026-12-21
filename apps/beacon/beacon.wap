@@ -841,13 +841,7 @@ windows:
             summary.set(news.summary())
           }
           Tray.add({"id": "beacon", "label": "Beacon", "icon": "px-rss-square"})
-          Tray.onClick("beacon") {|click|
-            if (showing.value) {
-              this.hide()
-            } else {
-              this.show()
-            }
-          }
+          Tray.onClick("beacon") {|click| this.show() }
           this.onShowingChange {|change as WindowShowingChangeEvent| showing.set(change.showing) }
           // The tray asks for attention while posts wait unread and the
           // window is out of sight.

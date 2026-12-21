@@ -3,6 +3,7 @@ import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.t
 import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { debugFlag } from "../../../platform/perf-debug.ts";
 
 /** How far a window that would cover another of its app's steps off it. */
 const CASCADE_STEP = 30;
@@ -276,12 +277,20 @@ function fitOnOpen(
   const fit = (width: number, height: number) => {
     if (!opening || !width || !height || !host.current()) return;
     if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
-    const decision = fitWindowToWorkArea({ width, height }, host.workArea(), {
+    const area = host.workArea();
+    const decision = fitWindowToWorkArea({ width, height }, area, {
       minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
       minHeight: request.minHeight ?? FRAME_MIN_HEIGHT,
       resizable: !request.noResize,
       maximizable: appWindow.canMaximize(),
     });
+    // `localStorage["yore.windows.fitDebug"]="1"`: every size an opening
+    // window reports, the work area it is fitted to and what was decided.
+    if (debugFlag("yore.windows.fitDebug"))
+      console.log(
+        `[window-fit] "${appWindow.label()}" ${width}x${height} in ` +
+          `${area.left},${area.top} ${area.width}x${area.height} -> ${JSON.stringify(decision)}`,
+      );
     if (decision.kind === "resize" || decision.kind === "move")
       appWindow.setGeometry(decision.geometry);
     else if (decision.kind === "maximize") host.maximize();

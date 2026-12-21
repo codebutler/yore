@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-21T16:20:40Z</updated>
+  <updated>2026-12-21T17:45:00Z</updated>
+  <entry>
+    <title>One PDF engine, three hosts, and the Find marks nobody could see</title>
+    <id>2026-12-21-one-pdf-engine</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-one-pdf-engine.md"/>
+    <published>2026-12-21T17:45:00Z</published>
+    <updated>2026-12-21T17:45:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="pdf"/>
+    <category term="pdfium"/>
+    <category term="wasm"/>
+    <category term="viewer"/>
+    <category term="ios"/>
+    <category term="native"/>
+    <category term="compositor"/>
+    <summary>Viewer read PDFs through pdf.js in the browser, PDFKit on the Mac and nothing at all on iOS. PDFium compiled to WebAssembly now does it everywhere. On the way we found that Find highlights had been invisible on the DOM desktop all along, and measured what running PDFium interpreted on an iPad costs.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2911" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent pf)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-one-pdf-engine.md"/>
+  </entry>
   <entry>
     <title>A window at y 0 and a chart at double size</title>
     <id>2026-12-21-a-window-at-y-zero-and-a-chart-at-double-size</id>

@@ -3776,7 +3776,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `weight` (Wren) — `weight as "normal" or "bold" or "medium" or Num or Null`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `weight=(_)` (Wren) — `weight=(value as "normal" or "bold" or "medium" or Num or Null or Signal(of "normal" or "bold" or "medium" or Num or Null) or Computed(of "normal" or "bold" or "medium" or Num or Null) or (Fn() as "normal" or "bold" or "medium" or Num or Null))`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `font` (Wren) — `font as Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
-- `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `font=(_)` (Wren) — `font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `letterSpacing` (Wren) — `letterSpacing as String or Num or Null`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
@@ -4168,6 +4168,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `bindFont(_)` (Wren) — `bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font))`. `font()` that follows a signal (a title bold while it is unread, say).
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() as Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
 - `classicMono()` → `gui/toolkit.Widget.classicMono` — `classicMono()`. Sets the text in the classic monospace face.
 - `serif()` → `gui/toolkit.Widget.serif` — `serif()`. Sets the text in the serif face.

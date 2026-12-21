@@ -938,7 +938,7 @@ class Widget is WidgetNode {
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
-  font=(value as String or Font)
+  font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign as "left" or "center" or "right" or "justify"
@@ -2383,6 +2383,9 @@ class Widget is WidgetNode {
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
   font(value as String or Font) as Widget
+
+  // `font()` that follows a signal (a title bold while it is unread, say).
+  bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font)) as Widget
 
   // The font, as a `Font` value (the default face at 14 pixels where none was
   // set).

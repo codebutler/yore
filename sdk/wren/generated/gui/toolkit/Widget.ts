@@ -587,6 +587,7 @@ export const Widget = defineClass("Widget", {
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
       {
         wren: { get: "return this.getFont()", set: "this.font(value)" },
+        bind: "bindFont",
         reads: t.value(Font),
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
@@ -2558,6 +2559,12 @@ export const Widget = defineClass("Widget", {
         nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
+    ),
+    bindFont: method(
+      { signal: t.follows(t.value(Font)) },
+      t.void,
+      "`font()` that follows a signal (a title bold while it is unread, say).",
+      { wren: 'Signal.bind_(this, "font", signal) {|v| this.font(v) }\nreturn this', fluent: true },
     ),
     getFont: method(
       {},

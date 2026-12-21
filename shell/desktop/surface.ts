@@ -36,6 +36,8 @@ import {
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
 import { lightInkForPicture } from "./contrast.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { pressOpens } from "../../sdk/gui/internal/press-opens.ts";
+import { debugFlag } from "../../sdk/platform/perf-debug.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 /** `desktopFolder` is the folder the desktop shows (`folder("desktop")`): a
@@ -127,7 +129,7 @@ export function desktopIconSurface(
         width: 88,
         height: 64,
       },
-      appearance.palette.button.rgb,
+      appearance.palette.desktop.rgb,
       appearance.palette.foreground.rgb,
     );
   }
@@ -392,14 +394,21 @@ export function desktopIconSurface(
         .children([glyph, label]);
       // Interactive wallpapers keep clear of the icons.
       tile.own(publishDesktopObstacle("icon", tile));
+      // One press handler opens it, so a touch double-tap (whose second tap
+      // is also a double-click) cannot open it twice.
       tile.onClick((event) => {
         select(model.id);
-        if (event.pointerType === "touch") ownIconCompletion(model.onOpen());
-        return { type: "stop-propagation" };
-      });
-      tile.onDoubleClick(() => {
+        const opens = pressOpens(event);
+        // `localStorage["yore.desktop.openDebug"]="1"`: every press on a
+        // desktop icon, and whether it opened the icon.
+        if (debugFlag("yore.desktop.openDebug"))
+          console.log(
+            `[desktop-open] ${model.id}`,
+            JSON.stringify({ pointerType: event.pointerType, clickCount: event.clickCount, opens }),
+          );
+        if (!opens) return { type: "stop-propagation" };
         ownIconCompletion(model.onOpen());
-        return { type: "prevent-default" };
+        return { type: "consume" };
       });
       tile.onRightClick((event) => {
         select(model.id);

@@ -253,8 +253,8 @@ export async function runStandaloneWindow(
       keyboardPlatform: "mac",
       readClipboard: () => peer.readClipboardText(),
       writeClipboard: (value) => peer.writeClipboardText(value),
-      textInput: (rect, active) => {
-        peer.textInput(rect, active);
+      textInput: (rect, active, textEntry) => {
+        peer.textInput(rect, active, textEntry);
       },
     },
     kit: native.kit,

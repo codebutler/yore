@@ -4,12 +4,14 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContextMenuInfo.ts";
+import { DataTableCellRequest } from "./DataTableCellRequest.ts";
 import { DataTableColumn } from "./DataTableColumn.ts";
 import { DataTableRow } from "./DataTableRow.ts";
 import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
 import { DataTableRowContext } from "./DataTableRowContext.ts";
 import { DataTableRowDblClickEvent } from "./DataTableRowDblClickEvent.ts";
+import { DataTableRowRange } from "./DataTableRowRange.ts";
 import { DataTableSelectionChangeEvent } from "./DataTableSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -47,6 +49,7 @@ export const DataTable = defineClass("DataTable", {
             minWidth: t.optional(t.num),
             maxWidth: t.optional(t.num),
             align: t.optional(t.enum(["left", "right", "center"])),
+            requested: t.optional(t.bool),
           },
           "DataTableColumn",
         ),
@@ -121,6 +124,7 @@ export const DataTable = defineClass("DataTable", {
               minWidth: t.optional(t.num),
               maxWidth: t.optional(t.num),
               align: t.optional(t.enum(["left", "right", "center"])),
+              requested: t.optional(t.bool),
             },
             "DataTableColumn",
           ),
@@ -189,6 +193,7 @@ export const DataTable = defineClass("DataTable", {
                   align: t.enum(["left", "right", "center"]),
                   sortable: t.bool,
                   valueType: t.optional(t.enum(["text", "number"])),
+                  template: t.optional(t.bool),
                 },
                 "DataTableDesignColumn",
               ),
@@ -247,6 +252,16 @@ export const DataTable = defineClass("DataTable", {
       "The widget of the row with this id, while it is shown.",
     ),
     visibleRowIds: method({}, t.list(t.string), "The rows' ids in the order shown (sorted)."),
+    getRowWidgets: method(
+      {},
+      t.list(t.handle(Widget)),
+      "The row widgets that exist now, in the order shown (sorted): every row, or past 400 rows the ones near the view (`visibleRange`).",
+    ),
+    visibleRange: method(
+      {},
+      t.value(DataTableRowRange),
+      "Where the rows that exist now are, in the order shown: rows `start` up to (not including) `end`.",
+    ),
     items: method(
       {
         source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
@@ -273,6 +288,17 @@ export const DataTable = defineClass("DataTable", {
       "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
       { wren: "Signal.pickBind_(this, source)\nreturn this", fluent: true },
     ),
+    cells: method(
+      { column: t.string, render: t.fn({ item: t.typeParam("T", t.any), index: t.num }) },
+      t.void,
+      "Fills a column's cells (a column whose cells are requested): render makes the widget the cell of an item's row shows, built when the table shows the row and kept, by the item's identity, until the row leaves.",
+      {
+        wren: "return Signal.cells_(this, column, render)",
+        fluent: true,
+        typeParams: [{ name: "T" }],
+        docs: "Call it before items gives the rows: a cell the table asks for before the column has a render stays empty. render gets the item and its place when the cell was built.",
+      },
+    ),
   },
   events: {
     SelectionChange: event(
@@ -295,6 +321,14 @@ export const DataTable = defineClass("DataTable", {
     RowBuilt: event(
       { e: t.value(DataTableRowBuiltEvent) },
       "A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.",
+    ),
+    CellNeeded: event(
+      { e: t.value(DataTableCellRequest) },
+      "A cell of a `requested` column is coming into view (its row was made, or scrolled near the view): put its content in `e.cell`. A cell stays while its row is shown, whatever new data or sorting comes.",
+    ),
+    CellReleased: event(
+      { e: t.value(DataTableCellRequest) },
+      "A requested cell left the view (its row left the data or the view, or its column went or stopped being requested): `e.cell` is the program's again, to dispose with whatever it built in it.",
     ),
   },
   wren: "rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }",

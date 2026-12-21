@@ -158,7 +158,7 @@ class Icon is Widget {
   iconName as String
 
   // The named icon in either look (setting it replaces a composite picture).
-  iconName=(value as String)
+  iconName=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Draws a text-coloured symbol or a composed file/app picture.
   look as "symbol" or "picture"
@@ -198,6 +198,9 @@ class Icon is Widget {
 
   // The named icon in either look (setting it replaces a composite picture).
   iconName(value as String) as Icon
+
+  // `iconName()` that follows a signal.
+  bindIconName(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Icon
 
   // The icon's name when its picture is a plain named icon, else "".
   getIconName() as String

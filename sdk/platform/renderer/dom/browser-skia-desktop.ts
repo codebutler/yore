@@ -219,6 +219,9 @@ export async function createBrowserSkiaDesktop(
     field.setAttribute("aria-hidden", "true");
     field.setAttribute("autocomplete", "off");
     field.setAttribute("autocapitalize", "off");
+    // Always verbatim: a keyboard correcting this field would rewrite text
+    // the editing session, not the field, holds.
+    field.setAttribute("autocorrect", "off");
     field.spellcheck = false;
     field.style.cssText =
       "position:fixed;left:0;top:0;width:1px;height:1em;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none;white-space:pre";

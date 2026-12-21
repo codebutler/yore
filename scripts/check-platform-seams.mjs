@@ -31,6 +31,10 @@ export const EXCLUDED = {
     module: "sdk/system/apps/internal/worker/editor-worker-factories.ts",
     reason: "the app worker's factories bind it inside the worker's own realm",
   },
+  bindAppEntryLoader: {
+    module: "sdk/system/apps/internal/worker/app-entry-loader.ts",
+    reason: "a packaged app worker entry binds it inside the worker's own realm",
+  },
   bindAppWorkers: {
     module: "sdk/system/apps/internal/worker/worker-factories.ts",
     reason: "the app worker entry binds it inside the worker's own realm",
@@ -99,6 +103,7 @@ export const TOOLS = [
   "scripts/e2e/retained-terminal-surface.mjs",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
+  "scripts/native/scriptc/standalone/bun-app-worker.ts",
   "scripts/native/scriptc/standalone/bun-desktop-wren-worker.ts",
   "scripts/native/scriptc/standalone/bun-wren-worker.ts",
   "scripts/native/scriptc/standalone/reduced-wren-check.ts",

@@ -130,6 +130,8 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
   if (!hooks.wanted()) return;
   hooks.loaded?.(program);
   const errors: string[] = [];
+  /** The error that ended a started run without a sheet (`RunOutput.stopped`). */
+  let stopped: string | null = null;
   let started = false;
   let over = false;
   const isOver = (): boolean => over;
@@ -137,7 +139,9 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
     program.project,
     {
       output: (entry) => {
-        if (entry.kind === "error") errors.push(entry.text);
+        if (entry.kind !== "error") return;
+        errors.push(entry.text);
+        if (entry.stopped) stopped ??= entry.text;
       },
       print: () => {},
       state: (state) => {
@@ -149,7 +153,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
           return;
         }
         hooks.ended();
-        const why = started ? null : errors[0];
+        const why = started ? stopped : errors[0];
         void (why ? deps.alert(why, program.title) : Promise.resolve()).then(() => {
           if (hooks.quitAfterError()) deps.quit();
         });

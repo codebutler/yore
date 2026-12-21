@@ -1130,6 +1130,13 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         ok = false;
         continue;
       }
+      if (tags?.cellTemplate && mapped.k !== "bool") {
+        problems.push(
+          `${where}: @wren-cell-template is for a boolean field (the column has a template).`,
+        );
+        ok = false;
+        continue;
+      }
       fields.push({
         name: tags?.name ?? prop.name,
         tsName: prop.name,
@@ -1137,6 +1144,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         description: decl ? docOf(jsDocs(decl)).description : "",
         ...(tags?.formula ? { formula: tags.formula } : {}),
         ...(tags?.rowsFrom ? { rowsFrom: tags.rowsFrom } : {}),
+        ...(tags?.cellTemplate ? { cellTemplate: true as const } : {}),
       });
     }
     return ok ? { fields, context, flags } : null;
@@ -1691,6 +1699,13 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         problems.push(`${where}: @wren-hold is for an on<Stem>(handler) event hook.`);
         continue;
       }
+      if (tags.cells) {
+        if (!hook || tsName !== "onCellNeeded")
+          problems.push(
+            `${where}: @wren-cells is for the onCellNeeded(handler) hook (beside onCellReleased).`,
+          );
+        else ir.cells = true;
+      }
       if (ts.isPropertyDeclaration(m)) {
         if (refuseOperator(m, where, "a field")) continue;
         if (isStatic) {
@@ -1864,6 +1879,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     if (rowsApi) pushRowsMembers(ir);
     // `@wren-rows`: a setter that takes the rows whole, and the keyed pick.
     if (ir.rowsSetter && rowValuesShape(ir, problems)) pushRowsMembers(ir, ir.rowsSetter);
+    // `@wren-cells`: the cells it asks for are built per item of its rows.
+    if (ir.cells && cellsShape(ir, problems)) pushCellsMember(ir);
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -3443,6 +3460,55 @@ function rowValuesShape(ir: ClassBuilder, problems: string[]): boolean {
     return false;
   }
   return true;
+}
+
+/** Whether a `@wren-cells` class has what its cells need: its rows are
+ *  values (`@wren-rows`, whose keys are the row ids a cell request names)
+ *  and it gives cells back (the CellReleased event); both events' sample
+ *  carries the row's `key`, the `column` and the `cell`. */
+function cellsShape(ir: ClassBuilder, problems: string[]): boolean {
+  const where = `${ir.file}: ${ir.name}: @wren-cells`;
+  if (!ir.rowsSetter) {
+    problems.push(`${where} needs @wren-rows on the class (the rows whose cells it asks for).`);
+    return false;
+  }
+  if (!["CellNeeded", "CellReleased"].every((n) => ir.events.some((e) => e.name === n))) {
+    problems.push(`${where} needs onCellNeeded and onCellReleased.`);
+    return false;
+  }
+  return true;
+}
+
+/** `cells(column) {|item, index| widget }`: the widget a column's cell
+ *  shows for each item of a `@wren-cells` class's rows. */
+function pushCellsMember(ir: ClassBuilder): void {
+  const item = { k: "any", param: "T" } as const;
+  ir.methods.push({
+    name: "cells",
+    tsName: "cells",
+    params: [
+      { name: "column", tsName: "column", type: { k: "string" } },
+      {
+        name: "render",
+        tsName: "render",
+        type: {
+          k: "fn",
+          params: [
+            { name: "item", tsName: "item", type: item },
+            { name: "index", tsName: "index", type: { k: "num" } },
+          ],
+        },
+      },
+    ],
+    returns: { k: "void" },
+    async: false,
+    fluent: true,
+    vm: { kind: "cells" },
+    typeParams: [{ name: "T" }],
+    description:
+      "Fills a column's cells (a column whose cells are requested): render makes the widget the cell of an item's row shows, built when the table shows the row and kept, by the item's identity, until the row leaves.",
+    docs: "Call it before items gives the rows: a cell the table asks for before the column has a render stays empty. render gets the item and its place when the cell was built.",
+  });
 }
 
 function wrenParamCount(m: MethodIR): number {

@@ -187,6 +187,19 @@ describe("made app lifecycle", () => {
     expect(h.log).toEqual(["alert:Compile error (Window1, line 3): Expect ')'.", "quit"]);
   });
 
+  test("a started run that stopped with no error sheet says why, then quits (#2894)", async () => {
+    // The VM's thread died after the form was up (a drawing host refused
+    // its canvas): the run had started, so it once ended without a word.
+    const h = harness();
+    await h.app.show();
+    h.runs[0].cb.output({ kind: "error", text: "an error the sheet already showed" });
+    h.runs[0].cb.output({ kind: "error", text: "The program stopped: refused", stopped: true });
+    h.runs[0].ended = true;
+    h.runs[0].cb.state("ended");
+    await flush();
+    expect(h.log).toEqual(["alert:The program stopped: refused", "quit"]);
+  });
+
   test("after it quits, the next launch starts a fresh run", async () => {
     const h = harness();
     await h.app.show();

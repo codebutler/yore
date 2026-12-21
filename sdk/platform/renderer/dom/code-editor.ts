@@ -313,8 +313,11 @@ export class CodeEditorSurface {
       pointerEvents: "none",
     });
     this.#input.setAttribute("aria-label", "Text editor");
+    // Verbatim (text-entry.ts): code and command lines arrive as typed.
     this.#input.spellcheck = false;
     this.#input.autocomplete = "off";
+    this.#input.autocapitalize = "none";
+    this.#input.setAttribute("autocorrect", "off");
     this.#input.wrap = "off";
     Object.assign(this.#carets.style, {
       position: "absolute",

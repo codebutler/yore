@@ -7,6 +7,10 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { APP_WORKER_DEBUG } from "../../../gui/internal/app-worker-protocol.ts";
 
+/** `localStorage["yore.apps.launchDebug"]="1"` traces each `openApp` from the
+ *  request through load and show to its commit or failure (`[apps-launch]`). */
+const LAUNCH_DEBUG = "yore.apps.launchDebug";
+
 /** Set to "0" to run worker apps on the main thread (the measurement control). */
 export const WORKER_APPS_FLAG = "yore.apps.workerApps";
 import type {
@@ -36,6 +40,12 @@ export interface AppRuntimeEvents {
   /** A worker app's worker died without being quit: the host tells the user
    * (a death is otherwise only a console line, and the app just vanishes). */
   appDied?(app: Readonly<{ id: string; label: string }>, error: Error): void;
+  /** A launch (`openApp`, `toggleAppVisibility`, `startApp`) failed: the app
+   *  could not load, or its first show or start threw. The host tells the
+   *  user (`reportLaunchFailure`, launch-alert.ts), which ignores
+   *  cancellations and a failure it has already shown. Fired before the
+   *  launch rejects, so a launcher that drops the rejection still shows it. */
+  launchFailed?(app: Readonly<{ id: string; label: string }>, error: unknown): void;
 }
 
 export interface AppRuntimeScheduling {
@@ -125,6 +135,17 @@ export function createAppRuntime({
   const providedOwners = new Map<string, string>();
   // The registry is sparse even though its present entries are all manifests.
   const manifestOf = (id: string): AppManifest | undefined => APPS[id];
+  // Every launch reports its failure here before it rejects (launch-failure.ts):
+  // launchers fire and forget, so this is the one place a failure is seen.
+  // Only a launch of an app the catalog carries is reported. An id it does
+  // not carry never came from a launcher the user chose it in (they list the
+  // catalog): a program or a handoff asked, and missingApp's refusal is its
+  // answer to handle (a standalone app refuses every other app by design).
+  const launchFailed = (id: string, error: unknown) => {
+    const manifest = manifestOf(id);
+    if (isDisposed() || !manifest) return;
+    events.launchFailed?.({ id, label: manifest.label || id }, error);
+  };
   const isMounted = (win: Window) => win.lifecycle === "mounted";
   const currentInstance = (record: ProcessRecord): AppInstance | null => record.instance;
 
@@ -1838,12 +1859,26 @@ export function createAppRuntime({
   async function openApp(id: string, ...args: unknown[]) {
     const operation = beginOperation();
     let mod: AppInstance | null = null;
+    const started = performance.now();
+    const trace = (step: string, ...values: unknown[]) => {
+      flagLog(
+        LAUNCH_DEBUG,
+        "apps-launch",
+        id,
+        step,
+        `+${(performance.now() - started).toFixed(0)}ms`,
+        ...values,
+      );
+    };
+    trace("open");
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
       mod = await raceOperation(operation, loadApp(id, operation));
+      trace("loaded", { worker: processes.get(id)?.worker != null });
       if (entry.kind === "app") {
         await raceOperation(operation, mod.show?.(...args));
+        trace("shown");
         commitLaunch(id, mod);
         return;
       }
@@ -1861,10 +1896,13 @@ export function createAppRuntime({
           unloadVisual(otherId);
         }
         await raceOperation(operation, mod.start?.(...args));
+        trace("started");
         commitLaunch(id, mod);
       }
     } catch (error) {
+      trace("failed", error instanceof Error ? error.message : String(error));
       rollbackLaunch(id, mod, operation);
+      launchFailed(id, error);
       throw error;
     } finally {
       finishOperation(operation);
@@ -1909,6 +1947,7 @@ export function createAppRuntime({
       }
     } catch (error) {
       rollbackLaunch(id, mod, operation);
+      launchFailed(id, error);
       throw error;
     } finally {
       finishOperation(operation);
@@ -1960,6 +1999,7 @@ export function createAppRuntime({
       return mod;
     } catch (error) {
       rollbackLaunch(id, mod, operation);
+      launchFailed(id, error);
       throw error;
     } finally {
       starts.delete(operation);

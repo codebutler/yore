@@ -6,6 +6,9 @@
 import { cachedDataUrlFromPixels } from "../../canvas.ts";
 import {
   GLYPH_BADGE_CHROME,
+  lagoonFolder,
+  lagoonFolderInset,
+  LAGOON_SHARED_BADGE,
   GLYPH_DEFAULTS,
   GLYPH_SYNC_PERIOD_MS,
   glyphBadge,
@@ -124,6 +127,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     element.alt = "";
     container.appendChild(element);
   }
+  const folder = lagoonFolder(glyph);
   for (const layer of glyphIconLayers(glyph, bounds)) {
     const name = layer.icon.replace(/^px-/, "");
     const icon = document.createElement("span");
@@ -132,7 +136,20 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     icon.className = `px-icon px-${name}${role}`;
     const [x, y] = LAYER_ANCHOR[layer.role];
     place(icon, layer.rect, glyph.metrics.box, x, y);
-    paintIconMask(icon, name, { display: false, align: false });
+    paintIconMask(
+      icon,
+      name,
+      { display: false, align: false },
+      layer.role === "base" ? folder?.asset : undefined,
+    );
+    if (layer.role === "inside" && folder && layer.rect.width > 0) {
+      if (folder.integrated) icon.style.opacity = "var(--lagoon-original, 1)";
+      else {
+        const inset = lagoonFolderInset(glyph.metrics.icon, layer.rect);
+        icon.style.transformOrigin = "top left";
+        icon.style.transform = `var(--lagoon-transform, translate(${String(inset.left - layer.rect.left)}px, ${String(inset.top - layer.rect.top)}px) scale(${String(inset.width / layer.rect.width)}))`;
+      }
+    }
     if (layer.role !== "base") icon.style.color = color({ token: "accent", opacity: 1 });
     if (layer.role === "overlay")
       icon.style.filter = haloFilter(color({ token: "window" }), GLYPH_DEFAULTS.overlayHalo);
@@ -158,6 +175,14 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
     });
     if (badge.kind === "syncing")
       mark.style.animation = `${spinKeyframes("z")} ${String(GLYPH_SYNC_PERIOD_MS)}ms linear infinite`;
+    if (badge.kind === "shared") {
+      box.style.opacity = mark.style.opacity = "var(--lagoon-original, 1)";
+      const sharedArt = document.createElement("span");
+      place(sharedArt, badge.box, glyph.metrics.box, 0, 1);
+      sharedArt.style.background = `url("${new URL(`../../../../${LAGOON_SHARED_BADGE}`, import.meta.url).href}") center/contain no-repeat`;
+      sharedArt.style.opacity = "var(--lagoon-art, 0)";
+      container.appendChild(sharedArt);
+    }
     container.append(box, mark);
   }
 }

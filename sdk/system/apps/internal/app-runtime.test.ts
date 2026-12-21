@@ -22,6 +22,12 @@ import type {
   AppModule,
   AppProcessScope,
 } from "./app-registry-types.ts";
+import {
+  createLaunchFailureReporter,
+  launchFailureReported,
+  type LaunchFailureNotice,
+} from "./launch-failure.ts";
+import { CancelError } from "../../packages/cancel.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { noteWindowDeparture } from "../../windows/internal/window-departures.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
@@ -165,6 +171,7 @@ function harness(
     development?: AppRuntimeDevelopmentHost | (() => Promise<AppRuntimeDevelopmentHost>);
     processChanged?: () => void;
     close?: (window: Window) => Promise<boolean>;
+    launchFailed?: AppRuntimeOptions["events"]["launchFailed"];
     createFactoryContext?: (
       scope: AppProcessScope,
       catalog: AppCatalogContext,
@@ -191,6 +198,7 @@ function harness(
         closed.add(callback);
         return () => closed.delete(callback);
       },
+      ...(options.launchFailed ? { launchFailed: options.launchFailed } : {}),
     },
     scheduling: scheduler.scheduling,
     windows: {
@@ -1646,6 +1654,151 @@ describe("launch transactions", () => {
       show.reject(new Error("late show failure"));
     });
     expect(quits).toBe(1);
+  });
+});
+
+// #2870: a launcher fires its launch and forgets it (the Start menu hands the
+// promise to its retirement, which collects the rejection), so a launch that
+// failed showed nothing. Each launch now tells the host before it rejects.
+describe("launch failures", () => {
+  function reportingHarness(catalog: Readonly<Record<string, AppManifest>>) {
+    const alerts: LaunchFailureNotice[] = [];
+    const reporter = createLaunchFailureReporter((notice) => {
+      alerts.push(notice);
+      return fixturePromise(() => undefined);
+    });
+    const quietReporter: typeof reporter = (app, error) => {
+      const log = console.error;
+      console.error = () => {};
+      try {
+        reporter(app, error);
+      } finally {
+        console.error = log;
+      }
+    };
+    return { ...harness(catalog, { launchFailed: quietReporter }), alerts };
+  }
+
+  const throwingModule = (error: unknown) =>
+    manifest(() =>
+      fixturePromise(() => {
+        throw error;
+      }),
+    );
+
+  test("a module that fails to load is shown once, naming the app, by every launch", async () => {
+    const launches = [
+      (runtime: AppRuntime) => runtime.openApp("probe"),
+      (runtime: AppRuntime) => runtime.toggleAppVisibility("probe"),
+    ];
+    for (const launch of launches) {
+      const error = new Error("Cannot find module './index.ts'");
+      const { runtime, alerts } = reportingHarness({ probe: throwingModule(error) });
+      let caught: unknown = null;
+      // The launcher drops the rejection, as the Start menu does.
+      await launch(runtime).catch((reason: unknown) => {
+        caught = reason;
+      });
+      expect(caught).toBe(error);
+      expect(alerts).toEqual([
+        { title: "Can’t open", message: "Probe couldn’t open.\n\nCannot find module './index.ts'" },
+      ]);
+      await runtime.dispose();
+    }
+  });
+
+  test("a visual that fails to start is shown", async () => {
+    const { runtime, alerts } = reportingHarness({
+      probe: manifest(
+        () =>
+          fixturePromise(() => ({
+            create: () => ({
+              start: () => {
+                throw new Error("no WebGL");
+              },
+            }),
+          })),
+        "wallpaper",
+      ),
+    });
+    await runtime.startApp("probe").catch(() => {});
+    expect(alerts.map((alert) => alert.message)).toEqual(["Probe couldn’t open.\n\nno WebGL"]);
+    await runtime.dispose();
+  });
+
+  test("a first show that throws is shown once even when two launches share it", async () => {
+    const error = new Error("mount failed");
+    const { runtime, alerts } = reportingHarness({
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({
+            show: () => {
+              throw error;
+            },
+          }),
+        })),
+      ),
+    });
+    await Promise.allSettled([runtime.openApp("probe"), runtime.openApp("probe")]);
+    expect(alerts.map((alert) => alert.message)).toEqual(["Probe couldn’t open.\n\nmount failed"]);
+    await runtime.dispose();
+  });
+
+  test("an app the catalog does not carry is refused to its caller, not shown", async () => {
+    // No launcher lists it: a program or handoff asked, and handles the
+    // refusal (a standalone app refuses every other app this way).
+    const { runtime, alerts } = reportingHarness({});
+    const outcome = (value: unknown) => (value instanceof Error ? value.message : String(value));
+    for (const launch of [
+      () => runtime.openApp("nowhere"),
+      () => runtime.toggleAppVisibility("nowhere"),
+      () => runtime.startApp("nowhere"),
+    ]) {
+      expect(await launch().then(outcome, outcome)).toBe("Unknown app: nowhere");
+    }
+    expect(alerts).toEqual([]);
+    await runtime.dispose();
+  });
+
+  test("a cancelled install and a launch the session ended show nothing", async () => {
+    const cancelled = reportingHarness({
+      probe: manifest(() =>
+        fixturePromise(() => ({
+          create: () => ({
+            show: () => {
+              throw new CancelError("probe-disc");
+            },
+          }),
+        })),
+      ),
+    });
+    await cancelled.runtime.openApp("probe").catch(() => {});
+    expect(cancelled.alerts).toEqual([]);
+    await cancelled.runtime.dispose();
+
+    const load = deferred<AppModule>();
+    const disposed = reportingHarness({ probe: manifest(() => load.promise) });
+    const opening = disposed.runtime.openApp("probe");
+    await disposed.runtime.dispose();
+    expect(
+      await opening.then(
+        () => null,
+        (error: unknown) => error,
+      ),
+    ).toBeInstanceOf(AppRuntimeDisposedError);
+    load.reject(new Error("late load failure"));
+    await Promise.resolve();
+    expect(disposed.alerts).toEqual([]);
+  });
+
+  test("the same failure reaching the reporter twice is shown once", async () => {
+    const error = new Error("shown by the app");
+    const { runtime, alerts } = reportingHarness({ probe: throwingModule(error) });
+    await runtime.openApp("probe").catch(() => {});
+    await runtime.openApp("probe").catch(() => {});
+    expect(alerts).toHaveLength(1);
+    expect(launchFailureReported(error)).toBe(true);
+    await runtime.dispose();
   });
 });
 

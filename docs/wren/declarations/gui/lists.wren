@@ -19,6 +19,7 @@ record DataTableDesignColumn {
   align as "left" or "right" or "center"
   sortable as Bool
   valueType as "text" or "number" or Null
+  template as Bool or Null
 }
 
 record DataTableDesignRow {
@@ -398,6 +399,14 @@ class DataTable is Widget {
   // The rows' ids in the order shown (sorted).
   visibleRowIds() as List(of String)
 
+  // The row widgets that exist now, in the order shown (sorted): every row,
+  // or past 400 rows the ones near the view (`visibleRange`).
+  getRowWidgets() as List(of Widget)
+
+  // Where the rows that exist now are, in the order shown: rows `start` up to
+  // (not including) `end`.
+  visibleRange() as DataTableRowRange
+
   // Keeps one row per item of a List (or a Signal, Computed or Fn holding
   // one): render gives an item's row as a value (a Map of the row's fields),
   // and every row goes to data with the item's key as its id, kept as long as
@@ -413,6 +422,11 @@ class DataTable is Widget {
   // Follows a Signal, Computed or Fn with the picked item: the row holding it
   // is picked (none when the list does not hold it).
   bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as DataTable
+
+  // Fills a column's cells (a column whose cells are requested): render makes
+  // the widget the cell of an item's row shows, built when the table shows
+  // the row and kept, by the item's identity, until the row leaves.
+  cells(of T)(column as String, render as Fn(T, Num)) as DataTable
 
   // The user picked a row (a click, or the arrow keys): its id. The table
   // keeps the pick from then on (see `selectedKey`).
@@ -433,6 +447,16 @@ class DataTable is Widget {
   // A row's widget is ready after a data, column or sorting update. Rows with
   // the same id retain their widget; access it through `rowWidget(id)`.
   onRowBuilt(fn as Fn(DataTableRowBuiltEvent))
+
+  // A cell of a `requested` column is coming into view (its row was made, or
+  // scrolled near the view): put its content in `e.cell`. A cell stays while
+  // its row is shown, whatever new data or sorting comes.
+  onCellNeeded(fn as Fn(DataTableCellRequest))
+
+  // A requested cell left the view (its row left the data or the view, or its
+  // column went or stopped being requested): `e.cell` is the program's again,
+  // to dispose with whatever it built in it.
+  onCellReleased(fn as Fn(DataTableCellRequest))
 }
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
@@ -1908,6 +1932,12 @@ class DataTableColumn {
 
   // How its cells' content aligns ("left" by default).
   align as "left" or "right" or "center" or Null
+
+  // The program fills the column's cells on request: the table asks for the
+  // cell of each row it shows through `onCellNeeded` and gives it back
+  // through `onCellReleased` (a row's own `cells` entry for the column is not
+  // shown, though it still sorts by its `sortKeys`).
+  requested as Bool or Null
 }
 
 // One row of a data table: its id and its cells, in column order. A widget in
@@ -1974,6 +2004,31 @@ class DataTableBackgroundContextMenuInfo(of T as DataTable) {
 
   // The modifier keys held.
   modifiers as EventModifiers
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Where the rows a table has made are, in the order shown (`visibleRange`).
+class DataTableRowRange {
+  // The first one's place.
+  start as Num
+
+  // One past the last one's place.
+  end as Num
+}
+
+// A cell a table asks its program to fill (`onCellNeeded`), or gives back
+// (`onCellReleased`): a cell of a column whose cells are `requested`.
+class DataTableCellRequest(of T as DataTable) {
+  // The id of the row the cell is in.
+  key as String
+
+  // The id of the cell's column.
+  column as String
+
+  // The cell: an empty box the program puts the cell's content in (`child`).
+  cell as Box
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

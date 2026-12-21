@@ -91,6 +91,23 @@ export interface DesignSlot {
         readonly keyIndex: number;
         readonly widgetIndex: number;
         readonly list: string;
+      }
+    /** One slot per entry of the `spec`'s list at `path` whose boolean
+     *  `field` is true (`@wren-cell-template`: a table's template columns),
+     *  named by the entry's `id`: the slot's controls are a cell template,
+     *  built once per item of the control's rows through `member`
+     *  (`cells(column) {|item, index| widget }`, `@wren-cells`). The
+     *  slot's own `name` is "". The widget asks for each shown cell
+     *  through its `needed` hook and gives it back through `released`
+     *  (`{ key, column, cell }`). */
+    | {
+        readonly kind: "cells";
+        readonly member: string;
+        readonly needed: string;
+        readonly released: string;
+        readonly spec: string;
+        readonly path: readonly string[];
+        readonly field: string;
       };
 }
 

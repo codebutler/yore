@@ -293,7 +293,10 @@ export async function openRunDialog(initialValue = "") {
     .border(accent(0.35))
     .focusStyle(new Style().focusRing());
   if (mobile) input.minH(44);
+  // A command line: typed exactly as keyed.
   input.spellcheck(false);
+  input.autocorrect(false);
+  input.autocapitalize("none");
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
   bodyBox.child(input);

@@ -37,7 +37,10 @@ for (const [name, create] of [
       target: { type: "drawing-command-stream", displayPaced: true },
       size: { width: 40, height: 30, density: 2 },
       appearance: { colorScheme: "light", palette: themePalette("light") },
-      root: "https://example.invalid/assets/",
+      // The checkout's root: this attach starts kit-module.ts's one compile
+      // for the whole process, and a root it cannot fetch would leave every
+      // later CanvasKit worker in the process without the shared module.
+      root: new URL("../../../", import.meta.url).href,
       software: true,
     };
     try {

@@ -368,6 +368,7 @@ export const Widget = defineClass("Widget", {
       "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
       {
         wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+        bind: "bindPadding",
         reads: t.value(Insets),
         docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
       },
@@ -675,7 +676,7 @@ export const Widget = defineClass("Widget", {
           "nwse-resize",
         ]),
       ),
-      "The pointer's look over the widget.",
+      "The pointer's look over the widget (null: its parent's).",
       { wren: { get: "return this.getCursor()", set: "this.cursor(value)" } },
     ),
     pointerEvents: prop(
@@ -1667,6 +1668,15 @@ export const Widget = defineClass("Widget", {
         fluent: true,
         nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
+      },
+    ),
+    bindPadding: method(
+      { signal: t.follows(t.oneOf(t.num, t.value(Insets))) },
+      t.void,
+      "Follows a signal with the space inside the widget's edges (see `padding`).",
+      {
+        wren: 'Signal.bind_(this, "padding", signal) {|v| this.padding(v) }\nreturn this',
+        fluent: true,
       },
     ),
     getPadding: method(
@@ -2847,7 +2857,7 @@ export const Widget = defineClass("Widget", {
         ),
       },
       t.void,
-      "The pointer's look over the widget.",
+      "The pointer's look over the widget (null: its parent's).",
       { fluent: true, nowait: true },
     ),
     getCursor: method(

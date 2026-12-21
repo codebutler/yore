@@ -11,7 +11,9 @@ window placement).
   The choice applies immediately and persists in this browser.
 - **Color** — system-wide accent. Highlights, window chrome, selection, and
   body text follow the chosen hue. **Blue** is the default (the original
-  look). The choice persists in this browser and applies immediately.
+  look). Choose the striped **Lagoon** swatch for full-color pixel icons on
+  the desktop, in Filer, and on the Start menu. Lagoon works in light and dark
+  modes. The choice persists in this browser and applies immediately.
 
 ## Typography
 

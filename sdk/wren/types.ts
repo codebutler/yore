@@ -304,6 +304,11 @@ export type VMOptions = {
    *  that names a program of its own wins. */
   program?: VMProgram;
   write?: (text: string) => void;
+  /** Worker only: the VM's thread died under the program (a send the host
+   *  refused, a crashed or exited worker), never when it is disposed. Every
+   *  interpret in flight rejects with the same error; nothing else tells an
+   *  idle program it has stopped. */
+  onDeath?: (error: Error) => void;
   /** `post`: the record is a failed post's (its runtime error, then its
    *  frames), not the error that stopped a fiber. */
   onError?: (

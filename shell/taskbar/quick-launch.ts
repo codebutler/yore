@@ -11,6 +11,7 @@ import {
   watch,
 } from "../../sdk/system/files.ts";
 import { APPS, loadAppModule, openApp } from "../../sdk/system/apps.ts";
+import { reportLaunchFailure } from "../../sdk/system/apps/internal/launch-alert.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
@@ -40,6 +41,7 @@ export const quickLaunchDependencies: QuickLaunchDependencies = {
   onError: (action, error) => {
     console.error(`[quick-launch] ${action} failed:`, error);
   },
+  reportLaunchFailure,
 };
 type QuickLaunch = ReturnType<typeof createQuickLaunchInstance>;
 let current: QuickLaunch | null = null;

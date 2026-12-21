@@ -5,7 +5,76 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-20T21:51:21Z</updated>
+  <updated>2026-12-21T07:36:00Z</updated>
+  <entry>
+    <title>The module nobody asked for</title>
+    <id>2026-12-21-the-module-nobody-asked-for</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-the-module-nobody-asked-for.md"/>
+    <published>2026-12-21T07:36:00Z</published>
+    <updated>2026-12-21T07:36:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="native"/>
+    <category term="workers"/>
+    <category term="canvaskit"/>
+    <category term="wren"/>
+    <category term="debugging"/>
+    <summary>On the iPad desktop, Atlas showed &quot;Native painter workers require a command-stream drawing target&quot;, and after Amp, Clock and Disk Usage opened as nothing at all. The drawing target was right all along. The page was attaching a compiled CanvasKit to workers that draw with their own Skia, which they refused once the page&#39;s compile had finished.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2896" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent ios-painter-workers)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-the-module-nobody-asked-for.md"/>
+  </entry>
+  <entry>
+    <title>Three iPad rough edges, fixed where they live</title>
+    <id>2026-12-21-three-ipad-rough-edges</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-three-ipad-rough-edges.md"/>
+    <published>2026-12-21T03:35:23Z</published>
+    <updated>2026-12-21T03:35:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="touch"/>
+    <category term="windows"/>
+    <category term="text-input"/>
+    <category term="skia"/>
+    <category term="native"/>
+    <summary>The first Yore desktop on the iPad Simulator had three rough edges: windows wider than the screen, `ls` autocorrected to `Lses`, and a double-tap that opened an app twice. Each one was a missing piece of generic policy, not an iPad bug, so each fix went into the layer every host shares.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent ios-touch-ux)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-three-ipad-rough-edges.md"/>
+  </entry>
+  <entry>
+    <title>A launch that fails says so</title>
+    <id>2026-12-21-a-launch-that-fails-says-so</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-a-launch-that-fails-says-so.md"/>
+    <published>2026-12-21T03:28:13Z</published>
+    <updated>2026-12-21T03:28:13Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="apps"/>
+    <category term="launch"/>
+    <category term="errors"/>
+    <category term="workers"/>
+    <category term="dialogs"/>
+    <summary>Choosing an app from the Start menu used to do nothing at all when the app failed to start: the launcher dropped the rejected promise. Now every launcher reports a failed launch through one path in the app runtime. You get one alert, written for a person, in the DOM and Skia renderers alike.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2886" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent ad1386b67c4570c45)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-a-launch-that-fails-says-so.md"/>
+  </entry>
+  <entry>
+    <title>Apps in their own workers on the iOS desktop</title>
+    <id>2026-12-21-app-workers-on-ios</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-app-workers-on-ios.md"/>
+    <published>2026-12-21T03:21:53Z</published>
+    <updated>2026-12-21T03:21:53Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="bun"/>
+    <category term="aot"/>
+    <category term="workers"/>
+    <category term="standalone"/>
+    <summary>An AOT executable runs no code from disk, so every app that runs its program in a worker failed on the iOS desktop. The fix compiles every app&#39;s worker entry (and the Wren bootstrap three of them need) into the app worker&#39;s own bundle, found from the manifests, and deletes the host switch that ran those apps on the desktop&#39;s thread.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2895" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, joyous-quail (Claude Code session 7793b172)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-app-workers-on-ios.md"/>
+  </entry>
   <entry>
     <title>Cards learns to keep itself current</title>
     <id>2026-12-20-cards-keeps-itself-current</id>
@@ -66,6 +135,21 @@
     <category term="performance"/>
     <summary>Every PR was still running all 2,016 unit test files—11 to 15 minutes per run behind a single serial runner queue. A reverse dependency graph over Bun&#39;s native import scanner cuts average PR test selection by 85.7%, after catching two subtle fan-out bugs along the way.</summary>
     <content type="text/markdown" src="2026-12-14-scoping-ci-tests-by-import-graph.md"/>
+  </entry>
+  <entry>
+    <title>What does a hand mean at 16 pixels?</title>
+    <id>2026-12-13-lagoon-icons</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-13-lagoon-icons.md"/>
+    <published>2026-12-13T23:00:43Z</published>
+    <updated>2026-12-13T23:00:43Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="design"/>
+    <category term="pixel-art"/>
+    <category term="filer"/>
+    <category term="appearance"/>
+    <summary>A blind review of Lagoon&#39;s 96 icons exposed a difference between recognizing a drawing and knowing what clicking it will do.</summary>
+    <link rel="related" href="paseo://agent/2b21eab9-ed79-4788-8aa0-3601a8ba8af2" title="Session"/>
+    <content type="text/markdown" src="2026-12-13-lagoon-icons.md"/>
   </entry>
   <entry>
     <title>Folding Form into Window: One Lifecycle, One Dialog Path</title>

@@ -848,3 +848,100 @@ test("design() sets the columns, the persist key and a static table's rows", () 
   expect(table.visibleRowIds()).toEqual(["grace", "ada"]);
   table.dispose();
 });
+
+test("A requested column asks for each shown row's cell once and keeps it through new data and sorting", () => {
+  const needed: string[] = [];
+  const released: string[] = [];
+  const table = new DataTable()
+    .columns([
+      { id: "name", header: "Name", sortable: true },
+      { id: "icon", header: "", requested: true },
+    ])
+    .onCellNeeded((e) => {
+      needed.push(`${e.key}/${e.column}`);
+      e.cell.child(new Button(e.key));
+    })
+    .onCellReleased((e) => {
+      released.push(`${e.key}/${e.column}`);
+      e.cell.dispose();
+    });
+  const two = (ids: readonly string[]) =>
+    ids.map((id): DataTableRow => ({ id, cells: [id, ""], sortKeys: [id, ""] }));
+  table.data(two(["b", "a"]));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(table).mount(renderer, "root");
+  expect(needed).toEqual(["b/icon", "a/icon"]);
+  const cellOf = (row: number) => table.getRowWidgets()[row]?.childNodes[1]?.childNodes[0];
+  const first = cellOf(0);
+  // New data with the same ids keeps every cell (and asks for none).
+  table.data(two(["b", "a"]));
+  expect(needed).toHaveLength(2);
+  expect(cellOf(0)).toBe(first);
+  // A sort moves the cells with their rows.
+  const header = table.childNodes[0]?.childNodes[0]?.childNodes[0]?.childNodes[0];
+  renderer.emit({
+    type: "press",
+    id: requiredFixtureValue(header, "the Name header").id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(table.visibleRowIds()).toEqual(["a", "b"]);
+  expect(cellOf(1)).toBe(first);
+  expect(needed).toHaveLength(2);
+  // A row that leaves gives its cell back; a new one asks.
+  table.data(two(["a", "c"]));
+  expect(released).toEqual(["b/icon"]);
+  expect(needed).toEqual(["b/icon", "a/icon", "c/icon"]);
+  // The column stops being requested: every cell goes back.
+  table.columns([
+    { id: "name", header: "Name" },
+    { id: "icon", header: "" },
+  ]);
+  expect(released.slice(1).sort()).toEqual(["a/icon", "c/icon"]);
+  mounted.dispose();
+});
+
+test("A windowed table asks only for the cells of the rows it realizes", () => {
+  const needed = new Set<string>();
+  const released = new Set<string>();
+  const table = new DataTable()
+    .columns([...NAME, { id: "x", header: "X", requested: true }])
+    .onCellNeeded((e) => needed.add(e.key))
+    .onCellReleased((e) => {
+      released.add(e.key);
+      e.cell.dispose();
+    })
+    .data(many(5000).map((row) => ({ ...row, cells: [...row.cells, ""] })));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(table).mount(renderer, "root");
+  renderer.emit({ type: "resize", id: table.id, width: 320, height: 240 });
+  expect(needed.size).toBeLessThan(60);
+  expect(needed.has("r00000")).toBe(true);
+  renderer.emit({ type: "scroll", id: table.id, left: 0, top: 24 * 3000, width: 320, height: 240 });
+  expect(needed.has("r03000")).toBe(true);
+  expect(released.has("r00000")).toBe(true);
+  expect(table.visibleRange().start).toBeGreaterThan(2900);
+  mounted.dispose();
+});
+
+test("design() asks for a template column's cells", () => {
+  const needed: string[] = [];
+  const table = new DataTable()
+    .onCellNeeded((e) => needed.push(e.column))
+    .design({
+      source: "items",
+      columns: [
+        { id: "name", header: "Name", width: 120, align: "left", sortable: true, template: true },
+        { id: "size", header: "Size", width: 60, align: "right", sortable: true },
+      ],
+      rows: [],
+    })
+    .data([{ id: "1", cells: ["", "3 KB"] }]);
+  expect(table.getColumns()[0]?.requested).toBe(true);
+  expect(table.getColumns()[1]?.requested).toBeUndefined();
+  expect(needed).toEqual(["name"]);
+});

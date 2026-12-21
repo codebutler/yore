@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { DataTableDesign } from "../../sdk/gui/toolkit.ts";
 import { DataTableDesign as Design } from "../../sdk/wren/generated/designer/DataTable.ts";
-import { tableForRecord } from "./data-table-editor.ts";
+import { designFromDrafts, tableForRecord, type ColumnDraft } from "./data-table-editor.ts";
 import { specEditor } from "./designer-editors.ts";
 import { required as requireFixture } from "../../sdk/std/testing/required.ts";
 
@@ -60,4 +60,48 @@ test("the table's spec opens the editor registered under its @wren-editor id", (
   );
   expect(editor.label).toBe("Edit Columns and Rows…");
   expect(editor.fromRecord).toBeDefined();
+});
+
+test("a designed cell is kept only for an Items source; its column needs no Cell formula", () => {
+  const drafts: ColumnDraft[] = [
+    {
+      id: "name",
+      header: " Name ",
+      cell: "",
+      sort: "item.name",
+      width: "160.4",
+      align: "left",
+      sortable: true,
+      valueType: "text",
+      template: true,
+    },
+    {
+      id: "age",
+      header: "Age",
+      cell: "item.age",
+      sort: "",
+      width: "60",
+      align: "right",
+      sortable: true,
+      valueType: "number",
+      template: false,
+    },
+  ];
+  const items = designFromDrafts("items", "", drafts, []);
+  expect(items.columns[0]).toEqual({
+    id: "name",
+    header: "Name",
+    sort: "item.name",
+    width: 160,
+    align: "left",
+    sortable: true,
+    template: true,
+  });
+  expect(items.columns[1].template).toBeUndefined();
+  // Static rows have no item for a template to show.
+  const rows = [{ id: "r1", cells: { name: "Ada", age: "36" } }];
+  const fixed = designFromDrafts("static", " people ", drafts, rows);
+  expect(fixed.columns.some((c) => c.template)).toBe(false);
+  expect(fixed.persistKey).toBe("people");
+  expect(fixed.rows).toEqual([{ id: "r1", cells: { name: "Ada", age: 36 } }]);
 });

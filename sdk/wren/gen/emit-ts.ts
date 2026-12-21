@@ -271,6 +271,7 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "cells") return "return Signal.cells_(this, column, render)";
   if (fn.vm?.kind === "items") {
     if (fn.vm.values)
       return `return Signal.valueRows_(this, source, render) {|rows| this.${fn.vm.values}(rows) }`;

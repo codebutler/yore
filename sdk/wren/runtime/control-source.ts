@@ -35,8 +35,12 @@ import {
   type FlowProps,
 } from "./layout.ts";
 import {
+  cellTemplate,
+  cellTemplatesOf,
   holdsTemplate,
+  templateColumns,
   templateControls,
+  templateKey,
   templateExtent,
   templateMap,
   rowsRunAcross,
@@ -526,6 +530,27 @@ export function rowControls(
   };
 }
 
+/** One template column's cell scope: the controls of the cell template
+ *  `container`'s `column` slot, the top-level ones re-based onto the cell
+ *  (their x/y were relative to the slot already), in a cell as tall as
+ *  they reach. */
+export function cellControls(
+  controls: readonly ControlSpec[],
+  container: ControlSpec,
+  column: string,
+): { readonly controls: ControlSpec[]; readonly size: { width: number; height: number } } {
+  const cell = cellTemplate(controls, container, column);
+  const ids = new Set(cell.controls.map((c) => c.id));
+  return {
+    controls: cell.controls.map((c) => {
+      const { parent, slot, ...rest } = c;
+      const inCell = parent !== undefined && parent !== container.id && ids.has(parent);
+      return { ...rest, ...(inCell ? { parent, ...(slot ? { slot } : {}) } : {}) };
+    }),
+    size: { width: cell.width, height: cell.height },
+  };
+}
+
 /** A form's or UserControl's controls class: what `build_` and each
  *  Repeater's row builder are compiled into (the prelude). */
 export function buildClassName(name: string): string {
@@ -603,7 +628,42 @@ export function buildClassSource(unit: BuildUnit): string {
     }),
     "  }",
   ];
-  for (const repeater of unit.controls.filter((c) => holdsTemplate(c.type))) {
+  for (const container of unit.controls.filter((c) => cellTemplatesOf(c.type)))
+    for (const column of templateColumns(container)) {
+      const cell = cellControls(unit.controls, container, column);
+      const key = templateKey(container.id, column);
+      lines.push(
+        `  static ${rowBuilderName(key)}(${self}, item, index) {`,
+        "    var at = Signal.rowIndex_",
+        "    var key = WrenchPlace_.next_()",
+        "    var made = WrenchPlace_.made_()",
+        // The cell is one box its controls sit on as on a form: as wide as
+        // its column and as tall as the template reaches. It paints nothing
+        // and clips nothing of its own: the table's cell does both.
+        `    var root = ${CONTAINER_CLASS}.new().relative().widthSizing(${sizingLiteral({ mode: "fill", min: 0 })}).height(${String(cell.size.height)}).z(0)`,
+        ...scopeSource({
+          controls: cell.controls,
+          frame: cell.size,
+          root: "root",
+          formName: unit.name,
+          controlId: id(true),
+          made: "made",
+          self,
+        }),
+        "    var named = {}",
+        ...cell.controls
+          .filter((c) => c.name)
+          .map((c) => `    named[${wrenString(c.name)}] = made["c"][${wrenString(c.id)}]`),
+        `    WrenchParts_.row_(${self}.fid_, made, root)`,
+        `    ${self}.rowWire_(${wrenString(key)}, named, item, at)`,
+        `    ${self}.rowBindings_(${wrenString(key)}, named, item, at)`,
+        "    return root",
+        "  }",
+      );
+    }
+  for (const repeater of unit.controls.filter(
+    (c) => holdsTemplate(c.type) && !cellTemplatesOf(c.type),
+  )) {
     const row = rowControls(unit.controls, repeater);
     // No template: the widget draws its own default row (prelude.ts's
     // block-less `items`), so there is no row to build.

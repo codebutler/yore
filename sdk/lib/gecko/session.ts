@@ -14,6 +14,9 @@
 // every command; the engine's own traces keep their flags
 // (yore.gecko.presentDebug, chromeDebug, saveDebug, lifecycleDebug).
 // localStorage["yore.gecko.threadDebug"]="1" traces pthread runs and deaths.
+// socketDebug="1" traces each engine socket as `[gecko-sock]`: the connect
+// (host, port, how long it took, or why it failed) and the close (error or ok,
+// bytes received, lifetime). Pages are TLS, so this names hosts, not URLs.
 // threadFullDebug="1" also traces wasm compiles and stack calibration, and
 // captures unlimited death stacks. Use the lightweight mode for A/B controls.
 // yore.gecko.engineEnv accepts
@@ -79,6 +82,10 @@ import { GeckoAudioOutput } from "./audio.ts";
 const debug = () => readLocalStorage("yore.gecko.sessionDebug") === "1";
 const dbg = (...args: unknown[]) => {
   if (debug()) console.debug("[gecko-session]", ...args);
+};
+
+const sockDbg = (...args: unknown[]) => {
+  if (readLocalStorage("yore.gecko.socketDebug") === "1") console.log("[gecko-sock]", ...args);
 };
 
 const POLL_MS = 500;
@@ -397,18 +404,39 @@ export async function startGecko(
       case "clipboard-write":
         return (await import("../../system/clipboard.ts")).writeSystemClipboardRaw(String(a));
       case "connect": {
-        const socket = await controller.connect(
-          String(a),
-          Number(b),
-          c === undefined || c === null ? undefined : Number(c),
-        );
+        const target = `${String(a)}:${String(b)}`;
+        const connectAt = performance.now();
+        let socket: GeckoSocket;
+        try {
+          socket = await controller.connect(
+            String(a),
+            Number(b),
+            c === undefined || c === null ? undefined : Number(c),
+          );
+        } catch (error) {
+          sockDbg(
+            "fail",
+            target,
+            `${String(Math.round(performance.now() - connectAt))}ms`,
+            error instanceof Error ? error.message : String(error),
+          );
+          throw error;
+        }
         const sid = nextSocket++;
+        const openedAt = performance.now();
+        let received = 0;
+        sockDbg("open", sid, target, `${String(Math.round(openedAt - connectAt))}ms`);
         sockets.set(sid, socket);
         socket.onData = (bytes) => {
+          received += bytes.byteLength;
           if (!isDisposed()) post({ type: "sock", sid, op: "data", bytes }, [bytes.buffer]);
         };
         socket.onClose = (error) => {
           sockets.delete(sid);
+          sockDbg("close", sid, target, error ? "error" : "ok", {
+            received,
+            lifetimeMs: Math.round(performance.now() - openedAt),
+          });
           if (!isDisposed()) post({ type: "sock", sid, op: "close", error });
         };
         return sid;

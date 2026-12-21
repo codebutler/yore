@@ -135,6 +135,11 @@ export interface AnyControlInstance {
    *  (`@wren-spec`) and, for rows that are values (`@wren-rows`), sketches
    *  rows from its formulas while its Items are bound or written. */
   designSpecs?(specs: ControlSpecs | undefined, itemsBound: boolean): void;
+  /** In a designer, fills the cells a control whose columns take designed
+   *  cells (`@wren-cells`) shows: each shown cell of a template column, by
+   *  column and sketched row (from 0; -1 for a row the sketch did not
+   *  make), now and as cells come (null: stop). */
+  designCells?(fill: ((column: string, index: number, cell: Widget) => void) | null): void;
   dispose(): void;
 }
 

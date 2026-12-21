@@ -36,6 +36,7 @@ import {
   Menu,
   Icon,
   DockLayout,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -58,6 +59,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
 import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
@@ -208,11 +210,22 @@ function helpView(
     (value) => loadSearchText(value, APPS, reference.catalog(), wren, readText),
   );
 
+  const mobile = isMobile();
+  const closeMobileDrawer = () => {
+    if (!mobile) return;
+    dock.close("contents");
+    dock.close("index");
+    dock.close("search");
+  };
+
   const tree = new Tree()
     .padY(4)
     .foreground(fg(0.9))
     .onSelect((id, kind) => {
-      if (kind === "leaf") select(id);
+      if (kind === "leaf") {
+        select(id);
+        closeMobileDrawer();
+      }
     })
     .onToggle((id, isExpanded) => {
       if (isExpanded) expanded.add(id);
@@ -494,7 +507,10 @@ function helpView(
     )
     .onChange((key) => {
       const entry = indexRows.get().find((candidate) => indexKey(candidate) === key);
-      if (entry) select(entry.value);
+      if (entry) {
+        select(entry.value);
+        closeMobileDrawer();
+      }
     })
     .onRowNeeded(({ index, row }) => {
       row.h(26).boxBorder().padY(0).nowrap();
@@ -581,6 +597,7 @@ function helpView(
         .onChange((value) => {
           if (typeof value !== "string") return;
           select(value);
+          closeMobileDrawer();
         })
         .onRowNeeded(({ index, row }) => {
           row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();
@@ -600,8 +617,15 @@ function helpView(
 
   // ── Assembly ────────────────────────────────────────────────────────
   // The panels dock, tab, float and auto-hide like Viewer's; Panels▾ at the
-  // end of the status bar opens a closed one.
-  const dock = new DockLayout({ persistKey: "help.dock", defaultLayout: HELP_DEFAULT_LAYOUT })
+  // end of the status bar opens a closed one. On mobile, default all side
+  // panels closed so the reading pane gets the full 390px viewport.
+  const defaultLayout = mobile
+    ? closePanel(closePanel(closePanel(HELP_DEFAULT_LAYOUT, "contents"), "index"), "search")
+    : HELP_DEFAULT_LAYOUT;
+  const dock = new DockLayout({
+    persistKey: mobile ? "help.dock.mobile" : "help.dock",
+    defaultLayout,
+  })
     .panel({
       id: "contents",
       title: "Contents",

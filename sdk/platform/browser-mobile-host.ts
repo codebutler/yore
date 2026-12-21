@@ -2,21 +2,22 @@
 import { isPhoneClass, type MobileHost } from "./mobile.ts";
 import { readLocalStorage } from "./storage.ts";
 import { markMobileDocument } from "./renderer/dom/document-state.ts";
+import { isBrowserCoarsePointer, targetOwnsTouch } from "./renderer/dom/browser-ui-services.ts";
+
+export { isBrowserCoarsePointer, targetOwnsTouch };
 
 let initialized: boolean | null = null;
 let zoomGuardsInstalled = false;
 
 // The primary pointer decides phone layout. Any coarse pointer also enables
 // touch affordances when a tablet has a trackpad attached.
-function primaryCoarsePointer(): boolean {
-  const browser: Partial<Window> = window;
-  return browser.matchMedia?.("(pointer: coarse)").matches ?? false;
+function primaryCoarsePointer(view: Partial<Window> = window): boolean {
+  return view.matchMedia?.("(pointer: coarse)").matches ?? false;
 }
 
 function coarsePointer(): boolean {
   if (typeof window === "undefined") return false;
-  const browser: Partial<Window> = window;
-  return primaryCoarsePointer() || (browser.matchMedia?.("(any-pointer: coarse)").matches ?? false);
+  return isBrowserCoarsePointer(window);
 }
 
 function detectMobileMode(): boolean {
@@ -33,7 +34,7 @@ function detectMobileMode(): boolean {
   // window must not turn it into a phone.
   const browser: Partial<Window> = window;
   return isPhoneClass(
-    primaryCoarsePointer(),
+    primaryCoarsePointer(browser),
     Math.min(browser.screen?.width ?? 0, browser.screen?.height ?? 0),
   );
 }
@@ -50,7 +51,7 @@ function installZoomGuards(): void {
   document.addEventListener(
     "touchmove",
     (event) => {
-      if (event.touches.length > 1) event.preventDefault();
+      if (event.touches.length > 1 && !targetOwnsTouch(event)) event.preventDefault();
     },
     { passive: false },
   );

@@ -46,15 +46,84 @@ import { dismissTooltip } from "./tooltips.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
+  clampMenuMaxWidth,
   fitFloating,
   floatingArea,
   slideFrom,
+  usesDrillDownSubmenu,
   type Bounds,
   type Placement,
   type ZBand,
 } from "./floating-layer.ts";
+import { coarsePointer, initializeMobileShell } from "../../platform/mobile.ts";
 import type { UiEnvironment, UiScheduler } from "../../platform/ui-environment.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+
+/** Maximum pointer movement (px) for a touch tap to still activate a menu row;
+ *  larger drags are treated as touch scrolling so tall menus scroll cleanly. */
+const TOUCH_TAP_SLOP_PX = 8;
+
+function isTouchMenu(environment: UiEnvironment): boolean {
+  return (
+    Boolean(environment.services.pointer?.coarse?.()) || initializeMobileShell() || coarsePointer()
+  );
+}
+
+/** Bind primary activation to a menu row: mouse/pen activates immediately on
+ *  press (classic menu drag/click), while touch activates on release only when
+ *  finger travel stays under `TOUCH_TAP_SLOP_PX` so vertical drags scroll. */
+function bindMenuRowActivation(
+  row: Widget,
+  onActivate: (point: { readonly x: number; readonly y: number }) => void,
+): void {
+  let touchDown: {
+    readonly pointerId: number;
+    readonly x: number;
+    readonly y: number;
+    moved: boolean;
+  } | null = null;
+  row.onPointer((event) => {
+    if (event.pointerType === "touch") {
+      if (event.phase === "down") {
+        touchDown = {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          moved: false,
+        };
+        return;
+      }
+      if (event.phase === "move") {
+        if (
+          touchDown &&
+          event.pointerId === touchDown.pointerId &&
+          Math.hypot(event.clientX - touchDown.x, event.clientY - touchDown.y) >= TOUCH_TAP_SLOP_PX
+        ) {
+          touchDown.moved = true;
+        }
+        return;
+      }
+      if (event.phase === "cancel") {
+        if (touchDown && event.pointerId === touchDown.pointerId) touchDown = null;
+        return;
+      }
+      if (event.phase === "up") {
+        if (!touchDown || event.pointerId !== touchDown.pointerId) return;
+        const moved =
+          touchDown.moved ||
+          Math.hypot(event.clientX - touchDown.x, event.clientY - touchDown.y) >= TOUCH_TAP_SLOP_PX;
+        touchDown = null;
+        if (moved) return;
+        onActivate({ x: event.clientX, y: event.clientY });
+        return { type: "consume" };
+      }
+      return;
+    }
+    if (event.phase !== "down" || event.button !== 0) return;
+    onActivate({ x: event.clientX, y: event.clientY });
+    return { type: "consume" };
+  });
+}
 // ── Public types ──
 
 export interface MenuItem {
@@ -451,8 +520,9 @@ interface KbRow {
 }
 
 interface MenuKeyboard {
-  /** Swaps in a rebuilt level's rows, keeping the highlight where it was. */
-  replace(items: KbRow[]): void;
+  /** Swaps in a rebuilt level's rows, keeping the highlight where it was (or
+   *  moving it to `selectIndex` when drilling in/out of a submenu). */
+  replace(items: KbRow[], selectIndex?: number | null): void;
   /** Scrolls the highlighted row into view (once the level is placed and
    *  capped: the reveal at mount runs before the level has a height). */
   reveal(): void;
@@ -464,7 +534,11 @@ function wireMenuKeyboard(
   environment: UiEnvironment,
   initial: KbRow[],
   onClose: () => void,
-  opts: { onLeft?: () => void; onActivateClose?: () => void } = {},
+  opts: {
+    onLeft?: () => boolean;
+    onEscape?: () => void;
+    onActivateClose?: () => void;
+  } = {},
 ): MenuKeyboard {
   let items: KbRow[] = [];
   let active = 0;
@@ -501,7 +575,7 @@ function wireMenuKeyboard(
     if (e.kind !== "down" || items.length === 0) return;
     keyed = true;
     if (e.key === "Escape") {
-      onClose();
+      (opts.onEscape ?? onClose)();
       return true;
     }
     if (e.key === "ArrowDown") {
@@ -534,8 +608,7 @@ function wireMenuKeyboard(
     }
     if (e.key === "ArrowLeft") {
       if (opts.onLeft) {
-        opts.onLeft();
-        return true;
+        return opts.onLeft();
       }
       return false;
     }
@@ -587,8 +660,8 @@ function wireMenuKeyboard(
   });
 
   return {
-    replace: (next) => {
-      adopt(next, active);
+    replace: (next, selectIndex) => {
+      adopt(next, selectIndex === undefined ? active : selectIndex);
     },
     reveal: () => {
       items[active]?.row.scrollIntoView();
@@ -612,11 +685,27 @@ function toBounds(a: Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
 
+interface DrillFrame {
+  readonly title: string | null;
+  readonly items: MenuItem[];
+  readonly source?: Menu;
+  readonly returnIndex: number;
+}
+
 interface LevelCtrl {
   environment: UiEnvironment;
   surface: MenuSurface;
   container: Widget;
+  /** Where menu rows are mounted: `container` at root, or a scrollable body
+   *  below the sticky back header while drilled into a narrow submenu. */
+  rowsHost: Widget;
   depth: number;
+  readonly touch: boolean;
+  drillDown: boolean;
+  drillStack: DrillFrame[];
+  drillWatchDispose?: () => void;
+  rootOpts?: MountOpts;
+  openedAt: number;
   rows: Array<{ item: MenuItem; row: MenuRow }>;
   parentRow?: MenuRow;
   /** The item whose submenu is open from this level, and that level. */
@@ -641,6 +730,8 @@ async function resolveItems(src: MenuSource): Promise<MenuItem[]> {
 function teardownLevel(ctrl: LevelCtrl): void {
   if (ctrl.closed || ctrl.surface.lifecycle === "disposed") return;
   ctrl.closed = true;
+  ctrl.drillWatchDispose?.();
+  ctrl.drillWatchDispose = undefined;
   ctrl.keyboard?.dispose();
   ctrl.parentRow?.setOpen(false);
   const from = ctrl.from ?? { x: 0, y: 0 };
@@ -681,24 +772,35 @@ function mountLevel(opts: MountOpts): void {
   surface.band(opts.band ?? "menu");
   surface.transformOrigin("left", "top").visibility("hidden");
 
-  const container = menuFrame().minW(120);
+  const initialVp = opts.environment.services.geometry.read();
+  const touch = isTouchMenu(opts.environment);
+  const maxWidth = clampMenuMaxWidth(initialVp.width);
+  const container = menuFrame({ maxWidth, touch }).minW(120);
   widgetKernel(container).semantics({ role: "menu" });
 
+  const initialItems = opts.source ? menuRows(opts.source) : opts.items;
+  const openedAt = opts.environment.services.scheduler.now();
+  const drillDown = opts.depth === 0 && usesDrillDownSubmenu(initialVp.width, touch);
   const ctrl: LevelCtrl = {
     environment: opts.environment,
     surface,
     container,
+    rowsHost: container,
     depth: opts.depth,
+    touch,
+    drillDown,
+    drillStack: [{ title: null, items: initialItems, source: opts.source, returnIndex: 0 }],
+    rootOpts: opts,
+    openedAt,
     rows: [],
     parentRow: opts.attachTo?.parentRow,
     closed: false,
   };
-  const openedAt = opts.environment.services.scheduler.now();
   // Populate rows before opening the surface so the initial mount/flush
   // already carries the complete menu tree (avoiding an empty menu frame
   // across the worker overlay bridge). A tree is read again now: an Open
   // handler may have changed it while its rows were on their way here.
-  const kbItems = fillLevel(ctrl, opts.source ? menuRows(opts.source) : opts.items, openedAt);
+  const kbItems = fillLevel(ctrl, initialItems, openedAt);
 
   surface.child(container).open(opts.environment);
   stack.push({
@@ -712,6 +814,8 @@ function mountLevel(opts: MountOpts): void {
 
   surface.own(() => {
     ctrl.closed = true;
+    ctrl.drillWatchDispose?.();
+    ctrl.drillWatchDispose = undefined;
     ctrl.keyboard?.dispose();
   });
   if (opts.attachTo) opts.attachTo.parentCtrl.child = { item: opts.attachTo.item, ctrl };
@@ -725,12 +829,24 @@ function mountLevel(opts: MountOpts): void {
       stack.closeFrom(ctrl.depth);
     },
     {
-      onLeft:
-        ctrl.depth > 0
-          ? () => {
-              stack.closeFrom(ctrl.depth);
-            }
-          : undefined,
+      onEscape: () => {
+        if (ctrl.drillDown && ctrl.drillStack.length > 1) {
+          popDrillFrame(ctrl);
+          return;
+        }
+        stack.closeFrom(ctrl.depth);
+      },
+      onLeft: () => {
+        if (ctrl.drillDown && ctrl.drillStack.length > 1) {
+          popDrillFrame(ctrl);
+          return true;
+        }
+        if (ctrl.depth > 0) {
+          stack.closeFrom(ctrl.depth);
+          return true;
+        }
+        return false;
+      },
       onActivateClose: () => {
         closeAllMenus(ctrl.environment);
       },
@@ -748,7 +864,11 @@ function mountLevel(opts: MountOpts): void {
       queueMicrotask(() => {
         queued = false;
         if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
-        refillLevel(ctrl, menuRows(source), openedAt);
+        const fresh = menuRows(source);
+        const rootFrame = ctrl.drillStack[0];
+        if (rootFrame) ctrl.drillStack[0] = { ...rootFrame, items: fresh };
+        if (ctrl.drillStack.length > 1) return;
+        refillLevel(ctrl, fresh, openedAt);
       });
     });
     surface.own(off);
@@ -775,11 +895,179 @@ function fillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): KbRow[
     // A capped level scrolls its rows; they never squeeze to fit.
     el.shrink(0);
     if (it.header != null && rowCount > 0) el.borderTop(accentColor(0.4));
-    ctrl.container.child(el);
+    ctrl.rowsHost.child(el);
     if (kb) kbItems.push(kb);
     rowCount++;
   }
   return kbItems;
+}
+
+/** Build the sticky back header shown at the top of a narrow drill-down submenu. */
+function buildDrillBackRow(ctrl: LevelCtrl, title: string | null): { el: MenuRow; kb: KbRow } {
+  const row = new MenuRow(false, undefined)
+    .flexRow()
+    .flexNone()
+    .items("center")
+    .gap(8)
+    .padX(ctrl.touch ? 12 : 10)
+    .padY(ctrl.touch ? 10 : 6)
+    .cursor("pointer")
+    .foreground(foregroundColor(0.95))
+    .background(accentColor(0.08))
+    .borderBottom(accentColor(0.4));
+  if (ctrl.touch) row.minH(44);
+  row
+    .child(new Text("◂").style("inline").opacity(0.85).flexNone())
+    .child(new Text(title || "Back").style("inline").growAuto().minW(0).ellipsis().weight("bold"));
+  row.onHoverChange((hovered) => {
+    row.setHovered(hovered);
+  });
+  bindMenuRowActivation(row, () => {
+    popDrillFrame(ctrl);
+  });
+  const kb: KbRow = {
+    row,
+    label: title || "Back",
+    accessKey: null,
+    current: false,
+    setHighlighted: (highlighted) => {
+      row.setHighlighted(highlighted);
+    },
+    activate: () => {
+      popDrillFrame(ctrl);
+      return false;
+    },
+  };
+  return { el: row, kb };
+}
+
+/** Render the top frame of `ctrl.drillStack` inside the single menu card and
+ *  re-clamp the card inside the viewport without replaying the open slide. */
+function renderDrillFrame(ctrl: LevelCtrl, selectIndex: number | null): void {
+  if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
+  ctrl.drillWatchDispose?.();
+  ctrl.drillWatchDispose = undefined;
+  const frame = requiredItem(ctrl.drillStack, ctrl.drillStack.length - 1);
+  ctrl.rows = [];
+  ctrl.container.replaceChildren([]);
+  ctrl.container.maxH("none");
+
+  const inSubmenu = ctrl.drillStack.length > 1;
+  let kbItems: KbRow[];
+  if (inSubmenu) {
+    const back = buildDrillBackRow(ctrl, frame.title);
+    const body = new Box().flexCol().flex("0 1 auto").minH(0).scrollY().thinScrollbar();
+    ctrl.rowsHost = body;
+    widgetKernel(ctrl.container).layout({ overflowY: "hidden" });
+    ctrl.container.child(back.el).child(body);
+    const subKb = fillLevel(ctrl, frame.items, ctrl.openedAt);
+    kbItems = [back.kb, ...subKb];
+    const initialActive = selectIndex ?? (subKb.length > 0 ? 1 : 0);
+    ctrl.keyboard?.replace(kbItems, initialActive);
+    if (frame.source) {
+      let queued = false;
+      const source = frame.source;
+      ctrl.drillWatchDispose = watchMenu(source, () => {
+        if (queued || ctrl.closed) return;
+        queued = true;
+        queueMicrotask(() => {
+          queued = false;
+          if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
+          const top = ctrl.drillStack[ctrl.drillStack.length - 1];
+          if (!top || top.source !== source) return;
+          ctrl.drillStack[ctrl.drillStack.length - 1] = { ...top, items: menuRows(source) };
+          renderDrillFrame(ctrl, null);
+        });
+      });
+    }
+  } else {
+    ctrl.rowsHost = ctrl.container;
+    widgetKernel(ctrl.container).layout({ overflowY: undefined });
+    kbItems = fillLevel(ctrl, frame.items, ctrl.openedAt);
+    ctrl.keyboard?.replace(kbItems, selectIndex);
+  }
+
+  ctrl.surface.flush();
+  void ctrl.surface
+    .whenReady()
+    .then(() => {
+      if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
+      relayoutDrillLevel(ctrl);
+    })
+    .catch(() => undefined);
+}
+
+function popDrillFrame(ctrl: LevelCtrl): void {
+  if (ctrl.drillStack.length <= 1) return;
+  const popped = ctrl.drillStack.pop();
+  renderDrillFrame(ctrl, popped?.returnIndex ?? 0);
+}
+
+/** Re-cap and re-clamp a drill-down menu after its rows change height. */
+function relayoutDrillLevel(ctrl: LevelCtrl): void {
+  const opts = ctrl.rootOpts;
+  if (!opts) return;
+  const area = floatingArea(ctrl.surface, ctrl.environment);
+  const vp: Viewport = { width: area.width, height: area.height };
+  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
+  const inArea = (b: Bounds): Bounds => ({
+    left: b.left - area.left,
+    right: b.right - area.left,
+    top: b.top - area.top,
+    bottom: b.bottom - area.top,
+  });
+  const { width: menuW, height: menuH } = ctrl.surface.layoutSize();
+  const inSubmenu = ctrl.drillStack.length > 1;
+  const cap = (maxHeight: number | null | undefined) => {
+    if (maxHeight == null) return;
+    if (inSubmenu) {
+      ctrl.container.maxH(maxHeight);
+      widgetKernel(ctrl.container).layout({ overflowY: "hidden" });
+    } else {
+      ctrl.container.maxH(maxHeight).scrollY().thinScrollbar();
+    }
+  };
+  if (opts.root?.mode === "point") {
+    const gap = opts.root.cursorGap ?? 0;
+    const y = opts.root.y - gap;
+    const { left, top, maxHeight } = placeRootMenu(
+      opts.root.x - area.left,
+      y - area.top,
+      menuW,
+      menuH,
+      vp,
+    );
+    cap(maxHeight);
+    const at = fromArea(left, top);
+    ctrl.surface.position(at.x, at.y);
+  } else if (opts.root?.mode === "rect") {
+    const bounds = opts.root.bounds;
+    const width = opts.root.matchWidth ? Math.max(menuW, bounds.right - bounds.left) : menuW;
+    const { left, top, maxHeight } = fitFloating(
+      inArea(bounds),
+      width,
+      menuH,
+      opts.root.placement ?? "bottom-start",
+      vp,
+    );
+    cap(maxHeight);
+    const at = fromArea(left, top);
+    ctrl.surface.position(at.x, at.y);
+  }
+  ctrl.surface.flush();
+  const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
+  const current = ctrl.surface.currentPosition();
+  const clamped = clampToViewport(
+    current.left - area.left,
+    current.top - area.top,
+    finalW,
+    finalH,
+    vp,
+  );
+  const at = fromArea(clamped.left, clamped.top);
+  ctrl.surface.position(at.x, at.y);
+  ctrl.keyboard?.reveal();
 }
 
 /** Redraws an open level from its tree's current rows. An open submenu stays
@@ -812,6 +1100,8 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // from the area's corner; `inArea`/`fromArea` move between the two.
   const area = floatingArea(ctrl.surface, ctrl.environment);
   const vp: Viewport = { width: area.width, height: area.height };
+  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  if (ctrl.depth === 0) ctrl.drillDown = usesDrillDownSubmenu(vp.width, ctrl.touch);
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
   const inArea = (b: Bounds): Bounds => ({
     left: b.left - area.left,
@@ -899,6 +1189,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // Final clamp — pulls the box back to at least EDGE_MARGIN from every
   // viewport edge (re-reads post-clamp size since max-height may have
   // shrunk it).
+  ctrl.surface.flush();
   const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
   const current = ctrl.surface.currentPosition();
   const clamped = clampToViewport(
@@ -946,9 +1237,23 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
 
 function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point | null): void {
   const itemsRaw = requiredValue(it.items, "menu-engine.ts: expected submenu items");
+  const returnIndex = Math.max(
+    0,
+    ctrl.rows.filter((entry) => !entry.item.disabled).findIndex((entry) => entry.row === row),
+  );
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
     if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
+    if (ctrl.drillDown) {
+      ctrl.drillStack.push({
+        title: captionText(it.label ?? ""),
+        items,
+        ...(itemsRaw instanceof Menu ? { source: itemsRaw } : {}),
+        returnIndex: returnIndex + (ctrl.drillStack.length > 1 ? 1 : 0),
+      });
+      renderDrillFrame(ctrl, null);
+      return;
+    }
     mountLevel({
       items,
       ...(itemsRaw instanceof Menu ? { source: itemsRaw } : {}),
@@ -995,12 +1300,13 @@ function buildRow(
     .flexRow()
     .items("center")
     .gap(8)
-    .padX(10)
-    .padY(6)
+    .padX(ctrl.touch ? 12 : 10)
+    .padY(ctrl.touch ? 10 : 6)
     .cursor(it.disabled ? "default" : "pointer")
     .foreground(
       it.disabled ? foregroundColor(0.35) : it.muted ? foregroundColor(0.5) : foregroundColor(0.85),
     );
+  if (ctrl.touch) row.minH(44);
   const hasSub = !!it.items;
   if (it.disabled || hasSub) {
     widgetKernel(row).semantics({
@@ -1026,7 +1332,9 @@ function buildRow(
     .style("inline")
     .text(captionContent(it.label ?? "").content)
     .growAuto()
-    .nowrap();
+    .minW(0)
+    .nowrap()
+    .ellipsis();
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
@@ -1036,7 +1344,8 @@ function buildRow(
   // The key symbols the UI face lacks (⌘, ⇧, ⇥) are pixel key-cap glyphs,
   // inline 1em boxes; a fixed line height keeps a row with a shortcut as
   // tall as one without (⌃⇥ once grew Surf's Next Tab row from 26px to 41px).
-  if (it.shortcut)
+  // Hide desktop shortcut hints on touch/mobile menus to reclaim width.
+  if (it.shortcut && !ctrl.touch)
     row.child(
       new Text()
         .style("inline")
@@ -1067,6 +1376,7 @@ function buildRow(
 
   if (hasSub) {
     row.onHoverChange((hovered, pointer) => {
+      if (ctrl.drillDown) return;
       if (!hovered) {
         safeZone.cancelPending();
         return;
@@ -1076,15 +1386,13 @@ function buildRow(
         openChildren(it, row, ctrl, { x: pointer.x, y: pointer.y });
       });
     });
-    row.onPointerPress((event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.consume();
+    bindMenuRowActivation(row, (point) => {
       safeZone.cancelPending();
-      openChildren(it, row, ctrl, { x: event.clientX, y: event.clientY });
+      openChildren(it, row, ctrl, point);
     });
   } else {
     row.onHoverChange((hovered, pointer) => {
+      if (ctrl.drillDown) return;
       if (!hovered) {
         safeZone.cancelPending();
         return;
@@ -1112,12 +1420,7 @@ function buildRow(
       }
     };
     const doActivate = activate;
-    row.onPointerPress((event) => {
-      // Only the primary button chooses: a right-click on an open menu
-      // leaves it open (and its surface keeps the browser's menu away).
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.consume();
+    bindMenuRowActivation(row, () => {
       if (!it.keepOpen) closeAllMenus(ctrl.environment);
       doActivate();
     });

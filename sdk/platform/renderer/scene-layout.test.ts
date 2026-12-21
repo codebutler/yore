@@ -1198,18 +1198,14 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
     try {
       layout.flush(scene, { ...environment, frameOptions: options, frameActive: false });
       expect(layout.get(title.id).rect.height).toBe(mobile ? 44 : 20);
-      expect(layout.get(close.id).rect.width).toBe(mobile ? 36 : 11);
+      expect(layout.get(close.id).rect.width).toBe(mobile ? 40 : 11);
       const rect = layout.get(snapshot.id).rect;
       expect(rect.width).toBeGreaterThanOrEqual(280);
-      expect(rect.width).toBeLessThanOrEqual(mobile ? 320 : 440);
-      expect(rect.height).toBeLessThanOrEqual(mobile ? 480 : 448);
+      expect(rect.width).toBeLessThanOrEqual(mobile ? 296 : 440);
+      expect(rect.height).toBeLessThanOrEqual(448);
       expect(layout.get(snapshot.id).paint.opacity).toBeUndefined();
       if (mobile) {
-        expect(rect).toMatchObject({ left: 0, top: 0, width: 320, height: 480 });
         expect(layout.get(close.id).frameTouchDialog).toBe(true);
-        expect(layout.get(snapshot.id).paint.borderTop?.width).toBe(0);
-        expect(layout.get(snapshot.id).paint.borderLeft?.width).toBe(0);
-        expect(layout.get(snapshot.id).paint.borderRight?.width).toBe(0);
         expect(snapshot.children.some((child) => child.kind === "window-resize")).toBe(false);
       }
     } finally {
@@ -1217,6 +1213,36 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
       scene.dispose();
       window.dispose();
     }
+  }
+
+  // Resizable / growBody dialogs (like File Picker) still fill the mobile viewport edge-to-edge.
+  const fullOptions = {
+    name: "Picker",
+    dialog: "resizable" as const,
+    mobile: true,
+    noMinimize: true,
+    noMaximize: true,
+    noResize: true,
+  };
+  const fullWin = new Window({ frame: fullOptions }).child(new Text("Files"));
+  const fullSnap = frameOf(fullWin).snapshot();
+  const fullScene = new RetainedScene(fullSnap),
+    fullLayout = new SceneLayout();
+  try {
+    fullLayout.flush(fullScene, { ...environment, frameOptions: fullOptions, frameActive: false });
+    expect(fullLayout.get(fullSnap.id).rect).toMatchObject({
+      left: 0,
+      top: 0,
+      width: 320,
+      height: 480,
+    });
+    expect(fullLayout.get(fullSnap.id).paint.borderTop?.width).toBe(0);
+    expect(fullLayout.get(fullSnap.id).paint.borderLeft?.width).toBe(0);
+    expect(fullLayout.get(fullSnap.id).paint.borderRight?.width).toBe(0);
+  } finally {
+    fullLayout.dispose();
+    fullScene.dispose();
+    fullWin.dispose();
   }
 });
 

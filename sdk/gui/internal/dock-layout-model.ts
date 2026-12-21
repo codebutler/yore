@@ -951,6 +951,66 @@ export function autoHideExtent(value: DockLayoutValue, panel: string): number {
   return value.autoHideSize[panel] ?? DOCK_DEFAULT_PX;
 }
 
+/** The pixel extent of the center-split slot holding `panel`, or null. */
+function dockedSlotExtent(root: DockTree, panel: string): number | null {
+  const path = pathOfPanel(root, panel);
+  if (!path) return null;
+  let current: DockTree = root;
+  for (const step of path) {
+    if (current.kind !== "split") break;
+    const child = itemAt(current.children, step);
+    if (!child) break;
+    if (hasCenter(current) && !hasCenter(child)) {
+      const size = itemAt(current.sizes, step);
+      if (size !== undefined && Number.isFinite(size) && size >= DOCK_MIN_PX) {
+        return Math.round(size);
+      }
+    }
+    current = child;
+  }
+  return null;
+}
+
+/** Project every docked (and floating) panel into collapsed auto-hide edge
+ *  strips while keeping the center workspace at full width. Pure projection:
+ *  callers keep the canonical desktop layout separate and never persist this
+ *  view. Each panel keeps its nearest edge and its docked pixel extent as its
+ *  slide-out size when none was already stored. */
+export function projectCompactAutoHide(value: DockLayoutValue): DockLayoutValue {
+  const docked = panelsIn(value.root);
+  if (!docked.length && !value.floating.length) return value;
+  const strips: Record<DockSide, string[]> = {
+    left: [...value.autoHide.left],
+    right: [...value.autoHide.right],
+    top: [...value.autoHide.top],
+    bottom: [...value.autoHide.bottom],
+  };
+  const sizes: Record<string, number> = { ...value.autoHideSize };
+  for (const panel of docked) {
+    const side = nearestSide(value.root, panel);
+    if (!strips[side].includes(panel)) strips[side].push(panel);
+    if (sizes[panel] === undefined) {
+      const extent = dockedSlotExtent(value.root, panel);
+      if (extent !== null) sizes[panel] = extent;
+    }
+  }
+  for (const entry of value.floating) {
+    const anchor = propertyAt(value.lastPosition, entry.panel);
+    const side: DockSide = anchor?.kind === "beside" ? anchor.side : "right";
+    if (!strips[side].includes(entry.panel)) strips[side].push(entry.panel);
+    if (sizes[entry.panel] === undefined) {
+      sizes[entry.panel] = Math.max(DOCK_MIN_PX, Math.round(entry.width));
+    }
+  }
+  return normalize({
+    ...value,
+    root: CENTER,
+    autoHide: strips,
+    autoHideSize: sizes,
+    floating: [],
+  });
+}
+
 export function activatePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
   const path = pathOfPanel(value.root, panel);
   if (!path) return value;

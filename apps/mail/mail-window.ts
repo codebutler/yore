@@ -119,9 +119,9 @@ export async function pubkeyDialog(
       .text("Ask the recipient to copy their Mail address from the Mail toolbar."),
   );
 
-  const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
-  const cbWidget = new Checkbox(" Save to Address Book as: ");
-  const nameInputWidget = new Input({ bare: true });
+  const saveRow = new Box().mT(8).flexRow().flexWrap("wrap").items("center").gap(6).minW(0);
+  const cbWidget = new Checkbox(" Save to Address Book as: ").flexNone();
+  const nameInputWidget = new Input({ bare: true }).grow().minW(140);
   nameInputWidget.placeholder("Name");
   nameInputWidget.spellcheck(false);
   saveRow.child(cbWidget);
@@ -153,9 +153,9 @@ export async function newCardDialog(
 ): Promise<string | null> {
   const body = new Box();
   body.child(new Box().text(prompt));
-  const nameRow = new Box().mT(8);
-  nameRow.child(new Text("Name: ").style("inline"));
-  const nameInputWidget = new Input({ bare: true });
+  const nameRow = new Box().mT(8).flexRow().flexWrap("wrap").items("center").gap(6).minW(0);
+  nameRow.child(new Text("Name: ").style("inline").flexNone());
+  const nameInputWidget = new Input({ bare: true }).grow().minW(140);
   nameInputWidget.value(defaultName || "");
   nameInputWidget.spellcheck(false);
   nameRow.child(nameInputWidget);

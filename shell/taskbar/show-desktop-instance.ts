@@ -28,11 +28,18 @@ function isVisible(win: Window) {
 export function createShowDesktop({
   workingArea,
   listSemanticWindows,
+  isMobile,
+  minimizeWindow,
+  restoreWindow,
 }: {
   workingArea: () => { left: number; top: number; right: number; bottom: number };
   listSemanticWindows: () => Window[];
+  isMobile?: () => boolean;
+  minimizeWindow?: (win: Window) => unknown;
+  restoreWindow?: (win: Window) => unknown;
 }) {
   let snapshot: { win: Window; left: number; top: number }[] | null = null;
+  let mobileMinimized: Window[] | null = null;
   // The semantic pointer route is owned by the window for its whole lifetime.
   // Keeping one inert handler per window avoids a native listener and means
   // disarming is just clearing the controller state.
@@ -98,7 +105,30 @@ export function createShowDesktop({
     }
   };
 
+  const toggleMobile = () => {
+    const visible = listSemanticWindows().filter(isVisible);
+    if (visible.length > 0) {
+      mobileMinimized = visible;
+      for (const win of visible) {
+        minimizeWindow?.(win);
+      }
+      return;
+    }
+    const toRestore = mobileMinimized;
+    mobileMinimized = null;
+    if (!toRestore) return;
+    for (const win of toRestore) {
+      if (win.lifecycle !== "mounted") continue;
+      const state = windowSystem(win).frameState();
+      if (state.minimized && !state.closed) restoreWindow?.(win);
+    }
+  };
+
   const toggle = () => {
+    if (isMobile?.()) {
+      toggleMobile();
+      return;
+    }
     if (snapshot) restoreSnapshot();
     else floatToEdges();
   };

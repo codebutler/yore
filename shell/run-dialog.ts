@@ -29,6 +29,8 @@ import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
+import { workingArea } from "../sdk/system/windows/internal/index.ts";
+import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 import { itemAt } from "../sdk/std/array.ts";
@@ -266,6 +268,7 @@ export async function openRunDialog(initialValue = "") {
     return;
   }
 
+  const mobile = isMobile();
   // The dialog body's + suggestion popup's toolkit pieces — awaited once, up
   // front, so every helper defined below (buildSuggestionRow,
   // renderSuggestions) can just close over `engine` without re-checking
@@ -289,6 +292,7 @@ export async function openRunDialog(initialValue = "") {
     .w("100%")
     .border(accent(0.35))
     .focusStyle(new Style().focusRing());
+  if (mobile) input.minH(44);
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);
@@ -309,6 +313,7 @@ export async function openRunDialog(initialValue = "") {
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
   const browseWidget = new Button("Browse…").focusOnPress(false);
+  if (mobile) browseWidget.minH(44);
   browseWidget.mR("auto");
   browseWidget.onClick(async () => {
     const owner = activeWin;
@@ -333,11 +338,13 @@ export async function openRunDialog(initialValue = "") {
   });
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").focusOnPress(false);
+  if (mobile) cancelWidget.minH(44);
   cancelWidget.onClick(() => {
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true }).focusOnPress(false);
+  if (mobile) okWidget.minH(44);
   okWidget.onPointerPress((event) => {
     event.preventDefault();
     ownRunOperation(() => activate(state));
@@ -362,7 +369,14 @@ export async function openRunDialog(initialValue = "") {
   // showing the full VFS path. `Box`/`Text` come from the lazily-loaded
   // toolkit (see loadPopupEngine).
   function buildSuggestionRow(s: Suggestion) {
-    const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
+    const row = new engine.Box()
+      .flexRow()
+      .items("center")
+      .gap(10)
+      .padX(10)
+      .padY(mobile ? 8 : 4)
+      .lineHeight("16px");
+    if (mobile) row.minH(44);
     const icoBox = new engine.Box()
       .flexNone()
       .w(16)
@@ -408,7 +422,10 @@ export async function openRunDialog(initialValue = "") {
           // The widget, not a captured rect: Run's window can be dragged while
           // the popup is open, so the anchor is re-measured on every render —
           // matches the classic popup's per-render getBoundingClientRect().
-          { anchor: input, placement: "top-start", matchWidth: true },
+          // On mobile Run anchors to the top of workingArea(), so open
+          // suggestions below the input where they stay reachable above the
+          // virtual keyboard.
+          { anchor: input, placement: mobile ? "bottom-start" : "top-start", matchWidth: true },
           widgetKernel(input).requireEnvironment(),
         )
         .onActivate(({ index }) => {
@@ -509,6 +526,15 @@ export async function openRunDialog(initialValue = "") {
   // and z-order come from the window machinery. rememberGeom:false + the
   // explicit bottom-left placement below mean every open resets to the
   // default corner (dragging it elsewhere never persists).
+  const placeMobileRun = (frame: Window) => {
+    const wa = workingArea();
+    const waW = Math.max(0, wa.right - wa.left);
+    frame.setGeometry({
+      left: wa.left,
+      top: wa.top,
+      width: waW,
+    });
+  };
   const win = await mountWindow({
     app: "run",
     title: "Run",
@@ -517,20 +543,22 @@ export async function openRunDialog(initialValue = "") {
     noMaximize: true,
     noCollapse: true,
     noResize: true,
-    noTaskButton: true,
+    noTaskButton: !mobile,
     rememberGeom: false,
-    width: 360,
+    width: mobile ? Math.max(280, workingArea().width) : 360,
     // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [bodyBox, btnsBox],
     onClose: () => {
       close();
     },
-    // Anchor bottom-left, just above the taskbar. setup runs synchronously
-    // inside mountWindow, before the reveal effect reads the window's rect two
-    // frames later. Placing it after mountWindow resolved (behind an await)
-    // could lose that race: the reveal played at the cascade seed, then the
-    // window snapped to the corner.
+    // On desktop, anchor bottom-left just above the taskbar. On mobile, anchor
+    // full-width at the top of workingArea() directly below the top taskbar so
+    // nothing clips behind the taskbar or overflows horizontally.
     setup: (frame) => {
+      if (mobile) {
+        placeMobileRun(frame);
+        return;
+      }
       const h = frame.frame().height || 121;
       frame.setGeometry({
         left: 16,
@@ -540,6 +568,13 @@ export async function openRunDialog(initialValue = "") {
     },
   });
   activeWin = win;
+  if (mobile) {
+    win.own(
+      desktopEnvironment().services.geometry.subscribe(() => {
+        if (activeWin === win && win.lifecycle === "mounted") placeMobileRun(win);
+      }),
+    );
+  }
   // Run is a normal window for focus purposes: bring it to the front + make it
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of

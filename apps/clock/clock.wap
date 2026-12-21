@@ -61,7 +61,7 @@ windows:
           padding: 12 14 14
           widthSizing: fill
         mobile:
-          gap: 18
+          gap: 12
           height: 784
           justify: around
           padding: 24 20
@@ -76,8 +76,8 @@ windows:
         parent: c_body
         props: {}
         mobile:
-          height: 304
-          width: 304
+          height: 260
+          width: 260
       - id: c_readout
         type: Box
         name: readout
@@ -146,7 +146,7 @@ windows:
           padding: 8 0 0
           widthSizing: fill
         mobile:
-          height: 230
+          height: 268
           width: 350
       - id: c_header
         type: Box
@@ -163,7 +163,7 @@ windows:
           margin: 0 0 4
           widthSizing: fill
         mobile:
-          height: 24
+          height: 42
           width: 350
       - id: c_previous
         type: Button
@@ -181,6 +181,10 @@ windows:
           padding: 1 6
           tooltip: Previous month
           ariaLabel: Previous month
+        mobile:
+          padding: 8 12
+          height: 40
+          width: 42
       - id: c_monthtitle
         type: Text
         name: monthTitle
@@ -195,7 +199,7 @@ windows:
           textAlign: center
           widthSizing: fill
         mobile:
-          width: 294
+          width: 266
       - id: c_next
         type: Button
         name: next
@@ -212,6 +216,10 @@ windows:
           padding: 1 6
           tooltip: Next month
           ariaLabel: Next month
+        mobile:
+          padding: 8 12
+          height: 40
+          width: 42
       - id: c_calendargrid
         type: Box
         name: calendarGrid
@@ -1860,6 +1868,9 @@ userControls:
           ariaLabel: Analog clock face
           heightSizing: fill
           widthSizing: fill
+        mobile:
+          height: 260
+          width: 260
     tray:
       - id: t_tick
         kind: Timer

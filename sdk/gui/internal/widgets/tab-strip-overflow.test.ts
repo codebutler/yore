@@ -188,3 +188,36 @@ test("a plain Tabs strip overflows the same way", async () => {
   // 200 − 26 = 174: three tabs.
   expect(await menuLabels(button)).toEqual(["t3", "t4", "t5", "t6", "t7", "t8", "t9"]);
 });
+
+test("a narrow connected TabbedPane scrolls horizontally with full unshrunk tabs instead of crushing labels", () => {
+  const current = signal("status");
+  const pane = new TabbedPane(
+    [
+      { value: "status", label: "Status" },
+      { value: "sharing", label: "File Sharing" },
+      { value: "web", label: "Web Site" },
+      { value: "shell", label: "Remote Shell" },
+      { value: "remote", label: "Remote Desktop" },
+    ],
+    { variant: "connected" },
+  ).bindValue(current);
+  const renderer = new RowRenderer();
+  renderer.strip = pane.strip;
+  widgetKernel(pane).mount(renderer, "root");
+
+  // At 200px (narrow, 5 * 50px + gaps = 258px > 200px): horizontal scroll engages,
+  // all tabs stay visible with shrink: 0, no » button.
+  renderer.width = 200;
+  renderer.emit({ type: "resize", id: pane.strip.id, width: 200, height: 30 });
+  expect(widgetKernel(pane.strip).state.layout.overflowX).toBe("auto");
+  const tabs = pane.strip.childNodes as Widget[];
+  expect(tabs).toHaveLength(5);
+  expect(tabs.every((t) => !t.isHidden())).toBe(true);
+  expect(tabs.every((t) => widgetKernel(t).state.layout.shrink === 0)).toBe(true);
+
+  // Widening past 520px restores normal non-scrolling connected desktop strip.
+  renderer.width = 640;
+  renderer.emit({ type: "resize", id: pane.strip.id, width: 640, height: 30 });
+  expect(widgetKernel(pane.strip).state.layout.overflowX).toBeUndefined();
+  expect(tabs.every((t) => widgetKernel(t).state.layout.shrink === undefined)).toBe(true);
+});

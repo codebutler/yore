@@ -2631,3 +2631,46 @@ test("D6 ignores peers with a different key and Escape cancels a cross-window dr
     winSame.dispose();
   }
 });
+
+test("narrow DockLayout projects docked panels to collapsed auto-hide drawers without mutating persisted state", () => {
+  const saved = store();
+  const env = hostEnvironment(800);
+  const { dock, props, layers, center } = fixture({ persistKey: "compact.test" });
+  const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
+  try {
+    // Desktop: docked frames render beside center.
+    expect(dock._isCompact()).toBe(false);
+    expect(frames(dock).length).toBe(2);
+    expect(within(center, dock)).toBe(true);
+    expect(saved.size).toBe(0);
+
+    // Narrow to 390px: panels project to collapsed edge strips, center gets full stage,
+    // canonical desktop layout and persisted store remain untouched.
+    env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
+    expect(dock._isCompact()).toBe(true);
+    expect(dock.value().root.kind).toBe("split");
+    expect(saved.size).toBe(0);
+    // Open a projected panel via show(): slides out as an overlay drawer.
+    dock.show("props");
+    expect(dock.slidOut()).toBe("props");
+    expect(within(props, dock)).toBe(true);
+    expect(saved.size).toBe(0);
+
+    // Unpin on a projected panel closes the drawer without mutating canonical layout.
+    dock.unpin("props");
+    expect(dock.slidOut()).toBeNull();
+    expect(dock.value().root.kind).toBe("split");
+    expect(saved.size).toBe(0);
+
+    // Widen back to desktop (> 600px): exact desktop docked frames restore with content intact.
+    env.renderer.emit({ type: "resize", id: dock.id, width: 800, height: 600 });
+    expect(dock._isCompact()).toBe(false);
+    expect(frames(dock).length).toBe(2);
+    expect(within(props, dock)).toBe(true);
+    expect(within(layers, dock)).toBe(true);
+    expect(saved.size).toBe(0);
+  } finally {
+    mounted.dispose();
+    env.environment.dispose();
+  }
+});

@@ -36,6 +36,7 @@ import { populateAttendeePicker } from "./people-picker.ts";
 import type { CalendarFolder } from "./store.ts";
 import { meetingPhase, type BuzzMeeting } from "./meeting.ts";
 import { now } from "../../sdk/std/time.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 
 interface RecurRule {
   freq: string;
@@ -132,8 +133,15 @@ export interface EditorDriver {
 }
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
-  const row = new Box().flexRow().items(align).gap(8).size(14);
-  row.child(new Text(label).flexNone().textAlign("right").w(70).foreground(fg(0.7)).size(13));
+  const row = new Box().flexRow().items(align).gap(8).size(14).minW(0);
+  row.child(
+    new Text(label)
+      .flexNone()
+      .textAlign("right")
+      .w(isMobile() ? 60 : 70)
+      .foreground(fg(0.7))
+      .size(13),
+  );
   for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
   return row;
 }
@@ -182,20 +190,22 @@ function buildForm(
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
+  const mobile = isMobile();
   const category = new Select(CATEGORIES.map((item) => ({ value: item.key, label: item.label })))
     .subtleCaret()
     .popupStyle("context")
-    .w(140)
+    .wFull()
+    .minW(0)
     .padL(22)
     .flexRow()
     .items("center")
     .gap(6)
-    .letterSpacing(0.05)
-    .flexNone();
+    .letterSpacing(0.05);
   const categoryControl = new Box()
     .relative()
-    .w(140)
-    .flexNone()
+    .grow()
+    .minW(0)
+    .maxW(mobile ? 240 : 140)
     .children([category, categorySwatch.absolute().left(7).top("50%").mT(-5).noPointer()]);
   const location = editorInput(new Input().maxLen(200)).grow().minW(0);
 
@@ -211,11 +221,10 @@ function buildForm(
   const attendeePicker = new Box().flexCol().child(
     new Button("+ Add invitee")
       .w("fit-content")
-      .w(91.0625)
-      .h(22)
-      .padX(8)
-      .padY(0)
-      .size(13)
+      .minH(mobile ? 36 : 22)
+      .padX(mobile ? 12 : 8)
+      .padY(mobile ? 6 : 0)
+      .size(mobile ? 14 : 13)
       .letterSpacing("inherit")
       .lineHeight("20px")
       .rounded(2)

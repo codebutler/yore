@@ -1,5 +1,5 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
-import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
+import { checkControlMetrics, checkControlPaint } from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
 import { paintTransform, type PaintTransform } from "./paint-transform.ts";
@@ -33,7 +33,7 @@ import {
 } from "./float-wrap.ts";
 import {
   ICON_LAYOUT_DEFAULTS,
-  phoneTextControlStyle,
+  phoneControlStyle,
   resolveWidgetStyle,
   type WidgetPaintContext,
   widgetPaintContext,
@@ -1237,13 +1237,15 @@ export class EngineSceneLayout implements LaidOutScene {
                       : null,
                   }
                 : null;
+            const mobile = environment.frameOptions?.mobile === true;
+            const checkMetrics = checkControlMetrics(mobile);
             const frame: { layout: LayoutState; paint: PaintState } | undefined = frameEnv
               ? frameRootBase(frameEnv)
               : bareCheck
                 ? {
                     layout: {
-                      width: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
-                      height: { unit: "px" as const, value: CHECK_CONTROL_DEFAULTS.size },
+                      width: { unit: "px" as const, value: checkMetrics.size },
+                      height: { unit: "px" as const, value: checkMetrics.size },
                       grow: 0,
                       shrink: 0,
                     },
@@ -1252,7 +1254,7 @@ export class EngineSceneLayout implements LaidOutScene {
                         node.state.control.checked ?? false,
                         node.state.control.enabled !== false,
                       ),
-                      ...(node.kind === "radio" ? { radius: CHECK_CONTROL_DEFAULTS.size / 2 } : {}),
+                      ...(node.kind === "radio" ? { radius: checkMetrics.size / 2 } : {}),
                     },
                   }
                 : node.kind === "slider"
@@ -1260,6 +1262,7 @@ export class EngineSceneLayout implements LaidOutScene {
                       layout: sliderLayout(
                         node.state.control.orientation,
                         node.state.control.marks,
+                        mobile,
                       ),
                       paint:
                         node.state.control.enabled === false
@@ -1288,14 +1291,19 @@ export class EngineSceneLayout implements LaidOutScene {
               ),
               frame,
             );
-            if (
-              (node.kind === "text-field" || node.kind === "text-area") &&
-              environment.frameOptions?.mobile
-            )
-              resolved = phoneTextControlStyle(node.kind, resolved, {
-                layout: node.state.layout,
-                paint: node.state.paint,
-              });
+            if (mobile)
+              resolved = phoneControlStyle(
+                node.kind,
+                resolved,
+                {
+                  layout: node.state.layout,
+                  paint: node.state.paint,
+                },
+                {
+                  compoundCheckControl:
+                    (node.kind === "checkbox" || node.kind === "radio") && !bareCheck,
+                },
+              );
             if (frameEnv) resolved.paint = { ...resolved.paint, ...frameRootOverride(frameEnv) };
             // An equal result keeps the remembered objects, so what follows can
             // compare them by identity.
@@ -1747,11 +1755,13 @@ export class EngineSceneLayout implements LaidOutScene {
             resolved.paint.scrollbar !== "none" &&
             !hiddenSubtree.has(id)
           ) {
-            const size = paperScrollbars
-              ? SCROLLBAR_DEFAULTS.paper.size
-              : resolved.paint.scrollbar === "thin" || thinScrollbars.has(id)
-                ? SCROLLBAR_DEFAULTS.thinSize
-                : SCROLLBAR_DEFAULTS.size;
+            const size = environment.frameOptions?.mobile
+              ? SCROLLBAR_DEFAULTS.mobileSize
+              : paperScrollbars
+                ? SCROLLBAR_DEFAULTS.paper.size
+                : resolved.paint.scrollbar === "thin" || thinScrollbars.has(id)
+                  ? SCROLLBAR_DEFAULTS.thinSize
+                  : SCROLLBAR_DEFAULTS.size;
             scrollbarSizes.set(id, size);
             const shown = this.#scrollbars.get(id);
             gutter = {
@@ -1856,9 +1866,10 @@ export class EngineSceneLayout implements LaidOutScene {
                 paint,
               )
             : undefined;
+          const checkMetrics = checkControlMetrics(environment.frameOptions?.mobile === true);
           const lead =
             node.kind === "checkbox" || node.kind === "radio"
-              ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
+              ? checkMetrics.size + (resolved.layout.gap ?? checkMetrics.gap)
               : 0;
           const styled = node.state.content.styledText ?? null;
           const textInputs =
@@ -2084,7 +2095,7 @@ export class EngineSceneLayout implements LaidOutScene {
                 );
                 return {
                   width: measured.width + lead,
-                  height: Math.max(lead ? CHECK_CONTROL_DEFAULTS.size : 0, measured.height),
+                  height: Math.max(lead ? checkMetrics.size : 0, measured.height),
                 };
               },
               intrinsicMinimum,
@@ -2453,9 +2464,10 @@ export class EngineSceneLayout implements LaidOutScene {
             textRect: Rect | undefined,
             textClipRect: Rect | undefined;
           if (node.kind === "checkbox" || node.kind === "radio") {
+            const checkMetrics = checkControlMetrics(environment.frameOptions?.mobile === true);
             checkRect = rect;
             if (style.text !== null) {
-              const size = CHECK_CONTROL_DEFAULTS.size;
+              const size = checkMetrics.size;
               const offset =
                 style.layout.align === "center"
                   ? (contentRect.height - size) / 2
@@ -2472,7 +2484,7 @@ export class EngineSceneLayout implements LaidOutScene {
                 width: size,
                 height: size,
               };
-              const lead = size + (style.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap);
+              const lead = size + (style.layout.gap ?? checkMetrics.gap);
               textRect = {
                 ...contentRect,
                 left: contentRect.left + lead,
@@ -3889,8 +3901,9 @@ export function textFieldLineStyle(
 function sliderLayout(
   orientation: "horizontal" | "vertical" | undefined,
   marks: ControlState["marks"],
+  mobile = false,
 ) {
-  const { width, height, margin } = sliderIntrinsicSize(orientation, marks);
+  const { width, height, margin } = sliderIntrinsicSize(orientation, marks, mobile);
   return {
     width: { unit: "px" as const, value: width },
     height: { unit: "px" as const, value: height },

@@ -9,6 +9,7 @@ import {
   TABS_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
   drawsMenuCaret,
+  phoneControlStyle,
   phoneTextControlStyle,
   resolveWidgetStyle,
   widgetPaintContext,
@@ -45,6 +46,72 @@ describe("shared widget defaults", () => {
     });
     expect(custom.layout.minHeight).toEqual({ unit: "px", value: 60 });
     expect(custom.paint.typography?.size).toBe(20);
+  });
+  test("phoneControlStyle enlarges standard interactive recipes while keeping authored overrides", () => {
+    const btn = phoneControlStyle(
+      "button",
+      resolveWidgetStyle({}, { recipe: "button" }, { kind: "button" }),
+      { layout: {}, paint: { recipe: "button" } },
+    );
+    expect(btn.layout.minHeight).toEqual({ unit: "px", value: 40 });
+    expect(btn.layout.padding).toEqual({ top: 8, right: 16, bottom: 8, left: 16 });
+
+    const fixedBtn = phoneControlStyle(
+      "button",
+      resolveWidgetStyle(
+        { height: { unit: "px", value: 20 }, padding: { top: 0, right: 2, bottom: 0, left: 2 } },
+        { recipe: "button" },
+        { kind: "button" },
+      ),
+      {
+        layout: {
+          height: { unit: "px", value: 20 },
+          padding: { top: 0, right: 2, bottom: 0, left: 2 },
+        },
+        paint: { recipe: "button" },
+      },
+    );
+    expect(fixedBtn.layout.minHeight).toBeUndefined();
+    expect(fixedBtn.layout.padding).toEqual({ top: 0, right: 2, bottom: 0, left: 2 });
+
+    const tool = phoneControlStyle(
+      "button",
+      resolveWidgetStyle({}, { recipe: "tool-button" }, { kind: "button" }),
+      { layout: {}, paint: { recipe: "tool-button" } },
+    );
+    expect(tool.layout.minWidth).toEqual({ unit: "px", value: 36 });
+    expect(tool.layout.minHeight).toEqual({ unit: "px", value: 36 });
+
+    const sel = phoneControlStyle(
+      "box",
+      resolveWidgetStyle({ paddingRight: 3 }, { recipe: "select" }, { kind: "box" }),
+      { layout: { paddingRight: 3 }, paint: { recipe: "select" } },
+    );
+    expect(sel.layout.minHeight).toEqual({ unit: "px", value: 44 });
+    expect(sel.paint.typography?.size).toBe(16);
+
+    const tab = phoneControlStyle(
+      "button",
+      resolveWidgetStyle({}, { recipe: "tab-connected" }, { kind: "button" }),
+      { layout: {}, paint: { recipe: "tab-connected" } },
+    );
+    expect(tab.layout.minHeight).toEqual({ unit: "px", value: 38 });
+
+    const seg = phoneControlStyle(
+      "button",
+      resolveWidgetStyle({}, { recipe: "segmented-item" }, { kind: "button" }),
+      { layout: {}, paint: { recipe: "segmented-item" } },
+    );
+    expect(seg.layout.minHeight).toEqual({ unit: "px", value: 38 });
+
+    const check = phoneControlStyle(
+      "checkbox",
+      resolveWidgetStyle({ gap: 6 }, {}, { kind: "checkbox" }),
+      { layout: { gap: 6 }, paint: {} },
+      { compoundCheckControl: true },
+    );
+    expect(check.layout.minHeight).toEqual({ unit: "px", value: 44 });
+    expect(check.layout.gap).toBe(10);
   });
   test("cleared frame paint and layout reveal the shared base", () => {
     const result = resolveWidgetStyle(

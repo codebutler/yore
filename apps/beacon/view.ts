@@ -1,5 +1,5 @@
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
+import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -57,6 +57,7 @@ import {
   Progress,
   DockLayout,
   dockCenter,
+  closePanel,
   dockLayout,
   dockSplit,
   dockTabs,
@@ -123,6 +124,7 @@ const TRAY_ID = "beacon";
 const BEACON_DEFAULT_LAYOUT = dockLayout(
   dockSplit("x", [dockTabs(["feeds"]), dockCenter()], [180, 1]),
 );
+const BEACON_MOBILE_LAYOUT = closePanel(BEACON_DEFAULT_LAYOUT, "feeds");
 
 // Post bodies render in a sandboxed iframe — they arrive from untrusted peers
 // and arbitrary feeds, so raw-HTML passthrough must never execute. `sandbox`
@@ -1187,7 +1189,11 @@ function beaconView(
     min: 180,
     max: 520,
   });
-  const dock = new DockLayout({ persistKey: "beacon.dock", defaultLayout: BEACON_DEFAULT_LAYOUT })
+  const mobile = isMobile();
+  const dock = new DockLayout({
+    persistKey: mobile ? "beacon.dock.mobile" : "beacon.dock",
+    defaultLayout: mobile ? BEACON_MOBILE_LAYOUT : BEACON_DEFAULT_LAYOUT,
+  })
     .panel({ id: "feeds", title: "Feeds", icon: "rss-square", minWidth: 140, content: sidebar })
     .floating()
     .center(listSplit)

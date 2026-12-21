@@ -228,7 +228,7 @@ test("stale menu requests and disposed environments cannot mount late results", 
 });
 
 test("a submenu owns fast keyboard input before renderer readiness completes", async () => {
-  const host = recordingEnvironment();
+  const host = recordingEnvironment(800);
   let ready!: () => void;
   const pending = new Promise<void>((resolve) => {
     ready = resolve;
@@ -268,8 +268,8 @@ test("a submenu owns fast keyboard input before renderer readiness completes", a
 });
 
 test("menu outside-press exemptions use surfaces from the same environment", async () => {
-  const a = recordingEnvironment(),
-    b = recordingEnvironment();
+  const a = recordingEnvironment(800),
+    b = recordingEnvironment(800);
   try {
     a.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
     b.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);

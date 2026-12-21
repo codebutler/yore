@@ -66,6 +66,19 @@ test("a manifest whose worker entry the build cannot read is named", () => {
   ]);
 });
 
+test("a defined Wren bootstrap is carried; a forwarded one is left alone", () => {
+  const source = [
+    'export const init = { identity: null, wrenBootstrapUrl: new URL("../wren/boot.ts", import.meta.url).href };',
+    "export const forwarded = { wrenBootstrapUrl: options.wrenBootstrapUrl ?? init.wrenBootstrapUrl };",
+    "export const odd = { wrenBootstrapUrl: new URL(name, import.meta.url).href };",
+  ].join("\n");
+  const reading = readAppWorkerEntries("shell/boot.ts", source, "/repo");
+  expect(reading.entries).toEqual(["wren/boot.ts"]);
+  expect(reading.unreadable).toEqual([
+    "shell/boot.ts:3: wrenBootstrapUrl: new URL(name, import.meta.url).href",
+  ]);
+});
+
 test("the iOS desktop carries every app's worker entry, and starts the app worker", () => {
   // Read independently of the graph walk: every app folder's manifest that
   // names a worker entry with the literal form.
@@ -84,7 +97,11 @@ test("the iOS desktop carries every app's worker entry, and starts the app worke
   expect(expected.length).toBeGreaterThan(0);
   expect(expected).toContain("apps/glyphs/index.ts");
   expect(expected).toContain("apps/atlas/index.ts");
-  expect(appWorkerEntries(DESKTOP)).toEqual(expected);
+  // Scribe, Slide and Wrench (`workerWren`) start their worker with the
+  // Wren bindings bootstrap the desktop names (shell/boot-services-full.ts).
+  expect(appWorkerEntries(DESKTOP)).toEqual(
+    [...expected, "sdk/wren/bootstrap-worker-bindings.ts"].sort(),
+  );
   expect(packagedWorkers(DESKTOP).programs).toContain(APP_WORKER);
 }, 120_000);
 

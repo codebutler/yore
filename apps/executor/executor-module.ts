@@ -96,9 +96,10 @@ export function executorModule(value: unknown): ExecutorModule {
 }
 
 export async function loadExecutorFactory(): Promise<ExecutorFactory> {
-  const loaded: unknown = await import(
-    new URL("../../vendor/executor/executor.mjs", import.meta.url).href
-  );
+  // A literal specifier, so a packaged desktop compiles the glue in: an
+  // ahead-of-time executable (iOS) runs no code read from disk, and refused
+  // the computed URL this used to be.
+  const loaded: unknown = await import("../../vendor/executor/executor.mjs");
   if (!record(loaded) || typeof loaded.default !== "function") {
     throw new TypeError("Executor vendor module has no factory");
   }

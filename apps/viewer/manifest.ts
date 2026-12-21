@@ -7,7 +7,7 @@ export const manifest = {
   icon: "px-sunglasses",
   fileIcon: "px-file-text",
   description: "PDF document and 3D model viewer.",
-  credits: [CREDITS.pdfjs],
+  credits: [CREDITS.pdfium],
   keywords: [
     "pdf",
     "document",

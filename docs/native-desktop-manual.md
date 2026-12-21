@@ -230,17 +230,42 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   and Homebrew LLVM's `llvm-nm` and `llvm-strip` on `PATH`.
 - `--out` must be outside the checkout. The template is `<natives dir>/template`.
   Use `--target device` with `build/release-ios` for a device template.
+- To relink after a native-host change without touching a Skia checkout or
+  SDL build that others share, add `--prebuilt-skia` (link the archives
+  already in `<skia>/out/Ios-<target>`, no `gn gen`/`ninja`) and
+  `--prebuilt-sdl` (link `<natives dir>/sdl` as installed). Copy an existing
+  natives dir to `--out` first so its SDL install is there.
+- It writes `<natives dir>/template.stamp.json`: the checkout's commit and a
+  sha256 of every native source the template is linked from (yore-native, the
+  Skia bindings, Yoga's bridge, the entry, the Skia and Yoga pins, and the two
+  link scripts; `scripts/native/bun-ios/template-stamp.ts` lists them).
+  `build-app.ts --ios-sim|--ios` and `build-ios-desktop.ts` refuse a template
+  whose stamp differs from their checkout, naming each changed, new or removed
+  file, a template with no stamp, and one replaced without its stamp.
+  `--allow-stale-template` builds anyway and prints what differs.
+  yore-native's macOS-only modules (`macos/`, `pdfkit.rs`, `probes/`,
+  `rtc.rs`, `webgl.rs` and the binaries) are left out of the stamp, so a
+  macOS-only change does not make an iOS template stale. The checkout needs
+  `bun install`, because the stamp step reads zod.
 
 **3. Build and launch.** Compile with a macOS fork Bun of the same revision:
 `vendor/bun/build.sh`'s Bun, or the `bun-ios` macOS build from step 1.
 
 ```sh
 BUN=<macOS fork Bun>
+export YORE_SKIA_FFI_LIBRARY=<ffi dir>/libyore-skia.dylib   # draws the app icon
 "$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --version 0.1.0 \
   --ios-sim <natives dir>/template --bundle <out>/Calc.app <work dir>
 "$BUN" scripts/native/scriptc/standalone/build-ios-desktop.ts --version 0.1.0 \
   --ios-sim <natives dir>/template --bundle <out>/Yore.app <work dir>
 ```
+
+The app icon is the app's glyph on an opaque, full-bleed tile (iOS rounds
+the corners), drawn at 1024 and compiled by `xcrun actool` into the bundle's
+`Assets.car` and Info.plist icon keys. Drawing an SVG glyph needs a macOS
+Skia FFI library ([Standalone Mac apps](#standalone-mac-apps) builds one):
+`YORE_SKIA_FFI_LIBRARY`, or `--icon-library <dylib>` on either script.
+Without it the build warns and the bundle has no icon.
 
 The bundle is flat (`Calc.app/Calc`, `Calc.app/app/…`) and signed ad hoc,
 which the Simulator accepts. Its bundle ID is `computer.yore.<app id>`;

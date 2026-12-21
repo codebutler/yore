@@ -46,7 +46,7 @@ describe("proxy registry", () => {
       },
     };
     rebuildProxyTable(apps);
-    expect(getProxyBinding(80)?.appId).toBe("server");
+    expect(getProxyBinding(80)?.owner).toBe("server");
     expect(getProxyBinding(8000)?.protocol).toBe("http");
     expect(listProxyBindings()).toHaveLength(2);
     await loadProxy("server");
@@ -74,37 +74,50 @@ describe("proxy registry", () => {
     expect(() => rebuildProxyTable(apps)).toThrow(ProxyPortConflictError);
   });
 
+  test("an owner that is both an app and a system service is refused", () => {
+    const manifest = {
+      identity: "yore",
+      listen: [{ port: 25, protocol: "smtp" }],
+      module: () => fixturePromise(() => fakeMod("x")),
+    };
+    expect(() =>
+      rebuildProxyTable({ yorepost: { proxy: manifest } }, { yorepost: manifest }),
+    ).toThrow("both an app and a system service");
+  });
+
   test("missing proxy → null binding", () => {
     rebuildProxyTable({ calc: {} });
     expect(getProxyBinding(80)).toBeUndefined();
     expect(listProxyBindings()).toEqual([]);
   });
 
-  test("real app proxy manifests register without port conflicts and lazy-load", async () => {
-    const [yorenet, buzz, filer, mail] = await Promise.all([
+  test("real app proxy manifests and the system's register without port conflicts and lazy-load", async () => {
+    const [yorenet, buzz, filer, system] = await Promise.all([
       import("../../../../../apps/settings-yorenet/manifest.ts"),
       import("../../../../../apps/buzz/manifest.ts"),
       import("../../../../../apps/filer/manifest.ts"),
-      import("../../../../../apps/mail/manifest.ts"),
+      import("./system-proxies.ts"),
     ]);
-    rebuildProxyTable({
-      "settings-yorenet": yorenet.manifest,
-      buzz: buzz.manifest,
-      filer: filer.manifest,
-      mail: mail.manifest,
-    });
-    expect(getProxyBinding(80)?.appId).toBe("settings-yorenet");
-    expect(getProxyBinding(443)?.appId).toBe("settings-yorenet");
+    rebuildProxyTable(
+      {
+        "settings-yorenet": yorenet.manifest,
+        buzz: buzz.manifest,
+        filer: filer.manifest,
+      },
+      system.SYSTEM_PROXIES,
+    );
+    expect(getProxyBinding(80)?.owner).toBe("settings-yorenet");
+    expect(getProxyBinding(443)?.owner).toBe("settings-yorenet");
     expect(getProxyBinding(443)?.protocol).toBe("https");
-    expect(getProxyBinding(6667)?.appId).toBe("buzz");
-    expect(getProxyBinding(5190)?.appId).toBe("buzz");
-    expect(getProxyBinding(5640)?.appId).toBe("filer");
-    expect(getProxyBinding(25)?.appId).toBe("mail");
-    expect(getProxyBinding(587)?.appId).toBe("mail");
-    expect(getProxyBinding(143)?.appId).toBe("mail");
+    expect(getProxyBinding(6667)?.owner).toBe("buzz");
+    expect(getProxyBinding(5190)?.owner).toBe("buzz");
+    expect(getProxyBinding(5640)?.owner).toBe("filer");
+    expect(getProxyBinding(25)?.owner).toBe("yorepost");
+    expect(getProxyBinding(587)?.owner).toBe("yorepost");
+    expect(getProxyBinding(143)?.owner).toBe("yorepost");
 
     const filerMod = await loadProxy("filer");
-    const mailMod = await loadProxy("mail");
+    const mailMod = await loadProxy("yorepost");
     expect(typeof filerMod.handleConnection).toBe("function");
     expect(typeof mailMod.handleConnection).toBe("function");
   });

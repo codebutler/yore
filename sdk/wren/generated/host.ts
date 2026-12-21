@@ -21,6 +21,7 @@ import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
 import { bindings as m_gui_status } from "./gui/status/host.ts";
 import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
+import { bindings as m_gui_table } from "./gui/table/host.ts";
 import { bindings as m_gui_toolbar_item } from "./gui/toolbar-item/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
@@ -38,6 +39,7 @@ import { bindings as m_net_rooms } from "./net/rooms/host.ts";
 import { bindings as m_net_socket } from "./net/socket/host.ts";
 import { bindings as m_net_testing } from "./net/testing/host.ts";
 import { bindings as m_net_yorelink } from "./net/yorelink/host.ts";
+import { bindings as m_net_yorenews } from "./net/yorenews/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_system_appearance } from "./system/appearance/host.ts";
@@ -57,6 +59,7 @@ import { bindings as m_system_packages } from "./system/packages/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
 import { bindings as m_system_presence } from "./system/presence/host.ts";
 import { bindings as m_system_program } from "./system/program/host.ts";
+import { bindings as m_system_proof_inspector } from "./system/proof-inspector/host.ts";
 import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_screensaver } from "./system/screensaver/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
@@ -89,6 +92,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_status,
   ...m_gui_styled_document,
   ...m_gui_styled_text,
+  ...m_gui_table,
   ...m_gui_toolbar_item,
   ...m_gui_toolkit,
   ...m_gui_tools,
@@ -106,6 +110,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_net_socket,
   ...m_net_testing,
   ...m_net_yorelink,
+  ...m_net_yorenews,
   ...m_std_time,
   ...m_std_timers,
   ...m_system_appearance,
@@ -125,6 +130,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_prefs,
   ...m_system_presence,
   ...m_system_program,
+  ...m_system_proof_inspector,
   ...m_system_screen,
   ...m_system_screensaver,
   ...m_system_scripting_apps,

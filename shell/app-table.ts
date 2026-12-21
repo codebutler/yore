@@ -18,7 +18,6 @@ import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
 import { manifest as butlerManifest } from "../apps/butler/manifest.ts";
 import { manifest as wireManifest } from "../apps/wire/manifest.ts";
 import { manifest as chirpManifest } from "../apps/chirp/manifest.ts";
-import { manifest as beaconManifest } from "../apps/beacon/manifest.ts";
 import { manifest as ampManifest } from "../apps/amp/manifest.ts";
 import { manifest as camManifest } from "../apps/cam/manifest.ts";
 import { manifest as grooveManifest } from "../apps/groove/manifest.ts";
@@ -32,7 +31,6 @@ import { manifest as scribeManifest } from "../apps/scribe/manifest.ts";
 import { manifest as pageManifest } from "../apps/page/manifest.ts";
 import { manifest as sheetManifest } from "../apps/sheet/manifest.ts";
 import { manifest as slideManifest } from "../apps/slide/manifest.ts";
-import { manifest as mailManifest } from "../apps/mail/manifest.ts";
 import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
@@ -92,7 +90,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   butler: butlerManifest,
   wire: wireManifest,
   chirp: chirpManifest,
-  beacon: beaconManifest,
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,
@@ -108,7 +105,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   page: pageManifest,
   sheet: sheetManifest,
   slide: slideManifest,
-  mail: mailManifest,
   brush: brushManifest,
   burst: burstManifest,
   wrench: wrenchManifest,

@@ -115,8 +115,6 @@
       "byArea": {
         "apps/amp/backend-soundfont.ts": 1,
         "apps/archiver/store.ts": 1,
-        "apps/beacon/service": 2,
-        "apps/beacon/view.ts": 2,
         "apps/butler/llm.ts": 4,
         "apps/butler/store.ts": 1,
         "apps/cards/view.ts": 1,

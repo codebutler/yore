@@ -777,14 +777,37 @@ export function createAppRuntime({
     return appWindows(id).some((w) => !windowSystem(w).frameState().minimized);
   }
 
+  // `localStorage["yore.apps.quitDebug"]="1"` traces why an app keeps
+  // running or quits: its tray icons coming and going, each maybe-quit
+  // check, and each record discarded ([apps-quit]).
+  function quitDbg(message: string, id: string, rec?: ProcessRecord): void {
+    if (readLocalStorage("yore.apps.quitDebug") !== "1") return;
+    console.log(
+      `[apps-quit] ${message} ${id}`,
+      rec
+        ? {
+            liveWindow: rec.hasLiveWindow(),
+            windows: rec.windows.size,
+            tray: rec.tray.size,
+            keepAlives: rec.keepAlives.size,
+          }
+        : "(no record)",
+    );
+  }
+
   function registerTrayIcon(
     trayId: string,
     token: object | null | undefined,
     onOwnerTeardown?: () => void,
   ) {
     const ownerId = trayOwnerFor(trayId);
-    if (!ownerId || !token) return;
-    ensureRecord(ownerId).tray.set(token, onOwnerTeardown ?? null);
+    if (!ownerId || !token) {
+      quitDbg(`tray icon ${trayId} has no owner app`, ownerId ?? "-");
+      return;
+    }
+    const rec = ensureRecord(ownerId);
+    rec.tray.set(token, onOwnerTeardown ?? null);
+    quitDbg(`tray icon ${trayId} added to`, ownerId, rec);
     notifyProcessesChanged();
   }
   function unregisterTrayIcon(trayId: string, token: object) {
@@ -792,6 +815,7 @@ export function createAppRuntime({
     const rec = ownerId && processes.get(ownerId);
     if (!rec) return;
     rec.tray.delete(token);
+    quitDbg(`tray icon ${trayId} removed from`, ownerId, rec);
     notifyProcessesChanged();
   }
 
@@ -1008,6 +1032,7 @@ export function createAppRuntime({
     cleanupFailures?: unknown[],
   ) {
     if (rec.tearingDown || quiescingRecords.has(rec)) return;
+    quitDbg("discardRecord", id, rec);
     const wasPublished = processes.get(id) === rec;
     rec.tearingDown = true;
     rec.operationRevision++;
@@ -1114,7 +1139,9 @@ export function createAppRuntime({
     assertLive();
     const rec = processes.get(id);
     if (!rec || rec.quitting) return;
-    if (rec.keepsRunning()) return;
+    const keeps = rec.keepsRunning();
+    quitDbg(keeps ? "maybeQuit keeps" : "maybeQuit discards", id, rec);
+    if (keeps) return;
     discardRecord(id, rec);
   }
 
@@ -1720,8 +1747,12 @@ export function createAppRuntime({
     // unregistering, notifying subscribers, or scheduling maybe-quit work.
     if (!rec?.windows.has(appWindow)) return;
     if (settlement.disposition === "detached") unregisterWindow(id, appWindow);
+    quitDbg(`window closed (${settlement.disposition})`, id, rec);
     scheduleOperation(() => {
-      if (processes.get(id) === rec && !rec.quitting && !rec.keepsRunning()) discardRecord(id, rec);
+      if (processes.get(id) === rec && !rec.quitting && !rec.keepsRunning()) {
+        quitDbg("last window closed: discards", id, rec);
+        discardRecord(id, rec);
+      }
     }, 0);
   });
 

@@ -88,6 +88,25 @@ test("the divider is a focusable vertical separator between two panes", () => {
   expect(widgetKernel(split.paneA).state.layout.width).toEqual({ unit: "px", value: 200 });
 });
 
+test("orientation stacks the panes, the fixed pane keeping its size along the new direction", () => {
+  const split = new SplitView(new Box(), new Box(), { defaultPx: 200 });
+  const before = split.divider;
+  split.orientation("vertical");
+  expect(split.getOrientation()).toBe("vertical");
+  expect(split.childNodes).toEqual([split.paneA, split.divider, split.paneB]);
+  expect(split.divider).not.toBe(before);
+  expect(before.lifecycle).toBe("disposed");
+  expect(widgetKernel(split.divider).state.semantics.orientation).toBe("horizontal");
+  expect(widgetKernel(split.divider).state.paint.cursor).toBe("row-resize");
+  expect(widgetKernel(split.paneA).state.layout.width).toBeUndefined();
+  expect(widgetKernel(split.paneA).state.layout.height).toEqual({ unit: "px", value: 200 });
+  // A hidden pane hides the new divider too.
+  split.showB(false);
+  expect(split.divider.isHidden()).toBe(true);
+  split.orientation("horizontal");
+  expect(widgetKernel(split.paneA).state.layout.width).toEqual({ unit: "px", value: 200 });
+});
+
 test("a split self-grows and resets both automatic minimums", () => {
   const split = new SplitView(new Box(), new Box());
   expect(widgetKernel(split).state.layout).toMatchObject({
@@ -414,6 +433,9 @@ test("horizontal SplitView enters compact drawer mode below compactBelowPx witho
   expect(split.paneB.isHidden()).toBe(false);
   expect(split.divider.isHidden()).toBe(true);
   expect(split.isShowA()).toBe(true);
+  // The shown pane positions what is placed in it (not the split, whose top
+  // is the compact bar).
+  expect(widgetKernel(split.paneB).state.layout.position).toBe("relative");
   expect(values.size).toBe(0);
 
   // Opening the drawer overlays paneA without mutating storage.

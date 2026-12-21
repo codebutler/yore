@@ -87,6 +87,15 @@ export const Box = defineClass("Box", {
         reads: t.string,
       },
     ),
+    scrolling: prop(
+      t.enum(["both", "horizontal", "vertical", "none"]),
+      'Scrolls the box\'s content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).',
+      {
+        wren: { get: "return this.getScrolling()", set: "this.scrolling(value)" },
+        reads: t.enum(["both", "horizontal", "vertical", "none"]),
+        docs: '```wren\nimport "gui/toolkit" for Box\nvar pane = Box.new().scrolling("vertical")\nSystem.print(pane.getScrolling()) //> vertical\n```',
+      },
+    ),
     bordered: prop(
       t.bool,
       "Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.",
@@ -136,6 +145,21 @@ export const Box = defineClass("Box", {
       'The rows a grid box has, as relative shares ("" for rows sized by content).',
     ),
     getGridColumns: method({}, t.num, "The number of columns a grid box has."),
+    scrolling: method(
+      { value: t.enum(["both", "horizontal", "vertical", "none"]) },
+      t.void,
+      'Scrolls the box\'s content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nvar pane = Box.new().scrolling("vertical")\nSystem.print(pane.getScrolling()) //> vertical\n```',
+      },
+    ),
+    getScrolling: method(
+      {},
+      t.enum(["both", "horizontal", "vertical", "none"]),
+      "Which ways the box scrolls content that does not fit.",
+    ),
     bordered: method(
       { value: t.optional(t.bool) },
       t.void,

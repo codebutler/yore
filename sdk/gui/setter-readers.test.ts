@@ -780,6 +780,8 @@ const WIDGET_SAMPLES = ["Box", "Button", "Input", "Checkbox", "Select", "Text"];
 /** Representative non-default values, where the parameter type alone does not say. */
 const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown }> = {
   "Widget.editOperations": { value: ["copy", "select-all"] },
+  "SplitView.mobileBehavior": { value: "stack" },
+  "ListDetail.mobileBehavior": { value: "stack" },
   "Widget.role": { value: "list" },
   "Widget.checkedState": { value: true },
   "Widget.floatSide": { value: "left" },
@@ -807,6 +809,9 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Widget.margin": { value: new Insets(1, 2, 3, 4) },
   "Box.borderColor": { value: Color.accent },
   "Box.borderEdges": { value: "top" },
+  "Box.scrolling": { value: "vertical" },
+  "Preview.letter": { value: "41" },
+  "Sidebar.groups": { value: [{ items: [{ id: "inbox", label: "Inbox", badgeCount: 3 }] }] },
   "Widget.padding": { value: new Insets(2, 4, 6, 8) },
   "Widget.marginX": { value: 6 },
   "Widget.marginY": { value: 6 },
@@ -857,6 +862,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   // --- VALUES: Window, Form and the gui/toolkit controls ---
   "Box.flow": { value: "row" },
   "Text.borderColor": { value: Color.accent },
+  "SearchField.borderColor": { value: Color.accent },
   "Text.format": { value: "markdown" },
   "Button.look": { value: "icon" },
   "Button.menu": { value: new (await import("./toolkit.ts")).Menu() },

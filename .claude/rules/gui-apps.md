@@ -1189,15 +1189,17 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   (`std/occurrences`) and the password exchange. The engine is two narrow seams below it: the
   host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
   page text, `rasterize` into pixels in a worker, and `textRuns` — where each
-  text run sits; the browser host binds pdf.js in `shell/bootstrap-pdf.ts`,
-  the native hosts macOS PDFKit (`sdk/platform/native/pdfkit/`, in a Bun
-  worker over the native library: the full-screen desktop, and a packaged
-  Bun-built app through `shell/platforms/macos-app/services/pdf.ts`), since
-  pdf.js needs DOMMatrix, Path2D and a 2D canvas; an unbound host throws) and the
-  `pdf-page` capability (one page at a scale, its text layer and marked
-  ranges — `renderer/pdf-page-contract.ts`; DOM: pdf.js's canvas and text
-  layer in `sdk/platform/vendors/pdfjs.ts`; Skia: the raster painted like an
-  image, highlights and a drag selection from the runs, `skia-pdf-pages.ts`).
+  text run sits; every host binds the same engine, PDFium compiled to
+  WebAssembly (`vendor/pdfium/`) in a module worker from `workerHost()`
+  (`sdk/platform/pdfium/`): the browser in `shell/bootstrap-pdf.ts`, the
+  native desktops (macOS and iOS), and a packaged Bun-built app through
+  `shell/platforms/macos-app/services/pdf.ts`; an unbound host throws;
+  `yore.pdfium.debug` logs it as `[pdfium]`) and the `pdf-page` capability
+  (one page at a scale, its text layer and marked ranges —
+  `renderer/pdf-page-contract.ts`; both renderers draw the engine's raster
+  and mark ranges from the runs with `pdf-text-geometry.ts`: DOM lays the
+  runs out as transparent selectable text, `renderer/dom/pdf-page-surface.ts`;
+  Skia selects by drag, `skia-pdf-pages.ts`).
   Viewer and Wren (`gui/content`) use the same public PDF API; Flash and
   WASM-4 players are owned by their apps),
   `Text` (every text node: `new Text("x")` is a block, `.style("inline")` a

@@ -1,10 +1,29 @@
-// System-owned view of a proof. Apps pass the proof itself, never a claimed
-// verification result or page-provided HTML.
+/**
+ * The system's own view of a signed proof: it verifies the signature again
+ * and shows the signer's key and the signed payload.
+ *
+ * A program passes the proof itself (a letter's, from `Mail.proofFor`),
+ * never a verification result of its own, so what the user reads is what
+ * the system checked.
+ *
+ * @example
+ * ```wren
+ * import "system/mail" for Mail
+ * import "system/proof-inspector" for ProofInspector
+ * var inbox = Mail.list("Inbox")
+ * if (inbox.count > 0) {
+ *   var proof = Mail.proofFor(inbox[0].id)
+ *   if (proof != null) ProofInspector.inspectProof(proof)
+ * }
+ * ```
+ *
+ * @wren-service
+ */
 import { Box, CodeEditor, Color, Text } from "../gui/toolkit.ts";
 import { customDialog } from "./dialog.ts";
 import { verifyProof, type SignedProof } from "./proof.ts";
 
-/** Open the system's trusted view of a signed proof. */
+/** Opens the system's view of a signed proof (verified again here) and waits until it is closed. */
 export async function inspectProof(proof: SignedProof | string): Promise<void> {
   const result = await verifyProof(proof);
   const body = new Box().flexCol().gap(8).grow().minW(0).minH(0);

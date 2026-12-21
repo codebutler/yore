@@ -1239,6 +1239,17 @@ export class ShadowTree {
         // Unhandled scheme (e.g. external http/https): let the editor follow it.
         return { type: "ignored" };
       }
+    } else if (event.type === "link") {
+      // A link a worker widget on the route handles (`onLink`) is the
+      // worker's: main's kernel must not also open it through its default
+      // opener (#2906). One nothing on the route handles is main's default
+      // alone, so it is not relayed at all.
+      const handled = route.some((entry) => {
+        const routeNode = this.#byWorker.get(entry.id);
+        return routeNode !== undefined && widgetKernel(routeNode).state.interactions.link === true;
+      });
+      if (!handled) return { type: "ignored" };
+      verdict = { type: "consume" };
     } else if (event.type === "rich-text-context-menu") {
       if (node && widgetKernel(node).state.interactions.richTextContextMenu) {
         verdict = { type: "consume" };

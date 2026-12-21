@@ -23,6 +23,7 @@ import { Notify } from "../../generated/system/notify/Notify.ts";
 import { Notification } from "../../generated/system/notify/Notification.ts";
 import { Awareness } from "../../generated/system/awareness-publish/Awareness.ts";
 import { Presence } from "../../generated/system/presence/Presence.ts";
+import { Bus } from "../../generated/system/scripting/bus/Bus.ts";
 
 /** The desktop a test run's program sees (`Screen.width`/`height`). */
 const TEST_SCREEN = { width: 1280, height: 800 } as const;
@@ -94,9 +95,11 @@ export function createStandIns(enabled: boolean): StandIns {
         internet: () => ({ enabled: false, provider: "" }),
         internetProviders: () => [],
       }),
-      // What the program tells the desktop's awareness (tasks due today)
-      // reaches no desktop.
-      stub(Awareness, { setTasksDueToday: () => {} }),
+      // What the program tells the desktop's awareness (tasks due today,
+      // unread mail) reaches no desktop.
+      stub(Awareness, { setTasksDueToday: () => {}, setMailUnread: () => {} }),
+      // The events a made app emits (Mail's mail.received) reach no listener.
+      stub(Bus, { emit: () => {} }),
       stub(Security, {
         grants: () => [],
         revoke: () => false,

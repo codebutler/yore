@@ -266,6 +266,7 @@ test("the desktop attaches its host services to an environment that has none", a
       "dockFloat",
       "externalFiles",
       "files",
+      "previews",
       "sessions",
       "widgetState",
       "windows",

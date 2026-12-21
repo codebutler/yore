@@ -43,6 +43,8 @@ export interface GeckoHostOptions {
   /** Log every WebGL call on the render thread that the native binding does
    *  not answer, every getParameter and getExtension (native GPU bring-up). */
   readonly glTrace?: boolean;
+  /** Capture full pthread death stacks, wasm compiles and stack probe traces. */
+  readonly threadFullDebug?: boolean;
   /** Native GPU: the module that opens the native WebGL surface, which every
    *  pthread preloads (whichever becomes the render thread opens it). */
   readonly nativeWebGL?: string;
@@ -291,6 +293,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
                 engineUrl: options.engineUrl,
                 frames: channel?.port2,
                 glTrace: !!options.glTrace,
+                ...(options.threadFullDebug ? { threadFullDebug: true } : {}),
                 nativeWebGL: options.nativeWebGL,
               },
               channel ? [channel.port2] : [],

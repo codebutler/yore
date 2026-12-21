@@ -29,6 +29,10 @@ class FakeNet {
   // The test's virtual network: servers the test plays, for the program's
   // `Socket.connect`.
   static sockets as FakeSockets // read-only
+
+  // The test's YoreNews: other desktops publishing feeds, for the program's
+  // `YoreNews` reader.
+  static news as FakeNews // read-only
 }
 
 // The virtual network of a test: listen on a port as a server, for the
@@ -175,6 +179,38 @@ class FakeSessions {
   // Waits until the edits the test made on its sessions have reached the
   // program, and the program's `onChange` blocks have run.
   sync()
+}
+
+// The YoreNews of a test: bring in other desktops, each with a feed of its
+// own.
+class FakeNews {
+  // Another desktop, whose user is called `name`, joins YoreNews; the call
+  // waits until the program has heard it.
+  peer(name as String) as FakeNewsPeer
+}
+
+// Another desktop on the test's YoreNews: publish to its feed, and read what
+// reached it.
+class FakeNewsPeer {
+  // Their screen name.
+  name as String // read-only
+
+  // Their key: the id of their feed, what the program follows.
+  pubkey as String // read-only
+
+  // Whether they are still on YoreNews.
+  joined as Bool // read-only
+
+  // Publishes a post to their feed and waits until the program has handled
+  // it; returns the post's id.
+  post(title as String, body as String) as String
+
+  // The titles of the posts this desktop has from others (the program's among
+  // them), newest first.
+  received() as List(of String)
+
+  // Leaves YoreNews, and waits until the program has heard it.
+  leave()
 }
 
 // A message the program sent in a room (`FakeNet.rooms.sent`).

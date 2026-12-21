@@ -21,10 +21,11 @@ import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-f
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
-import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
+import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
+import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
@@ -334,7 +335,13 @@ function bundleFlags(args: readonly string[]) {
     /** An iOS app (`--ios-sim <template>` / `--ios <template>`): made from
      *  the iOS Bun template the native host is linked into. */
     ios?: { readonly target: IosTarget; readonly template: string };
+    /** `--allow-stale-template`: build against an iOS template whose stamp
+     *  names other native sources than the checkout's (template-stamp.ts),
+     *  printing what differs. */
+    allowStaleTemplate?: boolean;
     sign?: string;
+    /** The macOS Skia library an iOS build draws its app icon with. */
+    iconLibrary?: string;
   } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
@@ -342,10 +349,16 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs the iOS Bun template`);
       flags.ios = { target: arg === "--ios" ? "device" : "simulator", template: resolve(value) };
+    } else if (arg === ALLOW_STALE_FLAG) {
+      flags.allowStaleTemplate = true;
     } else if (arg === "--sign") {
       const value = args[++i];
       if (!value) throw new Error("--sign needs a codesign identity");
       flags.sign = value;
+    } else if (arg === "--icon-library") {
+      const value = args[++i];
+      if (!value) throw new Error("--icon-library needs a macOS libyore-skia.dylib");
+      flags.iconLibrary = resolve(value);
     } else if (arg === "--bun") flags.bun = true;
     else if (arg === "--aot") flags.aot = true;
     else if (arg === "--loop") {
@@ -379,6 +392,9 @@ function bundleFlags(args: readonly string[]) {
     return { flags, rest };
   }
   if (flags.sign) throw new Error("--sign signs an iOS app: give --ios");
+  if (flags.allowStaleTemplate)
+    throw new Error(`${ALLOW_STALE_FLAG} is about an iOS template: give --ios-sim or --ios`);
+  if (flags.iconLibrary) throw new Error("--icon-library draws an iOS app's icon: give --ios");
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
@@ -401,9 +417,8 @@ export async function mainEntrySource(
   const bindings = [
     ...new Set(
       (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
-        // A ScriptC executable cannot load a Bun-only row's library, and an
-        // iOS one has no macOS-only row's frameworks.
-        .filter((row) => (bun || !row.bunOnly) && (layout !== "ios" || !row.macOnly))
+        // A ScriptC executable cannot run a Bun-only row.
+        .filter((row) => bun || !row.bunOnly)
         .map((row) => join(repository, row.binding)),
     ),
   ];
@@ -742,9 +757,7 @@ async function writeSource(
   // executable carries: the package and the service bindings it reaches.
   const graph = [
     ...selected.bindingEntries,
-    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS))
-      .filter((row) => layout !== "ios" || !row.macOnly)
-      .map((row) => row.binding),
+    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
   ];
   // The painter worker's programs: every app has one at least (the
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
@@ -963,10 +976,17 @@ export async function buildApp(id: string, args: string[]) {
       )
     : undefined;
   if (flags.ios) {
+    // A template linked from other native sources is refused before anything
+    // is built (template-stamp.ts).
+    requireCurrentTemplate(flags.ios.template, {
+      allowStale: flags.allowStaleTemplate ?? false,
+      target: flags.ios.target === "device" ? "device" : "sim",
+    });
     await buildIosApp(id, destination, flags.ios, {
       out: flags.bundle ?? "",
       version: version ?? "",
       ...(flags.sign ? { sign: flags.sign } : {}),
+      ...(flags.iconLibrary ? { iconLibrary: flags.iconLibrary } : {}),
     });
     return;
   }
@@ -1028,7 +1048,12 @@ async function buildIosApp(
   id: string,
   destination: string,
   ios: { readonly target: IosTarget; readonly template: string },
-  bundle: { readonly out: string; readonly version: string; readonly sign?: string },
+  bundle: {
+    readonly out: string;
+    readonly version: string;
+    readonly sign?: string;
+    readonly iconLibrary?: string;
+  },
 ) {
   const { resources, entry, wren, workers, named } = await writeSource(
     id,
@@ -1042,13 +1067,16 @@ async function buildIosApp(
     resources,
     staged: named,
   });
+  const manifest = bundleManifest(id);
+  const iconLibrary = iosIconLibrary(bundle.iconLibrary);
   await bundleIosApp({
-    manifest: bundleManifest(id),
+    manifest,
     executable,
     resources,
     out: bundle.out,
     target: ios.target,
     version: bundle.version,
+    ...(iconLibrary ? { icon: { glyph: manifest.icon, library: iconLibrary } } : {}),
     ...(bundle.sign ? { sign: bundle.sign } : {}),
   });
 }
@@ -1059,6 +1087,7 @@ const USAGE = `Usage:
                [--rtc <libyore-rtc.dylib>] [--yoga <libyore-yoga.dylib> | --yoga-source <archive>]
                --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> --bun --aot --ios-sim|--ios <iOS Bun template> [--sign <identity>]
+               [--icon-library <macOS libyore-skia.dylib>] [--allow-stale-template]
                --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> <renderer FFI profile> <output dir> [Yoga FFI profile]   (ScriptC)
 A bundle needs --version while package.json has none. See docs/native-desktop-manual.md.`;

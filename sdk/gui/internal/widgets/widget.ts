@@ -2749,6 +2749,11 @@ export class Widget extends WidgetNode {
     return this.uiFont();
   }
 
+  /** `font()` that follows a signal (a title bold while it is unread, say). */
+  bindFont(value: ReadSignal<Font>): this {
+    return this.own(effect(() => this.font(value.get())));
+  }
+
   /** The font, as a `Font` value (the default face at 14 pixels where none was set). */
   getFont(): Font {
     const t = this.state.paint.typography ?? {};

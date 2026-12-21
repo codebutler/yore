@@ -33,10 +33,9 @@ harness = false
 required-features = ["macos", "probes"]
 
 [features]
-default = ["input", "rtc", "pdfkit", "webgl", "macos"]
+default = ["input", "rtc", "webgl", "macos"]
 input = []
 rtc = []
-pdfkit = ["dep:objc2", "dep:block2", "dep:serde", "dep:serde_json"]
 webgl = ["dep:objc2", "dep:libc"]
 macos = ["dep:objc2", "objc2/exception", "dep:block2", "dep:libc", "dep:serde", "dep:serde_json"]
 skia = [

@@ -8,6 +8,8 @@ import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
+import { Icon } from "./icon.ts";
+import { Text } from "./text.ts";
 import {
   Widget,
   percent,
@@ -138,22 +140,25 @@ export class SplitView extends Widget {
   readonly paneA: Widget;
   /** The second pane (right, or bottom). */
   readonly paneB: Widget;
-  /** The draggable divider between them. */
-  readonly divider: Box;
 
   readonly #mode: "px" | "ratio";
-  readonly #axis: "x" | "y";
+  #axis: "x" | "y";
   readonly #opts: SplitViewOptions;
-  readonly #separator: SplitDivider;
+  #separator: SplitDivider;
   readonly #shownA: Signal<boolean> = signal(true);
   readonly #shownB: Signal<boolean> = signal(true);
   readonly #compact: Signal<boolean> = signal(false);
   readonly #drawerOpen: Signal<boolean> = signal(false);
   readonly #drillPane: Signal<"a" | "b"> = signal("a");
   #hostWidth: number | null = null;
+  /** `mobileBehavior()` and `backLabel()` given after construction (they win over the options). */
+  #behaviorSet: SplitViewMobileBehavior | null = null;
+  #backLabelSet: string | null = null;
   #compactChrome: {
     readonly bar: Box;
     readonly toggle: Button;
+    readonly glyph: Icon;
+    readonly caption: Text;
     readonly backdrop: Box;
     readonly backing: Box;
   } | null = null;
@@ -190,11 +195,77 @@ export class SplitView extends Widget {
     if (this.#axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
 
-    this.#separator = createSplitDivider({
+    this.#separator = this.#makeSeparator();
+
+    if (this.#mode === "ratio") {
+      widgetKernel(paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
+      this.#applyRatio(this.#storedRatio(null));
+    } else {
+      this.#applyPx(this.#storedPx(null));
+    }
+    // What the split remembers lives where it is shown: restored before its
+    // first frame there.
+    this.whenHostServices((services) => {
+      this.#restore(widgetStateIn(services, "SplitView"));
+    });
+    this.children([paneA, this.divider, paneB]);
+    // Watched whatever the phone layout is now: `mobileBehavior()` may change it.
+    this.onResize((event) => {
+      if (event.id !== this.id || !(event.width > 0)) return;
+      this.#hostWidth = event.width;
+      this.#syncCompact();
+      if (untrack(() => this.#compact.get() && this.#drawerOpen.get())) {
+        this.#applyCompactState();
+      }
+    });
+    this.afterMount(() => {
+      this.#syncCompact();
+    });
+    this.own(() => {
+      this.#releaseCompactEscape?.();
+      this.#releaseCompactEscape = null;
+    });
+    this.own(
+      effect(() => {
+        const showA = this.#shownA.get();
+        const showB = this.#shownB.get();
+        const compact = this.#compact.get();
+        this.#drawerOpen.get();
+        this.#drillPane.get();
+        if (compact) {
+          this.#applyCompactState();
+        } else {
+          this.#restoreDesktopState(showA, showB);
+        }
+        untrack(() => {
+          this.#refreshAncestors();
+        });
+      }),
+    );
+    // A ratio split gives pane B its share back when it reappears.
+    let wasB = true;
+    this.own(
+      effect(() => {
+        const showB = this.#shownB.get();
+        if (this.#mode !== "ratio" || showB === wasB) return;
+        wasB = showB;
+        if (showB) this.#applyRatio(this.#storedRatio(this.#store()));
+        else this.#clearRatio();
+      }),
+    );
+  }
+
+  /** The draggable divider between the panes. */
+  get divider(): Box {
+    return this.#separator.handle;
+  }
+
+  #makeSeparator(): SplitDivider {
+    return createSplitDivider({
       axis: this.#axis,
-      dividerPx: opts.dividerPx,
-      color: opts.dividerColor ?? accentColor(0.3),
-      hoverColor: opts.dividerHoverColor ?? accentColor(0.6),
+      dividerPx: this.#opts.dividerPx,
+      color: this.#opts.dividerColor ?? accentColor(0.3),
+      hoverColor: this.#opts.dividerHoverColor ?? accentColor(0.6),
       onDragStart: () => {
         this.#dragStartSize = this.#axisSize(this.#mode === "px" ? this.#fixedPane() : this.paneA);
         this.#cancelPx = this.#currentPx;
@@ -214,62 +285,133 @@ export class SplitView extends Widget {
         this.#persistCurrent();
       },
     });
-    this.divider = this.#separator.handle;
+  }
 
-    if (this.#mode === "ratio") {
-      widgetKernel(paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
-      this.#applyRatio(this.#storedRatio(null));
-    } else {
-      this.#applyPx(this.#storedPx(null));
-    }
-    // What the split remembers lives where it is shown: restored before its
-    // first frame there.
-    this.whenHostServices((services) => {
-      this.#restore(widgetStateIn(services, "SplitView"));
-    });
-    this.children([paneA, this.divider, paneB]);
-    if (this.#behavior() !== "none") {
-      this.onResize((event) => {
-        if (event.id !== this.id || !(event.width > 0)) return;
-        this.#hostWidth = event.width;
-        this.#syncCompact();
-        if (untrack(() => this.#compact.get() && this.#drawerOpen.get())) {
-          this.#applyCompactState();
-        }
-      });
-      this.afterMount(() => {
-        this.#syncCompact();
-      });
-    }
-    this.own(() => {
-      this.#releaseCompactEscape?.();
-      this.#releaseCompactEscape = null;
-    });
-    this.own(
-      effect(() => {
-        const showA = this.#shownA.get();
-        const showB = this.#shownB.get();
-        const compact = this.#compact.get();
-        this.#drawerOpen.get();
-        this.#drillPane.get();
-        if (compact) {
-          this.#applyCompactState();
-        } else {
-          this.#restoreDesktopState(showA, showB);
-        }
-      }),
+  /**
+   * Lays the panes out side by side ("horizontal", the first on the left)
+   * or one above the other ("vertical", the first on top). The fixed pane
+   * keeps its size along the new direction.
+   *
+   * @wren-design label=Orientation
+   * @wren-default horizontal
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * split.orientation("vertical")
+   * System.print(split.getOrientation()) //> vertical
+   * ```
+   */
+  orientation(value: "horizontal" | "vertical"): this {
+    const axis = value === "vertical" ? "y" : "x";
+    if (axis === this.#axis) return this;
+    // The fixed pane's size along the old direction goes; the new one gets it.
+    widgetKernel(this.#mode === "px" ? this.#fixedPane() : this.paneA).layout(
+      this.#axis === "x" ? { width: undefined } : { height: undefined },
     );
-    // A ratio split gives pane B its share back when it reappears.
-    let wasB = true;
-    this.own(
-      effect(() => {
-        const showB = this.#shownB.get();
-        if (this.#mode !== "ratio" || showB === wasB) return;
-        wasB = showB;
-        if (showB) this.#applyRatio(this.#storedRatio(this.#store()));
-        else this.#clearRatio();
-      }),
-    );
+    const old = this.#separator.handle;
+    this.#axis = axis;
+    if (axis === "x") this.flexRow().items("stretch");
+    else this.flexCol().items("stretch");
+    this.#separator = this.#makeSeparator();
+    this.divider.hidden(!(this.#shownA.get() && this.#shownB.get()));
+    if (old.parent === this) this.remove(old);
+    old.dispose();
+    this.insert(this.divider, 1);
+    if (this.#mode === "px") this.#applyPx(this.#currentPx);
+    else this.#applyRatio(this.#currentRatio);
+    return this;
+  }
+
+  /** How the panes are laid out: "horizontal" (side by side) or "vertical". */
+  getOrientation(): "horizontal" | "vertical" {
+    return this.#axis === "y" ? "vertical" : "horizontal";
+  }
+
+  /**
+   * How the split adapts on a phone (narrower than 520 pixels): "drawer"
+   * (the first pane slides over the second from a button), "drill" (one
+   * pane at a time: the first, then the second under a back bar), "stack"
+   * (one above the other) or "none" (as on the desktop). A horizontal
+   * split uses a drawer and a vertical one stays as it is unless told.
+   *
+   * @wren-design label=Phone_Layout
+   * @wren-default auto
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * System.print(split.getMobileBehavior()) //> drawer
+   * split.mobileBehavior("drill")
+   * System.print(split.getMobileBehavior()) //> drill
+   * ```
+   */
+  mobileBehavior(value: SplitViewMobileBehavior): this {
+    if (value === this.#behavior()) return this;
+    this.#behaviorSet = value;
+    // Leave the old phone layout, then take the new one if the split is narrow.
+    if (untrack(() => this.#compact.get())) {
+      this.#setDrawerOpen(false);
+      this.#compact.set(false);
+    }
+    this.#syncCompact();
+    return this;
+  }
+
+  /** How the split adapts on a phone: "drawer", "drill", "stack" or "none". */
+  getMobileBehavior(): SplitViewMobileBehavior {
+    return this.#behavior();
+  }
+
+  /**
+   * The text of the back bar over the second pane when a phone shows one
+   * pane at a time (the "drill" layout).
+   *
+   * @wren-design label=Back_Label
+   * @wren-default Back
+   */
+  backLabel(text: string): this {
+    this.#backLabelSet = text;
+    untrack(() => {
+      if (this.#compact.get()) this.#applyCompactState();
+    });
+    return this;
+  }
+
+  /** The back bar's text on a phone. */
+  getBackLabel(): string {
+    return this.#backLabelSet ?? this.#opts.backLabel ?? "Back";
+  }
+
+  /** `backLabel()` that follows a signal (the folder a list shows). */
+  bindBackLabel(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.backLabel(text.get())));
+  }
+
+  /**
+   * Which pane a phone shows when it shows one at a time (the "drill"
+   * layout): "first", or "second" under its back bar. The user moves
+   * between them: a back bar goes to the first, and a list split
+   * (`ListDetail`) goes to the second when a row is picked.
+   *
+   * @wren-design label=Phone_Pane
+   * @wren-default first
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * split.phonePane("second")
+   * System.print(split.getPhonePane()) //> second
+   * ```
+   */
+  phonePane(pane: "first" | "second"): this {
+    this._setCompactPane(pane === "second" ? "b" : "a");
+    return this;
+  }
+
+  /** The pane a phone shows when it shows one at a time: "first" or "second". */
+  getPhonePane(): "first" | "second" {
+    return this.#drillPane.get() === "b" ? "second" : "first";
   }
 
   /** @internal Whether compact single-pane mode is currently active. */
@@ -523,6 +665,7 @@ export class SplitView extends Widget {
   // ── Responsive compact mode ────────────────────────────────────────────────
 
   #behavior(): SplitViewMobileBehavior {
+    if (this.#behaviorSet) return this.#behaviorSet;
     if (this.#opts.mobileBehavior) return this.#opts.mobileBehavior;
     return this.#axis === "x" ? "drawer" : "none";
   }
@@ -532,7 +675,13 @@ export class SplitView extends Widget {
   }
 
   #syncCompact(): void {
-    if (this.#behavior() === "none") return;
+    if (this.#behavior() === "none") {
+      if (untrack(() => this.#compact.get())) {
+        this.#setDrawerOpen(false);
+        this.#compact.set(false);
+      }
+      return;
+    }
     const threshold = this.#compactThreshold();
     let width = this.#hostWidth;
     if (width === null && initializeMobileShell()) {
@@ -613,7 +762,6 @@ export class SplitView extends Widget {
       .padX(10)
       .padY(4)
       .gap(6)
-      .iconSize(14)
       .border(accentColor(0.32))
       .rounded(3)
       .onClick(() => {
@@ -624,6 +772,10 @@ export class SplitView extends Widget {
         }
         return { type: "consume" };
       });
+    // The glyph before the words (a button's own text would follow its glyph).
+    const glyph = new Icon("chevron-left").w(14).h(14).flexNone();
+    const caption = new Text("").style("inline");
+    toggle.children([glyph, caption]);
     const bar = new Box()
       .flexRow()
       .flexNone()
@@ -660,8 +812,18 @@ export class SplitView extends Widget {
     this.insert(bar, 0);
     this.child(backdrop);
     this.child(backing);
-    this.#compactChrome = { bar, toggle, backdrop, backing };
+    this.#compactChrome = { bar, toggle, glyph, caption, backdrop, backing };
     return this.#compactChrome;
+  }
+
+  #setToggle(
+    chrome: { readonly toggle: Button; readonly glyph: Icon; readonly caption: Text },
+    icon: string,
+    label: string,
+  ): void {
+    chrome.glyph.name(icon);
+    chrome.caption.text(label);
+    chrome.toggle.ariaLabel(label);
   }
 
   #applyCompactState(): void {
@@ -686,7 +848,10 @@ export class SplitView extends Widget {
       width: undefined,
       height: undefined,
       minWidth: px(0),
-      position: undefined,
+      // A shown pane still holds what is placed in it: absolutely placed
+      // children (a designed form's controls) are laid out in the pane, not
+      // under the compact bar in the split around it.
+      position: "relative",
       top: undefined,
       bottom: undefined,
       left: undefined,
@@ -722,9 +887,11 @@ export class SplitView extends Widget {
       const onDetail = untrack(() => this.#drillPane.get()) === "b";
       chrome.backdrop.hidden(true);
       chrome.backing.hidden(true);
-      chrome.bar.justify("start").hidden(!onDetail);
-      const backLabel = this.#opts.backLabel ?? "Back";
-      chrome.toggle.iconName("chevron-left").text(backLabel).ariaLabel(backLabel);
+      // One back bar at a time: a split drilled into its second pane inside
+      // this one's second pane shows its own, and goes back first.
+      chrome.bar.justify("start").hidden(!onDetail || this.#drilledInside(this.paneB));
+      const backLabel = this.getBackLabel();
+      this.#setToggle(chrome, "chevron-left", backLabel);
       widgetKernel(this.paneA).layout(fillPane);
       widgetKernel(this.paneB).layout(fillPane);
       this.paneA.hidden(onDetail);
@@ -741,9 +908,9 @@ export class SplitView extends Widget {
 
     chrome.bar.justify(rightSide ? "end" : "start").hidden(false);
     if (open) {
-      chrome.toggle.iconName("close").text(`Close ${label}`).ariaLabel(`Close ${label}`);
+      this.#setToggle(chrome, "close", `Close ${label}`);
     } else {
-      chrome.toggle.iconName("sidebar").text(label).ariaLabel(label);
+      this.#setToggle(chrome, "sidebar", label);
     }
 
     widgetKernel(primary).layout(fillPane);
@@ -784,6 +951,30 @@ export class SplitView extends Widget {
       zIndex: 12,
     });
     secondary.hidden(false);
+  }
+
+  /** Whether a split inside `root` shows its second pane under its own back bar. */
+  #drilledInside(root: Widget): boolean {
+    for (const child of root.childNodes) {
+      if (!(child instanceof Widget) || child.isHidden()) continue;
+      if (child instanceof SplitView && child.#showsBackBar()) return true;
+      if (this.#drilledInside(child)) return true;
+    }
+    return false;
+  }
+
+  #showsBackBar(): boolean {
+    return (
+      untrack(() => this.#compact.get() && this.#drillPane.get() === "b") &&
+      this.#behavior() === "drill"
+    );
+  }
+
+  /** A drilled split around this one shows its back bar only while this one does not. */
+  #refreshAncestors(): void {
+    for (let at = this.parent; at; at = at.parent) {
+      if (at instanceof SplitView && untrack(() => at.#compact.get())) at.#applyCompactState();
+    }
   }
 
   #restoreDesktopState(showA: boolean, showB: boolean): void {

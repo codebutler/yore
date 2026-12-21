@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
@@ -31,6 +32,11 @@ export const SearchField = defineClass("SearchField", {
     ),
   },
   props: {
+    borderColor: prop(
+      t.optional(t.value(Color)),
+      "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
+    ),
     value: prop(t.string, "Sets the text (without reporting it).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
@@ -48,6 +54,17 @@ export const SearchField = defineClass("SearchField", {
     }),
   },
   methods: {
+    borderColor: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      { fluent: true, nowait: true },
+    ),
+    getBorderColor: method(
+      {},
+      t.optional(t.value(Color)),
+      "The frame colour chosen with `borderColor`, or null.",
+    ),
     value: method({ text: t.string }, t.void, "Sets the text (without reporting it).", {
       fluent: true,
       nowait: true,

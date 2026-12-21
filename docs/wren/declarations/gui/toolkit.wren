@@ -3886,6 +3886,14 @@ class SearchField is Widget {
   // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor=(value as Color or Null)
+
   // Sets the text (without reporting it).
   value as String
 
@@ -3903,6 +3911,17 @@ class SearchField is Widget {
 
   // Turns the browser's spell checking on or off.
   spellcheck=(value as Bool or Null)
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor() as SearchField
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor(value as Color) as SearchField
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets the text (without reporting it).
   value(text as String) as SearchField

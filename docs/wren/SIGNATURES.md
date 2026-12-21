@@ -4634,12 +4634,17 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 
 - `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
 - `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
 - `placeholder` (Wren) — `placeholder as String`. The hint shown while it is empty (and its accessible name).
 - `placeholder=(_)` (Wren) — `placeholder=(value as String)`. The hint shown while it is empty (and its accessible name).
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Turns the browser's spell checking on or off.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Turns the browser's spell checking on or off.
+- `borderColor()` → `gui/toolkit.SearchField.borderColor` — `borderColor()`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor(_)` → `gui/toolkit.SearchField.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `getBorderColor()` → `gui/toolkit.SearchField.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
 - `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.

@@ -54,6 +54,17 @@ export const SearchFieldDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description:
+        "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

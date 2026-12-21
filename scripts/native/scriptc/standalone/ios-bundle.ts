@@ -1,12 +1,14 @@
 // A packaged app as an iOS `.app` bundle: flat, as iOS wants it —
 // `<Label>.app/<Label>` (the executable, made from the iOS Bun template, the
 // Skia host, Yoga and SDL linked in), `<Label>.app/app` (the resources the
-// launcher reads, bun-ios-launcher.ts) and its Info.plist; then signed. The
+// launcher reads, bun-ios-launcher.ts), its Info.plist and its app icon
+// (Assets.car, app-icon.ts); then signed. The
 // Simulator runs an ad-hoc signature; a device needs a signing identity and a
 // provisioning profile (`sign`), which this does not choose.
 import { execFileSync } from "node:child_process";
 import { cp, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { compileIosAppIcon } from "./app-icon.ts";
 import { bundleVersion } from "./bundle.ts";
 import { claimedSchemes, type PlistManifest } from "./info-plist.ts";
 
@@ -88,10 +90,27 @@ ${lines.join("\n")}
 `;
 }
 
+/** What draws an iOS bundle's app icon: its `glyph` (a manifest `px-*`
+ *  name), and `library`, a native Skia library of the build host's (a macOS
+ *  libyore-skia.dylib), which draws an SVG glyph. */
+export interface IosAppIcon {
+  readonly glyph: string;
+  readonly library: string;
+}
+
+/** The macOS Skia library an iOS build draws its app icon with: `flag`
+ *  (`--icon-library`), else `YORE_SKIA_FFI_LIBRARY`; none leaves the bundle
+ *  without an icon. */
+export function iosIconLibrary(flag: string | undefined): string | undefined {
+  const library = flag ?? process.env["YORE_SKIA_FFI_LIBRARY"];
+  return library ? resolve(library) : undefined;
+}
+
 /** Writes `out` (a new `.app`) for `manifest` (an app's, bundle.ts's
  *  bundleManifest, or the desktop's) from `executable` and `resources`,
- *  then signs it: ad hoc, or with `sign` (a codesign identity) for a
- *  device. */
+ *  with `icon` as its app icon (none, with a warning, without one: the
+ *  build host has no Skia to draw it), then signs it: ad hoc, or with `sign` (a
+ *  codesign identity) for a device. */
 export async function bundleIosApp(options: {
   manifest: PlistManifest;
   executable: string;
@@ -99,6 +118,7 @@ export async function bundleIosApp(options: {
   out: string;
   target: IosTarget;
   version: string;
+  icon?: IosAppIcon;
   sign?: string;
 }): Promise<void> {
   const out = resolve(options.out);
@@ -129,6 +149,15 @@ export async function bundleIosApp(options: {
       recursive: true,
       dereference: true,
     });
+    if (options.icon)
+      await compileIosAppIcon(options.icon.glyph, app, options.icon.library, {
+        target: options.target,
+        minimumOs,
+      });
+    else
+      console.warn(
+        `[ios-bundle] ${manifest.label}.app has no app icon: give --icon-library <a macOS libyore-skia.dylib> (or YORE_SKIA_FFI_LIBRARY) to draw it`,
+      );
     execFileSync("plutil", ["-lint", join(app, "Info.plist")], { stdio: "ignore" });
     execFileSync("codesign", ["--force", "--sign", options.sign ?? "-", "--timestamp=none", app]);
     execFileSync("codesign", ["--verify", "--strict", app]);

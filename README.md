@@ -148,11 +148,18 @@ Yore's natives linked into the template. The
 
 ```sh
 BUN=<macOS build of the fork Bun>
+export YORE_SKIA_FFI_LIBRARY=<ffi dir>/libyore-skia.dylib   # draws the app icon
 "$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --version 0.1.0 \
   --ios-sim <template> --bundle <out>/Calc.app <work dir>
 "$BUN" scripts/native/scriptc/standalone/build-ios-desktop.ts --version 0.1.0 \
   --ios-sim <template> --bundle <out>/Yore.app <work dir>
 ```
+
+The bundle's app icon is the app's glyph (the desktop's is the computer) on
+a full-bleed tile, compiled by Xcode's `actool` into an asset catalog. Most
+glyphs are SVG, which the build draws with a macOS Skia FFI library: the one
+the Mac builds use, named by `YORE_SKIA_FFI_LIBRARY` or `--icon-library`.
+Without one the bundle has no icon, and the build says so.
 
 Install and launch with CoreSimulator's own `simctl`. On Xcode 27.3,
 `xcrun simctl` can stall while it sets up Xcode first.

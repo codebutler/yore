@@ -1281,6 +1281,10 @@ test("maximize: a zoom that only moves the window draws at once, with no step to
     await s.settle();
     const [osA] = s.native.windows;
     if (!osA) throw new Error("no OS window");
+    // The user has moved it, so it is theirs: an opening window that hangs
+    // off the screen would be slid back on (`fitWindowToWorkArea`).
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 10, 10);
     // Already the usable area's size, somewhere else.
     a.setGeometry({ width: USABLE.width, height: USABLE.height });
     await s.settle(60);

@@ -203,6 +203,40 @@ test("a window wider than the work area takes its width and starts at its edge",
   ).toEqual({ kind: "resize", geometry: { left: 0, width: 402, top: 62, height: 778 } });
 });
 
+test("a window that fits but hangs past an edge slides back inside", () => {
+  // Terminal (720 x 440) cascaded to x 240 on the iPad: 960 > 834.
+  expect(
+    fitWindowToWorkArea({ left: 240, top: 210, width: 720, height: 440 }, IPAD, LIMITS),
+  ).toEqual({ kind: "move", geometry: { left: 114 } });
+  // Past the bottom, and above a top strut.
+  expect(
+    fitWindowToWorkArea(
+      { left: 10, top: 900, width: 600, height: 420 },
+      { left: 0, top: 32, width: 834, height: 1130 },
+      LIMITS,
+    ),
+  ).toEqual({ kind: "move", geometry: { top: 742 } });
+  expect(
+    fitWindowToWorkArea(
+      { left: 10, top: 0, width: 600, height: 420 },
+      { left: 0, top: 32, width: 834, height: 1130 },
+      LIMITS,
+    ),
+  ).toEqual({ kind: "move", geometry: { top: 32 } });
+  // Inside the area: untouched (a desktop's cascade at 1440 x 872).
+  expect(
+    fitWindowToWorkArea(
+      { left: 150, top: 110, width: 1040, height: 660 },
+      { left: 0, top: 0, width: 1440, height: 872 },
+      LIMITS,
+    ),
+  ).toEqual({ kind: "fits" });
+  // A window shrunk on one axis is slid inside on the other.
+  expect(
+    fitWindowToWorkArea({ left: 120, top: 900, width: 860, height: 500 }, IPAD, LIMITS),
+  ).toEqual({ kind: "resize", geometry: { left: 0, width: 834, top: 670 } });
+});
+
 test("a window whose minimum does not fit maximizes, or moves when it cannot", () => {
   const big = { ...LIMITS, minWidth: 900 };
   expect(fitWindowToWorkArea({ width: 1000, height: 600 }, IPAD, big)).toEqual({

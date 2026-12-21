@@ -50,19 +50,24 @@ const FRAME_MIN_WIDTH = 220;
 const FRAME_MIN_HEIGHT = 60;
 
 /**
- * What to do with a window that opens bigger than the work area (a 1040-point
- * Atlas on an 834-point iPad), so it opens on the screen whatever the host:
+ * What to do with an opening window so it is on the screen, whatever the
+ * host (a 1040-point Atlas on an 834-point iPad, or a 720-point Terminal
+ * cascaded to x 240 there):
  *
- * - "fits": nothing; it is no bigger than the work area. A window that fits
- *   is never moved, so placement on a screen it fits is unchanged.
+ * - "fits": nothing; it is no bigger than the work area and lies inside it.
+ *   Placement on a screen it fits is unchanged.
+ * - "move": it is no bigger than the work area but hangs past an edge, so
+ *   it slides back inside on that axis, keeping its size. A window that
+ *   can neither shrink nor maximize (fixed-size, bigger than the area) also
+ *   moves: it starts at the work area's edge on each axis that is too big,
+ *   so its titlebar and top-left are on the screen and the rest hangs off.
  * - "resize": each axis that is too big takes the work area's size and
- *   starts at its edge. Axes that fit keep their size and place.
+ *   starts at its edge; an axis that fits keeps its size, slid inside.
  * - "maximize": the window cannot be made small enough (its minimum is
  *   bigger than the work area) but can be maximized, which fills the work
  *   area at whatever size that is.
- * - "move": it can neither shrink nor maximize (a fixed-size window): it
- *   starts at the work area's edge on each axis that is too big, so its
- *   titlebar and top-left are on the screen and the rest hangs off.
+ *
+ * Without `left`/`top` only the size is judged.
  */
 export type WindowFit =
   | { readonly kind: "fits" }
@@ -70,8 +75,27 @@ export type WindowFit =
   | { readonly kind: "maximize" }
   | { readonly kind: "move"; readonly geometry: { left?: number; top?: number } };
 
+/** Where a span that fits in the area starts once it is inside it, or
+ *  undefined when it already is. */
+function slideInside(
+  start: number | undefined,
+  size: number,
+  areaStart: number,
+  areaSize: number,
+): number | undefined {
+  if (start === undefined) return undefined;
+  if (start + size > areaStart + areaSize) return areaStart + areaSize - size;
+  if (start < areaStart) return areaStart;
+  return undefined;
+}
+
 export function fitWindowToWorkArea(
-  frame: { readonly width: number; readonly height: number },
+  frame: {
+    readonly width: number;
+    readonly height: number;
+    readonly left?: number;
+    readonly top?: number;
+  },
   area: PlacementWorkArea,
   limits: {
     readonly minWidth: number;
@@ -85,7 +109,16 @@ export function fitWindowToWorkArea(
   if (!(area.width > 0 && area.height > 0)) return { kind: "fits" };
   const wide = frame.width > area.width;
   const tall = frame.height > area.height;
-  if (!wide && !tall) return { kind: "fits" };
+  const left = wide ? undefined : slideInside(frame.left, frame.width, area.left, area.width);
+  const top = tall ? undefined : slideInside(frame.top, frame.height, area.top, area.height);
+  const slid = {
+    ...(left === undefined ? {} : { left }),
+    ...(top === undefined ? {} : { top }),
+  };
+  if (!wide && !tall)
+    return left === undefined && top === undefined
+      ? { kind: "fits" }
+      : { kind: "move", geometry: slid };
   const shrinks =
     limits.resizable &&
     (!wide || limits.minWidth <= area.width) &&
@@ -94,6 +127,7 @@ export function fitWindowToWorkArea(
     return {
       kind: "resize",
       geometry: {
+        ...slid,
         ...(wide ? { left: area.left, width: area.width } : {}),
         ...(tall ? { top: area.top, height: area.height } : {}),
       },
@@ -101,7 +135,11 @@ export function fitWindowToWorkArea(
   if (limits.maximizable) return { kind: "maximize" };
   return {
     kind: "move",
-    geometry: { ...(wide ? { left: area.left } : {}), ...(tall ? { top: area.top } : {}) },
+    geometry: {
+      ...slid,
+      ...(wide ? { left: area.left } : {}),
+      ...(tall ? { top: area.top } : {}),
+    },
   };
 }
 
@@ -278,18 +316,27 @@ function fitOnOpen(
     if (!opening || !width || !height || !host.current()) return;
     if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
     const area = host.workArea();
-    const decision = fitWindowToWorkArea({ width, height }, area, {
-      minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
-      minHeight: request.minHeight ?? FRAME_MIN_HEIGHT,
-      resizable: !request.noResize,
-      maximizable: appWindow.canMaximize(),
-    });
+    const place = appWindow.frame();
+    const decision = fitWindowToWorkArea(
+      { width, height, left: place.left, top: place.top },
+      area,
+      {
+        minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
+        minHeight: request.minHeight ?? FRAME_MIN_HEIGHT,
+        resizable: !request.noResize,
+        maximizable: appWindow.canMaximize(),
+      },
+    );
     // `localStorage["yore.windows.fitDebug"]="1"`: every size an opening
     // window reports, the work area it is fitted to and what was decided.
     if (debugFlag("yore.windows.fitDebug"))
       console.log(
         `[window-fit] "${appWindow.label()}"`,
-        JSON.stringify({ size: { width, height }, area, decision }),
+        JSON.stringify({
+          frame: { left: place.left, top: place.top, width, height },
+          area,
+          decision,
+        }),
       );
     if (decision.kind === "resize" || decision.kind === "move")
       appWindow.setGeometry(decision.geometry);

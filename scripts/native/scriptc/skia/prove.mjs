@@ -75,7 +75,7 @@ run(
     join(repository, "sdk/platform/native/yore-native/Cargo.toml"),
     "--no-default-features",
     "--features",
-    "input,pdfkit,macos,skia,probe-text-ax",
+    "input,macos,skia,probe-text-ax",
   ],
   {
     env: {

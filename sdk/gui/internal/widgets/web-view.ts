@@ -70,6 +70,7 @@ export class WebView extends Widget {
     | { readonly document: string; readonly desktopChrome?: boolean }
     | null = null;
   #sandbox: WebViewSandbox | undefined;
+  #bordered = true;
   #engine: {
     readonly starting: AbortController;
     readonly canvases: Canvas[];
@@ -260,6 +261,11 @@ export class WebView extends Widget {
     return this;
   }
 
+  /** Follows a signal with the HTML text shown (see `document`); give the view its sandbox first. */
+  bindDocument(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.document(value.get())));
+  }
+
   /**
    * Sandboxes the page: it may do only what `permits` allows (`{}` allows
    * nothing — no scripts, a unique origin, no forms). A view never
@@ -288,6 +294,29 @@ export class WebView extends Widget {
     return this.onWebViewNavigationEvent((event) => {
       handler(event.navigation);
     });
+  }
+
+  /** A page scrolls inside the view, so Fill sets no floor at its width
+   *  (a browser's iframe would otherwise hold it at 300 pixels). */
+  protected override fillsWithoutContentFloor(): boolean {
+    return true;
+  }
+
+  /**
+   * Draws the frame around the page (true, the default) or none, for a
+   * page that sits flush in its pane.
+   *
+   * @wren-design
+   * @wren-default true
+   */
+  bordered(value = true): this {
+    this.#bordered = value;
+    return value ? this.paint({ border: undefined }) : this.noBorder();
+  }
+
+  /** Whether the page has a frame around it. */
+  isBordered(): boolean {
+    return this.#bordered;
   }
 
   override onLink(handler: (href: string) => void): this {

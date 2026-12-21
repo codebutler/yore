@@ -3,6 +3,7 @@
 import { Style } from "../style.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
+import type { Color } from "../../../std/color.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
@@ -44,6 +45,7 @@ export class SearchField extends Widget {
   }
   readonly #value = signal("");
   readonly #onInput = new Listeners<(value: string) => void>();
+  #borderColor: Color | null = null;
 
   /** An empty search box; `placeholder` is its hint (default "Find"), and
    *  `magnifier: false` leaves its magnifier out. */
@@ -89,6 +91,21 @@ export class SearchField extends Widget {
     );
   }
 
+  /** The colour of a one-pixel frame around the box (null: no frame), for
+   *  a box that stands on a bar of its own colour (a toolbar).
+   *
+   * @wren-design
+   */
+  borderColor(value: Color | null): this {
+    this.#borderColor = value;
+    return value ? this.border(value) : this.paint({ border: undefined });
+  }
+
+  /** The frame colour chosen with `borderColor`, or null. */
+  getBorderColor(): Color | null {
+    return this.#borderColor;
+  }
+
   /** Sets the text (without reporting it). */
   value(text: string): this {
     this.#value.set(text);
@@ -114,6 +131,22 @@ export class SearchField extends Widget {
   onInput(handler: (value: string) => void): this {
     this.#onInput.add(handler);
     return this;
+  }
+
+  /**
+   * The hint shown while it is empty (and its accessible name).
+   *
+   * @wren-design
+   * @wren-default "Find"
+   */
+  placeholder(text: string): this {
+    this.#input.placeholder(text).ariaLabel(text);
+    return this;
+  }
+
+  /** The hint shown while it is empty. */
+  getPlaceholder(): string {
+    return this.#input.getPlaceholder();
   }
 
   /** Turns the browser's spell checking on or off. */

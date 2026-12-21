@@ -19,6 +19,9 @@ export type BoxBorderEdges =
 /** How a box lays its children out. */
 export type BoxFlow = "free" | "row" | "column" | "grid";
 
+/** Which ways a box scrolls content that does not fit. */
+export type BoxScrolling = "both" | "horizontal" | "vertical" | "none";
+
 /**
  * A container for other widgets. Its `flow` lays them out: `free` (the
  * default — they sit where they are placed, as blocks), `row` (left to
@@ -39,7 +42,7 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,scrolling:Scrolling,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
  * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container
@@ -54,6 +57,7 @@ export class Box extends Widget {
   #bordered = false;
   #borderColor: Color | null = null;
   #borderEdges: BoxBorderEdges = "all";
+  #scrolling: BoxScrolling = "none";
   #borderDrawn = false;
 
   /** Makes an empty box. */
@@ -132,6 +136,41 @@ export class Box extends Widget {
   /** The number of columns a grid box has. */
   getGridColumns(): number {
     return this.#columns;
+  }
+
+  /**
+   * Scrolls the box's content when it does not fit: up and down
+   * ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all
+   * ("none", the default: the content spills out).
+   *
+   * @wren-design
+   * @wren-default none
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * var pane = Box.new().scrolling("vertical")
+   * System.print(pane.getScrolling()) //> vertical
+   * ```
+   */
+  scrolling(value: BoxScrolling): this {
+    const before = this.#scrolling;
+    this.#scrolling = value;
+    const scrolls = (v: BoxScrolling, axis: "x" | "y") =>
+      v === "both" || v === (axis === "x" ? "horizontal" : "vertical");
+    // Only an axis whose scrolling changes is written, so a clip set on the
+    // box (a form's container clips what is placed in it) stays on the
+    // other axis.
+    const changes: { overflowX?: "auto" | undefined; overflowY?: "auto" | undefined } = {};
+    if (scrolls(value, "x") !== scrolls(before, "x"))
+      changes.overflowX = scrolls(value, "x") ? "auto" : undefined;
+    if (scrolls(value, "y") !== scrolls(before, "y"))
+      changes.overflowY = scrolls(value, "y") ? "auto" : undefined;
+    return Object.keys(changes).length ? this.layout(changes) : this;
+  }
+
+  /** Which ways the box scrolls content that does not fit. */
+  getScrolling(): BoxScrolling {
+    return this.#scrolling;
   }
 
   /**

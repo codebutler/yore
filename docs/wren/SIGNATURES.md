@@ -427,6 +427,22 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `onTestMarkClick(_)` → `gui/content.CodeEditor.onTestMarkClick` — `onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn as Fn(CodeEditorSelection))`. The link of the data tip shown for this place was clicked.
 
+## Preview (class is Widget, import "gui/content")
+
+The card the program owning a letter's kind draws for it: a Calendar invite with its Accept and Decline buttons, or Atlas's directions.
+
+- `static new()` (Wren) — `new()`. An empty preview.
+- `letter` (Wren) — `letter as String or Null`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter=(_)` (Wren) — `letter=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `fallback` (Wren) — `fallback as String`. The text shown while the card is on its way, and when there is no card for the letter.
+- `fallback=(_)` (Wren) — `fallback=(value as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `letter()` → `gui/content.Preview.letter` — `letter()`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter(_)` → `gui/content.Preview.letter` — `letter(id as String)`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `getLetter()` → `gui/content.Preview.getLetter` — `getLetter() as String or Null`. The mailbox id of the letter it shows, as last given.
+- `bindLetter(_)` (Wren) — `bindLetter(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `letter()` that follows a signal (the letter picked in a list).
+- `fallback(_)` → `gui/content.Preview.fallback` — `fallback(text as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `getFallback()` → `gui/content.Preview.getFallback` — `getFallback() as String`. The text shown while there is no card.
+
 ## Console (class is Widget, import "gui/content")
 
 An output transcript and an optional command line. Evaluation, continuation parsing, and persistence belong to the caller. The command line is a code editor, so Tab indents (and accepts an open completion), as in any.
@@ -567,14 +583,20 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
 - `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the address.
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
+- `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
@@ -2435,12 +2457,18 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
+- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
+- `groups()` → `gui/lists.Sidebar.groups` — `groups()`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `getGroups()` → `gui/lists.Sidebar.getGroups` — `getGroups() as List(of SidebarGroup)`. The groups of rows, as last given.
+- `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. `groups()` that follows a signal (counts that change, a list of feeds).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
 - `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
@@ -2645,6 +2673,14 @@ The rows that exist now: from `start` up to (not including) `end`.
 - `start` — `start as Num`. The first row's index.
 - `end` — `end as Num`. One past the last row's index.
 
+## SidebarGroup (value, import "gui/lists")
+
+A titled group of sidebar rows, with a widget after them if one is given.
+
+- `header` — `header as String or Null`. The group's small caption.
+- `items` — `items as List(of SidebarItemSpec)`. The group's rows.
+- `extra` — `extra as Widget or Null`. A widget after the rows, such as an empty-state hint.
+
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -2663,6 +2699,21 @@ One entry in a column.
 - `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
 - `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
 - `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## SidebarItemSpec (value, import "gui/lists")
+
+One row of a sidebar: the value it selects, its label, and what sits beside it.
+
+- `id` — `id as String`. What picking the row makes the sidebar's value.
+- `label` — `label as String or Widget`. The row's text, or a widget to show instead.
+- `count` — `count as Num or Null`. A dim count at the row's end.
+- `badgeCount` — `badgeCount as Num or Null`. An accent count badge, built when its row is realized.
+- `leadingDot` — `leadingDot as Bool or Null`. An online/status dot before the label, built when its row is realized.
+- `leadingDotTooltip` — `leadingDotTooltip as String or Null`. The leading dot's tooltip, if any.
+- `trailingIcon` — `trailingIcon as String or Null`. An icon after the label, built when its row is realized.
+- `trailing` — `trailing as Widget or Null`. A widget at the row's end, such as a badge.
+- `disabled` — `disabled as Bool or Null`. A placeholder row that cannot be picked.
+- `stacked` — `stacked as Bool or Null`. Stack the label and what follows it top to bottom (name over host).
 
 ## ColumnBrowserColumnPressEvent (value, import "gui/lists")
 
@@ -3577,6 +3628,53 @@ A badge's label: what it shows inside its icon, what it reads as aloud, and its 
 - `spoken` — `spoken as String`. What the badge reads as aloud.
 - `labelColor` — `labelColor as ThemeColor or Null`. The label's colour; the range's foreground when absent.
 
+## Table (class is Widget, import "gui/table")
+
+Tables of rows and cells: `Table` and the parts it makes (`TableHead`, `TableBody`, `TableRow`, `TableCell`, `TableHeaderCell`).
+
+- `static new()` (Wren) — `new()`. Makes an empty table.
+- `head()` → `gui/table.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
+- `body()` → `gui/table.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
+- `fixedLayout()` → `gui/table.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
+
+## TableBody (class is Widget, import "gui/table")
+
+The body rows of a table: made by its table (`Table.body()`).
+
+- `row()` → `gui/table.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableCell (class is Widget, import "gui/table")
+
+One cell of a table row: made by its row (`cell()`).
+
+- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
+- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
+- `columnSpan()` → `gui/table.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
+- `columnSpan(_)` → `gui/table.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
+- `getColumnSpan()` → `gui/table.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
+
+## TableHead (class is Widget, import "gui/table")
+
+The header rows of a table: made by its table (`Table.head()`).
+
+- `row()` → `gui/table.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableHeaderCell (class is Widget, import "gui/table")
+
+A header cell, the caption of a column (or row): made by its row (`headerCell()`).
+
+- `dataHeader()` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+- `dataHeader(_)` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+
+## TableRow (class is Widget, import "gui/table")
+
+One row of a table: made by its head or body (`row()`).
+
+- `cell()` → `gui/table.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `cell(_)` → `gui/table.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `headerCell()` → `gui/table.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+- `headerCell(_)` → `gui/table.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+
 ## ToolbarItem (class, import "gui/toolbar-item")
 
 A widget an app offers for its window's toolbar beside its commands: a search field, a zoom picker, anything that is not one button.
@@ -3796,7 +3894,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `weight` (Wren) — `weight as "normal" or "bold" or "medium" or Num or Null`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `weight=(_)` (Wren) — `weight=(value as "normal" or "bold" or "medium" or Num or Null or Signal(of "normal" or "bold" or "medium" or Num or Null) or Computed(of "normal" or "bold" or "medium" or Num or Null) or (Fn() as "normal" or "bold" or "medium" or Num or Null))`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `font` (Wren) — `font as Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
-- `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `font=(_)` (Wren) — `font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `letterSpacing` (Wren) — `letterSpacing as String or Num or Null`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
@@ -4189,6 +4287,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `bindFont(_)` (Wren) — `bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font))`. `font()` that follows a signal (a title bold while it is unread, say).
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() as Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
 - `classicMono()` → `gui/toolkit.Widget.classicMono` — `classicMono()`. Sets the text in the classic monospace face.
 - `serif()` → `gui/toolkit.Widget.serif` — `serif()`. Sets the text in the serif face.
@@ -4427,6 +4526,8 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `scrolling` (Wren) — `scrolling as "both" or "horizontal" or "vertical" or "none"`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
+- `scrolling=(_)` (Wren) — `scrolling=(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
 - `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a bordered box's border (null: the foreground at half strength).
@@ -4439,6 +4540,8 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
+- `scrolling(_)` → `gui/toolkit.Box.scrolling` — `scrolling(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
+- `getScrolling()` → `gui/toolkit.Box.getScrolling` — `getScrolling() as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls content that does not fit.
 - `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
@@ -4650,13 +4753,22 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 
 - `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
 - `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
+- `placeholder` (Wren) — `placeholder as String`. The hint shown while it is empty (and its accessible name).
+- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. The hint shown while it is empty (and its accessible name).
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Turns the browser's spell checking on or off.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Turns the browser's spell checking on or off.
+- `borderColor()` → `gui/toolkit.SearchField.borderColor` — `borderColor()`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor(_)` → `gui/toolkit.SearchField.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `getBorderColor()` → `gui/toolkit.SearchField.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
 - `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.
+- `placeholder(_)` → `gui/toolkit.SearchField.placeholder` — `placeholder(text as String)`. The hint shown while it is empty (and its accessible name).
+- `getPlaceholder()` → `gui/toolkit.SearchField.getPlaceholder` — `getPlaceholder() as String`. The hint shown while it is empty.
 - `spellcheck()` → `gui/toolkit.SearchField.spellcheck` — `spellcheck()`. Turns the browser's spell checking on or off.
 - `spellcheck(_)` → `gui/toolkit.SearchField.spellcheck` — `spellcheck(value as Bool)`. Turns the browser's spell checking on or off.
 - `isSpellcheck()` → `gui/toolkit.SearchField.isSpellcheck` — `isSpellcheck() as Bool or Null`. Whether the browser checks the spelling, or null where the box never said.
@@ -4699,53 +4811,6 @@ A tab control: a strip of tabs over the pages they show, one widget.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.
-
-## Table (class is Widget, import "gui/toolkit")
-
-A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.
-
-- `static new()` (Wren) — `new()`. Makes an empty table.
-- `head()` → `gui/toolkit.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
-- `body()` → `gui/toolkit.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
-- `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
-
-## TableBody (class is Widget, import "gui/toolkit")
-
-The body rows of a table: made by its table (`Table.body()`).
-
-- `row()` → `gui/toolkit.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableCell (class is Widget, import "gui/toolkit")
-
-One cell of a table row: made by its row (`cell()`).
-
-- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
-- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
-- `columnSpan()` → `gui/toolkit.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
-- `columnSpan(_)` → `gui/toolkit.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
-- `getColumnSpan()` → `gui/toolkit.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
-
-## TableHead (class is Widget, import "gui/toolkit")
-
-The header rows of a table: made by its table (`Table.head()`).
-
-- `row()` → `gui/toolkit.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableHeaderCell (class is Widget, import "gui/toolkit")
-
-A header cell, the caption of a column (or row): made by its row (`headerCell()`).
-
-- `dataHeader()` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-- `dataHeader(_)` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-
-## TableRow (class is Widget, import "gui/toolkit")
-
-One row of a table: made by its head or body (`row()`).
-
-- `cell()` → `gui/toolkit.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `cell(_)` → `gui/toolkit.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `headerCell()` → `gui/toolkit.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
-- `headerCell(_)` → `gui/toolkit.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
 
 ## TextArea (class is TextControl, import "gui/toolkit")
 
@@ -5061,13 +5126,30 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `static new(_,_,_)` (Wren) — `new(paneA as Widget, paneB as Widget, opts as SplitViewOptions)`. Makes a split of two panes (empty boxes when none are given).
 - `paneA` → `gui/toolkit.SplitView.paneA` — `paneA as Widget (read-only)`. The first pane (left, or top).
 - `paneB` → `gui/toolkit.SplitView.paneB` — `paneB as Widget (read-only)`. The second pane (right, or bottom).
-- `divider` → `gui/toolkit.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between them.
+- `orientation` (Wren) — `orientation as "horizontal" or "vertical"`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `orientation=(_)` (Wren) — `orientation=(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `mobileBehavior` (Wren) — `mobileBehavior as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `mobileBehavior=(_)` (Wren) — `mobileBehavior=(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `backLabel` (Wren) — `backLabel as String`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `backLabel=(_)` (Wren) — `backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `phonePane` (Wren) — `phonePane as "first" or "second"`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `phonePane=(_)` (Wren) — `phonePane=(value as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
 - `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
 - `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
 - `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
 - `showB=(_)` (Wren) — `showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane B (the divider hides with it).
 - `position` (Wren) — `position as Num or Null`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
 - `position=(_)` (Wren) — `position=(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `divider` → `gui/toolkit.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between the panes.
+- `orientation(_)` → `gui/toolkit.SplitView.orientation` — `orientation(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `getOrientation()` → `gui/toolkit.SplitView.getOrientation` — `getOrientation() as "horizontal" or "vertical"`. How the panes are laid out: "horizontal" (side by side) or "vertical".
+- `mobileBehavior(_)` → `gui/toolkit.SplitView.mobileBehavior` — `mobileBehavior(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `getMobileBehavior()` → `gui/toolkit.SplitView.getMobileBehavior` — `getMobileBehavior() as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone: "drawer", "drill", "stack" or "none".
+- `backLabel(_)` → `gui/toolkit.SplitView.backLabel` — `backLabel(text as String)`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `getBackLabel()` → `gui/toolkit.SplitView.getBackLabel` — `getBackLabel() as String`. The back bar's text on a phone.
+- `bindBackLabel(_)` (Wren) — `bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `backLabel()` that follows a signal (the folder a list shows).
+- `phonePane(_)` → `gui/toolkit.SplitView.phonePane` — `phonePane(pane as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `getPhonePane()` → `gui/toolkit.SplitView.getPhonePane` — `getPhonePane() as "first" or "second"`. The pane a phone shows when it shows one at a time: "first" or "second".
 - `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
 - `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
 - `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.
@@ -7569,6 +7651,7 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
 - `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+- `static news` → `net/testing.FakeNet.news` — `news as FakeNews (read-only)`. The test's YoreNews: other desktops publishing feeds, for the program's `YoreNews` reader.
 
 ## FakeSockets (class, import "net/testing")
 
@@ -7636,6 +7719,23 @@ The YoreLink of a test: join the program's sessions as someone else, or host one
 - `host(_)` → `net/testing.FakeSessions.host` — `host(screenName as String) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `host(_,_)` → `net/testing.FakeSessions.host` — `host(screenName as String, options as FakeHostOptions) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
+
+## FakeNews (class, import "net/testing")
+
+The YoreNews of a test: bring in other desktops, each with a feed of its own.
+
+- `peer(_)` → `net/testing.FakeNews.peer` — `peer(name as String) as FakeNewsPeer`. Another desktop, whose user is called `name`, joins YoreNews; the call waits until the program has heard it.
+
+## FakeNewsPeer (class, import "net/testing")
+
+Another desktop on the test's YoreNews: publish to its feed, and read what reached it.
+
+- `name` → `net/testing.FakeNewsPeer.name` — `name as String (read-only)`. Their screen name.
+- `pubkey` → `net/testing.FakeNewsPeer.pubkey` — `pubkey as String (read-only)`. Their key: the id of their feed, what the program follows.
+- `joined` → `net/testing.FakeNewsPeer.joined` — `joined as Bool (read-only)`. Whether they are still on YoreNews.
+- `post(_,_)` → `net/testing.FakeNewsPeer.post` — `post(title as String, body as String) as String`. Publishes a post to their feed and waits until the program has handled it; returns the post's id.
+- `received()` → `net/testing.FakeNewsPeer.received` — `received() as List(of String)`. The titles of the posts this desktop has from others (the program's among them), newest first.
+- `leave()` → `net/testing.FakeNewsPeer.leave` — `leave()`. Leaves YoreNews, and waits until the program has heard it.
 
 ## FakeRoomMessage (value, import "net/testing")
 
@@ -7755,6 +7855,107 @@ A shared list or text changed.
 What a Session's MembersChange event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## YoreNews (service, import "net/yorenews")
+
+YoreNews: read the feeds the user follows — people on YoreNet and RSS feeds — and publish to the user's own.
+
+- `static open()` → `net/yorenews.YoreNews.open` — `open() as NewsReader`. Opens the desktop's YoreNews reader: the feeds the user follows, their posts, and the user's own feed.
+
+## NewsReader (class, import "net/yorenews")
+
+The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS feeds), their posts and read marks, and the user's own feed.
+
+- `summary()` → `net/yorenews.NewsReader.summary` — `summary() as NewsSummary`. What the feeds list shows: each followed feed with its unread count, the people to discover, and the totals.
+- `headlines(_,_)` → `net/yorenews.NewsReader.headlines` — `headlines(feed as String, query as String) as List(of NewsHeadline)`. The posts in `feed` whose title or text has every word of `query` in it, newest first.
+- `unreadIn(_)` → `net/yorenews.NewsReader.unreadIn` — `unreadIn(feed as String) as List(of String)`. The ids of the posts in `feed` not yet marked read.
+- `article(_)` → `net/yorenews.NewsReader.article` — `article(id as String) as NewsArticle or Null`. The post `id` ready to read (a styled document, or a sandboxed page for HTML), or null when it is not known.
+- `preview(_,_)` → `net/yorenews.NewsReader.preview` — `preview(title as String, body as String) as NewsArticle`. A draft post as it will read once published: its body is Markdown.
+- `followProblem(_)` → `net/yorenews.NewsReader.followProblem` — `followProblem(target as String) as String or Null`. Why `target` cannot be followed ("That's your own feed."), or null when it can: a person's key, a Beacon follow link, or an RSS URL.
+- `follow(_)` → `net/yorenews.NewsReader.follow` — `follow(target as String) as String`. Follows a person (by key or follow link) or an RSS feed (by URL), returning the feed's id.
+- `unfollow(_)` → `net/yorenews.NewsReader.unfollow` — `unfollow(id as String)`. Stops following the feed `id`.
+- `isFollowing(_)` → `net/yorenews.NewsReader.isFollowing` — `isFollowing(id as String) as Bool`. Whether the user follows the feed `id`.
+- `markRead(_,_)` → `net/yorenews.NewsReader.markRead` — `markRead(id as String, read as Bool)`. Marks the post `id` read, or unread again.
+- `markFeedRead(_)` → `net/yorenews.NewsReader.markFeedRead` — `markFeedRead(feed as String)`. Marks every post in `feed` read.
+- `publish(_,_)` → `net/yorenews.NewsReader.publish` — `publish(title as String, body as String) as String`. Publishes a post to the user's own feed, signed as the user, and returns its id.
+- `deletePost(_)` → `net/yorenews.NewsReader.deletePost` — `deletePost(id as String)`. Deletes one of the user's own posts from this desktop (followers who received it keep their copy).
+- `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
+- `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
+- `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
+- `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
+- `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
+
+## NewsSummary (value, import "net/yorenews")
+
+What the feeds list shows, and the totals the status bar says.
+
+- `allUnread` — `allUnread as Num`. Unread posts in "all": yours and every feed followed.
+- `publicUnread` — `publicUnread as Num`. Unread posts in "public": every post seen on YoreNet.
+- `totalUnread` — `totalUnread as Num`. Unread posts in the feeds followed (the tray's attention).
+- `feeds` — `feeds as List(of NewsFeed)`. The feeds followed, in the order they were followed.
+- `discover` — `discover as List(of NewsPeer)`. People to discover: seen on YoreNet, not followed; online first.
+- `online` — `online as Num`. How many people are reachable in the YoreNews room now.
+- `network` — `network as String`. YoreNet's state: "offline", "connecting" or "online".
+- `loading` — `loading as List(of String)`. The names of the RSS feeds loading now.
+- `loadingIds` — `loadingIds as List(of String)`. The ids of the RSS feeds loading now.
+
+## NewsHeadline (value, import "net/yorenews")
+
+One post in a list of headlines (its body is read with `article`).
+
+- `id` — `id as String`. The post's id.
+- `title` — `title as String`. Its title ("(untitled)" when it has none).
+- `byline` — `byline as String`. Who posted it and when: "Ada · 5m", or an RSS item's day.
+- `mine` — `mine as Bool`. Whether the user posted it.
+
+## NewsArticle (value, import "net/yorenews")
+
+A post ready to read.
+
+- `id` — `id as String`. The post's id ("" for a preview).
+- `feed` — `feed as String`. Its feed's id.
+- `title` — `title as String`. Its title.
+- `byline` — `byline as String`. Who posted it and when, in full.
+- `mine` — `mine as Bool`. Whether the user posted it.
+- `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
+- `read` — `read as Bool`. Whether it is marked read.
+- `link` — `link as String or Null`. An RSS item's own link, or null.
+- `document` — `document as StyledDocument`. The post as a styled document (empty when it is shown as a page, `html`).
+- `html` — `html as String`. The post as a complete HTML page to show sandboxed (scripts never run), or "" when it is a document.
+
+## NewsLinkTarget (value, import "net/yorenews")
+
+What a `beacon:` link names.
+
+- `post` — `post as String or Null`. The post to show, or null.
+- `feed` — `feed as String or Null`. The feed to show, or null.
+
+## NewsChange (value, import "net/yorenews")
+
+What changed in a reader.
+
+- `posts` — `posts as Bool`. Posts came, went or changed (headlines are worth reading again).
+- `read` — `read as Bool`. Read marks changed.
+- `feeds` — `feeds as Bool`. The feeds followed, the people online, YoreNet or what is loading changed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## NewsFeed (value, import "net/yorenews")
+
+A feed the user follows, as the feeds list shows it.
+
+- `id` — `id as String`. The feed's id: a person's 64-hex key, or an RSS feed's URL.
+- `kind` — `kind as "peer" or "rss"`. "peer" for a person on YoreNet, "rss" for an RSS or Atom feed.
+- `title` — `title as String`. Its name: the person's screen name, the feed's title, or its id.
+- `unread` — `unread as Num`. How many of its posts are not marked read.
+
+## NewsPeer (value, import "net/yorenews")
+
+Someone who has posted on YoreNet, or is online now, and whom the user does not follow.
+
+- `pubkey` — `pubkey as String`. Their 64-hex key: the feed's id.
+- `name` — `name as String`. Their screen name, or the start of their key.
+- `online` — `online as Bool`. Whether they are online now.
 
 ## Canonical (service, import "std/canonical")
 
@@ -8066,6 +8267,7 @@ What a Synth's SongEnded event carries.
 Publish app activity to the desktop's local awareness snapshot.
 
 - `static setTasksDueToday(_)` → `system/awareness-publish.Awareness.setTasksDueToday` — `setTasksDueToday(count as Num)`. The number of unfinished tasks due today or earlier.
+- `static setMailUnread(_)` → `system/awareness-publish.Awareness.setMailUnread` — `setMailUnread(count as Num)`. The number of unread letters in the Inbox.
 
 ## Clipboard (service, import "system/clipboard")
 
@@ -8448,6 +8650,8 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 - `static read(_)` → `system/mail.Mail.read` — `read(id as String) as MailItem or Null`. The message with mailbox id `id`, or null when there is none.
 - `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.
 - `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id as String)`. Marks the message `id` read (a message already read keeps its first time).
+- `static moveToTrash(_)` → `system/mail.Mail.moveToTrash` — `moveToTrash(id as String)`. Moves the message `id` to the Trash, where the user can still restore it.
+- `static remove(_)` → `system/mail.Mail.remove` — `remove(id as String)`. Deletes the message `id` for good (a draft thrown away).
 - `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft, id as String) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static send(_)` → `system/mail.Mail.send` — `send(letter as MailDraft) as SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
@@ -8885,6 +9089,12 @@ A flattened JWS carrying one signed payload.
 - `payload` — `payload as String`. Encoded original payload bytes.
 - `signature` — `signature as String`. Encoded BIP-340 signature.
 
+## ProofInspector (service, import "system/proof-inspector")
+
+The system's own view of a signed proof: it verifies the signature again and shows the signer's key and the signed payload.
+
+- `static inspectProof(_)` → `system/proof-inspector.ProofInspector.inspectProof` — `inspectProof(proof as String or SignedProof)`. Opens the system's view of a signed proof (verified again here) and waits until it is closed.
+
 ## Screen (service, import "system/screen")
 
 The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.
@@ -9063,7 +9273,7 @@ A program's own permissions: what the user has said it may (or may not) do as th
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news" or "yorelink".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

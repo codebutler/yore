@@ -97,11 +97,13 @@ There is no visual press affordance, such as a ring that fills while the
 finger holds. The toolkit has none for the browser's long press either, so
 the menu simply appears at 500 ms.
 
-Holding the bare desktop still opens nothing on iOS, and that is not the
-gesture's fault. The desktop's background menu is raised by a `contextmenu`
-input that only the browser host emits. A mouse right-click on the macOS
-native desktop opens nothing there either. That gap is
-[its own issue](https://github.com/codebutler/pc/issues/2909).
+On this branch, holding the bare desktop still opened nothing on iOS, and
+that was not the gesture's fault. The desktop's background menu was raised
+by a `contextmenu` input that only the browser host emitted. That gap became
+[its own issue](https://github.com/codebutler/pc/issues/2909). A parallel
+change then moved the rule into the shared desktop input router: a
+secondary press on the bare desktop raises the menu on every host. The long
+press feeds that rule with no code of its own.
 
 ![The iOS Simulator desktop with a context menu (Open, Quick Look, Rename, Duplicate, Pin to Taskbar, Move to Trash, Info) open beside the Home icon after a long press](assets/ios-touch-and-an-idle-loop/long-press-menu.png)
 
@@ -196,9 +198,9 @@ in the background: about 11 timer turns a second, none busy.
 
 Rotation went untested. There is no `simctl` verb for it, and driving
 Simulator.app could have rotated a different device. Animated wallpapers
-went untested too, because their only picker is the bare-desktop menu
-above. Clock's face exercises the same display-paced painter-worker path,
-and it kept ticking.
+went untested too, because on this branch their only picker was the
+bare-desktop menu above. Clock's face exercises the same display-paced
+painter-worker path, and it kept ticking.
 
 ## Lessons
 

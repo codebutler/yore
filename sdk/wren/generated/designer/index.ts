@@ -37,6 +37,7 @@ import { MediaControlsDesign } from "./MediaControls.ts";
 import { MeshViewDesign } from "./MeshView.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PdfPagesDesign } from "./PdfPages.ts";
+import { PreviewDesign } from "./Preview.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
@@ -109,6 +110,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   MeshViewDesign,
   NoticeDesign,
   PdfPagesDesign,
+  PreviewDesign,
   ProgressDesign,
   PropertyGridDesign,
   RadioDesign,

@@ -40,6 +40,18 @@ export const Mail = defineService("Mail", {
       t.void,
       "Marks the message `id` read (a message already read keeps its first time).",
     ),
+    moveToTrash: method(
+      { id: t.string },
+      t.void,
+      "Moves the message `id` to the Trash, where the user can still restore it.",
+      { docs: "A message already gone is no error." },
+    ),
+    remove: method(
+      { id: t.string },
+      t.void,
+      "Deletes the message `id` for good (a draft thrown away).",
+      { docs: "A message already gone is no error." },
+    ),
     saveDraft: method(
       {
         draft: t.record(

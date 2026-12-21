@@ -8,12 +8,15 @@ export const Awareness = defineService("Awareness", {
   module: "system/awareness-publish",
   wire: "system/awareness-publish.Awareness",
   description: "Publish app activity to the desktop's local awareness snapshot.",
-  docs: 'Tasks reports due items here so the tray and Butler see the same count.\n\n```wren\nimport "system/awareness-publish" for Awareness\nAwareness.setTasksDueToday(2)\n```',
+  docs: 'Tasks reports due items here, and Mail its unread letters, so the tray\nand Butler see the same counts.\n\n```wren\nimport "system/awareness-publish" for Awareness\nAwareness.setTasksDueToday(2)\n```',
   methods: {
     setTasksDueToday: method(
       { count: t.num },
       t.void,
       "The number of unfinished tasks due today or earlier.",
     ),
+    setMailUnread: method({ count: t.num }, t.void, "The number of unread letters in the Inbox.", {
+      docs: '```wren\nimport "system/awareness-publish" for Awareness\nAwareness.setMailUnread(3)\n```',
+    }),
   },
 });

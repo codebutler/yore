@@ -41,6 +41,7 @@ import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
 import { appWorkerEntries } from "./app-worker-entries.ts";
+import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 
 /** The desktop's launcher, the executable's main entry. */
 const LAUNCHER = "scripts/native/scriptc/standalone/bun-ios-desktop.ts";
@@ -89,6 +90,7 @@ function flags(args: readonly string[]) {
   let bundle: string | null = null;
   let sign: string | undefined;
   let iconLibrary: string | undefined;
+  let allowStaleTemplate = false;
   const rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
@@ -104,18 +106,34 @@ function flags(args: readonly string[]) {
     else if (arg === "--bundle") bundle = resolve(value());
     else if (arg === "--sign") sign = value();
     else if (arg === "--icon-library") iconLibrary = resolve(value());
+    else if (arg === ALLOW_STALE_FLAG) allowStaleTemplate = true;
     else rest.push(arg);
   }
   const work = rest[0];
   if (!template || !bundle || !work)
     throw new Error(
-      "Usage: build-ios-desktop.ts --ios-sim|--ios <template> [--icon-library <macOS libyore-skia.dylib>] --version <v> --bundle <out.app> <work dir>",
+      `Usage: build-ios-desktop.ts --ios-sim|--ios <template> [--icon-library <macOS libyore-skia.dylib>] [${ALLOW_STALE_FLAG}] --version <v> --bundle <out.app> <work dir>`,
     );
-  return { template, target, version, bundle, sign, iconLibrary, work: resolve(work) };
+  return {
+    template,
+    target,
+    version,
+    bundle,
+    sign,
+    iconLibrary,
+    allowStaleTemplate,
+    work: resolve(work),
+  };
 }
 
 export async function buildIosDesktop(args: readonly string[]) {
   const options = flags(args);
+  // A template linked from other native sources is refused before anything
+  // is built (template-stamp.ts).
+  requireCurrentTemplate(options.template, {
+    allowStale: options.allowStaleTemplate,
+    target: options.target === "device" ? "device" : "sim",
+  });
   const version = bundleVersion(
     options.version,
     JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,

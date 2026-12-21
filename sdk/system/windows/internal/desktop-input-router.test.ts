@@ -1206,3 +1206,109 @@ test("secondary shielding does not skip pointer routing or background deactivati
     f.dispose();
   }
 });
+
+// #2909: the desktop's own menu opens from a secondary press on the bare
+// desktop on every host whose router sees that press (the native desktops
+// have no OS context-menu event); the browser reports its own and says so.
+describe("the bare desktop's context request", () => {
+  const secondary = (x: number, y: number, background: boolean): DesktopPointerSample => ({
+    type: "down",
+    x,
+    y,
+    button: 2,
+    buttons: 2,
+    background,
+    modifiers: { shift: false, alt: true, ctrl: false, meta: false },
+  });
+  const release = (x: number, y: number): DesktopPointerSample => ({
+    type: "up",
+    x,
+    y,
+    button: 2,
+    buttons: 0,
+  });
+
+  test("a secondary press on the bare desktop raises it once; other presses do not", async () => {
+    const { onDesktopContextRequest } = await import("../../../platform/input.ts");
+    const f = fixture();
+    const win = f.add(910, "editor", rect(0, 0, 100, 100));
+    const requests: { x: number; y: number }[] = [];
+    const off = onDesktopContextRequest((point) => requests.push({ x: point.x, y: point.y }));
+    try {
+      f.router.pointer(secondary(200, 150, true), admitted);
+      f.router.pointer(release(200, 150), admitted);
+      expect(requests).toEqual([{ x: 200, y: 150 }]);
+      // A primary press on the desktop, and a secondary one on a window.
+      f.router.pointer(
+        { type: "down", x: 200, y: 150, button: 0, buttons: 1, background: true },
+        admitted,
+      );
+      f.router.pointer({ type: "up", x: 200, y: 150, button: 0, buttons: 0 }, admitted);
+      f.router.pointer(secondary(10, 10, false), admitted);
+      f.router.pointer(release(10, 10), admitted);
+      expect(requests).toEqual([{ x: 200, y: 150 }]);
+      expect(win.root.pointers.some((sample) => sample.button === 2)).toBe(true);
+    } finally {
+      off();
+      f.dispose();
+    }
+  });
+
+  test("a shield or a right-click taker keeps the menu shut; a refused admission raises nothing", async () => {
+    const { onContextMenuShield, onDesktopContextRequest, onDesktopRightClick } =
+      await import("../../../platform/input.ts");
+    const f = fixture();
+    const requests: unknown[] = [];
+    const taken: { alt: boolean }[] = [];
+    const offRequests = onDesktopContextRequest((point) => requests.push(point));
+    try {
+      const offShield = onContextMenuShield(() => true);
+      f.router.pointer(secondary(200, 150, true), admitted);
+      f.router.pointer(release(200, 150), admitted);
+      offShield();
+      expect(requests).toEqual([]);
+
+      const offTaker = onDesktopRightClick((sample) => taken.push({ alt: sample.alt }));
+      f.router.pointer(secondary(200, 150, true), admitted);
+      f.router.pointer(release(200, 150), admitted);
+      offTaker();
+      expect(taken).toEqual([{ alt: true }]);
+      expect(requests).toEqual([]);
+
+      f.router.pointer(secondary(200, 150, true), { current: () => false });
+      expect(requests).toEqual([]);
+    } finally {
+      offRequests();
+      f.dispose();
+    }
+  });
+
+  test("a host that reports its own context-menu event is not asked twice", async () => {
+    const { onDesktopContextRequest } = await import("../../../platform/input.ts");
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, {
+      windowsChanged: () => {},
+      windowOpened: () => {},
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+    const router = new DesktopInputRouter(
+      new FakeInputRoots(),
+      system,
+      DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
+      { contextMenu: "host-event" },
+    );
+    const requests: unknown[] = [];
+    const off = onDesktopContextRequest((point) => requests.push(point));
+    try {
+      router.pointer(secondary(200, 150, true), admitted);
+      router.pointer(release(200, 150), admitted);
+      expect(requests).toEqual([]);
+    } finally {
+      off();
+      router.dispose();
+      system.dispose();
+      scheduler.dispose();
+    }
+  });
+});

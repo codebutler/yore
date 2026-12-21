@@ -36,6 +36,7 @@ interface PthreadBoot {
   frames?: MessagePort;
   nativeWebGL?: string;
   glTrace?: boolean;
+  threadFullDebug?: boolean;
 }
 function isPthreadBoot(value: unknown): value is PthreadBoot {
   return (
@@ -45,7 +46,8 @@ function isPthreadBoot(value: unknown): value is PthreadBoot {
     typeof value.name === "string" &&
     (value.frames === undefined || value.frames instanceof MessagePort) &&
     (value.nativeWebGL === undefined || typeof value.nativeWebGL === "string") &&
-    (value.glTrace === undefined || typeof value.glTrace === "boolean")
+    (value.glTrace === undefined || typeof value.glTrace === "boolean") &&
+    (value.threadFullDebug === undefined || typeof value.threadFullDebug === "boolean")
   );
 }
 function isNativeRealization(value: unknown): value is NativeWorkerWebGLModule {
@@ -64,6 +66,13 @@ self.postMessage = (message: unknown, transfer?: unknown) => {
   Reflect.apply(nativePost, self, [message, transferable(transfer)]);
 };
 const early: MessageEvent<unknown>[] = [];
+let observePthreadMessage: ((data: unknown) => void) | null = null;
+// Registered before `self.onmessage` so diagnostic state (pthread_ptr,
+// wasmMemory) is captured before Emscripten's `handleMessage` enters a
+// long-running pthread entry point like the app thread.
+self.addEventListener("message", (event: MessageEvent<unknown>) => {
+  observePthreadMessage?.(event.data);
+});
 self.onmessage = (event: MessageEvent<unknown>) => {
   early.push(event);
 };
@@ -76,7 +85,114 @@ function boot(event: MessageEvent<unknown>): void {
   self.onmessage = (later: MessageEvent<unknown>) => {
     early.push(later);
   };
+  if (data.threadFullDebug) installPthreadFullDebug(data.name);
   void startPthread(data).catch(geckoWorkerFailure);
+}
+
+/** Detailed pthread diagnostics: captures uncaught error/rejection stacks
+ *  with unlimited frames, linear memory size, wasm compiles, and JIT stack
+ *  calibration probes inside the module pthread before Emscripten starts. */
+function installPthreadFullDebug(name: string): void {
+  (Error as ErrorConstructor & { stackTraceLimit?: number }).stackTraceLimit = Infinity;
+  let ptr: unknown = null;
+  let compiles = 0;
+  let lastReport = 0;
+  let pendingProbe: WebAssembly.Instance | null = null;
+  let memory: WebAssembly.Memory | null = null;
+  let lastReportedReason: unknown = null;
+  const report = (entry: Record<string, unknown>) => {
+    self.postMessage({ ...entry, name, ptr });
+  };
+  const reportProbe = () => {
+    if (!pendingProbe) return;
+    const probeDepth = pendingProbe.exports.d;
+    if (typeof probeDepth !== "function") {
+      pendingProbe = null;
+      return;
+    }
+    const depth = Number(Reflect.apply(probeDepth, undefined, []));
+    if (depth < 50) return;
+    report({
+      geckoThread: "probe",
+      depth,
+      limit: Math.max(200000, Math.min(2800000, Math.floor(depth * 800 * 0.6))),
+    });
+    pendingProbe = null;
+  };
+  observePthreadMessage = (data: unknown) => {
+    if (!geckoRecord(data)) return;
+    if (data.cmd === 1 && data.wasmMemory instanceof WebAssembly.Memory) {
+      memory = data.wasmMemory;
+      return;
+    }
+    if (data.cmd !== 2) return;
+    if (!("pthread_ptr" in data) || !("start_routine" in data) || !("arg" in data)) return;
+    ptr = data.pthread_ptr;
+    report({ geckoThread: "run", start: data.start_routine, arg: data.arg });
+  };
+  const death = (reason: unknown) => {
+    if (reason != null && reason === lastReportedReason) return;
+    lastReportedReason = reason;
+    const message =
+      reason instanceof Error
+        ? reason.message || String(reason)
+        : geckoRecord(reason) && typeof reason.message === "string" && reason.message
+          ? reason.message
+          : geckoText(reason);
+    const stack =
+      reason instanceof Error
+        ? reason.stack || ""
+        : geckoRecord(reason) && typeof reason.stack === "string"
+          ? reason.stack
+          : "";
+    if (compiles) report({ geckoThread: "compiles", n: compiles, at: performance.now() });
+    report({
+      geckoThread: "death",
+      message,
+      stack,
+      memBytes: memory ? memory.buffer.byteLength : undefined,
+    });
+  };
+  self.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
+    death(event.reason);
+  });
+  self.addEventListener("error", (event: ErrorEvent) => {
+    death(event.error ?? event.message);
+  });
+  const OriginalModule = WebAssembly.Module;
+  WebAssembly.Module = new Proxy(OriginalModule, {
+    construct(target, args: unknown[]) {
+      reportProbe();
+      const mod = Reflect.construct(target, args, target) as WebAssembly.Module;
+      compiles++;
+      const now = performance.now();
+      if (compiles === 1 || now - lastReport >= 2000) {
+        report({ geckoThread: "compiles", n: compiles, at: now });
+        lastReport = now;
+      }
+      return mod;
+    },
+  });
+  const OriginalInstance = WebAssembly.Instance;
+  WebAssembly.Instance = new Proxy(OriginalInstance, {
+    construct(target, args: unknown[]) {
+      reportProbe();
+      if (!memory && geckoRecord(args[1]))
+        scan: for (const ns of Object.values(args[1])) {
+          if (!geckoRecord(ns)) continue;
+          for (const value of Object.values(ns))
+            if (value instanceof WebAssembly.Memory) {
+              memory = value;
+              break scan;
+            }
+        }
+      const instance = Reflect.construct(target, args, target) as WebAssembly.Instance;
+      const exports = instance.exports;
+      if (typeof exports.r === "function" && typeof exports.d === "function")
+        pendingProbe = instance;
+      return instance;
+    },
+  });
 }
 async function startPthread(data: PthreadBoot): Promise<void> {
   prepareGeckoWorkerScope(data.engineUrl);

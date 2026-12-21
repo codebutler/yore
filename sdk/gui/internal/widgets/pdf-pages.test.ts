@@ -1,5 +1,5 @@
 // PdfPages is shared toolkit code over the host's PDF engine: these drive it
-// headless with a fake engine (no renderer, no pdf.js).
+// headless with a fake engine (no renderer, no PDFium).
 
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";

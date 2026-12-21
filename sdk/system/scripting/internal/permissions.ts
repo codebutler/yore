@@ -224,6 +224,7 @@ export const PROGRAM_ACTIONS = {
     doing: "change the relays and media servers your Nostr account uses",
   },
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
+  news: { title: "Read and Post News as You", doing: "read your YoreNews feeds and post to yours" },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
   network: {
     title: "Change Network Settings",

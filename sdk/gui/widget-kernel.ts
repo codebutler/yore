@@ -1290,13 +1290,22 @@ export class WidgetNode {
     return (this.parent ? this.parent.#frameSize(axis) : null) ?? stored;
   }
 
+  /** Whether Fill keeps no floor at the widget's content minimum, as for a
+   *  box that scrolls: its content fits itself to whatever room it is given
+   *  (a web page scrolls inside it, a document reflows). */
+  protected fillsWithoutContentFloor(_axis: "width" | "height"): boolean {
+    return false;
+  }
+
   #sizingContext(): SizingContext {
     const { position: own, overflowX, overflowY } = this.state.layout;
     const shrinksX =
+      this.fillsWithoutContentFloor("width") ||
       overflowX === "auto" ||
       overflowX === "scroll" ||
       this.state.paint.typography?.ellipsis === true;
-    const shrinksY = overflowY === "auto" || overflowY === "scroll";
+    const shrinksY =
+      this.fillsWithoutContentFloor("height") || overflowY === "auto" || overflowY === "scroll";
     const scrolls = shrinksX || shrinksY ? { shrinks: { width: shrinksX, height: shrinksY } } : {};
     if (own === "absolute" || own === "fixed") return { container: "absolute", ...scrolls };
     const parent = this.parent;

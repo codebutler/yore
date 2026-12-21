@@ -169,6 +169,40 @@ export const membersFakeSessions = (o: M.FakeSessions): ClassImpl<typeof D.FakeS
   };
 };
 export const wrapFakeSessions = handleClass(D.FakeSessions, M.FakeSessions, membersFakeSessions);
+export const membersFakeNews = (o: M.FakeNews): ClassImpl<typeof D.FakeNews> => {
+  return {
+    props: {},
+    methods: {
+      peer: async (a, _c) => {
+        const r = await o.peer(a.name);
+        return wrapFakeNewsPeer.wrap(r);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeNews = handleClass(D.FakeNews, M.FakeNews, membersFakeNews);
+export const membersFakeNewsPeer = (o: M.FakeNewsPeer): ClassImpl<typeof D.FakeNewsPeer> => {
+  return {
+    props: {
+      name: { get: () => o.name },
+      pubkey: { get: () => o.pubkey },
+      joined: { get: () => o.joined },
+    },
+    methods: {
+      post: async (a, _c) => await o.post(a.title, a.body),
+      received: async (_a, _c) => {
+        const r = await o.received();
+        return [...r];
+      },
+      leave: async (_a, _c) => {
+        await o.leave();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeNewsPeer = handleClass(D.FakeNewsPeer, M.FakeNewsPeer, membersFakeNewsPeer);
 function out_ChatLine(v: unknown): unknown {
   const r = v as U_ChatLine & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
@@ -199,6 +233,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.FakeNet.sockets;
         return wrapFakeSockets.wrap(r);
       },
+      news: () => {
+        const r = M.FakeNet.news;
+        return wrapFakeNews.wrap(r);
+      },
     },
   }),
   constructorsOf(D.FakeSockets, {}),
@@ -208,4 +246,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeChat, {}),
   constructorsOf(D.FakeChatMember, {}),
   constructorsOf(D.FakeSessions, {}),
+  constructorsOf(D.FakeNews, {}),
+  constructorsOf(D.FakeNewsPeer, {}),
 ];

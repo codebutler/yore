@@ -108,6 +108,9 @@ const LAYOUT_DEBUG = process.env["YORE_IOS_LAYOUT_DEBUG"] === "1";
 /** `YORE_IOS_LOOP=poll`: no native idle wait (the A/B's control). */
 const POLL_LOOP = process.env["YORE_IOS_LOOP"] === "poll";
 const LOOP_DEBUG = process.env["YORE_IOS_LOOP_DEBUG"] === "1";
+/** `YORE_IOS_INPUT_DEBUG=1` also traces each change of the text-input
+ *  session the turn asks for: active or not, and its keyboard traits. */
+const TEXT_INPUT_DEBUG = process.env["YORE_IOS_INPUT_DEBUG"] === "1";
 
 const sleep = (milliseconds: number) =>
   new Promise<void>((done) => {
@@ -469,6 +472,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
   const visibilityListeners = new Set<(hidden: boolean) => void>();
   const suspendListeners = new Set<() => void>();
   let focused = status.focused;
+  let textInputAsked = "";
   const releases: Array<() => void> = [];
   let owner: IosSurfaceSession | null = null;
   try {
@@ -626,6 +630,15 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         traceLayout(`turn ${String(turns)} (${String(++traced)})`);
       const editing = focused ? host.renderer.editingTarget() : null;
       peer.textInput(editing?.caret ?? null, editing !== null, editing?.textEntry);
+      if (TEXT_INPUT_DEBUG) {
+        const asked = JSON.stringify(
+          editing ? { focused, textEntry: editing.textEntry } : { focused },
+        );
+        if (asked !== textInputAsked) {
+          textInputAsked = asked;
+          console.error("[ios-input] text input", asked);
+        }
+      }
       let busy = false;
       for (const event of peer.events()) {
         busy = true;

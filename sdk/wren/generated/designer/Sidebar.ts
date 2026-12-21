@@ -214,6 +214,16 @@ export const SidebarDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "groups",
+      label: "Groups",
+      description:
+        "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
+      kind: "formula",
+      setter: "groups",
+      reader: "getGroups",
+      default: null,
+    },
+    {
       key: "itemLabels",
       label: "Items",
       description: "Replaces the rows with one per label, in one group (its id is the label).",
@@ -251,6 +261,15 @@ export const SidebarDesign: DesignerControl = {
       default: "",
     },
     {
+      key: "value",
+      label: "Value",
+      description: "Picks the row whose id is `value` (null: none).",
+      kind: "text",
+      setter: "value",
+      reader: "getValue",
+      default: null,
+    },
+    {
       key: "visible",
       label: "Visible",
       description: "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
@@ -266,6 +285,11 @@ export const SidebarDesign: DesignerControl = {
       description:
         "Runs when the user picks a row — the one already picked included — with its id.",
       sample: "SidebarChangeEvent",
+    },
+    {
+      name: "ItemContextMenu",
+      description: "Runs when a row is right-clicked, with its id and where.",
+      sample: "SidebarItemContext",
     },
     {
       name: "DragStart",

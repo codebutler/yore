@@ -376,6 +376,10 @@ class DataTable is Widget {
   // The widget of the row with this id, while it is shown.
   rowWidget(id as String) as Widget or Null
 
+  // Its row widgets, in the order shown: the rows built now (a long table
+  // builds only the rows near the view).
+  getRowWidgets() as List(of WidgetNode)
+
   // The rows' ids in the order shown (sorted).
   visibleRowIds() as List(of String)
 

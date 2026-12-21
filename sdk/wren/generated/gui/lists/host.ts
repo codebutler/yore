@@ -182,6 +182,10 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
         const r = o.rowWidget(a.id);
         return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
+        return r.map((x) => wrapWidgetNode.wrap(x));
+      },
       visibleRowIds: (_a, _c) => {
         const r = o.visibleRowIds();
         return [...r];

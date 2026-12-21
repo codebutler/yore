@@ -12,6 +12,7 @@ import { DataTableRowContext } from "./DataTableRowContext.ts";
 import { DataTableRowDblClickEvent } from "./DataTableRowDblClickEvent.ts";
 import { DataTableSelectionChangeEvent } from "./DataTableSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
+import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const DataTable = defineClass("DataTable", {
   module: "gui/lists",
@@ -245,6 +246,11 @@ export const DataTable = defineClass("DataTable", {
       { id: t.string },
       t.optional(t.handle(Widget)),
       "The widget of the row with this id, while it is shown.",
+    ),
+    getRowWidgets: method(
+      {},
+      t.list(t.handle(WidgetNode)),
+      "Its row widgets, in the order shown: the rows built now (a long table builds only the rows near the view).",
     ),
     visibleRowIds: method({}, t.list(t.string), "The rows' ids in the order shown (sorted)."),
     items: method(

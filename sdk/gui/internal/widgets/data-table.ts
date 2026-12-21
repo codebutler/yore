@@ -584,6 +584,12 @@ export class DataTable extends Widget {
     return this.#rowById.get(id);
   }
 
+  /** Its row widgets, in the order shown: the rows built now (a long table
+   *  builds only the rows near the view). */
+  getRowWidgets(): readonly WidgetNode[] {
+    return [...this.#rowWidgets];
+  }
+
   /** The rows' ids in the order shown (sorted). */
   visibleRowIds(): string[] {
     return this.#model.visibleRows().map((row) => row.id);

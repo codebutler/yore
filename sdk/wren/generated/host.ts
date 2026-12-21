@@ -38,6 +38,7 @@ import { bindings as m_net_rooms } from "./net/rooms/host.ts";
 import { bindings as m_net_socket } from "./net/socket/host.ts";
 import { bindings as m_net_testing } from "./net/testing/host.ts";
 import { bindings as m_net_yorelink } from "./net/yorelink/host.ts";
+import { bindings as m_net_yorenews } from "./net/yorenews/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_system_appearance } from "./system/appearance/host.ts";
@@ -106,6 +107,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_net_socket,
   ...m_net_testing,
   ...m_net_yorelink,
+  ...m_net_yorenews,
   ...m_std_time,
   ...m_std_timers,
   ...m_system_appearance,

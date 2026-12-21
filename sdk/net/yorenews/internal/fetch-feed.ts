@@ -1,0 +1,84 @@
+// YoreNews's RSS/Atom fetcher: loads a feed, dereferences Atom `<content
+// src>` (Markdown bodies become Markdown articles), and absolutizes item
+// links and HTML against the feed's own address. The parse is the pure
+// sdk/lib/rss.ts.
+
+import { parseFrontmatter } from "../../../lib/blog/posts.ts";
+import {
+  absolutizeItemHtml,
+  entryMetaMarkdown,
+  parseRssFeed,
+  type RssFeed,
+  type RssItem,
+} from "../../../lib/rss.ts";
+
+function looksLikeMarkdown(type: string, src: string): boolean {
+  const t = type.toLowerCase();
+  if (t.includes("markdown")) return true;
+  return /\.md($|[?#])/i.test(src);
+}
+
+function resolveUrl(rel: string, base: URL): string {
+  return new URL(rel, base).href;
+}
+
+function absolutizeIfRelative(url: string | undefined, base: URL): string | undefined {
+  if (!url) return url;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return url;
+  return resolveUrl(url, base);
+}
+
+async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
+  const src = item.contentSrc;
+  if (!src) return;
+  try {
+    const srcUrl = resolveUrl(src, base);
+    const res = await fetch(srcUrl, { cache: "no-cache" });
+    if (!res.ok) return;
+    const raw = await res.text();
+    if (looksLikeMarkdown(item.contentType || "", src)) {
+      const { body } = parseFrontmatter(raw);
+      const bodyMd = /^\s*#\s/.test(body)
+        ? body
+        : item.title && item.title !== "(untitled)"
+          ? `# ${item.title}\n\n${body}`
+          : body;
+      item.body = [entryMetaMarkdown(item), bodyMd].filter(Boolean).join("\n\n");
+      item.format = "md";
+      item.baseUrl = srcUrl;
+    } else {
+      item.body = raw;
+    }
+  } catch {
+    // Leave the summary in place — one missing body must not fail the feed.
+  }
+}
+
+/** The site's root (where blog/ and apps/ sit), from this module's address. */
+const SITE_ROOT = new URL("../../../../", import.meta.url);
+
+/**
+ * Fetch + parse one RSS/Atom feed, dereference Atom `<content src>`, and
+ * absolutize item HTML. Returns the channel title and BeaconEvent-shaped
+ * items. Throws on network/HTTP failure of the feed itself — a missing
+ * out-of-line body degrades to the entry's summary.
+ */
+export async function fetchRssFeed(url: string): Promise<RssFeed> {
+  // A relative feed (the built-in dev blog, "blog/feed.xml") is the site's
+  // own: resolve it against the site root this module is served from, not
+  // the page. The native desktop has no page, and its fetch refused it.
+  const base = new URL(url, SITE_ROOT);
+  const res = await fetch(base, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`HTTP ${String(res.status)} loading ${url}`);
+  const feed = parseRssFeed(await res.text(), url);
+  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
+  const resolve = (rel: string) => resolveUrl(rel, base);
+  for (const item of feed.items) {
+    if (item.format === "html") item.body = absolutizeItemHtml(item.body, resolve);
+    item.link = absolutizeIfRelative(item.link, base);
+    if (item.related) {
+      for (const rel of item.related) rel.href = absolutizeIfRelative(rel.href, base) || rel.href;
+    }
+  }
+  return feed;
+}

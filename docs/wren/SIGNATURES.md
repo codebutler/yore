@@ -7727,6 +7727,107 @@ What a Session's MembersChange event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## YoreNews (service, import "net/yorenews")
+
+YoreNews: read the feeds the user follows — people on YoreNet and RSS feeds — and publish to the user's own.
+
+- `static open()` → `net/yorenews.YoreNews.open` — `open() as NewsReader`. Opens the desktop's YoreNews reader: the feeds the user follows, their posts, and the user's own feed.
+
+## NewsReader (class, import "net/yorenews")
+
+The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS feeds), their posts and read marks, and the user's own feed.
+
+- `summary()` → `net/yorenews.NewsReader.summary` — `summary() as NewsSummary`. What the feeds list shows: each followed feed with its unread count, the people to discover, and the totals.
+- `headlines(_,_)` → `net/yorenews.NewsReader.headlines` — `headlines(feed as String, query as String) as List(of NewsHeadline)`. The posts in `feed` whose title or text has every word of `query` in it, newest first.
+- `unreadIn(_)` → `net/yorenews.NewsReader.unreadIn` — `unreadIn(feed as String) as List(of String)`. The ids of the posts in `feed` not yet marked read.
+- `article(_)` → `net/yorenews.NewsReader.article` — `article(id as String) as NewsArticle or Null`. The post `id` ready to read (a styled document, or a sandboxed page for HTML), or null when it is not known.
+- `preview(_,_)` → `net/yorenews.NewsReader.preview` — `preview(title as String, body as String) as NewsArticle`. A draft post as it will read once published: its body is Markdown.
+- `followProblem(_)` → `net/yorenews.NewsReader.followProblem` — `followProblem(target as String) as String or Null`. Why `target` cannot be followed ("That's your own feed."), or null when it can: a person's key, a Beacon follow link, or an RSS URL.
+- `follow(_)` → `net/yorenews.NewsReader.follow` — `follow(target as String) as String`. Follows a person (by key or follow link) or an RSS feed (by URL), returning the feed's id.
+- `unfollow(_)` → `net/yorenews.NewsReader.unfollow` — `unfollow(id as String)`. Stops following the feed `id`.
+- `isFollowing(_)` → `net/yorenews.NewsReader.isFollowing` — `isFollowing(id as String) as Bool`. Whether the user follows the feed `id`.
+- `markRead(_,_)` → `net/yorenews.NewsReader.markRead` — `markRead(id as String, read as Bool)`. Marks the post `id` read, or unread again.
+- `markFeedRead(_)` → `net/yorenews.NewsReader.markFeedRead` — `markFeedRead(feed as String)`. Marks every post in `feed` read.
+- `publish(_,_)` → `net/yorenews.NewsReader.publish` — `publish(title as String, body as String) as String`. Publishes a post to the user's own feed, signed as the user, and returns its id.
+- `deletePost(_)` → `net/yorenews.NewsReader.deletePost` — `deletePost(id as String)`. Deletes one of the user's own posts from this desktop (followers who received it keep their copy).
+- `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
+- `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
+- `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
+- `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
+- `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
+
+## NewsSummary (value, import "net/yorenews")
+
+What the feeds list shows, and the totals the status bar says.
+
+- `allUnread` — `allUnread as Num`. Unread posts in "all": yours and every feed followed.
+- `publicUnread` — `publicUnread as Num`. Unread posts in "public": every post seen on YoreNet.
+- `totalUnread` — `totalUnread as Num`. Unread posts in the feeds followed (the tray's attention).
+- `feeds` — `feeds as List(of NewsFeed)`. The feeds followed, in the order they were followed.
+- `discover` — `discover as List(of NewsPeer)`. People to discover: seen on YoreNet, not followed; online first.
+- `online` — `online as Num`. How many people are reachable in the YoreNews room now.
+- `network` — `network as String`. YoreNet's state: "offline", "connecting" or "online".
+- `loading` — `loading as List(of String)`. The names of the RSS feeds loading now.
+- `loadingIds` — `loadingIds as List(of String)`. The ids of the RSS feeds loading now.
+
+## NewsHeadline (value, import "net/yorenews")
+
+One post in a list of headlines (its body is read with `article`).
+
+- `id` — `id as String`. The post's id.
+- `title` — `title as String`. Its title ("(untitled)" when it has none).
+- `byline` — `byline as String`. Who posted it and when: "Ada · 5m", or an RSS item's day.
+- `mine` — `mine as Bool`. Whether the user posted it.
+
+## NewsArticle (value, import "net/yorenews")
+
+A post ready to read.
+
+- `id` — `id as String`. The post's id ("" for a preview).
+- `feed` — `feed as String`. Its feed's id.
+- `title` — `title as String`. Its title.
+- `byline` — `byline as String`. Who posted it and when, in full.
+- `mine` — `mine as Bool`. Whether the user posted it.
+- `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
+- `read` — `read as Bool`. Whether it is marked read.
+- `link` — `link as String or Null`. An RSS item's own link, or null.
+- `markdown` — `markdown as StyledDocument or Null`. The post as a styled document, or null when it is shown as a page (`html`).
+- `html` — `html as String or Null`. The post as a complete HTML page to show sandboxed (scripts never run), or null when it is a document.
+
+## NewsLinkTarget (value, import "net/yorenews")
+
+What a `beacon:` link names.
+
+- `post` — `post as String or Null`. The post to show, or null.
+- `feed` — `feed as String or Null`. The feed to show, or null.
+
+## NewsChange (value, import "net/yorenews")
+
+What changed in a reader.
+
+- `posts` — `posts as Bool`. Posts came, went or changed (headlines are worth reading again).
+- `read` — `read as Bool`. Read marks changed.
+- `feeds` — `feeds as Bool`. The feeds followed, the people online, YoreNet or what is loading changed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## NewsFeed (value, import "net/yorenews")
+
+A feed the user follows, as the feeds list shows it.
+
+- `id` — `id as String`. The feed's id: a person's 64-hex key, or an RSS feed's URL.
+- `kind` — `kind as "peer" or "rss"`. "peer" for a person on YoreNet, "rss" for an RSS or Atom feed.
+- `title` — `title as String`. Its name: the person's screen name, the feed's title, or its id.
+- `unread` — `unread as Num`. How many of its posts are not marked read.
+
+## NewsPeer (value, import "net/yorenews")
+
+Someone who has posted on YoreNet, or is online now, and whom the user does not follow.
+
+- `pubkey` — `pubkey as String`. Their 64-hex key: the feed's id.
+- `name` — `name as String`. Their screen name, or the start of their key.
+- `online` — `online as Bool`. Whether they are online now.
+
 ## Canonical (service, import "std/canonical")
 
 Deterministic JSON for signed records and content addresses. Object keys are sorted recursively using JavaScript's UTF-16 order; numbers use JSON's spelling. Undefined object properties are omitted. Values JSON would lose are rejected so a signer and verifier cannot disagree about their meaning.
@@ -9034,7 +9135,7 @@ A program's own permissions: what the user has said it may (or may not) do as th
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news" or "yorelink".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

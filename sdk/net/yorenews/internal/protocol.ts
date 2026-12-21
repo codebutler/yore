@@ -1,4 +1,4 @@
-// Pure event protocol for Beacon — the signed, content-addressed
+// YoreNews wire protocol (what native Beacon speaks) — the signed, content-addressed
 // envelope every feed post rides in. A "feed" is simply an author's
 // Nostr secp pubkey; subscribing means following that pubkey. No DOM,
 // storage, or network imports → bun-testable leaf.
@@ -8,10 +8,10 @@
 // evident: change any signed field and both the id check and the
 // signature check fail.
 
-import { verify } from "../../../sdk/system/identity.ts";
-import { bytesToHex } from "../../../sdk/std/hex.ts";
-import { canonicalJson } from "../../../sdk/std/canonical.ts";
-import type { CanonicalValue } from "../../../sdk/std/json-value.ts";
+import { verify } from "../../../system/identity.ts";
+import { bytesToHex } from "../../../std/hex.ts";
+import { canonicalJson } from "../../../std/canonical.ts";
+import type { CanonicalValue } from "../../../std/json-value.ts";
 
 export const ROOM = "yore-beacon";
 export const APP_ID = "yore-beacon";
@@ -25,7 +25,7 @@ export const EVENT_KINDS = { POST: "post" };
 const enc = new TextEncoder();
 
 // A beacon event as it appears on the wire, fully signed.
-export interface BeaconEvent {
+export interface SignedPost {
   v: number;
   id: string;
   kind: string;
@@ -59,7 +59,7 @@ export async function eventId(event: Record<string, unknown>): Promise<string> {
 export async function makeEvent(
   fields: { kind: string; author: string; ts: number; title: string; body: string },
   sign: (message: Uint8Array) => Promise<string>,
-): Promise<BeaconEvent> {
+): Promise<SignedPost> {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };

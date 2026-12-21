@@ -17,9 +17,6 @@ pub mod ios;
 #[cfg(all(feature = "macos", target_os = "macos"))]
 pub mod macos;
 
-#[cfg(all(feature = "pdfkit", target_os = "macos"))]
-pub mod pdfkit;
-
 #[cfg(all(
     any(feature = "probes", feature = "probe-text-ax"),
     target_os = "macos"

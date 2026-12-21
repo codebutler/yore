@@ -1,7 +1,7 @@
 // Finding a string in text — pure, bun-tested (occurrences.test.ts). A PDF's
-// Find (sdk/platform/vendors/pdfjs.ts) lists each match with the text around
-// it and marks the same matches in the page's text layer, so both walk the
-// text with `findMatches`, in the same order.
+// Find (sdk/gui PdfPages) lists each match with the text around it and marks
+// the same matches on the page, so both walk the text with `findMatches`, in
+// the same order.
 
 /** The text around one match, for a list of results. */
 export interface Snippet {

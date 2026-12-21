@@ -1,27 +1,29 @@
 import { expect, test } from "bun:test";
 import { createNativeExternalLinks } from "./external-links.ts";
 
-test("external web links use an executable and one URL argument without a shell", () => {
-  const calls: { executable: string; args: readonly string[] }[] = [];
-  const links = createNativeExternalLinks({
-    platform: "darwin",
-    reportError(error) {
-      throw error;
-    },
-    launch(executable, args, done) {
-      calls.push({ executable, args });
-      done(null);
-    },
+for (const [platform, executable] of [
+  ["darwin", "/usr/bin/open"],
+  ["linux", "/usr/bin/xdg-open"],
+] as const)
+  test(`external web links on ${platform} use an executable and one URL argument without a shell`, () => {
+    const calls: { executable: string; args: readonly string[] }[] = [];
+    const links = createNativeExternalLinks({
+      platform,
+      reportError(error) {
+        throw error;
+      },
+      launch(program, args, done) {
+        calls.push({ executable: program, args });
+        done(null);
+      },
+    });
+    links.open("https://example.com/docs?q=%24%28echo%29");
+    expect(calls).toEqual([{ executable, args: ["https://example.com/docs?q=%24%28echo%29"] }]);
   });
-  links.open("https://example.com/docs?q=%24%28echo%29");
-  expect(calls).toEqual([
-    { executable: "/usr/bin/open", args: ["https://example.com/docs?q=%24%28echo%29"] },
-  ]);
-});
 
 test("unsupported platforms, relative addresses and non-web schemes are explicit", () => {
   expect(() =>
-    createNativeExternalLinks({ platform: "linux", reportError() {}, launch() {} }),
+    createNativeExternalLinks({ platform: "win32", reportError() {}, launch() {} }),
   ).toThrow("unavailable");
   let launches = 0;
   const links = createNativeExternalLinks({

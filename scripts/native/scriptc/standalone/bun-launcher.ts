@@ -164,6 +164,11 @@ export interface BunPackagedLibraries {
   readonly sdl: string;
   /** Where an inode is now (macOS's /.vol), or null where the OS cannot say. */
   readonly inodePath: PackagedAppPlatform["inodePath"];
+  /** It finds only files the app holds open (Linux's /proc). */
+  readonly inodePathNeedsHold?: boolean;
+  /** The folder the workers' entries are files in, for a shared runtime
+   *  (Linux). A compiled executable carries them, started by name. */
+  readonly workers?: string;
 }
 
 /** Runs `present` with a Bun-compiled app's platform over `paths`: FFI
@@ -176,8 +181,13 @@ export async function withBunPackagedPlatform(
 ) {
   const { library } = paths;
   const root = resourceRoot();
+  /** The worker `name`: its file, or `compiled`, which names it literally. */
+  const worker = (name: string, compiled: () => Worker) => {
+    const folder = paths.workers;
+    return started(name, folder === undefined ? compiled() : new Worker(join(folder, name)));
+  };
   const svgRaster = createSvgRasterThread(
-    () => nodeWorker(started("svg-raster-worker.mjs", new Worker("./svg-raster-worker.mjs"))),
+    () => nodeWorker(worker("svg-raster-worker.mjs", () => new Worker("./svg-raster-worker.mjs"))),
     library,
   );
   try {
@@ -198,10 +208,11 @@ export async function withBunPackagedPlatform(
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
         inodePath: paths.inodePath,
+        ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,
         audio: () => openAudio(paths.sdl),
         painterWorker() {
-          const raw = started("painter-worker.mjs", new Worker("./painter-worker.mjs"));
+          const raw = worker("painter-worker.mjs", () => new Worker("./painter-worker.mjs"));
           return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {
             // worker_threads carries no OffscreenCanvas: the painter worker
             // draws with the bundle's Skia on a command stream.
@@ -217,7 +228,7 @@ export async function withBunPackagedPlatform(
         ...(bindWren
           ? {
               wren: () =>
-                bindWren(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))),
+                bindWren(() => worker("wren-worker.mjs", () => new Worker("./wren-worker.mjs"))),
             }
           : {}),
       },

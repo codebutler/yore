@@ -5,6 +5,9 @@
   "files": [
     "../../../../shell/platforms/macos-app/launch.ts",
     "../../../../shell/platforms/ios-app/run.ts",
+    "../../../../shell/platforms/linux-app/root.ts",
+    "../../linux/instance.ts",
+    "../../linux/desktop-files.ts",
     "wren.ts",
     "wren-worker.ts",
     "bun-wren-worker.ts",
@@ -14,7 +17,8 @@
     "../../../../sdk/platform/native/real-file-attributes.ts",
     "../../../../sdk/platform/native/real-file-attributes-core.ts",
     "../../../../sdk/platform/native/real-file-holds.ts",
-    "../../../../sdk/platform/native/macos/inode-path.ts"
+    "../../../../sdk/platform/native/macos/inode-path.ts",
+    "../../../../sdk/platform/native/linux/inode-path.ts"
   ],
   "compilerOptions": {
     "types": ["node"],

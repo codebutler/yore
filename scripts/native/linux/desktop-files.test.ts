@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import { parseDesktopEntry } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import { linuxManifest, packagedAppIds } from "./build-apps.ts";
+import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
+
+const SYSTEM = parseGlobs(
+  [
+    "# comment",
+    "80:application/yaml:*.yaml",
+    "50:text/x-c++src:*.C:cs",
+    "50:text/plain:*.txt",
+    "50:application/xml:*.xml",
+    "50:text/x-readme:readme*",
+    "10:text/plain:*.yaml",
+  ].join("\n"),
+);
+
+test("the system's types are its plain extension patterns, the heaviest first", () => {
+  expect([...SYSTEM]).toEqual([
+    ["yaml", "application/yaml"],
+    ["c", "text/x-c++src"],
+    ["txt", "text/plain"],
+    ["xml", "application/xml"],
+  ]);
+});
+
+test("Text claims the system's types, and defines only those it does not know", () => {
+  const text = linuxManifest("text");
+  const types = openedTypes(text, SYSTEM);
+  expect(types).toContain("application/yaml");
+  expect(types).toContain("text/plain");
+  expect(types).not.toContain("application/x-yore-yaml");
+  const defined = mimePackage([text], SYSTEM);
+  expect(defined).not.toContain('"*.yaml"');
+  expect(defined).toContain('"*.toml"');
+});
+
+test("every packaged app's entry is one the menu can read and run", () => {
+  const ids = packagedAppIds();
+  for (const id of ["calc", "text", "brush", "glyphs", "wrench", "filer"])
+    expect(ids).toContain(id);
+  for (const id of ids) {
+    const entry = parseDesktopEntry(id, appDesktopFile(linuxManifest(id), SYSTEM));
+    expect(entry?.exec).toBe(`yore-${id} %U`);
+    expect(entry?.extra["X-Yore-Icon"]).toMatch(/^px-/);
+    expect(entry?.mimeTypes).toContain(`x-scheme-handler/${id}`);
+  }
+});
+
+test("wallpapers and savers are not packaged as apps", () => {
+  const ids = packagedAppIds();
+  expect(ids).not.toContain("matrix");
+  expect(ids).not.toContain("starfield");
+});

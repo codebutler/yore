@@ -1147,6 +1147,46 @@ test("two apps' processes, each with its own connection, agree on a document's i
   },
 );
 
+test("where only held files can be found, an open document is followed after a save", async () => {
+  const base = testOps(root, home);
+  const open = new Set<string>();
+  const ops: RealFileOperations = {
+    ...base,
+    pathNeedsHold: true,
+    async hold(path) {
+      const held = await base.hold?.(path);
+      const info = held?.stat();
+      if (!held || !info) return null;
+      const key = `${String(info.device)}:${String(info.inode)}`;
+      open.add(key);
+      return {
+        stat: () => held.stat(),
+        close: () => {
+          open.delete(key);
+          held.close();
+        },
+      };
+    },
+    pathOfInode: async (device, inode) =>
+      open.has(`${String(device)}:${String(inode)}`) ? base.pathOfInode(device, inode) : null,
+  };
+  const linux = createRealFileSystem({ ops, appDataRoot: appData });
+  const path = `${home}/Documents/doc.txt`;
+  const { id = "" } = await linux.writeText(path, "one");
+  await linux.writeById(id, { type: "note", body: "two" });
+  // Another program moves it.
+  const moved = `${home}/Documents/moved.txt`;
+  renameSync(path, moved);
+  expect(await linux.pathFor(id)).toBe(moved);
+  await linux.writeById(id, { type: "note", body: "three" });
+  expect(await readFile(moved, "utf8")).toBe("three");
+  // Listing a folder still holds none of its files.
+  const held = open.size;
+  writeFileSync(`${home}/Documents/other.txt`, "x");
+  await linux.list(`${home}/Documents`);
+  expect(open.size).toBe(held);
+});
+
 test("a file with no birth time gets no id recorded, but keeps its display fields", async () => {
   const records = countingRecords();
   const fs1 = session(records, fakeVolume(false).ops);
@@ -1760,4 +1800,46 @@ test("an icon is a FileIcon, kept for files and new folders, with or without att
     });
     expect((await fs1.stat(`${docs}/${name}.txt`))?.icon).toEqual({ base: "px-note" });
   }
+});
+
+test("a host's own folder names are the folders, and the rest keep the usual ones", () => {
+  const named = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    folders: { desktop: "/home/a/Schreibtisch", trash: "/home/a/.local/share/Trash/files" },
+  });
+  expect(named.folder("desktop")).toBe("/home/a/Schreibtisch");
+  expect(named.folder("trash")).toBe("/home/a/.local/share/Trash/files");
+  expect(named.folder("documents")).toBe(join(home, "Documents"));
+});
+
+test("restoring from the Trash keeps the file's id and reports the move", async () => {
+  const trashed = join(home, "Trash-a.txt");
+  const back = join(home, "Documents/a.txt");
+  const withTrash = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    trash: {
+      restore: (path) => {
+        renameSync(path, back);
+        return Promise.resolve(back);
+      },
+      empty: () => Promise.resolve(),
+    },
+  });
+  writeFileSync(trashed, "x");
+  const id = (await withTrash.stat(trashed))?.id;
+  const seen: unknown[] = [];
+  const watching = withTrash.watch(back, (event: unknown) => seen.push(event));
+  expect(await withTrash.restoreFromTrash(trashed)).toBe(back);
+  watching.cancel();
+  expect((await withTrash.stat(back))?.id).toBe(id);
+  expect(seen).toContainEqual(expect.objectContaining({ kind: "move", from: trashed, to: back }));
+});
+
+test("a host that cannot restore or empty the Trash says so", async () => {
+  expect((await failure(() => fs.restoreFromTrash(join(home, "x"))))?.message).toContain(
+    "isn't available",
+  );
+  expect((await failure(() => fs.emptyTrash()))?.message).toContain("isn't available");
 });

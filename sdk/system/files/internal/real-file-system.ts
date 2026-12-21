@@ -56,6 +56,19 @@ export interface RealFileSystemOptions {
    *  on volumes without attributes. Without them, both last for the
    *  session. */
   readonly records?: RealFileRecords;
+  /** Where the host keeps the user's named folders, where that is not the
+   *  usual name in the home folder (Linux's `user-dirs.dirs`). */
+  readonly folders?: Partial<Readonly<Record<FolderName, string>>>;
+  /** Putting back and emptying what is in the Trash, where the host can
+   *  (macOS leaves both to Finder). */
+  readonly trash?: RealTrash;
+}
+
+/** A host's Trash, beside `FilePanelHost.trash`, which moves items to it. */
+export interface RealTrash {
+  /** Moves a trashed item back; resolves with where it is. */
+  restore(trashed: string): Promise<string>;
+  empty(): Promise<void>;
 }
 
 function unsupported(what: string): YoreError<"ENOTSUP"> {
@@ -422,6 +435,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // listing (which holds nothing, so enumerating a folder opens no file and
   // lets go of none), names nothing by id; the file, stat'ed again, gets a
   // new id that is held.
+  //
+  // Where only a held file's path can be found (`ops.pathNeedsHold`), files
+  // with birth times are held the same way, but only to be found: their ids
+  // are still settled by their birth, and one let go keeps its id.
   const HOLD_LIMIT = 128;
   const kept = new Map<string, RealFileHold>();
   // Ids of files on volumes without birth times this session has handed out.
@@ -429,15 +446,22 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // Opens one file at a time: never more than HOLD_LIMIT + 1 held at once.
   let opening: Promise<unknown> = Promise.resolve();
 
-  /** Holds `id`'s file (on a volume without birth times). Only for an id
+  /** Whether a file is held once its id is handed out. */
+  const isHeldKind = (stat: RealStat): boolean =>
+    ops.hold !== undefined &&
+    stat.kind === "file" &&
+    (stat.createdAt === undefined || ops.pathNeedsHold === true);
+
+  /** Holds `id`'s file (on a volume without birth times, or where only a
+   *  held file can be found). Only for an id
    *  being handed out now, or a file this backend just wrote: anything else
    *  could be a later file given the same number. */
   function holdId(id: string, path: string, stat: RealStat): Promise<void> {
     const run = opening.then(async () => {
-      if (!ops.hold || stat.createdAt !== undefined || stat.kind !== "file" || gone.has(id)) return;
+      if (!ops.hold || !isHeldKind(stat) || gone.has(id)) return;
       if (heldAt(id, stat)) return;
       letGo(id);
-      bound.add(id);
+      if (stat.createdAt === undefined) bound.add(id);
       const hold = await ops.hold(path).catch(() => null);
       if (!hold) return;
       // Replaced between the stat and the open: not the file the id was given.
@@ -449,8 +473,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       kept.set(id, hold);
       for (const [oldest] of kept) {
         if (kept.size <= HOLD_LIMIT) break;
-        // Let go, it proves nothing: its id names nothing from now on.
-        retire(oldest);
+        // Let go, it proves nothing: its id names nothing from now on, but
+        // for a file whose birth time still does.
+        if (bound.has(oldest)) retire(oldest);
+        else letGo(oldest);
       }
     });
     opening = run.catch(() => undefined);
@@ -809,7 +835,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function entryFor(path: string, stat: RealStat, hold = true): Promise<FileEntry> {
     let id = idFor(stat, path);
-    if (ops.hold && stat.kind === "file" && stat.createdAt === undefined && !heldAt(id, stat)) {
+    if (isHeldKind(stat) && !heldAt(id, stat)) {
       if (hold) {
         // Handed out before and not held now: it may name another file by
         // now, so this one gets an id of its own, held from here.
@@ -818,7 +844,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           id = idFor(stat, path);
         }
         await holdId(id, path, stat);
-      } else bound.add(id);
+      } else if (stat.createdAt === undefined) bound.add(id);
     }
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
@@ -1414,8 +1440,21 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return trashed;
   }
 
+  async function restoreFromTrash(path: string): Promise<string> {
+    if (!options.trash) throw unsupported("Restoring from the Trash");
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    const id = idFor(info, path);
+    const restored = normalize(await options.trash.restore(path));
+    records.movePaths(path, restored);
+    notifyMove(path, restored, id, (await ops.stat(restored)) ?? info);
+    return restored;
+  }
+
   // ── Folders ──────────────────────────────────────────────────────────
   function folder(name: FolderName): string {
+    const named = options.folders?.[name];
+    if (named !== undefined) return normalize(named);
     const home = normalize(ops.homeDirectory());
     switch (name) {
       case "home":
@@ -1521,8 +1560,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // A real file is never a Yore alias: resolving one is the file itself.
     resolveAlias: (path: string) => stat(path),
     moveToTrash: (path: string) => inOrder(order, [normalize(path)], () => moveToTrash(path)),
-    restoreFromTrash: () => Promise.reject(unsupported("Restoring from the Trash")),
-    emptyTrash: () => Promise.reject(unsupported("Emptying the Trash")),
+    restoreFromTrash: (path: string) =>
+      inOrder(order, [normalize(path)], () => restoreFromTrash(normalize(path))),
+    async emptyTrash() {
+      if (!options.trash) throw unsupported("Emptying the Trash");
+      await options.trash.empty();
+      notify(folder("trash"), { kind: "remove" });
+    },
     uniqueName,
     watch,
     invalidate: notify,

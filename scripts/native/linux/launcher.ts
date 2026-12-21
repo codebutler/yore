@@ -1,0 +1,55 @@
+// A packaged app on Linux: its bundle run by the shared Bun
+// (`/usr/lib/yore/apps/<id>/main.mjs`, build-apps.ts), in a process of its
+// own, as a Wayland client. The native libraries are the shared ones beside
+// `apps/`; the kernel maps them once for every running app.
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
+import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
+import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
+import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
+import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
+import { started, withBunPackagedPlatform } from "../scriptc/standalone/bun-launcher.ts";
+import type { AppPackage } from "../scriptc/standalone/package.ts";
+import { openAppInstance } from "./instance.ts";
+
+export async function runLinuxPackagedApp(
+  pkg: AppPackage,
+  bindings: readonly SingleAppBinding[],
+  bindWren?: (createWorker: () => Worker) => () => Promise<void>,
+) {
+  const app = dirname(Bun.main);
+  const lib = resolve(app, "../..");
+  const folders = xdgFolders(process.env, homedir());
+  const instance = await openAppInstance(folders.runtime, pkg.initialApp, process.argv.slice(2));
+  try {
+    await withBunPackagedPlatform(
+      {
+        library: join(lib, "libyore-skia.so"),
+        yoga: join(lib, "libyore-yoga.so"),
+        sdl: join(lib, "libSDL3.so.0"),
+        inodePath: linuxInodePath,
+        inodePathNeedsHold: true,
+        workers: app,
+      },
+      bindWren,
+      (platform, library) =>
+        runPackagedAppOn(
+          pkg,
+          () => started("bidi-worker.mjs", new Worker(join(app, "bidi-worker.mjs"))),
+          platform,
+          bindings.map(
+            (bind): SingleAppBinding =>
+              (host) =>
+                bind({ ...host, ffiLibrary: library }),
+          ),
+          linuxAppRoot(folders, process.getuid?.() ?? 0, (running) => instance.attach(running)),
+        ),
+    );
+  } finally {
+    instance.close();
+  }
+  // A worker or a socket still winding down does not keep a quit app running.
+  process.exit(process.exitCode ?? 0);
+}

@@ -118,6 +118,9 @@ export interface BunRealFileOptions {
   readonly attributes?: RealFileAttributes | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
+  /** `inodePath` finds only files this process holds (RealFileOperations'
+   *  `pathNeedsHold`). */
+  readonly inodePathNeedsHold?: boolean;
 }
 
 export function bunRealFileOperations(
@@ -274,6 +277,7 @@ export function bunRealFileOperations(
       };
     },
     pathOfInode: inodePath,
+    ...(options.inodePathNeedsHold ? { pathNeedsHold: true } : {}),
     async isWritable(path) {
       try {
         await access(path, constants.W_OK);

@@ -122,11 +122,17 @@ function dataVersion(database: SqliteDatabase): number {
 
 /** Opens (creating when absent) the shared store in `root`. The SQLite
  *  realization is the toolchain's (Bun's, or ScriptC's static one). */
-export function openSharedYoreStore(root: string, sqlite: SqliteFileHost): SharedYoreStore {
+export function openSharedYoreStore(
+  root: string,
+  sqlite: SqliteFileHost,
+  /** Where the settings are, on a host that keeps them apart from data. */
+  settings: string = root,
+): SharedYoreStore {
   mkdirSync(root, { recursive: true });
+  mkdirSync(settings, { recursive: true });
   const settingsDatabases: SqliteDatabase[] = [];
   const records = createSqliteRecordStore<string>({
-    path: join(root, "settings.sqlite3"),
+    path: join(settings, "settings.sqlite3"),
     host: waitingHost(sqlite, settingsDatabases),
     table: "preferences",
     valueType: "TEXT",

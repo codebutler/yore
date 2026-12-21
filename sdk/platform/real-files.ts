@@ -91,6 +91,10 @@ export interface RealFileOperations {
   hold?(path: string): Promise<RealFileHold | null>;
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
+  /** `pathOfInode` finds only the files this process holds (Linux names an
+   *  open file's path, no other's), so an open document is held whatever its
+   *  volume records. */
+  readonly pathNeedsHold?: boolean;
   isWritable(path: string): Promise<boolean>;
   /** The user's home folder. */
   homeDirectory(): string;

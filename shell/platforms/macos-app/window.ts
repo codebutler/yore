@@ -98,7 +98,8 @@ function optionalNumber(value: string | undefined): number | null {
 function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
   try {
     const wait = app.installLoopWait(wake);
-    console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
+    if (APPKIT_LOOP)
+      console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
     return wait;
   } catch (error) {
     console.error(
@@ -546,6 +547,16 @@ export interface StandaloneAppSpec {
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
+  /** Whose editing keys text fields answer to ("mac" when absent). */
+  readonly keyboardPlatform?: "mac" | "other";
+  /** The window system moves and resizes windows from their frames' hit
+   *  regions, as a Wayland compositor does (a client there cannot place its
+   *  own windows). On macOS Yore does it itself, and
+   *  `YORE_NATIVE_OS_DRAG=1` hands it back to measure AppKit's stall. */
+  readonly osFrameGestures?: boolean;
+  /** The native library wakes an idle loop when input arrives, on any
+   *  runtime (Linux); the loop then does not poll for it. */
+  readonly inputWakes?: boolean;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
    *  `preferences` is the appearance the windows paint with. */
@@ -602,6 +613,7 @@ export async function runStandaloneApp(
     text,
     layout,
     keyboard,
+    ...(spec.keyboardPlatform ? { keyboardPlatform: spec.keyboardPlatform } : {}),
     clock: scheduler,
     assets,
     palette: () => preferences.read().palette,
@@ -678,10 +690,7 @@ export async function runStandaloneApp(
     menuCommand: (id) => {
       menuBar?.run(id);
     },
-    // Yore moves and resizes the windows. `YORE_NATIVE_OS_DRAG=1` hands that
-    // back to AppKit (hit regions, a resizable window) to measure its
-    // tracking loops' stall.
-    osFrameGestures: process.env["YORE_NATIVE_OS_DRAG"] === "1",
+    osFrameGestures: spec.osFrameGestures ?? process.env["YORE_NATIVE_OS_DRAG"] === "1",
   });
   environment = new UiEnvironment(
     {
@@ -774,7 +783,7 @@ export async function runStandaloneApp(
     const period = createDisplayPeriod(() => host.refreshRate());
     // The native idle wait wakes the loop when input arrives while the
     // runtime sleeps; the idle check then finds the input.
-    const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    const wait = APPKIT_LOOP || spec.inputWakes ? installLoopWait(app, wake.wake) : null;
     loopWait = wait;
     // Tick turns that left a window's draw for later because two of its
     // frames were still in flight (design §4, "Backpressure"): no catch-up
@@ -887,8 +896,9 @@ export async function runStandaloneApp(
       tick = null;
       // The display paces the turns while the native wait is installed; a
       // wait that failed gave the idle wait back, so no tick could wake it.
-      const linkable = wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
-      if (wait && !linkable) host.frameRate("paused");
+      const linkable =
+        APPKIT_LOOP && wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
+      if (APPKIT_LOOP && wait && !linkable) host.frameRate("paused");
       if (linkable) {
         // The display paces the turns while anything needs a frame
         // (loop-pacing.ts `nextLinkRate`): a tick wakes the native wait.
@@ -979,7 +989,7 @@ export async function runStandaloneApp(
       due = performance.now();
     }
     trace?.dispose();
-    if (wait) {
+    if (APPKIT_LOOP && wait) {
       const drained = host.drained();
       console.error(
         `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips, drainSkip: drained.skips, drainGap: drained.gaps })}`,

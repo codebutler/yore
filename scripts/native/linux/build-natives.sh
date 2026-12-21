@@ -1,0 +1,65 @@
+#!/bin/bash
+# Builds the Linux native libraries inside the build container
+# (Containerfile), from sources already in $YORE_LINUX_CACHE:
+#   build-natives.sh sdl    SDL3 (Wayland only) into $cache/native/sdl
+#   build-natives.sh yoga   libyore-yoga.so, the pinned Yoga and its bridge
+#   build-natives.sh ffi    libyore-skia.so: yore-native, bindings.cc and the
+#                           Skia archives of build-skia.sh
+set -euo pipefail
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
+cache="${YORE_LINUX_CACHE:-/b}"
+native="$cache/native"
+jobs="${JOBS:-4}"
+mkdir -p "$native/lib"
+
+sdl() {
+  local version=3.4.16
+  echo "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68  $cache/dl/SDL3-$version.tar.gz" | sha256sum -c -
+  mkdir -p "$native/src"
+  tar -xf "$cache/dl/SDL3-$version.tar.gz" -C "$native/src"
+  cmake -S "$native/src/SDL3-$version" -B "$native/sdl-build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$native/sdl" -DCMAKE_INSTALL_LIBDIR=lib \
+    -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+    -DSDL_HIDAPI_LIBUSB=OFF -DSDL_X11=OFF -DSDL_WAYLAND=ON -DSDL_WAYLAND_LIBDECOR=OFF
+  cmake --build "$native/sdl-build" --parallel "$jobs"
+  cmake --install "$native/sdl-build"
+  cp -a "$native"/sdl/lib/libSDL3.so* "$native/lib/"
+}
+
+yoga() {
+  local revision=f42d532527974a4504e644f6836946ad108d4133
+  local archive="$cache/dl/yoga-$revision.tar.gz" source="$native/src/yoga-$revision"
+  [ -f "$archive" ] || curl -fsSL "https://codeload.github.com/react/yoga/tar.gz/$revision" -o "$archive"
+  echo "e517cb487891b49bfc2b4801eb13e737c8ecff14a3e56a9a8f39b4ac30ce3297  $archive" | sha256sum -c -
+  mkdir -p "$native/src"
+  rm -rf "$source"
+  tar -xzf "$archive" -C "$native/src"
+  (cd "$source" && patch --batch --forward -p1 < "$here/vendor/yoga/current-grid.patch")
+  python3 "$source/enums.py" >/dev/null
+  find "$source/yoga" -name '*.cpp' | sort > "$native/yoga-units"
+  echo "$here/scripts/native/scriptc/yoga/bridge.cpp" >> "$native/yoga-units"
+  # The flags of build-dylib.mjs, so both hosts lay out the same.
+  xargs clang++ -std=c++20 -O2 -fPIC -fexceptions -DNDEBUG -include cfloat -I"$source" \
+    -shared -Wl,-soname,libyore-yoga.so -o "$native/lib/libyore-yoga.so" < "$native/yoga-units"
+}
+
+ffi() {
+  local skia="$cache/skia-cache/skia" out="$cache/skia-cache/skia/out/NativeLinux"
+  export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target"
+  cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \
+    --no-default-features --features input,skia -j "$jobs"
+  clang++ -std=c++20 -O2 -DNDEBUG -fPIC -shared -fvisibility=hidden \
+    -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
+    "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \
+    -Wl,--whole-archive "$CARGO_TARGET_DIR/release/libyore_native.a" -Wl,--no-whole-archive \
+    -Wl,--start-group "$out"/*.a -Wl,--end-group \
+    -L"$native/lib" -lSDL3 -lwayland-client -lEGL -lGLESv2 -lfontconfig -lpthread -ldl -lm \
+    -Wl,--no-undefined -Wl,-soname,libyore-skia.so '-Wl,-rpath,$ORIGIN' \
+    -o "$native/lib/libyore-skia.so.tmp"
+  mv "$native/lib/libyore-skia.so.tmp" "$native/lib/libyore-skia.so"
+}
+
+for step in "$@"; do
+  case "$step" in sdl | yoga | ffi) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+done
+ls -la "$native/lib"

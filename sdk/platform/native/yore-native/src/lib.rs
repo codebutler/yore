@@ -14,6 +14,9 @@ pub mod apple;
 #[cfg(all(feature = "skia", target_os = "ios"))]
 pub mod ios;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 #[cfg(all(feature = "macos", target_os = "macos"))]
 pub mod macos;
 

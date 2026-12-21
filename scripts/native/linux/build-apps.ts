@@ -1,0 +1,181 @@
+// Builds Yore's apps for Linux into a file tree a package holds:
+//   bun scripts/native/linux/build-apps.ts --out <root> [--library <libyore-skia.so>] [--globs <globs2>] [<app> …]
+//
+//   usr/lib/yore/assets/            what every app reads (fonts, icons, wasm)
+//   usr/lib/yore/apps/<id>/         one app's bundle: main.mjs and its workers
+//   usr/bin/yore-<id>               a link to yore-launch
+//   usr/share/applications/, icons/hicolor/, mime/packages/
+//
+// No executable is compiled per app: they share one Bun, one copy of the
+// native libraries and one set of assets. The native parts (Bun, the
+// libraries, yore-launch) are staged by stage-natives.sh. With no app named,
+// every app Yore ships is built; one that cannot be is reported, and fails
+// the build at the end.
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
+import { APP_TABLE } from "../../../shell/app-table.ts";
+import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
+import { parseProject } from "../../../sdk/wren/runtime/project-model.ts";
+import { launcherWorkers, writeSource } from "../scriptc/standalone/build-app.ts";
+import { repository } from "../scriptc/standalone/build.ts";
+import { bundleManifest } from "../scriptc/standalone/bundle.ts";
+import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
+import {
+  appDesktopFile,
+  applicationName,
+  mimePackage,
+  parseGlobs,
+  type LinuxManifest,
+} from "./desktop-files.ts";
+
+/** Every app that can be packaged: not the wallpapers and savers, which run
+ *  in the desktop's own background (yore-wallpaper, yore-lock). */
+export function packagedAppIds(): string[] {
+  const native = Object.entries(APP_TABLE)
+    .filter(([, manifest]) => manifest.kind === "app" || manifest.kind === "game")
+    .map(([id]) => id);
+  const waps = SHIPPED_WRAP_PROJECTS.flatMap((wap) =>
+    parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project.app.entries.filter(
+      (entry) => entry.kind === "app",
+    ),
+  ).map((entry) => entry.id);
+  return [...new Set([...native, ...waps])].sort();
+}
+
+export function linuxManifest(id: string): LinuxManifest {
+  const manifest = APP_TABLE[id];
+  const base = bundleManifest(id);
+  if (manifest)
+    return {
+      ...base,
+      ...(manifest.category ? { category: manifest.category } : {}),
+      ...(manifest.description ? { description: manifest.description } : {}),
+      ...(manifest.keywords ? { keywords: manifest.keywords } : {}),
+      ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
+    };
+  const wap = SHIPPED_WRAP_PROJECTS.find((each) =>
+    parseProject(readFileSync(fileURLToPath(each.url), "utf8")).project.app.entries.some(
+      (entry) => entry.id === id,
+    ),
+  );
+  // A shipped `.wap`'s folder under /Apps is its category.
+  const folder = wap?.path.split("/")[2]?.toLowerCase();
+  return { ...base, ...(folder ? { category: folder } : {}) };
+}
+
+/** Bundles app `id` into `<lib>/apps/<id>`, adding what it reads to
+ *  `<lib>/assets`. */
+async function buildLinuxApp(id: string, lib: string): Promise<void> {
+  const work = mkdtempSync(join(tmpdir(), `yore-linux-${id}-`));
+  try {
+    const { resources, entry, wren, workers } = await writeSource(
+      id,
+      work,
+      true,
+      undefined,
+      "linux",
+    );
+    const source = dirname(entry);
+    const out = join(lib, "apps", id);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    const build = await Bun.build({
+      entrypoints: [entry],
+      target: "bun",
+      format: "esm",
+      outdir: out,
+      naming: "main.mjs",
+      // Names are kept and nothing is packed: a trace from a user's machine
+      // reads as the source does.
+      plugins: [compiledResourcePaths(repository, workers)],
+    });
+    if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+    if (build.outputs.length !== 1)
+      throw new Error(`${id} bundled to ${String(build.outputs.length)} files, not one`);
+    for (const name of [...launcherWorkers(wren), ...workers.values()])
+      cpSync(join(source, name), join(out, name));
+    cpSync(resources, join(lib, "assets"), { recursive: true, dereference: true });
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function link(target: string, path: string) {
+  rmSync(path, { force: true });
+  symlinkSync(target, path);
+}
+
+async function main(args: readonly string[]) {
+  const ids: string[] = [];
+  let out: string | undefined;
+  let library: string | undefined;
+  let globs = "/usr/share/mime/globs2";
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--out") out = args[++i];
+    else if (arg === "--library") library = args[++i];
+    else if (arg === "--globs") globs = args[++i] ?? "";
+    else if (arg.startsWith("--")) throw new Error("Unknown option: " + arg);
+    else ids.push(arg);
+  }
+  if (!out) throw new Error("Expected --out <root>");
+  const usr = join(resolve(out), "usr");
+  const lib = join(usr, "lib/yore");
+  const share = join(usr, "share");
+  for (const folder of [
+    join(usr, "bin"),
+    lib,
+    join(share, "applications"),
+    join(share, "mime/packages"),
+  ])
+    mkdirSync(folder, { recursive: true });
+  // The build machine's shared-mime-info says which types are not Yore's to
+  // define.
+  const system = parseGlobs(readFileSync(globs, "utf8"));
+  const all = packagedAppIds();
+  const failed: string[] = [];
+  for (const id of ids.length ? ids : all) {
+    const began = performance.now();
+    try {
+      if (!all.includes(id)) throw new Error("not an app Linux packages");
+      const manifest = linuxManifest(id);
+      await buildLinuxApp(id, lib);
+      // The process is named for the app, though it runs the shared Bun.
+      link("../../bun", join(lib, "apps", id, `yore-${id}`));
+      link("../lib/yore/yore-launch", join(usr, "bin", `yore-${id}`));
+      const name = applicationName(id);
+      writeFileSync(
+        join(share, "applications", `${name}.desktop`),
+        appDesktopFile(manifest, system),
+      );
+      if (library)
+        await writeHicolorIcon(manifest.icon, name, join(share, "icons/hicolor"), resolve(library));
+      console.log(`[linux] ${id} ${((performance.now() - began) / 1000).toFixed(1)}s`);
+    } catch (error) {
+      failed.push(id);
+      console.error(
+        `[linux] ${id} FAILED: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  // Every app's types, whichever were built: the package is one.
+  writeFileSync(join(share, "mime/packages/yore.xml"), mimePackage(all.map(linuxManifest), system));
+  // No configuration of the folder an app is started in is read (yore-launch.c).
+  writeFileSync(join(lib, "bunfig.toml"), "");
+  if (!existsSync(join(lib, "bun"))) console.log("[linux] no Bun staged yet: stage-natives.sh");
+  if (failed.length) throw new Error("Not built: " + failed.join(", "));
+}
+
+if (import.meta.main) await main(process.argv.slice(2));

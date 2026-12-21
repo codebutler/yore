@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
-import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
+import { bindMacosAppPlatform, bindStandaloneAppPlatform } from "./macos-app/bindings.ts";
 import { bindIosAppPlatform } from "./ios-app/bindings.ts";
 import type { StandalonePlatform } from "./unavailable.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
@@ -155,6 +155,8 @@ function bindStandaloneRoot(
   ...args: Parameters<typeof bindMacosAppPlatform>
 ): () => void {
   if (platform === "macos-app") return bindMacosAppPlatform(...args);
+  // run.ts binds the Linux app's: the shared ones, named for it.
+  if (platform === "linux-app") return bindStandaloneAppPlatform("linux-app", ...args);
   return bindIosAppPlatform(...args, () => ({ width: 402, height: 874 }));
 }
 
@@ -165,6 +167,11 @@ const STANDALONE_ROOTS: ReadonlyArray<{
 }> = [
   { platform: "macos-app", name: "macOS", message: / is not available in a standalone app$/ },
   { platform: "ios-app", name: "iOS", message: / is not available in the iOS app$/ },
+  {
+    platform: "linux-app",
+    name: "Linux",
+    message: / is not available in a standalone Linux app$/,
+  },
 ];
 
 for (const { platform, name } of STANDALONE_ROOTS)
@@ -302,7 +309,9 @@ test("the browser entry's import graph never reaches a standalone app root", () 
     root: ROOT,
     entries: ["shell/main.ts"],
     forbidden: (name: string) =>
-      name.startsWith("shell/platforms/macos-app/") || name.startsWith("shell/platforms/ios-app/"),
+      ["macos-app", "ios-app", "linux-app"].some((each) =>
+        name.startsWith(`shell/platforms/${each}/`),
+      ),
     // Vendored code never imports the shell; its own graph is not ours to walk.
     trusted: (name: string) => name.startsWith("vendor/") || name.startsWith("node_modules/"),
   });

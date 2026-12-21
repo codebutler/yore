@@ -9,6 +9,7 @@
 // events arrive in tree coordinates, and a menu opened from a window opens
 // at its own coordinates.
 
+import type { EditorKeyboardPlatform } from "../../renderer/editor-key.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { NativeSkiaAppEvent, NativeSkiaStatus, NativeSkiaWindow } from "../skia/objects.ts";
@@ -171,6 +172,8 @@ export interface SkiaWindowRendererOptions {
   readonly text: SkiaTarget["text"];
   readonly layout: SkiaLayoutProvider;
   readonly keyboard: UiKeyboard;
+  /** Whose editing keys text fields answer to ("mac" when absent). */
+  readonly keyboardPlatform?: EditorKeyboardPlatform;
   readonly clock: NonNullable<SkiaTarget["clock"]>;
   readonly assets: NonNullable<SkiaTarget["assets"]>;
   readonly palette: () => SkiaTarget["palette"];
@@ -598,7 +601,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return {
       assets: options.assets,
       editingHost: {
-        keyboardPlatform: "mac",
+        keyboardPlatform: options.keyboardPlatform ?? "mac",
         readClipboard: () => os.readClipboardText(),
         writeClipboard: (value) => os.writeClipboardText(value),
         textInput: (rect, active = rect !== null) => {

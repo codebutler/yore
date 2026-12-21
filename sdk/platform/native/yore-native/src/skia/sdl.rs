@@ -396,7 +396,30 @@ pub type SDL_ClipboardDataCallback =
     Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut usize) -> *const c_void>;
 pub type SDL_ClipboardCleanupCallback = Option<unsafe extern "C" fn(*mut c_void)>;
 
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(all(feature = "skia", target_os = "linux"))]
+pub const SDL_WINDOW_OPENGL: SDL_WindowFlags = 0x0000_0002;
+#[cfg(all(feature = "skia", target_os = "linux"))]
+pub type SDL_GLContext = *mut c_void;
+
+// SDL's EGL and GL calls, and what only a Wayland host reads.
+#[cfg(all(feature = "skia", target_os = "linux"))]
+unsafe extern "C" {
+    pub fn SDL_GL_SetAttribute(attr: c_int, value: c_int) -> bool;
+    pub fn SDL_GL_CreateContext(window: *mut SDL_Window) -> SDL_GLContext;
+    pub fn SDL_GL_DestroyContext(context: SDL_GLContext) -> bool;
+    pub fn SDL_GL_MakeCurrent(window: *mut SDL_Window, context: SDL_GLContext) -> bool;
+    pub fn SDL_GL_SetSwapInterval(interval: c_int) -> bool;
+    pub fn SDL_GL_SwapWindow(window: *mut SDL_Window) -> bool;
+    pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *mut c_void;
+    pub fn SDL_EGL_GetProcAddress(name: *const c_char) -> *mut c_void;
+    pub fn SDL_EGL_GetCurrentDisplay() -> *mut c_void;
+    pub fn SDL_EGL_GetWindowSurface(window: *mut SDL_Window) -> *mut c_void;
+    pub fn SDL_GetSystemTheme() -> c_int;
+    pub fn SDL_GetKeyboardFocus() -> *mut SDL_Window;
+    pub fn SDL_GetCurrentVideoDriver() -> *const c_char;
+}
+
+#[cfg(feature = "skia")]
 unsafe extern "C" {
     pub fn SDL_GetError() -> *const c_char;
     pub fn SDL_free(mem: *mut c_void);
@@ -574,7 +597,7 @@ unsafe extern "C" {
     pub fn SDL_ReleaseCameraFrame(camera: *mut SDL_Camera, frame: *mut SDL_Surface);
 }
 
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(feature = "skia")]
 pub fn sdl_error() -> String {
     unsafe {
         let ptr = SDL_GetError();

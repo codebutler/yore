@@ -276,8 +276,11 @@ export function stageBundleAssets(
 /** Where a Bun-compiled app's bundle keeps its parts: a macOS `.app`
  *  (`Contents/MacOS/<id>`, `Contents/Resources/app`, the Skia library in
  *  `Contents/Resources/native`), or an iOS `.app`, flat (`<App>.app/<id>`,
- *  `<App>.app/app`, Skia linked into the executable). */
-export type PackagedLayout = "macos" | "ios";
+ *  `<App>.app/app`, Skia linked into the executable), or Linux's shared
+ *  runtime, where no executable is compiled: one Bun runs each app's bundle
+ *  (`<root>/apps/<id>/main.mjs`), and every app reads the same resources
+ *  (`<root>/assets`) and native library (`<root>/libyore-skia.so`). */
+export type PackagedLayout = "macos" | "ios" | "linux";
 
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
  *  each worker's entry): installs the bundle's resource folder (`layout`'s)
@@ -289,6 +292,11 @@ export type PackagedLayout = "macos" | "ios";
  *  entry there, compiled-resource-paths.mjs). Every entry sits at that root,
  *  and `Bun.main` is the running realm's entry. */
 export function packagedResourceRootLines(layout: PackagedLayout = "macos"): string[] {
+  if (layout === "linux")
+    return packagedRootLines(
+      '__yoreResolve(__yoreDirname(Bun.main), "../../assets")',
+      '__yoreResolve(__yoreDirname(Bun.main), "../../libyore-skia.so")',
+    );
   const resources =
     layout === "ios"
       ? '__yoreJoin(__yoreDirname(process.execPath), "app")'
@@ -297,6 +305,11 @@ export function packagedResourceRootLines(layout: PackagedLayout = "macos"): str
     layout === "ios"
       ? "process.execPath"
       : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/native/libyore-skia.dylib")';
+  return packagedRootLines(resources, native);
+}
+
+/** The prelude itself, over the expressions of the two paths. */
+function packagedRootLines(resources: string, native: string): string[] {
   return [
     'import { dirname as __yoreDirname, join as __yoreJoin, resolve as __yoreResolve } from "node:path";',
     'import { pathToFileURL as __yorePathToFileURL } from "node:url";',
@@ -438,13 +451,17 @@ export async function mainEntrySource(
                 ");",
             ]
           : []),
-        layout === "ios"
-          ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
-            JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
+        layout === "linux"
+          ? "const { runLinuxPackagedApp: runBunPackagedApp } = await import(" +
+            JSON.stringify(join(repository, "scripts/native/linux/launcher.ts")) +
             ");"
-          : "const { runBunPackagedApp } = await import(" +
-            JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
-            ");",
+          : layout === "ios"
+            ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
+              JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
+              ");"
+            : "const { runBunPackagedApp } = await import(" +
+              JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
+              ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
@@ -715,7 +732,7 @@ export function scriptcRefusal(
 
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
-async function writeSource(
+export async function writeSource(
   id: string,
   destination: string,
   bun: boolean,
@@ -847,7 +864,7 @@ function bunHasIdleWaitHook(bin: string): boolean {
 
 /** The workers a packaged app's launcher starts by name (bun-launcher.ts),
  *  bundled beside its main.ts. */
-function launcherWorkers(wren: boolean): string[] {
+export function launcherWorkers(wren: boolean): string[] {
   return [
     "bidi-worker.mjs",
     "svg-raster-worker.mjs",

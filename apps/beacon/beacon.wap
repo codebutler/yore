@@ -366,6 +366,8 @@ windows:
         binds:
           visible: article.value != null && article.value.html != ""
         props:
+          background: window
+          bordered: false
           heightSizing: fill
           widthSizing: fill
       - id: c_composer
@@ -468,6 +470,8 @@ windows:
         binds:
           visible: composeMode.value == "Preview" && preview.value != null && preview.value.html != ""
         props:
+          background: window
+          bordered: false
           heightSizing: fill
           widthSizing: fill
       - id: c_composeActions

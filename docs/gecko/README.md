@@ -184,9 +184,14 @@ Promotion is Eric's step (`gecko-promote.yml` with this image hash, the
 current `56cd1239…` and the validation link).
 
 The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
-- #2203: YouTube's watch app sometimes throws `insertBefore` on a non-Node and
+- #2203 (closed 2026-12-21, not reproduced): YouTube's watch app sometimes throws `insertBefore` on a non-Node and
   never finishes building. It happened in 2 of 61 JIT-on loads across two discs
-  and 0 of 32 JIT-off. That is too few to say it needs the JIT.
+  and 0 of 32 JIT-off. That is too few to say it needs the JIT. A recount on
+  `runtime-2` (2026-12-20, below) found 0 in 23 JIT-on and 0 in 11 JIT-off
+  loads, so it stands at 2 of 84 JIT-on, both on the diagnostic disc.
+  `scripts/e2e/surf-gecko-youtube-count.mjs BASE OUT jit|nojit|jit-validate N`
+  repeats the count; it reads the engine's own log, including
+  `yore.gecko.socketDebug`'s connection trace.
 - #2197 stays open. 0028 fixes the resume hand-off race that a diagnostic disc
   caught, but the original service-worker death was seen with the JIT off,
   which that race does not explain.
@@ -280,6 +285,34 @@ options again (`opts.env`); it read a stale module field and always reported
 the JIT as on.
 
 ## Live channel
+
+Since #2815 the desktop installs the `gecko-runtime` disc `runtime-2`
+(`feecf07b…`, 60,882,944 bytes). Its engine is the prebuilt release
+`surf-gecko-candidate-9c32d59` (`9c32d59fd048dcf39e997fce82cf6f16a80c2794`,
+which is `dd9faf4` with 0015–0028, plus module loading, HiDPI and inline IME;
+see `vendor/gecko/SOURCE.md` for the vendored wrapper). The legacy `gecko`
+channel, which older desktops read, now points at `4f4cc67a…` from the same
+release. The history below predates both.
+
+On `runtime-2` (Surf, headless Chromium on macOS, DOM renderer, DPR 1, host
+load average 88–140), the YouTube counter's home → watch → home runs gave:
+
+| Arm | Valid runs | #2203 signature | App-thread deaths |
+|---|---|---|---|
+| JIT on | 23 of 26 | 0 | 1 |
+| JIT off | 11 of 12 | 0 | 0 |
+
+Invalid runs: three timed out in Setup, and one lost its watch navigation to
+YouTube's own home-page `?themeRefresh=1` reload. That run predates the
+counter's home settle and its `superseded` rule, and was reclassified by hand.
+The JIT-on death (#2889) was the app pthread (`em-pthread-20`) failing with `memory
+access out of bounds`, about 6 s after the watch title. Surf showed "Gecko
+engine stopped", and the counter's next navigation started a new engine. The
+lightweight thread trace captured no stack. JIT-on runs logged 24–62 compile
+lines and JIT-off runs none. YouTube's own content errors reached the log in
+both arms, so a TypeError would have been counted. 144 connections to video-CDN
+hosts (`rrN---sn-….googlevideo.com`) failed to resolve and 185 opened. The
+failed names tried also return NXDOMAIN from public resolvers.
 
 [Promotion run 40239312347](https://github.com/codebutler/pc/actions/runs/40239312347)
 published the theme-assets candidate on 2026-10-25 UTC. The live ISO is

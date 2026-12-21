@@ -255,6 +255,14 @@ export function placeWindow(
   // there before the window first reveals.
   if (request.position) appWindow.setGeometry(request.position);
   const placed = windowSystem(appWindow).authoredGeometry();
+  // Where the window system itself put the window (cascade or centre), if
+  // it did: only a place it chose is slid back on screen while opening, never
+  // one the program gave or the user left last time.
+  const chosen: PlaceChoice = { place: null };
+  const choose = () => {
+    const frame = appWindow.frame();
+    chosen.place = { left: frame.left, top: frame.top };
+  };
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
     if (request.defaultRightInset !== undefined && !host.mobile) {
@@ -265,6 +273,7 @@ export function placeWindow(
         top: seed.top,
       });
     } else appWindow.setGeometry(seed);
+    choose();
     if (request.center) {
       const stop = host.observeSize((width, height) => {
         if (!width || !height || !host.current()) return;
@@ -288,12 +297,18 @@ export function placeWindow(
           top += CASCADE_STEP;
         }
         appWindow.setGeometry({ left, top });
+        choose();
         stop();
       });
       appWindow.own(stop);
     }
   }
-  fitOnOpen(appWindow, request, host);
+  fitOnOpen(appWindow, request, host, chosen);
+}
+
+/** The place the window system chose for an opening window, or null. */
+interface PlaceChoice {
+  place: { left: number; top: number } | null;
 }
 
 /**
@@ -309,6 +324,7 @@ function fitOnOpen(
   appWindow: Window,
   request: NormalWindowPresentationRequest,
   host: WindowPlacementHost,
+  chosen: PlaceChoice,
 ): void {
   if (host.mobile) return;
   let opening = true;
@@ -317,8 +333,11 @@ function fitOnOpen(
     if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
     const area = host.workArea();
     const place = appWindow.frame();
+    const at = chosen.place;
+    const systemPlaced =
+      at !== null && Math.abs(at.left - place.left) < 0.5 && Math.abs(at.top - place.top) < 0.5;
     const decision = fitWindowToWorkArea(
-      { width, height, left: place.left, top: place.top },
+      systemPlaced ? { width, height, left: place.left, top: place.top } : { width, height },
       area,
       {
         minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
@@ -334,13 +353,18 @@ function fitOnOpen(
         `[window-fit] "${appWindow.label()}"`,
         JSON.stringify({
           frame: { left: place.left, top: place.top, width, height },
+          systemPlaced,
           area,
           decision,
         }),
       );
-    if (decision.kind === "resize" || decision.kind === "move")
+    if (decision.kind === "resize" || decision.kind === "move") {
       appWindow.setGeometry(decision.geometry);
-    else if (decision.kind === "maximize") host.maximize();
+      if (systemPlaced) {
+        const frame = appWindow.frame();
+        chosen.place = { left: frame.left, top: frame.top };
+      }
+    } else if (decision.kind === "maximize") host.maximize();
   };
   const stopSize = host.observeSize(fit);
   const stopGesture = host.onGestureStart(() => {

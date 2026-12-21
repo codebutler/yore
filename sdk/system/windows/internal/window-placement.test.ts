@@ -322,3 +322,79 @@ const REQUEST: NormalWindowPresentationRequest = {
   sheet: null,
   dialog: undefined,
 };
+
+/** Opens a window on a 1440 x 900 desktop (work area 1440 x 872) the way a
+ *  composition does, then lets its size arrive. */
+function openOnDesktop(
+  request: NormalWindowPresentationRequest,
+  options: {
+    seed?: { left: number; top: number };
+    saved?: Geometry;
+    size: { width: number; height: number };
+  },
+) {
+  const host = recordingWindowEnvironment(1440, 900);
+  const win = new Window({ frame: { name: "Probe" } }).child(new Box());
+  host.environment.mount(win);
+  const listeners: ((width: number, height: number) => void)[] = [];
+  const placement: WindowPlacementHost = {
+    mobile: false,
+    current: () => true,
+    size: () => ({ width: 0, height: 0 }),
+    observeSize: (listener) => {
+      listeners.push(listener);
+      return () => {
+        listeners.splice(listeners.indexOf(listener), 1);
+      };
+    },
+    microtask: () => {},
+    viewport: () => ({ width: 1440, height: 900 }),
+    nextPosition: () => options.seed ?? { left: 120, top: 80 },
+    geometryKey: () => (options.saved ? "probe" : null),
+    appWindowPlaces: () => [],
+    isSnapped: () => false,
+    onGeometrySettled: () => () => {},
+    geometry: { load: () => options.saved ?? null, save() {} },
+    workArea: () => ({ left: 0, top: 0, width: 1440, height: 872 }),
+    maximize: () => {},
+    onGestureStart: () => () => {},
+  };
+  if (options.saved) win.setGeometry(options.saved);
+  placeWindow(win, request, placement);
+  win.setGeometry(options.size);
+  for (const listener of listeners.slice()) listener(options.size.width, options.size.height);
+  const geometry = frameSystem(win).authoredGeometry();
+  win.dispose();
+  host.environment.dispose();
+  return geometry;
+}
+
+test("a desktop cascade deep enough to reach the taskbar slides back above it", () => {
+  // The eighth cascade step (330, 290) with Atlas's 660 height ends at 950,
+  // under the taskbar at 872: the window system chose that place, so the
+  // window is slid up onto the screen. (Before #2887 it hung under the
+  // taskbar.) The shallow steps are untouched.
+  expect(
+    openOnDesktop(REQUEST, { seed: { left: 330, top: 290 }, size: { width: 1040, height: 660 } }),
+  ).toMatchObject({ left: 330, top: 212, width: 1040, height: 660 });
+  expect(
+    openOnDesktop(REQUEST, { seed: { left: 150, top: 110 }, size: { width: 1040, height: 660 } }),
+  ).toMatchObject({ left: 150, top: 110, width: 1040, height: 660 });
+});
+
+test("a place the user left or the program gave is not slid, even part off the screen", () => {
+  // Remembered from last time, hanging off the right edge.
+  expect(
+    openOnDesktop(REQUEST, {
+      saved: { left: 1200, top: 300, width: 600, height: 400 },
+      size: { width: 600, height: 400 },
+    }),
+  ).toMatchObject({ left: 1200, top: 300 });
+  // Given by the program before showing.
+  expect(
+    openOnDesktop(
+      { ...REQUEST, position: { left: 1300, top: 700 } },
+      { size: { width: 600, height: 400 } },
+    ),
+  ).toMatchObject({ left: 1300, top: 700 });
+});

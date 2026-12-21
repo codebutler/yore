@@ -277,6 +277,7 @@ windows:
         props:
           flow: column
           heightSizing: fill
+          scrolling: both
           widthSizing: fill
       - id: c_articleTitle
         type: Text
@@ -289,7 +290,7 @@ windows:
           text: "article.value == null ? \"\" : article.value.title"
         props:
           margin: "12 14 4 14"
-          style: heading1
+          style: heading2
           widthSizing: fill
       - id: c_metaRow
         type: Box
@@ -345,7 +346,7 @@ windows:
           flow: column
           heightSizing: fill
           padding: "8 14"
-          scrolling: vertical
+          scrolling: both
           widthSizing: fill
       - id: c_articleDoc
         type: MarkdownView
@@ -384,6 +385,7 @@ windows:
           gap: 8
           heightSizing: fill
           padding: 12
+          scrolling: both
           widthSizing: fill
       - id: c_postTitle
         type: Input
@@ -449,7 +451,7 @@ windows:
           flow: column
           heightSizing: fill
           padding: "8 10"
-          scrolling: vertical
+          scrolling: both
           widthSizing: fill
       - id: c_previewDoc
         type: MarkdownView

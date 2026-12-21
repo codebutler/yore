@@ -770,8 +770,7 @@ export class IconGrid extends Widget {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.opts.selectable !== false) this.#applySelection(new Set([id]), true);
-    if (pressOpens(event))
-      for (const callback of this.#openCallbacks.values()) callback(id);
+    if (pressOpens(event)) for (const callback of this.#openCallbacks.values()) callback(id);
     return { type: "consume" };
   }
 

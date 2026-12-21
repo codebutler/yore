@@ -37,6 +37,7 @@ test("accents retint surfaces while leaving status colors alone", () => {
       }
       for (const key of ["warning", "success", "danger", "share"] as const)
         expect(value[key]).toEqual(blue[key]);
+      expect(value.desktop.rgb).toEqual([...surfaces.desktop]);
       expect(value.window.rgb).toEqual([...surfaces.window]);
       expect(value).not.toBe(themePalette(mode, accent));
       expect(value.accent.rgb).not.toBe(themePalette(mode, accent).accent.rgb);

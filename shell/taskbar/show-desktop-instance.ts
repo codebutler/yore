@@ -147,7 +147,7 @@ export function createShowDesktop({
       .active(new Style().background(accent(0.18)))
       .ariaLabel("Show desktop")
       .tooltip("Show desktop")
-      .child(new Icon("grid-2x2").w(16).h(16))
+      .child(new Icon("show-desktop").w(16).h(16))
       .onClick(toggle),
     toggle,
   );

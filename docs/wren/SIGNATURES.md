@@ -7907,8 +7907,8 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setCloseEffect(_)` → `system/appearance.Appearance.setCloseEffect` — `setCloseEffect(style as "fade" or "burn" or "dust" or "wipe") as "fade" or "burn" or "dust" or "wipe"`. Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.
 - `static setOpenEffect(_)` → `system/appearance.Appearance.setOpenEffect` — `setOpenEffect(style as "fade" or "interlace") as "fade" or "interlace"`. Chooses the window opening effect (remembered); an unknown one becomes fade.
 - `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
-- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. The desktop's accent colour, by id ("blue", "green"…).
-- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
+- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. The desktop's accent colour, by id ("blue", "green"…).
+- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
 - `static textCaretStyle()` → `system/appearance.Appearance.textCaretStyle` — `textCaretStyle() as "block" or "bar" or "underline"`. The insertion caret in text fields and editors. Defaults to a block.
 - `static setTextCaretStyle(_)` → `system/appearance.Appearance.setTextCaretStyle` — `setTextCaretStyle(style as "block" or "bar" or "underline")`. Change the insertion caret everywhere and remember the choice.
 - `static colorSchemeChoice()` → `system/appearance.Appearance.colorSchemeChoice` — `colorSchemeChoice() as "automatic" or "light" or "dark"`. Automatic follows the host's light/dark preference.
@@ -7935,7 +7935,7 @@ A picture that ships with the desktop, under `/System/Pictures`.
 
 One accent colour the desktop offers.
 
-- `id` — `id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Its id, what `setAccent` takes.
+- `id` — `id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. Its id, what `setAccent` takes.
 - `label` — `label as String`. Its name, as the Appearance panel shows it.
 - `color` — `color as String`. Its picker colour as `#rrggbb` (the live theme derives its own shades from the id).
 

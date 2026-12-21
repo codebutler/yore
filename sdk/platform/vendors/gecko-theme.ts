@@ -1,6 +1,12 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { CORE_FONT_FACES } from "../font-assets.ts";
-import { themePalette, themeSurfaces, type AccentId, type ThemeMode } from "../theme-palette.ts";
+import {
+  themePalette,
+  themeSurfaces,
+  type AccentId,
+  type PaletteToken,
+  type ThemeMode,
+} from "../theme-palette.ts";
 import { SCROLLBAR_CHEVRONS, scrollbarArrowSvg } from "../renderer/scrollbar-art.ts";
 import { inlineThemeImage, webControlCss, type ThemeImage } from "./gecko-web-theme.ts";
 import { preferences } from "../preferences.ts";
@@ -39,7 +45,7 @@ export function geckoTheme(
           return `url("${assetBase}${name}")`;
         };
   const palette = themePalette(mode, accent);
-  const color = (name: keyof typeof palette, opacity = 1) =>
+  const color = (name: PaletteToken, opacity = 1) =>
     `rgba(${palette[name].rgb.join(",")},${String(opacity)})`;
   const fg = color("foreground");
   const font = `"${CORE_FONT_FACES.vt323.family}", sans-serif`;

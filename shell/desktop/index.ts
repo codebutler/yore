@@ -619,17 +619,19 @@ function createDesktop(services: DesktopBackgroundServices) {
       () => !disposed,
       (stop) => stops.push(stop),
     );
-    await rerender();
-    if (disposed) return;
-    // Re-inset + reflow when the taskbar is re-docked to another edge — the
-    // working area changes shape, so icons must move clear of the bar. (A
-    // viewport resize is already handled by the resize listener below.)
+    // Re-inset + reflow when the taskbar is re-docked to another edge or
+    // first reports its size — the working area changes shape, so icons
+    // must move clear of the bar. Subscribed before the first render: the
+    // bar can lay out while that render waits on the VFS. (A viewport
+    // resize is already handled by the resize listener below.)
     stops.push(
       busOn(TOPIC_EDGE, () => {
         surface.setInset(iconArea());
         void rerender();
       }),
     );
+    await rerender();
+    if (disposed) return;
     stops.push(onDesktopIconAreaChange(() => void rerender()));
     // Clicks anywhere outside a desktop icon deselect the desktop's
     // selection. Document-level so clicking into a window also clears

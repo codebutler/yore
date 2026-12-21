@@ -36,7 +36,7 @@ import {
   stageBundleAssets,
 } from "./build-app.ts";
 import { bundleVersion } from "./bundle.ts";
-import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
+import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
@@ -44,6 +44,8 @@ import { appWorkerEntries } from "./app-worker-entries.ts";
 
 /** The desktop's launcher, the executable's main entry. */
 const LAUNCHER = "scripts/native/scriptc/standalone/bun-ios-desktop.ts";
+/** The desktop app's icon glyph. */
+const DESKTOP_ICON = "px-computer";
 /** What its main thread runs that is not the launcher's own (whose workers
  *  are compiled in by name): the desktop and its service workers. */
 const DESKTOP = ["scripts/native/desktop-ios.ts", "scripts/native/service-worker-factories.ts"];
@@ -86,6 +88,7 @@ function flags(args: readonly string[]) {
   let version: string | undefined;
   let bundle: string | null = null;
   let sign: string | undefined;
+  let iconLibrary: string | undefined;
   const rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
@@ -100,14 +103,15 @@ function flags(args: readonly string[]) {
     } else if (arg === "--version") version = value();
     else if (arg === "--bundle") bundle = resolve(value());
     else if (arg === "--sign") sign = value();
+    else if (arg === "--icon-library") iconLibrary = resolve(value());
     else rest.push(arg);
   }
   const work = rest[0];
   if (!template || !bundle || !work)
     throw new Error(
-      "Usage: build-ios-desktop.ts --ios-sim|--ios <template> --version <v> --bundle <out.app> <work dir>",
+      "Usage: build-ios-desktop.ts --ios-sim|--ios <template> [--icon-library <macOS libyore-skia.dylib>] --version <v> --bundle <out.app> <work dir>",
     );
-  return { template, target, version, bundle, sign, work: resolve(work) };
+  return { template, target, version, bundle, sign, iconLibrary, work: resolve(work) };
 }
 
 export async function buildIosDesktop(args: readonly string[]) {
@@ -193,6 +197,7 @@ export async function buildIosDesktop(args: readonly string[]) {
   console.log(
     `[ios-desktop] compiled ahead of time in ${((performance.now() - started) / 1000).toFixed(1)} s`,
   );
+  const iconLibrary = iosIconLibrary(options.iconLibrary);
   await bundleIosApp({
     manifest: { id: "desktop", label: "Yore" },
     executable,
@@ -200,6 +205,9 @@ export async function buildIosDesktop(args: readonly string[]) {
     out: options.bundle,
     target: options.target,
     version,
+    // The desktop's own glyph: the computer the favicon and the desktop's
+    // Computer icon show.
+    ...(iconLibrary ? { icon: { glyph: DESKTOP_ICON, library: iconLibrary } } : {}),
     ...(options.sign ? { sign: options.sign } : {}),
   });
 }

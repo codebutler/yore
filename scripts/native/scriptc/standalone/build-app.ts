@@ -20,7 +20,7 @@ import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-f
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
-import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
+import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
@@ -334,6 +334,8 @@ function bundleFlags(args: readonly string[]) {
      *  the iOS Bun template the native host is linked into. */
     ios?: { readonly target: IosTarget; readonly template: string };
     sign?: string;
+    /** The macOS Skia library an iOS build draws its app icon with. */
+    iconLibrary?: string;
   } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
@@ -345,6 +347,10 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error("--sign needs a codesign identity");
       flags.sign = value;
+    } else if (arg === "--icon-library") {
+      const value = args[++i];
+      if (!value) throw new Error("--icon-library needs a macOS libyore-skia.dylib");
+      flags.iconLibrary = resolve(value);
     } else if (arg === "--bun") flags.bun = true;
     else if (arg === "--aot") flags.aot = true;
     else if (arg === "--loop") {
@@ -378,6 +384,7 @@ function bundleFlags(args: readonly string[]) {
     return { flags, rest };
   }
   if (flags.sign) throw new Error("--sign signs an iOS app: give --ios");
+  if (flags.iconLibrary) throw new Error("--icon-library draws an iOS app's icon: give --ios");
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
@@ -912,6 +919,7 @@ export async function buildApp(id: string, args: string[]) {
       out: flags.bundle ?? "",
       version: version ?? "",
       ...(flags.sign ? { sign: flags.sign } : {}),
+      ...(flags.iconLibrary ? { iconLibrary: flags.iconLibrary } : {}),
     });
     return;
   }
@@ -973,7 +981,12 @@ async function buildIosApp(
   id: string,
   destination: string,
   ios: { readonly target: IosTarget; readonly template: string },
-  bundle: { readonly out: string; readonly version: string; readonly sign?: string },
+  bundle: {
+    readonly out: string;
+    readonly version: string;
+    readonly sign?: string;
+    readonly iconLibrary?: string;
+  },
 ) {
   const { resources, entry, wren, workers } = await writeSource(
     id,
@@ -984,13 +997,16 @@ async function buildIosApp(
   );
   const executable = join(resolve(destination), id);
   await compileWithBun(entry, launcherWorkers(wren), executable, true, workers, ios.template);
+  const manifest = bundleManifest(id);
+  const iconLibrary = iosIconLibrary(bundle.iconLibrary);
   await bundleIosApp({
-    manifest: bundleManifest(id),
+    manifest,
     executable,
     resources,
     out: bundle.out,
     target: ios.target,
     version: bundle.version,
+    ...(iconLibrary ? { icon: { glyph: manifest.icon, library: iconLibrary } } : {}),
     ...(bundle.sign ? { sign: bundle.sign } : {}),
   });
 }
@@ -1001,7 +1017,7 @@ const USAGE = `Usage:
                [--rtc <libyore-rtc.dylib>] [--yoga <libyore-yoga.dylib> | --yoga-source <archive>]
                --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> --bun --aot --ios-sim|--ios <iOS Bun template> [--sign <identity>]
-               --version <v> --bundle <out>.app <work dir>
+               [--icon-library <macOS libyore-skia.dylib>] --version <v> --bundle <out>.app <work dir>
   build-app.ts <app> <renderer FFI profile> <output dir> [Yoga FFI profile]   (ScriptC)
 A bundle needs --version while package.json has none. See docs/native-desktop-manual.md.`;
 

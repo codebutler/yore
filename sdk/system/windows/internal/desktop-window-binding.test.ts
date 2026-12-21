@@ -438,6 +438,63 @@ test("startup activation and taskbar strut changes apply original layout policy 
   }
 });
 
+// #2888: a taskbar measured before its first layout reports the whole
+// screen, so its strut left no work area and every window opened during
+// boot was clamped to y 0. A work area with no room is no screen to clamp
+// to; the windows stay put until the struts change again.
+test("a strut that leaves no work area moves no window, and a later change does", async () => {
+  const { init, reserveStrut, strutsChanged } = await import("./index.ts");
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const release = bindDesktopWindowSystem(system);
+  const stopViewport = shellViewport.install({
+    read: () => ({ width: 800, height: 600 }),
+    scrollY: () => 0,
+    subscribe: () => () => {},
+  });
+  const commands: Array<{ left?: number; top?: number; width?: number; height?: number }> = [];
+  const original = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, command) => {
+    if (command.type === "window-frame") {
+      if (command.command.type === "read-frame")
+        return {
+          type: "window-frame",
+          result: { type: "frame", frame: { left: 120, top: 80, width: 300, height: 500 } },
+        };
+      if (command.command.type === "set-geometry") commands.push(command.command.geometry);
+    }
+    return original(tree, command);
+  };
+  const placed = new Window();
+  const maximized = new Window();
+  const mounts = [host.environment.mount(placed), host.environment.mount(maximized)];
+  placed.own(system.register(placed).unregister);
+  maximized.own(system.register(maximized).unregister);
+  let barHeight = 600;
+  let stopStrut = () => {};
+  let stop = () => {};
+  try {
+    stop = init();
+    maximized.applyFrameState({ maximized: true });
+    commands.length = 0;
+    stopStrut = reserveStrut({ edge: "bottom", size: () => barHeight });
+    expect(commands).toEqual([]);
+    barHeight = 28;
+    strutsChanged();
+    // 80 + 500 is past the 572px work area: slid up to fit, not to 0.
+    expect(commands).toContainEqual({ left: 120, top: 72 });
+    expect(commands).toContainEqual({ left: -1, top: -1, width: 802, height: 574 });
+  } finally {
+    stopStrut();
+    stop();
+    for (const mount of mounts) mount.dispose();
+    system.dispose();
+    release();
+    stopViewport();
+    host.environment.dispose();
+  }
+});
+
 test("closeWindow returns false safely for missing or non-object handles", async () => {
   const { closeWindow } = await import("../../windows.ts");
   const host = recordingEnvironment();

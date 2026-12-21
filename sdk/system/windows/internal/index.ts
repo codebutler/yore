@@ -133,6 +133,21 @@ function onChrome(): void {
   reapplyMaximized();
 }
 
+/** A strut's `size` function now answers differently (the taskbar laid
+ *  out, a safe area moved): windows are kept in the new work area, as when
+ *  a strut is reserved or released. */
+export function strutsChanged(): void {
+  onChrome();
+}
+
+/** Whether a work area has room for a window at all. One without (the
+ *  viewport not measured yet, or a strut read before its owner was laid
+ *  out and claiming the whole screen, #2888) is no screen to keep windows
+ *  in: clamping to it would pin every window to its top edge for good. */
+function hasRoom(wa: WorkingArea): boolean {
+  return wa.width > 0 && wa.height > 0;
+}
+
 export function listSemanticWindows(): Window[] {
   // A window removed from the DOM by something other than its handle leaves
   // the registry only once the disconnect observer runs; skip it until then,
@@ -203,6 +218,7 @@ export function clampToViewport(
 }
 function clampAllWindows(): void {
   const wa = workingArea();
+  if (!hasRoom(wa)) return;
   for (const m of listSemanticWindows()) {
     if (
       frameSystem(m).frameState().minimized ||
@@ -218,6 +234,7 @@ function clampAllWindows(): void {
 }
 function reapplyMaximized(): void {
   const wa = workingArea();
+  if (!hasRoom(wa)) return;
   for (const m of listSemanticWindows()) {
     if (frameSystem(m).frameState().minimized) continue;
     if (frameSystem(m).frameState().maximized) m.setGeometry(maximizedRect(m, wa));

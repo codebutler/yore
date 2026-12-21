@@ -234,17 +234,9 @@ async function boot(msg: BootMessage) {
       stat: (p) => rawClient.stat(full(p)),
       list: (p) => rawClient.list(full(p)),
       read: (p, off, len) => rawClient.read(full(p), off, len),
-      // Chunk under the ring's data capacity: a single guest write() can be
-      // arbitrarily large, but one futex round carries at most `capacity`
-      // bytes (SyncVfsClient.write throws EMSGSIZE over it).
+      // A guest write() of any size: SyncVfsClient.write splits it into rounds.
       write: (p, off, bytes) => {
-        const cap = Math.max(1, vfsClient.capacity);
-        if (bytes.length <= cap) {
-          rawClient.write(full(p), off, bytes);
-          return;
-        }
-        for (let i = 0; i < bytes.length; i += cap)
-          rawClient.write(full(p), off + i, bytes.subarray(i, Math.min(i + cap, bytes.length)));
+        rawClient.write(full(p), off, bytes);
       },
       truncate: (p, size) => {
         rawClient.truncate(full(p), size);

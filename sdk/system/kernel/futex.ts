@@ -727,16 +727,22 @@ export class SyncVfsClient {
     return bytes;
   }
 
+  /** Writes all of `bytes` at `offset`, in as many rounds as it takes: each
+   *  round carries the path and a slice of the data in the same region. */
   write(path: string, offset: number, bytes: Uint8Array) {
-    if (bytes.length > this.capacity) {
-      // The Fd layer chunks writes under capacity; guard anyway.
-      throw new VfsError("EMSGSIZE", path);
+    const room = this.capacity - enc.encode(path).length;
+    if (room < 1) throw new VfsError("EMSGSIZE", path);
+    if (bytes.length <= room)
+      return this._round(OP.WRITE, { path, offset, argLen: bytes.length, data: bytes }, path).wrote;
+    let wrote = 0;
+    for (let at = 0; at < bytes.length; at += room) {
+      const data = bytes.subarray(at, Math.min(at + room, bytes.length));
+      wrote += this._round(
+        OP.WRITE,
+        { path, offset: offset + at, argLen: data.length, data },
+        path,
+      ).wrote;
     }
-    const { wrote } = this._round(
-      OP.WRITE,
-      { path, offset, argLen: bytes.length, data: bytes },
-      path,
-    );
     return wrote;
   }
 

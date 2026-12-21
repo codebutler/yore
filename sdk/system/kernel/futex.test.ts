@@ -24,6 +24,7 @@ import {
   createServicer,
   OP,
   DATA_OFFSET,
+  SyncVfsClient,
 } from "./futex.ts";
 import { MemVfs, toAsyncVfs, ERRNO } from "./internal/wasi/sync-vfs.ts";
 
@@ -532,6 +533,36 @@ describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
     expect(mem.stat("/Home/sub")).toEqual({ type: "dir", size: 0 });
     expect(mem.stat("/Home/new.txt")).toBeNull();
   }, 15000);
+});
+
+describe("SyncVfsClient.write", () => {
+  test("a write larger than one round leaves room for the path in each", () => {
+    // A guest write can be any size; one round carries the path and the data
+    // in the same region. Executor's first boot wrote its System resource fork
+    // in capacity-sized chunks, and every one failed EMSGSIZE by the path's
+    // length: the System file was empty and the Mac never started.
+    const client = new SyncVfsClient(createSab(64), { onGo: () => {} });
+    expect(client.capacity).toBe(64);
+    const rounds: Array<{ path?: string; offset?: number; argLen?: number }> = [];
+    Reflect.set(
+      client,
+      "_round",
+      (_op: number, args: { path?: string; offset?: number; argLen?: number }) => {
+        const v = viewsOf(createSab(64));
+        encodeRequest(v, OP.WRITE, args);
+        rounds.push({ path: args.path, offset: args.offset, argLen: args.argLen });
+        return { status: 0, wrote: args.argLen ?? 0, bytes: new Uint8Array(0) };
+      },
+    );
+    const path = "/System Folder/%System"; // 22 bytes
+    expect(client.write(path, 100, new Uint8Array(100))).toBe(100);
+    expect(rounds).toEqual([
+      { path, offset: 100, argLen: 42 },
+      { path, offset: 142, argLen: 42 },
+      { path, offset: 184, argLen: 16 },
+    ]);
+    expectCode(() => client.write("x".repeat(64), 0, new Uint8Array(1)), "EMSGSIZE");
+  });
 });
 
 describe("OP.MOVE (servicer, no worker)", () => {

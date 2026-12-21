@@ -1,8 +1,12 @@
 // Retained ListDetail widget (#950).
 
 import type { Color } from "../../../std/color.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
+import { ListView } from "./list-view.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
+import { Tree } from "./tree.ts";
 import { Widget } from "./widget.ts";
 
 /** A master/detail split's options: the split's, plus pane headers and a tint. */
@@ -19,6 +23,21 @@ export interface ListDetailOptions extends SplitViewOptions {
 
 export type ListDetailOpts = ListDetailOptions;
 
+function findSelectionWidgets(
+  root: WidgetNode,
+  out: Array<ListView | Tree> = [],
+): Array<ListView | Tree> {
+  if (root instanceof ListView || root instanceof Tree) {
+    out.push(root);
+    return out;
+  }
+  for (const child of root.childNodes) findSelectionWidgets(child, out);
+  return out;
+}
+
+// On narrow viewports (`compactBelowPx`, default 520px), defaults to single-pane
+// master → detail drill-down (`mobileBehavior: "drill"`): choosing an entry
+// opens the detail pane at full width with a `‹ Back` touch header bar.
 /**
  * A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.
  *
@@ -36,6 +55,7 @@ export class ListDetail extends SplitView {
   readonly list: Widget;
   /** The detail (under its header, if it has one). */
   readonly detail: Widget;
+  readonly #wired = new WeakSet<WidgetNode>();
 
   /**
    * Makes the split of `list` beside `detail`.
@@ -54,8 +74,48 @@ export class ListDetail extends SplitView {
     if (detailHeader) detailPane.child(detailHeader);
     detailPane.child(detail.grow().minH(0));
 
-    super(listPane, detailPane, { mode: "px", ...splitOptions });
+    super(listPane, detailPane, { mode: "px", mobileBehavior: "drill", ...splitOptions });
     this.list = list;
     this.detail = detail;
+    this.#wireDrill(list);
+    this.afterMount(() => {
+      this.#wireDrill(list);
+    });
+  }
+
+  /** @internal Shows the list pane in compact drill-down mode. */
+  _showList(): this {
+    this._setCompactPane("a");
+    return this;
+  }
+
+  /** @internal Shows the detail pane in compact drill-down mode (with its `‹ Back` bar). */
+  _showDetail(): this {
+    this._setCompactPane("b");
+    return this;
+  }
+
+  /** @internal Which pane is active in compact drill-down mode (`"list"` or `"detail"`). */
+  _activeCompactPane(): "list" | "detail" {
+    return this._getCompactPane() === "b" ? "detail" : "list";
+  }
+
+  #wireDrill(list: Widget): void {
+    const drill = () => {
+      if (this._isCompact()) this._showDetail();
+    };
+    const controls = findSelectionWidgets(list);
+    for (const control of controls) {
+      if (this.#wired.has(control)) continue;
+      this.#wired.add(control);
+      if (control instanceof ListView) control.onChange(drill);
+      else control.onSelect(drill);
+    }
+    if (!controls.length && !this.#wired.has(list)) {
+      this.#wired.add(list);
+      widgetKernel(list).onPressEvent((event) => {
+        if (event.button === 0 && event.id !== list.id) drill();
+      });
+    }
   }
 }

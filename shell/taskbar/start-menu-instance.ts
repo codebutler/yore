@@ -20,7 +20,6 @@ import {
   foregroundColor,
   transparentColor,
   windowColor,
-  effect,
   signal,
   Style,
   Menu,
@@ -37,7 +36,9 @@ import { dropletsDir } from "../../sdk/system/scripting/internal/droplet-folder.
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 // The Start menu is its own panel, built on the menu engine's pieces.
 import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
-import { StartMenuSurface } from "./surface.ts";
+import { MOBILE_TASKBAR_HEIGHT, StartMenuSurface } from "./surface.ts";
+import { createMobileQuickLaunchGridFor } from "./quick-launch-instance.ts";
+import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 interface FileEntry {
   type?: string;
@@ -158,21 +159,21 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     opts: { onLeft?: () => void } = {},
   ): Dispose {
     if (!items.length) return () => {};
-    let active = 0;
+    let active = isMobile() ? -1 : 0;
     const highlight = () => {
       items.forEach((item, index) => {
         item.setHighlighted(index === active);
       });
-      items[active]?.row.scrollIntoView();
+      if (active >= 0) items[active]?.row.scrollIntoView();
     };
     items.forEach((item, index) =>
       item.row.onHoverChange((hovered) => {
-        if (!hovered || active === index) return;
+        if (isMobile() || !hovered || active === index) return;
         active = index;
         highlight();
       }),
     );
-    highlight();
+    if (active >= 0) highlight();
 
     let unregister: Dispose | null = null;
     let cancelled = false;
@@ -185,11 +186,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             onClose();
             return true;
           }
-          if (event.key === "ArrowDown") active = (active + 1) % items.length;
-          else if (event.key === "ArrowUp") active = (active - 1 + items.length) % items.length;
+          if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
+          else if (event.key === "ArrowUp")
+            active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
           else if (event.key === "Home") active = 0;
           else if (event.key === "End") active = items.length - 1;
-          else if (event.key === "ArrowRight" && items[active]?.expand) {
+          else if (event.key === "ArrowRight" && active >= 0 && items[active]?.expand) {
             const activeItem = items[active];
             activeItem?.expand?.();
             return true;
@@ -197,6 +199,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             opts.onLeft();
             return true;
           } else if (event.key === "Enter" || event.key === " ") {
+            if (active < 0) return false;
             items[active]?.activate();
             return true;
           } else if (event.key === "Tab") {
@@ -251,6 +254,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   const readMain = () => main;
   let mainKbOff: Dispose | null = null;
   let outsideOff: Dispose | null = null;
+  let overlayOff: Dispose | null = null;
   let openToken = 0;
   // Bumped per showSubmenu call: the newest request wins, so two in-flight
   // opens (a touch tap fires hover AND click) can't both mount a surface.
@@ -276,9 +280,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     return zone;
   }
   let quickLaunchRoot: Box | null = null;
-  let quickLaunchSlot: Box | null = null;
-  let clearQuickLaunchLayout = () => {};
-  let refreshQuickLaunchLayout = () => {};
   let quickLaunchLayoutGeneration = 0;
 
   function placeInWorkingArea(
@@ -314,78 +315,19 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     };
   }
 
-  /** Keep Quick Launch's existing Widget root alive in the taskbar tree while
-   * the mobile Start menu is open. The caller passes that same owned root; no
-   * DOM node is cloned or moved. */
+  /** Associate the taskbar's Quick Launch root with this Start menu instance.
+   * On mobile the taskbar root stays hidden and the Start menu mounts a
+   * dedicated 4-column touch grid directly inside its own scrollable list. */
   function positionQuickLaunchRoot(root: Box): Dispose {
     const generation = ++quickLaunchLayoutGeneration;
     quickLaunchRoot = root;
-    const visibleInMenu = computed(
-      () => startMenuOpen.get() && isMobile() && submenuDepth.get() === 0,
-    );
-    const left = signal<number | undefined>(undefined);
-    const top = signal<number | undefined>(undefined);
-    const width = signal<number | undefined>(undefined);
-    root.own(
-      effect(() => {
-        const visible = visibleInMenu.get();
-        const currentTop = visible ? top.get() : undefined;
-        const currentLeft = visible ? left.get() : undefined;
-        const currentWidth = visible ? width.get() : undefined;
-        widgetKernel(root)
-          .layout({
-            position: visible ? "fixed" : undefined,
-            top: visible && currentTop !== undefined ? px(currentTop) : undefined,
-            left: visible && currentLeft !== undefined ? px(currentLeft) : undefined,
-            width: visible && currentWidth !== undefined ? px(currentWidth) : undefined,
-          })
-          .flexWrap(visible ? "wrap" : "nowrap")
-          .gap(visible ? 10 : 2)
-          .p(visible ? 14 : 0)
-          // Quick Launch's normal host reserves 6px on either side when it has
-          // entries; retaining that baseline avoids clobbering its own effect
-          // when the mobile menu closes.
-          .padX(visible ? 16 : 6)
-          .borderBottom(visible ? accentColor(0.25) : transparentColor(), visible ? 1 : 0)
-          .background(visible ? accentColor(0.04) : transparentColor())
-          .z(visible ? 110001 : 0);
-      }),
-    );
-    root.bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
-    const refresh = () => {
-      if (!visibleInMenu.get() || !quickLaunchSlot || !main) return;
-      const rect = quickLaunchSlot.rect();
-      // The menu slides in with a transform. Measure the slot relative to
-      // the menu so its animated offset never moves the fixed launcher away.
-      const menuRect = main.rect();
-      left.set(rect.left - menuRect.left);
-      top.set(rect.top - menuRect.top + (controlBounds("yore-taskbar")?.bottom ?? 0));
-      width.set(rect.width);
-    };
-    refreshQuickLaunchLayout = refresh;
-    root.onResize((sample) => {
-      if (!visibleInMenu.get() || !quickLaunchSlot) return;
-      // ResizeObserver reports the content box. The legacy slot reserved the
-      // launcher's border-box, including its 1px bottom border.
-      quickLaunchSlot.h(root.rect().height || sample.height);
-      refresh();
-    });
-    clearQuickLaunchLayout = () => {
-      quickLaunchSlot = null;
-      left.set(undefined);
-      top.set(undefined);
-      width.set(undefined);
-    };
+    if (isMobile()) root.hidden(true);
     let disposed = false;
     return () => {
       if (disposed || quickLaunchRoot !== root || quickLaunchLayoutGeneration !== generation)
         return;
       disposed = true;
-      clearQuickLaunchLayout();
       quickLaunchRoot = null;
-      quickLaunchSlot = null;
-      refreshQuickLaunchLayout = () => {};
-      clearQuickLaunchLayout = () => {};
     };
   }
 
@@ -539,7 +481,6 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       );
     }
     submenuDepth.set(submenuStack.length);
-    refreshQuickLaunchLayout();
     if (submenuStack.length === 0) safeZone().end();
   }
 
@@ -566,7 +507,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     mainKbOff = null;
     outsideOff?.();
     outsideOff = null;
-    clearQuickLaunchLayout();
+    overlayOff?.();
+    overlayOff = null;
     const current = main;
     main = null;
     openState.set(false);
@@ -650,12 +592,18 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     }
     if (mobile) {
       surface
-        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
+        .top(
+          calculatedLength(
+            px(MOBILE_TASKBAR_HEIGHT),
+            "add",
+            environmentLength("safe-area-inset-top"),
+          ),
+        )
         .left(0)
         .right(0)
         .bottom(0)
         .w("100vw");
-      content.w("100%").h("100%");
+      content.w("100%").h("100%").padBSafeArea(16);
     }
     surface.child(content);
     surfaces.add(surface);
@@ -663,13 +611,11 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     surface.open(desktopEnvironment());
     const rowList: StartMenuKeyboardRow[] = [];
     if (mobile) {
-      const back = new Box()
+      const header = new Box()
         .flexRow()
-        .items("center")
+        .items("stretch")
         .sticky()
         .z(1)
-        .gap(8)
-        .padX(14)
         .minH(44)
         .background(windowColor())
         .repeatingLinearGradient(0, [
@@ -678,7 +624,16 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           { color: accentColor(0.05), position: px(1) },
           { color: accentColor(0.05), position: px(2) },
         ])
-        .borderBottom(accentColor(0.55))
+        .borderBottom(accentColor(0.55));
+      const back = new Box()
+        .flexRow()
+        .items("center")
+        .grow()
+        .minW(0)
+        .minH(44)
+        .gap(8)
+        .padL(14)
+        .padR(10)
         .foreground(accentColor(0.95))
         .weight(500)
         .letterSpacing(0.04)
@@ -688,6 +643,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         .child(
           new Box()
             .block()
+            .flexNone()
             // Legacy ::before used content-box sizing: 8px content plus the
             // 2px left/bottom strokes yielded a 10px flex item.
             .w(10)
@@ -697,20 +653,61 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .rotate(45)
             .mR(4),
         )
-        .child(new Text(spec.label || "Back").style("inline"))
+        .child(new Text(spec.label || "Back").style("inline").ellipsis().grow())
         .onClick(() => {
           removeSubmenusFromDepth(depth);
         });
-      content.child(back);
+      const leftSafe = new Box().flexNone().w(environmentLength("safe-area-inset-left"));
+      const rightSafe = new Box().flexNone().w(environmentLength("safe-area-inset-right"));
+      header.child(leftSafe).child(back);
+      if (spec.submenuPath) {
+        const folderPath = spec.submenuPath;
+        const openInFiler = new Box()
+          .controlId(`start-menu-open-filer-${String(depth)}`)
+          .inlineFlex()
+          .flexNone()
+          .items("center")
+          .justify("center")
+          .gap(6)
+          .minH(44)
+          .padX(12)
+          .borderLeft(accentColor(0.35))
+          .foreground(accentColor(0.95))
+          .size(14)
+          .nowrap()
+          .cursor("pointer")
+          .hover(new Style().background(accentColor(0.12)))
+          .active(new Style().background(accentColor(0.18)))
+          .ariaLabel(`Open ${spec.label || "folder"} in Filer`)
+          .child(new Icon("px-folder", { box: 16, icon: 16 }).inheritForeground())
+          .child(new Text("Open in Filer").style("inline"))
+          .onClick((event) => {
+            event.consume();
+            ownAction(() => {
+              closeMenus();
+              return openEntry({ type: "folder", path: folderPath });
+            });
+          });
+        header.child(openInFiler);
+      }
+      header.child(rightSafe);
+      content.child(header);
     }
+    const itemsHost = mobile
+      ? widgetKernel(new Box().flexCol()).layout({
+          marginLeft: environmentLength("safe-area-inset-left"),
+          marginRight: environmentLength("safe-area-inset-right"),
+        })
+      : content;
+    if (mobile) content.child(itemsHost);
     if (!items.length) {
-      content.child(
+      itemsHost.child(
         new Box().flexRow().items("center").p(8).child(new Text("(empty)").style("inline")),
       );
     } else {
       for (const item of items) {
         const built = buildRow(item, depth + 1);
-        content.child(built.row);
+        itemsHost.child(built.row);
         if (built.kb) rowList.push(built.kb);
       }
     }
@@ -930,6 +927,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       closeMenus();
       return;
     }
+    closeOtherTaskbarOverlays(desktopEnvironment(), "start-menu");
     const token = ++openToken;
     const items = await buildItems("/Apps", { openOnClick: true });
     if (token !== openToken) return;
@@ -969,7 +967,13 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       .shadow(accentColor(0.2), 2, 2, 0);
     if (mobile)
       surface
-        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
+        .top(
+          calculatedLength(
+            px(MOBILE_TASKBAR_HEIGHT),
+            "add",
+            environmentLength("safe-area-inset-top"),
+          ),
+        )
         .left(0)
         .right(0)
         .bottom(0)
@@ -978,46 +982,48 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const content = new Box().flexRow().items("stretch").growAuto();
     if (mobile) content.w("100%").h("100%");
     if (narrow) content.w("100%");
-    content.child(
-      new Box()
-        .relative()
-        .w(24)
-        .flexNone()
-        .background(accentColor(0.9))
-        .borderRight(accentColor(0.35))
-        .overflow("hidden")
-        .child(
-          new Text("YoreOS")
-            .style("inline")
-            .absolute()
-            .left(percent(50))
-            .bottom(12)
-            .translate(em(0.5), 0)
-            .rotate(-90)
-            .transformOrigin("left", "bottom")
-            .nowrap()
-            .weight(700)
-            .size(18)
-            .letterSpacing(0.18)
-            .foreground(windowColor()),
-        )
-        .child(
-          new Text(hostname)
-            .style("inline")
-            .absolute()
-            .right(percent(50))
-            .top(12)
-            .translate(em(-0.5), 0)
-            .rotate(-90)
-            .transformOrigin("right", "top")
-            .nowrap()
-            .technicalFont()
-            .size(13)
-            .letterSpacing(0.1)
-            .foreground(windowColor())
-            .opacity(0.7),
-        ),
-    );
+    if (!mobile) {
+      content.child(
+        new Box()
+          .relative()
+          .w(24)
+          .flexNone()
+          .background(accentColor(0.9))
+          .borderRight(accentColor(0.35))
+          .overflow("hidden")
+          .child(
+            new Text("YoreOS")
+              .style("inline")
+              .absolute()
+              .left(percent(50))
+              .bottom(12)
+              .translate(em(0.5), 0)
+              .rotate(-90)
+              .transformOrigin("left", "bottom")
+              .nowrap()
+              .weight(700)
+              .size(18)
+              .letterSpacing(0.18)
+              .foreground(windowColor()),
+          )
+          .child(
+            new Text(hostname)
+              .style("inline")
+              .absolute()
+              .right(percent(50))
+              .top(12)
+              .translate(em(-0.5), 0)
+              .rotate(-90)
+              .transformOrigin("right", "top")
+              .nowrap()
+              .technicalFont()
+              .size(13)
+              .letterSpacing(0.1)
+              .foreground(windowColor())
+              .opacity(0.7),
+          ),
+      );
+    }
     const list = new Box()
       .flexCol()
       .growAuto()
@@ -1029,10 +1035,19 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         { color: accentColor(0.03), position: px(2) },
       ])
       .scrollY();
-    const launcherSlot = quickLaunchRoot && isMobile() ? new Box().flexNone().w("100%") : null;
-    if (launcherSlot) {
-      list.child(launcherSlot);
-      quickLaunchSlot = launcherSlot;
+    if (mobile) {
+      list.padBSafeArea(16);
+      widgetKernel(list).layout({
+        marginLeft: environmentLength("safe-area-inset-left"),
+        marginRight: environmentLength("safe-area-inset-right"),
+      });
+    }
+    const mobileQuickLaunch =
+      mobile && quickLaunchRoot
+        ? createMobileQuickLaunchGridFor(quickLaunchRoot, closeMenus)
+        : null;
+    if (mobileQuickLaunch) {
+      list.child(mobileQuickLaunch);
     }
     const kbItems: StartMenuKeyboardRow[] = [];
     for (const item of items) {
@@ -1047,6 +1062,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     surface.open(desktopEnvironment());
     main = surface;
     openState.set(true);
+    overlayOff?.();
+    overlayOff = registerTaskbarOverlay(desktopEnvironment(), "start-menu", closeMenus);
     onOpened();
     const placeMainSurface = () => {
       if (mobile) return;
@@ -1089,10 +1106,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       if (token === openToken && main === surface && surface.lifecycle === "mounted")
         placeMainSurface();
     });
-    refreshQuickLaunchLayout();
     surface.onResize(() => {
       placeMainSurface();
-      refreshQuickLaunchLayout();
     });
     if (token !== openToken) {
       surface.dispose();
@@ -1179,11 +1194,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       for (const entry of submenuStack.splice(0)) if (entry.kbOff) cleanup(entry.kbOff);
       if (mainKbOff) cleanup(mainKbOff);
       if (outsideOff) cleanup(outsideOff);
-      mainKbOff = outsideOff = null;
+      if (overlayOff) cleanup(overlayOff);
+      mainKbOff = outsideOff = overlayOff = null;
       main = null;
       openState.set(false);
       submenuDepth.set(0);
-      cleanup(clearQuickLaunchLayout);
+      quickLaunchRoot = null;
       for (const surface of Array.from(surfaces))
         cleanup(() => {
           surface.dispose();

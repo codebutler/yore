@@ -113,3 +113,44 @@ test("a large column keeps only nearby rows and reveals distant keyboard targets
   expect(browser.handleKey({ key: "Q" })).toBe(false);
   mounted.dispose();
 });
+
+test("ColumnBrowser adapts column width on narrow containers (< 480px) and restores desktop width", () => {
+  const renderer = new RecordingRenderer();
+  const browser = new ColumnBrowser();
+  const mounted = widgetKernel(browser).mount(renderer, "narrow-browser");
+  browser.columns([root]);
+
+  // Narrow with 1 column: fills full 390px container.
+  renderer.emit({ type: "resize", id: browser.id, width: 390, height: 600 });
+  expect(browser._effectiveColumnWidth()).toBe(390);
+  expect(
+    widgetKernel(requiredFixtureValue(browser.columnWidget("/"), "expected root column")).state
+      .layout.width,
+  ).toEqual({
+    unit: "px",
+    value: 390,
+  });
+
+  // Narrow with 2 columns: clamps to 85% (331px) so parent column peeks on the left.
+  browser.columns([root, docs]);
+  expect(browser._effectiveColumnWidth()).toBe(331);
+  expect(
+    widgetKernel(requiredFixtureValue(browser.columnWidget("/docs"), "expected docs column")).state
+      .layout.width,
+  ).toEqual({
+    unit: "px",
+    value: 331,
+  });
+
+  // Widening to desktop (>= 480px) restores configured 200px column width.
+  renderer.emit({ type: "resize", id: browser.id, width: 640, height: 600 });
+  expect(browser._effectiveColumnWidth()).toBe(200);
+  expect(
+    widgetKernel(requiredFixtureValue(browser.columnWidget("/docs"), "expected docs column")).state
+      .layout.width,
+  ).toEqual({
+    unit: "px",
+    value: 200,
+  });
+  mounted.dispose();
+});

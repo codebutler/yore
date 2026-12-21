@@ -21,6 +21,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import {
   createVoice,
   DEFAULT_VOICE,
@@ -63,6 +64,7 @@ export interface SpeechView {
 function speechView(
   cx: ViewCx,
 ): { root: Window; disposeVoice(this: void): void } & Omit<SpeechView, "dispose"> {
+  const mobile = isMobile();
   // ── state (mirrors the tts prefs; refresh() re-reads them) ──
   const page = signal<"voice" | "alerts">("voice");
   const engineId = signal(preferredVoice());
@@ -92,12 +94,13 @@ function speechView(
     // Square glyph button: zero out the Button face's padding/minW and
     // flex-center the icon (flexRow also centers vertically). size pins the
     // 1em px-icon at 16px.
+    const dim = mobile ? 36 : 26;
     return new Button()
       .text("")
       .ariaLabel("Test speech")
       .minW(0)
-      .w(26)
-      .h(26)
+      .w(dim)
+      .h(dim)
       .padX(0)
       .padY(0)
       .flexRow()
@@ -124,6 +127,7 @@ function speechView(
       ]),
     )
       .grow()
+      .minW(0)
       .bindValue(engineId)
       .onChange((id) => {
         engineId.set(id);
@@ -141,6 +145,7 @@ function speechView(
     max: Math.log2(RATE_MAX) * 100,
     step: 5,
   })
+    .wFull()
     .grow()
     .bindValue(computed(() => Math.log2(rate.get()) * 100))
     .onInput((v) => {
@@ -153,6 +158,7 @@ function speechView(
     "Rate:",
     new Box()
       .grow()
+      .minW(0)
       .flexCol()
       .gap(2)
       .child(rateSlider)
@@ -183,9 +189,20 @@ function speechView(
       "The Talking Alerts option allows alerts to be announced by speaking a phrase and/or the alert text.",
     );
 
-  const phraseRow = new Box()
-    .flexRow()
-    .gap(8)
+  const phraseSelect = new Select([
+    { value: "random", label: "Random from the list" },
+    ...ALERT_PHRASES.map((p: string) => ({ value: p, label: p })),
+  ])
+    .grow()
+    .minW(0)
+    .bindValue(computed(() => alerts.get().phrase))
+    .onChange((v) => {
+      patchAlerts({ phrase: v });
+    });
+  if (mobile) phraseSelect.wFull();
+
+  const phraseRow = (mobile ? new Box().flexCol().gap(6) : new Box().flexRow().gap(8))
+    .minW(0)
     .child(
       new Checkbox("Speak the phrase:")
         .flexNone()
@@ -194,17 +211,7 @@ function speechView(
           patchAlerts({ phraseOn: on });
         }),
     )
-    .child(
-      new Select([
-        { value: "random", label: "Random from the list" },
-        ...ALERT_PHRASES.map((p: string) => ({ value: p, label: p })),
-      ])
-        .grow()
-        .bindValue(computed(() => alerts.get().phrase))
-        .onChange((v) => {
-          patchAlerts({ phrase: v });
-        }),
-    );
+    .child(phraseSelect);
 
   const textRow = new Checkbox("Speak the alert text")
     .bindChecked(computed(() => alerts.get().textOn))
@@ -220,6 +227,7 @@ function speechView(
     return i === -1 ? DELAY_STEPS.length - 1 : i;
   });
   const delaySlider = new Slider({ min: 0, max: DELAY_STEPS.length - 1, step: 1 })
+    .wFull()
     .grow()
     .bindValue(delayIndex)
     .onInput((i) => {
@@ -233,36 +241,52 @@ function speechView(
     .opacity(0.65)
     .children(DELAY_STEPS.map((s) => new Text().style("inline").text(String(s))));
 
-  const delayRow = new Box()
-    .flexRow()
-    .items("start")
-    .gap(8)
-    .child(new Text().flexNone().text("Wait before speaking:"))
-    .child(
-      new Box()
-        .grow()
+  const delaySliderCol = new Box()
+    .grow()
+    .minW(0)
+    .flexCol()
+    .gap(2)
+    .child(delaySlider)
+    .child(delayTicks)
+    .child(new Text().size(16).opacity(0.65).textAlign("center").text("Seconds"));
+
+  const delaySpeaker = speakerButton(() => {
+    const a = alerts.get();
+    const parts: string[] = [];
+    if (a.phraseOn) {
+      if (a.phrase === "random") {
+        const phrase = ALERT_PHRASES[0];
+        if (phrase) parts.push(phrase);
+      } else {
+        parts.push(a.phrase);
+      }
+    }
+    if (a.textOn || parts.length === 0) parts.push("This is a talking alert.");
+    testSpeak(parts.join(" "));
+  });
+
+  const delayRow = mobile
+    ? new Box()
         .flexCol()
-        .gap(2)
-        .child(delaySlider)
-        .child(delayTicks)
-        .child(new Text().size(16).opacity(0.65).textAlign("center").text("Seconds")),
-    )
-    .child(
-      speakerButton(() => {
-        const a = alerts.get();
-        const parts: string[] = [];
-        if (a.phraseOn) {
-          if (a.phrase === "random") {
-            const phrase = ALERT_PHRASES[0];
-            if (phrase) parts.push(phrase);
-          } else {
-            parts.push(a.phrase);
-          }
-        }
-        if (a.textOn || parts.length === 0) parts.push("This is a talking alert.");
-        testSpeak(parts.join(" "));
-      }),
-    );
+        .gap(6)
+        .minW(0)
+        .child(new Text().text("Wait before speaking:"))
+        .child(
+          new Box()
+            .flexRow()
+            .items("start")
+            .gap(8)
+            .minW(0)
+            .child(delaySliderCol)
+            .child(delaySpeaker),
+        )
+    : new Box()
+        .flexRow()
+        .items("start")
+        .gap(8)
+        .child(new Text().flexNone().text("Wait before speaking:"))
+        .child(delaySliderCol)
+        .child(delaySpeaker);
 
   const alertsPage = new Box()
     .flexCol()
@@ -273,27 +297,30 @@ function speechView(
     .child(delayRow);
 
   // ── Options popup + page switch ──
+  const optionsSelect = new Select([
+    { value: "voice", label: "Voice" },
+    { value: "alerts", label: "Talking Alerts" },
+  ])
+    .bindValue(computed(() => page.get()))
+    .onChange((v) => {
+      page.set(v === "alerts" ? "alerts" : "voice");
+    });
+  if (mobile) optionsSelect.grow().minW(0);
+  else optionsSelect.w(180);
+
   const optionsRow = new Box()
     .flexRow()
     .gap(8)
+    .minW(0)
     .child(new Text().flexNone().text("Options:"))
-    .child(
-      new Select([
-        { value: "voice", label: "Voice" },
-        { value: "alerts", label: "Talking Alerts" },
-      ])
-        .w(180)
-        .bindValue(computed(() => page.get()))
-        .onChange((v) => {
-          page.set(v === "alerts" ? "alerts" : "voice");
-        }),
-    );
+    .child(optionsSelect);
 
   voicePage.bindVisible(computed(() => page.get() === "voice"));
   alertsPage.bindVisible(computed(() => page.get() === "alerts"));
 
   const pages = new Box()
     .flexCol()
+    .minW(0)
     .border(fg(0.2))
     .p(14)
     .minH(150)
@@ -302,17 +329,15 @@ function speechView(
 
   const root = cx.window;
   root.title("Speech");
-  root
-    .gap(10)
-    .padY(12)
-    .padX(14)
-    .size(16)
+  root.gap(10).padY(12).padX(14).size(16).foreground(fg(0.9));
+  if (mobile) {
+    root.wFull().minW(0).scrollY();
+  } else {
     // Wide enough for the Talking Alerts page (its intro copy wraps), so
     // switching Options pages doesn't resize the (shrink-to-fit, noResize)
     // window.
-    .minW(480)
-    .maxW(480)
-    .foreground(fg(0.9));
+    root.minW(480).maxW(480);
+  }
   root.child(optionsRow).child(pages);
 
   // Stop any test utterance (hide); disposeVoice drops the audio graph too

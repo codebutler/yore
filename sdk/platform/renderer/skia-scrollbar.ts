@@ -53,10 +53,12 @@ function rect(left: number, top: number, right: number, bottom: number): Rect {
 /** Classic scroll bar chrome: `metrics` is the client box (the padding box
  *  less the bars) and `gutter` the room layout reserved beside it, between
  *  border and padding. Layout decides which bars show (scene-layout's
- *  `#decideScrollbars`); this only places their parts. */
+ *  `#decideScrollbars`); this only places their parts. When `mobile` is true,
+ *  end chevron buttons are omitted and the thumb travels the full track. */
 export function skiaScrollbarGeometry(
   metrics: SkiaScrollbarMetrics,
   gutter: ScrollbarGutter | undefined,
+  mobile = false,
 ): SkiaScrollbarGeometry {
   const across = gutter?.right ?? 0,
     down = gutter?.bottom ?? 0;
@@ -64,7 +66,8 @@ export function skiaScrollbarGeometry(
   const bottom = metrics.top + metrics.height;
   const vertical = across > 0;
   const horizontal = down > 0;
-  const corner = across > 0 && down > 0 ? rect(right, bottom, right + across, bottom + down) : null;
+  const corner =
+    !mobile && across > 0 && down > 0 ? rect(right, bottom, right + across, bottom + down) : null;
   const axis = (
     track: Rect,
     offset: number,
@@ -74,7 +77,7 @@ export function skiaScrollbarGeometry(
   ) => {
     const size = upright ? track.width : track.height;
     const length = upright ? track.height : track.width;
-    const button = Math.min(size, length / 2);
+    const button = mobile ? 0 : Math.min(size, length / 2);
     const start = upright
       ? rect(track.left, track.top, track.right, track.top + button)
       : rect(track.left, track.top, track.left + button, track.bottom);
@@ -82,7 +85,11 @@ export function skiaScrollbarGeometry(
       ? rect(track.left, track.bottom - button, track.right, track.bottom)
       : rect(track.right - button, track.top, track.right, track.bottom);
     const travel = Math.max(0, length - button * 2);
-    const thumbLength = Math.min(travel, Math.max(size, (travel * viewport) / Math.max(extent, 1)));
+    const minThumb = mobile ? size * 3 : size;
+    const thumbLength = Math.min(
+      travel,
+      Math.max(minThumb, (travel * viewport) / Math.max(extent, 1)),
+    );
     const position =
       button +
       (travel - thumbLength) * Math.max(0, Math.min(1, offset / Math.max(1, extent - viewport)));

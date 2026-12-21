@@ -21,6 +21,7 @@ import {
   Canvas,
   Icon,
   Surface,
+  Text,
   accentColor,
   computed,
   each,
@@ -42,6 +43,7 @@ import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
 
 const MOBILE_MINI_CELL = 14;
 const MOBILE_MINI_GLYPH = 12;
@@ -49,7 +51,8 @@ const MOBILE_MINI_GAP = 2;
 const MOBILE_MINI_MAX_COLS = 4;
 const MOBILE_MINI_MAX_SLOTS = MOBILE_MINI_MAX_COLS * 2;
 
-const MOBILE_POPUP_TILE = 40;
+const MOBILE_POPUP_TILE_W = 64;
+const MOBILE_POPUP_TILE_H = 58;
 const MOBILE_POPUP_GLYPH = 24;
 const MOBILE_POPUP_GAP = 6;
 const MOBILE_POPUP_MAX_COLS = 4;
@@ -92,11 +95,11 @@ const MOBILE_MINI_VISUAL: IconVisualSizing = {
 const MOBILE_POPUP_VISUAL: IconVisualSizing = {
   glyphSize: MOBILE_POPUP_GLYPH,
   dotSize: 6,
-  dotOffset: 5,
-  barWidth: 5,
+  dotOffset: 1,
+  barWidth: 4,
   barGap: 2,
-  barPadX: 8,
-  barPadY: 8,
+  barPadX: 4,
+  barPadY: 4,
 };
 
 class TrayPopupSurface extends Surface {
@@ -258,6 +261,9 @@ export function createTrayInstance({
     icon: TrayIcon,
     opts: {
       size: number;
+      width?: number;
+      height?: number;
+      showLabel?: boolean;
       visual: IconVisualSizing;
       hoverBg?: boolean;
       publishAnchor: boolean;
@@ -268,6 +274,9 @@ export function createTrayInstance({
     const hoverStyle = opts.hoverBg
       ? new Style().foreground(accentColor(0.95)).background(accentColor(0.08))
       : new Style().foreground(accentColor(0.95));
+    const tileW = opts.width ?? opts.size;
+    const tileH = opts.height ?? opts.size;
+    const labelText = computed(() => icon.spec.get().label || icon.id);
     const root = new Box()
       .controlId(icon.id)
       .relative()
@@ -275,8 +284,8 @@ export function createTrayInstance({
       .items("center")
       .justify("center")
       .flexNone()
-      .w(opts.size)
-      .h(opts.size)
+      .w(tileW)
+      .h(tileH)
       .overflow("hidden")
       .cursor("pointer")
       .foreground(foregroundColor(0.85))
@@ -306,8 +315,31 @@ export function createTrayInstance({
         // A second openMenu() bumps the menu sequence and drops this icon's
         // menu, so a handled right-click has to stop here.
         return { type: "consume" };
-      })
-      .children([glyph, dot, eq]);
+      });
+    if (opts.showLabel) {
+      const iconSlot = new Box()
+        .relative()
+        .inlineFlex()
+        .items("center")
+        .justify("center")
+        .flexNone()
+        .w(opts.visual.glyphSize + 4)
+        .h(opts.visual.glyphSize + 4)
+        .children([glyph, dot, eq]);
+      const caption = new Text()
+        .style("inline")
+        .bindText(labelText)
+        .size(11)
+        .lineHeight(1.1)
+        .align("center")
+        .wFull()
+        .ellipsis()
+        .nowrap()
+        .foreground(foregroundColor(0.85));
+      root.flexCol().gap(4).padX(3).padY(4).children([iconSlot, caption]);
+    } else {
+      root.children([glyph, dot, eq]);
+    }
     if (opts.hoverBg) {
       root.active(new Style().background(accentColor(0.18)));
     }
@@ -436,7 +468,7 @@ export function createTrayInstance({
 
   function positionPopup(surface: TrayPopupSurface, host: Box, count: number): void {
     const cols = Math.min(MOBILE_POPUP_MAX_COLS, Math.max(1, count));
-    const gridW = cols * MOBILE_POPUP_TILE + (cols - 1) * MOBILE_POPUP_GAP;
+    const gridW = cols * MOBILE_POPUP_TILE_W + (cols - 1) * MOBILE_POPUP_GAP;
     const measuredPopup = surface.measure();
     const popupW =
       measuredPopup.width > 0 ? measuredPopup.width : gridW + MOBILE_POPUP_PAD_X * 2 + 2;
@@ -457,6 +489,9 @@ export function createTrayInstance({
     const initial = trayIcons.get();
     if (initial.length === 0) return;
 
+    const environment = desktopEnvironment();
+    closeOtherTaskbarOverlays(environment, "tray-popup");
+
     const surface = new TrayPopupSurface()
       .controlId("yore-tray-popup")
       .padX(MOBILE_POPUP_PAD_X)
@@ -476,7 +511,10 @@ export function createTrayInstance({
       trayIcons,
       (icon) =>
         makeInteractiveIcon(icon, {
-          size: MOBILE_POPUP_TILE,
+          size: MOBILE_POPUP_TILE_W,
+          width: MOBILE_POPUP_TILE_W,
+          height: MOBILE_POPUP_TILE_H,
+          showLabel: true,
           visual: MOBILE_POPUP_VISUAL,
           hoverBg: true,
           publishAnchor: false,
@@ -493,9 +531,14 @@ export function createTrayInstance({
         if (event.targetWidgets.includes(host.id)) return;
         closePopup();
       })
-      .open(desktopEnvironment());
+      .open(environment);
 
     const cleanups: Dispose[] = [];
+    cleanups.push(
+      registerTaskbarOverlay(environment, "tray-popup", () => {
+        closePopup();
+      }),
+    );
     cleanups.push(
       effect(() => {
         const count = trayIcons.get().length;
@@ -506,7 +549,7 @@ export function createTrayInstance({
           return;
         }
         const cols = Math.min(MOBILE_POPUP_MAX_COLS, Math.max(1, count));
-        const gridW = cols * MOBILE_POPUP_TILE + (cols - 1) * MOBILE_POPUP_GAP;
+        const gridW = cols * MOBILE_POPUP_TILE_W + (cols - 1) * MOBILE_POPUP_GAP;
         grid.gridColumns(cols).w(gridW);
         untrack(() => {
           positionPopup(surface, host, count);
@@ -598,7 +641,7 @@ export function createTrayInstance({
         const gridW = present ? cols * MOBILE_MINI_CELL + (cols - 1) * MOBILE_MINI_GAP : 0;
         grid.gridColumns(cols).w(gridW);
         host
-          .minW(present ? 40 : 0)
+          .minW(present ? 44 : 0)
           .padL(present ? 7 : 0)
           .padR(present ? 7 : 0)
           .borderLeft(accentColor(0.35), present ? 1 : 0)

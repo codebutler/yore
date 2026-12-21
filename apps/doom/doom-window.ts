@@ -29,6 +29,7 @@ import {
   transparentColor as transparent,
   Style,
   type EngineSurfaceLoad,
+  type KeyStrokeSample,
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/system/diagnostics.ts";
@@ -36,6 +37,36 @@ import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import * as net from "./net.ts";
 import { startDoom, type DoomSession } from "../../sdk/lib/doom.ts";
 import { folder } from "../../sdk/system/files.ts";
+import type { DoomTouchKey, DoomTouchKeyHandler } from "./view.ts";
+
+class DoomInputCanvas extends Canvas {
+  #keyListeners: Array<(sample: KeyStrokeSample) => unknown> = [];
+  override onKeyStroke(handler: Parameters<Canvas["onKeyStroke"]>[0]): this {
+    this.#keyListeners.push(handler);
+    return super.onKeyStroke(handler);
+  }
+  sendVirtualKey(kind: "down" | "up", spec: DoomTouchKey): void {
+    const sample: KeyStrokeSample = {
+      kind,
+      key: spec.key,
+      code: spec.code,
+      keyCode: spec.keyCode,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: spec.ctrl ?? false,
+      alt: spec.alt ?? false,
+      meta: false,
+    };
+    for (const listener of this.#keyListeners) listener(sample);
+  }
+}
+
+const DOOM_FRAME_W = 640;
+const DOOM_FRAME_H = 480;
 
 type DoomMode = "sp" | "host" | "join";
 
@@ -55,7 +86,10 @@ export interface DoomDriver {
   teardown(): Promise<void>;
 }
 
-export function createDoomDriver(container: Box): DoomDriver {
+export function createDoomDriver(
+  container: Box,
+  bindTouchKeys?: (handler: DoomTouchKeyHandler) => void,
+): DoomDriver {
   let disposed = false;
   const isLive = () => !disposed;
   const retirement = new AsyncRetirement();
@@ -74,18 +108,36 @@ export function createDoomDriver(container: Box): DoomDriver {
   const stage = new Box()
     .relative()
     .clip()
+    .fill()
+    .minW(0)
+    .minH(0)
     .background(hex("#000"))
-    .w(640)
-    .h(480)
     .flexRow()
     .items("center")
     .justify("center");
   container.child(stage);
-  let engineCanvas: Canvas | null = null;
+  let engineCanvas: DoomInputCanvas | null = null;
   let engineSession: DoomSession | null = null;
   let engineBoot: AbortController | null = null;
   const engineError = new Text("").absolute().inset(0).z(1).p(24).display("none");
   stage.child(engineError);
+
+  let stageSize = { width: DOOM_FRAME_W, height: DOOM_FRAME_H };
+  function fitCanvas(): void {
+    const canvas = engineCanvas;
+    if (!canvas) return;
+    const s = Math.min(stageSize.width / DOOM_FRAME_W, stageSize.height / DOOM_FRAME_H);
+    if (s <= 0) return;
+    canvas.w(Math.round(DOOM_FRAME_W * s)).h(Math.round(DOOM_FRAME_H * s));
+  }
+  stage.onResize((e) => {
+    if (e.id !== stage.id || e.width <= 0 || e.height <= 0) return;
+    stageSize = { width: e.width, height: e.height };
+    fitCanvas();
+  });
+  bindTouchKeys?.((kind, spec) => {
+    engineCanvas?.sendVirtualKey(kind, spec);
+  });
 
   const placeholder = (): Box =>
     new Box()
@@ -324,11 +376,10 @@ export function createDoomDriver(container: Box): DoomDriver {
           engineError.display("none");
           // A canvas is a replaced element: insets alone leave it at its
           // backing size, so give it the stage's box explicitly.
-          const canvas = new Canvas()
-            .absolute()
-            .inset(0)
-            .w(640)
-            .h(480)
+          const canvas = new DoomInputCanvas()
+            .display("block")
+            .w(DOOM_FRAME_W)
+            .h(DOOM_FRAME_H)
             .opaque()
             .pixelated()
             .tabIndex(0)
@@ -339,6 +390,7 @@ export function createDoomDriver(container: Box): DoomDriver {
             .onRightClick(() => {});
           engineCanvas = canvas;
           stage.child(canvas);
+          fitCanvas();
           const running = await startDoom(canvas, {
             arguments: policy.arguments,
             files: policy.files,

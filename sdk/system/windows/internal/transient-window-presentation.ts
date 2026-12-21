@@ -469,7 +469,7 @@ export async function presentTransientWindow(
   };
   const fillWorkingArea =
     widgetKernel(windowFrameNode(win)).state.content.windowFrame?.mobile === true &&
-    request.dialog !== "floating";
+    request.dialog === "resizable";
   let peer: WindowPresentationPeer;
   try {
     peer =

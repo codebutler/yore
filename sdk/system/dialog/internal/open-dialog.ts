@@ -103,6 +103,7 @@ export function openDialog({
     const mobile = isMobile();
     const parentWin = parent && sheetIsReachableOn(parent) ? parent : null;
     const resizable = mobile ? null : resize;
+    const fullScreenDialog = mobile && (growBody || !!resize);
     const floating = !modal && !parentWin && !mobile;
     const defaultTitle =
       parentWin?.getTitle() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
@@ -161,51 +162,89 @@ export function openDialog({
           .lineHeight(1.3)
           .preWrap();
         if (edgeToEdge) bodyBox.padX(0).padT(0).padB(0);
-        if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
+        if (mobile) {
+          bodyBox.flex(fullScreenDialog ? "1 1 auto" : "0 1 auto").minH(0);
+          if (!growBody) bodyBox.scrollY();
+          if (!edgeToEdge) bodyBox.padX(20).padY(fullScreenDialog ? 20 : 16);
+        }
         if (growBody) bodyBox.flexCol().grow().minH(0);
         if (bodyContent) bodyBox.child(bodyContent);
         else bodyBox.text(message || "");
 
-        const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(16).padB(16);
-        if (edgeToEdge) btnsBox.padX(12).padT(12).padB(12).borderTop(accentColor(0.35));
-        if (mobile) {
-          btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
+        const hasCancel = (mode === "confirm" || mode === "custom") && showCancel;
+        const extras = extraButtons || [];
+        const totalButtons = (hasCancel ? 1 : 0) + extras.length + 1;
+        const stackedMobile = mobile && totalButtons >= 3;
+
+        const btnsBox = new Box().flexNone().gap(8).padX(16).padB(16);
+        if (stackedMobile) {
+          btnsBox.flexCol().items("stretch").padT(12).padX(16).padBSafeArea(12).gap(8);
+          if (edgeToEdge) btnsBox.borderTop(accentColor(0.35));
+        } else {
+          btnsBox.flexRow().justify("end");
+          if (edgeToEdge) btnsBox.padX(12).padT(12).padB(12).borderTop(accentColor(0.35));
+          if (mobile) {
+            btnsBox.flexWrap("wrap").padT(12).padX(16).padBSafeArea(12).gap(10);
+          }
         }
-        if ((mode === "confirm" || mode === "custom") && showCancel) {
-          const cancelBtn = new Button(cancelLabel || "Cancel")
-            .dialog({ mobile })
-            .cancelButton(true);
-          cancelBtn.onClick(() => {
-            closeWith(false);
-          });
-          btnsBox.child(cancelBtn);
-        }
-        for (const extra of extraButtons || []) {
-          const btn = new Button(extra.label).dialog({ mobile });
-          btn.onClick(() => {
-            closeWith(extra.value);
-          });
-          if (extra.leading) btnsBox.insert(btn, 0);
-          else btnsBox.child(btn);
-        }
-        const leadingCount = (extraButtons || []).filter((extra) => extra.leading).length;
-        if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
+
         const okBtn = new Button(okLabel || "OK")
           .dialog({ primary: true, mobile })
           .defaultButton(!floating);
         okBtn.onClick(() => {
           closeWith(okValue);
         });
-        btnsBox.child(okBtn);
         okBtnRef = okBtn;
         okBtn.enabled(primaryOn);
+
+        const cancelBtn = hasCancel
+          ? new Button(cancelLabel || "Cancel")
+              .dialog({ mobile })
+              .cancelButton(true)
+              .onClick(() => {
+                closeWith(false);
+              })
+          : null;
+
+        const extraPairs = extras.map((extra) => {
+          const btn = new Button(extra.label).dialog({ mobile });
+          btn.onClick(() => {
+            closeWith(extra.value);
+          });
+          return { extra, btn };
+        });
+
+        if (stackedMobile) {
+          btnsBox.child(okBtn);
+          for (const { extra, btn } of extraPairs) {
+            if (!extra.leading) btnsBox.child(btn);
+          }
+          if (cancelBtn) btnsBox.child(cancelBtn);
+          for (const { extra, btn } of extraPairs) {
+            if (extra.leading) btnsBox.child(btn);
+          }
+        } else {
+          if (mobile && totalButtons === 2) {
+            cancelBtn?.flex("1 1 120px");
+            okBtn.flex("1 1 120px");
+            for (const { btn } of extraPairs) btn.flex("1 1 120px");
+          }
+          if (cancelBtn) btnsBox.child(cancelBtn);
+          for (const { extra, btn } of extraPairs) {
+            if (extra.leading) btnsBox.insert(btn, 0);
+            else btnsBox.child(btn);
+          }
+          const leadingCount = extras.filter((extra) => extra.leading).length;
+          if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
+          btnsBox.child(okBtn);
+        }
 
         const dialogTitle = title || defaultTitle;
         const dialogWin = new ToolkitWindow({
           frame: {
             name: dialogTitle || "dialog",
             label: dialogTitle,
-            dialog: resizable ? "resizable" : "alert",
+            dialog: resizable || fullScreenDialog ? "resizable" : "alert",
             noMinimize: true,
             noMaximize: true,
             noCollapse: true,

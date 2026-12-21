@@ -9,9 +9,12 @@
 // nav rail, so there's nothing to resize.
 
 import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
+import { computed } from "../../sdk/std/signal.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import {
   AssistantCharacter,
   Box,
+  Button,
   Icon,
   TextArea,
   foregroundColor as fg,
@@ -48,27 +51,42 @@ export function buildButlerView(
 
 function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
   const { store } = opts;
+  const mobile = isMobile();
 
-  // Left column: the composed 64×64 character over the state label.
+  // Character panel: fixed 120px left column on desktop; compact horizontal
+  // header on mobile so the chat column has full viewport width to breathe.
   const character = new AssistantCharacter();
   const stateLabel = new Text()
     .size(12)
     .letterSpacing(0.05)
     .lineHeight(1)
     .foreground(fg(0.6))
-    .align("center")
+    .align(mobile ? "left" : "center")
     .bindText(store.statusLabel);
-  const side = new Box()
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .gap(4)
-    .w(120)
-    .padX(8)
-    .padY(8)
-    .borderRight(fg(0.25))
-    .child(character)
-    .child(stateLabel);
+  const side = mobile
+    ? new Box()
+        .flexRow()
+        .flexNone()
+        .items("center")
+        .justify("start")
+        .gap(10)
+        .wFull()
+        .padX(10)
+        .padY(6)
+        .borderBottom(fg(0.25))
+        .child(character)
+        .child(stateLabel)
+    : new Box()
+        .flexCol()
+        .items("center")
+        .justify("center")
+        .gap(4)
+        .w(120)
+        .padX(8)
+        .padY(8)
+        .borderRight(fg(0.25))
+        .child(character)
+        .child(stateLabel);
 
   // Right column: retained reply scroller over the input row.
   const replySurface = new Box()
@@ -83,6 +101,12 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .borderBottom(fg(0.25))
     .selectable();
 
+  const canSend = computed(() => store.inputEnabled.get() && !store.inputReadOnly.get());
+  const submitInput = (): void => {
+    if (!canSend.get()) return;
+    opts.onSend(input.getValue());
+  };
+
   const input = new TextArea()
     .rows(1)
     .placeholder("Enter query…")
@@ -92,7 +116,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .resize("none")
     .background(transparent())
     .noBorder()
-    .padY(4)
+    .padY(mobile ? 8 : 4)
     .lineHeight(1.3)
     .autoGrow(5)
     .bindEnabled(store.inputEnabled)
@@ -118,20 +142,50 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .flexNone()
     .foreground(fg(0.7))
     .child(new Icon("chevron-right"));
+  const sendBtn = new Button("Send")
+    .look("tool")
+    .focusOnPress(false)
+    .flexNone()
+    .minH(mobile ? 36 : 24)
+    .padX(mobile ? 12 : 8)
+    .size(mobile ? 13 : 12)
+    .ariaLabel("Send message")
+    .bindEnabled(canSend)
+    .onClick(submitInput);
   const inputRow = new Box()
     .flexRow()
     .items("center")
     .gap(4)
     .padX(4)
+    .padY(mobile ? 4 : 0)
     .background(bgInput())
     .focusWithin(new Style().focusRing())
     .child(prompt)
-    .child(input);
+    .child(input)
+    .child(sendBtn);
 
-  const main = new Box().grow().flexCol().minW(0).child(replySurface).child(inputRow);
+  const main = new Box().grow().flexCol().minW(0).minH(0).child(replySurface).child(inputRow);
 
   const root = cx.window;
-  root.flexRow().items("stretch").boxBorder().fill().background(bgWindow()).child(side).child(main);
+  if (mobile) {
+    root
+      .flexCol()
+      .items("stretch")
+      .boxBorder()
+      .fill()
+      .background(bgWindow())
+      .child(side)
+      .child(main);
+  } else {
+    root
+      .flexRow()
+      .items("stretch")
+      .boxBorder()
+      .fill()
+      .background(bgWindow())
+      .child(side)
+      .child(main);
+  }
 
   opts.makeDriver(character, replySurface, cx.window);
 

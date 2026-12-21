@@ -43,6 +43,7 @@ export interface QuickLaunchDependencies {
 import {
   Box,
   Icon,
+  Text,
   accentColor,
   computed,
   each,
@@ -56,6 +57,15 @@ import {
 import { itemAt } from "../../sdk/std/array.ts";
 
 const REORDER_MIME = "application/x-yore-ql-reorder";
+
+type MobileQuickLaunchBuilder = (onLaunch: () => void) => Box;
+const mobileQuickLaunchBuilders = new WeakMap<Box, MobileQuickLaunchBuilder>();
+
+/** Build a mobile Start-menu Quick Launch grid bound to the same reactive pin model
+ *  as the hidden taskbar Quick Launch root. Returns null if `root` is not a Quick Launch host. */
+export function createMobileQuickLaunchGridFor(root: Box, onLaunch: () => void): Box | null {
+  return mobileQuickLaunchBuilders.get(root)?.(onLaunch) ?? null;
+}
 
 interface PinEntry {
   type?: string;
@@ -408,6 +418,141 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       return root;
     };
 
+    const mobilePinTile = (model: PinModel, onTileLaunch: () => void): Box => {
+      const glyphSize = 28;
+      const broken = computed(() => !model.resolved.get());
+      const labelText = computed(() => tooltipFor(model.pin.get()));
+      const tile = new Box()
+        .controlId(`mobile-quick-launch-pin-${model.path}`)
+        .flexCol()
+        .items("center")
+        .justify("center")
+        .gap(4)
+        .minW(44)
+        .minH(60)
+        .padX(4)
+        .padY(6)
+        .overflow("hidden")
+        .cursor("pointer")
+        .foreground(fg(0.85))
+        .hover(new Style().foreground(accentColor(0.95)).background(accentColor(0.08)))
+        .active(new Style().background(accentColor(0.18)))
+        .bindSelected(broken)
+        .selectedStyle(new Style().opacity(0.5))
+        .bindTooltip(labelText)
+        .ariaLabel(tooltipFor(model.pin.get()));
+      tile.own(effect(() => tile.ariaLabel(labelText.get())));
+      const glyph = bindWidget(() => {
+        const spec = model.resolved.get()?.glyph;
+        if (!spec) return new Box().w(16).h(16).border(fg(0.45), 1, "dashed");
+        return new Icon(spec, {
+          box: glyphSize,
+          icon: glyphSize,
+          overlay: 11,
+          overlayOffset: -3,
+          badge: 7,
+          accent: 1,
+        }).inheritForeground();
+      })
+        .inlineFlex()
+        .items("center")
+        .justify("center")
+        .flexNone()
+        .w(glyphSize)
+        .h(glyphSize);
+      const label = new Text()
+        .style("inline")
+        .bindText(labelText)
+        .size(12)
+        .lineHeight(1.15)
+        .align("center")
+        .wFull()
+        .ellipsis()
+        .nowrap();
+      tile.children([glyph, label]);
+      const current = () => !disposed && !retired && tile.lifecycle !== "disposed";
+      const launch = async () => {
+        if (disposed || retired || model.leaving) return;
+        onTileLaunch();
+        try {
+          const fresh = await freshPin(model.path);
+          if (readDisposed() || readRetired()) return;
+          const resolved = fresh?.resolved;
+          if (!resolved) return;
+          if (resolved.appId && appsById[resolved.appId]) {
+            const mod = await loadAppModule(resolved.appId);
+            if (readDisposed() || readRetired()) return;
+            await mod.show?.();
+          } else {
+            await openEntry(resolved.entry as OpenableEntry);
+          }
+        } catch (error) {
+          if (!readDisposed() && !readRetired()) onError("Open pin", error);
+        }
+      };
+      tile.onClick((event) => {
+        event.consume();
+        void launch();
+      });
+      taskbarButton(tile, () => void launch());
+      widgetKernel(tile).onContextPressEvent((event) => {
+        if (disposed || retired || model.leaving) return { type: "consume" };
+        const pinPath = model.path;
+        const x = event.clientX;
+        const y = event.clientY;
+        void freshPin(pinPath)
+          .then((fresh) => {
+            if (!current()) return;
+            const resolved = fresh?.resolved;
+            const menu = new Menu();
+            if (resolved) {
+              menu.add(
+                new Menu("Open").onClick(async () => {
+                  if (disposed || retired) return;
+                  onTileLaunch();
+                  try {
+                    if (resolved.appId && appsById[resolved.appId]) await openApp(resolved.appId);
+                    else await openEntry(resolved.entry as OpenableEntry);
+                  } catch (error) {
+                    if (!readDisposed() && !readRetired()) onError("Open pin", error);
+                  }
+                }),
+              );
+              menu.add(new Menu().separator());
+            }
+            menu.add(
+              new Menu("Unpin from Taskbar").onClick(() => {
+                if (!disposed && !retired) void unpinFromQuickLaunch(pinPath);
+              }),
+            );
+            openContextMenu(x, y, menu);
+          })
+          .catch((error: unknown) => {
+            if (!disposed && !retired) onError("Pin menu", error);
+          });
+        return { type: "consume" };
+      });
+      return tile;
+    };
+
+    const buildMobileGrid = (onTileLaunch: () => void): Box => {
+      const activeModels = computed(() => models.get().filter((model) => !model.leaving));
+      const container = new Box()
+        .controlId("yore-mobile-quick-launch")
+        .flexCol()
+        .flexNone()
+        .wFull()
+        .padX(12)
+        .padY(10)
+        .borderBottom(accentColor(0.25))
+        .background(accentColor(0.04))
+        .bindVisible(computed(() => activeCount.get() > 0));
+      const grid = new Box().flow("grid").gridColumns(4).gap(6).wFull();
+      each(activeModels, (model) => mobilePinTile(model, onTileLaunch), grid);
+      container.child(grid);
+      return container;
+    };
+
     const rebuild = async (): Promise<void> => {
       if (disposed || retired) return;
       const token = ++revision;
@@ -484,6 +629,12 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       .gap(2)
       .overflow("hidden")
       .flexNone();
+    if (isMobile()) {
+      // Mobile Quick Launch renders inside the Start menu's scrollable list,
+      // never inside the clipped taskbar bar.
+      host.hidden(true);
+    }
+    mobileQuickLaunchBuilders.set(host, buildMobileGrid);
     host.own(
       effect(() => {
         const active = activeCount.get() > 0;
@@ -531,6 +682,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
       disposed = true;
       revision++;
       views.delete(host);
+      mobileQuickLaunchBuilders.delete(host);
       const cleanup = [
         bootstrapFrame,
         ...[...pins.values()].map((model) => model.leaveTimer),

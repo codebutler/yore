@@ -13,6 +13,7 @@ import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts"
 import { resolveEntryGlyph, glyphFromName } from "../../sdk/system/icons/policy.ts";
 import {
   createQuickLaunchInstance,
+  createMobileQuickLaunchGridFor,
   type QuickLaunchDependencies,
 } from "./quick-launch-instance.ts";
 
@@ -449,5 +450,33 @@ test("desktop owners keep pin watches and disposal isolated", async () => {
   } finally {
     await first.close();
     await second.close();
+  }
+});
+
+test("mobile Quick Launch hides the taskbar strip and renders a 4-column touch grid for Start menu", async () => {
+  const f = await fixture({ isMobile: () => true });
+  try {
+    await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
+    const taskbarHost = f.open();
+    expect(taskbarHost.state.layout.hidden).toBe(true);
+    const mobileGrid = requiredFixtureValue(
+      createMobileQuickLaunchGridFor(taskbarHost, () => f.calls.push("closeStartMenu")),
+      "mobile Quick Launch grid builds from the taskbar Quick Launch host",
+    );
+    const menuSurface = new Surface().child(mobileGrid).open(f.environment);
+    await settle(() => nodes(mobileGrid).some((node) => node.state.semantics.label === "Calc"));
+    const tile = requiredFixtureValue(
+      nodes(mobileGrid).find((node) => node.state.semantics.label === "Calc"),
+      "Calc mobile pin tile rendered",
+    );
+    expect(tile.state.layout.minWidth).toEqual({ unit: "px", value: 44 });
+    expect(tile.state.layout.minHeight).toEqual({ unit: "px", value: 60 });
+    expect(nodes(tile).some((node) => node.state.content.text === "Calc")).toBe(true);
+    f.press(tile);
+    await settle(() => f.calls.includes("show"));
+    expect(f.calls).toEqual(["closeStartMenu", "show"]);
+    menuSurface.dispose();
+  } finally {
+    await f.close();
   }
 });

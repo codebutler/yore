@@ -79,3 +79,31 @@ export function hiddenTabs(result: TabOverflowResult, count: number): number[] {
   for (let i = 0; i < count; i++) if (i < result.first || i > result.last) out.push(i);
   return out;
 }
+
+/** Width threshold (px) below which narrow connected tab strips scroll
+ *  horizontally instead of crushing labels. */
+export const TAB_STRIP_SCROLL_BELOW_PX = 520;
+
+/** Minimum readable pixel width for a connected tab with a text label, so
+ *  multi-tab property sheets never crush labels down to two letters. */
+export function connectedTabMinWidth(
+  labelLength: number,
+  hasIcon = false,
+  hasTrailing = false,
+): number {
+  const textEstimate = Math.ceil(Math.max(1, labelLength) * 7.2) + 26;
+  const extras = (hasIcon ? 22 : 0) + (hasTrailing ? 16 : 0);
+  return Math.min(116, Math.max(44, textEstimate + extras));
+}
+
+/** Whether a tab strip should use horizontal touch scrolling rather than
+ *  hiding tabs behind a `»` button or shrinking connected tabs. */
+export function shouldScrollTabStrip(
+  width: number,
+  mobile: boolean,
+  preferScroll: boolean,
+  threshold = TAB_STRIP_SCROLL_BELOW_PX,
+): boolean {
+  if (mobile) return true;
+  return preferScroll && width > 0 && width <= threshold;
+}

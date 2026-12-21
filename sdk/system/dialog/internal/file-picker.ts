@@ -71,6 +71,7 @@ import {
   type FilePanelRequest,
 } from "../../../platform/file-panels.ts";
 import { customDialog, customDialogWindow, type CustomDialog } from "./open-dialog.ts";
+import { isMobile } from "../../environment/internal/mobile.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
@@ -427,9 +428,11 @@ async function yorePickPath({
     return true;
   }
 
-  // Save mode: a filename field below the listing. Navigate folders to
-  // pick a destination directory; clicking a file copies its name into
-  // the field (for overwrite).
+  const mobile = isMobile();
+
+  // Save mode: a filename field below the listing (above on mobile so the
+  // virtual keyboard never covers it). Navigate folders to pick a destination
+  // directory; clicking a file copies its name into the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
     const label = new Box().text("Save As:").foreground(foregroundColor(0.85)).flexNone();
@@ -438,12 +441,13 @@ async function yorePickPath({
       .growAuto()
       .minW(0)
       .font("inherit")
-      .padX(8)
-      .padY(4)
       .foreground(foregroundColor())
       .background(inputColor())
       .border(accentColor(0.45))
       .focusStyle(new Style().border(accentColor(0.8)).focusRing());
+    // Keep desktop's compact padding; on mobile let MOBILE_CONTROL_DEFAULTS.field
+    // provide touch-sized 44px height and padding.
+    if (!mobile) nameInput.padX(8).padY(4);
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => {
       updatePrimary();
@@ -457,6 +461,7 @@ async function yorePickPath({
       .padY(8)
       .child(label)
       .child(nameInput);
+    if (mobile) savebar.borderBottom(accentColor(0.3));
   }
 
   // The picker's own window once it is open: a sheet the view opens (a
@@ -533,9 +538,10 @@ async function yorePickPath({
     .font("'VT323', monospace")
     .size(15)
     .foreground(foregroundColor(0.95))
-    .normalWhitespace()
-    .child(view.root);
-  if (savebar) wrap.child(savebar);
+    .normalWhitespace();
+  if (savebar && mobile) wrap.child(savebar);
+  wrap.child(view.root);
+  if (savebar && !mobile) wrap.child(savebar);
   if (description) wrap.child(new tk.Text().text(description).flexNone().padX(8).padY(4));
   if (fileAccept) wrap.child(new tk.Text().text(`File types: ${fileAccept}`).padX(8).padY(4));
 

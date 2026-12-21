@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <!-- maximum-scale=1 + user-scalable=no keep mobile browsers from zooming: pinch
      zoom, double-tap zoom, and (on iOS) the auto-zoom when a small-font input
-     takes focus. iOS Safari ignores user-scalable=no, so sdk/system/environment/internal/mobile.ts also
-     blocks the gesture* events and the early document script sets touch-action: manipulation. -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+     takes focus. iOS Safari ignores user-scalable=no, so sdk/platform/browser-mobile-host.ts also
+     blocks the gesture* events and the early document script sets touch-action: manipulation.
+     viewport-fit=cover exposes env(safe-area-inset-*) on notched phones;
+     interactive-widget=resizes-content shrinks the layout viewport above the virtual keyboard. -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <!-- Strip Referer from all outbound requests. Yore is self-contained, so nothing
      needs it, and it's privacy-positive. Required by the Machines app: the v86
      image CDN (i.copy.sh) hotlink-guards by Referer (403s non-copy.sh origins)

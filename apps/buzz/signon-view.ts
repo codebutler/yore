@@ -18,6 +18,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 
 export interface SignonOpts {
   onSignOn: (name: string) => unknown;
@@ -64,6 +65,7 @@ interface Internal {
 
 function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
   void cx;
+  const mobile = isMobile();
   const name = signal(opts.initialName || "");
   const status = signal("");
   const error = signal("");
@@ -174,11 +176,27 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .bindText(computed(() => (busy.get() ? "Signing on…" : "SIGN ON")))
     .onClick(() => opts.onSignOn(name.get().trim()));
   goBtn.bindEnabled(computed(() => !busy.get()));
+  if (mobile) {
+    nameInput.minH(40);
+    goBtn.minH(42).wFull();
+  }
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 
   const root = window;
-  root.w(220).child(logo).child(form).child(actions);
+  if (mobile) {
+    const card = new Box()
+      .wFull()
+      .maxW(360)
+      .flexCol()
+      .border(accent(0.3))
+      .child(logo)
+      .child(form)
+      .child(actions);
+    root.fill().flexCol().items("center").justify("center").padX(16).padY(16).scrollY().child(card);
+  } else {
+    root.w(220).child(logo).child(form).child(actions);
+  }
 
   return {
     root,

@@ -24,6 +24,23 @@
     <content type="text/markdown" src="2026-12-21-three-ipad-rough-edges.md"/>
   </entry>
   <entry>
+    <title>Apps in their own workers on the iOS desktop</title>
+    <id>2026-12-21-app-workers-on-ios</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-app-workers-on-ios.md"/>
+    <published>2026-12-21T03:21:53Z</published>
+    <updated>2026-12-21T03:21:53Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="bun"/>
+    <category term="aot"/>
+    <category term="workers"/>
+    <category term="standalone"/>
+    <summary>An AOT executable runs no code from disk, so every app that runs its program in a worker failed on the iOS desktop. The fix compiles every app&#39;s worker entry (and the Wren bootstrap three of them need) into the app worker&#39;s own bundle, found from the manifests, and deletes the host switch that ran those apps on the desktop&#39;s thread.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2895" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, joyous-quail (Claude Code session 7793b172)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-app-workers-on-ios.md"/>
+  </entry>
+  <entry>
     <title>Cards learns to keep itself current</title>
     <id>2026-12-20-cards-keeps-itself-current</id>
     <link rel="alternate" type="text/markdown" href="2026-12-20-cards-keeps-itself-current.md"/>

@@ -15,6 +15,13 @@ pub type SDL_Camera = c_void;
 pub type SDL_WindowID = u32;
 pub type SDL_DisplayID = u32;
 pub type SDL_JoystickID = u32;
+
+/// A joystick's GUID; byte 14 names the SDL driver that reads it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SDL_GUID {
+    pub data: [u8; 16],
+}
 pub type SDL_CameraID = u32;
 pub type SDL_PropertiesID = u32;
 pub type SDL_WindowFlags = u64;
@@ -516,6 +523,7 @@ unsafe extern "C" {
     ) -> bool;
 
     pub fn SDL_OpenGamepad(instance_id: SDL_JoystickID) -> *mut SDL_Gamepad;
+    pub fn SDL_GetGamepadGUIDForID(instance_id: SDL_JoystickID) -> SDL_GUID;
     pub fn SDL_CloseGamepad(gamepad: *mut SDL_Gamepad);
 
     pub fn SDL_CreateSystemCursor(id: SDL_SystemCursor) -> *mut SDL_Cursor;

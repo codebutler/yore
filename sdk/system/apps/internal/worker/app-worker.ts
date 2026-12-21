@@ -17,6 +17,7 @@ import { WORKER_FRAME_PORTS } from "../../../../std/worker-frame-protocol.ts";
 import { bindRemoteDrawingClaimer } from "../../../../gui/internal/remote-canvas-targets.ts";
 import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
+import { loadAppEntry } from "./app-entry-loader.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -1482,7 +1483,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   }
   releaseAppWorkers = bindAppWorkers(createWorker);
   if (message.environment.wrenBootstrapUrl) {
-    const wrenBoot = (await import(/* @vite-ignore */ message.environment.wrenBootstrapUrl)) as {
+    const wrenBoot = (await loadAppEntry(message.environment.wrenBootstrapUrl)) as {
       bootstrap?: (createWorker: (url: string | URL) => Worker) => () => void | Promise<void>;
     };
     if (typeof wrenBoot.bootstrap === "function") {
@@ -1490,7 +1491,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
     }
   }
   const started = performance.now();
-  const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
+  const module = (await loadAppEntry(message.entry)) as AppModule;
   // Install the mirrored DesktopArea AFTER importing the app module so it
   // supersedes any module-load registration (such as windows/internal/index.ts,
   // whose local workingArea() is 0×0 in an isolated worker).

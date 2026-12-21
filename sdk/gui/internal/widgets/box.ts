@@ -193,7 +193,8 @@ export class Box extends Widget {
    * @wren-default none
    */
   scrolling(value: BoxScrolling): this {
-    const along = (on: boolean) => (on ? "auto" : "visible");
+    // A box that scrolls one way clips the other, as a browser would.
+    const along = (on: boolean) => (on ? "auto" : value === "none" ? "visible" : "hidden");
     return this.layout({
       overflowX: along(value === "horizontal" || value === "both"),
       overflowY: along(value === "vertical" || value === "both"),

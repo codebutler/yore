@@ -384,14 +384,15 @@ export function scopeSource(scope: ControlScope): string[] {
     );
     const own = ownFlowOf(spec);
     const tail = [
+      // A container clips what is placed in it; a template container places
+      // nothing (its template is its rows' pattern) and scrolls its own rows.
+      // First, so a row of the control's own that scrolls it wins.
+      ...(shape.container && !holdsTemplate(spec.type) ? ['.overflow("hidden")'] : []),
       ...calls,
       ...group,
       ...stateCalls(spec),
       ...placement,
       ...(own && !shape.ownFlow ? [flowCalls(own)] : []),
-      // A container clips what is placed in it; a template container places
-      // nothing (its template is its rows' pattern) and scrolls its own rows.
-      ...(shape.container && !holdsTemplate(spec.type) ? ['.overflow("hidden")'] : []),
       `.controlId(${scope.controlId(spec.id)})`,
     ];
     lines.push(

@@ -230,17 +230,30 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   and Homebrew LLVM's `llvm-nm` and `llvm-strip` on `PATH`.
 - `--out` must be outside the checkout. The template is `<natives dir>/template`.
   Use `--target device` with `build/release-ios` for a device template.
+- To relink after a native-host change without touching a Skia checkout or
+  SDL build that others share, add `--prebuilt-skia` (link the archives
+  already in `<skia>/out/Ios-<target>`, no `gn gen`/`ninja`) and
+  `--prebuilt-sdl` (link `<natives dir>/sdl` as installed). Copy an existing
+  natives dir to `--out` first so its SDL install is there.
 
 **3. Build and launch.** Compile with a macOS fork Bun of the same revision:
 `vendor/bun/build.sh`'s Bun, or the `bun-ios` macOS build from step 1.
 
 ```sh
 BUN=<macOS fork Bun>
+export YORE_SKIA_FFI_LIBRARY=<ffi dir>/libyore-skia.dylib   # draws the app icon
 "$BUN" scripts/native/scriptc/standalone/build-app.ts calc --bun --aot --version 0.1.0 \
   --ios-sim <natives dir>/template --bundle <out>/Calc.app <work dir>
 "$BUN" scripts/native/scriptc/standalone/build-ios-desktop.ts --version 0.1.0 \
   --ios-sim <natives dir>/template --bundle <out>/Yore.app <work dir>
 ```
+
+The app icon is the app's glyph on an opaque, full-bleed tile (iOS rounds
+the corners), drawn at 1024 and compiled by `xcrun actool` into the bundle's
+`Assets.car` and Info.plist icon keys. Drawing an SVG glyph needs a macOS
+Skia FFI library ([Standalone Mac apps](#standalone-mac-apps) builds one):
+`YORE_SKIA_FFI_LIBRARY`, or `--icon-library <dylib>` on either script.
+Without it the build warns and the bundle has no icon.
 
 The bundle is flat (`Calc.app/Calc`, `Calc.app/app/…`) and signed ad hoc,
 which the Simulator accepts. Its bundle ID is `computer.yore.<app id>`;

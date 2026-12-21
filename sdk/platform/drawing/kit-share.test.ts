@@ -154,4 +154,4 @@ test("a CanvasKit worker's attach carries the page's compiled CanvasKit once it 
   }
   expect(posted.at(-1)?.["kitModule"]).toBeInstanceOf(WebAssembly.Module);
   expect(posted.every((message) => !("target" in message))).toBe(true);
-});
+}, 30_000);

@@ -9,6 +9,7 @@ import { createVM } from "./index.ts";
 import { wrenWorkers } from "./worker-factory.ts";
 import type { Request } from "./worker-protocol.ts";
 import { themePalette } from "../platform/theme-palette.ts";
+import { kitModule } from "../platform/drawing/kit-module.ts";
 
 const size = { width: 20, height: 10, density: 1 };
 const appearance = { colorScheme: "light", palette: themePalette("light") } as const;
@@ -49,6 +50,14 @@ function interceptAttaches(onAttach: (fields: Record<string, unknown>) => void) 
 }
 
 test("a Wren VM's attaches reach its host without CanvasKit, however late", async () => {
+  // The page's real CanvasKit compiled first, so a client that still added
+  // it to every attach (the bug) would add it to both attaches below.
+  const root = new URL("../../", import.meta.url).href;
+  const deadline = Date.now() + 25_000;
+  while (!kitModule(root)) {
+    if (Date.now() > deadline) throw new Error("CanvasKit never compiled");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   const kits: boolean[] = [];
   interceptAttaches((fields) => {
     kits.push("kitModule" in fields);
@@ -72,7 +81,7 @@ test("a Wren VM's attaches reach its host without CanvasKit, however late", asyn
     await vm.dispose();
   }
   expect(deaths).toEqual([]);
-}, 20_000);
+}, 45_000);
 
 test("a Wren VM whose host refuses its canvas reports its death; a disposed one does not", async () => {
   interceptAttaches(() => {

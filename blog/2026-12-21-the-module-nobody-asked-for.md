@@ -8,8 +8,8 @@ summary: >
   On the iPad desktop, Atlas showed "Native painter workers require a
   command-stream drawing target", and after Amp, Clock and Disk Usage opened
   as nothing at all. The drawing target was right all along. The page was
-  attaching a compiled CanvasKit to workers that draw with their own Skia, and
-  the compile only finished on iOS because the iPad bundle ships the wasm.
+  attaching a compiled CanvasKit to workers that draw with their own Skia,
+  which they refused once the page's compile had finished.
 ---
 
 Issue #2894 had two symptoms that did not look related. On the iPad
@@ -64,11 +64,12 @@ for CanvasKit. That explained why Atlas failed only sometimes:
 - Amp opened first: Amp's attach started the compile, the compile finished,
   and every later attach carried the module and was refused.
 
-It also explained why the Mac desktop never showed it. The packaged macOS app
-does not ship `vendor/canvaskit/canvaskit.wasm`, so the fetch fails, the
-compile never finishes, and no attach ever carries a module. The iPad bundle
-ships the wasm, so its compile succeeds. The Mac was working only because a
-file happened to be missing.
+The refusal only happens once the page's compile succeeds, and on the iPad
+it does, because the bundle ships `vendor/canvaskit/canvaskit.wasm`. Any
+packaged host whose compile never finished would never send the module and
+would never hit the guard. I did not check which packaged macOS apps are in
+that position, so treat the Mac's clean record with some suspicion: the bug
+was there for every host, and only showed where the compile succeeded.
 
 ![Atlas on the iPad Simulator after Amp, before the fix: the map pane is empty](assets/2026-12-21-the-module-nobody-asked-for/atlas-after-amp-before.png)
 
@@ -154,9 +155,9 @@ the negative tests no longer stub a module that could end up in the cache.
 - **Attach a capability where its consumer is known.** The shared host
   could not tell a CanvasKit worker from a native one, so it should not have
   been the code deciding to add the module.
-- **Check whether a host works only by accident.** The Mac never showed this
-  bug because a file was missing from its bundle. The iPad had the file and
-  failed.
+- **Check whether a host works only by accident.** This bug needed a
+  successful compile to show itself. A host where the compile failed would
+  have looked fine with the same bug in it.
 - **A launch can succeed and the app still die.** An alert that only covers
   the launch misses failures that happen after it, so whatever runs the
   program has to report them too.

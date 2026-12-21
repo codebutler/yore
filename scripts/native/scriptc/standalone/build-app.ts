@@ -400,9 +400,8 @@ export async function mainEntrySource(
   const bindings = [
     ...new Set(
       (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
-        // A ScriptC executable cannot load a Bun-only row's library, and an
-        // iOS one has no macOS-only row's frameworks.
-        .filter((row) => (bun || !row.bunOnly) && (layout !== "ios" || !row.macOnly))
+        // A ScriptC executable cannot run a Bun-only row.
+        .filter((row) => bun || !row.bunOnly)
         .map((row) => join(repository, row.binding)),
     ),
   ];
@@ -741,9 +740,7 @@ async function writeSource(
   // executable carries: the package and the service bindings it reaches.
   const graph = [
     ...selected.bindingEntries,
-    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS))
-      .filter((row) => layout !== "ios" || !row.macOnly)
-      .map((row) => row.binding),
+    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
   ];
   // The painter worker's programs: every app has one at least (the
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts

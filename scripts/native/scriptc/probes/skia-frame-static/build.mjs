@@ -140,7 +140,6 @@ const rustInputs = [
   "Cargo.lock",
   "src/lib.rs",
   "src/input.rs",
-  "src/pdfkit.rs",
   "src/macos/mod.rs",
   "src/macos/print.rs",
   "src/macos/file_panels.rs",
@@ -178,7 +177,7 @@ if (
       join(rustCrate, "Cargo.toml"),
       "--no-default-features",
       "--features",
-      "input,pdfkit,macos,skia",
+      "input,macos,skia",
     ],
     {
       env: {

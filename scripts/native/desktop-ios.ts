@@ -6,9 +6,9 @@
 // This is a YoreOS host adapter, like the Bun desktop (desktop.ts): it binds
 // the host seams the desktop reaches, with the device's own storage under
 // the app's container and the bundle's resources. What iOS lacks stays
-// unbound, so reaching it fails with the seam's name (a camera, PDFKit's
-// engine, the host's folders, YoreNet's peer connections, a remote desktop):
-// the desktop keeps running.
+// unbound, so reaching it fails with the seam's name (a camera, the host's
+// folders, YoreNet's peer connections, a remote desktop): the desktop keeps
+// running.
 //
 // A session ends by itself only through the session host: Restart (a
 // fault's, or the user's) starts a new desktop session on the same surface,
@@ -30,6 +30,8 @@ import {
 import { bindGeneratedBindingsSource } from "../../sdk/wren/generated-bindings-source.ts";
 import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
 import { bindPdfExportHost } from "../../sdk/platform/pdf-export.ts";
+import { bindPdfEngine } from "../../sdk/platform/pdf.ts";
+import { createPdfiumEngine } from "../../sdk/platform/pdfium/engine.ts";
 import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
 import { bindProgramDiscInstaller } from "../../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
@@ -146,6 +148,10 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     push(bindWasmHost(engineWasmHost));
     push(bindCompressionHost(streamCompressionHost));
     push(bindPdfExportHost(jsPdfExportHost));
+    // PDFium in a worker, as on every host.
+    const pdf = createPdfiumEngine();
+    push(() => pdf.dispose());
+    push(bindPdfEngine(pdf.engine));
     push(bindGeneratedBindingsSource(fullGeneratedBindings));
     push(bindProgramDiscInstaller(packageDiscInstaller));
     push(bindDiskJournalHost(createNativeDiskJournal(host.profile)));

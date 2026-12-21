@@ -486,14 +486,11 @@ export const SEAMS = [
   {
     seam: "bindPdfEngine",
     module: "sdk/platform/pdf.ts",
-    // PDFKit, bound for an app whose code reaches the engine
-    // (macos-app/services/pdf.ts, chosen by the build:
-    // scripts/native/scriptc/standalone/service-bindings.ts). The iOS
-    // library has no PDFKit bridge yet.
-    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "unavailable" },
-    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP],
-    unbound:
-      "the packaged runtime's PdfPages host already answers a missing engine with the unavailable error (macos-app/runtime.ts)",
+    // PDFium in a worker on every host (sdk/platform/pdfium/); a packaged
+    // app gets it when its code reaches the engine (macos-app/services/pdf.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindPdfExportHost",

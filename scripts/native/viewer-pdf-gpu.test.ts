@@ -7,7 +7,7 @@ const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
 
 gpu(
-  "Viewer opens and paints a PDF through the native PDFKit engine",
+  "Viewer opens and paints a PDF through the PDFium engine",
   async () => {
     const journey = await startPageJourney(
       required(library, "scripts/native/viewer-pdf-gpu.test.ts:11"),

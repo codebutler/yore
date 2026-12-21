@@ -39,9 +39,36 @@ export const SLIDER_DEFAULTS = {
   /** The least room between two drawn labels; a label closer to the one
    *  before it is skipped. */
   labelSpacing: 4,
+  /** Phone/touch dimensions: taller hit area and fingertip-sized thumb. */
+  mobile: {
+    height: 36,
+    trackHeight: 6,
+    thumbWidth: 22,
+    thumbHeight: 28,
+  },
 } as const;
 
 export type SliderOrientation = "horizontal" | "vertical";
+
+export interface SliderDimensions {
+  readonly height: number;
+  readonly trackHeight: number;
+  readonly thumbWidth: number;
+  readonly thumbHeight: number;
+}
+
+/** Resolve desktop or mobile slider dimensions from the single typed source. */
+export function sliderMetrics(mobile = false): SliderDimensions {
+  if (!mobile) {
+    return {
+      height: SLIDER_DEFAULTS.height,
+      trackHeight: SLIDER_DEFAULTS.trackHeight,
+      thumbWidth: SLIDER_DEFAULTS.thumbWidth,
+      thumbHeight: SLIDER_DEFAULTS.thumbHeight,
+    };
+  }
+  return SLIDER_DEFAULTS.mobile;
+}
 
 /** The slider's intrinsic box for its axis. Vertical is the horizontal box
  *  transposed: the long side runs along the track, and the inline margin
@@ -49,18 +76,20 @@ export type SliderOrientation = "horizontal" | "vertical";
 export function sliderIntrinsicSize(
   orientation: SliderOrientation = "horizontal",
   marks: readonly SliderMark[] = [],
+  mobile = false,
 ) {
+  const { height } = sliderMetrics(mobile);
   const labelRow =
     orientation === "horizontal" && sliderMarksLabelled(marks) ? sliderLabelRowHeight() : 0;
   return orientation === "vertical"
     ? {
-        width: SLIDER_DEFAULTS.height,
+        width: height,
         height: SLIDER_DEFAULTS.width,
         margin: { left: 0, right: 0, top: SLIDER_DEFAULTS.margin, bottom: SLIDER_DEFAULTS.margin },
       }
     : {
         width: SLIDER_DEFAULTS.width,
-        height: SLIDER_DEFAULTS.height + labelRow,
+        height: height + labelRow,
         margin: { left: SLIDER_DEFAULTS.margin, right: SLIDER_DEFAULTS.margin, top: 0, bottom: 0 },
       };
 }
@@ -77,11 +106,32 @@ export function sliderGeometry(
   orientation: SliderOrientation = "horizontal",
   scale: readonly SliderSegment[] = [],
   marks: readonly SliderMark[] = [],
+  mobile = false,
 ) {
   const { min, max, value } = range;
   const fraction = scaleFraction(value, min, max, scale);
-  const band = sliderTrackBand(rect, orientation === "horizontal" && sliderMarksLabelled(marks));
-  const start = sliderThumbStart(band, fraction, orientation);
+  const dims = sliderMetrics(mobile);
+  const labelled = orientation === "horizontal" && sliderMarksLabelled(marks);
+  const band = !mobile
+    ? sliderTrackBand(rect, labelled)
+    : labelled
+      ? {
+          ...rect,
+          height: Math.min(rect.height, dims.height),
+          bottom: rect.top + Math.min(rect.height, dims.height),
+        }
+      : rect;
+  const clamped = Math.max(0, Math.min(1, fraction));
+  const start = !mobile
+    ? sliderThumbStart(band, fraction, orientation)
+    : orientation === "vertical"
+      ? band.bottom -
+        SLIDER_DEFAULTS.borderWidth -
+        dims.thumbWidth -
+        Math.max(0, band.height - SLIDER_DEFAULTS.borderWidth * 2 - dims.thumbWidth) * clamped
+      : band.left +
+        SLIDER_DEFAULTS.borderWidth +
+        Math.max(0, band.width - SLIDER_DEFAULTS.borderWidth * 2 - dims.thumbWidth) * clamped;
   const box = (left: number, top: number, width: number, height: number): Rect => ({
     left,
     top,
@@ -93,30 +143,30 @@ export function sliderGeometry(
   if (orientation === "vertical")
     return {
       track: box(
-        band.left + (band.width - SLIDER_DEFAULTS.trackHeight) / 2,
+        band.left + (band.width - dims.trackHeight) / 2,
         band.top,
-        SLIDER_DEFAULTS.trackHeight,
+        dims.trackHeight,
         band.height,
       ),
       thumb: box(
-        band.left + (band.width - SLIDER_DEFAULTS.thumbHeight) / 2,
+        band.left + (band.width - dims.thumbHeight) / 2,
         start,
-        SLIDER_DEFAULTS.thumbHeight,
-        SLIDER_DEFAULTS.thumbWidth,
+        dims.thumbHeight,
+        dims.thumbWidth,
       ),
     };
   return {
     track: box(
       band.left,
-      band.top + (band.height - SLIDER_DEFAULTS.trackHeight) / 2,
+      band.top + (band.height - dims.trackHeight) / 2,
       band.width,
-      SLIDER_DEFAULTS.trackHeight,
+      dims.trackHeight,
     ),
     thumb: box(
       start,
-      band.top + (band.height - SLIDER_DEFAULTS.thumbHeight) / 2,
-      SLIDER_DEFAULTS.thumbWidth,
-      SLIDER_DEFAULTS.thumbHeight,
+      band.top + (band.height - dims.thumbHeight) / 2,
+      dims.thumbWidth,
+      dims.thumbHeight,
     ),
   };
 }
@@ -131,15 +181,15 @@ export function sliderPointerFraction(
   rect: Rect,
   point: Readonly<{ x: number; y: number }>,
   orientation: SliderOrientation = "horizontal",
+  mobile = false,
 ): number | null {
+  const { thumbWidth } = sliderMetrics(mobile);
   const vertical = orientation === "vertical";
   const travel =
-    (vertical ? rect.height : rect.width) -
-    SLIDER_DEFAULTS.borderWidth * 2 -
-    SLIDER_DEFAULTS.thumbWidth;
+    (vertical ? rect.height : rect.width) - SLIDER_DEFAULTS.borderWidth * 2 - thumbWidth;
   if (travel <= 0) return null;
   const along = vertical
-    ? rect.bottom - point.y - SLIDER_DEFAULTS.thumbWidth / 2
-    : point.x - rect.left - SLIDER_DEFAULTS.thumbWidth / 2;
+    ? rect.bottom - point.y - thumbWidth / 2
+    : point.x - rect.left - thumbWidth / 2;
   return Math.max(0, Math.min(1, along / travel));
 }

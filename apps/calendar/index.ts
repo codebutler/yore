@@ -14,6 +14,7 @@ import { Buzz } from "../../sdk/system/scripting/clients.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -71,7 +72,7 @@ import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
 import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meeting.ts";
 import { traceCalendar } from "./debug.ts";
-import { startOfMonth, startOfDay } from "./util/date.ts";
+import { startOfMonth, startOfDay, addDays } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
@@ -126,9 +127,10 @@ function registerMailPreviews(): Promise<void> {
 }
 
 export function create(context: AppFactoryContext) {
+  const mobile = isMobile();
   let view: CalendarViewHandle | undefined;
-  let currentViewName: ViewName = "month";
-  let focusDate = startOfMonth(new Date(now()));
+  let currentViewName: ViewName = mobile ? "day" : "month";
+  let focusDate = mobile ? startOfDay(new Date(now())) : startOfMonth(new Date(now()));
   const driver: CalendarDriver = createCalendarDriver({
     onPickDay: (date) => {
       focusDate = date;
@@ -212,15 +214,32 @@ export function create(context: AppFactoryContext) {
       minHeight: 420,
     },
     (window) => {
+      const stepPeriod = (delta: number) => {
+        if (currentViewName === "month") {
+          focusDate = new Date(focusDate.getFullYear(), focusDate.getMonth() + delta, 1);
+        } else if (currentViewName === "day") {
+          focusDate = addDays(focusDate, delta);
+        } else {
+          focusDate = addDays(focusDate, delta * 7);
+        }
+        driver.setBrowsing(focusDate);
+        renderCurrentView();
+      };
       const v = buildCalendarView(window, {
         miniMonth: driver.root,
         onSelectView: (name) => {
           switchView(name);
         },
         onToday: () => {
-          focusDate = startOfMonth(new Date(now()));
+          focusDate = mobile ? startOfDay(new Date(now())) : startOfMonth(new Date(now()));
           driver.setBrowsing(focusDate);
           renderCurrentView();
+        },
+        onPrev: () => {
+          stepPeriod(-1);
+        },
+        onNext: () => {
+          stepPeriod(1);
         },
         onNewEvent: () => openEditor({ defaultDate: focusDate }),
         onNewCalendar: () =>

@@ -58,7 +58,9 @@ export function create(
     },
     (window) => {
       const view = dependencies.buildView(window);
-      const createdDriver = dependencies.createDriver(view.host);
+      const createdDriver = dependencies.createDriver(view.host, (handler) => {
+        view.onTouchKey(handler);
+      });
       driver = createdDriver;
       return { driver: () => createdDriver };
     },

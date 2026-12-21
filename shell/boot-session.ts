@@ -32,12 +32,7 @@ import {
   mountEnteringBootCurtain,
   type BootCurtain,
 } from "../sdk/platform/boot-presentation.ts";
-import {
-  readLocalStorage,
-  readSessionStorage,
-  removeSessionStorage,
-  writeLocalStorage,
-} from "../sdk/platform/storage.ts";
+import { readSessionStorage, removeSessionStorage } from "../sdk/platform/storage.ts";
 import { pageSearch } from "../sdk/platform/lifecycle.ts";
 import { endSession } from "../sdk/platform/session.ts";
 
@@ -57,7 +52,6 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-const MOBILE_WARN_KEY = "yore.boot.mobileWarningDismissed";
 // Set by the browser session host after awaited shutdown. On the next boot, runBootSession
 // forces the Log On panel (even though a screen name is already stored) and
 // gates the whole system bring-up on it — so "Log Off" genuinely returns to a
@@ -166,15 +160,23 @@ export function showLogin({
           px,
         } = tk;
 
-        // Win2000 logon proportions: edge-to-edge branded banner, then a padded
-        // form with the label sitting LEFT of the field (not stacked above it).
-        // Body padding is zero so the banner bleeds to the window chrome; the
-        // form / button row re-introduce their own insets below.
-        const bodyBox = dialogBodyBox(Box).minW(420).padX(0).padT(0).padB(0);
+        const mobile = isMobile();
+
+        // Win2000 logon proportions on desktop: edge-to-edge branded banner,
+        // then a padded form with the label sitting LEFT of the field. On
+        // mobile, fit narrow 360–390px screens cleanly with zero horizontal
+        // overflow, stacking the label above the input + shuffle row and
+        // giving touch controls ≥44px targets.
+        const bodyBox = dialogBodyBox(Box)
+          .minW(mobile ? 0 : 420)
+          .wFull()
+          .padX(0)
+          .padT(0)
+          .padB(0);
 
         // Shared horizontal inset for the form + button row, so the OK button
-        // can sit under the username field (label width + gap, then the field).
-        const FORM_PAD_X = 20;
+        // can sit under the username field on desktop.
+        const FORM_PAD_X = mobile ? 16 : 20;
         const LABEL_W = 96;
         const FIELD_GAP = 8;
 
@@ -182,8 +184,8 @@ export function showLogin({
         // wordmark, and tagline.
         const logo = new Icon("computer")
           .ariaHidden()
-          .w(48)
-          .h(48)
+          .w(mobile ? 40 : 48)
+          .h(mobile ? 40 : 48)
           .flexNone()
           .foreground(rgb(255, 255, 255));
         const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
@@ -198,7 +200,7 @@ export function showLogin({
           .z(1)
           .flexRow()
           .items("center")
-          .gap(14)
+          .gap(mobile ? 12 : 14)
           .child(logo)
           .child(brand);
         const bannerTexture = new Box()
@@ -219,14 +221,17 @@ export function showLogin({
           ])
           .flexRow()
           .items("center")
-          .padX(16)
-          .padY(14)
+          .padX(mobile ? 14 : 16)
+          .padY(mobile ? 12 : 14)
           .border(accent(0.45))
           .children([bannerTexture, bannerContent]);
         bodyBox.child(banner);
 
-        // Win2000 puts "User name:" to the LEFT of the field on one row.
-        const label = new Text().text("User name:").size(16).flexNone().nowrap().w(LABEL_W);
+        // Win2000 puts "User name:" to the LEFT of the field on desktop;
+        // mobile stacks the label above the input + shuffle row.
+        const label = new Text().text("User name:").size(16).flexNone().nowrap();
+        if (mobile) label.mB(6);
+        else label.w(LABEL_W);
         // The same flat-until-focused input recipe used by prompt dialogs.
         const editable = desktopEnvironment().services.textInput === true;
         const input = new Input({ bare: true })
@@ -235,6 +240,7 @@ export function showLogin({
           .grow()
           .minW(0)
           .readOnly(!editable);
+        if (mobile) input.minH(44);
         // Pre-populate: an existing screen name (a re-login after Log Off) is
         // kept; first-run boot seeds a random one. Either way the field is
         // non-empty (so Log On is enabled) and selected, so the user can accept
@@ -246,14 +252,15 @@ export function showLogin({
         const shuffle = new Button()
           .type("button")
           .ariaLabel("Random name")
-          .minW(0)
-          .padX(9)
+          .minW(mobile ? 44 : 0)
+          .padX(mobile ? 0 : 9)
           .size(18)
           .flexNone()
           .flexRow()
           .items("center")
           .justify("center")
           .child(new Icon("shuffle-hn"));
+        if (mobile) shuffle.w(44).h(44).minH(44);
         shuffle.tooltip("Random name");
 
         const nameDisplay = new Text(input.getValue())
@@ -262,15 +269,30 @@ export function showLogin({
           .minW(0)
           .nowrap()
           .overflow("hidden");
-        const fieldRow = new Box()
-          .flexRow()
-          .gap(FIELD_GAP)
-          .items("center")
-          .child(label)
-          .child(editable ? input : nameDisplay)
-          .child(shuffle);
-
-        const form = new Box().padX(FORM_PAD_X).padT(18).padB(8).child(fieldRow);
+        const form = new Box()
+          .flexCol()
+          .padX(FORM_PAD_X)
+          .padT(mobile ? 14 : 18)
+          .padB(8);
+        if (mobile) {
+          const inputRow = new Box()
+            .flexRow()
+            .gap(FIELD_GAP)
+            .items("center")
+            .wFull()
+            .child(editable ? input : nameDisplay)
+            .child(shuffle);
+          form.child(label).child(inputRow);
+        } else {
+          const fieldRow = new Box()
+            .flexRow()
+            .gap(FIELD_GAP)
+            .items("center")
+            .child(label)
+            .child(editable ? input : nameDisplay)
+            .child(shuffle);
+          form.child(fieldRow);
+        }
         bodyBox.child(form);
         if (!editable)
           form.child(
@@ -281,19 +303,20 @@ export function showLogin({
               .mT(8),
           );
 
-        // OK's left edge lines up with the username field (form pad + label
-        // column + field gap).
+        // On desktop, OK's left edge lines up with the username field; on
+        // mobile, align actions cleanly across the full form width.
         const btnsBox = new Box()
           .flexRow()
-          .justify("start")
+          .justify(mobile ? "end" : "start")
           .flexNone()
           .gap(8)
-          .padL(FORM_PAD_X + LABEL_W + FIELD_GAP)
+          .padL(mobile ? FORM_PAD_X : FORM_PAD_X + LABEL_W + FIELD_GAP)
           .padR(FORM_PAD_X)
-          .padT(4)
+          .padT(mobile ? 8 : 4)
           .padB(14);
 
         const logOn = new Button("OK").dialog({ primary: true });
+        if (mobile) logOn.minH(44).minW(88);
         const sync = () => {
           nameDisplay.text(input.getValue());
           logOn.enabled(input.getValue().trim() !== "");
@@ -325,6 +348,7 @@ export function showLogin({
         btnsBox.child(logOn);
         if (!required) {
           const cancel = new Button("Cancel").cancelButton(true);
+          if (mobile) cancel.minH(44).minW(88);
           cancel.onClick(() => void win.close(null));
           btnsBox.child(cancel);
         }
@@ -456,78 +480,17 @@ export function showLogOffDialog() {
   });
 }
 
-function mobileWarningDismissed() {
-  return readLocalStorage(MOBILE_WARN_KEY) === "1";
-}
-
-// Retro "your display may be too small" notice. Single OK button plus an
-// unchecked "Don't show this again" checkbox that persists suppression.
-function showMobileWarning(signal?: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    loadToolkit()
-      .then((tk) => {
-        const { Box, Text, Checkbox, Button } = tk;
-
-        const bodyBox = dialogBodyBox(Box);
-
-        bodyBox.child(
-          new Text(
-            "This system is optimized for a display of 800 × 600 or larger. " +
-              "Your device may not meet the recommended resolution — some windows " +
-              "may extend beyond the edges of the screen. Click OK to continue anyway.",
-          )
-            .m(0)
-            .mB(12),
-        );
-
-        // Reproduces `.boot-checkbox` exactly (flex row, 6px gap, 16px text).
-        const cb = new Checkbox("Don't show this again").size(16);
-        bodyBox.child(cb);
-
-        const btnsBox = dialogButtonsBox(Box);
-        const ok = new Button("OK").dialog({ primary: true });
-        btnsBox.child(ok);
-
-        const win = new tk.Window({
-          frame: {
-            name: "boot-mobile-warning",
-            dialog: "alert",
-            noResize: true,
-            noActivate: true,
-          },
-        })
-          .title("Display Notice")
-          .children([bodyBox, btnsBox]);
-
-        ok.onClick(() => void win.close(true));
-
-        showBootDialog(win, signal)
-          .then(() => {
-            if (!signal?.aborted && cb.isChecked()) {
-              writeLocalStorage(MOBILE_WARN_KEY, "1");
-            }
-            resolve();
-          })
-          .catch(reject);
-      })
-      .catch(reject);
-  });
-}
-
-// Boot sequence: mobile warning (if applicable) → login (first-run, or a
-// forced re-login after Log Off). Resolves once the user is logged in, leaving
-// the boot curtain UP — main.js then brings the system up behind it and calls
-// revealDesktop() to lift it. Gating the system bring-up on this is what makes
-// first boot / post-logout truly start with nothing else running.
+// Boot sequence: login (first-run, or a forced re-login after Log Off).
+// Resolves once the user is logged in, leaving the boot curtain UP — main.js
+// then brings the system up behind it and calls revealDesktop() to lift it.
+// Gating the system bring-up on this is what makes first boot / post-logout
+// truly start with nothing else running. Mobile mode is first-class, so no
+// obsolete 800×600 display warning is shown.
 export async function runBootSession(
   options: { user?: string; loggedOut?: boolean; signal?: AbortSignal } = {},
 ) {
   const c = bootCurtain || mountBootCurtain();
   reportBootProgress("Preparing your profile…", 0.25);
-  if (isMobile() && !mobileWarningDismissed()) {
-    setBootCurtainReadout(c, null);
-    await showMobileWarning(options.signal);
-  }
   options.signal?.throwIfAborted();
   const id = await loadOrCreate();
   options.signal?.throwIfAborted();

@@ -71,6 +71,10 @@ record ListDetailOptions {
   dividerColor as Color or Null
   dividerHoverColor as Color or Null
   fixedPane as "a" or "b" or Null
+  mobileBehavior as "drawer" or "drill" or "stack" or "none" or Null
+  compactBelowPx as Num or Null
+  secondaryLabel as String or Null
+  backLabel as String or Null
 }
 
 record MotionFrame {
@@ -149,6 +153,10 @@ record SplitViewOptions {
   dividerColor as Color or Null
   dividerHoverColor as Color or Null
   fixedPane as "a" or "b" or Null
+  mobileBehavior as "drawer" or "drill" or "stack" or "none" or Null
+  compactBelowPx as Num or Null
+  secondaryLabel as String or Null
+  backLabel as String or Null
 }
 
 record TabOption {

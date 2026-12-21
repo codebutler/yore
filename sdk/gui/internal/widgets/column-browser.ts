@@ -8,6 +8,7 @@
 // program's: it sets `columns` and answers `onItemPress`/`onFocusRequest`.
 
 import { requiredValue } from "../invariant.ts";
+import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { ListTypeAhead } from "../list-typeahead.ts";
 import { Box } from "./box.ts";
@@ -112,6 +113,10 @@ export function columnArrowIndex(
   return null;
 }
 
+/** Viewport/container width (px) below which ColumnBrowser adapts column
+ *  widths for single-column / peek drill-down instead of fixed 200px columns. */
+const NARROW_WIDTH_PX = 480;
+
 /**
  * Miller columns: a row of lists, each the contents of the branch picked in
  * the list before it. The program sets the stack with `columns`, marks what
@@ -134,6 +139,7 @@ export function columnArrowIndex(
  */
 export class ColumnBrowser extends Widget {
   #width = 200;
+  #containerWidth: number | null = null;
   #built: BuiltColumn[] = [];
   readonly #specs = signal<readonly ColumnBrowserColumn[]>([]);
   readonly #selected = signal<ReadonlySet<string>>(new Set());
@@ -165,6 +171,16 @@ export class ColumnBrowser extends Widget {
           callback({ column: null, id: null, x: event.x, y: event.y });
         return { type: "consume" };
       });
+    this.onResize((event) => {
+      if (event.id !== this.id || !(event.width > 0)) return;
+      this.#setContainerWidth(event.width);
+    });
+    this.afterMount(() => {
+      if (this.#containerWidth === null && initializeMobileShell()) {
+        const width = this.environment?.services.geometry.read().width ?? 0;
+        if (width > 0) this.#setContainerWidth(width);
+      }
+    });
     this.own(() => {
       for (const column of this.#built) column.box.dispose();
       this.#built = [];
@@ -174,13 +190,43 @@ export class ColumnBrowser extends Widget {
   /** The width of every column (200 by default). */
   columnWidth(px: number): this {
     this.#width = px;
-    for (const column of this.#built) column.box.w(px);
+    this.#syncColumnWidths();
     return this;
   }
 
   /** The width of every column, in pixels. */
   getColumnWidth(): number {
     return this.#width;
+  }
+
+  /** @internal The rendered width currently applied to each column (clamped on
+   *  narrow viewports below 480px so the active column fits cleanly). */
+  _effectiveColumnWidth(): number {
+    return this.#effectiveColumnWidth();
+  }
+
+  #effectiveColumnWidth(columnCount = this.#built.length): number {
+    const containerW = this.#containerWidth;
+    if (containerW !== null && containerW > 0 && containerW < NARROW_WIDTH_PX) {
+      return Math.max(1, Math.floor(columnCount <= 1 ? containerW : containerW * 0.85));
+    }
+    return this.#width;
+  }
+
+  #setContainerWidth(width: number): void {
+    const prevNarrow = this.#containerWidth !== null && this.#containerWidth < NARROW_WIDTH_PX;
+    this.#containerWidth = width;
+    this.#syncColumnWidths();
+    const nowNarrow = width < NARROW_WIDTH_PX;
+    if (nowNarrow && (!prevNarrow || this.#built.length > 0)) {
+      const last = this.#built.at(-1);
+      if (last) this.#reveal(last.box);
+    }
+  }
+
+  #syncColumnWidths(): void {
+    const width = this.#effectiveColumnWidth();
+    for (const column of this.#built) column.box.w(width);
   }
 
   /**
@@ -207,6 +253,7 @@ export class ColumnBrowser extends Widget {
     const added = next.length > 0 && next[next.length - 1] !== previous[next.length - 1];
     this.#built = next;
     this.#specs.set(value);
+    this.#syncColumnWidths();
     this.replaceChildren(next.map((column) => column.box));
     for (const column of previous) if (!next.includes(column)) column.box.dispose();
     if (added) this.#reveal(requiredItem(next, next.length - 1).box);
@@ -410,7 +457,7 @@ export class ColumnBrowser extends Widget {
       new Box()
         .flexCol()
         .flexNone()
-        .w(this.#width)
+        .w(this.#effectiveColumnWidth())
         .minH(0)
         .padY(2)
         .scrollY()
@@ -504,9 +551,19 @@ export class ColumnBrowser extends Widget {
 
   // Scroll a freshly added column into view once the renderer has it.
   #reveal(widget: Widget): void {
-    setTimeout(() => {
-      if (this.lifecycle !== "disposed" && widget.lifecycle === "mounted")
+    const run = () => {
+      if (this.lifecycle === "disposed" || widget.lifecycle !== "mounted") return;
+      try {
         widget.scrollIntoView("nearest");
-    }, 0);
+      } catch {
+        // headless renderer without scroll-into-view support
+      }
+    };
+    const scheduler = this.environment?.services.scheduler;
+    if (scheduler) {
+      scheduler.frame(run);
+      return;
+    }
+    setTimeout(run, 0);
   }
 }

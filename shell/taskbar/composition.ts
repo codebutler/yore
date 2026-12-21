@@ -12,7 +12,7 @@ import {
   percent,
   px,
 } from "../../sdk/gui/toolkit.ts";
-import { createTaskbarSurface } from "./surface.ts";
+import { createTaskbarSurface, MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
@@ -91,7 +91,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         const upright = vertical.get();
         const hosted = taskbarOwnsFrame();
         if (hosted) {
-          const thickness = mobile ? 40 : upright ? 132 : 28;
+          const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
           placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
         widgetKernel(root)
@@ -108,7 +108,11 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
             hosted
               ? percent(100)
               : mobile
-                ? calculatedLength(px(40), "add", environmentLength("safe-area-inset-top"))
+                ? calculatedLength(
+                    px(MOBILE_TASKBAR_HEIGHT),
+                    "add",
+                    environmentLength("safe-area-inset-top"),
+                  )
                 : upright
                   ? percent(100)
                   : 28,
@@ -218,8 +222,15 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         }),
       );
     }
+    const leftSafeSpacer = mobile
+      ? new Box().flexNone().w(environmentLength("safe-area-inset-left"))
+      : null;
+    const rightSafeSpacer = mobile
+      ? new Box().flexNone().w(environmentLength("safe-area-inset-right"))
+      : null;
     root.children(
       [
+        leftSafeSpacer,
         start,
         quickLaunch,
         tasks,
@@ -227,6 +238,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         clock.noDrag(),
         pager?.noDrag(),
         showDesktop?.noDrag(),
+        rightSafeSpacer,
       ].filter((widget): widget is Box => !!widget),
     );
     root.open(desktopEnvironment());

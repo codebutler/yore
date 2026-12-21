@@ -8,7 +8,11 @@ import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
 import type { SkiaRichText } from "./skia-rich-text.ts";
-import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
+import {
+  CHECK_CONTROL_DEFAULTS,
+  checkControlMetrics,
+  checkControlPaint,
+} from "./check-control-defaults.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, type SliderOrientation } from "./slider-defaults.ts";
 import {
   placeSliderLabels,
@@ -371,8 +375,9 @@ export class SkiaPainter {
     metrics: SkiaScrollbarMetrics,
     gutter: ScrollbarGutter,
     hover: SkiaScrollbarHover | null,
+    mobile = false,
   ): void {
-    const geometry = skiaScrollbarGeometry(metrics, gutter);
+    const geometry = skiaScrollbarGeometry(metrics, gutter, mobile);
     if (!geometry.vertical && !geometry.horizontal) return;
     paint.setStyle(this.kit.PaintStyle.Fill);
     const S = SCROLLBAR_DEFAULTS;
@@ -408,6 +413,32 @@ export class SkiaPainter {
     };
     const axis = (bar: NonNullable<typeof geometry.vertical>, upright: boolean) => {
       const hovered = hover?.axis === (upright ? "vertical" : "horizontal") ? hover.part : null;
+      const thumb = paper
+        ? hovered === "thumb"
+          ? {
+              rgb: [
+                paper.thumb.rgb[0] * S.paper.thumbHoverBrightness,
+                paper.thumb.rgb[1] * S.paper.thumbHoverBrightness,
+                paper.thumb.rgb[2] * S.paper.thumbHoverBrightness,
+              ] as const,
+              opacity: paper.thumb.opacity,
+            }
+          : paper.thumb
+        : hovered === "thumb"
+          ? S.thumbHover
+          : S.thumb;
+      if (mobile) {
+        if (bar.thumb.width > 0 && bar.thumb.height > 0) {
+          paint.setColor(this.themeColor(thumb));
+          paint.setAntiAlias(true);
+          canvas.drawRRect(
+            this.kit.RRectXY(this.#rect(bar.thumb), S.mobileThumbRadius, S.mobileThumbRadius),
+            paint,
+          );
+          paint.setAntiAlias(false);
+        }
+        return;
+      }
       // The track spans the whole axis; the buttons tint it.
       draw(bar.track, S.track);
       draw(bar.start, hovered === "start" ? S.buttonHover : S.button);
@@ -425,20 +456,6 @@ export class SkiaPainter {
         draw({ ...bar.end, bottom: bar.end.top + 1, height: 1 }, S.buttonRule);
         draw({ ...bar.end, right: bar.end.left + 1, width: 1 }, S.buttonRule);
       }
-      const thumb = paper
-        ? hovered === "thumb"
-          ? {
-              rgb: [
-                paper.thumb.rgb[0] * S.paper.thumbHoverBrightness,
-                paper.thumb.rgb[1] * S.paper.thumbHoverBrightness,
-                paper.thumb.rgb[2] * S.paper.thumbHoverBrightness,
-              ] as const,
-              opacity: paper.thumb.opacity,
-            }
-          : paper.thumb
-        : hovered === "thumb"
-          ? S.thumbHover
-          : S.thumb;
       draw(bar.thumb, thumb);
       arrow(bar.start, upright ? "up" : "left");
       arrow(bar.end, upright ? "down" : "right");
@@ -1955,6 +1972,9 @@ export class SkiaPainter {
             const orientation = node.state.control.orientation ?? "horizontal";
             const marks = node.state.control.marks ?? [];
             const scale = node.state.control.scale ?? [];
+            const mobileFrame =
+              scene.has(scene.rootId) &&
+              scene.get(scene.rootId).state.content.windowFrame?.mobile === true;
             const { track, thumb } = sliderGeometry(
               item.contentRect,
               {
@@ -1965,6 +1985,7 @@ export class SkiaPainter {
               orientation,
               scale,
               marks,
+              mobileFrame,
             );
             const paint = getPaint();
             paint.setAntiAlias(false);
@@ -2064,18 +2085,22 @@ export class SkiaPainter {
                 canvas.drawRRect(this.kit.RRectXY(this.#rect(checkRect), radius, radius), paint);
                 this.#border(canvas, checkRect, controlStyle.border, foreground, radius);
               }
+              const checkMetrics = checkControlMetrics(
+                scene.has(scene.rootId) &&
+                  scene.get(scene.rootId).state.content.windowFrame?.mobile === true,
+              );
               if (markScale > 0 && node.kind === "radio") {
                 paint.setColor(this.#color({ token: "accent", opacity: 1 }, foreground));
                 paint.setAntiAlias(true);
                 canvas.drawCircle(
                   (checkRect.left + checkRect.right) / 2,
                   (checkRect.top + checkRect.bottom) / 2,
-                  (CHECK_CONTROL_DEFAULTS.radioDot / 2) * markScale,
+                  (checkMetrics.radioDot / 2) * markScale,
                   paint,
                 );
                 paint.setAntiAlias(false);
               } else if (markScale > 0) {
-                const size = CHECK_CONTROL_DEFAULTS.mark * markScale;
+                const size = checkMetrics.mark * markScale;
                 const left = checkRect.left + (checkRect.width - size) / 2;
                 const top = checkRect.top + (checkRect.height - size) / 2;
                 this.#icons.draw(
@@ -2359,6 +2384,8 @@ export class SkiaPainter {
                 metrics,
                 item.scrollbarGutter,
                 this.scrollbarHover(id),
+                scene.has(scene.rootId) &&
+                  scene.get(scene.rootId).state.content.windowFrame?.mobile === true,
               );
           }
           if (style.edgeStrokes) {

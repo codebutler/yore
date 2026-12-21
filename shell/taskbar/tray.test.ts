@@ -232,9 +232,9 @@ test("mobile tray shows a compact mini-icon grid capped at 8 slots and opens a p
     expect(miniGrid.childNodes.length).toBe(8);
     expect(findMountedPopup(host.mountedRoots)).toBeNull();
 
-    // Clicking the compact tray opens the popup below with all 9 full-sized icons.
-    const trayRect = { left: 240, top: 0, right: 316, bottom: 40, width: 76, height: 40 };
-    const popupRect = { left: 0, top: 0, right: 200, bottom: 150, width: 200, height: 150 };
+    // Clicking the compact tray opens the popup below with all 9 full-sized labeled tiles.
+    const trayRect = { left: 240, top: 0, right: 316, bottom: 44, width: 76, height: 44 };
+    const popupRect = { left: 0, top: 0, right: 294, bottom: 200, width: 294, height: 200 };
     queuePopupMeasures(host.renderer, trayRect, popupRect);
     host.renderer.emit(press(tray.id, trayRect), host.renderer.mounts[0]);
 
@@ -242,15 +242,18 @@ test("mobile tray shows a compact mini-icon grid capped at 8 slots and opens a p
     expect(popup).not.toBeNull();
     if (!popup) throw new Error("expected popup");
     const popupLayout = widgetKernel(popup).state.layout;
-    expect(popupLayout.top).toEqual({ value: 44, unit: "px" });
+    expect(popupLayout.top).toEqual({ value: 48, unit: "px" });
     const popupGrid = popup.childNodes[0];
     expect(popupGrid).toBeDefined();
     expect(popupGrid.childNodes.length).toBe(9);
     const firstTile = popupGrid.childNodes[0];
     expect(firstTile).toBeDefined();
     expect(widgetKernel(firstTile).state.content.elementId).toBe("mobile-tray-1");
-    expect(widgetKernel(firstTile).state.layout.width).toEqual({ value: 40, unit: "px" });
-    expect(widgetKernel(firstTile).state.layout.height).toEqual({ value: 40, unit: "px" });
+    expect(widgetKernel(firstTile).state.layout.width).toEqual({ value: 64, unit: "px" });
+    expect(widgetKernel(firstTile).state.layout.height).toEqual({ value: 58, unit: "px" });
+    expect(
+      collectNodes(firstTile).some((node) => node.state.content.text === "App mobile-tray-1"),
+    ).toBe(true);
 
     // Tapping an icon inside the popup invokes its handler and closes the popup.
     const popupMount = host.renderer.mounts.find((m) => m.root.id === popup.id);

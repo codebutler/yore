@@ -972,7 +972,23 @@ async function buildIosApp(
   });
 }
 
-if (import.meta.main) await buildApp(process.argv[2] ?? "", process.argv.slice(3));
+/** What `--help` (or no arguments) prints. */
+const USAGE = `Usage:
+  build-app.ts <app> --bun [--aot] [--loop appkit] --library <libyore-skia.dylib>
+               [--rtc <libyore-rtc.dylib>] [--yoga <libyore-yoga.dylib> | --yoga-source <archive>]
+               --version <v> --bundle <out>.app <work dir>
+  build-app.ts <app> --bun --aot --ios-sim|--ios <iOS Bun template> [--sign <identity>]
+               --version <v> --bundle <out>.app <work dir>
+  build-app.ts <app> <renderer FFI profile> <output dir> [Yoga FFI profile]   (ScriptC)
+A bundle needs --version while package.json has none. See docs/native-desktop-manual.md.`;
+
+if (import.meta.main) {
+  const id = process.argv[2] ?? "";
+  if (id === "" || id === "--help" || id === "-h") {
+    console.log(USAGE);
+    if (id === "") process.exitCode = 1;
+  } else await buildApp(id, process.argv.slice(3));
+}
 
 /** The macOS app root's entry, as the emitted main.ts imports it. */
 export function launchEntryPath() {

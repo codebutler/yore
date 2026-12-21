@@ -19,7 +19,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { slugifyRoomName } from "../../sdk/net/chat.ts";
+
+function sizeDialogRoot(root: Window, desktopWidth: number): Window {
+  if (isMobile()) return root.wFull().minW(0).flexCol().scrollY();
+  return root.w(desktopWidth).flexCol();
+}
 
 const dialogTitle = (t: string) =>
   new Text()
@@ -132,7 +138,7 @@ export function buildPrefsView(
     }
 
     const root = window;
-    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    sizeDialogRoot(root, 300).gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Preferences"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Screen Name")).child(nameInput))
@@ -188,7 +194,7 @@ export function buildAwayView(
     }
 
     const root = window;
-    root.w(380).flexCol().gap(10).padX(16).padY(14);
+    sizeDialogRoot(root, 380).gap(10).padX(16).padY(14);
     root
       .child(dialogTitle("Edit Away Message"))
       .child(
@@ -258,7 +264,7 @@ export function buildGetinfoView(
         .child(body);
 
     const root = window;
-    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    sizeDialogRoot(root, 300).gap(10).padX(14).padT(12).padB(14);
     root
       .child(
         new Box()
@@ -342,7 +348,7 @@ export function buildInviteView(
     void cx;
     const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
     const root = window;
-    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    sizeDialogRoot(root, 300).gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Chat Invitation"))
       .child(
@@ -363,6 +369,7 @@ export function buildInviteView(
       .child(
         new Box()
           .flexRow()
+          .flexWrap("wrap")
           .justify("end")
           .gap(8)
           .child(new Button().text("Decline").onClick(() => opts.onClose()))
@@ -407,7 +414,7 @@ export function buildJoinChatView(
       go();
     });
     const root = window;
-    root.w(300).flexCol().gap(10).padX(14).padT(12).padB(14);
+    sizeDialogRoot(root, 300).gap(10).padX(14).padT(12).padB(14);
     root
       .child(dialogTitle("Join a Chat"))
       .child(new Box().flexCol().gap(3).child(fieldLabel("Chat name")).child(nameInput))

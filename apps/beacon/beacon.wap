@@ -82,6 +82,8 @@ windows:
           panelNames: Feeds
           startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Feeds\"],\"active\":\"Feeds\"},{\"kind\":\"center\"}],\"sizes\":[180,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
           widthSizing: fill
+        mobile:
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"center\"},\"hidden\":[\"Feeds\"],\"lastPosition\":{\"Feeds\":{\"kind\":\"beside\",\"of\":[\"\\u0000center\"],\"side\":\"left\",\"px\":180}},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
       - id: c_feeds
         type: Sidebar
         name: feedList

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment.ts";
+import { desktopEnvironment, isMobile, isTouch } from "../../sdk/system/environment.ts";
 // chat-room-view.ts — a chat-room window (toolkit). Resizable two-pane layout:
 // message log + composer on the left, live member list on the right. Topic in
 // the header; right-click a member (or a name in the log) for IM / Get Info /
@@ -383,6 +383,10 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .child(inputRow);
 
   // ── members pane ─────────────────────────────────────────────────────────
+  const mobile = isMobile();
+  const touch = isTouch();
+  const membersOpen = signal(false);
+
   function memberRow(m: { pubkey: string; screenName?: string }): Box {
     const av = new Image().lazy().fill().pixelated().w(16).h(16);
     void ownRoomOperation(() =>
@@ -395,7 +399,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       .items("center")
       .gap(6)
       .padX(8)
-      .padY(2)
+      .padY(touch ? 6 : 2)
       .size(13)
       .foreground(fg(0.85))
       .hover(new Style().background(accent(0.1)))
@@ -410,8 +414,31 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
           .ellipsis()
           .text(m.screenName || "(unknown)"),
       );
+    if (touch) row.minH(40);
     if (isOp(m.pubkey)) {
       row.child(new Icon("shield").size(12).foreground(accent(1)).tooltip("Owner/Op"));
+    }
+    if (touch) {
+      row.child(
+        new Button()
+          .look("ghost")
+          .minW(34)
+          .h(34)
+          .padX(4)
+          .flexNone()
+          .ariaLabel(`Actions for ${m.screenName || "member"}`)
+          .tooltip("Member actions")
+          .child(new Icon("more-horizontal").w(16).h(16))
+          .onClick((e) => {
+            e.consume();
+            openContextMenu(
+              e.bounds.left,
+              e.bounds.bottom,
+              new Menu().replaceItems(memberMenuItems(m.pubkey, m.screenName)),
+              desktopEnvironment(),
+            );
+          }),
+      );
     }
     row.onRightClick((e) => {
       openContextMenu(
@@ -423,6 +450,11 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
+    });
+    row.onClick((e) => {
+      if ((e.pointerType === "touch" || mobile) && e.clickCount === 1) {
+        if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
+      }
     });
     return row;
   }
@@ -440,18 +472,65 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       each(convo.members, memberRow, new Box().flexCol().grow().scrollY().thinScrollbar().minH(0)),
     );
 
-  const split = new SplitView(mainPane, membersPane, {
-    mode: "px",
-    fixedPane: "b",
-    defaultPx: 140,
-    min: 90,
-    persistKey: "buzz-room-members",
-  });
-
   effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
   const root = window;
-  root.fill().child(split);
+  if (mobile) {
+    const membersBtn = new Button()
+      .look("ghost")
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .minH(36)
+      .padX(8)
+      .children([
+        new Icon("users").w(14).h(14),
+        new Text()
+          .style("inline")
+          .size(13)
+          .bindText(
+            computed(() =>
+              membersOpen.get()
+                ? "Back to Chat"
+                : `Members (${String(convo.members.get().length)})`,
+            ),
+          ),
+      ])
+      .onClick(() => {
+        membersOpen.set(!membersOpen.get());
+      });
+    const roomBar = new Box()
+      .flexRow()
+      .items("center")
+      .justify("between")
+      .padX(8)
+      .padY(3)
+      .flexNone()
+      .background(accent(0.05))
+      .borderBottom(accent(0.2))
+      .children([
+        new Text(slug.startsWith("#") ? slug : "#" + slug)
+          .style("inline")
+          .weight(700)
+          .size(14)
+          .grow()
+          .minW(0)
+          .ellipsis(),
+        membersBtn,
+      ]);
+    mainPane.bindVisible(computed(() => !membersOpen.get()));
+    membersPane.grow().bindVisible(membersOpen);
+    root.flexCol().fill().children([roomBar, mainPane, membersPane]);
+  } else {
+    const split = new SplitView(mainPane, membersPane, {
+      mode: "px",
+      fixedPane: "b",
+      defaultPx: 140,
+      min: 90,
+      persistKey: "buzz-room-members",
+    });
+    root.fill().child(split);
+  }
 
   return {
     root,

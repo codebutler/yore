@@ -263,6 +263,8 @@ import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
   REPEATER_ROWS_KEY,
+  cellTemplate,
+  templateColumns,
   templateControls,
   templateExtent,
   rowsRunAcross,
@@ -2097,7 +2099,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     /** A control's props as the design surface paints them (F16 § 5.5): a
      *  bound row the preview read shows that value; before it lands (or when
      *  it failed on a row), a bound text-shaped row shows its formula
-     *  (`= left.value`) and every other bound row paints its default, which
+     *  (`= left.value`; not a formatted one, an icon's name) and every
+     *  other bound row paints its default, which
      *  the bind already stored. The document is never written. */
     function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
       const binds = Object.entries(control.binds ?? {});
@@ -2111,8 +2114,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           out[key] = value;
           continue;
         }
-        const kind = rows.find((p) => p.key === key)?.kind;
-        if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
+        // Text that says what it is (an icon's name, a grid's tracks) is
+        // never a formula's text: the row paints its default.
+        const row = rows.find((p) => p.key === key);
+        if ((row?.kind === "text" && !row.format) || row?.kind === "multiline")
+          out[key] = `= ${bind.formula}`;
       }
       return out;
     }
@@ -2245,6 +2251,66 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
       });
     };
+    /** A table's designed cells, inside its widget (above): each template
+     *  column's first sketched cell holds the column's slot (the surface
+     *  draws the template's controls there), and the rows after it faded,
+     *  inert copies of the template. Rebuilt on every change to the form. */
+    const cellGhosts = (id: string, instance: AnyControlInstance) => {
+      let ghosts: Widget[] = [];
+      onCleanup(() => {
+        instance.designCells?.(null);
+        for (const ghost of ghosts) ghost.dispose();
+      });
+      effect(() => {
+        const doc = visibleDoc.get();
+        const control = controlById(doc, id);
+        if (!control) return;
+        previewed.get();
+        untrack(() => {
+          for (const ghost of ghosts) ghost.dispose();
+          ghosts = [];
+          const columns = new Map(
+            templateColumns(control).map((column) => [
+              column,
+              cellTemplate(doc.controls, control, column),
+            ]),
+          );
+          instance.designCells?.((column, index, cell) => {
+            const template = columns.get(column);
+            if (!template) {
+              cell.replaceChildren([]);
+              return;
+            }
+            if (index === 0) {
+              const slot = instance.slot?.(column);
+              if (!slot) return;
+              cell.replaceChildren([slot.h(template.height)]);
+              return;
+            }
+            const ghost = new Box()
+              .relative()
+              .widthSizing("fill")
+              .h(template.height)
+              .minW(0)
+              .opacity(0.35)
+              .inert(true);
+            const built = new Map<string, Widget>();
+            for (const c of template.controls) {
+              const made = types.get().type(c.type).build("design", designProps(c));
+              made.widget.absolute().move(c.x, c.y, c.width, c.height);
+              built.set(c.id, made.widget);
+            }
+            for (const c of template.controls) {
+              const child = built.get(c.id);
+              if (!child) throw new Error(`Missing cell ghost ${c.id}`);
+              ((c.parent !== undefined ? built.get(c.parent) : undefined) ?? ghost).child(child);
+            }
+            ghosts.push(ghost);
+            cell.replaceChildren([ghost]);
+          });
+        });
+      });
+    };
     // A UserControl's surface is designed as it is placed: no window frame.
     const isSurface = untrack(() => form.doc.get().form.userControl === true);
     // The form on Brush's sunken client area (set up below, once its
@@ -2372,6 +2438,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // the layout is judged with several rows without a VM. Rebuilt on every change
         // to the form (a template control moved, a Rows edit).
         if (kind.repeats) ghostRows(item.id, instance);
+        if (instance.designCells) cellGhosts(item.id, instance);
       })
       .bindDesignItems(visibleItems)
       .onChange((change) => {

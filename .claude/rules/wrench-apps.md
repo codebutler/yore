@@ -37,6 +37,7 @@ command Text/Icon/Checked).
 | A widget property that follows state | a **binding**: `binds: { text: "left.value == 1 ? …" }` on the control (`twoWay: true` to write back); in code `label.text = live { … }` | `label.text = …` after each change |
 | A list of rows, of any length | a **ListView** with `binds: { items: …, selected: { formula: store.selection, twoWay: true } }`. Items is the only way to fill one (there is no options face): a fixed list is a formula holding a list literal, a list the code changes is a tray Signal set to a new list (`lines.value = lines.value + [text]`), and two equal strings are two rows. With no children each row is the item's text (`item.toString`, so a list of Records wants a template); when the row is more than text, its children are the row template (a flow Box for a row of controls), with `item`/`index` in their formulas and handlers taking `(e, item, index)`. The template is drawn as placed (the list's row adds no padding, keeps its washes). ItemDoubleClick (a double-click, or Enter) opens the picked item: read the Selected cell. Rows are kept by item identity and only the rows in view are built (Tasks shows 5,000) | creating widgets in a loop; a ListView filled by hand in `onRowNeeded`; code that rebuilds the list's contents after each change |
 | A drop-down to pick one of a list | a **Select**, filled exactly as a ListView is: Items and Selected bound (`binds: { items: …, selected: { formula: …, twoWay: true } }`), no options face, a fixed list a list literal; with no children each row of the open list is the item's text, its children are the row template, and the closed Select shows the picked item's row. Change comes with the user's pick | `options`, or entries set from Load |
+| A table whose cell is more than text (an indented name with its chevron and a share bar) | a **DataTable** column marked **Designed cell** (Edit Columns and Rows…, Items source; `template: true` on the column): the controls placed in that column's first sketched cell are its cell template, with `item`/`index` in their formulas and handlers taking `(e, item, index)`, exactly as a ListView row; the column's Sort still applies and its Cell formula is not used. Cells are built only for shown rows, kept by item identity, and go with their row (Disk Usage's Folder column) | a `cell:` formula that calls a helper building widgets |
 | A stack of controls repeated per item that is not a list (a row of cards, a column of editors) | a **Repeater** with the same Items/Selected rows and template (Selectable when its rows are picked; its ItemActivate gives `e.index`) | the same, by hand |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
@@ -70,14 +71,21 @@ the goal; Load mostly wires what rows cannot say.
   set the Selected cell to it while the list shows it (Tasks' `edit_`).
 - **A row binds only where the widget follows a signal.** A one-way bind
   sets the property to a Computed, which works when the toolkit has a
-  `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`); a row
+  `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`,
+  `bindPadding`, `bindIconName`); a row
   without one fails at run time with `Expected 'String' argument`. Add the
   `bind<Name>` to the widget, not a Load workaround.
-- **A list cell more than text is still code in a DataTable.** A ListView
-  or Repeater row is a designed template, but a DataTable column's cell is
-  a formula that returns text or a widget, so a cell of several pieces
-  (Disk Usage's indented name with its share bar) builds widgets in code.
-  It waits on a designed cell template for DataTable columns.
+- **A designed cell is as tall as its template, in every row.** A
+  template column's cell is a box of the template's height (the reach of
+  its top-level controls in the slot); the table's row grows to the
+  tallest cell. A cell whose height follows its content is not possible
+  yet. The ghost cells after the first are drawn at their designed sizes
+  (a Fill control does not stretch there), as a Repeater's ghost rows are.
+- **A document pane is still built in code.** A DocumentLayout asks for
+  each tab's pane (`onPaneNeeded`) and has no designed pane template, so
+  Telnet's session makes its TerminalSurface in a module class. The gate
+  in `apps/wap-apps.test.ts` forbids constructing a control in form and
+  UserControl code; module code is not covered while this gap stands.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
 - **A call that returns raw bytes does not answer early** with blocks that

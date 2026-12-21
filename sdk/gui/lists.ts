@@ -37,6 +37,7 @@ export {
   DataTable,
   type DataTableBackgroundContextMenuInfo,
   type DataTableCell,
+  type DataTableCellRequest,
   type DataTableColumn,
   type DataTableDesign,
   type DataTableDesignColumn,
@@ -44,6 +45,7 @@ export {
   type DataTableRow,
   type DataTableRowClick,
   type DataTableRowContext,
+  type DataTableRowRange,
 } from "./internal/widgets/data-table.ts";
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { FileList } from "./internal/widgets/file-list.ts";

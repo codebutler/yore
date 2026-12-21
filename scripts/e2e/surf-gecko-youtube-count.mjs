@@ -14,7 +14,8 @@
 //   death      a Gecko thread died
 //   ok         every title came and none of the above happened
 //   invalid    the run proves nothing: no engine log, the disc did not
-//              install, or a JIT arm shows no JIT compile line
+//              install, a JIT arm shows no JIT compile line, or the page
+//              aborted the watch navigation itself (`superseded`)
 // Socket failures and error closes are kept with their time relative to the
 // watch navigation, so a hit can be checked for a dropped connection before
 // the first TypeError. The guest is TLS, so they name hosts, not URLs. Not
@@ -52,6 +53,12 @@ const SIGNATURE = /insertBefore[^\n]*does not implement interface Node|this\.pri
 const TITLE_TIMEOUT_MS = 180_000;
 /** The TypeError lands 1–5 s after the watch page loads. */
 const WATCH_DWELL_MS = 15_000;
+/** YouTube's home page reloads itself with `?themeRefresh=1` a few seconds
+ *  after its title, which aborts a navigation started before it. */
+const HOME_SETTLE_MS = 15_000;
+/** The home page's own refresh, after the watch navigation began: it cancels
+ *  that navigation. (The watch page refreshes itself too, which is harmless.) */
+const SUPERSEDED = /\[gecko-session\] location https:\/\/www\.youtube\.com\/\?themeRefresh=1/;
 
 const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "yt2203"], {
   encoding: "utf8",
@@ -201,6 +208,7 @@ async function trial(index) {
     mark("installed");
     await until(() => HOME_TITLE.test(surfTitle()), TITLE_TIMEOUT_MS, "the home title");
     mark("home");
+    await sleep(HOME_SETTLE_MS);
     const watchAt = z.number().parse(evaluate("Math.round(performance.now()-__yt2203.t0)"));
     run.watchAt = watchAt;
     surfOpen(WATCH);
@@ -254,6 +262,7 @@ async function trial(index) {
       deaths: state.lines
         .filter((l) => /\[gecko-thread\] (?:DEATH|pthread error)/.test(l.text))
         .map((l) => l.text.slice(0, 300)),
+      superseded: state.lines.some((l) => l.t >= watchAt && SUPERSEDED.test(l.text)),
       signature: hits.map((l) => ({
         t: l.t,
         sinceWatch: l.t - watchAt,
@@ -287,7 +296,7 @@ function classify(run) {
   if (jit && run.jitCompileLines === 0) return "invalid";
   if (count(run.signature)) return "signature";
   if (count(run.deaths)) return "death";
-  if (run.watchTitle === false) return "stall";
+  if (run.watchTitle === false) return run.superseded ? "invalid" : "stall";
   if (run.watchTitle !== true || count(run.errors)) return "invalid";
   return "ok";
 }

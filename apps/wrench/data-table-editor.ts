@@ -52,7 +52,7 @@ export function tableForRecord(
   };
 }
 
-interface ColumnDraft {
+export interface ColumnDraft {
   readonly id: string;
   header: string;
   cell: string;
@@ -66,7 +66,7 @@ interface ColumnDraft {
   template: boolean;
 }
 
-interface RowDraft {
+export interface RowDraft {
   readonly id: string;
   readonly cells: Record<string, string>;
 }
@@ -342,7 +342,19 @@ export async function editDataTable(
   });
   validate();
   if ((await dialog.result()) !== true) return null;
-  const resultColumns: DataTableDesignColumn[] = columns.get().map((c) => ({
+  return designFromDrafts(source.get(), persistKey, columns.get(), rows.get());
+}
+
+/** The table layout the editor's drafts make: trimmed text, numbers where a
+ *  column holds them, and a designed cell only for an Items source (static
+ *  rows have no item for a template to show). */
+export function designFromDrafts(
+  source: DataTableDesign["source"],
+  persistKey: string,
+  columns: readonly ColumnDraft[],
+  rows: readonly RowDraft[],
+): DataTableDesign {
+  const resultColumns: DataTableDesignColumn[] = columns.map((c) => ({
     id: c.id,
     header: c.header.trim(),
     ...(c.cell.trim() ? { cell: c.cell.trim() } : {}),
@@ -351,9 +363,9 @@ export async function editDataTable(
     align: c.align,
     sortable: c.sortable,
     ...(c.valueType === "number" ? { valueType: "number" as const } : {}),
-    ...(c.template && source.get() === "items" ? { template: true } : {}),
+    ...(c.template && source === "items" ? { template: true } : {}),
   }));
-  const resultRows: DataTableDesignRow[] = rows.get().map((row) => ({
+  const resultRows: DataTableDesignRow[] = rows.map((row) => ({
     id: row.id,
     cells: Object.fromEntries(
       resultColumns.map((column) => {
@@ -363,7 +375,7 @@ export async function editDataTable(
     ),
   }));
   return {
-    source: source.get(),
+    source,
     ...(persistKey.trim() ? { persistKey: persistKey.trim() } : {}),
     columns: resultColumns,
     rows: resultRows,

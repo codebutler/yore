@@ -71,10 +71,14 @@ export async function bootstrapCanvasUi() {
       bootPresentation.dispose();
     });
     cleanups.push(bindBootPresentation(bootPresentation));
+    // The page's own contextmenu event (a right click, a long press, the
+    // Menu key) raises the desktop's menu (browser-input.ts), so the router
+    // must not raise it again from the secondary press.
     const router = new DesktopInputRouter(
       host.inputRoots,
       owner.windows,
       skiaKeyboardIngress(host, desktop.keyboard, desktop.keyDelivery),
+      { contextMenu: "host-event" },
     );
     cleanups.push(() => {
       router.dispose();

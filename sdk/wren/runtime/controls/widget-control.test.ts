@@ -667,7 +667,7 @@ describe("only Box lays out a box's children", () => {
       DESIGNER_CONTROLS.filter((d) => d.rows.some((r) => r.key === "bordered")).map(
         (d) => d.widget,
       ),
-    ).toEqual(["Box", "ListView"]);
+    ).toEqual(["Box", "ListView", "WebView"]);
   });
 
   test("no generated class but Box is a Box", () => {

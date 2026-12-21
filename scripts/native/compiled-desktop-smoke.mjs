@@ -65,9 +65,9 @@ export async function smokePackagedDesktop(contents, repository, output, resizeH
       }
     }
     await writeFile(join(output, "desktop.png"), desktop.renderer.screenshot());
-    const { createPdfKitEngine } = await import("../../sdk/platform/native/pdfkit/engine.ts");
+    const { createPdfiumEngine } = await import("../../sdk/platform/pdfium/engine.ts");
     console.log("[package-smoke] starting PDF worker");
-    const pdf = createPdfKitEngine(join(contents, "Resources/native/libyore-skia.dylib"));
+    const pdf = createPdfiumEngine();
     try {
       const document = await pdf.engine.open(
         new Uint8Array(await readFile(join(repository, "documents/welcome.pdf"))),

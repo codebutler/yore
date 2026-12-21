@@ -106,7 +106,7 @@ const phase1 = await page.evaluate(async (TEST_KEY) => {
       gateway6: status.gateway6,
       gateway6Auto: status.gateway6Auto,
       identityAddress: status.identityAddress,
-      yore6Bindings: status.yore6.bindings.map((b) => ({ port: b.port, appId: b.appId })),
+      yore6Bindings: status.yore6.bindings.map((b) => ({ port: b.port, owner: b.owner })),
     },
   };
 }, TEST_KEY);

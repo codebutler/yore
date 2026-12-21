@@ -45,7 +45,12 @@ export class Throbber extends Widget {
     );
   }
 
-  /** Marks it busy (loading) or idle. */
+  /**
+   * Marks it busy (loading) or idle.
+   *
+   * @wren-design
+   * @wren-default false
+   */
   loading(on = true): this {
     this.#busy.set(on);
     return this.semantics({ busy: on });

@@ -54,7 +54,6 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "Cargo.lock",
     "src/lib.rs",
     "src/input.rs",
-    "src/pdfkit.rs",
     "src/apple/mod.rs",
     "src/apple/script_guard.rs",
     "src/macos/mod.rs",
@@ -73,7 +72,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "src/skia/native_loop.rs",
     "src/skia/metal.rs",
   ];
-  const rustFeatures = ["input", "pdfkit", "macos", "skia"];
+  const rustFeatures = ["input", "macos", "skia"];
   if (angleSource) {
     rustInputs.push("src/webgl.rs", "src/skia/webgl_image.rs");
     rustFeatures.push("webgl");

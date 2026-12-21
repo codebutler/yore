@@ -17,7 +17,11 @@ export type DesignRowKind =
   | "list"
   | "path"
   | "dockLayout"
-  | "readonly";
+  | "readonly"
+  /** A value only a formula gives (`@wren-design row=formula`): a list of
+   *  records, an id the program picks. The designer binds it and stores no
+   *  value for it. */
+  | "formula";
 
 /** What a text row's text is (`DesignRow.format`). */
 export type DesignTextFormat = "icon" | "tracks";

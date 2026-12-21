@@ -1,4 +1,4 @@
-import { contextMenuShielded } from "../../../platform/input.ts";
+import { contextMenuShielded, requestDesktopContextMenu } from "../../../platform/input.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
@@ -137,6 +137,18 @@ function throwFailures(failures: unknown[], message: string): void {
   if (failures.length > 1) throw new AggregateError(failures, message);
 }
 
+export interface DesktopInputRouterOptions {
+  /** Where the bare desktop's context-menu gesture comes from.
+   *  `"secondary-press"` (the default): a secondary press on the bare
+   *  desktop (a right click, or a touch host's long press) is the gesture,
+   *  and the router reports it (`requestDesktopContextMenu`) — the native
+   *  desktops, whose events have no context-menu event of their own.
+   *  `"host-event"`: the host reports its own (the browser's `contextmenu`,
+   *  which also covers a long press and the Menu key) through the input
+   *  observers, so the router must not report it again. */
+  readonly contextMenu?: "secondary-press" | "host-event";
+}
+
 /** Shared semantic pointer/wheel/key routing for one desktop composition.
  * Transport admission is supplied per event and never becomes stream state. */
 export class DesktopInputRouter {
@@ -168,11 +180,15 @@ export class DesktopInputRouter {
     return this.#disposed;
   }
 
+  readonly #contextFromPress: boolean;
+
   constructor(
     roots: DesktopInputRoots | DesktopNativeInput,
     windows: DesktopWindowSystem,
     keyboard: DesktopKeyboardIngress,
+    options: DesktopInputRouterOptions = {},
   ) {
+    this.#contextFromPress = (options.contextMenu ?? "secondary-press") === "secondary-press";
     this.#roots = "snapshot" in roots ? roots : null;
     this.#native = "target" in roots ? roots : null;
     this.#windows = windows;
@@ -202,15 +218,39 @@ export class DesktopInputRouter {
     }
     const operation = {};
     this.#pointerOperations.set(id, operation);
+    let taken: boolean;
     try {
       const existing = this.#pointerRoutes.get(id);
-      if (existing) return this.#continuePointer(existing, id, sample, admission, operation);
-      if (sample.type === "down") return this.#beginPointer(id, sample, admission, operation);
-      if (sample.type === "up") return false;
-      return this.#hover(id, sample, admission, operation);
+      if (existing) taken = this.#continuePointer(existing, id, sample, admission, operation);
+      else if (sample.type === "down") taken = this.#beginPointer(id, sample, admission, operation);
+      else if (sample.type === "up") taken = false;
+      else taken = this.#hover(id, sample, admission, operation);
     } finally {
       if (this.#pointerOperations.get(id) === operation) this.#pointerOperations.delete(id);
     }
+    // After the press is routed (the desktop surface takes its focus), as a
+    // browser's contextmenu follows its pointerdown.
+    if (
+      this.#contextFromPress &&
+      sample.type === "down" &&
+      sample.button === 2 &&
+      sample.background === true &&
+      !this.#isDisposed() &&
+      admission.current()
+    ) {
+      const modifiers = sample.modifiers;
+      const outcome = requestDesktopContextMenu({
+        x: sample.x,
+        y: sample.y,
+        shift: modifiers?.shift ?? false,
+        ctrl: modifiers?.ctrl ?? false,
+        alt: modifiers?.alt ?? false,
+        meta: modifiers?.meta ?? false,
+      });
+      if (readLocalStorage("yore.desktop.contextDebug") === "1")
+        console.log("[desktop-context]", JSON.stringify({ x: sample.x, y: sample.y, outcome }));
+    }
+    return taken;
   }
 
   wheel(sample: DesktopWheelSample, admission: DesktopInputAdmission): boolean {

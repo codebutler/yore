@@ -838,13 +838,12 @@ export async function startNativeDesktop(options: {
     if (!hasGeneratedBindingsSource())
       cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
     if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
-    const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
+    // PDFium, the engine every host binds (sdk/platform/pdfium/), in a worker.
+    const [{ bindPdfEngine }, { createPdfiumEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
-      import("../../sdk/platform/native/pdfkit/engine.ts"),
+      import("../../sdk/platform/pdfium/engine.ts"),
     ]);
-    const pdf = createPdfKitEngine(options.library, {
-      debug: process.env["YORE_PDFKIT_DEBUG"] === "1",
-    });
+    const pdf = createPdfiumEngine();
     cleanups.push(bindPdfEngine(pdf.engine));
     cleanups.push(() => pdf.dispose());
     const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([
@@ -1756,14 +1755,6 @@ export async function startNativeDesktop(options: {
               },
               admission,
             );
-          if (kind === 3 && button === 2)
-            observeInput({
-              type: "contextmenu",
-              sample: { x: eventValue(2), y: eventValue(3), ...mods },
-              background: skiaDesktopBackgroundAt(renderer.host, eventValue(2), eventValue(3)),
-              // There is no additional OS context-menu default after observation.
-              consume() {},
-            });
           if (kind === 4 && buttons === 0) renderer.window.capture(false);
         } else if (kind === 5) {
           revokeRemoteDesktopControl();

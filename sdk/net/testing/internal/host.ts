@@ -45,7 +45,18 @@ export interface NetChatMember {
   leave(): Promise<void>;
 }
 
-/** The fake network a test drives: what `FakeNet.*` calls. */
+/** Another desktop on the test's YoreNews (`FakeNet.news.peer`). */
+export interface NetNewsPeer {
+  readonly name: string;
+  readonly pubkey: string;
+  readonly joined: boolean;
+  /** Publishes a post; resolves to its id once the program has handled it. */
+  post(title: string, body: string): Promise<string>;
+  /** The titles of the posts this desktop has from others, newest first. */
+  received(): Promise<readonly string[]>;
+  leave(): Promise<void>;
+}
+
 /** A server the test plays on the fake network (`FakeNet.sockets.listen`). */
 export interface NetSocketServer {
   readonly port: number;
@@ -55,7 +66,11 @@ export interface NetSocketServer {
   close(): Promise<void>;
 }
 
+/** The fake network a test drives: what `FakeNet.*` calls. */
 export interface NetFakeSet {
+  readonly news: {
+    peer(name: string): Promise<NetNewsPeer>;
+  };
   readonly rooms: {
     join(name: string, peer: string, app: string | null): Promise<NetRoomPeer>;
     sent(): readonly NetSentMessage[];

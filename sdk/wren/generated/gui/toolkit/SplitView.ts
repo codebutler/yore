@@ -51,7 +51,42 @@ export const SplitView = defineClass("SplitView", {
   props: {
     paneA: prop(t.handle(Widget), "The first pane (left, or top).", { readOnly: true }),
     paneB: prop(t.handle(Widget), "The second pane (right, or bottom).", { readOnly: true }),
-    divider: prop(t.handle(Box), "The draggable divider between them.", { readOnly: true }),
+    orientation: prop(
+      t.enum(["horizontal", "vertical"]),
+      'Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.',
+      {
+        wren: { get: "return this.getOrientation()", set: "this.orientation(value)" },
+        reads: t.enum(["horizontal", "vertical"]),
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+      },
+    ),
+    mobileBehavior: prop(
+      t.enum(["drawer", "drill", "stack", "none"]),
+      'How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.',
+      {
+        wren: { get: "return this.getMobileBehavior()", set: "this.mobileBehavior(value)" },
+        reads: t.enum(["drawer", "drill", "stack", "none"]),
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
+      },
+    ),
+    backLabel: prop(
+      t.string,
+      'The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).',
+      {
+        wren: { get: "return this.getBackLabel()", set: "this.backLabel(value)" },
+        bind: "bindBackLabel",
+        reads: t.string,
+      },
+    ),
+    phonePane: prop(
+      t.enum(["first", "second"]),
+      'Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.',
+      {
+        wren: { get: "return this.getPhonePane()", set: "this.phonePane(value)" },
+        reads: t.enum(["first", "second"]),
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+      },
+    ),
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
       wren: { get: "return this.isShowA()", set: "this.showA(value)" },
       bind: "bindShowA",
@@ -70,8 +105,70 @@ export const SplitView = defineClass("SplitView", {
         reads: t.optional(t.num),
       },
     ),
+    divider: prop(t.handle(Box), "The draggable divider between the panes.", { readOnly: true }),
   },
   methods: {
+    orientation: method(
+      { value: t.enum(["horizontal", "vertical"]) },
+      t.void,
+      'Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+      },
+    ),
+    getOrientation: method(
+      {},
+      t.enum(["horizontal", "vertical"]),
+      'How the panes are laid out: "horizontal" (side by side) or "vertical".',
+    ),
+    mobileBehavior: method(
+      { value: t.enum(["drawer", "drill", "stack", "none"]) },
+      t.void,
+      'How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
+      },
+    ),
+    getMobileBehavior: method(
+      {},
+      t.enum(["drawer", "drill", "stack", "none"]),
+      'How the split adapts on a phone: "drawer", "drill", "stack" or "none".',
+    ),
+    backLabel: method(
+      { text: t.string },
+      t.void,
+      'The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).',
+      { fluent: true, nowait: true },
+    ),
+    getBackLabel: method({}, t.string, "The back bar's text on a phone."),
+    bindBackLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`backLabel()` that follows a signal (the folder a list shows).",
+      {
+        wren: 'Signal.bind_(this, "backLabel", signal) {|v| this.backLabel(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    phonePane: method(
+      { pane: t.enum(["first", "second"]) },
+      t.void,
+      'Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+      },
+    ),
+    getPhonePane: method(
+      {},
+      t.enum(["first", "second"]),
+      'The pane a phone shows when it shows one at a time: "first" or "second".',
+    ),
     showA: method(
       { on: t.optional(t.bool) },
       t.void,

@@ -198,14 +198,16 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(files).toContain("apps/atlas/world.json");
 });
 
-test("Viewer carries the PDFKit worker its PDF binding starts", async () => {
+test("Viewer carries the PDFium worker its PDF binding starts, and PDFium's module", async () => {
   const graph = [
     "apps/viewer/manifest.ts",
     ...(await reachedBindings("apps/viewer/manifest.ts", SERVICE_BINDINGS)).map(
       (row) => row.binding,
     ),
   ];
-  expect(packagedWorkers(graph).programs).toContain("sdk/platform/native/pdfkit/worker.ts");
+  const packaged = packagedWorkers(graph);
+  expect(packaged.programs).toContain("sdk/platform/pdfium/worker.ts");
+  expect(packaged.files).toContain("vendor/pdfium/pdfium.wasm");
 });
 
 test("a packaged module worker starts its compiled program, which reads its data and starts workers", async () => {

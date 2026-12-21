@@ -85,7 +85,7 @@ const COLLECTOR = `(() => {
       const t = Math.round(performance.now() - state.t0);
       if (noise.test(text)) {
         if (/ done /.test(text)) { state.evalDone++; state.lastEvalDone = t; }
-      } else state.lines.push({ t, level, text: text.slice(0, 4000) });
+      } else state.lines.push({ t, level, text: text.slice(0, text.startsWith("[gecko-thread]") ? 65536 : 4000) });
       native(...args);
     };
   }

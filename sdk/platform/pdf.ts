@@ -3,13 +3,13 @@
 // draws a page into pixels — all as values. It knows nothing of how pages are
 // shown: PdfPages is shared toolkit code over this seam, and a renderer draws
 // one page at a time from a document's id
-// (renderer/pdf-page-contract.ts) — the DOM renderer with pdf.js's own canvas
-// and text layer, Skia from `rasterize` and `textRuns`.
+// (renderer/pdf-page-contract.ts), both renderers from `rasterize` and
+// `textRuns`.
 //
-// The browser host binds pdf.js (vendors/pdfjs.ts) at boot. A host that binds
-// none gets an error naming the missing binding, never a silent fallback.
-// (pdf.js does not load under Bun: its module needs DOMMatrix, Path2D and a 2D
-// canvas, which only a browser supplies. The native desktop binds PDFKit.)
+// Every host binds the same engine, PDFium compiled to WebAssembly in a
+// worker (pdfium/engine.ts): the browser at boot, the native desktops and a
+// packaged app that reaches this seam. A host that binds none gets an error
+// naming the missing binding, never a silent fallback.
 
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 
@@ -101,7 +101,7 @@ export interface PdfEngine {
 
 let bound: PdfEngine | null = null;
 
-/** Binds the host's PDF engine (the browser host binds pdf.js at boot). */
+/** Binds the host's PDF engine (PDFium, pdfium/engine.ts). */
 export function bindPdfEngine(engine: PdfEngine): () => void {
   if (bound) throw new Error("A PDF engine is already bound");
   bound = engine;

@@ -96,7 +96,7 @@ if (ENVIRONMENT_IS_PTHREAD) {
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: /tmp/tmpi98nttiy.js
+// include: /tmp/tmp98w4zvjg.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
@@ -5804,15 +5804,15 @@ Module["expectedDataFileDownloads"]++;
   });
 })();
 
-// end include: /tmp/tmpi98nttiy.js
-// include: /tmp/tmpj87dq3mf.js
+// end include: /tmp/tmp98w4zvjg.js
+// include: /tmp/tmprjkvhhq1.js
 // All the pre-js content up to here must remain later on, we need to run
 // it.
 if ((typeof ENVIRONMENT_IS_WASM_WORKER != "undefined" && ENVIRONMENT_IS_WASM_WORKER) || (typeof ENVIRONMENT_IS_PTHREAD != "undefined" && ENVIRONMENT_IS_PTHREAD) || (typeof ENVIRONMENT_IS_AUDIO_WORKLET != "undefined" && ENVIRONMENT_IS_AUDIO_WORKLET)) Module["preRun"] = [];
 
 var necessaryPreJSTasks = Module["preRun"].slice();
 
-// end include: /tmp/tmpj87dq3mf.js
+// end include: /tmp/tmprjkvhhq1.js
 // include: /home/runner/work/firefox-wasm/firefox-wasm/gecko.js/runtime-lifecycle.js
 // Runs inside each MODULARIZE factory, before worker allocation/instantiation.
 // Gecko has no safe synchronous XPCOM shutdown from the embedding thread. Stop
@@ -5869,14 +5869,14 @@ if (!ENVIRONMENT_IS_PTHREAD) {
 }
 
 // end include: /home/runner/work/firefox-wasm/firefox-wasm/gecko.js/runtime-lifecycle.js
-// include: /tmp/tmp68rri75j.js
+// include: /tmp/tmpq4cmlawu.js
 if (!Module["preRun"]) throw "Module.preRun should exist because file support used it; did a pre-js delete it?";
 
 necessaryPreJSTasks.forEach(task => {
   if (Module["preRun"].indexOf(task) < 0) throw "All preRun tasks that exist before user pre-js code should remain after; did you replace Module or modify Module.preRun?";
 });
 
-// end include: /tmp/tmp68rri75j.js
+// end include: /tmp/tmpq4cmlawu.js
 var programArgs = [];
 
 var thisProgram = "./this.program";

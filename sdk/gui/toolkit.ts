@@ -106,12 +106,7 @@ export { slashCrumbs } from "./internal/widgets/address-field.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";
 export { TabbedPane } from "./internal/widgets/tabbed-pane.ts";
-export { Table } from "./internal/widgets/table.ts";
-export { TableBody } from "./internal/widgets/table-body.ts";
-export { TableCell } from "./internal/widgets/table-cell.ts";
-export { TableHead } from "./internal/widgets/table-head.ts";
-export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
-export { TableRow } from "./internal/widgets/table-row.ts";
+export * from "./table.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export {
   Window,

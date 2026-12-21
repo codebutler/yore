@@ -1784,6 +1784,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
       },
       getGridRowSizes: (_a, _c) => o.getGridRowSizes(),
       getGridColumns: (_a, _c) => o.getGridColumns(),
+      scrolling: (a, _c) => {
+        o.scrolling(a.value);
+      },
+      getScrolling: (_a, _c) => o.getScrolling(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));
       },
@@ -2123,10 +2127,21 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
     props: { ...base.props },
     methods: {
       ...base.methods,
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
       value: (a, _c) => {
         o.value(a.text);
       },
       getValue: (_a, _c) => o.getValue(),
+      placeholder: (a, _c) => {
+        o.placeholder(a.text);
+      },
+      getPlaceholder: (_a, _c) => o.getPlaceholder(),
       spellcheck: (a, _c) => {
         o.spellcheck(nul(a.value));
       },
@@ -2228,115 +2243,6 @@ export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPan
   };
 };
 export const wrapTabbedPane = handleClass(D.TabbedPane, M.TabbedPane, membersTabbedPane);
-export const membersTable = (o: M.Table): ClassImpl<typeof D.Table> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      head: (_a, _c) => {
-        const r = o.head();
-        return wrapTableHead.wrap(r);
-      },
-      body: (_a, _c) => {
-        const r = o.body();
-        return wrapTableBody.wrap(r);
-      },
-      fixedLayout: (_a, _c) => {
-        o.fixedLayout();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTable = handleClass(D.Table, M.Table, membersTable);
-export const membersTableBody = (o: M.TableBody): ClassImpl<typeof D.TableBody> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      row: (_a, _c) => {
-        const r = o.row();
-        return wrapTableRow.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableBody = handleClass(D.TableBody, M.TableBody, membersTableBody);
-export const membersTableCell = (o: M.TableCell): ClassImpl<typeof D.TableCell> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      columnSpan: (a, _c) => {
-        o.columnSpan(nul(a.value));
-      },
-      getColumnSpan: (_a, _c) => {
-        const r = o.getColumnSpan();
-        return nul(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableCell = handleClass(D.TableCell, M.TableCell, membersTableCell);
-export const membersTableHead = (o: M.TableHead): ClassImpl<typeof D.TableHead> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      row: (_a, _c) => {
-        const r = o.row();
-        return wrapTableRow.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableHead = handleClass(D.TableHead, M.TableHead, membersTableHead);
-export const membersTableHeaderCell = (
-  o: M.TableHeaderCell,
-): ClassImpl<typeof D.TableHeaderCell> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      dataHeader: (a, _c) => {
-        o.dataHeader(opt(a.sortable));
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableHeaderCell = handleClass(
-  D.TableHeaderCell,
-  M.TableHeaderCell,
-  membersTableHeaderCell,
-);
-export const membersTableRow = (o: M.TableRow): ClassImpl<typeof D.TableRow> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      cell: (a, _c) => {
-        const r = o.cell(opt(a.text));
-        return wrapTableCell.wrap(r);
-      },
-      headerCell: (a, _c) => {
-        const r = o.headerCell(opt(a.text));
-        return wrapTableHeaderCell.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableRow = handleClass(D.TableRow, M.TableRow, membersTableRow);
 export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => {
   const base = membersTextControl(o);
   return {
@@ -2926,6 +2832,22 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
     },
     methods: {
       ...base.methods,
+      orientation: (a, _c) => {
+        o.orientation(a.value);
+      },
+      getOrientation: (_a, _c) => o.getOrientation(),
+      mobileBehavior: (a, _c) => {
+        o.mobileBehavior(a.value);
+      },
+      getMobileBehavior: (_a, _c) => o.getMobileBehavior(),
+      backLabel: (a, _c) => {
+        o.backLabel(a.text);
+      },
+      getBackLabel: (_a, _c) => o.getBackLabel(),
+      phonePane: (a, _c) => {
+        o.phonePane(a.pane);
+      },
+      getPhonePane: (_a, _c) => o.getPhonePane(),
       showA: (a, _c) => {
         o.showA(opt(a.on));
       },
@@ -3134,12 +3056,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.Table, { new: (_a, _c) => wrapTable.wrap(new M.Table()) }),
-  constructorsOf(D.TableBody, {}),
-  constructorsOf(D.TableCell, {}),
-  constructorsOf(D.TableHead, {}),
-  constructorsOf(D.TableHeaderCell, {}),
-  constructorsOf(D.TableRow, {}),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
   constructorsOf(D.Window, {
     new: (a, _c) =>

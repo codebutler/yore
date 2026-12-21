@@ -54,6 +54,17 @@ export const SearchFieldDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description:
+        "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
       key: "cursor",
       label: "Cursor",
       description: "The pointer's look over the widget (null: its parent's).",
@@ -213,6 +224,15 @@ export const SearchFieldDesign: DesignerControl = {
       setter: "margin",
       reader: "getMargin",
       default: "0",
+    },
+    {
+      key: "placeholder",
+      label: "Placeholder",
+      description: "The hint shown while it is empty (and its accessible name).",
+      kind: "text",
+      setter: "placeholder",
+      reader: "getPlaceholder",
+      default: "Find",
     },
     {
       key: "tag",

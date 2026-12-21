@@ -235,6 +235,18 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   already in `<skia>/out/Ios-<target>`, no `gn gen`/`ninja`) and
   `--prebuilt-sdl` (link `<natives dir>/sdl` as installed). Copy an existing
   natives dir to `--out` first so its SDL install is there.
+- It writes `<natives dir>/template.stamp.json`: the checkout's commit and a
+  sha256 of every native source the template is linked from (yore-native, the
+  Skia bindings, Yoga's bridge, the entry, the Skia and Yoga pins, and the two
+  link scripts; `scripts/native/bun-ios/template-stamp.ts` lists them).
+  `build-app.ts --ios-sim|--ios` and `build-ios-desktop.ts` refuse a template
+  whose stamp differs from their checkout, naming each changed, new or removed
+  file, a template with no stamp, and one replaced without its stamp.
+  `--allow-stale-template` builds anyway and prints what differs.
+  yore-native's macOS-only modules (`macos/`, `pdfkit.rs`, `probes/`,
+  `rtc.rs`, `webgl.rs` and the binaries) are left out of the stamp, so a
+  macOS-only change does not make an iOS template stale. The checkout needs
+  `bun install`, because the stamp step reads zod.
 
 **3. Build and launch.** Compile with a macOS fork Bun of the same revision:
 `vendor/bun/build.sh`'s Bun, or the `bun-ios` macOS build from step 1.

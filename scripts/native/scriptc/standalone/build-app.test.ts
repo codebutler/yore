@@ -227,6 +227,20 @@ test("--loop appkit needs a Bun build whose runtime exports the idle-wait hook",
   );
 });
 
+test("an iOS build refuses a template with no stamp before it builds anything", async () => {
+  const template = join(folder, "unstamped-template");
+  await writeFile(template, "not a template");
+  const bundle = join(folder, "Unstamped.app");
+  const args = ["--bun", "--aot", "--ios-sim", template, "--version", "0.1.0", "--bundle", bundle];
+  const message = await rejection(buildApp("calc", [...args, join(folder, "unstamped")]));
+  expect(message).toContain("no readable stamp");
+  expect(message).toContain("build-natives.sh");
+  expect(message).toContain("--allow-stale-template");
+  expect(await rejection(buildApp("calc", ["--allow-stale-template", "out"]))).toBe(
+    "--allow-stale-template is about an iOS template: give --ios-sim or --ios",
+  );
+});
+
 test("an appkit-loop entry sets the loop's mode before anything imports the loop", async () => {
   const out = join(folder, "glyphs-entry");
   await mkdir(out);

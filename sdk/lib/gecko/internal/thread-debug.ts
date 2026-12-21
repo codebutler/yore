@@ -1,6 +1,7 @@
 // Track the first pthread run (the app thread) before importing the engine.
 // Background worker errors can leave that thread healthy, so only its death
-// stops the session. Detailed debug mode injects a classic pthread prelude.
+// stops the session. Detailed debug mode runs inside the module pthread
+// bootstrap (gecko-pthread.ts) and reports back via `geckoThread` messages.
 
 type ThreadReport = {
   geckoThread: "run" | "compiles" | "probe" | "death";
@@ -16,88 +17,6 @@ type ThreadReport = {
   stack?: string;
   memBytes?: number;
 };
-
-function pthreadPreludeDetailed(name: string): void {
-  (Error as ErrorConstructor & { stackTraceLimit: number }).stackTraceLimit = Infinity;
-  let ptr: unknown = null;
-  let compiles = 0;
-  let lastReport = 0;
-  const report = (entry: Omit<ThreadReport, "name" | "ptr">) => {
-    self.postMessage({ ...entry, name, ptr });
-  };
-  let pendingProbe: WebAssembly.Instance | null = null;
-  // The engine's shared linear memory, from the first instance that imports
-  // one: a death reports its size, to tell a full 4 GiB heap from corruption.
-  let memory: WebAssembly.Memory | null = null;
-  const reportProbe = () => {
-    if (!pendingProbe) return;
-    const depth = Number((pendingProbe.exports.d as () => unknown)());
-    if (depth < 50) return;
-    report({
-      geckoThread: "probe",
-      depth,
-      limit: Math.max(200000, Math.min(2800000, Math.floor(depth * 800 * 0.6))),
-    });
-    pendingProbe = null;
-  };
-  self.addEventListener("message", (event: MessageEvent<unknown>) => {
-    const data = event.data;
-    if (!data || typeof data !== "object" || !("cmd" in data) || data.cmd !== 2) return;
-    if (!("pthread_ptr" in data) || !("start_routine" in data) || !("arg" in data)) return;
-    ptr = data.pthread_ptr;
-    report({ geckoThread: "run", start: data.start_routine, arg: data.arg });
-  });
-  const death = (reason: unknown) => {
-    const error = reason as { message?: string; stack?: string } | null;
-    if (compiles) report({ geckoThread: "compiles", n: compiles, at: performance.now() });
-    report({
-      geckoThread: "death",
-      message: error?.message || String(reason),
-      stack: error?.stack || "",
-      memBytes: memory ? memory.buffer.byteLength : undefined,
-    });
-  };
-  self.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
-    death(event.reason);
-  });
-  self.addEventListener("error", (event: ErrorEvent) => {
-    death(event.error || event.message);
-  });
-
-  const OriginalModule = WebAssembly.Module;
-  WebAssembly.Module = new Proxy(OriginalModule, {
-    construct(target, args: unknown[]) {
-      reportProbe();
-      // Reflect constructs this exact native constructor; argument validation stays native.
-      const module = Reflect.construct(target, args, target) as WebAssembly.Module;
-      compiles++;
-      const now = performance.now();
-      if (compiles === 1 || now - lastReport >= 2000) {
-        report({ geckoThread: "compiles", n: compiles, at: now });
-        lastReport = now;
-      }
-      return module;
-    },
-  });
-  const OriginalInstance = WebAssembly.Instance;
-  WebAssembly.Instance = new Proxy(OriginalInstance, {
-    construct(target, args: unknown[]) {
-      reportProbe();
-      if (!memory && args[1] && typeof args[1] === "object")
-        scan: for (const ns of Object.values(args[1] as Record<string, unknown>))
-          for (const value of Object.values((ns ?? {}) as Record<string, unknown>))
-            if (value instanceof WebAssembly.Memory) {
-              memory = value;
-              break scan;
-            }
-      const instance = Reflect.construct(target, args, target) as WebAssembly.Instance;
-      const exports = instance.exports;
-      if (typeof exports.r === "function" && typeof exports.d === "function")
-        pendingProbe = instance;
-      return instance;
-    },
-  });
-}
 
 function stackSummary(stack: string): string {
   const frames = stack.split("\n").filter((line) => /^\s*at /.test(line));
@@ -127,31 +46,10 @@ function stackSummary(stack: string): string {
 
 export function installGeckoThreadDebug(
   enabled: boolean,
-  detailed: boolean,
+  _detailed: boolean,
   diagnostics?: () => Record<string, number | null> | null,
   sessionDebug = false,
 ): void {
-  if (enabled && detailed) {
-    // The engine gives pthreads its own source Blob. Insert the prelude into
-    // that Blob so self.location and Emscripten's script URL stay intact.
-    const BaseBlob = self.Blob;
-    self.Blob = new Proxy(BaseBlob, {
-      construct(target, args: unknown[]) {
-        const [parts, options] = args;
-        if (
-          Array.isArray(parts) &&
-          parts.length === 1 &&
-          typeof parts[0] === "string" &&
-          parts[0].length > 100_000 &&
-          parts[0].includes("onunhandledrejection")
-        ) {
-          const source = `if (self.name?.startsWith("em-pthread")) (${pthreadPreludeDetailed.toString()})(self.name);\n${parts[0]}`;
-          return Reflect.construct(target, [[source], options], target) as Blob;
-        }
-        return Reflect.construct(target, args, target) as Blob;
-      },
-    });
-  }
   const BaseWorker = self.Worker;
   const log = (text: string) => {
     self.postMessage({ type: "thread-log", text });
@@ -199,6 +97,7 @@ export function installGeckoThreadDebug(
       this.threadName = name;
       if (enabled) log(`[gecko-thread] worker ${name} classic=${String(classic)}`);
       let fatal = false;
+      let deathReported = false;
       const stop = (detail: string) => {
         if (fatal) return;
         fatal = true;
@@ -235,6 +134,7 @@ export function installGeckoThreadDebug(
               );
               break;
             case "death":
+              deathReported = true;
               log(
                 `[gecko-thread] DEATH ${prefix} ${String(data.message)}` +
                   (data.memBytes === undefined ? "" : ` memBytes=${String(data.memBytes)}`),
@@ -256,7 +156,7 @@ export function installGeckoThreadDebug(
           log(
             `[gecko-thread] pthread error ptr=${String(this.threadPtr)} name=${name}: ${event.message || "worker error"}`,
           );
-        if (enabled && !fatal) {
+        if (enabled && !fatal && !deathReported) {
           const prefix = `ptr=${String(this.threadPtr)} name=${name}`;
           log(`[gecko-thread] DEATH ${prefix} ${event.message}`);
           const stack = (event.error as Error | null)?.stack;

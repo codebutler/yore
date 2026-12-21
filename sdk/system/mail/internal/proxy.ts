@@ -1,6 +1,6 @@
 // proxy.ts — Mail yore6/gateway proxy plugin (SMTP on 25/587, IMAP4rev1 on 143).
-// Loaded lazily via apps/mail's manifest `proxy:` declaration without opening
-// the Mail UI.
+// Loaded lazily through YorePost's system proxy declaration
+// (proxy-manifest.ts, vnet's system-proxies.ts), whether or not Mail runs.
 
 import type { ProxyConn, ProxyModule } from "../../vnet/internal/proxy/types.ts";
 import { splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";

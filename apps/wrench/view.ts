@@ -86,6 +86,7 @@ import {
   Style,
   Text,
   ListView,
+  Sizing,
 } from "../../sdk/gui/toolkit.ts";
 import { recordView } from "./record-view.ts";
 
@@ -2093,7 +2094,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     /** A control's props as the design surface paints them (F16 § 5.5): a
      *  bound row the preview read shows that value; before it lands (or when
      *  it failed on a row), a bound text-shaped row shows its formula
-     *  (`= left.value`) and every other bound row paints its default, which
+     *  (`= left.value`; not a formatted one, an icon's name) and every
+     *  other bound row paints its default, which
      *  the bind already stored. The document is never written. */
     function designProps(control: ControlSpec): Readonly<Record<string, PropValue>> {
       const binds = Object.entries(control.binds ?? {});
@@ -2107,8 +2109,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           out[key] = value;
           continue;
         }
-        const kind = rows.find((p) => p.key === key)?.kind;
-        if (kind === "text" || kind === "multiline") out[key] = `= ${bind.formula}`;
+        // Text that says what it is (an icon's name, a grid's tracks) is
+        // never a formula's text: the row paints its default.
+        const row = rows.find((p) => p.key === key);
+        if ((row?.kind === "text" && !row.format) || row?.kind === "multiline")
+          out[key] = `= ${bind.formula}`;
       }
       return out;
     }
@@ -2338,7 +2343,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const instance = kind.build("design", designProps(item.control));
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
-        instance.widget.widthSizing("fill").heightSizing("fill");
+        // Its content never holds the wrapper open (a row whose ellipsized
+        // Text is wider than the row): the wrapper's size is the item's.
+        instance.widget.widthSizing(Sizing.fill({ min: 0 })).heightSizing(Sizing.fill({ min: 0 }));
         // Its slots (a SplitView's panes, a TabbedPane's pages — one per tab,
         // so again whenever its Tabs change) hold the controls placed in
         // them; a Toolbar lays its controls out itself, in its own widget.

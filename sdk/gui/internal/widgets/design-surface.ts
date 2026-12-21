@@ -662,8 +662,14 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         if (own instanceof Box) {
           // A Box content is the flow box, as a running form's Box is: its
           // own border and padding inset the children.
+          // Its children never hold it open past the wrapper (a Fill row
+          // whose ellipsized Text is wider than the row).
           applyFlowLayout(
-            own.relative().boxBorder().widthSizing("fill").heightSizing("fill"),
+            own
+              .relative()
+              .boxBorder()
+              .widthSizing(Sizing.fill({ min: 0 }))
+              .heightSizing(Sizing.fill({ min: 0 })),
             item.flow,
           );
           continue;
@@ -1878,7 +1884,14 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
 type DesignModes = { width: SizingMode; height: SizingMode };
 
 function axisSizing(mode: SizingMode, size: number): AxisSizing {
-  return mode === "fill" ? Sizing.fill() : mode === "hug" ? Sizing.hug() : Sizing.fixed(size);
+  // A Fill child may shrink below its content's natural size, as the
+  // control itself does on a running form: the wrapper must not hold the
+  // row open at its content's width (a nowrap, ellipsized Text's).
+  return mode === "fill"
+    ? Sizing.fill({ min: 0 })
+    : mode === "hug"
+      ? Sizing.hug()
+      : Sizing.fixed(size);
 }
 
 /** Figma's size readout: "120 × Hug", centred under a lone selected item.

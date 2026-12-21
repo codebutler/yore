@@ -32,6 +32,7 @@ import {
   type GeneratedBindingsSource,
 } from "../../generated-bindings-source.ts";
 import { sketchRows } from "../spec-model.ts";
+import { SIZING_KEY } from "../layout.ts";
 import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import { stateStyles } from "./state-styles.ts";
 import type {
@@ -47,6 +48,12 @@ import type {
 /** Rows the designer keeps but does not apply: what they do is run-time
  *  behaviour. */
 const RUN_ONLY: ReadonlySet<string> = new Set(["visible", "draggable", "allowDrop", "dropFilter"]);
+
+/** Rows the designer keeps but does not apply to the widget: the design
+ *  surface's wrapper around it is sized by them, and the widget fills the
+ *  wrapper (a Fill widget would otherwise hold its wrapper open at its
+ *  content's width). */
+const SURFACE_SIZED: ReadonlySet<string> = new Set([SIZING_KEY.width, SIZING_KEY.height]);
 
 /** Every control's widget class, found in the toolkit by the name the
  *  generator gave it (every public widget is a control, G1.5). */
@@ -341,7 +348,7 @@ export function widgetControlType(
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
-      if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
+      if (mode === "design" && (RUN_ONLY.has(key) || SURFACE_SIZED.has(key))) values[key] = value;
       else if (row) call(row, value);
       else {
         const member = accessor(key);
@@ -358,7 +365,12 @@ export function widgetControlType(
       const row = rows.get(key);
       // A derived row's value was set on purpose (even one equal to what the
       // widget reads now): a later look or glyph must not take it back.
-      if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
+      if (
+        !row ||
+        row.derived ||
+        key in values ||
+        (mode === "design" && (RUN_ONLY.has(key) || SURFACE_SIZED.has(key)))
+      )
         return false;
       if (read(row) === value) return true;
       // A value at what a widget built from nothing reads, never put on this
@@ -485,7 +497,9 @@ export function widgetControlType(
         // A template column's cell (`@wren-cells`): a box the designer puts
         // in the column's first sketched cell (designCells), as wide as the
         // column; its height is the template's.
-        const cell = containerWidget().relative().widthSizing("fill").minW(0);
+        const cell = containerWidget()
+          .relative()
+          .widthSizing(Toolkit.Sizing.fill({ min: 0 }));
         made.set(name, cell);
         return cell;
       }

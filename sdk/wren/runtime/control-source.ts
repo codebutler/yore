@@ -640,7 +640,7 @@ export function buildClassSource(unit: BuildUnit): string {
         // The cell is one box its controls sit on as on a form: as wide as
         // its column and as tall as the template reaches. It paints nothing
         // and clips nothing of its own: the table's cell does both.
-        `    var root = ${CONTAINER_CLASS}.new().relative().widthSizing("fill").height(${String(cell.size.height)}).minW(0).z(0)`,
+        `    var root = ${CONTAINER_CLASS}.new().relative().widthSizing(${sizingLiteral({ mode: "fill", min: 0 })}).height(${String(cell.size.height)}).z(0)`,
         ...scopeSource({
           controls: cell.controls,
           frame: cell.size,

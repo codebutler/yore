@@ -1223,8 +1223,68 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   const traits = { contentMinimum: !(element instanceof HTMLCanvasElement) };
   for (const [property, value] of layoutDeclarations(changes, traits))
     setStyle(style, property, value);
+  if (isReplaced(element) && STRETCH_KEYS.some((key) => key in changes)) stretchReplaced(element);
   if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
+}
+
+/** An element whose `auto` size is its own intrinsic size (a canvas's
+ *  backing, an image's pixels), not the space its offsets leave. */
+function isReplaced(element: HTMLElement): boolean {
+  return (
+    element instanceof HTMLCanvasElement ||
+    element instanceof HTMLImageElement ||
+    element instanceof HTMLVideoElement
+  );
+}
+
+/** The layout keys that decide whether a positioned axis is Fill. */
+const STRETCH_KEYS: readonly (keyof LayoutState)[] = [
+  "position",
+  "mode",
+  "inset",
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "width",
+  "height",
+];
+
+/** CSS's keyword for "fill the space the offsets leave", where supported. */
+let stretchKeyword: string | undefined;
+function stretchValue(): string {
+  stretchKeyword ??=
+    typeof CSS !== "undefined" && CSS.supports("width", "stretch")
+      ? "stretch"
+      : "-webkit-fill-available";
+  return stretchKeyword;
+}
+
+/** Positioned Fill is `auto` between two offsets (sdk/gui/sizing.ts), which
+ *  stretches a box but leaves a replaced element at its intrinsic size: a
+ *  Fill canvas drew at the default 300x150, or at its backing (Clock's face,
+ *  140 in a 180 box). Such an axis is written as `stretch` instead, which
+ *  fills the same space for any element (Yoga, under Skia, already does). */
+function stretchReplaced(element: HTMLElement): void {
+  const style = element.style;
+  const positioned = style.position === "absolute" || style.position === "fixed";
+  for (const [axis, start, end] of [
+    ["width", "left", "right"],
+    ["height", "top", "bottom"],
+  ] as const) {
+    const current = style.getPropertyValue(axis);
+    const stretched = current === "stretch" || current === "-webkit-fill-available";
+    const between =
+      positioned &&
+      (current === "auto" || stretched) &&
+      style.getPropertyValue(start) !== "" &&
+      style.getPropertyValue(start) !== "auto" &&
+      style.getPropertyValue(end) !== "" &&
+      style.getPropertyValue(end) !== "auto";
+    if (between && !stretched) style.setProperty(axis, stretchValue());
+    else if (!between && stretched) style.setProperty(axis, "auto");
+  }
 }
 
 const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;

@@ -90,32 +90,34 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
       effect(() => {
         const upright = vertical.get();
         const hosted = taskbarOwnsFrame();
+        const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
         if (hosted) {
-          const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
           placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
+        // Keep the bar's explicit thickness even while hosted: before
+        // shellMounted() adopts #yore-taskbar into its host canvas, it sits on
+        // document.body and inset:0 / 100% would stretch it to the whole
+        // viewport (clamping early-boot windows to y: 0 in initEdge).
         widgetKernel(root)
           .layout({
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
             top: hosted || atTop.get() || upright ? px(0) : undefined,
-            right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
-            bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
-            left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
+            right: hosted ? undefined : atRight.get() ? px(0) : upright ? undefined : px(0),
+            bottom: hosted ? undefined : atBottom.get() || upright ? px(0) : undefined,
+            left: hosted || atLeft.get() || !upright ? px(0) : undefined,
           })
-          .w(hosted ? percent(100) : upright ? 132 : percent(100))
+          .w(upright ? thickness : percent(100))
           .h(
-            hosted
-              ? percent(100)
-              : mobile
-                ? calculatedLength(
-                    px(MOBILE_TASKBAR_HEIGHT),
-                    "add",
-                    environmentLength("safe-area-inset-top"),
-                  )
-                : upright
-                  ? percent(100)
-                  : 28,
+            !hosted && mobile
+              ? calculatedLength(
+                  px(MOBILE_TASKBAR_HEIGHT),
+                  "add",
+                  environmentLength("safe-area-inset-top"),
+                )
+              : upright
+                ? percent(100)
+                : thickness,
           )
           .borderTop(
             atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),

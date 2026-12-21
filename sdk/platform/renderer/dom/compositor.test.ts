@@ -315,3 +315,22 @@ test("desktopLayerRect respects working-area insets and taskbar dock edges", asy
   );
   expect(pin).toContain("desktopLayerRect(vw, vh, desktopWorkArea(), _taskbarDock)");
 });
+
+test("wrapWindow lifts an early-boot host onto the screen canvas once installed", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const wrap = source.slice(
+    source.indexOf("export function wrapWindow("),
+    source.indexOf("function watchContextLoss("),
+  );
+  expect(wrap).toContain("if (_screenHost && existing.parentElement !== _screenHost)");
+  expect(wrap).toContain("_screenHost.appendChild(existing)");
+  expect(wrap).toContain("requestHostPaint(existing)");
+  expect(wrap).toContain("requestHostPaint(_screenHost)");
+
+  const screenPaint = source.slice(
+    source.indexOf("function paintScreenHost("),
+    source.indexOf("let _fadeRaf = 0;"),
+  );
+  expect(screenPaint).toContain("TRANSIENT_PAINT_FAILURE.test(message)");
+  expect(screenPaint).toContain("requestHostPaint(host)");
+});

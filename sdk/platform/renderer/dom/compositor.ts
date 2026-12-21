@@ -1009,24 +1009,22 @@ function paintWindowHost(host: HostCanvas, backing?: { width: number; height: nu
     // The snapshot cannot draw a descendant <canvas> correctly; draw each one
     // ourselves over the DOM beneath it (see paintDescendantCanvases).
     paintDescendantCanvases(ctx, host, win);
+    const retried = (host._cbPaintRetry ?? 0) > 0;
     host._cbPaintRetry = 0;
     host._cbOpaque = undefined;
     host._cbPaintGen = (host._cbPaintGen ?? 0) + 1;
+    if (retried && _screenHost && hostOnDesktop(host)) requestHostPaint(_screenHost);
     if (host._cbPainted) for (const fn of host._cbPainted) fn();
   } catch (err) {
     const message = (err as Error).message;
-    // A live off-desktop window that re-entered layout this frame has no
-    // paint record yet. Ask again after the next rendering update; bounded so
-    // a window that never paints cannot spin. On-desktop hosts keep the
-    // original behaviour below (warn, no retry).
-    if (
-      !hostOnDesktop(host) &&
-      TRANSIENT_PAINT_FAILURE.test(message) &&
-      (host._cbPaintRetry ?? 0) < 3
-    ) {
+    // A host that just entered layout (e.g. a live off-desktop preview or an
+    // early-boot window host lifted onto the screen canvas) has no paint record
+    // yet. Ask again after the next rendering update; bounded so a window that
+    // never paints cannot spin and still reaches hostPaintFailed.
+    if (TRANSIENT_PAINT_FAILURE.test(message) && (host._cbPaintRetry ?? 0) < 3) {
       host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
       requestAnimationFrame(() => {
-        requestHostPaint(host);
+        if (host.isConnected) requestHostPaint(host);
       });
       return;
     }
@@ -1755,6 +1753,7 @@ function paintScreenHost(host: HostCanvas) {
     }
     paintTaskbarIntoScreen(ctx);
     updateOcclusion(drawn);
+    host._cbPaintRetry = 0;
     // Keep the composite coming while any window is mid-fade, instead of
     // relying on something else (the animated wallpaper grid) to invalidate
     // this canvas every frame.
@@ -1765,6 +1764,17 @@ function paintScreenHost(host: HostCanvas) {
       });
     }
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // A freshly-installed screen host or newly-lifted window host can fire
+    // before Chromium caches its paint record. Retry after the next rendering
+    // update (bounded so a permanent failure still reaches hostPaintFailed).
+    if (TRANSIENT_PAINT_FAILURE.test(message) && (host._cbPaintRetry ?? 0) < 3) {
+      host._cbPaintRetry = (host._cbPaintRetry ?? 0) + 1;
+      requestAnimationFrame(() => {
+        if (_screenHost === host && host.isConnected) requestHostPaint(host);
+      });
+      return;
+    }
     hostPaintFailed("screen", err);
   }
 }
@@ -1916,7 +1926,22 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   // in place looks right but clicks fall through to the dim.
   if (win.closest(".yore-modal-host")) return null;
   const existing = windowHostOf(win);
-  if (existing) return existing;
+  if (existing) {
+    // A window mounted before installDesktopHost() was wrapped in place under
+    // #content. Lift its host directly onto the screen canvas so
+    // paintScreenHost composites and hit-tests it instead of leaving it
+    // invisible inside #content.
+    if (_screenHost && existing.parentElement !== _screenHost) {
+      markDrawable(existing);
+      _screenHost.appendChild(existing);
+      syncWindowHostVisibility(existing);
+      const r = hostLayoutRect(existing);
+      if (r.width > 0 && r.height > 0) syncBackingStore(existing, r.width, r.height);
+      requestHostPaint(existing);
+      requestHostPaint(_screenHost);
+    }
+    return existing;
+  }
 
   // Hosts can adopt a frame that was created before the screen canvas. Give
   // it the same flat, opaque raster setup as a frame born under hosts; its

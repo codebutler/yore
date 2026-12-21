@@ -203,6 +203,10 @@ export function clampToViewport(
 }
 function clampAllWindows(): void {
   const wa = workingArea();
+  // Don't clamp open windows against a degenerate working area (matches
+  // fitWindowToWorkArea): a collapsed viewport or unmeasured strut would
+  // otherwise smash every window to (0, 0).
+  if (!(wa.width > 0 && wa.height > 0)) return;
   for (const m of listSemanticWindows()) {
     if (
       frameSystem(m).frameState().minimized ||

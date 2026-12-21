@@ -427,6 +427,14 @@ test("startup activation and taskbar strut changes apply original layout policy 
     expect(commands).toContainEqual({ left: -1, top: -1, width: 802, height: 574 });
     stopStrut();
     expect(commands).toContainEqual({ left: -1, top: -1, width: 802, height: 602 });
+    // A degenerate strut that collapses the working area to 0 height must not
+    // smash existing normal windows to y = 0.
+    const beforeCollapsed = commands.length;
+    const stopCollapsed = reserveStrut({ edge: "bottom", size: 600 });
+    stopCollapsed();
+    expect(
+      commands.slice(beforeCollapsed).some((geom) => geom.top === 0 && geom.width === undefined),
+    ).toBe(false);
   } finally {
     stopStrut();
     stop();

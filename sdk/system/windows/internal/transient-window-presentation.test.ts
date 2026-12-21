@@ -2,7 +2,6 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box, Button, Input, Surface, Window } from "../../../gui/toolkit.ts";
 import { SHEET_DIM_FADE_MS, SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
-import { Form } from "../../../gui/form.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
@@ -11,7 +10,7 @@ import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
-import { closeWindowPresentation, setDialogDismiss } from "./window-presentation-state.ts";
+import { closeWindowPresentation } from "./window-presentation-state.ts";
 import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
@@ -222,7 +221,7 @@ test("retiring a parent dismisses its exact sheet and removes the dim root", asy
       null,
     );
     let dismissed = 0;
-    setDialogDismiss(sheet, () => dismissed++);
+    sheet.onCloseRequest(() => dismissed++);
     parent.dispose();
     expect(dismissed).toBe(1);
     expect(sheet.lifecycle).toBe("disposed");
@@ -414,7 +413,7 @@ function withViewport(width: number, height: number): () => void {
   });
 }
 
-test("Escape asks a screen modal to dismiss on every host; a sheet leaves Escape to its dialog", async () => {
+test("Escape routes through the kernel close-box fallback for both screen modals and sheets", async () => {
   const host = fixture();
   try {
     const parent = await host.mount("Parent");
@@ -422,23 +421,77 @@ test("Escape asks a screen modal to dismiss on every host; a sheet leaves Escape
       { app: "dialog", title: "Modal", modal: true, width: 200, height: 100, body: new Box() },
       null,
     );
-    let dismissed = 0;
-    setDialogDismiss(modal, () => dismissed++);
-    host.keyboard.dispatch(escape("down"));
-    host.keyboard.dispatch(escape("up"));
-    expect(dismissed).toBe(1);
+    let modalClosed = 0;
+    modal.onCloseRequest(() => {
+      modalClosed++;
+    });
+    const modalFrameId = frameSystem(modal).frameId();
+    const modalInputs = requireFixture(
+      host.renderer.mounts.find((mount) => mount.root.id === modalFrameId),
+      "expected modal mount",
+    ).inputs;
+    modalInputs.key(escape("down"));
+    modalInputs.key(escape("up"));
+    expect(modalClosed).toBe(1);
     await closeWindowPresentation(modal);
 
     const sheet = await host.mounts.mountWindow(
       { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
       null,
     );
-    let sheetDismissed = 0;
-    setDialogDismiss(sheet, () => sheetDismissed++);
-    host.keyboard.dispatch(escape("down"));
-    host.keyboard.dispatch(escape("up"));
-    expect(sheetDismissed).toBe(0);
+    let sheetClosed = 0;
+    sheet.onCloseRequest(() => {
+      sheetClosed++;
+    });
+    const sheetFrameId = frameSystem(sheet).frameId();
+    const sheetInputs = requireFixture(
+      host.renderer.mounts.find((mount) => mount.root.id === sheetFrameId),
+      "expected sheet mount",
+    ).inputs;
+    sheetInputs.key(escape("down"));
+    sheetInputs.key(escape("up"));
+    expect(sheetClosed).toBe(1);
     await closeWindowPresentation(sheet);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("replacement slots: a second screen modal or sheet on the same parent replaces the first", async () => {
+  const host = fixture();
+  try {
+    const firstModal = await host.mounts.mountWindow(
+      { app: "dialog", title: "First", modal: true, width: 200, height: 100, body: new Box() },
+      null,
+    );
+    let firstModalDismissed = 0;
+    firstModal.onCloseRequest(() => {
+      firstModalDismissed++;
+      void closeWindowPresentation(firstModal);
+    });
+    const secondModal = await host.mounts.mountWindow(
+      { app: "dialog", title: "Second", modal: true, width: 200, height: 100, body: new Box() },
+      null,
+    );
+    expect(firstModalDismissed).toBe(1);
+    await closeWindowPresentation(secondModal);
+
+    const parent = await host.mount("Parent");
+    const firstSheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet 1", sheet: parent, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    let firstSheetDismissed = 0;
+    firstSheet.onCloseRequest(() => {
+      firstSheetDismissed++;
+      void closeWindowPresentation(firstSheet);
+    });
+    const secondSheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet 2", sheet: parent, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    expect(firstSheetDismissed).toBe(1);
+    await closeWindowPresentation(secondSheet);
   } finally {
     host.dispose();
   }
@@ -945,7 +998,7 @@ test("a program's form leaving as a sheet still shows to its host until it has g
       },
     });
     const parent = await host.mount("Parent");
-    const form = new Form({ frame: { name: "Connect" } }).child(new Box());
+    const form = new Window({ frame: { name: "Connect" } }).child(new Box());
     const answer = form.showDialog(null, parent, host.environment);
     await frameSystem(form).presented();
     expect(form.isVisible()).toBe(true);

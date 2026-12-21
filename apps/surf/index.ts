@@ -12,13 +12,21 @@ import { closeWindow } from "../../sdk/system/windows.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { ensureNetworkForBrowse } from "../../sdk/system/web.ts";
+import { createSurfTabPosition } from "./tabs.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {
   // Every open window's view, to find the one a dragged tab is leaving.
   const views = new Map<SurfView, Window>();
   let tabSeq = 0;
+  const tabPosition = createSurfTabPosition(
+    () => getAppValue("surf", "tabPosition"),
+    (position) => {
+      setAppValue("surf", "tabPosition", position);
+    },
+  );
 
   // A tab dropped in `dest` from another Surf window: lift its record out of
   // the window that holds it and land it here, in one turn, so the layout
@@ -55,6 +63,7 @@ export function create(context: AppFactoryContext) {
           adoptTab(view, request.tab);
         },
         windowHost,
+        tabPosition,
         onEmpty: () => void closeWindow(window),
       });
       views.set(view, window);

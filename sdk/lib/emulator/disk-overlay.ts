@@ -121,15 +121,17 @@ export function inspectDiskOverlayStream(
   return { frames, blocks };
 }
 
-/** Split a CBHD stream into independently valid, bounded CBHD frames.
- * Each output repeats the 16-byte header and owns complete entries, so callers
- * can persist/compress and replay chunks one at a time without concatenating a
- * multi-hundred-MiB transient Blob. */
-export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number): Uint8Array[] {
+/** Lazily yield independently valid, bounded CBHD frames from a CBHD stream.
+ * Each yielded chunk repeats the 16-byte header and owns complete entries, so
+ * callers can compress and persist chunks incrementally without duplicating
+ * the entire overlay stream in memory up front. */
+export function* iterDiskOverlayStreamChunks(
+  bytes: Uint8Array,
+  maxFrameBytes: number,
+): Generator<Uint8Array<ArrayBuffer>> {
   if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes <= 16) {
     throw new RangeError(`disk overlay: bad maxFrameBytes ${String(maxFrameBytes)}`);
   }
-  const chunks: Uint8Array[] = [];
   let offset = 0;
   while (offset < bytes.byteLength) {
     const frame = readFrameHeader(bytes, offset);
@@ -145,11 +147,18 @@ export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number)
       new DataView(chunk.buffer).setUint32(12, count, true);
       const entriesStart = offset + 16 + first * entryBytes;
       chunk.set(bytes.subarray(entriesStart, entriesStart + count * entryBytes), 16);
-      chunks.push(chunk);
+      yield chunk;
     }
     offset += frame.frameBytes;
   }
-  return chunks;
+}
+
+/** Split a CBHD stream into independently valid, bounded CBHD frames.
+ * Each output repeats the 16-byte header and owns complete entries, so callers
+ * can persist/compress and replay chunks one at a time without concatenating a
+ * multi-hundred-MiB transient Blob. */
+export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number): Uint8Array[] {
+  return [...iterDiskOverlayStreamChunks(bytes, maxFrameBytes)];
 }
 
 /** Inspect concatenated CBHD Blob frames by reading only their 16-byte headers. */

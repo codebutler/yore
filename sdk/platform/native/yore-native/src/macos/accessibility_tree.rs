@@ -91,6 +91,11 @@ struct AccessibleElementState {
     action: AxTreeActionCallback,
     action_ctx: *mut c_void,
     tree_handle: u32,
+    /// Where the widget is in its view (x, y, width, height, points from the
+    /// top left): published with the tree, refreshed by every answer from
+    /// JavaScript. What VoiceOver gets while JavaScript may not run (the
+    /// loop's idle wait), when most of its queries arrive.
+    frame: Option<[f64; 4]>,
 }
 
 static ACCESSIBLE_ELEMENT_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
@@ -151,16 +156,15 @@ extern "C" fn ax_frame(this: *const AnyObject, _cmd: Sel) -> NSRect {
         let Some(cell) = ax_state_cell(this) else {
             return NSRect::ZERO;
         };
-        let (tree_handle, root, widget) = {
+        let (tree_handle, root, widget, cached) = {
             let s = cell.borrow();
-            (s.tree_handle, s.root, s.widget)
+            (s.tree_handle, s.root, s.widget, s.frame)
         };
         let query_info = AX_TREES.with(|map| {
             let borrow = map.borrow();
             let tree = borrow.get(&tree_handle)?;
             let view = tree.view.as_ref()?.load()?;
-            let frame_cb = tree.frame?;
-            Some((view, frame_cb, tree.frame_ctx))
+            Some((view, tree.frame, tree.frame_ctx))
         });
         let Some((view, frame_cb, frame_ctx)) = query_info else {
             return NSRect::ZERO;
@@ -169,13 +173,25 @@ extern "C" fn ax_frame(this: *const AnyObject, _cmd: Sel) -> NSRect {
         if window.is_null() {
             return NSRect::ZERO;
         }
-        let mut rect = [0.0f64; 4];
-        if frame_cb(root as f64, widget as f64, rect.as_mut_ptr(), frame_ctx) != 1 {
-            return NSRect::ZERO;
-        }
-        if !rect.iter().all(|v| v.is_finite()) || rect[2] < 0.0 || rect[3] < 0.0 {
-            return NSRect::ZERO;
-        }
+        // The live frame comes from JavaScript, which may not run inside the
+        // loop's idle wait (script_guard.rs); there the frame the tree
+        // published (or the last answer) stands in.
+        let rect = match frame_cb {
+            Some(frame_cb) if super::script_guard::may_call_script() => {
+                let mut rect = [0.0f64; 4];
+                if frame_cb(root as f64, widget as f64, rect.as_mut_ptr(), frame_ctx) != 1
+                    || !valid_frame(&rect)
+                {
+                    return NSRect::ZERO;
+                }
+                cell.borrow_mut().frame = Some(rect);
+                rect
+            }
+            _ => match cached {
+                Some(rect) => rect,
+                None => return NSRect::ZERO,
+            },
+        };
         let mut local = NSRect::new(rect[0], rect[1], rect[2], rect[3]);
         let flipped: Bool = msg_send![&*view, isFlipped];
         if !flipped.as_bool() {
@@ -187,6 +203,11 @@ extern "C" fn ax_frame(this: *const AnyObject, _cmd: Sel) -> NSRect {
         msg_send![window, convertRectToScreen: in_window]
     }))
     .unwrap_or(NSRect::ZERO)
+}
+
+/// A frame a tree or JavaScript gave: finite, with no negative size.
+fn valid_frame(rect: &[f64; 4]) -> bool {
+    rect.iter().all(|v| v.is_finite()) && rect[2] >= 0.0 && rect[3] >= 0.0
 }
 
 extern "C" fn ax_is_enabled(this: *const AnyObject, _cmd: Sel) -> Bool {
@@ -295,6 +316,8 @@ struct ParsedNode {
     checked: bool,
     selected: bool,
     expanded: Option<bool>,
+    /// `frame: [x, y, width, height]` in the view's points, when published.
+    frame: Option<[f64; 4]>,
     children: Vec<ParsedNode>,
 }
 
@@ -358,6 +381,20 @@ fn parse_node(val: &Value, depth: u32) -> Result<ParsedNode, &'static str> {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let expanded = obj.get("expanded").and_then(Value::as_bool);
+    let frame = match obj.get("frame") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(values)) if values.len() == 4 => {
+            let mut rect = [0.0f64; 4];
+            for (slot, value) in rect.iter_mut().zip(values) {
+                *slot = value.as_f64().ok_or("invalid accessibility node")?;
+            }
+            if !valid_frame(&rect) {
+                return Err("invalid accessibility node");
+            }
+            Some(rect)
+        }
+        _ => return Err("invalid accessibility node"),
+    };
 
     let mut children = Vec::with_capacity(children_arr.len());
     for child in children_arr {
@@ -380,6 +417,7 @@ fn parse_node(val: &Value, depth: u32) -> Result<ParsedNode, &'static str> {
         checked,
         selected,
         expanded,
+        frame,
         children,
     })
 }
@@ -448,6 +486,7 @@ impl AxTreeState {
             && let Some(text_el) = text_element
         {
             let _: () = unsafe { msg_send![&**text_el, setAccessibilityParent: parent] };
+            text_accessibility::set_field_frame(text_el, node.frame);
             *focused = Some(text_el.clone());
             return text_el.clone();
         }
@@ -467,6 +506,7 @@ impl AxTreeState {
                 action: self.action,
                 action_ctx: self.action_ctx,
                 tree_handle: self.handle,
+                frame: None,
             }));
             let st_raw = Rc::into_raw(state.clone()) as *mut c_void;
             if let Some(ivar) = (*ACCESSIBLE_ELEMENT_CLASS).instance_variable(c"_yore_state") {
@@ -507,6 +547,7 @@ impl AxTreeState {
             }
             st.disabled = node.disabled;
             st.focused_now = node.focused;
+            st.frame = node.frame;
             if st.value != new_val {
                 st.value = new_val.clone();
                 value_changed = true;
@@ -914,6 +955,21 @@ mod tests {
         assert_eq!(roots[0].nodes[0].children[0].name, "7");
         assert!(is_pressable_role("button"));
         assert!(!is_pressable_role("window"));
+
+        // A published frame is kept; a malformed one is refused.
+        let framed = br#"[{"root":1,"nodes":[{"id":1,"role":"button","name":"x","frame":[4,5,60,20],"children":[]}]}]"#;
+        assert_eq!(
+            parse_roots(framed).expect("framed tree")[0].nodes[0].frame,
+            Some([4.0, 5.0, 60.0, 20.0])
+        );
+        assert_eq!(roots[0].nodes[0].frame, None);
+        for bad in [
+            br#"[{"root":1,"nodes":[{"id":1,"role":"button","name":"x","frame":[4,5,-1,20],"children":[]}]}]"#.as_slice(),
+            br#"[{"root":1,"nodes":[{"id":1,"role":"button","name":"x","frame":[4,5,60],"children":[]}]}]"#.as_slice(),
+            br#"[{"root":1,"nodes":[{"id":1,"role":"button","name":"x","frame":"4 5 60 20","children":[]}]}]"#.as_slice(),
+        ] {
+            assert_eq!(parse_roots(bad).unwrap_err(), "invalid accessibility node");
+        }
 
         // Non-string value rejected
         let bad_val = br#"[{"root":1,"nodes":[{"id":1,"role":"button","name":"x","value":42,"children":[]}]}]"#;

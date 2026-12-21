@@ -10,6 +10,11 @@ import {
   bindModuleWorkerFactory,
   hasModuleWorkerFactory,
 } from "../../../../platform/make-worker.ts";
+import { setFlagLogSink } from "../../../../platform/perf-debug.ts";
+import type { DrawingTarget } from "../../../../platform/drawing/thread.ts";
+import { registerCanvasWorkerBinding } from "../../../../platform/canvas-worker-bridge.ts";
+import { WORKER_FRAME_PORTS } from "../../../../std/worker-frame-protocol.ts";
+import { bindRemoteDrawingClaimer } from "../../../../gui/internal/remote-canvas-targets.ts";
 import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
@@ -95,13 +100,8 @@ import type {
   AppWindowContext,
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
-import { bindWindowMounts, mountBuiltWindow } from "../../../windows/mount.ts";
-import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../../windows.ts";
-import {
-  closeWindowPresentation,
-  hasWindowPresentation,
-} from "../../../windows/internal/window-presentation-state.ts";
-import { windowDeparture } from "../../../windows/internal/window-departures.ts";
+import { bindWindowMounts } from "../../../windows/mount.ts";
+import { createMountedWindowHost } from "../../../windows/internal/mounted-window-host.ts";
 import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
 import { appFolder } from "../app-categories.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
@@ -218,6 +218,11 @@ const dbg = (...values: unknown[]): void => {
 // ── Service calls to main ─────────────────────────────────────────────
 
 const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+let nextDrawingClaimId = 0;
+const pendingDrawingClaims = new Map<
+  number,
+  { resolve(target: DrawingTarget): void; reject(error: Error): void }
+>();
 
 function call<T = unknown>(service: string, method: string, args: readonly unknown[]): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -725,6 +730,8 @@ async function mountWorkerWindow(
     root.dispose();
   });
   await setup?.(win);
+  const explicitInitialFocus = existingWin ? windowSystem(existingWin).initialFocusTarget() : null;
+  if (explicitInitialFocus) explicitInitialFocus.focus();
   root.flush();
   return win;
 }
@@ -958,36 +965,6 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       };
     },
   });
-  const mountEmbeddedRoot = (rootNode: WidgetNode, fixedRef?: WindowRef) => {
-    const ref = fixedRef ?? -++nextOverlayRef;
-    const root = new RemoteRoot(rootNode, {
-      overlay: true,
-      window: ref,
-      environment: workerEnvironment ?? undefined,
-      hostServices,
-      post,
-      mirror: EMPTY_FRAME_MIRROR,
-      measure: (command) => {
-        const sync = createSyncRectRead();
-        post({ kind: "command", window: ref, command, sync });
-        return waitForSyncRectRead(sync);
-      },
-      syncCommand: (command, initialBytes) => syncCommand(ref, command, initialBytes),
-    });
-    overlays.set(ref, root);
-    root.attach();
-    return {
-      ref,
-      contentId: rootNode.id,
-      flush: () => {
-        root.flush();
-      },
-      dispose: () => {
-        overlays.delete(ref);
-        root.dispose();
-      },
-    };
-  };
   const windowRefForNode = (node: WidgetNode): { ref: WindowRef; flush: () => void } | null => {
     const root = node._root;
     if (!(root instanceof RemoteRoot)) return null;
@@ -998,6 +975,36 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     };
   };
+  const syncAudioRead = (
+    method: "now" | "spectrum" | "waveform",
+    capacity: number,
+  ): Uint8Array | null => {
+    if (typeof SharedArrayBuffer !== "function") return null;
+    try {
+      const sync = createSyncValueRead(capacity);
+      post({ kind: "sync-audio", method, sync });
+      const outcome = waitForSyncValueRead(sync);
+      return outcome.status === "ok" ? outcome.bytes : null;
+    } catch {
+      return null;
+    }
+  };
+  const syncAudio = {
+    now: (): number => {
+      const bytes = syncAudioRead("now", 64);
+      if (!bytes || bytes.byteLength < 8) return 0;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      return view.getFloat64(0, true);
+    },
+    spectrum: (): number[] => {
+      const bytes = syncAudioRead("spectrum", 128);
+      return bytes ? [...bytes] : Array.from({ length: 64 }, () => 0);
+    },
+    waveform: (): number[] => {
+      const bytes = syncAudioRead("waveform", 2048);
+      return bytes ? [...bytes] : Array.from({ length: 2048 }, () => 128);
+    },
+  };
   serviceProxies = installWorkerServiceProxies({
     environment,
     call,
@@ -1005,72 +1012,42 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     windowByRef: (ref) => windows.get(ref)?.window ?? null,
     frontmostWindow: () => context.windows.frontmost(),
     windowRefForNode,
-    mountEmbeddedRoot: (rootNode) => mountEmbeddedRoot(rootNode),
+    syncAudio,
     unavailable,
+  });
+  bindRemoteDrawingClaimer(
+    (info) =>
+      new Promise<DrawingTarget>((resolve, reject) => {
+        const claimId = ++nextDrawingClaimId;
+        pendingDrawingClaims.set(claimId, { resolve, reject });
+        // Ensure any queued patches creating the Canvas shadow node reach main first.
+        for (const remote of windows.values()) remote.root.flush();
+        post({
+          kind: "claim-drawing-target",
+          claimId,
+          window: info.window,
+          id: info.id,
+          width: info.width,
+          height: info.height,
+        });
+      }),
+  );
+  setFlagLogSink((flag, prefix, values) => {
+    if (flag === "yore.wrench.frameDebug") {
+      post({ kind: "debug-log", prefix, values: values.map((v) => String(v)) });
+    }
   });
   // Widgets keep their state (a split's width, a dock's arrangement) in the
   // same mirrored map, under the keys they use on the desktop, read files
   // (`Image.file`, `FileList`, `FolderList`) through the process VFS, and open
   // PDF sessions through main's PDF engine when bound.
   const pdf = serviceProxies.pdfEngine;
+  const workerBaseWindowHost = createMountedWindowHost({
+    defaultApp: context.appId,
+    logPrefix: "[app-worker]",
+  });
   const workerWindowHost: WindowHost = {
-    present(
-      win,
-      { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
-    ) {
-      return mountBuiltWindow(
-        {
-          app: owner?.app() ?? program?.app ?? context.appId,
-          title: win.name(),
-          label: title,
-          ...(bodySize
-            ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-            : { width: 600, height: 420 }),
-          ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
-            ? { sheet: owner }
-            : sheet || modal
-              ? { modal: true }
-              : {}),
-          ...(position ? { position } : center ? { center: true } : {}),
-          ...(closeRequest
-            ? {
-                onClose: () => {
-                  closeRequest();
-                },
-              }
-            : {}),
-          ...documentWindowConfig(win),
-        },
-        win,
-      ).then(
-        () => void win.title(win.getTitle()),
-        (error: unknown) => {
-          console.warn("[app-worker] Window.show() failed to mount:", error);
-        },
-      );
-    },
-    show(win) {
-      showWindowGroup(win);
-    },
-    hide(win) {
-      hideWindowGroup(win, { skipDirtyCheck: true });
-    },
-    close(win) {
-      if (hasWindowPresentation(win)) {
-        void closeWindowPresentation(win).catch(() => {
-          win.dispose();
-        });
-      } else {
-        destroyWindowGroup(win);
-        if (
-          win.lifecycle === "mounted" &&
-          !windowSystem(win).frameState().closed &&
-          !windowDeparture(win)
-        ) {
-          win.dispose();
-        }
-      }
-    },
+    ...workerBaseWindowHost,
     async customizeToolbar(win) {
       await (
         await import("../../../windows/internal/toolbar-customize-sheet.ts")
@@ -1630,6 +1607,32 @@ function handleMessage(message: MainMessage): void {
       else waiting.resolve(message.result);
       return;
     }
+    case "drawing-target-claimed": {
+      const claim = pendingDrawingClaims.get(message.claimId);
+      if (!claim) return;
+      pendingDrawingClaims.delete(message.claimId);
+      if (!message.ok) {
+        claim.reject(new Error(message.error));
+        return;
+      }
+      if (message.target.type === "canvas-worker-transfer") {
+        const raw = message as unknown as {
+          readonly canvas?: unknown;
+          readonly [WORKER_FRAME_PORTS]?: { readonly canvas?: MessagePort };
+        };
+        const surface = raw.canvas;
+        const framePort = raw[WORKER_FRAME_PORTS]?.canvas;
+        if (surface !== undefined) {
+          registerCanvasWorkerBinding(message.target, {
+            surface,
+            transferables: [surface as Transferable],
+            ...(framePort ? { framePort } : {}),
+          });
+        }
+      }
+      claim.resolve(message.target);
+      return;
+    }
     case "events": {
       const targetRoot = remoteRootFor(message.window);
       const started = wallMs();
@@ -1644,13 +1647,24 @@ function handleMessage(message: MainMessage): void {
       let flushStarted = wallMs();
       try {
         if (targetRoot)
-          for (const { event, route } of message.events)
+          for (const { event, route, keyHoldId } of message.events)
             response = deliverWorkerInput(
-              () => targetRoot.deliverEvent(event, route),
+              () => targetRoot.deliverEvent(event, route, keyHoldId),
               (error) => {
                 console.warn("[apps-worker] input handler aborted", error);
               },
             );
+        else
+          for (const { keyHoldId } of message.events) {
+            if (keyHoldId !== undefined) {
+              post({
+                kind: "key-hold-answer",
+                window: message.window,
+                holdId: keyHoldId,
+                verdict: "default",
+              });
+            }
+          }
         flushStarted = wallMs();
         targetRoot?.flush();
         for (const remote of windows.values()) remote.root.flush();
@@ -1788,6 +1802,7 @@ function handleMessage(message: MainMessage): void {
       if (remote) {
         for (const callback of Array.from(remote.beforeClose)) callback();
         deliverBridgedSignal(TOPIC_BEFORE_CLOSE, remote.window);
+        windowSystem(remote.window).fireUnload();
       }
       return;
     }

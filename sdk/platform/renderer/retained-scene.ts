@@ -17,6 +17,11 @@ interface MutableNode {
   state: WidgetState;
   parent: WidgetId | null;
   children: WidgetId[];
+  /** The snapshot this node's whole subtree was last realized from, while
+   *  nothing in that subtree has been patched since. A children patch that
+   *  sends the same object again finds the subtree as it left it. Null here
+   *  means null on every ancestor (`#forgetSnapshot`). */
+  snapshot: RenderSnapshot | null;
 }
 
 function copyState(state: WidgetState): WidgetState {
@@ -198,6 +203,7 @@ export class RetainedScene {
 
   #detach(node: MutableNode): void {
     if (node.parent !== null) {
+      this.#forgetSnapshot(node.parent);
       this.#markStructure(node.parent);
       this.#touched?.add(node.parent).add(node.id);
       const parent = this.#nodes.get(node.parent);
@@ -206,9 +212,30 @@ export class RetainedScene {
     }
   }
 
+  /** A patch reached `id`: no snapshot that holds it describes it now. */
+  #forgetSnapshot(id: WidgetId | null): void {
+    for (let node = id === null ? undefined : this.#nodes.get(id); node?.snapshot; ) {
+      node.snapshot = null;
+      node = node.parent === null ? undefined : this.#nodes.get(node.parent);
+    }
+  }
+
+  /** Whether `snapshot` is the very object a node's subtree was last
+   *  realized from, with nothing in it patched since: realizing it again
+   *  would change nothing but which parent holds it. A renderer skips its
+   *  own per-node work for such a subtree too. */
+  holds(snapshot: RenderSnapshot): boolean {
+    return this.#nodes.get(snapshot.id)?.snapshot === snapshot;
+  }
+
   #realize(snapshot: RenderSnapshot, parent: WidgetId | null): MutableNode {
     let node = this.#nodes.get(snapshot.id);
     const touched = this.#touched;
+    if (node?.snapshot === snapshot) {
+      this.#detach(node);
+      node.parent = parent;
+      return node;
+    }
     if (!node) touched?.add(snapshot.id);
     const previousChildren = node?.children ?? [];
     if (!node) {
@@ -218,6 +245,7 @@ export class RetainedScene {
         state: copyState(snapshot.state),
         parent: null,
         children: [],
+        snapshot: null,
       };
       this.#nodes.set(node.id, node);
     } else {
@@ -240,6 +268,7 @@ export class RetainedScene {
       node.children = snapshot.children.map((child) => child.id);
       if (touched) touchedChildren(touched, node.id, previousChildren, node.children);
     }
+    node.snapshot = snapshot;
     return node;
   }
 
@@ -281,6 +310,7 @@ export class RetainedScene {
       for (const patch of patches) {
         if (patch.type === "dispose") {
           this.#structureRevision++;
+          this.#forgetSnapshot(patch.id);
           this.#markStructure(patch.id);
           this.#forget(patch.id);
           changed = true;
@@ -288,6 +318,7 @@ export class RetainedScene {
         }
         const node = this.#nodes.get(patch.id);
         if (!node) throw new Error(`Patch targets unknown scene node ${String(patch.id)}`);
+        this.#forgetSnapshot(patch.id);
         if (patch.type === "release") {
           this.#structureRevision++;
           this.#markStructure(patch.id);
@@ -365,6 +396,12 @@ export class RetainedScene {
       if (!oldest) throw new Error("Scene revision log lost its oldest entry");
       this.#logged -= oldest.ids.length;
     }
+  }
+
+  /** Visits every node retained in the scene, including detached subtrees. */
+  forEachRetained(visit: (node: SceneNode) => void): void {
+    this.#assertLive();
+    for (const node of this.#nodes.values()) visit(node);
   }
 
   /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */

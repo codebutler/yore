@@ -49,7 +49,7 @@ test("a taller emoji shares the status line without sharing the text face's top 
   const line = {
     statusRect: rect(1, 507, 638, 33),
     statusParts: [
-      { text: "Dotto Emoji", rect: rect(11, 522, 66, 14) },
+      { text: "Yoremoji", rect: rect(11, 522, 66, 14) },
       { text: "🩹", rect: rect(185, 512, 14, 24) },
       { text: "U+1FA79", rect: rect(206, 522, 42, 14) },
     ],

@@ -5,19 +5,27 @@
 // (an executable compiled ahead of time interprets wasm, which makes a
 // relayout ~50x slower there; Yoga's wasm is only the fallback, said on
 // stderr). A Wrench package's VMs run in the Wren worker over
-// its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
-// entry points compiled into the executable beside main.ts, so they are
+// its reduced bindings. SVG images are drawn to pixels in a worker of their
+// own, and a canvas's painter program in the painter worker. The workers
+// (wren-worker.mjs, bidi-worker.mjs, svg-raster-worker.mjs,
+// painter-worker.mjs) are entry points compiled into the executable beside
+// main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
 // from disk. The modules' other resources (wasm, fonts, icons, Wren sources)
 // are read from the bundle's `Contents/Resources/app`
 // (`Symbol.for("yore.packaged.resources")`, set from `process.execPath` before
-// this module loads).
+// this module loads). Sound is the bundle's SDL (`openAudio`); the audio
+// graph and decoder workers are compiled-in entries like the others.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
+import { createSvgRasterThread } from "../../../../sdk/platform/svg-raster-thread.ts";
+import { nodeWorker } from "../../node-worker.ts";
+import type { PainterWorkerInput } from "../../../../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../../../../sdk/platform/drawing/painter-worker-protocol.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
 import { nativeYogaOr } from "../yoga/bun-engine.ts";
@@ -27,6 +35,12 @@ import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backend
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
+import { createSdlAudio } from "../../../../sdk/platform/native/audio/sdl.ts";
+import { paceAudioOutput } from "../../../../sdk/platform/native/audio/pacer.ts";
+import type {
+  PackagedAppPlatform,
+  PackagedAudio,
+} from "../../../../shell/platforms/macos-app/run.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
@@ -37,7 +51,7 @@ import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/run
  *  is the signal, not when it arrives.) The callers keep `new Worker`'s
  *  specifier literal: a computed one makes Bun's bundler take in every file
  *  it could name. */
-function started(name: string, worker: Worker): Worker {
+export function started(name: string, worker: Worker): Worker {
   worker.on("error", (error: unknown) => {
     const code: unknown = error instanceof Error ? Reflect.get(error, "code") : null;
     // MODULE_NOT_FOUND: not in the executable; ERR_MODULE_NOT_FOUND: a path
@@ -53,9 +67,8 @@ function started(name: string, worker: Worker): Worker {
  *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine, or the library
  *  is missing or does not load (a stale bridge ABI: warned once,
  *  `nativeYogaOr`). `YORE_YOGA_DEBUG=1` says which engine it chose. */
-function layoutEngine(contents: string): LayoutYogaEngine {
-  const library =
-    process.env.YORE_YOGA_LIBRARY ?? join(contents, "Resources/native/libyore-yoga.dylib");
+function layoutEngine(bundled: string): LayoutYogaEngine {
+  const library = process.env.YORE_YOGA_LIBRARY ?? bundled;
   const engine =
     process.env.YORE_YOGA_ENGINE === "wasm"
       ? wasmYogaEngine
@@ -65,6 +78,37 @@ function layoutEngine(contents: string): LayoutYogaEngine {
       `[yoga] layout engine: ${engine === wasmYogaEngine ? "wasm" : `native (${library})`}`,
     );
   return engine;
+}
+
+/** The sound output: the bundle's SDL (the one the Skia library links,
+ *  Contents/Resources/native), whose device thread reads the streams, pumped
+ *  on a timer while something plays (the app's loop pumps nothing).
+ *  `YORE_AUDIO_PACE_DEBUG=1` logs the pump's `[audio-pace]` lines: pumps,
+ *  the longest gap between them, and pumps that found the queue empty. */
+function openAudio(sdl: string): PackagedAudio {
+  const output = createSdlAudio(sdl);
+  const stop = paceAudioOutput(output, {
+    onError: (error) => {
+      console.error("[audio] pump failed", error);
+    },
+    ...(process.env.YORE_AUDIO_PACE_DEBUG === "1"
+      ? {
+          report: (line: string) => {
+            console.error(line);
+          },
+        }
+      : {}),
+  });
+  return {
+    output,
+    dispose() {
+      try {
+        stop();
+      } finally {
+        output.dispose();
+      }
+    },
+  };
 }
 
 /** The resource root's path (a `file:` URL the executable set). */
@@ -85,17 +129,62 @@ export async function runBunPackagedApp(
   bindWren?: (createWorker: () => Worker) => () => Promise<void>,
 ) {
   const contents = resolve(dirname(process.execPath), "..");
-  const library = join(contents, "Resources/native/libyore-skia.dylib");
+  await withBunPackagedPlatform(
+    {
+      library: join(contents, "Resources/native/libyore-skia.dylib"),
+      yoga: join(contents, "Resources/native/libyore-yoga.dylib"),
+      sdl: join(contents, "Resources/native/libSDL3.0.dylib"),
+      inodePath: macInodePath,
+    },
+    bindWren,
+    (platform, library) =>
+      runPackagedAppOn(
+        pkg,
+        () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
+        platform,
+        // The bundle's native library, for a binding whose worker loads it
+        // (the PDF engine's).
+        bindings.map(
+          (bind): SingleAppBinding =>
+            (host) =>
+              bind({ ...host, ffiLibrary: library }),
+        ),
+      ),
+  );
+}
+
+/** Where a Bun-compiled app's native code is: the macOS bundle's dylibs, or
+ *  the executable itself where they are linked into it (iOS). */
+export interface BunPackagedLibraries {
+  /** The Skia library (windows, the kit, the PDF engine's FFI). */
+  readonly library: string;
+  /** Native Yoga (`YORE_YOGA_LIBRARY` overrides it). */
+  readonly yoga: string;
+  /** SDL, for the sound output. */
+  readonly sdl: string;
+  /** Where an inode is now (macOS's /.vol), or null where the OS cannot say. */
+  readonly inodePath: PackagedAppPlatform["inodePath"];
+}
+
+/** Runs `present` with a Bun-compiled app's platform over `paths`: FFI
+ *  Skia, native Yoga, SVG rasterizing and painter workers compiled into the
+ *  executable, the SDL sound output, and a Wrench package's Wren workers. */
+export async function withBunPackagedPlatform(
+  paths: BunPackagedLibraries,
+  bindWren: ((createWorker: () => Worker) => () => Promise<void>) | undefined,
+  present: (platform: PackagedAppPlatform, library: string) => Promise<void>,
+) {
+  const { library } = paths;
   const root = resourceRoot();
-  const releaseWren =
-    bindWren?.(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))) ?? null;
+  const svgRaster = createSvgRasterThread(
+    () => nodeWorker(started("svg-raster-worker.mjs", new Worker("./svg-raster-worker.mjs"))),
+    library,
+  );
   try {
-    await runPackagedAppOn(
-      pkg,
-      () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
+    await present(
       {
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
-        layout: { engine: layoutEngine(contents), threaded: false },
+        layout: { engine: layoutEngine(paths.yoga), threaded: false },
         async readAsset(path) {
           const bytes = await readFile(join(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -104,15 +193,37 @@ export async function runBunPackagedApp(
           const bytes = readFileSync(join(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
+        rasterizeSvg: (bytes, signal) => svgRaster.rasterize(bytes, signal),
         storage: createNativeStorage,
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
-        inodePath: macInodePath,
+        inodePath: paths.inodePath,
         openHeld: bunOpenHeld,
+        audio: () => openAudio(paths.sdl),
+        painterWorker() {
+          const raw = started("painter-worker.mjs", new Worker("./painter-worker.mjs"));
+          return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {
+            // worker_threads carries no OffscreenCanvas: the painter worker
+            // draws with the bundle's Skia on a command stream.
+            if (
+              message.type === "surface" &&
+              message.op === "attach" &&
+              (message.target.type !== "drawing-command-stream" || message.kitModule)
+            )
+              throw new Error("Native painter workers require a command-stream drawing target");
+            raw.postMessage(message, [...transfer]);
+          });
+        },
+        ...(bindWren
+          ? {
+              wren: () =>
+                bindWren(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))),
+            }
+          : {}),
       },
-      bindings,
+      library,
     );
   } finally {
-    await releaseWren?.();
+    await svgRaster.dispose();
   }
 }

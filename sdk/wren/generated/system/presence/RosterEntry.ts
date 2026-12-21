@@ -3,6 +3,7 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ContactCard } from "../identity/ContactCard.ts";
 
 export const RosterEntry = defineValue("RosterEntry", {
   module: "system/presence",
@@ -22,6 +23,7 @@ export const RosterEntry = defineValue("RosterEntry", {
     playingGame: t.string,
     meetingUntil: t.num,
     meetingLabel: t.string,
+    card: t.optional(t.value(ContactCard)),
     ts: t.num,
     peerId: t.string,
   },
@@ -37,6 +39,7 @@ export const RosterEntry = defineValue("RosterEntry", {
     playingGame: 'The game they are playing ("" when none).',
     meetingUntil: "When their shared meeting ends in real epoch milliseconds, or 0 when none.",
     meetingLabel: "Its title when they chose to show it, or an empty string.",
+    card: "Their My Card, or null when they publish none.",
     ts: "When they last announced themselves, in milliseconds since 1970.",
     peerId: "The peer id their messages come from.",
   },

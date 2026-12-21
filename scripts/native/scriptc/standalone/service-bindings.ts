@@ -16,12 +16,24 @@
 // | clipboard (its host adapters)   | clipboard (the Mac's, via its window) |
 // | externalFiles host service      | external-files (the dropped paths)    |
 // | dockFloat host service          | dock-float (a tool window)            |
-// | beginSpeechSession              | speech                                |
-// | beginAudioMediaSession          | audio-media                           |
+// | beginSpeechSession,             | speech (a voice plays through the     |
+// |   bindSpeechAudio               |   sound output)                       |
+// | bindAudioHost (SDL output)      | sound (the bundle's SDL, paced)       |
+// | beginAudioMediaSession,         | audio-media                           |
+// |   bindAudioMedia                |                                       |
+// | bindAudioTasks                  | audio-tasks (tasks compiled into the  |
+// |                                 |   app's audio graph worker)           |
+// | bindAudioAssets                 | audio-assets (the bundle's resources) |
+// | bindRuntimeBundles              | runtime-bundles                       |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
+// | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
+// | bindPdfEngine (PDFKit)          | pdf (PDFKit, over the bundle's        |
+// |                                 |   native library; Bun builds only)    |
+// | synthesisWorkers (its factories)| speech-synthesis                      |
+// | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
-// |   web content, PDF)             |   "… is not available in a standalone |
+// |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
 // | bindPortableLinkBase            | always bound by the session           |
 // | beginExternalDropImports        | none: external-files copies nothing   |
@@ -42,11 +54,30 @@ export interface ServiceBinding {
   readonly service: string;
   /** The repo-relative module whose default export is the binding. */
   readonly binding: string;
+  /** Only a Bun build carries it: the binding needs the bundle's native
+   *  library through FFI, which a ScriptC executable (the library linked
+   *  in statically) has no way to load. A ScriptC build leaves it out, so
+   *  its graph does not grow by code it could never run. */
+  readonly bunOnly?: true;
+  /** Only a macOS build carries it: the binding drives a macOS framework
+   *  the iOS library has no bridge to (PDFKit's). An iOS build leaves it
+   *  out, and what it would bind says it is not available. */
+  readonly macOnly?: true;
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
 
 export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
+  // The sound output first: the bindings after it play through it. Anything
+  // that plays reaches it: the audio mechanism, a media player, an audio
+  // task, speech.
+  { service: "sdk/platform/audio.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/audio-host.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/media.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/speech.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/system/speech.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/sound.ts` },
   // The modules that make links: the Link widget, a styled run's
   // `link(href)` and Markdown's links. The opener itself is read by the
   // presenting host's link service, not imported by the app.
@@ -58,14 +89,39 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The toolkit's file-drop targets read the externalFiles host service.
   { service: "sdk/gui/internal/drag-drop.ts", binding: `${SERVICES}/external-files.ts` },
   { service: "sdk/gui/internal/widgets/dock-layout.ts", binding: `${SERVICES}/dock-float.ts` },
+  { service: "sdk/platform/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
+  { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/audio-tasks.ts` },
+  { service: "sdk/platform/audio-assets.ts", binding: `${SERVICES}/audio-assets.ts` },
+  {
+    service: "sdk/platform/vendors/runtime-bundle.ts",
+    binding: `${SERVICES}/runtime-bundles.ts`,
+  },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
   },
+  // The services that start a module worker of their own (a disc's verify
+  // hash, AppleTalk, the PDF engine, …) do it through workerHost().
+  { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },
+  // The PDF engine's seam: PdfPages opens documents with it, and file
+  // thumbnails draw a PDF's first page. PDFKit runs over the bundle's
+  // library (FFI), so only a Bun build has it, in a worker workerHost()
+  // starts: an app that reaches the seam needs the workers binding too.
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true, macOnly: true },
+  // The voices render in the speech synthesis worker.
+  {
+    service: "sdk/system/speech/internal/synthesis.ts",
+    binding: `${SERVICES}/speech-synthesis.ts`,
+  },
+  // A program installs disc packages through Setup, so a package binds the
+  // installer when it carries Setup (build-app.ts `companionApps`); one
+  // without it leaves Program.disc unavailable, saying so.
+  { service: "apps/installer/manifest.ts", binding: `${SERVICES}/disc-installer.ts` },
 ];
 
 /** Whether `row` names `file`. */

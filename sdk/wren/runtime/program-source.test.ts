@@ -48,9 +48,9 @@ function richProject(): ProjectDoc {
     "f_1",
     setCode(
       strictFixture(p.forms[0], "expected p.forms[0]").doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 // keep this comment's line
-class Form1 is Form {
+class Window1 is Window {
   construct new() {}
   hello() { System.print("hello") }
 }
@@ -110,7 +110,7 @@ test("preparation keeps the existing builders' exact source, units, prelude and 
       { ...presentation, closeToTray: project.project.app.closeToTray },
     ),
   );
-  expect(p.forms).toEqual([{ id: "f_1", name: "Form1", userConstructor: true }]);
+  expect(p.forms).toEqual([{ id: "f_1", name: "Window1", userConstructor: true }]);
   expect(p.userControls).toEqual([{ id: "u_card", name: "UserControl1", userConstructor: false }]);
   expect(p.boot).toBe(
     bootSource(p.forms, p.userControls, [{ id: "u_card", name: "UserControl1" }]),
@@ -224,8 +224,8 @@ class Main {
 
 test("pre-VM class problems retain their unit and declared line", async () => {
   for (const [code, line, message] of [
-    ["// no form\nclass Other {}", undefined, "code has no class Form1"],
-    ["// wrong base\nclass Form1 {}", 2, "class must be declared"],
+    ["// no form\nclass Other {}", undefined, "code has no class Window1"],
+    ["// wrong base\nclass Window1 {}", 2, "class must be declared"],
   ] as const) {
     const base = blankProject();
     const result = await prepareProgram(

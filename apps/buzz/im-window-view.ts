@@ -23,7 +23,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
-import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
+import { DEFAULT_SMILEY_EMOJI, receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
 import { DEFAULT_MESSAGE_COLOR, type MessageBody } from "../../sdk/net/chat/message.ts";
 
@@ -74,18 +74,15 @@ function bodySpan(body: MessageBody): Text {
   const span = new Text().style("inline");
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
-      // lineAlign's number overload is EM — a bare -3 would sink the smiley a
-      // whole line below its text run.
       span.child(
-        new Image()
-          .lazy()
-          .fill()
-          .pixelated()
-          .source(tok.src)
-          .w(16)
-          .h(16)
-          .inlineFlex()
-          .lineAlign(-0.2),
+        new Text(tok.emoji)
+          .style("inline")
+          .uiFont()
+          .size(14)
+          .weight(400)
+          .italic(false)
+          .lineHeight(1)
+          .letterSpacing(0),
       );
     } else {
       span.child(new Text().style("inline").text(tok.text));
@@ -260,13 +257,12 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .background(bgButton())
     .tooltip("Insert emoji")
     .child(
-      new Image()
-        .lazy()
-        .fill()
-        .pixelated()
-        .source("img/icons/dotto/smiling_face_with_smiling_eyes.svg")
-        .w(16)
-        .h(16),
+      new Text(DEFAULT_SMILEY_EMOJI)
+        .style("inline")
+        .uiFont()
+        .size(14)
+        .lineHeight(1)
+        .letterSpacing(0),
     )
     .onClick((e) => {
       composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom });

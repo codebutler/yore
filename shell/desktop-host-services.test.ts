@@ -50,7 +50,7 @@ test("a window the desktop knows leaves through its close, not at once", async (
       { app: "probe", title: "Probe", width: 300, height: 200 },
       null,
     );
-    requiredProperty(
+    void requiredProperty(
       requiredFixtureValue(
         desktopHostServices().windows,
         "a window the desktop knows leaves through its close, not at once requires desktopHostServices().windows",
@@ -72,7 +72,7 @@ test("a window the close declines still goes", () => {
     // Mounted, but not a window the desktop placed: nothing to animate.
     const win = new Window({ frame: { name: "Loose" } }).child(new Box());
     desk.host.environment.mount(win);
-    requiredProperty(
+    void requiredProperty(
       requiredFixtureValue(
         desktopHostServices().windows,
         "a window the close declines still goes requires desktopHostServices().windows",

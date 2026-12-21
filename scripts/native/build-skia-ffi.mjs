@@ -55,6 +55,8 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "src/lib.rs",
     "src/input.rs",
     "src/pdfkit.rs",
+    "src/apple/mod.rs",
+    "src/apple/script_guard.rs",
     "src/macos/mod.rs",
     "src/macos/print.rs",
     "src/macos/file_panels.rs",
@@ -68,6 +70,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "src/skia/gpu_time.rs",
     "src/skia/camera.rs",
     "src/skia/paragraph_jobs.rs",
+    "src/skia/native_loop.rs",
     "src/skia/metal.rs",
   ];
   const rustFeatures = ["input", "pdfkit", "macos", "skia"];

@@ -6,7 +6,7 @@
 // shared .js services (imported here, unchanged).
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility, openApp } from "../../sdk/system/apps.ts";
@@ -533,7 +533,7 @@ export function create(context: AppFactoryContext) {
           },
         }),
     );
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       editorClosed = true;
       if (findTimeWin) {
         const retirement = environmentOf(win).retirement;
@@ -578,7 +578,7 @@ export function create(context: AppFactoryContext) {
             }),
         );
         findTimeWin = fatWin;
-        onWindowClose(fatWin, () => {
+        fatWin.onUnload(() => {
           findTimeWin = null;
           value?.dispose();
         });

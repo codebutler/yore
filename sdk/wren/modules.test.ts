@@ -14,6 +14,7 @@ import { createVM } from "./index.ts";
 import { bindHost } from "./bindings/dispatch.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { AppFactoryContext, AppManifest } from "../system/apps.ts";
+import type { Program } from "../system/program/internal/program.ts";
 import { emitWrenModule } from "./bindings/emit-wren.ts";
 import { emitProgram } from "./gen/emit-ts.ts";
 import { readProgram } from "./gen/program.ts";
@@ -29,6 +30,7 @@ const { createAppRuntime } = await import("../system/apps/internal/app-runtime.t
 const { bindIdentityPersistence } =
   await import("../system/identity/internal/identity-persistence.ts");
 const { generateKeypair } = await import("../system/identity/internal/keys.ts");
+const { makeProgram } = await import("../system/program/internal/program.ts");
 
 for (const thread of ["main", "worker"] as const) {
   test(`${thread}: a registered module loads once, on first import`, async () => {
@@ -201,10 +203,11 @@ describe("app services", () => {
   }
 
   /** A plain VM (no app of its own) that can import the generated module. */
-  async function programVM() {
+  async function programVM(program?: Program) {
     let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
     const host = bindHost(bindings, {
       interpretLibrary: (src) => requiredFixtureValue(vm, "vm").interpret(src, { library: true }),
+      ...(program ? { program } : {}),
     });
     vm = await createTestVM({
       stdlib: true,
@@ -295,6 +298,29 @@ describe("app services", () => {
       },
       { demo: "always" },
     );
+  }, 30_000);
+
+  test("a program that ships with the desktop calls without being asked", async () => {
+    const { manifest, state } = demoApp();
+    await withApps({ demo: manifest }, async () => {
+      permissionAnswer = false;
+      asked.length = 0;
+      const program = makeProgram({
+        title: "Cards",
+        path: "/Apps/Personal",
+        shipped: true,
+        end() {},
+      });
+      const { vm, dispose } = await programVM(program);
+      try {
+        expect(await vm.interpret('import "demo" for Demo\nSystem.print(Demo.echo("x"))')).toBe(0);
+        expect(vm.output()).toBe("demo: x\n");
+        expect(asked).toEqual([]);
+        expect(state.echoes()).toBe(1);
+      } finally {
+        dispose();
+      }
+    });
   }, 30_000);
 
   test("an app that is not installed is UNKNOWN_APP", async () => {

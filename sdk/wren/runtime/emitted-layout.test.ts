@@ -13,7 +13,7 @@ import {
   setCode,
   setProp,
   setStateValue,
-  type FormDoc,
+  type WindowDoc,
 } from "./form-model.ts";
 import { blankProject, parseProject, replaceForm, serializeProject } from "./project-model.ts";
 import type { PropValue } from "./controls/types.ts";
@@ -38,18 +38,18 @@ afterAll(() => {
   releaseStorage();
 });
 
-const FORM1 = `import "gui/form" for Form
-class Form1 is Form {
+const FORM1 = `import "gui/toolkit" for Window
+class Window1 is Window {
 }
 `;
 
-function run(doc: FormDoc, code = FORM1) {
+function run(doc: WindowDoc, code = FORM1) {
   return startTestRun(wireByName(replaceForm(blankProject(), "f_1", setCode(doc, code))));
 }
 
 type Run = Awaited<ReturnType<typeof run>>;
 
-async function using(doc: FormDoc, body: (sample: Run) => void | Promise<void>, code = FORM1) {
+async function using(doc: WindowDoc, body: (sample: Run) => void | Promise<void>, code = FORM1) {
   const sample = await run(doc, code);
   try {
     expect(sample.vm.errors()).toEqual([]);
@@ -60,7 +60,7 @@ async function using(doc: FormDoc, body: (sample: Run) => void | Promise<void>, 
 }
 
 /** A Row Box holding a Button, and a Text beside it. */
-function flowForm(): FormDoc {
+function flowForm(): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "Box", { rect: { x: 10, y: 10, width: 200, height: 40 }, id: "c_row" }).doc;
   doc = setProp(doc, "c_row", "flow", "row");
@@ -122,7 +122,7 @@ describe("a grid Box", () => {
 
 /** A SplitView with a Button in its first slot (by default) and a Text in
  *  its second, and a Toolbar with a Button. */
-function slotForm(): FormDoc {
+function slotForm(): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "SplitView", {
     rect: { x: 0, y: 0, width: 300, height: 200 },
@@ -271,10 +271,9 @@ describe("keyed slots", () => {
 
 describe("containers made in code", () => {
   test("a SplitView or ListDetail takes controls in its panes, a TabbedPane in its pages", async () => {
-    const code = `import "gui/form" for Form
-import "gui/toolkit" for Button, SplitView, ListDetail, TabbedPane
-class Form1 is Form {
-  Form_Load() {
+    const code = `import "gui/toolkit" for Button, SplitView, ListDetail, TabbedPane, Window
+class Window1 is Window {
+  Window_Load() {
     var split = SplitView.new()
     this.add(split)
     this.add(Button.new("first"), split)
@@ -292,7 +291,7 @@ class Form1 is Form {
     await using(
       blankForm(),
       (s) => {
-        const made = s.controls("Form1").filter((id) => id.startsWith("rt_"));
+        const made = s.controls("Window1").filter((id) => id.startsWith("rt_"));
         const [split, first, second, stray, md, detail, tabs, third] = made.map((id) =>
           s.widget(id),
         );
@@ -325,7 +324,7 @@ describe("the form's box", () => {
   test("fills its window from its designed height, so a printed form is not nothing", async () => {
     await using(flowForm(), (s) => {
       // The box the form's Wren built (formBox is its window's stand-in).
-      const layout = widgetKernel(s.formBox("Form1").childNodes[0] as Widget).state.layout;
+      const layout = widgetKernel(s.formBox("Window1").childNodes[0] as Widget).state.layout;
       // It grows into the window's body and may shrink below its height
       // (a smaller window) ...
       expect([layout.grow, layout.shrink, layout.minHeight]).toEqual([
@@ -377,11 +376,10 @@ describe("state looks", () => {
   });
 
   test("a selectedStyle from code merges over the designed look", async () => {
-    const code = `import "gui/form" for Form
-import "gui/toolkit" for Style
+    const code = `import "gui/toolkit" for Style, Window
 import "std/color" for Color
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     button1.selectedStyle(Style.new().foreground(Color.parse("#112233")))
   }
 }

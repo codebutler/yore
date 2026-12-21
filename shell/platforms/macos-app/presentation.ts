@@ -6,6 +6,7 @@ import { startPackagedSession } from "./session.ts";
 import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import { runStandaloneApp, type AssetReader, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
@@ -63,6 +64,8 @@ export async function presentPackage(
   bindings: readonly SingleAppBinding[],
   /** Hears each run's window host and renderer (a probe's screenshots). */
   observe?: StandaloneAppSpec["observe"],
+  /** The sound output, opened on first use (absent: the app has none). */
+  audio?: (() => NativeAudioOutput) | null,
 ) {
   // The windows of the run in progress: each a borderless macOS window of
   // its own (NativeWindowHost), so the Mac's own Open/Save panels open as a
@@ -169,6 +172,7 @@ export async function presentPackage(
           },
           bindings,
           clipboard,
+          audio: audio ?? null,
           preferences,
           onSuspend: (callback) => {
             suspendListeners.add(callback);

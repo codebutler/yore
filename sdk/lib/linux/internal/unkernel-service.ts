@@ -53,10 +53,13 @@ import { deviceMemory, hardwareConcurrency } from "../../../platform/system-info
 import { isTouch } from "../../../system/environment.ts";
 import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
 import {
+  engineRootAname,
+  engineRootHostPath,
   isNinePRootEnabled,
   resetLinuxNinePRoot,
   type LinuxNinePResetVfs,
 } from "./ninep-boot-plan.ts";
+import { purgeNinePRootSubtree } from "./ninep-root-profile.ts";
 import { startNinePRootSession, type NinePRootSession } from "./ninep-root-session.ts";
 
 export interface UnkernelNinePRootOptions {
@@ -151,8 +154,9 @@ export function createUnkernelService(
     /** Guest vCPU count; sized by device when absent. */
     cpus?: () => number;
     shutdownTimeoutMs?: number;
-    /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562 Phase 2).
-     *  Gated off by default until external initramfs images support `rootfstype=9p` + `switch_root`. */
+    /** 9P2000.L guest root over `appDataFolder("linux")` (#2562).
+     *  Enabled by default; pass `false` or set `localStorage["yore.linux.ninepRoot"] = "0"`
+     *  to fall back to the legacy EROFS + changes-disk path. */
     ninepRoot?: boolean | UnkernelNinePRootOptions;
   } = {},
 ): LinuxKernelService {
@@ -401,6 +405,42 @@ export function createUnkernelService(
       const ninepRootCfg = resolveNinePRoot();
       let ninepRootSession: NinePRootSession | undefined;
       if (ninepRootCfg.enabled) {
+        const resetVfs = ninepRootCfg.resetVfs ?? files;
+        const debianRoot = engineRootHostPath("debian");
+        // If an earlier cold seed was interrupted before /kw/layer finished
+        // copying onto the root (after /kw/distro/usr and /var), /bin/sh may
+        // already exist and make /init skip seeding. Check /etc/init.d/yore-guest
+        // (from /kw/layer, copied last) and clear partial system files if missing.
+        let incompleteSeed = false;
+        if (!resetSystem) {
+          const rootExists = await resetVfs.stat(debianRoot).catch(() => null);
+          if (rootExists) {
+            const entries = await resetVfs.list(debianRoot).catch(() => []);
+            const hasSystemEntries = entries.some((e) => (e.name ?? "") !== "home");
+            if (hasSystemEntries) {
+              const yoreGuest = await resetVfs
+                .stat(`${debianRoot}/etc/init.d/yore-guest`)
+                .catch(() => null);
+              incompleteSeed = !yoreGuest;
+            }
+          }
+        }
+        if (resetSystem || incompleteSeed) {
+          // On Debian image updates, deferred system resets, or interrupted
+          // cold seeds, clear system entries inside the Debian 9P root while
+          // preserving `home/` so `/init` re-seeds cleanly from the distro image.
+          await resetLinuxNinePRoot(resetVfs, {
+            rootPath: debianRoot,
+            deleteHome: false,
+          });
+          if (!ninepRootCfg.resetVfs) {
+            await purgeNinePRootSubtree({
+              subPath: engineRootAname("debian"),
+              deleteRoot: false,
+              preserveNames: ["home"],
+            });
+          }
+        }
         const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
         ninepRootSession = await startSession({
           engine: "debian",
@@ -627,9 +667,20 @@ export function createUnkernelService(
           if (!ninepRootCfg.enabled && !deleteHome) deps.setPendingReset(true);
           await stop();
           if (ninepRootCfg.enabled) {
-            // Resetting a 9P-rooted Linux guest means deleting `appDataFolder("linux")`
-            // (or everything inside it except `home/` when preserving home).
-            await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? files, { deleteHome });
+            // Resetting a 9P-rooted Debian guest deletes `appDataFolder("linux")/debian`
+            // (or everything inside it except `home/` when preserving home), leaving
+            // sibling engine roots untouched.
+            await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? files, {
+              rootPath: engineRootHostPath("debian"),
+              deleteHome,
+            });
+            if (!ninepRootCfg.resetVfs) {
+              await purgeNinePRootSubtree({
+                subPath: engineRootAname("debian"),
+                deleteRoot: deleteHome,
+                preserveNames: deleteHome ? [] : ["home"],
+              });
+            }
             deps.setPendingReset(false);
           } else if (deleteHome) {
             await deps.erase();

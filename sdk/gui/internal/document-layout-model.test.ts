@@ -328,6 +328,43 @@ describe("regions", () => {
     });
     expect(previewRect(rects, { kind: "join", group: "g9" })).toBeNull();
   });
+
+  test("vertical strip regions insert by vertical halves and preview a horizontal bar", () => {
+    const vertical: DocGroupRects[] = [
+      {
+        group: "g1",
+        stripAxis: "y",
+        strip: { left: 0, top: 0, width: 180, height: 300 },
+        pane: { left: 180, top: 0, width: 420, height: 300 },
+        tabs: [
+          { id: "a", rect: { left: 0, top: 0, width: 180, height: 28 } },
+          { id: "b", rect: { left: 0, top: 28, width: 180, height: 28 } },
+        ],
+      },
+    ];
+    expect(regionAt(vertical, 90, 10)).toEqual({ kind: "strip", group: "g1", index: 0 });
+    expect(regionAt(vertical, 90, 20)).toEqual({ kind: "strip", group: "g1", index: 1 });
+    expect(regionAt(vertical, 90, 50)).toEqual({ kind: "strip", group: "g1", index: 2 });
+    expect(regionAt(vertical, 90, 200)).toEqual({ kind: "strip", group: "g1", index: 2 });
+    expect(previewRect(vertical, { kind: "strip", group: "g1", index: 0 })).toEqual({
+      left: 0,
+      top: -1,
+      width: 180,
+      height: 2,
+    });
+    expect(previewRect(vertical, { kind: "strip", group: "g1", index: 1 })).toEqual({
+      left: 0,
+      top: 27,
+      width: 180,
+      height: 2,
+    });
+    expect(previewRect(vertical, { kind: "strip", group: "g1", index: 2 })).toEqual({
+      left: 0,
+      top: 55,
+      width: 180,
+      height: 2,
+    });
+  });
 });
 
 test("a collapsed group's weight goes to its adjacent sibling, not to every sibling", () => {

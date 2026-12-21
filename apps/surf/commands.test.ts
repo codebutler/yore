@@ -1,8 +1,10 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
+import { DocumentLayout } from "../../sdk/gui/document-layout.ts";
+import { createSurfTabPosition, type SurfTabPosition } from "./tabs.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
 // The address field measures its crumbs to keep the last one in view;
@@ -21,6 +23,7 @@ class MeasuringRenderer extends RecordingRenderer {
 function build(
   renderer: RecordingRenderer = new MeasuringRenderer(),
   calls: string[] = [],
+  tabPosition?: SurfTabPosition,
 ): SurfView {
   const window = new Window({ frame: { name: "surf-commands", noResize: true } });
   const mounted = window.mount(renderer, "surf-commands");
@@ -33,8 +36,18 @@ function build(
     newWindow: () => void calls.push("new-window"),
     adopt: () => {},
     windowHost: () => {},
+    tabPosition,
     onEmpty: () => {},
   });
+}
+
+function findLayout(node: WidgetNode): DocumentLayout | null {
+  if (node instanceof DocumentLayout) return node;
+  for (const child of node.childNodes) {
+    const found = findLayout(child);
+    if (found) return found;
+  }
+  return null;
 }
 
 function press(
@@ -68,6 +81,7 @@ const IDS = [
   "surf.new-window",
   "surf.next-tab",
   "surf.previous-tab",
+  "surf.tabs-on-left",
   "surf.console",
   "surf.view-source",
 ];
@@ -84,6 +98,7 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
     "surf.next-tab",
     "surf.previous-tab",
     "separator",
+    "surf.tabs-on-left",
     "surf.view-source",
     "surf.console",
   ]);
@@ -122,6 +137,7 @@ test("labels, icons, groups and chords", () => {
     ["surf.new-window", "New Window", null, "Tabs", ["mod+n"]],
     ["surf.next-tab", "Next Tab", null, "Tabs", ["ctrl+tab"]],
     ["surf.previous-tab", "Previous Tab", null, "Tabs", ["ctrl+shift+tab"]],
+    ["surf.tabs-on-left", "Tabs on Left", "sidebar", "View", []],
     ["surf.console", "Console", "terminal", "View", ["mod+shift+j"]],
     ["surf.view-source", "View Source", "code", "View", ["mod+u"]],
   ];
@@ -240,4 +256,48 @@ test("the titlebar menu is gone from the app and the view", () => {
   const view = readFileSync(new URL("./view.ts", import.meta.url), "utf8");
   expect(view).not.toContain("titleMenu");
   expect(view).not.toContain("cx.bindKeys");
+});
+
+test("Tabs on Left toggles the document layout, updates checked state, and appears in the tab menu", async () => {
+  let stored: unknown = null;
+  const pref = createSurfTabPosition(
+    () => stored,
+    (next) => {
+      stored = next;
+    },
+  );
+  const { handle: view } = build(new MeasuringRenderer(), [], pref);
+  const win = view.root;
+  const layout = requiredFixtureValue(findLayout(win), "expected Surf DocumentLayout");
+  const command = requiredFixtureValue(
+    win.command("surf.tabs-on-left"),
+    "expected surf.tabs-on-left command",
+  );
+  expect(layout.getTabPosition()).toBe("top");
+  expect(command.isChecked()).toBe(false);
+
+  const tab = await view.openTab();
+  const menuItem = layout
+    .tabMenu(tab.id)
+    .items()
+    .find((item) => item.getText() === "Tabs on Left");
+  expect(menuItem).toBeDefined();
+  expect(menuItem?.isChecked()).toBe(false);
+
+  command.run();
+  expect(layout.getTabPosition()).toBe("left");
+  expect(command.isChecked()).toBe(true);
+  expect(stored).toBe("left");
+  expect(
+    layout
+      .tabMenu(tab.id)
+      .items()
+      .find((item) => item.getText() === "Tabs on Left")
+      ?.isChecked(),
+  ).toBe(true);
+
+  command.run();
+  expect(layout.getTabPosition()).toBe("top");
+  expect(command.isChecked()).toBe(false);
+  expect(stored).toBe("top");
 });

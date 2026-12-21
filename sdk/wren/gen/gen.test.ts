@@ -2667,7 +2667,7 @@ describe("app services (apps/<id>/wren.ts)", () => {
     // Reached at run time through the app, on the caller's behalf; the app
     // itself is never imported.
     expect(host).not.toMatch(/from "[^"]*apps\/demo\//);
-    expect(host).toContain('appWrenService<Service>("demo", "echo", c.signal)');
+    expect(host).toContain('appWrenService<Service>("demo", "echo", c)');
     expect(host).toContain("readonly echo:");
     expect(files.get("sdk/wren/generated/index.ts")).toContain('from "./apps/demo/index.ts"');
     expect(files.get("sdk/wren/generated/host.ts")).toContain('from "./apps/demo/host.ts"');
@@ -2793,14 +2793,12 @@ export function create() {
     expect(host).not.toContain("appWrenService");
     expect(host).toContain("property<");
     expect(host).toContain('("t.mood", "calm")');
-    expect(host).toContain(
-      'await appAccess("demo", "mood", c.signal); const r = cell_mood().get()',
-    );
+    expect(host).toContain('await appAccess("demo", "mood", c); const r = cell_mood().get()');
     expect(host).toContain("cell_mood().on(");
     // A caller that ended while it was asked subscribes nothing; each change
     // is delivered only while the caller is still allowed.
     expect(host.indexOf("if (c.signal.aborted)")).toBeLessThan(host.indexOf("cell_mood().on("));
-    expect(host).toContain('appStillAllowed("demo", c.signal)');
+    expect(host).toContain('appStillAllowed("demo", c)');
   });
 
   test("an app service's bus property names its topic and initial value literally", () => {

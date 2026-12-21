@@ -13,6 +13,7 @@ export const manifest = {
     CREDITS.virglrenderer,
     CREDITS.greenfield,
     CREDITS.busybox,
+    CREDITS.fzstd,
   ],
   keywords: ["linux", "kernel", "busybox", "shell", "9p", "unix", "wasm", "terminal"],
   help: "apps/linux/help.md",

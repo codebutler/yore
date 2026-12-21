@@ -9,7 +9,7 @@ import { vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
 import type { FolderName } from "../../../system/files.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
-import { Window } from "../../../gui/internal/widgets/window.ts";
+import { Window, windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { installDesktopEnvironment } from "../../../system/environment/internal/ui-environment.ts";
 
 /** Install a spied desktop; `calls` lists what reached it, `dispose` removes it. */
@@ -27,7 +27,7 @@ export function installSpiedDesktop() {
       present(window, request) {
         calls.windows.push(`present ${request.title}`);
         environment.mount(window);
-        window.setVisibility(true);
+        windowSystem(window).setVisibility(true);
       },
     },
     widgetState: {

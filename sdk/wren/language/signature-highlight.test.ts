@@ -452,7 +452,7 @@ A.f(1, row[
   expect(at("A.f(1, row[", "A.f(1, row[")).toBe("A.f(x, [y])");
 });
 
-describe("a generated subscript: TestForm's form[name]", () => {
+describe("a generated subscript: TestWindow's form[name]", () => {
   const source = `import "system/testing" for TestRun
 var form = TestRun.start()
 form["entry"].visible
@@ -484,13 +484,13 @@ form["entry"].visible
     expect(text).toContain("[name as String] as Widget");
   });
 
-  test("signature help after the bracket names TestForm's subscript", () => {
+  test("signature help after the bracket names TestWindow's subscript", () => {
     const help = svc().signatureHelp("main", { line: 3, col: 6 });
     expect(help).not.toBeNull();
     const sig = requireFixture(help, "signature-highlight.test.ts:458: expected help").signatures[
       requireFixture(help, "signature-highlight.test.ts:458: expected help").active
     ];
-    expect(sig.label).toBe("TestForm.[name as String] as Widget");
+    expect(sig.label).toBe("TestWindow.[name as String] as Widget");
     expect(
       requireFixture(help, "signature-highlight.test.ts:460: expected help").activeParameter,
     ).toBe(0);

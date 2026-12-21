@@ -32,7 +32,7 @@ for (i in 1..100000) {
     floor = Math.min(floor, performance.now() - f0);
     run.vm.reset();
     await run.vm.interpret(
-      `Forms.TodoForm.todos.set((1..${String(N)}).map {|i| Todo.new("Item %(i)") }.toList)`,
+      `Windows.TodoForm.todos.set((1..${String(N)}).map {|i| Todo.new("Item %(i)") }.toList)`,
     );
     const m = /built in ([\d.]+) ms/.exec(run.vm.output());
     if (!m)

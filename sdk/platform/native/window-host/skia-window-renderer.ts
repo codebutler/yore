@@ -31,6 +31,7 @@ import {
   type WindowFramePositionClamp,
 } from "../../renderer/window-frame-contract.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
+import { debugFlag } from "../../perf-debug.ts";
 import {
   createNativeAccessibilityTree,
   type NativeAccessibleSource,
@@ -82,6 +83,12 @@ export interface NativeWindowRenderer {
   /** `win`'s OS window was shown or restored: a frame its last present
    *  could not show is wanted again (`wantsDraw`). */
   exposed(win: Window): void;
+  /** The OS is about to take `win`'s OS window to another size step by step
+   *  (an animated zoom). The frame it shows stays until the first step: the
+   *  window's content has already answered the change (a list drops the
+   *  rows the smaller window will not show), and drawn now it would be that
+   *  content in a window that has not moved yet. */
+  stepping(win: Window): void;
   /** Whether a press on `win`'s frame edges resizes it (off while a sheet
    *  of it is open: the window only drags). */
   edgeResize(win: Window, on: boolean): void;
@@ -91,6 +98,11 @@ export interface NativeWindowRenderer {
    *  resize, a move, `exposed`): it gets a drawable from the OS, not from
    *  the run loop asking again, and a pump still retries it. */
   wantsDraw(): boolean;
+  /** How many draws the windows and popups have left for later because two
+   *  frames were still in flight (presentation backpressure), counting up:
+   *  a loop paced by display links counts those on its ticks' turns as
+   *  `linkSkip`s. */
+  backpressure(): number;
   /** Whether `win`'s OS window should stay hidden for now although `win` is
    *  shown: its first frame is not complete yet (its masks and images are
    *  still loading) and its short hold has not run out (`SkiaTree.
@@ -101,8 +113,11 @@ export interface NativeWindowRenderer {
    *  wanted a frame and should get another turn soon: it drew, or two
    *  frames were still on the GPU. A window with nothing new, one off
    *  screen, and one whose present found no drawable say false: a run loop
-   *  need not hurry for them. */
-  draw(win: Window): boolean;
+   *  need not hurry for them. `leaveOut` is asked once a frame is ready to
+   *  present (laid out, changed, a drawable free): true leaves it for a
+   *  later turn, still wanted (a display-link loop draining its
+   *  presentation queue, present-drain.ts). */
+  draw(win: Window, leaveOut?: () => boolean): boolean;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
   /** The palette, colour scheme or motion setting changed: every window and
@@ -278,6 +293,11 @@ interface WindowView {
   /** Its last present found no drawable: like `hidden`, it waits for an OS
    *  event, not for the run loop's next turn (`wantsDraw`). */
   refused: boolean;
+  /** The OS is about to change the window's size step by step (`stepping`):
+   *  the `poll()` revision the wait began at, and when it gives up. */
+  stepping: { readonly revision: number; readonly until: number } | null;
+  /** The OS window changed size since the last frame was laid out. */
+  sized: boolean;
   /** What VoiceOver reads of the window, and of the field it edits. */
   readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
   readonly text: ReturnType<typeof createNativeTextAccessibility>;
@@ -333,9 +353,16 @@ function metrics(desktop: NativeDesktopGeometry) {
   };
 }
 
+/** How long a window waits for the first step of a size change the OS
+ *  animates (`stepping`) before it draws anyway: the OS may take it there
+ *  in no steps at all (reduced motion, a window on no display). */
+const STEP_WAIT_MS = 250;
+
 /** One Skia renderer drawing many OS windows. */
 export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   const views = new Map<Window, WindowView>();
+  // Draws left for later under presentation backpressure (`backpressure`).
+  let backpressure = 0;
   const byRoot = new Map<WidgetId, WindowView>();
   /** The window an overlay was mounted over, by its tree's root. */
   const overlayViews = new Map<WidgetId, WindowView>();
@@ -664,6 +691,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       dirty: true,
       hidden: false,
       refused: false,
+      stepping: null,
+      sized: false,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
           () => treesOf(current()),
@@ -922,7 +951,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.accessibility?.update();
     popup.hidden = status.hidden;
     if (!popup.dirty || status.hidden) return false;
-    if (status.inFlight >= 2) return true;
+    if (status.inFlight >= 2) {
+      backpressure++;
+      return true;
+    }
     popup.dirty = false;
     return present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
   }
@@ -1081,6 +1113,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     view.refused = false;
     view.status = status;
     view.dirty = true;
+    view.sized = true;
   }
 
   function settle(view: WindowView) {
@@ -1112,6 +1145,15 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (view) view.refused = false;
   }
 
+  function stepping(win: Window) {
+    const view = views.get(win);
+    if (view)
+      view.stepping = {
+        revision: view.status.revision,
+        until: performance.now() + STEP_WAIT_MS,
+      };
+  }
+
   function holdsFirstFrame(win: Window): boolean {
     const view = views.get(win);
     if (!view || !frameTree(view)) return false;
@@ -1124,7 +1166,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return tree.firstPaintHeld;
   }
 
-  function draw(win: Window): boolean {
+  function draw(win: Window, leaveOut?: () => boolean): boolean {
     const view = views.get(win);
     const tree = view && frameTree(view);
     if (!view || !tree) return false;
@@ -1138,6 +1180,29 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     nativePhase("treeFlush", () => {
       for (const each of trees) each.flush();
     });
+    if (view.sized) {
+      view.sized = false;
+      // The first frame of a new size: what the layout reported (each
+      // watched widget's size) is answered now and laid out again, so
+      // content that follows its size (a windowed grid's rows) is in this
+      // frame. Left to the end of the job, it is in the next frame, which
+      // during the OS's animated zoom is the next step's: every step would
+      // show the step before's content. Twice, for an answer that changes
+      // a size in turn. A handler that throws is reported by the tree
+      // (`reportSizes`); one that closes its own window ends this draw.
+      const closed = nativePhase("settle", () => {
+        for (let pass = 0; pass < 2; pass++) {
+          for (const each of trees) {
+            each.reportSizes();
+            if (views.get(win) !== view || each.stopped) return true;
+          }
+          win.flush();
+          for (const each of trees) each.flush();
+        }
+        return false;
+      });
+      if (closed || frameTree(view) !== tree) return false;
+    }
     nativePhase("accessibility", () => {
       view.accessibility.update();
     });
@@ -1145,6 +1210,18 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       view.text.update(editingView === view);
     });
     if (!view.dirty) return false;
+    // A window that is not shown (minimized, hidden, closed) keeps the frame
+    // it last presented: its tree draws nothing, and presenting that would
+    // blank the OS window while the OS still shows it. A minimize's
+    // animation shrinks the window's own pixels and starts after the frame
+    // is told (measured: the blank frame went out 3 ms after the minimize
+    // was asked, 630 ms before the OS reported it done). It draws again
+    // when it is shown, still dirty (and, like a hidden OS window, does not
+    // keep the run loop turning meanwhile).
+    if (!tree.visible) {
+      view.hidden = true;
+      return false;
+    }
     // Off screen (hidden, minimized) the window has no drawable to present
     // into: it draws when it shows again, not every pump meanwhile. Two
     // frames already waiting on the GPU: draw on a later pump (the native
@@ -1152,10 +1229,17 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const status = view.os.poll();
     view.hidden = status.hidden;
     if (status.hidden) return false;
+    if (view.stepping) {
+      if (status.revision === view.stepping.revision && performance.now() < view.stepping.until)
+        return true;
+      view.stepping = null;
+    }
     if (status.inFlight >= 2) {
+      backpressure++;
       noteNativePump((sample) => sample.inFlightSkips++);
       return true;
     }
+    if (leaveOut?.()) return true;
     view.dirty = false;
     noteNativePump((sample) => {
       const pixels = status.geometry.surfacePixels;
@@ -1166,6 +1250,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       for (const each of trees) sample.nodes += each.scene.size;
     });
     const shown = present(view, view.os, view.status, trees, null);
+    if (debugFlag("yore.native.windowDebug"))
+      console.log(
+        `[native-window] present shown=${String(shown)} treeVisible=${String(tree.visible)} at=${performance.now().toFixed(1)}`,
+      );
     // Content (a link's hover, a busy cursor) may change the cursor with no
     // motion.
     if (pointer?.view === view) updateCursor();
@@ -1311,6 +1399,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     release,
     releasePopup,
     appearanceChanged,
+    backpressure: () => backpressure,
     wantsDraw: () => {
       for (const view of views.values())
         if (view.dirty && !view.hidden && !view.refused) return true;
@@ -1328,6 +1417,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     resized,
     moved,
     exposed,
+    stepping,
     edgeResize,
     holdsFirstFrame,
     draw,

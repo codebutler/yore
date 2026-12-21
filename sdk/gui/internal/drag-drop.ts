@@ -463,7 +463,10 @@ function* widgetsIn(root: Widget): Generator<Widget> {
 
 function rootOf(widget: Widget): Widget {
   let at = widget;
-  while (at.parent) at = at.parent as Widget;
+  // Stop at the Window itself (`window-body`): its parent is the internal
+  // `application-window` frame node, which RemoteRoot does not include in
+  // worker event routes or interaction patches.
+  while (at.parent && at.kind !== "window-body") at = at.parent as Widget;
   return at;
 }
 

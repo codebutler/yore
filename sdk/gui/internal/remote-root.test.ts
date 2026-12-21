@@ -37,6 +37,8 @@ import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
+import { beginKeyHold, deferKeyDefault, withKeyHold } from "./key-hold.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
 import { RichTextEditor } from "./widgets/rich-text-editor.ts";
 import { claimsEditingKeys } from "./edit-operations.ts";
 import { bindClipboardHost } from "../../platform/clipboard.ts";
@@ -208,6 +210,9 @@ function harness(
       case "edit-takers":
         shadow.applyEditTakers(data.focusedId, data.operations, data.claimsEditingKeys);
         break;
+      case "key-hold-answer":
+        shadow.answerKeyHold(data.holdId, data.verdict);
+        break;
     }
   };
   // The worker's end.
@@ -216,7 +221,8 @@ function harness(
     log.push(`worker<-${data.kind}`);
     switch (data.kind) {
       case "events":
-        for (const { event, route } of data.events) root.deliverEvent(event, route);
+        for (const { event, route, keyHoldId } of data.events)
+          root.deliverEvent(event, route, keyHoldId);
         root.flush();
         if (ackEvents) {
           inFlight++;
@@ -2620,5 +2626,165 @@ test("Stage 6b-2: worker edit.* commands track focused RichTextEditor and mirror
   } finally {
     h.dispose();
     unbindClip();
+  }
+});
+test("ShadowTree drops stale capture-pointer after pointer end and absorbs inactive-pointer errors", async () => {
+  const h = harness({ name: "stale-pointer-capture" });
+  try {
+    const first = new Box();
+    const second = new Box();
+    first.onPointer((sample) => {
+      if (sample.phase === "down") first.capturePointer(sample.pointerId);
+    });
+    second.onPointer((sample) => {
+      if (sample.phase === "down") second.capturePointer(sample.pointerId);
+    });
+    h.remote.replaceChildren([first, second]);
+    await h.settle();
+
+    const shadowFirst = h.shadowOf(first.id);
+    const shadowSecond = h.shadowOf(second.id);
+    const basePointer = {
+      type: "pointer" as const,
+      pointerId: 1,
+      pointerType: "mouse" as const,
+      primary: true,
+      button: 0,
+      detail: 1,
+      clientX: 10,
+      clientY: 10,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 50, bottom: 50, width: 50, height: 50 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    };
+
+    // Quick click on `first` (down + up) followed immediately by a new press on
+    // `second` reusing pointerId 1: `first`'s stale capture-pointer must be
+    // dropped before it can fail or steal capture from `second`, while
+    // `second`'s own capture-pointer succeeds once the ended gesture is acked.
+    h.emit({ ...basePointer, id: shadowFirst.id, phase: "down", buttons: 1 });
+    h.emit({ ...basePointer, id: shadowFirst.id, phase: "up", buttons: 0, pressure: 0 });
+    h.emit({ ...basePointer, id: shadowSecond.id, phase: "down", buttons: 1 });
+    await h.settle();
+
+    const captures = h.renderer.commands.filter((cmd) => cmd.type === "capture-pointer");
+    expect(captures).toEqual([{ type: "capture-pointer", id: shadowSecond.id, pointerId: 1 }]);
+
+    // Even when main did not see a relayed `up` (e.g. pointer ended externally
+    // or retired on the renderer), an inactive-pointer throw from the renderer
+    // must not escape ShadowTree.applyCommand.
+    const originalCommand = h.renderer.command.bind(h.renderer);
+    h.renderer.command = (tree, command) => {
+      if (command.type === "capture-pointer") {
+        throw new Error(`Pointer ${String(command.pointerId)} is not active`);
+      }
+      if (command.type === "release-pointer") {
+        throw new Error(`Pointer ${String(command.pointerId)} is not captured`);
+      }
+      return originalCommand(tree, command);
+    };
+    expect(() => {
+      h.shadow.applyCommand({ type: "capture-pointer", id: first.id, pointerId: 1 }, 9001);
+      h.shadow.applyCommand({ type: "release-pointer", id: first.id, pointerId: 1 }, 9002);
+    }).not.toThrow();
+
+    // Commands addressing a retained-but-detached shadow node degrade cleanly.
+    h.remote.replaceChildren([second]);
+    await h.settle();
+    expect(() => {
+      h.shadow.applyCommand({ type: "capture-pointer", id: first.id, pointerId: 1 }, 9003);
+      h.shadow.applyCommand({ type: "focus", id: first.id }, 9004);
+    }).not.toThrow();
+  } finally {
+    h.dispose();
+  }
+});
+
+test("KeyHold bridges deferKeyDefault across ShadowTree and RemoteRoot (prevent and replay)", async () => {
+  const h = harness({ name: "key-hold-bridge" });
+  try {
+    const field = new Input().value("ab");
+    let verdict: "prevent" | "default" = "prevent";
+    const changes: string[] = [];
+    field.onInput((next) => changes.push(next));
+    field.onKeyDown(() => {
+      const deferral = deferKeyDefault();
+      queueMicrotask(() => deferral?.answer(verdict));
+    });
+    h.remote.child(field);
+    await h.settle();
+
+    const shadowField = h.shadowOf(field.id) as WidgetNode & {
+      _keyDefault(sample: KeyInput): "none" | "replay" | "native";
+      _replayKey(sample: KeyInput): void;
+    };
+
+    // RecordingRenderer answers get-text-selection when _replayKey reads caret position.
+    const dispatchKey = (key: string) => {
+      const sample: KeyInput = {
+        kind: "down",
+        key,
+        code: `Key${key.toUpperCase()}`,
+        keyCode: key.charCodeAt(0),
+        location: 0,
+        repeat: false,
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      };
+      expect(shadowField._keyDefault(sample)).toBe("replay");
+      const hold = beginKeyHold({
+        scope: h.real,
+        sample,
+        control: () => shadowField._keyDefault(sample),
+        replay: () => {
+          shadowField._replayKey(sample);
+        },
+      });
+      withKeyHold(hold, () => {
+        h.renderer.emit({
+          type: "key",
+          id: shadowField.id,
+          kind: "down",
+          key,
+          code: sample.code,
+          repeat: false,
+          composing: false,
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        });
+      });
+      return hold.commit();
+    };
+
+    // When the worker listener prevents default, ShadowNode holds then drops the key.
+    verdict = "prevent";
+    expect(dispatchKey("x")).toEqual({ held: true, prevented: false });
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 10));
+    await h.settle();
+    expect(field.getValue()).toBe("ab");
+    expect(changes).toEqual([]);
+
+    // When the worker listener allows default, ShadowNode replays the key into the field.
+    h.renderer.commandResults.push({
+      type: "text-selection",
+      selection: { start: 2, end: 2 },
+    });
+    verdict = "default";
+    expect(dispatchKey("c")).toEqual({ held: true, prevented: false });
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 10));
+    await h.settle();
+    expect(field.getValue()).toBe("abc");
+    expect(changes).toEqual(["abc"]);
+  } finally {
+    h.dispose();
   }
 });

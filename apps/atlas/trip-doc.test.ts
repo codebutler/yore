@@ -475,10 +475,10 @@ describe("bindTrip", () => {
     expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
       map: "year",
       year: 2001,
-      edition: "atlas-2000",
-      mapEdition: "atlas-2000",
+      edition: "atlas-2001",
+      mapEdition: "atlas-2001",
     });
-    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+    expect(binding.editionNote.get()).toBe("Planned on the 2001 map — shown on the 1992 map.");
   });
 
   test("an unpublished edition is never written as the trip's edition", async () => {
@@ -501,7 +501,7 @@ describe("bindTrip", () => {
   });
 
   test("after a failed catalog read the trip still shows its installed roads; writes record base", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2001 } }));
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2000 } }));
     const f = fakeModels();
     // The read failed: display counts the unknown as published, writes do not.
     const binding = bindTrip(
@@ -712,7 +712,7 @@ describe("bindTrip", () => {
     const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
     await settle();
     expect(f.calls.shown).toEqual(["atlas-1992"]);
-    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+    expect(binding.editionNote.get()).toBe("Planned on the 2001 map — shown on the 1992 map.");
     expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2001 });
     expect(sets.length).toBe(0);
   });

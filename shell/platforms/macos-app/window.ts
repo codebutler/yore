@@ -1,3 +1,4 @@
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -8,8 +9,10 @@ import {
 } from "../../../sdk/platform/font-assets.ts";
 import {
   NativeSkiaGeometryChanged,
+  type NativeLoopWait,
   type NativeSkiaApp,
   type createNativeSkiaFromBindings,
+  type NativeSkiaAppEvent,
 } from "../../../sdk/platform/native/skia/objects.ts";
 import type { MenuBar } from "./menu-bar-controller.ts";
 import { dispatchNativeInput } from "../../../sdk/platform/native/native-input-dispatch.ts";
@@ -27,21 +30,33 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
-import { nativePerfDrive, nativePerfDriveTypes } from "./perf-drive.ts";
+import {
+  AppRuntimeDisposedError,
+  AppRuntimeStaleOperationError,
+} from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { nativePerfDrive, nativePerfDriveTypes, nativeWheelRecorder } from "./perf-drive.ts";
 import {
   createDisplayPeriod,
   createLoopWake,
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
+  IDLE_TURN_MS,
+  heldWaitMs,
+  nextLinkRate,
   nextTurnDue,
+  tickPeriodMs,
   turnWait,
+  waitForTick,
   waitWhileIdle,
+  type LinkTick,
 } from "./loop-pacing.ts";
 import {
   beginNativePump,
   nativeFrameProfileJson,
   nativePhase,
+  noteNativePump,
 } from "../../../sdk/platform/native/window-host/frame-profile.ts";
+import { createLoopTrace, nearestVsync, type LoopWaitReason } from "./loop-trace.ts";
 import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
@@ -54,6 +69,7 @@ import {
   type NativeWindowHost,
   type NativeWindowPolicy,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
+import { launchTrace } from "./launch-trace.ts";
 
 /** `YORE_NATIVE_LOOP_SLEEP_MS=8` puts back the run loops' old pacing for a
  *  measurement A/B: a fixed sleep after every turn, whatever the turn did
@@ -64,12 +80,32 @@ const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
  *  measurement (`IDLE_CHECK_MS` for the app loop, `IDLE_POLL_MS` for the
  *  one-window loop, by default). */
 const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]);
+/** `YORE_NATIVE_LOOP=appkit`: the runtime's idle wait sleeps in AppKit's run
+ *  loop (`native_loop.rs`), so input wakes the app loop instead of an idle
+ *  poll finding it. Needs a runtime with an idle-wait hook (the
+ *  codebutler/bun fork); without one the loop polls, and says why. */
+const APPKIT_LOOP = process.env["YORE_NATIVE_LOOP"] === "appkit";
 
 function optionalNumber(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) throw new Error(`Not a duration: ${value}`);
   return number;
+}
+
+/** The native idle wait for `app`, or null (logged) when the runtime has
+ *  no idle-wait hook: the loop then polls as before. */
+function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
+  try {
+    const wait = app.installLoopWait(wake);
+    console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
+    return wait;
+  } catch (error) {
+    console.error(
+      `[native-loop] polling: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
 }
 
 /** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
@@ -93,6 +129,22 @@ if (FRAME_PROFILE_OUT)
     if (json) writeFileSync(FRAME_PROFILE_OUT, json);
     const flush = (globalThis as { yoreSkiaFlush?: { dump(): unknown } }).yoreSkiaFlush;
     if (flush) flush.dump();
+    // With the paint trace or the damage view on (`yore.skia.paintTraceDebug`,
+    // `yore.skia.outputDamageDebug`), their recent frames, beside the profile.
+    const traces = globalThis as {
+      yoreSkiaPaint?: { frames(): unknown };
+      yoreOutputDamage?: { frames(): unknown };
+    };
+    if (traces.yoreSkiaPaint)
+      writeFileSync(
+        `${FRAME_PROFILE_OUT}.paint.json`,
+        JSON.stringify(traces.yoreSkiaPaint.frames()),
+      );
+    if (traces.yoreOutputDamage)
+      writeFileSync(
+        `${FRAME_PROFILE_OUT}.damage.json`,
+        JSON.stringify(traces.yoreOutputDamage.frames()),
+      );
   });
 
 function metrics(width: number, height: number) {
@@ -134,10 +186,14 @@ export interface StandaloneApp {
 export interface AssetReader {
   (path: string): Promise<ArrayBuffer>;
   now?: (path: string) => ArrayBuffer;
+  /** Draws an SVG image to pixels off the drawing thread, for a toolchain
+   *  that has a worker for it (`UiEnvironmentServices.assets.rasterizeSvg`). */
+  rasterizeSvg?: (bytes: Uint8Array, signal?: AbortSignal) => Promise<CanvasPixels>;
 }
 
-function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
+export function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
   const now = readAsset.now;
+  const rasterizeSvg = readAsset.rasterizeSvg;
   return {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
@@ -146,6 +202,9 @@ function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
       return new Uint8Array(bytes);
     },
     ...(now ? { readNow: (path: string) => new Uint8Array(now(path)) } : {}),
+    ...(rasterizeSvg
+      ? { rasterizeSvg: (bytes: Uint8Array, signal?: AbortSignal) => rasterizeSvg(bytes, signal) }
+      : {}),
   };
 }
 
@@ -459,6 +518,12 @@ export async function runStandaloneWindow(
   }
 }
 
+/** Whether a launch failed only because the app's quit or restart overtook
+ *  it (the runtime discarded the app, or was disposed, while it launched). */
+function overtaken(error: unknown): boolean {
+  return error instanceof AppRuntimeStaleOperationError || error instanceof AppRuntimeDisposedError;
+}
+
 /** A standalone app of many windows, each one an OS window of its own. */
 export interface StandaloneSession {
   /** Whether the app has ended (its last window closed, or a restart). */
@@ -519,7 +584,14 @@ export async function runStandaloneApp(
   // Wakes the loop's idle wait for work scheduled or a window invalidated
   // while it waits (an image landing, a timer's callback).
   const wake = createLoopWake();
-  const stopScheduleWake = scheduler.onSchedule(wake.wake);
+  // `YORE_NATIVE_LOOP_TRACE=1` (loop-trace.ts): whether the idle wait was
+  // woken, so its trace can say why it ended.
+  let woken = false;
+  const wakeLoop = () => {
+    woken = true;
+    wake.wake();
+  };
+  const stopScheduleWake = scheduler.onSchedule(wakeLoop);
   const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
   // macOS's appearance (dark mode, reduced motion), read before the first
   // frame and on every pump, with the user's own choices over it.
@@ -560,13 +632,47 @@ export async function runStandaloneApp(
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
     },
-    invalidated: wake.wake,
+    invalidated: wakeLoop,
   });
+  const launch = launchTrace("macos-app");
+  if (launch.enabled) {
+    // The first app window drawn ends the launch (a draw that wanted a
+    // frame and made one; no desktop is drawn before it here).
+    const draw = render.draw.bind(render);
+    render.draw = (win, leaveOut) => {
+      const drew = draw(win, leaveOut);
+      if (drew) launch.presented();
+      return drew;
+    };
+  }
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
     promiseFrom(() => {
       requireNativeFontRoles<string>(fonts, roles);
     });
   let menuBar: MenuBar | null = null;
+  // `YORE_NATIVE_LOOP=appkit`: the native idle wait, given back in the
+  // `finally` however the loop ends.
+  let loopWait: NativeLoopWait | null = null;
+  // A measuring drive's queued events join the OS's (`post`), and a wheel
+  // recording taps them (perf-drive.ts). Neither exists outside a measuring
+  // run, which leaves the app's own `events` alone.
+  const posted: NativeSkiaAppEvent[] = [];
+  const wheelRecorder = nativeWheelRecorder();
+  if (wheelRecorder)
+    process.on("exit", () => {
+      wheelRecorder.write();
+    });
+  if (wheelRecorder || process.env["YORE_NATIVE_PERF_DRIVE"]) {
+    const read = app.events.bind(app);
+    app.events = () => {
+      const events: NativeSkiaAppEvent[] = read();
+      wheelRecorder?.note(events);
+      if (!posted.length) return events;
+      const all = [...events, ...posted];
+      posted.length = 0;
+      return all;
+    };
+  }
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
     menuCommand: (id) => {
@@ -616,7 +722,17 @@ export async function runStandaloneApp(
   const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
-    previousTime = now;
+    previousTime = Math.max(previousTime, now);
+  };
+  // A display link's turn: the clock goes to the time the frame will be
+  // shown (the tick's target, from the media clock onto this one), so frame
+  // callbacks animate to where the frame is seen. The clock then runs that
+  // far ahead of `performance.now()` until a later turn passes it; it never
+  // goes back.
+  const advanceToTick = (tick: LinkTick) => {
+    const target = tick.target - app.mediaNow() + performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, target - previousTime)));
+    previousTime = Math.max(previousTime, target);
   };
   let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
   const stopTicker = () => {
@@ -634,6 +750,9 @@ export async function runStandaloneApp(
       host,
       input: (win, event) => {
         render.input(win, event);
+      },
+      post: (event) => {
+        posted.push(event);
       },
       press: (win, key) => {
         const os = host.nativeWindow(win);
@@ -653,30 +772,86 @@ export async function runStandaloneApp(
       },
     });
     const period = createDisplayPeriod(() => host.refreshRate());
+    // The native idle wait wakes the loop when input arrives while the
+    // runtime sleeps; the idle check then finds the input.
+    const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    loopWait = wait;
+    // Tick turns that left a window's draw for later because two of its
+    // frames were still in flight (design §4, "Backpressure"): no catch-up
+    // frame is queued, the next tick draws it.
+    let linkSkips = 0;
+    const trace = createLoopTrace({
+      vsyncs: (newest) => app.vsyncs(newest),
+      presents: () => app.presents(),
+      mediaNow: () => app.mediaNow(),
+      // The counters: whether it is still installed is no count.
+      loopStats: () => {
+        if (!wait) return null;
+        const { installed: _installed, ...counters } = wait.stats();
+        const drained = host.drained();
+        return {
+          ...counters,
+          linkSkip: linkSkips,
+          drainSkip: drained.skips,
+          drainGap: drained.gaps,
+        };
+      },
+    });
+    // Why the idle wait ended, for the trace: the reason its check found.
+    let idleReason: LoopWaitReason = "turn";
     // An idle loop's cheap check: the scheduler's due work runs, a measuring
     // drive steps, and the host says whether OS input or a draw waits.
     const idleCheck = () => {
       advanceScheduler();
-      if (drive?.check()) return true;
-      return scheduler.nextDue() === 0 || host.pending();
+      if (drive?.check()) {
+        idleReason = "drive";
+        return true;
+      }
+      if (scheduler.nextDue() === 0) {
+        idleReason = woken ? "wake" : "scheduled";
+        return true;
+      }
+      if (host.pending()) {
+        idleReason = woken ? "wake" : "input";
+        return true;
+      }
+      return false;
     };
     let due = performance.now();
+    // The display links (appkit): the tick the next turn is for (null: a
+    // turn for input or work scheduled), the generation the last tick turn
+    // ran for, the turns in a row with nothing to do, and the display
+    // interval the last tick gave (null before the first).
+    let tick: LinkTick | null = null;
+    let seenTick = app.frame().generation;
+    let idleTicks = 0;
+    let linkPeriod: number | null = null;
+    // When the loop last took a turn for a held frame (media clock), until a
+    // turn that is not for one.
+    let heldAt: number | null = null;
+    let noLinkLogged = false;
     stopTicker();
     while (!session.closed()) {
       // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the wait and
       // what runs during it are the sample's gap.
       const endTurn = beginNativePump();
+      trace?.turnBegin();
       // A measuring drive is input every turn while it runs.
       let busy = false;
       try {
-        nativePhase("scheduler", advanceScheduler);
+        nativePhase("scheduler", () => {
+          if (tick) advanceToTick(tick);
+          else advanceScheduler();
+        });
         nativePhase("appPoll", () => {
           preferences.updateOs(app.status());
         });
         nativePhase("drive", () => {
           if (drive?.step()) busy = true;
         });
+        const refused = render.backpressure();
         if (host.pump()) busy = true;
+        if (tick) linkSkips += render.backpressure() - refused;
         if (!started) {
           started = true;
           session.started?.().catch((error: unknown) => {
@@ -687,29 +862,153 @@ export async function runStandaloneApp(
         nativePhase("menuBar", () => {
           menuBar?.refresh();
         });
+        // `YORE_NATIVE_FRAME_PROFILE`: the vsync nearest the last present,
+        // from the host's passive display link.
+        // Only while the loop is traced: the first read starts the passive
+        // display link, which a profile alone must not (its rows are paired
+        // with builds that have none).
+        if (trace)
+          noteNativePump((sample) => {
+            if (sample.presentedAt)
+              sample.vsyncAt = nearestVsync(
+                app.vsyncs(32).map((each) => each.vsync),
+                sample.presentedAt,
+              );
+          });
       } finally {
         endTurn();
       }
       const nextDueMs = scheduler.nextDue();
       const now = performance.now();
       busy ||= nextDueMs === 0;
-      if (busy || LOOP_SLEEP_MS !== null) {
+      // With the time this turn's frame callbacks were given (media clock).
+      trace?.turnEnd(busy, previousTime - now + app.mediaNow());
+      trace?.waitBegin();
+      tick = null;
+      // The display paces the turns while the native wait is installed; a
+      // wait that failed gave the idle wait back, so no tick could wake it.
+      const linkable = wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
+      if (wait && !linkable) host.frameRate("paused");
+      if (linkable) {
+        // The display paces the turns while anything needs a frame
+        // (loop-pacing.ts `nextLinkRate`): a tick wakes the native wait.
+        const link = nextLinkRate(busy || render.wantsDraw(), idleTicks);
+        idleTicks = link.idleTicks;
+        // A tick from before the links paused is for an interval long gone.
+        if (link.resumed) seenTick = app.frame().generation;
+        const { linked, onScreen } = host.frameRate(link.rate);
+        if (link.rate !== "paused" && linked) {
+          if (app.frame().held) {
+            // A window owes the OS a frame of its new size, and the wait
+            // turns no run loop until it presents (native_loop.rs
+            // `resize_hold`), so no tick comes: the next turn draws it now,
+            // or, when the last held turn could not present it, shortly.
+            const waitMs = heldWaitMs(heldAt, host.committed().newest, linkPeriod ?? period());
+            heldAt = app.mediaNow();
+            await wake.sleep(waitMs);
+            trace?.waitEnd(waitMs ? "held-stalled" : "held");
+            continue;
+          }
+          heldAt = null;
+          const taken = await waitForTick({
+            sleep: wake.sleep,
+            frame: () => app.frame(),
+            seen: seenTick,
+            // Stamped natively at each window's commit, not at the end of
+            // the pump: a tick for a vsync between the two is still owed.
+            lastCommit: host.committed().oldest,
+            yieldTurn: () =>
+              new Promise<void>((done) => {
+                setImmediate(done);
+              }),
+            // Two intervals: a link that does not tick (a minimized or
+            // hidden window's) still gets its turns.
+            // Before the first tick, the display's own period.
+            fallbackMs: 2 * (linkPeriod ?? period()),
+            closed: () => session?.closed() ?? true,
+            now: () => performance.now(),
+          });
+          if (taken === "held") {
+            // A step of an animated zoom opened a hold while the loop waited:
+            // its frame is drawn now (no tick can come until it is).
+            heldAt = app.mediaNow();
+            trace?.waitEnd("held");
+            continue;
+          }
+          tick = taken;
+          if (tick) {
+            seenTick = tick.generation;
+            linkPeriod = tickPeriodMs(tick);
+          }
+          trace?.waitEnd(tick ? "link" : "fallback");
+          continue;
+        }
+        if (link.rate !== "paused") {
+          // No window on screen has a link: none is on screen yet (launch,
+          // a first frame held), or the OS has none (before macOS 14). A
+          // timer paces at the display's rate instead, as without links.
+          if (!noLinkLogged && onScreen) {
+            noLinkLogged = true;
+            console.error("[native-loop] appkit: no display link, a timer paces the turns");
+          }
+          due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
+          await waitForTurn(Math.max(0, due - now), busy);
+          trace?.waitEnd("paced");
+          continue;
+        }
+      } else if (busy || LOOP_SLEEP_MS !== null) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now), busy);
+        trace?.waitEnd("paced");
         continue;
       }
       // Idle: wait for a reason to take the next turn (loop-pacing.ts).
+      woken = false;
+      idleReason = "turn";
       await waitWhileIdle({
         sleep: wake.sleep,
         check: idleCheck,
         nextDueMs: () => scheduler.nextDue(),
         closed: () => session?.closed() ?? true,
         now: () => performance.now(),
-        checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
+        // Input wakes the native wait: no poll between whole turns.
+        // Polling again once a failed wait gave the idle wait back.
+        checkMs: wait?.stats().installed ? IDLE_TURN_MS : (IDLE_POLL ?? IDLE_CHECK_MS),
       });
+      trace?.waitEnd(idleReason);
       due = performance.now();
     }
+    trace?.dispose();
+    if (wait) {
+      const drained = host.drained();
+      console.error(
+        `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips, drainSkip: drained.skips, drainGap: drained.gaps })}`,
+      );
+    }
+    // A launch that failed also ends the session (the runtime rolls the app
+    // back, so it has no window and the loop stops before its next check):
+    // the failure is still why the app ended, never a quiet exit. The
+    // rollback closes the session before the failure has travelled back
+    // through the launch's awaits, and its window's disposal can wake the
+    // idle wait at once, so the loop may end first: one macrotask lets every
+    // one of those hops land before the failure is read.
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    // A quit or restart that overtook the launch leaves it stale, or its
+    // runtime disposed: that is not why the app ended, and a restart must
+    // still restart.
+    if (start.failure && !overtaken(start.failure.error)) throw start.failure.error;
   } finally {
+    try {
+      loopWait?.close();
+    } catch (error) {
+      // Giving the wait back must not skip the rest of the teardown.
+      console.error(
+        `[native-loop] the idle wait was not given back: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    loopWait = null;
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();

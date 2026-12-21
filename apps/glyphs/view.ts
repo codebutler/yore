@@ -3,9 +3,9 @@
 // gate-checked DOM-free). Loads img/icons/manifest.json and renders a sidebar
 // of sets, a filter box, a lazy grid of tiles, and a statusbar with details.
 //
-// Render strategy (faithful to the original): monochrome sets paint via
-// currentColor mask so they follow the theme; color sets render as <img>.
-// Only tiles near the viewport exist. Creation attaches the mask/src; leaving
+// Render strategy: monochrome sets paint via currentColor mask so they follow
+// the theme; Yoremoji renders Unicode characters via fonts/Yoremoji.ttf; other
+// color sets (cursors) render as <img>. Only tiles near the viewport exist.
 // the 200 px window disposes it, so resources stay bounded to visible + buffer
 // instead of accumulating all 2000+ icons. While the window is hidden the grid parks
 // (visible list → empty), releasing every tile; reopening re-renders from
@@ -63,6 +63,10 @@ interface Selection {
 
 const TILE_SIZE = 32;
 const TILE_GAP = 4;
+const TILE_BACKGROUND = accent(0.03);
+const TILE_BORDER = transparent();
+const TILE_HOVER_STYLE = new Style().background(accent(0.14)).border(accent(0.5));
+const TILE_SELECTED_STYLE = new Style().background(accent(0.28)).border(accent());
 
 // Format every codepoint in an emoji grapheme as `U+xxxx` (ZWJ joiners and
 // variation selectors included, so the full sequence is visible).
@@ -89,7 +93,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   const selection = signal<Selection | null>(null);
   const parked = signal(false);
 
-  // Load manifest + dotto emoji map + noun-project attribution (store);
+  // Load manifest + Yoremoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
   const assets = environmentOf(cx.window).services.assets;
   const ready = loadGlyphData((path) => assets.read(path))
@@ -104,7 +108,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // ── derived (the join/filter logic lives in the store) ──
   const pairs = computed<Pair[]>(() => joinPairs(data.get(), active.get()));
-  const filtered = computed<Pair[]>(() => filterPairs(pairs.get(), search.get()));
+  const filtered = computed<Pair[]>(() =>
+    filterPairs(pairs.get(), search.get(), data.get()?.yoremojiFileToEmoji),
+  );
   // What the grid actually renders: nothing while parked (hidden window), so
   // every tile disposes and its mask/img resource is released.
   const visible = computed<Pair[]>(() => (parked.get() ? [] : filtered.get()));
@@ -178,38 +184,202 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // also hosts the existing empty-state overlay.
   const scrollPane = new Box().grow().minH(0).flexCol().relative();
 
+  // Track realized tiles so selection changes update only the previous and
+  // current tile in O(1) instead of creating a computed + effect per tile,
+  // and keep each tile's reusable DOM-free slot so TileGrid can rebind leaving
+  // tiles in place during flings instead of disposing and rebuilding them.
+  type TileMode = "mask" | "image" | "emoji";
+
+  interface TileSlot {
+    pair: Pair;
+    key: string;
+    glyph: Box;
+    img: Image | null;
+    emojiText: Text | null;
+    url: string;
+    emoji: string;
+    mode: TileMode;
+    tooltip: string;
+    selected: boolean;
+  }
+  const tileSlots = new WeakMap<Widget, TileSlot>();
+  const liveTiles = new Map<string, Widget>();
+  let selectedKey: string | null = null;
+  effect(() => {
+    const sel = activeSelection.get();
+    const nextKey = sel ? `${sel.setId}/${sel.file}` : null;
+    if (nextKey === selectedKey) return;
+    if (selectedKey !== null) {
+      const prevTile = liveTiles.get(selectedKey);
+      if (prevTile) {
+        prevTile.selected(false);
+        const prevSlot = tileSlots.get(prevTile);
+        if (prevSlot) prevSlot.selected = false;
+      }
+    }
+    selectedKey = nextKey;
+    if (nextKey !== null) {
+      const nextTile = liveTiles.get(nextKey);
+      if (nextTile) {
+        nextTile.selected(true);
+        const nextSlot = tileSlots.get(nextTile);
+        if (nextSlot) nextSlot.selected = true;
+      }
+    }
+  });
+
+  function tileTooltip(p: Pair, d: GlyphData | null): string {
+    const stem = p.file.replace(/\.svg$/, "");
+    return p.set.id === "yoremoji" ? d?.yoremojiFileToEmoji[p.file] || stem : stem;
+  }
+
+  function tileMode(set: IconSet): TileMode {
+    if (set.id === "yoremoji") return "emoji";
+    return set.mono ? "mask" : "image";
+  }
+
+  function makeEmojiText(emoji: string): Text {
+    // Yoremoji's 16×16 sprites use a 1600/1400 em advance, so 21px fills the
+    // 24×24 glyph box crisply via fonts/Yoremoji.ttf in both DOM and Skia.
+    return new Text(emoji).style("inline").uiFont().size(21).lineHeight(1).letterSpacing(0);
+  }
+
   function buildTile(p: Pair, tile: Widget): void {
     const d = data.get();
-    const stem = p.file.replace(/\.svg$/, "");
-    const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
-    const img = p.set.mono ? null : new Image().lazy().fill().pixelated();
-    const glyph = new Box().w(24).h(24);
+    const key = `${p.set.id}/${p.file}`;
+    const mode = tileMode(p.set);
+    const url = mode === "emoji" ? "" : `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
+    const emoji = mode === "emoji" ? d?.yoremojiFileToEmoji[p.file] || "" : "";
+    const tooltip = tileTooltip(p, d);
+    const img = mode === "image" ? new Image().lazy().fill().pixelated() : null;
+    const emojiText = mode === "emoji" ? makeEmojiText(emoji) : null;
+    const glyph = new Box().w(24).h(24).flexRow().items("center").justify("center");
     if (img) glyph.child(img);
+    if (emojiText) glyph.child(emojiText);
+    const sel = activeSelection.get();
+    const isSelected = !!sel && sel.setId === p.set.id && sel.file === p.file;
+    const slot: TileSlot = {
+      pair: p,
+      key,
+      glyph,
+      img,
+      emojiText,
+      url,
+      emoji,
+      mode,
+      tooltip,
+      selected: isSelected,
+    };
+    tileSlots.set(tile, slot);
+    liveTiles.set(key, tile);
     tile
+      .own(() => {
+        if (liveTiles.get(slot.key) === tile) liveTiles.delete(slot.key);
+      })
       .flexRow()
       .justify("center")
       .p(4)
-      .border(transparent())
+      .border(TILE_BORDER)
       .rounded(3)
       .cursor("pointer")
-      .background(accent(0.03))
+      .background(TILE_BACKGROUND)
       .aspectRatio(1)
-      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
-      .bindSelected(
-        computed(() => {
-          const sel = activeSelection.get();
-          return !!sel && sel.setId === p.set.id && sel.file === p.file;
-        }),
-      )
-      .selectedStyle(new Style().background(accent(0.28)).border(accent()))
-      .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
+      .hover(TILE_HOVER_STYLE)
+      .selected(isSelected)
+      .selectedStyle(TILE_SELECTED_STYLE)
+      .tooltip(tooltip)
       .onClick(() => {
-        toggleSelect(p);
+        toggleSelect(slot.pair);
       })
       .child(glyph);
     // Only realized tiles exist; the layout's 200 px overscan prefetches them.
     if (img) img.source(url);
-    else glyph.mask(url);
+    else if (mode === "mask") glyph.mask(url);
+  }
+
+  function recycleTile(p: Pair, tile: Widget): void {
+    const slot = tileSlots.get(tile);
+    if (!slot) {
+      buildTile(p, tile);
+      return;
+    }
+    const d = data.get();
+    const key = `${p.set.id}/${p.file}`;
+    if (liveTiles.get(slot.key) === tile) liveTiles.delete(slot.key);
+    slot.key = key;
+    slot.pair = p;
+    liveTiles.set(key, tile);
+
+    const sel = activeSelection.get();
+    const isSelected = !!sel && sel.setId === p.set.id && sel.file === p.file;
+    if (isSelected !== slot.selected) {
+      slot.selected = isSelected;
+      tile.selected(isSelected);
+    }
+
+    const tooltip = tileTooltip(p, d);
+    if (tooltip !== slot.tooltip) {
+      slot.tooltip = tooltip;
+      tile.tooltip(tooltip);
+    }
+
+    const mode = tileMode(p.set);
+    const url = mode === "emoji" ? "" : `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
+    const emoji = mode === "emoji" ? d?.yoremojiFileToEmoji[p.file] || "" : "";
+    if (mode === "mask") {
+      if (slot.img) {
+        slot.glyph.remove(slot.img);
+        slot.img.dispose();
+        slot.img = null;
+      }
+      if (slot.emojiText) {
+        slot.glyph.remove(slot.emojiText);
+        slot.emojiText.dispose();
+        slot.emojiText = null;
+      }
+      if (slot.mode !== "mask" || slot.url !== url) {
+        slot.mode = "mask";
+        slot.url = url;
+        slot.emoji = "";
+        slot.glyph.mask(url);
+      }
+    } else if (mode === "emoji") {
+      if (slot.mode === "mask") slot.glyph.mask(null);
+      if (slot.img) {
+        slot.glyph.remove(slot.img);
+        slot.img.dispose();
+        slot.img = null;
+      }
+      slot.mode = "emoji";
+      slot.url = "";
+      if (!slot.emojiText) {
+        slot.emojiText = makeEmojiText(emoji);
+        slot.emoji = emoji;
+        slot.glyph.child(slot.emojiText);
+      } else if (slot.emoji !== emoji) {
+        slot.emoji = emoji;
+        slot.emojiText.text(emoji);
+      }
+    } else {
+      if (slot.mode === "mask") slot.glyph.mask(null);
+      if (slot.emojiText) {
+        slot.glyph.remove(slot.emojiText);
+        slot.emojiText.dispose();
+        slot.emojiText = null;
+      }
+      slot.mode = "image";
+      slot.emoji = "";
+      let createdImg = false;
+      if (!slot.img) {
+        slot.img = new Image().lazy().fill().pixelated();
+        slot.glyph.child(slot.img);
+        createdImg = true;
+      }
+      if (createdImg || slot.url !== url) {
+        slot.url = url;
+        slot.img.source(url);
+      }
+    }
   }
 
   const grid = new TileGrid()
@@ -222,6 +392,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const pair = tilesById.get(id);
     if (!pair) throw new TypeError(`Glyphs tile is absent from the current key set: ${id}`);
     buildTile(pair, tile);
+  });
+  grid.onTileRecycle((id, tile) => {
+    const pair = tilesById.get(id);
+    if (!pair) throw new TypeError(`Glyphs tile is absent from the current key set: ${id}`);
+    recycleTile(pair, tile);
   });
   effect(() => {
     tilesById = new Map(visible.get().map((pair) => [`${pair.set.id}/${pair.file}`, pair]));
@@ -280,7 +455,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     if (sel) {
       const set = setById(sel.setId);
       const stem = sel.file.replace(/\.svg$/, "");
-      const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
+      const emoji = set.id === "yoremoji" ? d.yoremojiFileToEmoji[sel.file] || "" : "";
       parts.push(setLabelWidget(set), new Text().style("inline").text(stem));
       if (emoji) {
         parts.push(

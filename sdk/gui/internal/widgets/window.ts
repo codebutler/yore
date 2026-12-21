@@ -3,6 +3,10 @@ import type { Dispose, WidgetId, WindowKeyHandler } from "../../widget-kernel.ts
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { requiredItem } from "../../../std/array.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
+import { Listeners } from "../listeners.ts";
+import { inLoad, withLoadContext } from "../load-context.ts";
 import type { UndoHistory } from "../../undo-history.ts";
 import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
 import { onWindowBlur } from "../../../platform/input.ts";
@@ -275,6 +279,10 @@ export interface WindowTitleIconProxy {
  * commands no program needs. sdk/system, shell and the toolkit reach it
  * with `windowSystem(window)`; programs never do, and Wren has none of it.
  */
+/** How a Window is presented on the desktop: an ordinary window, a sheet
+ *  attached to a parent window, or a screen modal. */
+export type WindowPresentationKind = "window" | "sheet" | "modal";
+
 export interface WindowSystem {
   /**
    * Renderer identity of the realized frame. `id` stays the content root's,
@@ -315,8 +323,15 @@ export interface WindowSystem {
   iconPixels(): CanvasPixels | null;
   /** Whether the window is on the current virtual desktop. */
   isOnCurrentWorkspace(): boolean;
+  /** Run registered `onUnload` handlers once when the window starts closing
+   *  through the desktop window system (`TOPIC_BEFORE_CLOSE`). */
+  fireUnload(): void;
+  /** Run registered `onUnload` handlers and clear them for an in-place HMR rebuild. */
+  resetUnload(): void;
+  /** Shows (true) or hides (false) the window frame directly, bypassing any host hook. */
+  setVisibility(visible: boolean): void;
   /** Run `fn` as the window starts to leave its desktop — closed by its
-   *  program (a Form's close(), after its Unload), its lifetime ended, or
+   *  program (close(), after its Unload), its lifetime ended, or
    *  its close box — while it is still mounted, before its host takes it
    *  away. Once. Not run for a window disposed without leaving. */
   onLeave(fn: () => void): void;
@@ -325,10 +340,17 @@ export interface WindowSystem {
    *  for construction rollback; a successful presentation owns its disposal. */
   claimPresentation(): () => void;
   /** Whether the window is on its desktop: mounted and not left (closed by
-   *  its window system). A Form whose Unload is running is closed
+   *  its window system). A window whose Unload is running is closed
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
    *  "Save changes?" — until its window goes. */
   onDesktop(): boolean;
+  /** How this window is presented: ordinary window, sheet, or screen modal. */
+  presentation(): WindowPresentationKind;
+  /** Records the window's presentation kind (set by Window.present and by
+   *  transient window presentations). */
+  setPresentation(kind: WindowPresentationKind): void;
+  /** The explicit initial-focus widget requested on this window, or null. */
+  initialFocusTarget(): Widget | null;
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -460,6 +482,9 @@ export interface WindowSystem {
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
   prepareSheet(): Window;
+  /** Apply screen-modal chrome (no minimize, maximize, or task button) before
+   *  mounting a prebuilt window. */
+  prepareModal(): Window;
   /** Settles once the window host it was shown by has put it on the desktop,
    *  or has given up on it; at once when it was never handed to one. */
   opened(): Promise<void>;
@@ -562,7 +587,7 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * That split is the one sharp edge worth knowing: inherited widget methods act
  * on CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
  * `measure()`), while the named frame methods act on the WINDOW
- * (`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
+ * (`visible()`, `hide()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
  *
  * @example
  * ```ts
@@ -587,6 +612,7 @@ export class Window extends WindowBody {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
+        prepareModal: () => w.prepareModal(),
         opened: () => w.#opened,
         presented: () => w.#whenPresented(),
         onFramePointerEvent: (handler, phase) => {
@@ -601,15 +627,34 @@ export class Window extends WindowBody {
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
         pressCloseBox: () => {
-          const request = w.#closeRequest.get();
-          if (request) request();
-          else w.leave();
+          w.#pressCloseBox();
         },
         frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
+        presentation: () => w.#presentationKind,
+        setPresentation: (kind) => {
+          w.#presentationKind = kind;
+        },
+        initialFocusTarget: () => w.#initialFocusWidget,
+        fireUnload: () => {
+          // A Window presented through a host (`show()` / `showDialog()`) owns
+          // its own close lifecycle via `closeRequest` -> `onCloseRequest` ->
+          // `close()` (which awaits async `onUnload` handlers before leaving).
+          // Firing unload synchronously in `windowClosing` (before the close
+          // action runs) would skip `onCloseRequest` (e.g. hide-to-tray), break
+          // async unload awaiting, and set Wrench's `closed_` before `closeBox_`.
+          if (w.#host) return;
+          w.#fireUnloadSync();
+        },
+        resetUnload: () => {
+          w.#resetUnload();
+        },
+        setVisibility: (visible) => {
+          w.#setFrameVisibility(visible);
+        },
         onLeave: (fn) => {
           w.#leaveHooks.push(fn);
         },
@@ -778,6 +823,67 @@ export class Window extends WindowBody {
   #deferredReveal: { active: boolean } | null = null;
   #pageSetup: PageSetup = {};
   #printHost: PrintHost | null = null;
+  #presentationKind: WindowPresentationKind = "window";
+  #initialFocusWidget: Widget | null = null;
+  #startPosition: "auto" | "center" = "auto";
+  #loaded = false;
+  #loadFailed = false;
+  #wasMounted = false;
+  #closed = false;
+  #unloadFired = false;
+  #lifetimeEnded = false;
+  readonly #load = new Listeners<(arg: JsonValue) => void | Promise<void>>();
+  /** The load under way (or done): every Load handler, one after another. */
+  #loading: Promise<void> | null = null;
+  readonly #unload = new Listeners<() => void | Promise<void>>();
+  /** The close under way: its Unload handlers, one after another. */
+  #closing: Promise<this> | null = null;
+  #answer: ((result: JsonValue) => void) | null = null;
+  /** The show or showDialog whose load is under way: its own Load may put
+   *  the window up first (`presented`), and then the outer call does not. */
+  #pending: { presented: boolean; readonly dialog: boolean } | null = null;
+
+  #isLifecycleClosed(): boolean {
+    return this.#closed;
+  }
+
+  #pressCloseBox(): void {
+    const request = this.#closeRequest.get();
+    if (request) request();
+    else void this.close().catch(() => {});
+  }
+
+  #fireUnloadSync(): void {
+    if (this.#unloadFired || this.#lifetimeEnded || this.#loadFailed) return;
+    this.#unloadFired = true;
+    for (const handler of this.#unload.values()) {
+      try {
+        const result = handler();
+        if (result instanceof Promise) {
+          void result.catch((error: unknown) => {
+            console.error("[window] unload handler failed:", error);
+          });
+        }
+      } catch (error) {
+        console.error("[window] unload handler failed:", error);
+      }
+    }
+  }
+
+  #resetUnload(): void {
+    this.#fireUnloadSync();
+    this.#unload.clear();
+    this.#unloadFired = false;
+  }
+
+  #endLifetime(): void {
+    if (this.#closed) return;
+    this.#lifetimeEnded = true;
+    this.#loaded = false;
+    this.#closed = true;
+    this.#answer = null;
+    void this.leave();
+  }
 
   /**
    * Makes a window. With no options it is a window built in code: give it a
@@ -804,6 +910,14 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => {
         this.#frameStateTick.set(++this.#frameStatePublication);
+      },
+      dialogHooks: {
+        isDialogPresentation: () => this.#presentationKind !== "window",
+        initialFocusTarget: () => this.#initialFocusWidget,
+        hasCloseBox: () => !this.#frameOptions.noClose,
+        pressCloseBox: () => {
+          this.#pressCloseBox();
+        },
       },
     });
     this.#frame._setDeferredKeyCommands(
@@ -833,6 +947,31 @@ export class Window extends WindowBody {
     // Its toolbar items' content goes with it, placed on the toolbar or not.
     this.own(() => {
       disposeToolbarItems(untrack(() => this.#toolbarItems.get()));
+    });
+    this.afterMount(() => {
+      this.#wasMounted = true;
+    });
+    // A window disposed without close() (its sheet's parent closed, etc.) still
+    // runs Unload (if any handlers were registered and it was loaded/mounted)
+    // and answers a pending dialog with null — unless the program's lifetime
+    // ended (§2.5), in which case no Unload runs and no answer resumes a dead
+    // owner.
+    this.own(() => {
+      if (this.#lifetimeEnded) {
+        this.#answer = null;
+        return;
+      }
+      const shouldUnload =
+        (this.#loaded || this.#wasMounted) && !this.#loadFailed && this.#unload.values().length > 0;
+      if (shouldUnload && !this.#closed && !this.#closing) {
+        void this.#closeInternal(null, true).catch(() => {});
+        return;
+      }
+      this.#loaded = false;
+      this.#closed = true;
+      const answer = this.#answer;
+      this.#answer = null;
+      answer?.(null);
     });
     // The document it shows, from the start; its host then gives the window
     // what a document window has before it is shown.
@@ -1938,6 +2077,74 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
    * ```
    */
+  /**
+   * Loads the window: its Load handlers run, once, one after another, each
+   * finishing (an async one included) before the next. `arg` is what they
+   * get (showDialog's argument). Settles when the last has finished; a
+   * failing handler fails the load ("Load failed"), and the ones after it
+   * do not run.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new()
+   * win.onLoad {|e| System.print("loading %(e.arg)") }
+   * win.load(3) //> loading 3
+   * win.load(4)
+   * ```
+   */
+  async load(arg: JsonValue = null): Promise<this> {
+    if (this.#closed || this.#closing) return this;
+    // Called from inside its own Load (a handler that loads the window): the
+    // load under way is that handler's caller, so waiting for it would wait
+    // for itself. It answers at once. Any other caller waits for the load.
+    if (inLoad(this)) return this;
+    if (!this.#loading) {
+      this.#loaded = true;
+      this.#loading = (async () => {
+        for (const fn of this.#load.values()) {
+          if (this.#closed) return;
+          try {
+            await withLoadContext([this], () => fn(arg));
+          } catch (cause) {
+            // A Load that failed leaves nothing to show or unload: the window
+            // is done (one-shot), and its Unload does not run.
+            this.#loaded = false;
+            this.#loadFailed = true;
+            const failure = new Error("Load failed", { cause });
+            try {
+              await this.close();
+            } catch (cleanup) {
+              throw new AggregateError([failure, cleanup], "Window load and cleanup failed");
+            }
+            throw failure;
+          }
+        }
+      })();
+    }
+    await this.#loading;
+    return this;
+  }
+
+  /** Whether the window is loaded (its Load has run and it is not closed). */
+  isLoaded(): boolean {
+    return this.#loaded;
+  }
+
+  /**
+   * Shows the window, loading it first: it appears once its Load has
+   * finished, and the call settles once it is on the desktop, so the code
+   * after it finds the window's controls there. With no Load handlers it
+   * presents synchronously. A Load that fails leaves it unshown, and the call
+   * fails too; one that closes the window shows nothing. Called from inside
+   * its own Load, it shows the window at once.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window, Text
+   * Window.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()
+   * ```
+   */
   show(
     owner: Window | null = null,
     signal?: AbortSignal,
@@ -1945,10 +2152,240 @@ export class Window extends WindowBody {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): Promise<this> {
-    // Presented now (a show that cannot happen throws here); answered once
-    // its host has put it up.
-    this.present(owner, { sheet: false, center: false }, signal, drawing, program, environment);
-    return this.#opened.then(() => this);
+    if (this.#closed || this.#closing) throw new Error("the window was closed");
+    const present = () =>
+      this.present(
+        owner,
+        { sheet: false, center: this.#startPosition === "center" },
+        signal,
+        drawing,
+        program,
+        environment,
+      );
+    if (inLoad(this)) {
+      const outer = this.#pending;
+      if (!outer?.dialog) {
+        if (outer) outer.presented = true;
+        present();
+      }
+      return this.#opened.then(() => this);
+    }
+    if (!this.#loading && this.#load.values().length === 0) {
+      // No Load handlers: present synchronously so callers without Load see
+      // synchronous host/lifetime validation and synchronous presentation.
+      this.#loaded = true;
+      present();
+      return this.#opened.then(() => this);
+    }
+    // Validate lifetime and host synchronously before awaiting Load so "no
+    // window host" and "has ended" still throw before Load runs.
+    const lifetime = windowLifetime(this) ?? signal;
+    if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
+    if (this.#frame.lifecycle !== "mounted") {
+      if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
+      windowHostFor(owner, environment);
+    }
+    return (async () => {
+      if (!this.#loading) {
+        const pending = { presented: false, dialog: false };
+        this.#pending = pending;
+        try {
+          await this.load();
+        } finally {
+          if (this.#pending === pending) this.#pending = null;
+        }
+        if (this.#isLifecycleClosed()) return this;
+        if (!pending.presented) present();
+      } else {
+        await this.load();
+        if (this.#isLifecycleClosed()) return this;
+        present();
+      }
+      await this.#opened;
+      return this;
+    })();
+  }
+
+  /**
+   * Loads the window with `arg`, shows it as a dialog and waits: the answer is
+   * what `close(result)` passed — null when the user closed it. It is a sheet
+   * on the caller's window when reachable, else a screen modal; on mobile, a
+   * screen modal.
+   */
+  async showDialog(
+    arg: JsonValue = null,
+    owner: Window | null = null,
+    environment?: UiEnvironment,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    const lifetime = windowLifetime(this) ?? signal;
+    if (lifetime?.aborted) return new Promise<JsonValue>(() => {});
+    if (this.#closed || this.#closing) throw new Error("the window was closed");
+    const inside = inLoad(this);
+    if (this.#loaded && !inside) throw new Error("the window is already loaded: close() it first");
+    if (this.#answer) throw new Error("the window is already a dialog");
+    const answer = new Promise<JsonValue>((resolve) => {
+      this.#answer = resolve;
+    });
+    const present = () =>
+      this.present(
+        owner,
+        { sheet: owner !== null, modal: owner === null, center: true },
+        signal,
+        drawing,
+        program,
+        environment,
+      );
+    if (inside) {
+      if (this.#pending) this.#pending.presented = true;
+      present();
+      return answer;
+    }
+    const pending = { presented: false, dialog: true };
+    this.#pending = pending;
+    try {
+      await this.load(arg);
+    } catch (error) {
+      this.#answer = null;
+      throw error;
+    } finally {
+      if (this.#pending === pending) this.#pending = null;
+    }
+    if (this.#lifetimeEnded || (!this.#isLifecycleClosed() && lifetime?.aborted)) {
+      this.#answer = null;
+      return new Promise<JsonValue>(() => {});
+    }
+    if (!this.#isLifecycleClosed() && !pending.presented) {
+      try {
+        present();
+      } catch (error) {
+        this.#answer = null;
+        throw error;
+      }
+    }
+    return answer;
+  }
+
+  /** Whether the window is shown as a dialog: from showDialog until it closes. */
+  isDialog(): boolean {
+    return this.#answer !== null;
+  }
+
+  /** Hides the window. It stays loaded: its controls keep their values. */
+  hide(): this {
+    this.conceal();
+    return this;
+  }
+
+  /**
+   * Closes the window programmatically: its Unload handlers run, one after
+   * another, each finishing (an async one included) before the next, then its
+   * window leaves the desktop (a dialog's sheet slides away). A dialog's
+   * `showDialog` answers `result` (null when none is given). Never asks about
+   * unsaved changes. A failing handler does not stop later handlers or the
+   * close, and the call fails afterwards ("Unload failed"). Called from inside
+   * its own Unload, it answers at once.
+   */
+  close(result: JsonValue = null): Promise<this> {
+    return this.#closeInternal(result, false);
+  }
+
+  #closeInternal(result: JsonValue, fromDispose: boolean): Promise<this> {
+    if (this.#closed) return Promise.resolve(this);
+    if (this.#closing) return inLoad(this) ? Promise.resolve(this) : this.#closing;
+    const shouldUnload =
+      !this.#unloadFired &&
+      !this.#lifetimeEnded &&
+      !this.#loadFailed &&
+      (this.#loaded || this.#wasMounted);
+    if (shouldUnload) this.#unloadFired = true;
+    const handlers = shouldUnload ? this.#unload.values() : [];
+    let failure: { cause: unknown } | null = null;
+    const finish = (): this | Promise<this> => {
+      this.#loaded = false;
+      this.#closed = true;
+      this.#closing = null;
+      const answer = this.#answer;
+      this.#answer = null;
+      const departed = fromDispose ? undefined : this.leave();
+      if (departed instanceof Promise) {
+        return departed.then(() => {
+          if (!this.#lifetimeEnded) answer?.(result);
+          if (failure) throw new Error("Unload failed", failure);
+          return this;
+        });
+      }
+      if (!this.#lifetimeEnded) answer?.(result);
+      if (failure) throw new Error("Unload failed", failure);
+      return this;
+    };
+    const from = (i: number): this | Promise<this> => {
+      for (; i < handlers.length; i++) {
+        let ran: void | Promise<void>;
+        try {
+          ran = withLoadContext([this], requiredItem(handlers, i));
+        } catch (cause) {
+          failure ??= { cause };
+          continue;
+        }
+        if (ran instanceof Promise) {
+          const next = i + 1;
+          return ran.then(
+            () => from(next),
+            (cause: unknown) => {
+              failure ??= { cause };
+              return from(next);
+            },
+          );
+        }
+      }
+      return finish();
+    };
+    let resolve!: (win: this) => void;
+    let reject!: (error: unknown) => void;
+    const closing = new Promise<this>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    closing.catch(() => {});
+    this.#closing = closing;
+    try {
+      const done = from(0);
+      if (done instanceof Promise) done.then(resolve, reject);
+      else resolve(done);
+    } catch (error) {
+      this.#closing = null;
+      reject(error);
+    }
+    return closing;
+  }
+
+  /** Where the window opens when no explicit position is set: `"auto"`
+   *  (cascade, the default) or `"center"` (centred on the desktop). */
+  startPosition(position: "auto" | "center"): this {
+    this.#startPosition = position;
+    return this;
+  }
+
+  /** Where the window opens when no explicit position is set (`"auto"` or `"center"`). */
+  getStartPosition(): "auto" | "center" {
+    return this.#startPosition;
+  }
+
+  /** The window is loading: set it up here. It gets `showDialog`'s argument. A
+   *  handler may be async: the window shows once it has finished. */
+  onLoad(handler: (arg: JsonValue) => void | Promise<void>): this {
+    this.#load.add(handler);
+    return this;
+  }
+
+  /** The window is closing (`close()`, its close box, or disposal). A handler
+   *  may be async: the window goes once it has finished. */
+  onUnload(handler: () => void | Promise<void>): this {
+    this.#unload.add(handler);
+    return this;
   }
 
   #presentationClaim: object | null = null;
@@ -1970,7 +2407,7 @@ export class Window extends WindowBody {
     if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
     if (this.#frame.lifecycle === "mounted") {
       if (this.#host?.show) this.#host.show(this);
-      else this.setVisibility(true).activate();
+      else this.#setFrameVisibility(true).activate();
       return this;
     }
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
@@ -1978,9 +2415,10 @@ export class Window extends WindowBody {
     const host = windowHostFor(owner, environment);
     if (lifetime)
       keepWindow(lifetime, this, () => {
-        this.leave();
+        this.#endLifetime();
       });
     this.#host = host;
+    this.#presentationKind = how.sheet ? "sheet" : how.modal ? "modal" : "window";
     const shown = host.present(this, {
       owner,
       ...(program ? { program } : {}),
@@ -1990,7 +2428,9 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       ...(how.modal ? { modal: true } : {}),
       center: how.center && !this.#pendingPosition,
-      closeRequest: this.#closeRequest.get(),
+      closeRequest: () => {
+        this.#pressCloseBox();
+      },
     });
     if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
     // A caller waiting for this present (`presented`) waits for its host too.
@@ -2018,6 +2458,21 @@ export class Window extends WindowBody {
   readonly #closeRequest = new HandlerSlot<() => void>();
 
   #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
+
+  /**
+   * Names the widget that receives keyboard focus when this window opens
+   * (`null` leaves the default rule in charge: for dialogs, the first text
+   * field or the default button; for ordinary windows, nothing).
+   */
+  initialFocus(widget: Widget | null): this {
+    this.#initialFocusWidget = widget;
+    return this;
+  }
+
+  /** The widget named to receive keyboard focus when this window opens, or null. */
+  getInitialFocus(): Widget | null {
+    return this.#initialFocusWidget;
+  }
 
   /**
    * Releases the keys still held down when the window stops being the
@@ -2048,7 +2503,7 @@ export class Window extends WindowBody {
     this.onKeyStroke((sample) => {
       if (this.#releasingKeys) held.note(sample, from);
     });
-    // Not only a shown window: a program's form may hear keys while it is
+    // Not only a shown window: a program's window may hear keys while it is
     // not on the desktop (a made wallpaper's, whose layer delivers them).
     const release = () => {
       if (!this.#releasingKeys || this.#frame.lifecycle === "disposed") return;
@@ -2089,20 +2544,24 @@ export class Window extends WindowBody {
   /** Puts the window away as its host hides one (kept, to show again). */
   protected conceal(): void {
     if (this.#frame.lifecycle === "mounted" && this.#host?.hide) this.#host.hide(this);
-    else this.setVisibility(false);
+    else this.#setFrameVisibility(false);
   }
 
   /** Takes the window off the desktop as its host closes one (a sheet or
    *  modal leaving through its presentation), disposing it once it has
    *  gone; a window not on a desktop is disposed at once. */
-  protected leave(): void {
+  protected leave(): void | Promise<void> {
     // Told first, while the window is still on its desktop (windowSystem's
     // onLeave), once.
     const hooks = this.#leaveHooks.splice(0);
     for (const hook of hooks) hook();
     const host = this.#host;
-    if (this.#frame.lifecycle === "mounted" && host?.close) host.close(this);
-    else this.dispose();
+    if (
+      host?.close &&
+      (this.#frame.lifecycle === "mounted" || this.#frame.lifecycle === "detached")
+    )
+      return host.close(this);
+    this.dispose();
   }
 
   /** What runs as the window starts to leave its desktop (windowSystem's
@@ -2301,9 +2760,9 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/form" for Form
-   * class Jot is Form {
-   *   Form_Load() {
+   * import "gui/toolkit" for Window
+   * class Jot is Window {
+   *   windowLoad() {
    *     if (document != null) System.print(document.name)
    *   }
    * }
@@ -2379,7 +2838,7 @@ export class Window extends WindowBody {
    * ```ts
    * window.onKey((key) => {
    *   if (key.key === "Escape" && !key.inText) {
-   *     window.setVisibility(false);
+   *     window.hide();
    *     key.consume();
    *   }
    * });
@@ -2523,6 +2982,7 @@ export class Window extends WindowBody {
 
   /** Whether the window was closed (a window not yet shown is not). */
   isClosed(): boolean {
+    if (this.#closed || this.#closing !== null) return true;
     if (this.#frame.lifecycle === "disposed") return true;
     return this.#frame.lifecycle === "mounted" && this.frameState().closed;
   }
@@ -2544,14 +3004,19 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") return false;
     // Opening on its host's desktop (not mounted yet) counts as showing.
     if (this.#frame.lifecycle !== "mounted") return this.#host !== null;
-    // Its frame's own state: a Form whose Unload runs is closed and still
+    // Its frame's own state: a window whose Unload runs is closed and still
     // showing until its window goes.
     return this.#onDesktop() && this.frameState().visible;
   }
 
-  /** Shows the window (or, given false, hides it). */
+  /** Shows the window (or, given false, hides it through its host). */
   override visible(value = true): this {
-    return this.setVisibility(value);
+    if (!value) return this.hide();
+    if (this.#frame.lifecycle === "mounted" && this.#host?.show) {
+      this.#host.show(this);
+      return this;
+    }
+    return this.#setFrameVisibility(true);
   }
 
   /** The user finished moving or resizing the window: its new place and size. */
@@ -2610,6 +3075,34 @@ export class Window extends WindowBody {
       this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
     );
     applySheetLayout(this.#frame);
+    return this;
+  }
+
+  private prepareModal(): this {
+    if (this.#frame.lifecycle !== "detached")
+      throw new Error("Modal presentation must be configured before mounting");
+    if (
+      this.#frameOptions.noMinimize &&
+      this.#frameOptions.noMaximize &&
+      this.#frameOptions.noTaskButton
+    )
+      return this;
+    // A screen modal cannot be minimized, maximized, or shown as a taskbar item.
+    this.#frameOptions = Object.freeze({
+      ...this.#frameOptions,
+      noMinimize: true,
+      noMaximize: true,
+      noTaskButton: true,
+    });
+    widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
+    for (const bar of this.#frame.childNodes) {
+      if (!(bar instanceof WindowTitleBar)) continue;
+      bar.replaceChildren(
+        bar.childNodes.filter(
+          (node) => node.kind !== "window-minimize" && node.kind !== "window-maximize",
+        ),
+      );
+    }
     return this;
   }
 
@@ -2914,8 +3407,8 @@ export class Window extends WindowBody {
     return result.type === "dispose" ? result.dispose : () => {};
   }
 
-  /** Shows (true) or hides (false) the window, keeping it. */
-  setVisibility(visible: boolean): this {
+  /** Shows (true) or hides (false) the window frame directly (windowSystem's `setVisibility`). */
+  #setFrameVisibility(visible: boolean): this {
     this.applyFrameState({ visible });
     return this;
   }

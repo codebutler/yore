@@ -15,17 +15,20 @@ import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts"
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { repository } from "./build.ts";
 import {
+  buildApp,
   bunCompilesAheadOfTime,
   bundleBunWrenWorker,
+  exportsIdleWaitHook,
   installedNodeTypes,
   mainEntrySource,
   packagedResourceRootLines,
+  scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
   writeAppPackage,
 } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
-import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { closeWrenModules, programWren } from "./wren-modules.ts";
 import type { AppPackage } from "./package.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 
@@ -60,7 +63,7 @@ test("a .wap package carries its app row and a bindings source of only its modul
   expect(appPackage.catalog.calc?.label).toBe("Calc");
   expect(appPackage.catalog.calc?.installedPath).toBe("/Apps/Accessories/Calc.wap");
 
-  const modules = closeWrenModules(await programWrenImports(calcProject));
+  const modules = closeWrenModules((await programWren(calcProject)).imports);
   const bindingsFile = join(out, "wren-bindings.ts");
   const { wrenBindings } = (await import(pathToFileURL(bindingsFile).href)) as {
     wrenBindings: GeneratedBindingsSource;
@@ -95,9 +98,53 @@ test("a .wap package's entry binds its bindings source and the bindings its grap
   for (const row of reached) expect(source).toContain(row.binding);
 }, 60_000);
 
-test("building a program that imports a Wrench library is refused, naming the library", async () => {
-  expect(await rejection(writeAppPackage("hearts-example", join(folder, "hearts.ts")))).toBe(
-    "Hearts imports the Wrench library Card Table, which standalone apps do not carry yet",
+test("a ScriptC Wrench entry hands its Wren workers to the launcher, which stops them before Skia", async () => {
+  // The workers draw with the static Skia the run disposes: released after
+  // runPackagedApp returned, they outlived it (withPackagedWorkers orders
+  // them, as it does a Bun build's).
+  const out = join(folder, "calc-scriptc");
+  await mkdir(out);
+  const source = await mainEntrySource(await writeAppPackage("calc", join(out, "package.ts")), {
+    bun: false,
+  });
+  expect(source).not.toContain("finally");
+  expect(source).toContain(
+    '],()=>bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings));',
+  );
+}, 60_000);
+
+test("a program that imports a Wrench library is packaged with the library's text", async () => {
+  const out = join(folder, "hearts");
+  await mkdir(out);
+  const written = await writeAppPackage("hearts-example", join(out, "package.ts"));
+  expect(written.kind).toBe("wap");
+  const library = await readFile(
+    fileURLToPath(
+      new URL("../../../../apps/wrench/samples/card-table-library.wrench", import.meta.url),
+    ),
+    "utf8",
+  );
+  const text = await readFile(join(out, "package.ts"), "utf8");
+  expect(text).toContain(JSON.stringify({ "@libraries/Card Table.wrench": library }));
+  // The library's imports are the program's: Hearts never imports
+  // system/audio itself, the Card Table library does.
+  const { wrenBindings } = (await import(pathToFileURL(join(out, "wren-bindings.ts")).href)) as {
+    wrenBindings: GeneratedBindingsSource;
+  };
+  expect(wrenBindings.modules ?? []).toContain("system/audio");
+}, 60_000);
+
+test("a library the build is not given is refused, naming it", async () => {
+  const hearts = SHIPPED_WRAP_PROJECTS.find((wap) => wap.url.endsWith("/hearts.wrench"));
+  if (!hearts) throw new Error("Hearts is not shipped");
+  const { libraries: _libraries, ...bare } = hearts;
+  expect(
+    await rejection(
+      writeAppPackage("hearts-example", join(folder, "hearts-bare.ts"), { waps: [bare] }),
+    ),
+  ).toBe(
+    "Hearts imports the Wrench library Card Table, which the build cannot find " +
+      "(@libraries/Card Table.wrench): it carries only the libraries the app ships with",
   );
 });
 
@@ -124,6 +171,26 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
 });
 
+test("an app that declares disc packages carries Setup beside it; one that does not, nothing", async () => {
+  const out = join(folder, "companions");
+  await mkdir(out);
+  const atlas = await writeAppPackage("atlas", join(out, "atlas.ts"));
+  expect(atlas.bindingEntries).toEqual(["apps/atlas/manifest.ts", "apps/installer/manifest.ts"]);
+  const atlasPackage = (await import(join(out, "atlas.ts"))) as { appPackage: AppPackage };
+  expect(atlasPackage.appPackage.initialApp).toBe("atlas");
+  expect(Object.keys(atlasPackage.appPackage.catalog).sort()).toEqual(["atlas", "installer"]);
+  expect(atlasPackage.appPackage.catalog["installer"]?.label).toBe("Setup");
+
+  // (A folder of its own: Bun's resolver keeps the first folder's listing.)
+  await mkdir(join(out, "glyphs"));
+  const glyphs = await writeAppPackage("glyphs", join(out, "glyphs/package.ts"));
+  expect(glyphs.bindingEntries).toEqual(["apps/glyphs/manifest.ts"]);
+  const glyphsPackage = (await import(join(out, "glyphs/package.ts"))) as {
+    appPackage: AppPackage;
+  };
+  expect(Object.keys(glyphsPackage.appPackage.catalog)).toEqual(["glyphs"]);
+}, 60_000);
+
 test("--aot is offered only by a Bun whose build help lists it", () => {
   // Bun 1.4.2 ignores flags it does not know, so a build with --aot would be
   // a JIT executable; the help text is what tells the two apart.
@@ -141,6 +208,33 @@ test("--aot is offered only by a Bun whose build help lists it", () => {
     bunCompilesAheadOfTime("      --aot-huge-heap   With --aot: remove the 32 GB heap limit\n"),
   ).toBe(false);
 });
+
+test("--loop appkit needs a Bun build whose runtime exports the idle-wait hook", async () => {
+  // dyld_info -exports lists a stripped release Bun's exports (nm does not).
+  expect(
+    exportsIdleWaitHook(
+      "bun [arm64]:\n    -exports:\n        offset      symbol\n        0x00000000  __mh_execute_header\n        0x00844730  _us_loop_set_idle_wait_v2\n",
+    ),
+  ).toBe(true);
+  // A stock Bun, and one with only the first version of the hook.
+  expect(exportsIdleWaitHook("        0x00000000  __mh_execute_header\n")).toBe(false);
+  expect(exportsIdleWaitHook("        0x00844730  _us_loop_set_idle_wait\n")).toBe(false);
+  expect(await rejection(buildApp("glyphs", ["--loop", "appkit", "out"]))).toBe(
+    "--loop appkit is a Bun build: give --bun",
+  );
+  expect(await rejection(buildApp("glyphs", ["--bun", "--loop", "poll", "out"]))).toBe(
+    "--loop takes appkit (the default loop polls)",
+  );
+});
+
+test("an appkit-loop entry sets the loop's mode before anything imports the loop", async () => {
+  const out = join(folder, "glyphs-entry");
+  await mkdir(out);
+  const written = await writeAppPackage("glyphs", join(out, "package.ts"));
+  const source = await mainEntrySource(written, { bun: true, loop: "appkit" });
+  expect(source.split("\n")[0]).toBe('process.env["YORE_NATIVE_LOOP"] ??= "appkit";');
+  expect(await mainEntrySource(written, { bun: true })).not.toContain("YORE_NATIVE_LOOP");
+}, 60_000);
 
 test("Node's types are looked for on disk, where ScriptC looks, not in Bun's install cache", async () => {
   const outside = join(folder, "types-outside", "source");
@@ -361,3 +455,31 @@ test("a relocated .app bundle resolves fonts, icons, Wren stdlib and wren.wasm f
     await rm(work, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("a ScriptC build of an app that starts module workers is refused, naming them", async () => {
+  // ScriptC compiles no module worker in and stages no named file: Atlas
+  // would build and then fail at its first route. A Bun build carries them.
+  const out = await realpath(await mkdtemp(join(tmpdir(), "yore-scriptc-refusal-")));
+  try {
+    const message = await rejection(buildApp("atlas", [join(out, "missing-ffi.json"), out]));
+    expect(message).toContain("A ScriptC build of atlas cannot carry");
+    expect(message).toContain("module worker apps/atlas/route-worker.ts");
+    expect(message).toContain("folder vendor/macintalk/");
+    expect(message).toContain("file apps/atlas/us.json");
+    expect(message).toContain("--bun");
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+}, 120_000);
+
+test("a ScriptC build refuses only what it does not carry", () => {
+  const none = { programs: [], files: [], folders: [] };
+  expect(
+    scriptcRefusal("calc", { ...none, files: ["vendor/wren/wren.wasm"] }, [
+      "vendor/wren/wren.wasm",
+    ]),
+  ).toBeNull();
+  expect(
+    scriptcRefusal("x", { ...none, files: ["apps/x/data.json"] }, ["vendor/wren/wren.wasm"]),
+  ).toContain("file apps/x/data.json");
+});

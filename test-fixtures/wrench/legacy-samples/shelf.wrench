@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Shelf
   description: "Packages and synced folders from Wren: Packages.install/remove, Sync.shares, an invite."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Shelf
       width: 420
       height: 400
@@ -41,7 +41,7 @@ forms:
         height: 140
         tabIndex: 1
         binds:
-          items: 'packages.value.map {|p as PackageInfo| "%(p.title) — %(p.state == "current" ? "installed" : p.state == "stale" ? "update available" : "not installed")" }.toList'
+          items: "packages.value.map {|p as PackageInfo| \"%(p.title) — %(p.state == \"current\" ? \"installed\" : p.state == \"stale\" ? \"update available\" : \"not installed\")\" }.toList"
         props:
           font: default 14px
       - id: c_install
@@ -87,7 +87,7 @@ forms:
         height: 70
         tabIndex: 5
         binds:
-          items: 'shares.value.count == 0 ? ["(no synced folders)"] : shares.value.map {|s as SyncShare| "%(s.name)%(s.paused ? " (paused)" : "") — %(s.localRoot)" }.toList'
+          items: "shares.value.count == 0 ? [\"(no synced folders)\"] : shares.value.map {|s as SyncShare| \"%(s.name)%(s.paused ? \" (paused)\" : \"\") — %(s.localRoot)\" }.toList"
         props:
           font: default 14px
       - id: c_pause
@@ -137,8 +137,7 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
       import "system/packages" for Packages, PackageInfo
       import "system/sync" for Sync, SyncShare
       import "system/clipboard" for Clipboard
@@ -147,8 +146,8 @@ forms:
       // (discs and cached files), and the folders it syncs with other
       // desktops. Installing, removing and reading an invite ask you once;
       // listing and pausing do not.
-      class Shelf is Form {
-        formLoad(e as FormLoadEvent) { refresh_() }
+      class Shelf is Window {
+        formLoad(e as WindowLoadEvent) { refresh_() }
 
         // The lists show the packages and shares cells (their Items formulas).
         // A changed row is a new item, which drops its pick: keep the one you had.

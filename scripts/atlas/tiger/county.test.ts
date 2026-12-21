@@ -563,11 +563,14 @@ describe("assembleCounty over Middlesex County, CT", () => {
 
   test("release rules: the existing releases as before, 1999–2005 from their dictionaries", () => {
     expect(RELEASE_RULES).toEqual({
+      1990: { names: "NAM", imputeFlags: null, excludeFlag: null },
       1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
       1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
       2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+      2001: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
       2002: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
       2003: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+      2004: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
       2005: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
       2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
     });
@@ -583,7 +586,7 @@ describe("assembleCounty over Middlesex County, CT", () => {
       const exclude = Object.entries(flags).find(([, m]) => m === "Exclude from geocoding");
       expect({ v, exclude: exclude?.[0] ?? null }).toEqual({ v, exclude: rulesFor(v).excludeFlag });
     }
-    expect(() => rulesFor(2004 as Vintage)).toThrow("TIGER/Line 2004 has no release rules");
+    expect(() => rulesFor(1995 as Vintage)).toThrow("TIGER/Line 1995 has no release rules");
   });
 
   test("missing required files throw", () => {

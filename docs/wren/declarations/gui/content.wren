@@ -617,9 +617,8 @@ class CodeEditor is Widget {
   // How many lines are bookmarked.
   bookmarkCount() as Num
 
-  // Close the completion list; true when one was open. Escape does this
-  // inside the editor — but a dialog's Escape runs first, so an app whose
-  // editor sits in one closes the list itself (`onCompletionChange`).
+  // Close the completion list; true when one was open. Escape closes an open
+  // completion list inside the editor before bubbling to an enclosing dialog.
   closeCompletion() as Bool
 
   // Open the in-editor find/replace panel (also bound to mod+f inside the

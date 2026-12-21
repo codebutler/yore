@@ -7,7 +7,11 @@ import { expect, test } from "bun:test";
 import type { KeyInput } from "../keyboard.ts";
 import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
 import type { EditingInput } from "../renderer/editing-contract.ts";
-import { dispatchNativeInput, type NativeInputWindow } from "./native-input-dispatch.ts";
+import {
+  coalesceNativeWheels,
+  dispatchNativeInput,
+  type NativeInputWindow,
+} from "./native-input-dispatch.ts";
 
 const SHIFT = 1 << 0;
 const META = 1 << 3;
@@ -212,4 +216,58 @@ test("a record that is not input is left alone", () => {
   expect(r.send(record(28, { 2: 1, 3: 2 }))).toBe(false);
   expect(r.send(record(1))).toBe(false);
   expect(r.calls).toEqual([]);
+});
+
+test("a turn's run of wheel records becomes one wheel of their sum", () => {
+  const wheel = (y: number, time: number, extra: Record<number, number> = {}) => ({
+    ...record(5, { 1: time, 2: 40, 3: 50, 11: y, ...extra }),
+    window: 1,
+  });
+  const move = { ...record(1, { 2: 41, 3: 50 }), window: 1 };
+  const merged = coalesceNativeWheels([
+    wheel(-1, 10),
+    wheel(-2, 18),
+    wheel(-3.5, 26),
+    move,
+    wheel(4, 34),
+  ]);
+  expect(merged.map((event) => [event.values[0], event.values[1], event.values[11]])).toEqual([
+    [5, 26, -6.5],
+    [1, 0, 0],
+    [5, 34, 4],
+  ]);
+});
+
+test("wheels of another window, other modifiers or a pinch stay apart", () => {
+  const wheel = (window: number, fields: Record<number, number>) => ({
+    ...record(5, { 11: 1, ...fields }),
+    window,
+  });
+  const events = [
+    wheel(1, {}),
+    wheel(2, {}),
+    wheel(2, { 8: SHIFT }),
+    wheel(2, { 8: SHIFT, 14: 1 }),
+    wheel(2, { 8: SHIFT }),
+  ];
+  expect(coalesceNativeWheels(events)).toBe(events);
+  const alone = [wheel(1, {})];
+  expect(coalesceNativeWheels(alone)).toBe(alone);
+});
+
+test("single-root window routes pointer and wheel straight to root without redundant hit-test", () => {
+  const r = recording();
+  let hits = 0;
+  r.window.trees = () => ["window"];
+  r.window.hit = () => {
+    hits++;
+    return true;
+  };
+  r.send(record(2, { 2: 20, 3: 30 }));
+  r.send(record(5, { 2: 20, 3: 30, 11: -2 }));
+  expect(hits).toBe(0);
+  expect(r.calls.map(([kind, tree]) => [kind, tree])).toEqual([
+    ["pointer", "window"],
+    ["wheel", "window"],
+  ]);
 });

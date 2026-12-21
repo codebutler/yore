@@ -40,7 +40,10 @@ concurrency:
 
 jobs:
   debian-acceptance:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    # Long-running acceptance lane (timeout 180m) exercising both Debian (2 GiB
+    # guest RAM) and nix-wasm NOMMU (1.75 GiB state-disk SAB): needs the 8 GB
+    # heavy pool (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4.2.2
@@ -49,10 +52,14 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - name: Install agent-browser Chromium
-        run: bunx agent-browser install --with-deps
+      - name: Install Playwright Chromium for agent-browser
+        run: |
+          bunx playwright install --with-deps chromium
+          chromium_path="$(node -e "import('playwright').then(p => console.log(p.chromium.executablePath()))")"
+          test -x "$chromium_path"
+          echo "AGENT_BROWSER_EXECUTABLE_PATH=$chromium_path" >> "$GITHUB_ENV"
       - name: Start YoreOS
         run: |
           python3 dev-server.py 8978 &
@@ -64,7 +71,7 @@ jobs:
         env:
           IMAGE_ORIGIN: ${{ inputs.image_origin || 'https://yore.computer' }}
           LINUX_DEBIAN_LOCAL_MIRROR: ${{ inputs.mirror_local && '1' || '0' }}
-          LINUX_DEBIAN_BROWSER_ARGS: "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader"
+          LINUX_DEBIAN_BROWSER_ARGS: "--no-sandbox,--disable-dev-shm-usage,--use-angle=swiftshader,--enable-unsafe-swiftshader"
           LINUX_BOOT_TIMEOUT_MS: "3600000"
           LINUX_COMMAND_TIMEOUT_MS: "3600000"
         run: |

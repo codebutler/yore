@@ -775,7 +775,7 @@ export function projectPropertiesBody(
       note(
         "A document app opens one window per file, each a copy of its document form. The desktop gives it drafts, Save…, rename, recent files and the close prompt. The form reads its file as this.document.",
       ),
-      row("Document form", docForm),
+      row("Document window", docForm),
       row("Folder name", docLabel),
       note(
         "New files are drafts in Library/<name>/Drafts until Save… keeps them in Documents/<name>.",

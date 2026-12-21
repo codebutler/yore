@@ -45,8 +45,7 @@ import type { TestSessionHub } from "../test-session.ts";
 import type { TestShelf } from "../test-shelf.ts";
 import type { TestSharing } from "../test-sharing.ts";
 import type { WindowDocument } from "../../../gui/internal/document.ts";
-import type { PrintOptions } from "../../../gui/toolkit.ts";
-import { Form } from "../../../gui/form.ts";
+import type { PrintOptions, Window } from "../../../gui/toolkit.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
 import {
   libraryControlsOf,
@@ -75,7 +74,7 @@ import {
   outlineTree,
   slotOf,
   type ControlSpec,
-  type FormDoc,
+  type WindowDoc,
   type OutlineEntry,
 } from "../form-model.ts";
 import { Widget } from "../../../gui/toolkit.ts";
@@ -95,9 +94,12 @@ import type { DrawingSurfaceSize } from "../../../platform/drawing/thread.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
-import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
-import { wrapForm, bindings as formBindings } from "../../generated/gui/form/host.ts";
-import { Form as FormDesc } from "../../generated/gui/form/Form.ts";
+import {
+  wrapWidget,
+  wrapWindow,
+  bindings as toolkitBindings,
+} from "../../generated/gui/toolkit/host.ts";
+import { Window as WindowDesc } from "../../generated/gui/toolkit/Window.ts";
 import { constructorsOf, type ClassConstructorsImpl } from "../../bindings/define.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
 import { bindProgramHistory } from "../../../system/windows/internal/program-history.ts";
@@ -110,7 +112,6 @@ import {
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
-import type { Window } from "../../../gui/internal/widgets/window.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
@@ -452,7 +453,7 @@ export interface ProgramVM {
 export interface ProgramFormTarget {
   readonly id: string;
   readonly name: string;
-  readonly window: Form;
+  readonly window: Window;
 }
 
 /** A running program, driven as its user would. */
@@ -665,8 +666,8 @@ export async function startProgramHost(
   const formRenderers = new Map<string, RecordingRenderer>();
   const trees = new Map<string, RecordingRenderer["mounts"][number]>();
   /** The actual Forms constructed by the program, keyed by their run ids. */
-  const formHosts = new Map<string, Form>();
-  const formTargets = new WeakMap<Form, ProgramFormTarget>();
+  const formHosts = new Map<string, Window>();
+  const formTargets = new WeakMap<Window, ProgramFormTarget>();
   let startupTarget: ProgramFormTarget | null = null;
   const fidOf = new WeakMap<Window, string>();
   const dialogDrivers = new WeakMap<Window, () => void>();
@@ -725,7 +726,7 @@ export async function startProgramHost(
   const unitOf = (type: string) =>
     registryUserControls(p, libraryUnits).find((u) => u.doc.form.name === type) ?? null;
   /** The designed control `local` (a path of ids under a form) is. */
-  function specAt(doc: FormDoc, local: string): ControlSpec | null {
+  function specAt(doc: WindowDoc, local: string): ControlSpec | null {
     const [head, ...rest] = local.split("/");
     const spec = doc.controls.find(
       (c) => c.id === checkedInvariant(head, "required head").replace(/@.*$/, ""),
@@ -793,10 +794,10 @@ export async function startProgramHost(
   }
   /** Whose class handles the events of the control `local` names: the
    *  innermost UserControl on its path, else the form. */
-  function ownerAt(formId: string, doc: FormDoc, local: string): string {
+  function ownerAt(formId: string, doc: WindowDoc, local: string): string {
     const path = local.split("/");
     let owner = formId;
-    let at: FormDoc = doc;
+    let at: WindowDoc = doc;
     for (const step of path.slice(0, -1)) {
       const spec = at.controls.find((c) => c.id === step.replace(/@.*$/, ""));
       const unit = spec ? unitOf(spec.type) : null;
@@ -829,7 +830,7 @@ export async function startProgramHost(
   /** Row controls (a Repeater row's) and a UserControl's own controls. */
   const rowControls = new Set<string>();
   const partControls = new Set<string>();
-  const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
+  const forms = new Map<string, { readonly id: string; readonly doc: WindowDoc }>(
     p.forms.map((f) => [f.id, f]),
   );
   /** An ask's answer once the program has settled; one its handler left
@@ -1050,22 +1051,22 @@ export async function startProgramHost(
   // page setup under the print's options.
   const formPrints: [string, PrintOptions][] = [];
   /** Each waiting showDialog() call's form (the harness's onWait). */
-  const dialogOfCall = new Map<number, Form>();
+  const dialogOfCall = new Map<number, Window>();
   // Use generated constructor conversion, including nested Document handles.
   // Only print/popup presentation is recorded; no lifecycle method changes.
   const constructForm = requireFixture(
     (
       requireFixture(
-        formBindings.find((b) => b.desc === FormDesc),
-        "expected formBindings.find((b) => b.desc === FormDesc)",
+        toolkitBindings.find((b) => b.desc === WindowDesc),
+        "expected toolkitBindings.find((b) => b.desc === WindowDesc)",
       ).impl as ClassConstructorsImpl
     ).constructors.new,
-    "generated Form constructor",
+    "generated Window constructor",
   );
-  const formConstructor = constructorsOf(FormDesc, {
+  const formConstructor = constructorsOf(WindowDesc, {
     new: (a, caller) => {
-      const instance = constructForm(a, caller) as Parameters<typeof wrapForm.unwrap>[0];
-      const host = wrapForm.unwrap(instance);
+      const instance = constructForm(a, caller) as Parameters<typeof wrapWindow.unwrap>[0];
+      const host = wrapWindow.unwrap(instance);
       host.popupMenu = (menu: Menu, x?: number, y?: number) => {
         popups.push([fidOf.get(host) ?? "", menu, x ?? null, y ?? null]);
         return host;
@@ -1111,7 +1112,7 @@ export async function startProgramHost(
 
   /** Form `formId`'s toolkit Form; one its program has not used yet has
    *  none. */
-  function hostForm(formId: string): Form {
+  function hostForm(formId: string): Window {
     const host = formHosts.get(formId);
     if (!host)
       throw new Error(`${forms.get(formId)?.doc.form.name ?? formId} has not been used yet`);
@@ -1330,7 +1331,7 @@ export async function startProgramHost(
         // time a dialog's showDialog() waits, the actions queued for it
         // (`modal`, `modalClose`, `modalDo`) run first.
         onWait: (wire, answered, call) => {
-          if (wire !== "gui/form.Form.showDialog") return;
+          if (wire !== "gui/toolkit.Window.showDialog") return;
           // Its dialog: the newest one no other waiting call is.
           let dialog = dialogOfCall.get(call);
           if (!dialog) {
@@ -1355,6 +1356,18 @@ export async function startProgramHost(
           drive();
         },
         ...(opts.refuseUnfaked ? { refuseUnfaked: opts.refuseUnfaked } : {}),
+        ...(opts.refuseUnfaked === "all"
+          ? {
+              refuseMember: (wire: string) =>
+                wire === "gui/toolkit.Window.show" ||
+                wire === "gui/toolkit.Window.showDialog" ||
+                wire === "gui/toolkit.Window.print" ||
+                wire === "gui/toolkit.Window.printContent" ||
+                wire === "gui/toolkit.Window.popupMenu"
+                  ? "is not available in a design preview"
+                  : null,
+            }
+          : {}),
         onBindings: (made) => {
           bindings = made;
         },
@@ -2088,17 +2101,17 @@ export async function startProgramHost(
     throw stopped ? stoppedError() : e;
   }
 
-  // `Form` with no form named is the startup form (a one-form sample's).
+  // `Window` with no window named is the startup window (a one-window sample's).
   const target = (object: string, form?: string) =>
     form !== undefined
       ? formOf(form)
-      : object === "Form"
+      : object === "Window"
         ? defaultFormId()
         : requireFixture(
             requireFixture(all.get(idOf(object)), "expected all.get(idOf(object))").formId,
             "expected all.get(idOf(object))!.formId",
           );
-  const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
+  const senderOf = (object: string) => (object === "Window" ? null : idOf(object));
   const hasWiring = (formId: string, controlId: string, event: string): boolean => {
     const control = all.get(controlId);
     const handler = control?.spec.handlers?.[event];
@@ -2167,7 +2180,9 @@ export async function startProgramHost(
         synthesize(surface, formId, event, data);
         return;
       }
-      deliverEvent(wrapForm.wrap(hostForm(formId)), event, { e: sample });
+      deliverEvent(wrapWindow.wrap(hostForm(formId)), event === "Resize" ? "OwnResize" : event, {
+        e: sample,
+      });
       return;
     }
     if (control) {

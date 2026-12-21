@@ -2,6 +2,7 @@
 // storage, the macOS root's bindings, the editor's bidi workers, and the
 // presentation. `launch.ts` runs it on ScriptC's static native bindings;
 // a Bun-compiled executable runs it on the FFI ones.
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { bindMacosAppPlatform } from "./bindings.ts";
 import { presentPackage } from "./presentation.ts";
 import type { AssetReader } from "./window.ts";
@@ -10,6 +11,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import type { HostWorker } from "../../../sdk/platform/host-worker.ts";
+import {
+  painterWorkers,
+  type PainterWorkerInput,
+} from "../../../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../../../sdk/platform/drawing/painter-worker-protocol.ts";
 import {
   bunRealFileOperations,
   type HeldDescriptor,
@@ -24,6 +31,7 @@ import {
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import type { SingleAppBinding } from "./runtime.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
 
 /** What a toolchain gives the packaged app. */
@@ -35,6 +43,10 @@ export interface PackagedAppPlatform {
   /** The same read done at once, where the assets are local: a mask drawn
    *  before its icon arrived then loads in that frame instead of blank. */
   readAssetNow?(path: string): ArrayBuffer;
+  /** Draws an SVG image to pixels off the drawing thread, where the
+   *  toolchain has a worker for it; without one the drawing thread draws
+   *  it as the file arrives. */
+  rasterizeSvg?(bytes: Uint8Array, signal?: AbortSignal): Promise<CanvasPixels>;
   /** The app's preferences store in its profile folder. */
   storage(profile: string): StorageHost & { dispose(): void };
   /** SQLite, for the settings and identity every app shares. */
@@ -47,6 +59,17 @@ export interface PackagedAppPlatform {
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
+  /** Starts a painter worker, for a canvas's painter program
+   *  (`canvasPainterWorker`), where the toolchain built one for the app's
+   *  programs; without it, starting one fails saying so (`noPainterWorker`). */
+  painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+  /** Opens the sound output (the bundle's SDL, pumped while it plays),
+   *  where the toolchain has one; without it, the app's sound says it is
+   *  unavailable. */
+  audio?(): PackagedAudio;
+  /** Binds a Wrench package's Wren VMs to their workers (`wren.ts`'s
+   *  bindPackagedWren) and returns their release; none for a native app. */
+  wren?(): () => Promise<void>;
 }
 
 export async function runPackagedAppOn(
@@ -69,29 +92,124 @@ export async function runPackagedAppOn(
       identity,
     );
     try {
-      const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
-      try {
-        const native = platform.native();
-        try {
-          await presentPackage(
-            pkg,
-            native,
-            platform.layout,
-            assetReader(platform),
-            { appDataRoot, records: files },
-            bindings,
-          );
-        } finally {
-          native.dispose();
-        }
-      } finally {
-        await stopWorkers();
-      }
+      await withPackagedWorkers(
+        {
+          bidi: createBidiWorker,
+          ...(platform.painterWorker ? { painter: platform.painterWorker.bind(platform) } : {}),
+          ...(platform.wren ? { wren: platform.wren.bind(platform) } : {}),
+        },
+        () => platform.native(),
+        async (native) => {
+          // Opened when the app first makes a sound, and closed once its
+          // last session has ended (its players and audio workers with it).
+          const audio = platform.audio ? lazyAudio(platform.audio.bind(platform)) : null;
+          try {
+            await presentPackage(
+              pkg,
+              native,
+              platform.layout,
+              assetReader(platform),
+              { appDataRoot, records: files },
+              bindings,
+              undefined,
+              audio ? () => audio.open() : null,
+            );
+          } finally {
+            audio?.dispose();
+          }
+        },
+      );
     } finally {
       unbind();
     }
   } finally {
     opened.dispose();
+  }
+}
+
+/** A packaged app's sound output, and how the host that opened it closes
+ *  it (its pump included). */
+export interface PackagedAudio {
+  readonly output: NativeAudioOutput;
+  dispose(): void;
+}
+
+/** `open`'s sound, opened by the first `open()` and closed by `dispose`
+ *  (when it was opened). */
+export function lazyAudio(open: () => PackagedAudio) {
+  let audio: PackagedAudio | null = null;
+  let closed = false;
+  return {
+    open(): NativeAudioOutput {
+      if (closed) throw new Error("The app's sound output is closed");
+      return (audio ??= open()).output;
+    },
+    dispose() {
+      closed = true;
+      const opened = audio;
+      audio = null;
+      opened?.dispose();
+    },
+  };
+}
+
+/** The painter worker of a build that has none (a ScriptC build: the Bun
+ *  build compiles the app's painter programs into one, and ScriptC's
+ *  equivalent is not built yet): starting it fails, saying why. */
+function noPainterWorker(): never {
+  throw new Error(
+    "This app was built with no painter worker, so a canvas's painter program cannot start: " +
+      "a ScriptC build compiles none in yet (build the app with --bun)",
+  );
+}
+
+/** Runs `present` over the native library `native` opens, with the app's
+ *  workers bound: the editor's bidi worker, the painter worker where the
+ *  toolchain built one, and a Wrench package's Wren workers (both
+ *  launchers hand them here). The painter and Wren
+ *  workers draw with the same Skia library, so they stop before it is
+ *  disposed; every binding is given back however the run ends (a binding
+ *  that fails included). */
+export async function withPackagedWorkers<Native extends { dispose(): void }>(
+  workers: {
+    readonly bidi: () => Worker;
+    readonly painter?: () => HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+    /** Binds the Wren workers; returns their release (idempotent). */
+    readonly wren?: () => () => Promise<void>;
+  },
+  native: () => Native,
+  present: (native: Native) => Promise<void>,
+  /** Where they are bound (a test's own services). */
+  services: {
+    readonly bidi: typeof editorBidiWorkers;
+    readonly painter: typeof painterWorkers;
+  } = { bidi: editorBidiWorkers, painter: painterWorkers },
+): Promise<void> {
+  const stopBidi = services.bidi.bind(() => nodeWorker(workers.bidi()));
+  try {
+    const stopPainters = services.painter.bind(workers.painter ?? noPainterWorker);
+    try {
+      const stopWren = workers.wren?.() ?? null;
+      try {
+        const library = native();
+        try {
+          await present(library);
+        } finally {
+          try {
+            await Promise.all([stopWren?.(), stopPainters()]);
+          } finally {
+            library.dispose();
+          }
+        }
+      } finally {
+        // Already stopped unless opening the library failed: the same stop.
+        await stopWren?.();
+      }
+    } finally {
+      await stopPainters();
+    }
+  } finally {
+    await stopBidi();
   }
 }
 
@@ -159,5 +277,6 @@ function assetReader(platform: PackagedAppPlatform): AssetReader {
     const now = platform.readAssetNow.bind(platform);
     read.now = now;
   }
+  if (platform.rasterizeSvg) read.rasterizeSvg = platform.rasterizeSvg.bind(platform);
   return read;
 }

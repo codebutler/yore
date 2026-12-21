@@ -498,6 +498,15 @@ export const CREDITS = {
     url: "https://github.com/donmccurdy/zstddec",
     licenseFiles: ["vendor/gecko/LICENSE.zstddec"],
   },
+  fzstd: {
+    name: "fzstd",
+    version: "0.1.1",
+    description: "Pure JavaScript Zstandard decompression for lazy Nix store NAR materialization.",
+    license: "MIT",
+    copyright: "Copyright (c) 2021 Arjun Barrett",
+    url: "https://github.com/101arrowz/fzstd",
+    licenseFiles: ["vendor/fzstd/LICENSE"],
+  },
 
   // ── Terminal & Shell Tools ───────────────────────────────────────────
   ghostty: {
@@ -581,7 +590,7 @@ export const CREDITS = {
     license: "GPL-2.0-only",
     copyright: "Copyright Linus Torvalds and Linux kernel contributors",
     url: "https://github.com/joelseverin/linux",
-    sourceUrl: "https://github.com/codebutler/nix-wasm",
+    sourceUrl: "https://github.com/codebutler/yorenix",
     note: "Distributed under the GNU General Public License v2.0 with no warranty. Build derivations and kernel patches are available at the source repository.",
     licenseFiles: ["vendor/linux-wasm/LICENSE", GPL_2_FILE],
   },

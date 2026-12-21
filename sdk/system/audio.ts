@@ -162,6 +162,8 @@ export function beep({
  * ```
  */
 export function now(): number {
+  const remote = audioWorkerTransport();
+  if (remote?.now) return remote.now();
   ensureAudio();
   return audioNow();
 }
@@ -282,6 +284,8 @@ export function tone({
  * ```
  */
 export function spectrum(): number[] {
+  const remote = audioWorkerTransport();
+  if (remote?.spectrum) return remote.spectrum();
   ensureAudio();
   return [...(readFrequencyData() ?? [])];
 }
@@ -296,6 +300,8 @@ export function spectrum(): number[] {
  * ```
  */
 export function waveform(): number[] {
+  const remote = audioWorkerTransport();
+  if (remote?.waveform) return remote.waveform();
   ensureAudio();
   return [...(readWaveData() ?? [])];
 }

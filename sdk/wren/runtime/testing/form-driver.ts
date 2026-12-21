@@ -2,7 +2,7 @@ import { defined as checkedInvariant } from "../../invariants.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { itemAt } from "../../../std/array.ts";
 // A FormDriver (sdk/system/testing/internal/host.ts) over a running program:
-// what a Wren test's TestForm does to one form (or one window code built,
+// what a Wren test's TestWindow does to one window (or one window code built,
 // `createWindowDriver`), as its user would. Controls
 // are found by name on THIS form (two forms may each have an `ok`); driving
 // a hidden or disabled one (or one in a hidden or disabled container), one
@@ -193,7 +193,7 @@ function queueDialogStep(host: ProgramHost, form: string, step: DialogStep): voi
         return;
       case "press": {
         const focused = host.focusedControl();
-        const on = (focused !== null && host.controlId(focused, target.id)) || "Form";
+        const on = (focused !== null && host.controlId(focused, target.id)) || "Window";
         const data = { key: step.key };
         later(host.fire(on, "KeyDown", data, target.id));
         later(host.fire(on, "KeyUp", data, target.id));
@@ -262,6 +262,14 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     name: formName,
     lookup: (name) => host.widget(idOf(name)),
     command: (name) => commandOf(target.window, formName, name),
+    async run(name) {
+      const command = commandOf(target.window, formName, name);
+      if (!command.isEnabled()) throw new Error(`${formName}'s command ${name} is disabled`);
+      await act(`run ${name}`, () => {
+        command.run();
+        return host.settled();
+      });
+    },
     isShown: () => current() && target.window.isVisible(),
     async click(name) {
       const id = reachable(name);
@@ -285,7 +293,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       // (A control code made is recorded by id, which is not looked up by
       // name here: it presses on the form.)
       const focused = host.focusedControl();
-      const target = (focused !== null && host.controlId(focused, formId)) || "Form";
+      const target = (focused !== null && host.controlId(focused, formId)) || "Window";
       const data = { key, ...modifiers };
       await act(`press ${key}`, () => host.fire(target, "KeyDown", data, formId));
       await act(`press ${key}`, () => host.fire(target, "KeyUp", data, formId));
@@ -417,6 +425,15 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       throw new Error(NO_NAMED_CONTROLS);
     },
     command: (name) => commandOf(window, window.getTitle(), name),
+    async run(name) {
+      const command = commandOf(window, window.getTitle(), name);
+      if (!command.isEnabled())
+        throw new Error(`${window.getTitle()}'s command ${name} is disabled`);
+      await actOn(host, `run ${name}`, () => {
+        command.run();
+        return host.settled();
+      });
+    },
     isShown: () => host.windowOpen(index),
     click: refuse,
     doubleClick: refuse,

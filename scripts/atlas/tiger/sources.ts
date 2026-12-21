@@ -25,7 +25,7 @@ import { isShpYear, SHP_YEARS, shpYear, type ShpYear } from "./shp-years.ts";
 import { ALL_STATES, STATE_NAMES, stateAbbr } from "./states.ts";
 
 /** The fixed-width (Record Type) releases: one archive per county. */
-export type RtYear = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
+export type RtYear = 1990 | 1992 | 1999 | 2000 | 2001 | 2002 | 2003 | 2004 | 2005 | 2006;
 /** Every TIGER release a mirror may hold: the RT releases and the shapefile years (shp-years.ts). */
 export type SourceYear = RtYear | ShpYear;
 /** The years whose archive paths are constructed (`ARCHIVES`), which the disc build reads. */
@@ -37,11 +37,14 @@ export type ConstructedYear = 1992 | 2000 | 2006;
  * each shapefile year has its `SHP_YEARS` row's root.
  */
 export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
+  1990: "TIGER1990/",
   1992: "TIGER1992/",
   1999: "TIGER1999/",
   2000: "tiger2k/",
+  2001: "TIGER2001/",
   2002: "TIGER2002/",
   2003: "TIGER2003/",
+  2004: "tiger2004se/",
   2005: "tiger2005se/",
   2006: "tiger2006se/",
   // Every shapefile year's root is its row's.
@@ -56,7 +59,7 @@ export function releaseRoot(year: SourceYear): string {
 }
 
 /** The years whose paths come only from listings (plan ruling 11). */
-export const LISTED_YEARS: readonly SourceYear[] = [1999, 2002, 2003, 2005];
+export const LISTED_YEARS: readonly SourceYear[] = [1990, 1999, 2001, 2002, 2003, 2004, 2005];
 
 /** The NAS root of the mirror for the listed years (plan ruling 13). */
 export const NAS_MIRROR = "/Volumes/mediaz/Data/GIS/tiger-sources";
@@ -88,9 +91,9 @@ export const ARCHIVES: Record<
   },
 };
 
-/** 1992's per-state name file archive (holds TGR92S<ss>.NAM). */
-export function namArchive(st: string): string {
-  return `TIGER1992/${st}/OtherFiles.zip`;
+/** 1990/1992's per-state name file archive (holds TGR90S<ss>.NAM / TGR92S<ss>.NAM). */
+export function namArchive(st: string, year: 1990 | 1992 = 1992): string {
+  return `TIGER${String(year)}/${st}/OtherFiles.zip`;
 }
 
 export function isSourceYear(y: number): y is SourceYear {
@@ -197,8 +200,8 @@ export interface ManifestFile {
   path: string;
   bytes: number;
   sha256: string;
-  /** Where the bytes came from: the Census archive, the UChicago mirror of it, or a Wayback Machine capture. */
-  source: "census" | "uchicago" | "wayback";
+  /** Where the bytes came from: the Census archive, the UChicago mirror, Wayback Machine, or openICPSR 158022. */
+  source: "census" | "uchicago" | "wayback" | "openicpsr";
   /** The URL fetched. */
   url: string;
   /** The Wayback capture's timestamp (YYYYMMDDhhmmss), for `source: "wayback"`. */
@@ -302,7 +305,7 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
       typeof f.path !== "string" ||
       typeof f.bytes !== "number" ||
       !/^[0-9a-f]{64}$/.test(f.sha256) ||
-      !["census", "uchicago", "wayback"].includes(f.source) ||
+      !["census", "uchicago", "wayback", "openicpsr"].includes(f.source) ||
       (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? "")) ||
       (f.censusChecked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(f.censusChecked)) ||
       (f.censusMatch !== undefined &&

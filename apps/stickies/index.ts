@@ -239,7 +239,7 @@ export function create() {
       entry.mobileCardLabel?.set(
         `${pathLabel(entry.path)}  ·  ${String(index + 1)}/${String(mobileOrder.length)}`,
       );
-      win.setVisibility(entry.id === mobileSelectedId);
+      win.visible(entry.id === mobileSelectedId);
     }
     const selected = mobileOrder.find((win) => entryOf(win)?.id === mobileSelectedId);
     selected?.activate();

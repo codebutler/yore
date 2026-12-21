@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { outline } from "../../sdk/wren/runtime/code-model.ts";
 import { createNavHistory, foldRegions, type CodePosition } from "./code-nav.ts";
 
-const FORM1 = `class Form1 is Form {
+const FORM1 = `class Form1 is Window {
   construct new() {}
 
   // Adds the tip to the bill.
@@ -15,11 +15,11 @@ const FORM1 = `class Form1 is Form {
     text1.text = total(1, 2).toString
     this.total(1, 2)
     Module1.helper
-    Forms.Form2.greet()
+    Windows.Form2.greet()
   }
 }
 `;
-const FORM2 = `class Form2 is Form {
+const FORM2 = `class Form2 is Window {
   greet() { System.print("hi") }
 }
 `;

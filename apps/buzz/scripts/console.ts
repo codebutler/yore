@@ -1,7 +1,7 @@
 // Buzz Console orchestrator — owns buffering, counters, window policy, and
 // retained-view lifetime. UI composition lives in console-view.ts.
 
-import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
 import { update as updateTray } from "../../../sdk/system/tray.ts";
 import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
@@ -262,7 +262,7 @@ async function ensureConsole(): Promise<void> {
     updateCompletion();
     void refreshInspector();
     inspectorTimer = setInterval(() => void refreshInspector(), 1000);
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       releaseConsole(value);
     });
   })().finally(() => {

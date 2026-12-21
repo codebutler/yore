@@ -72,6 +72,7 @@ import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
 import { Color } from "../../../std/color.ts";
+import { Insets } from "../../../std/insets.ts";
 import { FormRow } from "./form-row.ts";
 import { BorrowedContentBox } from "./borrowed-content-box.ts";
 import { Icon } from "./icon.ts";
@@ -203,6 +204,15 @@ export interface FontPropertySpec extends PropertySpecBase {
   readonly maxSize?: number;
 }
 
+/** Space on four sides (a padding or margin) — Figma's insets field: a
+ *  summary plus a "…" button opening Top, Right, Bottom and Left fields
+ *  with a "Same on every side" switch. The value is the CSS-style text
+ *  `Insets.toString()` writes ("12 14"). */
+export interface InsetsPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
+  readonly kind: "insets";
+}
+
 /** A named glyph chosen from the host's available icon names. */
 export interface IconPropertySpec extends PropertySpecBase {
   readonly kind: "icon";
@@ -285,6 +295,7 @@ export type PropertySpec =
   | ReadonlyPropertySpec
   | FormulaPropertySpec
   | FontPropertySpec
+  | InsetsPropertySpec
   | IconPropertySpec
   | ListPropertySpec
   | PathPropertySpec
@@ -1252,6 +1263,8 @@ export class PropertyGrid extends Widget {
         return this.#formulaValue(spec);
       case "font":
         return this.#fontEditor(spec);
+      case "insets":
+        return this.#insetsEditor(spec);
       case "icon":
         return this.#iconEditor(spec);
       case "list":
@@ -1683,6 +1696,14 @@ export class PropertyGrid extends Widget {
     );
   }
 
+  #insetsEditor(spec: InsetsPropertySpec): readonly Widget[] {
+    return this.#popoverRow(
+      spec,
+      (value) => describeInsets(value),
+      (start, preview) => insetsPanel(start, preview),
+    );
+  }
+
   #iconEditor(spec: IconPropertySpec): readonly Widget[] {
     return this.#popoverRow(
       spec,
@@ -1923,6 +1944,92 @@ function fontPanel(
         ]),
     ]);
   return { content, value: () => formatPropertyFont(font), focus: () => family.focus() };
+}
+
+/** How an insets row reads at rest: the value, or a word for nothing. */
+function describeInsets(value: string): string {
+  const insets = Insets.parse(value);
+  if (!insets) return value;
+  return insets.toString() === "0" ? "None" : insets.toString();
+}
+
+/** Top, Right, Bottom and Left fields, or one field while every side is the
+ *  same (Figma's padding control). Each change previews the CSS-style text. */
+function insetsPanel(
+  start: string,
+  preview: (value: string) => void,
+): { content: Widget; value: () => string; focus: () => void } {
+  let insets = Insets.parse(start) ?? Insets.all(0);
+  const same = signal(
+    insets.top === insets.right && insets.top === insets.bottom && insets.top === insets.left,
+  );
+  const sides = ["top", "right", "bottom", "left"] as const;
+  const SIDE_LABELS = { top: "Top", right: "Right", bottom: "Bottom", left: "Left" } as const;
+  const field = (label: string, read: () => number, write: (n: number) => void) => {
+    const input = new Input({ bare: true })
+      .type("number")
+      .numericBounds({ min: 0, max: 999, step: 1 })
+      .w(NUMBER_WIDTH)
+      .ariaLabel(label)
+      .value(String(read()));
+    input.onInput((raw) => {
+      const n = Number(raw);
+      if (raw.trim() === "" || !Number.isFinite(n) || n < 0) return;
+      write(n);
+      preview(insets.toString());
+    });
+    return input;
+  };
+  const fields = sides.map((side) =>
+    field(
+      SIDE_LABELS[side],
+      () => insets[side],
+      (n) => {
+        insets = new Insets(
+          side === "top" ? n : insets.top,
+          side === "right" ? n : insets.right,
+          side === "bottom" ? n : insets.bottom,
+          side === "left" ? n : insets.left,
+        );
+      },
+    ),
+  );
+  const all = field(
+    "Every side",
+    () => insets.top,
+    (n) => {
+      insets = Insets.all(n);
+      fields.forEach((f, i) => f.value(String(insets[sides[i] ?? "top"])));
+    },
+  );
+  const row = (label: string, control: Widget) =>
+    new FormRow(label, control, { labelWidth: 48, labelAlign: "left", gap: 8, align: "center" });
+  const each = new Box()
+    .flexCol()
+    .gap(6)
+    .children(sides.map((side, i) => row(SIDE_LABELS[side], fields[i] ?? all)))
+    .bindVisible(computed(() => !same.get()));
+  const one = new Box()
+    .flexCol()
+    .children([row("All", all)])
+    .bindVisible(same);
+  const linked = new Checkbox("Same on every side", same.get());
+  linked.onChange((checked) => {
+    same.set(checked);
+    if (!checked) return;
+    insets = Insets.all(insets.top);
+    all.value(String(insets.top));
+    fields.forEach((f) => f.value(String(insets.top)));
+    preview(insets.toString());
+  });
+  const content = new Box().flexCol().gap(8).children([linked, one, each]);
+  return {
+    content,
+    value: () => insets.toString(),
+    focus: () => {
+      (same.get() ? all : (fields[0] ?? all)).focus();
+    },
+  };
 }
 
 /** A searchable palette of the names the host supplied for an icon row. */

@@ -29,6 +29,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { Color } from "../std/color.ts";
 import { Font } from "../std/font.ts";
+import { Insets } from "../std/insets.ts";
 import { RecordingRenderer, type WidgetNode } from "./widget-kernel.ts";
 
 const GUI = dirname(new URL(import.meta.url).pathname);
@@ -321,8 +322,6 @@ const EXCLUDED: Record<string, string> = {
   "Text.labelFor":
     "relation: names the control the text labels and wires its access key; not a value to put back",
   "Text.divider": "look modifier: draws a hairline under the text (a bottom border in that colour)",
-  "Form.formSurface":
-    "relation: names the widget behind the form's content and subscribes to its pointer events; not a value to put back",
   "Window.addCommand": "structure: adds a command to the window's set",
   "Window.removeCommand": "structure: removes a command from the window's set",
   "Window.addToolbarItem": "structure: offers a toolbar item under its id",
@@ -535,11 +534,6 @@ const NO_ROUND_TRIP: Record<
     reason:
       "getOwner reads the owner window, a widget whose tree refers back to itself, which a snapshot cannot hold",
   },
-  "Window.setVisibility": {
-    unchecked: true,
-    reason:
-      "setVisibility shows or hides the frame (isVisible reads it); getVisibility is the content's CSS visibility, another setting",
-  },
   "TextControl.value":
     'getValue reads "" where none was set; value("") stores an empty text, which is the same empty field',
   "TextControl.setValue":
@@ -683,7 +677,7 @@ const FACTORIES: Record<string, (c: Record<string, WidgetClass>) => WidgetNode> 
       widgetKernel(win).mount(new FrameRenderer(), "desktop");
       return win;
     };
-    return { Window: mounted("Window"), Form: mounted("Form") };
+    return { Window: mounted("Window") };
   })(RecordingRenderer),
   // A listbox is made by openListbox in an environment, hung from a field,
   // with two rows.
@@ -810,7 +804,10 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Widget.padR": { value: 5 },
   "Widget.padTSafeArea": { value: 4 },
   "Widget.padBSafeArea": { value: 4 },
-  "Widget.margin": { value: 6 },
+  "Widget.margin": { value: new Insets(1, 2, 3, 4) },
+  "Box.borderColor": { value: Color.accent },
+  "Box.borderEdges": { value: "top" },
+  "Widget.padding": { value: new Insets(2, 4, 6, 8) },
   "Widget.marginX": { value: 6 },
   "Widget.marginY": { value: 6 },
   "Widget.mT": { value: 6 },
@@ -894,6 +891,8 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
     value: { width: 1, height: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) },
   },
   "Window.owner": { value: new (await import("./toolkit.ts")).Window() },
+  "Window.startPosition": { value: "center" },
+  "Window.initialFocus": { value: new (await import("./toolkit.ts")).Button("OK") },
   "Window.setPaperAppearance": {
     value: {
       colorId: "yellow",
@@ -1008,6 +1007,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   },
   "DocumentLayout.tabs": { value: [{ id: "c", title: "C" }] },
   "DocumentLayout.activeTab": { value: "a" },
+  "DocumentLayout.tabPosition": { value: "left" },
   "FileTile.spec": { value: "px-folder" },
   "FileTile.syncing": { value: "up" },
   "IconGrid.value": { value: ["b"] },

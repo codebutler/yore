@@ -20,6 +20,7 @@ import { inspectImportGraph } from "../../../scripts/renderer/import-graph.mjs";
 import { testHostPlatform } from "../../test-host-platform.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 import { hostServicesOf } from "../../../sdk/gui/internal/host-services.ts";
+import { bindPdfEngine, type PdfEngine } from "../../../sdk/platform/pdf.ts";
 
 const ROOT = resolve(import.meta.dir, "../../..");
 
@@ -235,6 +236,17 @@ test("the runtime imports none of the desktop's services", () => {
       )
       .map((edge) => `${edge.from} -> ${edge.to}`),
   ).toEqual([]);
+});
+
+test("PdfPages opens documents with the PDF engine a binding bound", async () => {
+  const engine: PdfEngine = {
+    open: () => Promise.reject(new Error("the bound engine")),
+    rasterize: () => Promise.reject(new Error("the bound engine")),
+    textRuns: () => Promise.reject(new Error("the bound engine")),
+  };
+  const { environment } = await fixture([() => bindPdfEngine(engine)]);
+  // The engine PdfPages opens with is the one the Skia page draws with.
+  expect(hostServicesOf(environment).sessions?.pdf()).toBe(engine);
 });
 
 test("a host service no binding filled, and the engines, are not available in a standalone app", async () => {

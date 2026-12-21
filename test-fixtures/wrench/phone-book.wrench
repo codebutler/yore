@@ -1,10 +1,10 @@
-version: 13
+version: 14
 project:
   name: Phone Book
   description: Imports the Contacts library and shows its address book.
-forms:
+windows:
   - id: f_book
-    form:
+    window:
       name: PhoneBook
       text: Phone Book
       width: 320
@@ -78,14 +78,13 @@ forms:
           text: ""
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "@libraries/Contacts.wrench" for Contacts
-      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, Input
+      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, Input, Window, WindowLoadEvent
 
       // The address book lives in the Contacts library: this project only shows
       // it. Change the library and every project that imports it runs the change.
-      class PhoneBook is Form {
-        formLoad(e as FormLoadEvent) { show_(Contacts.all) }
+      class PhoneBook is Window {
+        formLoad(e as WindowLoadEvent) { show_(Contacts.all) }
 
         addButtonClick(e as PressSample(of Button)) {
           if (nameText.value.trim() == "") return

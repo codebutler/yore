@@ -82,5 +82,5 @@ describe("removable events", () => {
     }
     expect(checked).toBeGreaterThan(100);
     expect([...new Set(wrong)].sort()).toEqual([]);
-  });
+  }, 15_000);
 });

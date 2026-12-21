@@ -14,6 +14,17 @@
 //   YORE_NATIVE_PERF_KEYS=12\n          what `keys` types (JSON escapes)
 //   YORE_NATIVE_PERF_CLICKS=40,60;90,60 where `clicks` clicks (window points
 //                                       of the key window); "|" waits 1 s
+//   YORE_NATIVE_PERF_SIZE=1084,811      the window size `size` sets (points)
+//   YORE_NATIVE_WHEEL_RECORD=/path.json records every wheel event the OS
+//                                       delivers (SDL's timestamps), written
+//                                       when the app ends; needs no drive
+//   YORE_NATIVE_WHEEL_REPLAY=/path.json the stream `fling` replays, in place
+//                                       of its built-in one
+//   YORE_NATIVE_WHEEL_CLOCK=pump        `fling` advances the stream's clock
+//                                       one display period (1/120 s) a pump
+//                                       instead of by wall time: every build
+//                                       takes the same events in the same
+//                                       turns (for the oracles and shots)
 //
 // Pair it with YORE_NATIVE_FRAME_PROFILE=1 (frame-profile.ts): each segment
 // marks the pumps it drives, so the profile splits by segment.
@@ -23,10 +34,12 @@
 // segments give none, so the loop paces them as idle (`idle-minute`: one
 // minute of wall time, for idle CPU).
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
+import { minimizeWindow, restoreWindow, toggleMaximize } from "../../../sdk/system/windows.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { markFlushSegment } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import {
@@ -37,6 +50,9 @@ import {
 interface DriveTarget {
   readonly host: NativeWindowHost;
   input(win: Window, event: NativeSkiaAppEvent): void;
+  /** Queues `event` as the OS would: the host's next pump reads it with its
+   *  batch of events. */
+  post(event: NativeSkiaAppEvent): void;
   /** A key pressed through the OS (the app's test hook), when it has one. */
   press?(win: Window, key: { scancode: number; keyCode: number; characters: string }): void;
   snapshot(win: Window): Uint8Array | null;
@@ -51,6 +67,8 @@ interface Segment {
   readonly ms?: number;
   /** It gives no input. */
   readonly quiet?: boolean;
+  /** It ends when this says so (its pumps and time then don't count). */
+  over?(): boolean;
   step(win: Window, index: number, target: DriveTarget): void;
 }
 
@@ -77,6 +95,144 @@ function wheel(lines: number, pumps: number, label: string): Segment {
       const { x, y } = centre(win);
       const os = target.host.nativeWindow(win);
       target.input(win, { window: os, values: record(5, x, y, lines), text: "" });
+    },
+  };
+}
+
+/** One wheel event of a stream: `t` ms from the stream's start (SDL's event
+ *  clock), at window point (x, y), with SDL's wheel amounts (lines; a precise
+ *  trackpad's are a tenth of its pixels). */
+export interface WheelStreamEvent {
+  readonly t: number;
+  readonly x: number;
+  readonly y: number;
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** A trackpad fling as macOS delivers one at 120 Hz: the fingers speed up
+ *  over 80 ms, lift, and the momentum decays 2.5% an event until it is under
+ *  half a pixel. `peak` is the fastest event, in trackpad pixels (SDL
+ *  reports a tenth of that as lines). Downwards (`sign` -1) or back up. */
+export function syntheticFling(peak: number, sign: 1 | -1): WheelStreamEvent[] {
+  const events: WheelStreamEvent[] = [];
+  const period = 1000 / 120;
+  let t = 0;
+  const add = (pixels: number) => {
+    events.push({ t, x: -1, y: -1, dx: 0, dy: (sign * pixels) / 10 });
+    t += period;
+  };
+  for (let i = 1; i <= 10; i++) add((peak * i) / 10);
+  for (let speed = peak * 0.975; speed >= 0.5; speed *= 0.975) add(speed);
+  return events;
+}
+
+function wheelStream(): WheelStreamEvent[] {
+  const path = process.env["YORE_NATIVE_WHEEL_REPLAY"];
+  if (!path) {
+    // Down hard, a pause, back up hard, a pause, and a gentler pair.
+    const parts = [syntheticFling(240, -1), syntheticFling(240, 1), syntheticFling(90, -1)];
+    let start = 0;
+    return parts.flatMap((part) => {
+      const shifted = part.map((event) => ({ ...event, t: event.t + start }));
+      start = (shifted[shifted.length - 1]?.t ?? start) + 600;
+      return shifted;
+    });
+  }
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!Array.isArray(parsed)) throw new Error("wheel replay: expected an array of events");
+  return parsed.map((value: unknown) => {
+    const event = value as Partial<WheelStreamEvent>;
+    for (const key of ["t", "x", "y", "dx", "dy"] as const)
+      if (!Number.isFinite(event[key])) throw new Error(`wheel replay: an event has no ${key}`);
+    return event as WheelStreamEvent;
+  });
+}
+
+/** Replays a wheel stream at its own timing: each pump posts the events due
+ *  by then, so a slow turn finds several waiting, as with a real trackpad.
+ *  An event with no place (x < 0) goes to the window's centre. */
+function replay(label: string): Segment {
+  const events = wheelStream();
+  const byPump = process.env["YORE_NATIVE_WHEEL_CLOCK"] === "pump";
+  const origin = events[0]?.t ?? 0;
+  const last = (events[events.length - 1]?.t ?? origin) - origin;
+  let next = 0;
+  let started = 0;
+  let clock = 0;
+  return {
+    label,
+    pumps: 0,
+    over: () => next >= events.length && clock >= last + 400,
+    step(win, index, target) {
+      if (index === 0) {
+        next = 0;
+        started = performance.now();
+        log(
+          "replay",
+          events.length,
+          "events over",
+          Math.round(last),
+          "ms;",
+          byPump ? "pump clock" : "wall clock",
+        );
+      }
+      clock = byPump ? index * (1000 / 120) : performance.now() - started;
+      const os = target.host.nativeWindow(win);
+      const mid = centre(win);
+      for (; next < events.length; next++) {
+        const event = events[next];
+        if (!event || event.t - origin > clock) break;
+        const values = record(
+          5,
+          event.x < 0 ? mid.x : event.x,
+          event.y < 0 ? mid.y : event.y,
+          event.dy,
+        );
+        values[1] = event.t;
+        values[10] = event.dx;
+        target.post({ window: os, values, text: "" });
+      }
+    },
+  };
+}
+
+/** Sets the window's size once (`YORE_NATIVE_PERF_SIZE`, "width,height" in
+ *  points), then lets it settle. */
+function sized(): Segment {
+  const [width, height] = (process.env["YORE_NATIVE_PERF_SIZE"] ?? "").split(",").map(Number);
+  if (!width || !height || !Number.isFinite(width) || !Number.isFinite(height))
+    throw new Error("perf size: YORE_NATIVE_PERF_SIZE=width,height");
+  return {
+    label: "size",
+    pumps: 90,
+    step(win, index) {
+      if (index === 0) win.setGeometry({ width, height });
+    },
+  };
+}
+
+function log(...values: unknown[]): void {
+  console.log("[native-perf-drive]", ...values);
+}
+
+/** The wheel events the OS delivered, kept for `YORE_NATIVE_WHEEL_RECORD`. */
+export function nativeWheelRecorder(): {
+  note(events: readonly NativeSkiaAppEvent[]): void;
+  write(): void;
+} | null {
+  const path = process.env["YORE_NATIVE_WHEEL_RECORD"];
+  if (!path) return null;
+  const kept: WheelStreamEvent[] = [];
+  return {
+    note(events) {
+      for (const { values: v } of events)
+        if (v[0] === 5 && v[14] !== 1)
+          kept.push({ t: v[1] ?? 0, x: v[2] ?? 0, y: v[3] ?? 0, dx: v[10] ?? 0, dy: v[11] ?? 0 });
+    },
+    write() {
+      writeFileSync(path, JSON.stringify(kept));
+      log("wheel record:", kept.length, "events to", path);
     },
   };
 }
@@ -224,6 +380,20 @@ function clicking(points: string): Segment {
   };
 }
 
+/** A window command as its titlebar button gives it, then a second and a
+ *  half for the OS's animation of it (a minimize's is about 0.6 s). */
+function windowCommand(label: string, command: (win: Window) => void): Segment {
+  return {
+    label,
+    pumps: 0,
+    ms: 1500,
+    quiet: true,
+    step(win, index) {
+      if (index === 0) command(win);
+    },
+  };
+}
+
 /** A second with no input: what the clicks opened settles first. */
 const wait: Segment = { label: "wait", pumps: 0, ms: 1000, quiet: true, step() {} };
 
@@ -289,6 +459,12 @@ const SEGMENTS: Record<string, () => Segment[]> = {
   clicks: () => [...clickGroups(process.env["YORE_NATIVE_PERF_CLICKS"]), idle("idle", 30)],
   "idle-minute": () => [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
   wait: () => [wait],
+  minimize: () => [windowCommand("minimize", minimizeWindow)],
+  restore: () => [windowCommand("restore", restoreWindow)],
+  zoom: () => [windowCommand("zoom", toggleMaximize)],
+  dialog: () => [
+    windowCommand("dialog", () => void alertDialog("A second window.", { title: "Second" })),
+  ],
   scroll: () => [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),
@@ -312,6 +488,10 @@ const SEGMENTS: Record<string, () => Segment[]> = {
     wheel(2, 120, "flick-up"),
     idle("idle", 30),
   ],
+  // The window at `YORE_NATIVE_PERF_SIZE`.
+  size: () => [sized()],
+  // A recorded (or built-in) trackpad fling, at its own timing.
+  fling: () => [replay("fling"), idle("idle", 30)],
   // A fling: 8 lines (128 px) a pump, cold then back up through ~11,500 px.
   fast: () => [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
   // The same warm scroll at ~2x the window area: does it scale with pixels?
@@ -356,9 +536,6 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
   let at = 0;
   let index = 0;
   let done = false;
-  const log = (...values: unknown[]) => {
-    console.log("[native-perf-drive]", ...values);
-  };
   // With yore.skia.damageVerify (or damageDebug) on, the renderer keeps running
   // counts of the frames it checked; the totals at each segment boundary split
   // them by segment.
@@ -428,8 +605,11 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
       shoot(win, `${segment.label}-p${String(index).padStart(3, "0")}`);
     segment.step(win, index, target);
     index++;
-    const over =
-      segment.ms === undefined ? index >= segment.pumps : performance.now() - started >= segment.ms;
+    const over = segment.over
+      ? segment.over()
+      : segment.ms === undefined
+        ? index >= segment.pumps
+        : performance.now() - started >= segment.ms;
     if (over) {
       index = 0;
       at++;

@@ -18,24 +18,29 @@ record IncomingLetter {
   kind as String or Null
 }
 
-// Starts the project under test and opens its forms.
+// Starts the project under test and opens its windows.
 class TestRun {
-  // Starts the project at its startup form and answers that form; in one
-  // test, the same form again.
-  static start() as TestForm
+  // Starts the project at its startup window and answers that window; in one
+  // test, the same window again.
+  static start() as TestWindow
 
-  // Starts the project with the form named `form` as its startup form and
+  // Starts the project with the window named `name` as its startup window and
   // answers it.
-  static open(form as String) as TestForm
+  static open(name as String) as TestWindow
 
   // Starts a terminal project's Main.run(), waits until it asks for input or
   // ends, and answers its terminal; in one test, the same running program
   // again.
   static terminal() as FakeTerminal
+
+  // Tells the project `verb` with `args`, as another program's `Apps.tell`
+  // would, and answers what its `Verbs` class answered; starts the project
+  // first when it is not running.
+  static tell(verb as String, args as Any) as Any
 }
 
-// One form of the running program, as a test reads and drives it.
-class TestForm {
+// One window of the running program, as a test reads and drives it.
+class TestWindow {
   // The form's name.
   name as String // read-only
 
@@ -55,6 +60,11 @@ class TestForm {
   // The form's command `name`: whether it is enabled or checked, and its
   // label and icon, as the form has them now.
   command(name as String) as Command
+
+  // Runs the form's command `name` as the palette, its key or a toolbar
+  // button does, and waits until its handler has run; aborts when it is
+  // disabled.
+  run(name as String)
 
   // Clicks the named control.
   click(name as String)
@@ -148,9 +158,9 @@ class TestFrame {
 // Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes,
 // compared with a picture the project keeps.
 class Snapshot {
-  // A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's
+  // A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's
   // background, Canvases and Shapes, to compare with `matches`.
-  static of(target as TestForm or TestFrame) as SnapshotMatch
+  static of(target as TestWindow or TestFrame) as SnapshotMatch
 }
 
 // A picture a test compares with a stored snapshot (`Snapshot.of`).
@@ -163,12 +173,12 @@ class SnapshotMatch {
 
 // The running program a form belongs to.
 class TestApp {
-  // Shows the form named `form` in the running program and answers it.
-  open(form as String) as TestForm
+  // Shows the window named `window` in the running program and answers it.
+  open(name as String) as TestWindow
 }
 
-// The steps a test gives for a dialog form the program will show
-// (`TestForm.nextDialog`).
+// The steps a test gives for a dialog window the program will show
+// (`TestWindow.nextDialog`).
 class TestDialog {
   // Types text into the dialog's named control, replacing what it held, as
   // pasting it would.
@@ -215,6 +225,9 @@ class Fake {
   // What the test's desktop shares with its neighbors: what the program's
   // Sharing reads and changes.
   static sharing as FakeSharing // read-only
+
+  // The test's address book: what the program's Contacts reads and changes.
+  static contacts as FakeContacts // read-only
 
   // The test's terminal: the arguments a terminal program starts with, the
   // lines typed into it, and what it wrote.
@@ -385,6 +398,22 @@ class FakeSharing {
   // Stops sharing the folder at path, and waits until the program has heard
   // it.
   unshareFolder(path as String)
+}
+
+// A test's address book: arrange its cards, play the people they are linked
+// to, and read what the program changed.
+class FakeContacts {
+  // Every card in the address book, in the order they were filed.
+  cards as List(of AddressBookCard) // read-only
+
+  // Files a card (or changes the one `update.id` names) and answers it;
+  // aborts when the key is not a YoreNet key.
+  add(update as ContactUpdate) as AddressBookCard
+
+  // The person behind `pubkey` publishes `card` (their My Card; all empty for
+  // none) under `screenName`, and waits until the program has heard it; false
+  // when no card is linked to them or nothing changed.
+  publish(pubkey as String, card as ContactCard, screenName as String) as Bool
 }
 
 // The terminal of a test: the arguments a terminal program starts with, the

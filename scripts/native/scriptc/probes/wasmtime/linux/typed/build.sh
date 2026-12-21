@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the typed nix-wasm runtime as a scriptc executable.
 #   build.sh <nix-wasm checkout> <js-variant runtime/ from ../prepare.sh> <scriptc cli main.js> <output>
-# The checkout's HEAD is exported (codebutler/nix-wasm runtime-strict-types or
+# The checkout's HEAD is exported (codebutler/yorenix runtime-strict-types or
 # later), then apply-shims.py and apply-env.py make the scriptc variant.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)

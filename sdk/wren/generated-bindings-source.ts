@@ -1,6 +1,6 @@
 import type { AnyDesc, ServiceBinding } from "./bindings/define.ts";
 
-/** One generated Wren module: its path (`gui/form`), the TypeScript file it
+/** One generated Wren module: its path (`gui/toolkit`), the TypeScript file it
  *  was generated from, and its classes' descriptors. */
 export interface GeneratedModule {
   readonly path: string;

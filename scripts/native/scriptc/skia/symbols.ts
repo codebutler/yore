@@ -422,6 +422,13 @@ declare function sc_ys_app_menu_test(
 ): number;
 declare function sc_ys_app_poll(a0: number, a1: Uint8Array): number;
 declare function sc_ys_app_pending(a0: number): number;
+declare function sc_ys_loop_vsyncs(a0: Uint8Array): number;
+declare function sc_ys_loop_presents(a0: Uint8Array): number;
+declare function sc_ys_loop_now(): number;
+declare function sc_ys_loop_uninstall(): number;
+declare function sc_ys_loop_stats(a0: Uint8Array): number;
+declare function sc_ys_loop_frame(a0: Uint8Array): number;
+declare function sc_ys_loop_wait(a0: number, a1: number): number;
 declare function sc_ys_app_cursor(
   a0: number,
   a1: number,
@@ -444,7 +451,16 @@ declare function sc_ys_window_create(
 declare function sc_ys_window_destroy(a0: number): number;
 declare function sc_ys_window_set_hit_regions(a0: number, a1: Uint8Array, a3: Uint8Array): number;
 declare function sc_ys_window_op(a0: number, a1: number): number;
+declare function sc_ys_window_frame_rate(a0: number, a1: number): number;
+declare function sc_ys_window_frame(a0: number, a1: Uint8Array): number;
 declare function sc_ys_window_set_rect(
+  a0: number,
+  a1: number,
+  a2: number,
+  a3: number,
+  a4: number,
+): number;
+declare function sc_ys_window_animate_rect(
   a0: number,
   a1: number,
   a2: number,
@@ -1009,6 +1025,14 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ys_app_poll: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_app_poll(a0, span(a1, a2)),
   ys_app_pending: (a0: number) => sc_ys_app_pending(a0),
+  ys_loop_vsyncs: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) => sc_ys_loop_vsyncs(span(a0, a1)),
+  ys_loop_presents: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) =>
+    sc_ys_loop_presents(span(a0, a1)),
+  ys_loop_now: () => sc_ys_loop_now(),
+  ys_loop_uninstall: () => sc_ys_loop_uninstall(),
+  ys_loop_stats: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) => sc_ys_loop_stats(span(a0, a1)),
+  ys_loop_frame: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) => sc_ys_loop_frame(span(a0, a1)),
+  ys_loop_wait: (a0: number, a1: number) => sc_ys_loop_wait(a0, a1),
   ys_app_cursor: (
     a0: number,
     a1: number,
@@ -1044,8 +1068,13 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     a4: NativeSkiaBuffer,
   ) => sc_ys_window_set_hit_regions(a0, span(a1, a2), span(a3, a4)),
   ys_window_op: (a0: number, a1: number) => sc_ys_window_op(a0, a1),
+  ys_window_frame_rate: (a0: number, a1: number) => sc_ys_window_frame_rate(a0, a1),
+  ys_window_frame: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_window_frame(a0, span(a1, a2)),
   ys_window_set_rect: (a0: number, a1: number, a2: number, a3: number, a4: number) =>
     sc_ys_window_set_rect(a0, a1, a2, a3, a4),
+  ys_window_animate_rect: (a0: number, a1: number, a2: number, a3: number, a4: number) =>
+    sc_ys_window_animate_rect(a0, a1, a2, a3, a4),
   ys_window_rect: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_window_rect(a0, span(a1, a2)),
   ys_window_display: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>

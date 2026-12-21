@@ -112,7 +112,6 @@ for (const shutdownAlreadySettled of [false, true])
       spyOn(files, "isWritablePath").mockReturnValue(false),
       spyOn(settings, "wineDecorations").mockReturnValue("managed"),
       spyOn(toolkitWindows, "mountToolkitInstanceWindow").mockImplementation(mount),
-      spyOn(toolkitWindows, "onWindowClose").mockImplementation(() => {}),
       spyOn(windows, "showWindowGroup").mockImplementation(() => {}),
       spyOn(windows, "destroyWindowGroup").mockImplementation((target) => {
         expect(target).toBe(window);

@@ -1,4 +1,5 @@
 import { defined } from "../../invariants.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import { itemAt } from "../../../std/array.ts";
 // The host runner (spec § 2): one worker VM per test file; the project's
 // forms, modules and records compiled into it as library lines (so the test
@@ -13,7 +14,7 @@ import { itemAt } from "../../../std/array.ts";
 // interrupts is not reported. Knows nothing about Wrench: the IDE hands it
 // files, hears results, and shows them.
 //
-// `system/testing` (TestRun, TestForm, Fake.*) reaches the running test
+// `system/testing` (TestRun, TestWindow, Fake.*) reaches the running test
 // only from the file's own test VM, whose TestRun and Fake bindings run in
 // the active test's context (context-bindings.ts); nothing is installed
 // page-wide, so no other VM on the page reaches it. One run at a time: a
@@ -952,7 +953,7 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  same one again later in the test, until the program has ended: then
    *  it boots a fresh one); `TestRun.open(name)` boots it with that form as
    *  the startup, or shows that form on the program already running. One
-   *  form is one driver (createFormDriver), so one TestForm handle. A
+   *  form is one driver (createFormDriver), so one TestWindow handle. A
    *  program ends when a step leaves no form loaded and no window open: its timers
    *  stop with its session (`endWhenClosed`); its observations remain until
    *  the next boot. */
@@ -1099,6 +1100,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         const host = await running();
         if (host === null) return createFormDriver(await boot(form), form, raster);
         return createFormDriver(host, form, raster).open(form);
+      },
+      async tell(verb: string, args: JsonValue): Promise<JsonValue> {
+        const host = (await running()) ?? (await boot());
+        const answer = await host.tell(verb, args);
+        await host.settled();
+        return (answer ?? null) as JsonValue;
       },
     };
     return {

@@ -827,6 +827,10 @@ export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.D
         const r = o.getActiveTab();
         return nul(r);
       },
+      tabPosition: (a, _c) => {
+        o.tabPosition(a.position);
+      },
+      getTabPosition: (_a, _c) => o.getTabPosition(),
       paneContent: (a, _c) => {
         o.paneContent(a.id, wrapWidget.unwrap(a.widget));
       },

@@ -12,6 +12,9 @@ import { iconAsset } from "../../../../sdk/platform/icon-assets.ts";
 import { themePalette } from "../../../../sdk/platform/theme-palette.ts";
 import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 import { SkiaIcons } from "../../../../sdk/platform/renderer/skia-icons.ts";
+import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { svgImageSize } from "../../../../sdk/platform/renderer/svg-image-size.ts";
+import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
 import { repository } from "./build.ts";
 
 /** The pixel sizes rendered, and the iconset names each fills. */
@@ -33,8 +36,53 @@ function glyphBox(size: number): number {
   return half >= 24 ? Math.floor(half / 24) * 24 : Math.round(half);
 }
 
-/** Renders `icon` (a manifest `px-*` name) to `out` (an `.icns` file). */
-export async function renderAppIcon(icon: string, out: string): Promise<void> {
+/** The largest glyph any icon size draws. */
+const LARGEST_GLYPH = glyphBox(Math.max(...SIZES.map(([size]) => size)));
+
+/** A glyph that is an SVG document (most of the icon sets are; the packed
+ *  `.picon` ones are not), drawn to pixels by the bundle's own Skia library:
+ *  CanvasKit here draws no SVG. It is drawn at the largest glyph's size, so
+ *  every icon size scales it down. */
+function svgRasterizer(library: string) {
+  const { kit } = createNativeSkia(library);
+  if (!kit.MakeSVG) throw new Error("This Skia library does not draw SVG documents");
+  const makeSvg = kit.MakeSVG.bind(kit);
+  const fonts = kit.TypefaceFontProvider.Make();
+  return (bytes: Uint8Array): Promise<CanvasPixels> => {
+    const document = makeSvg(fonts, bytes);
+    if (!document) return Promise.reject(new Error("Invalid SVG app icon"));
+    try {
+      const own = svgImageSize(bytes, document.width, document.height);
+      const scale = LARGEST_GLYPH / Math.max(own.width, own.height);
+      const width = Math.max(1, Math.round(own.width * scale));
+      const height = Math.max(1, Math.round(own.height * scale));
+      const surface = kit.MakeSurface(width, height);
+      if (!surface) throw new Error("Could not create an SVG app icon surface");
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.TRANSPARENT);
+        document.render(canvas, 0, 0, width, height);
+        const data = canvas.readPixels(0, 0, {
+          width,
+          height,
+          alphaType: kit.AlphaType.Unpremul,
+          colorType: kit.ColorType.RGBA_8888,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+        if (!data) throw new Error("Could not read an SVG app icon's pixels");
+        return Promise.resolve({ width, height, data: new Uint8ClampedArray(data.buffer) });
+      } finally {
+        surface.dispose();
+      }
+    } finally {
+      document.delete();
+    }
+  };
+}
+
+/** Renders `icon` (a manifest `px-*` name) to `out` (an `.icns` file);
+ *  `library` is the bundle's Skia library, which draws an SVG glyph. */
+export async function renderAppIcon(icon: string, out: string, library: string): Promise<void> {
   const asset = iconAsset(icon);
   if (!asset) throw new Error("Unknown app icon: " + icon);
   const kit = (await init({
@@ -43,7 +91,9 @@ export async function renderAppIcon(icon: string, out: string): Promise<void> {
   })) as unknown as SkiaApi;
   const read = async (source: string) => new Uint8Array(await readFile(join(repository, source)));
   const palette = themePalette("light");
-  const icons = new SkiaIcons(kit, read);
+  const icons = new SkiaIcons(kit, read, undefined, {
+    rasterizeSvg: asset.endsWith(".svg") ? svgRasterizer(library) : undefined,
+  });
   const iconset = await mkdtemp(join(tmpdir(), "yore-iconset-"));
   try {
     await icons.load(asset);

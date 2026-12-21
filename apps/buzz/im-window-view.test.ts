@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Button, Text, TextArea, Window } from "../../sdk/gui/toolkit.ts";
+import { Button, Image, Text, TextArea, Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -57,7 +57,7 @@ for (const trigger of ["button", "enter", "typing"] as const) {
       pubkey: "peer",
       cb: { onWarn() {}, onBlock() {}, onGetInfo() {}, onInspectSignature() {} },
     });
-    win.setVisibility(true);
+    win.visible(true);
     const editor = required(
       descendants(win).find((node): node is TextArea => node instanceof TextArea),
       "IM composer",
@@ -125,3 +125,57 @@ for (const trigger of ["button", "enter", "typing"] as const) {
     }
   });
 }
+
+test("IM thread and toolbar render smileys via Yoremoji font without SVG images", () => {
+  const host = recordingEnvironment();
+  const win = new Window({ frame: { name: "im-smileys" } });
+  const convo: ImConvo = {
+    pubkey: "peer",
+    screenName: signal("Peer"),
+    messages: signal([
+      {
+        id: "m1",
+        ts: 1_700_000_000_000,
+        direction: "in",
+        screenName: "Peer",
+        body: { text: "hey :D ;)" },
+      },
+    ]),
+    typing: signal(null),
+    lastStatus: "online",
+    pendingRead: new Set(),
+    loaded: true,
+    typingHideTimer: null,
+    lastTypingSentAt: 0,
+  };
+  const store: ImViewOpts["store"] = {
+    imConvo: () => convo,
+    sendIm: () => Promise.resolve(),
+    sendTyping: () => Promise.resolve(),
+    identiconUri: () => Promise.resolve(""),
+    isBuddy: () => false,
+    addBuddy: () => Promise.resolve(),
+    removeBuddy: () => Promise.resolve(),
+    emitReadReceipts: () => Promise.resolve(),
+  };
+  host.environment.mount(win);
+  const view = buildImView(win, {
+    store,
+    pubkey: "peer",
+    cb: { onWarn() {}, onBlock() {}, onGetInfo() {}, onInspectSignature() {} },
+  });
+  try {
+    const nodes = descendants(win);
+    const texts = nodes.filter((n): n is Text => n instanceof Text).map((n) => n.getText());
+    expect(texts).toContain("😊");
+    expect(texts).toContain("😄");
+    expect(texts).toContain("😉");
+    const yoremojiImages = nodes.filter(
+      (n): n is Image => n instanceof Image && (n.getSource() ?? "").includes("yoremoji/"),
+    );
+    expect(yoremojiImages).toHaveLength(0);
+  } finally {
+    view.dispose();
+    win.dispose();
+  }
+});

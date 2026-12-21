@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Reversi
   description: Flip discs against a corner-seeking computer player.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_game
-forms:
+windows:
   - id: f_game
-    form:
+    window:
       name: Reversi
       width: 352
       height: 402
@@ -35,7 +35,7 @@ forms:
           Click: newClick
         props:
           text: New Game
-          padX: 8
+          padding: "3 8"
       - id: c_score
         type: Text
         name: scoreText
@@ -71,14 +71,13 @@ forms:
           textAlign: center
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "gui/drawing" for Paint
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "std/color" for Color
       import "std/timers" for Timers
 
-      class Reversi is Form {
+      class Reversi is Window {
         _cells as List(of Num)
         _turn as Num
         _over as Bool

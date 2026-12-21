@@ -3,7 +3,7 @@
 // window they belong to. Needs YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1.
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
-import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
+import type { NativeScreenRect, NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -206,3 +206,235 @@ gpuTest("a resize the app asks for presents with its new-size frame, or lets go"
     owner.dispose();
   }
 });
+
+/** Takes turns of the app's own pump until `done`, or fails after `ms`. */
+async function pumpUntil(app: { events(): unknown }, done: () => boolean, ms: number) {
+  const deadline = performance.now() + ms;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error("timed out");
+    app.events();
+    await Bun.sleep(4);
+  }
+}
+
+gpuTest(
+  "while a window owes the frame of an animated step, no window or app call applies the next",
+  async () => {
+    // metal.rs MetalApp::pump: AppKit steps an animated rect from its run
+    // loop. Between a step and the frame drawn at its size, nothing turns
+    // that run loop, whichever window or app call would.
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+    try {
+      const app = owner.createApp(5);
+      try {
+        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+        const blue = app.createWindow({ width: 200, height: 150, borderless: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        await presentColor(owner, blue, [0, 0, 255]);
+        const start = red.screenRect();
+        const target = {
+          x: start.x,
+          y: start.y,
+          width: start.width + 400,
+          height: start.height + 300,
+        };
+        red.animateRect(target);
+        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+        const step = red.poll().revision;
+
+        // The other window draws, and the app reads its state and events,
+        // for longer than AppKit's step interval.
+        for (let turn = 0; turn < 8; turn++) {
+          await Bun.sleep(25);
+          const frame = blue.acquireFrame(blue.poll().geometry);
+          frame.surface.getCanvas().clear(owner.kit.Color(0, 0, turn * 20));
+          frame.present();
+          frame.release();
+          app.status();
+          app.pending();
+          app.events();
+          expect(red.poll().revision).toBe(step);
+          expect(hooks.resizeHold().waiting).toBe(true);
+        }
+
+        // Its frame presented, the animation goes on to its end.
+        const deadline = performance.now() + 3000;
+        while (!sameRect(red.screenRect(), target)) {
+          if (performance.now() > deadline) throw new Error("the animation never ended");
+          app.events();
+          if (hooks.resizeHold().waiting) await presentColor(owner, red, [255, 0, 0]);
+          await Bun.sleep(4);
+        }
+        red.dispose();
+        blue.dispose();
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+/** Draws `window` whenever it owes a frame, until `done`, or fails after `ms`. */
+async function drawUntil(
+  owner: Owner,
+  app: { events(): unknown },
+  window: NativeSkiaWindow,
+  done: () => boolean,
+  ms: number,
+) {
+  const hooks = required(window.testHooks, "stage-5 app windows have test hooks");
+  const deadline = performance.now() + ms;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error("timed out");
+    app.events();
+    if (hooks.resizeHold().waiting) await presentColor(owner, window, [255, 0, 0]);
+    await Bun.sleep(4);
+  }
+}
+
+gpuTest(
+  "a rect asked for while AppKit animates the window's frame ends the animation there",
+  async () => {
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+    try {
+      const app = owner.createApp(5);
+      try {
+        for (const ask of ["rect", "size"] as const) {
+          const red = app.createWindow({ width: 300, height: 200, borderless: true });
+          const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+          await presentColor(owner, red, [255, 0, 0]);
+          const start = red.screenRect();
+          red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+          await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+          await presentColor(owner, red, [255, 0, 0]);
+          // Part of the way, a rect of its own (a Tile, a frame drag) or a size
+          // (an edge drag).
+          const asked =
+            ask === "rect"
+              ? { x: start.x + 30, y: start.y + 20, width: 260, height: 180 }
+              : { ...red.screenRect(), width: 260, height: 180 };
+          if (ask === "rect") red.setRect(asked);
+          else red.resize(asked.width, asked.height);
+          expect(sameRect(red.screenRect(), asked)).toBe(true);
+          // What was left of the animation does not pull it back.
+          const until = performance.now() + 700;
+          await drawUntil(owner, app, red, () => performance.now() > until, 2000);
+          expect(red.screenRect()).toEqual(asked);
+          red.dispose();
+        }
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+gpuTest(
+  "only a step of the window's own animated rect waits for its frame, not AppKit's zoom",
+  async () => {
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+    try {
+      const app = owner.createApp(5);
+      try {
+        const red = app.createWindow({ width: 300, height: 200, resizable: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        const start = red.screenRect();
+        // The OS's own zoom (`osFrameGestures`): its steps hold nothing.
+        red.maximize();
+        let held = hooks.resizeHold().open;
+        const until = performance.now() + 700;
+        while (performance.now() < until) {
+          app.events();
+          held ||= hooks.resizeHold().open;
+          await Bun.sleep(4);
+        }
+        expect(held).toBe(false);
+        expect(red.screenRect().width).toBeGreaterThan(start.width);
+        red.restore();
+        await pumpUntil(app, () => red.screenRect().width === start.width, 2000);
+        red.dispose();
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+gpuTest("a window minimized or hidden while its rect animates owes no frame", async () => {
+  // A minimize's Dock animation lasts about 0.6 s before SDL calls the
+  // window minimized, and the zoom's steps go on meanwhile.
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      for (const leave of ["minimize", "hide"] as const) {
+        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        const start = red.screenRect();
+        red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+        if (leave === "minimize") red.minimize();
+        else red.hide();
+        expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+        let held = false;
+        const until = performance.now() + 800;
+        while (performance.now() < until) {
+          app.events();
+          held ||= hooks.resizeHold().open;
+          await Bun.sleep(4);
+        }
+        expect(held).toBe(false);
+        red.dispose();
+      }
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTest("a window brought back from the Dock some other way holds its frames again", async () => {
+  // A window asked to minimize is taken to be leaving for the Dock's
+  // animation only; then its own state says. The Dock gives a window back
+  // without the app asking, and so does ordering it front (`raise`).
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      const red = app.createWindow({ width: 300, height: 200, borderless: true });
+      const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+      await presentColor(owner, red, [255, 0, 0]);
+      const asked = performance.now();
+      red.minimize();
+      await pumpUntil(app, () => red.poll().hidden, 3000);
+      red.raise();
+      await pumpUntil(app, () => !red.poll().hidden, 3000);
+      while (performance.now() - asked < 1200) {
+        app.events();
+        await Bun.sleep(4);
+      }
+      const start = red.screenRect();
+      red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+      await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+      red.dispose();
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}

@@ -17,6 +17,7 @@ import {
   P9_DT,
   P9_ERRNO,
   P9_GETATTR,
+  P9_MSG_NAME,
   P9_QT,
   P9_V9FS_MAGIC,
   P9_XATTR_CREATE,
@@ -31,6 +32,7 @@ import {
   type P9Qid,
   type P9Reply,
 } from "./ninep-protocol.ts";
+import { YoreError } from "../../../std/errors.ts";
 import { createPosixLockTable, type PosixLockTable } from "./posix-locks.ts";
 import type {
   LinuxRootCacheMode,
@@ -94,6 +96,8 @@ interface XattrWriteState {
 
 interface FidState {
   inodeId: string;
+  /** Attach root inode that `..` walks cannot escape above. */
+  rootInodeId: string;
   /** Best-known parent dir + entry name for legacy Trename / Tremove. */
   parentInodeId: string | null;
   entryName: string | null;
@@ -217,6 +221,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
   let latestMsize = maxMsize;
   let requests = 0;
   let errors = 0;
+  let unexpectedErrorLogs = 0;
   let bytesRead = 0;
   let bytesWritten = 0;
 
@@ -329,6 +334,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         const uid = msg.n_uname === 0xffffffff ? 0 : msg.n_uname >>> 0;
         c.fids.set(msg.fid, {
           inodeId,
+          rootInodeId: inodeId,
           parentInodeId: null,
           entryName: null,
           uid,
@@ -354,7 +360,10 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         for (let i = 0; i < msg.wnames.length; i++) {
           const seg = msg.wnames[i];
           if (seg === undefined) throw p9Error(P9_ERRNO.EINVAL);
-          const next = await lookupWithLazyNixStore(curInodeId, seg);
+          const next =
+            seg === ".." && curInodeId === base.rootInodeId
+              ? await fs.getattr(curInodeId)
+              : await lookupWithLazyNixStore(curInodeId, seg);
           if (!next) {
             if (i === 0) throw p9Error(P9_ERRNO.ENOENT);
             break;
@@ -371,6 +380,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
           }
           c.fids.set(msg.newfid, {
             inodeId: curInodeId,
+            rootInodeId: base.rootInodeId,
             parentInodeId: curParentId,
             entryName: curName,
             uid: base.uid,
@@ -710,6 +720,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         }
         c.fids.set(msg.newfid, {
           inodeId: f.inodeId,
+          rootInodeId: f.rootInodeId,
           parentInodeId: null,
           entryName: null,
           uid: f.uid,
@@ -799,8 +810,10 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
     async handle(reqBytes, cid = 0) {
       requests += 1;
       let tag = peekP9Tag(reqBytes);
+      let reqType: number | undefined;
       try {
         const msg = decodeP9(reqBytes);
+        reqType = msg.type;
         tag = msg.tag ?? tag;
         const reply = await dispatch(cid, msg);
         if (trace)
@@ -809,6 +822,18 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       } catch (error) {
         errors += 1;
         const ecode = errnoOf(error);
+        const isExpectedPosix =
+          error instanceof YoreError ||
+          (typeof error === "object" && error !== null && "p9errno" in error);
+        if (!isExpectedPosix && unexpectedErrorLogs < 20) {
+          unexpectedErrorLogs += 1;
+          const opName =
+            reqType !== undefined ? (P9_MSG_NAME[reqType] ?? `op#${String(reqType)}`) : "decode";
+          const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+          console.warn(
+            `[9p-root] unexpected storage error on ${opName} (cid=${String(cid)}, errno=${String(ecode)}): ${detail}`,
+          );
+        }
         if (trace) trace(`[9p-root] cid=${String(cid)} err=${String(ecode)}`);
         return encodeP9({ type: P9.Rlerror, tag, ecode });
       }

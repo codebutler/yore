@@ -3,16 +3,23 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ContactCard } from "./ContactCard.ts";
 
 export const IdentityCard = defineValue("IdentityCard", {
   module: "system/identity",
   wire: "system/identity.IdentityCard",
   description: "The public half of the identity: what a script may read.",
   docs: "",
-  fields: { pubkey: t.string, screenName: t.optional(t.string), profile: t.string },
+  fields: {
+    pubkey: t.string,
+    screenName: t.optional(t.string),
+    profile: t.string,
+    card: t.value(ContactCard),
+  },
   fieldDocs: {
     pubkey: "The public key, 64 hex digits: the stable id others know this user by.",
     screenName: "The screen name, or null before the user has chosen one.",
     profile: 'The profile text ("" when empty).',
+    card: "The user's My Card: what YoreNet tells the people they meet, and what their address books keep current. Every field is empty until set.",
   },
 });

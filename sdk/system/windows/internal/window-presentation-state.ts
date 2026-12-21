@@ -3,8 +3,6 @@ import { noteWindowDeparture } from "./window-departures.ts";
 
 type Teardown = () => void | Promise<void>;
 interface PresentationState {
-  dismiss?: () => void;
-  pendingDismiss?: boolean;
   closing?: Promise<void>;
   modal?: Teardown;
   sheet?: Teardown;
@@ -14,19 +12,6 @@ function state(win: Window): PresentationState {
   let value = states.get(win);
   if (!value) states.set(win, (value = {}));
   return value;
-}
-export function setDialogDismiss(win: Window, dismiss: () => void): void {
-  const value = state(win);
-  value.dismiss = dismiss;
-  if (value.pendingDismiss) {
-    value.pendingDismiss = false;
-    dismiss();
-  }
-}
-export function dismissDialog(win: Window): void {
-  const value = state(win);
-  if (value.dismiss) value.dismiss();
-  else value.pendingDismiss = true;
 }
 export function setPresentationTeardown(
   win: Window,

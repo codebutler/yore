@@ -8,7 +8,7 @@ import {
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
-import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
 import { formFormulaUnits, parseFormulaUnit } from "./formula-units.ts";
 
@@ -24,7 +24,7 @@ export interface BindingRow {
 /** A tray item's expression rows (a Signal's Value) are initialization,
  *  not bindings. Computeds and
  *  table expressions are included even when they have no source cord. */
-export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
+export function formBindingRows(formId: string, doc: WindowDoc): BindingRow[] {
   return formFormulaUnits(formId, doc).flatMap((unit) => {
     const ref = parseFormulaUnit(unit.id);
     if (!ref) throw new TypeError(`Invalid form formula unit: ${unit.id}`);
@@ -47,7 +47,7 @@ export function formBindingRows(formId: string, doc: FormDoc): BindingRow[] {
 
 export function buildBindingsPanel(opts: {
   readonly formId: ReadSignal<string>;
-  readonly doc: ReadSignal<FormDoc>;
+  readonly doc: ReadSignal<WindowDoc>;
   readonly hasForms: ReadSignal<boolean>;
   reveal(row: BindingRow): void;
 }): Box {
@@ -56,7 +56,7 @@ export function buildBindingsPanel(opts: {
   );
   const list = new ListView<string>()
     .noBorder()
-    .ariaLabel("Form bindings")
+    .ariaLabel("Window bindings")
     .grow()
     .minH(0)
     .scrollY()
@@ -88,7 +88,7 @@ export function buildBindingsPanel(opts: {
         .flexNone()
         .bindText(
           computed(() => {
-            if (!opts.hasForms.get()) return "No forms.";
+            if (!opts.hasForms.get()) return "No windows.";
             const count = rows.get().length;
             return count
               ? `${opts.doc.get().form.name} · ${String(count)} ${count === 1 ? "binding" : "bindings"}`

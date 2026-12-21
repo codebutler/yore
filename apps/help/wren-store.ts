@@ -8,7 +8,7 @@
 // docs/wren/ (see SOURCE.md there); sdk/wren/reference.ts joins the two.
 //
 // The Desktop Library — every class a script imports, the toolkit's widgets
-// and gui/form's Form (what a Wrench program is written against) included —
+// and gui/toolkit's Window (what a Wrench program is written against) included —
 // is not here: it is the Reference section (reference.ts), which documents
 // each module in TypeScript and in Wren. `classTopic` asks it through
 // `referenceTopic`.

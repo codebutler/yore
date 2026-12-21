@@ -30,6 +30,8 @@ import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { attachHostServices } from "../../../gui/internal/host-services.ts";
+import { createMountedWindowHost } from "./mounted-window-host.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindWindowMounts } from "../mount.ts";
@@ -130,6 +132,9 @@ async function desktop(options: { effects?: SkiaEffectMeshBackend } = {}) {
     },
   });
   const environment = host.environment;
+  attachHostServices(environment, {
+    windows: createMountedWindowHost({ defaultApp: "dialog", logPrefix: "[skia-test]" }),
+  });
   const uninstallEnvironment = installDesktopEnvironment(environment);
   const system = createDesktopWindowSystem(scheduler);
   const unbindSystem = bindDesktopWindowSystem(system);

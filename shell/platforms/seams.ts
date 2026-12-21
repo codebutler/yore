@@ -21,10 +21,11 @@ export type Platform = PlatformName;
  * How a platform provides a seam:
  * - `shared`: bound to the implementation every platform uses;
  * - `platform`: bound to this platform's own implementation;
- * - `unavailable`: this platform does not provide it. The macOS root binds
- *   such a seam to `unavailable()` (`unavailable.ts`) unless its entry gives
- *   an `unbound` reason; the YoreOS root stubs nothing, so a seam YoreOS
- *   does not provide stays unbound there.
+ * - `unavailable`: this platform does not provide it. The standalone roots
+ *   (the macOS app, the iOS app) bind such a seam to `unavailable()`
+ *   (`unavailable.ts`) unless its entry gives an `unbound` reason; the
+ *   YoreOS root stubs nothing, so a seam YoreOS does not provide stays
+ *   unbound there.
  */
 export type SeamOwner = "shared" | "platform" | "unavailable";
 // For the macOS app, `shared`/`platform` may mean "bound when the app's code
@@ -46,8 +47,9 @@ export interface SeamEntry {
    */
   readonly adapters?: readonly string[];
   /**
-   * Why the macOS app leaves an `unavailable` seam unbound instead of binding
-   * it to `unavailable()`. Each one is a place where a stub would change how
+   * Why a standalone root (the macOS app, the iOS app) leaves an
+   * `unavailable` seam unbound instead of binding it to `unavailable()`; a
+   * root that provides the seam binds it. Each one is a place where a stub would change how
    * the app behaves today (PR #2463), so it waits for the plan that gives
    * the app the feature or reviews the absence.
    */
@@ -58,6 +60,7 @@ const BROWSER_HOST = "shell/bootstrap-host.ts";
 const BROWSER_DOM_UI = "shell/bootstrap-ui.ts";
 const BROWSER_SKIA_UI = "shell/bootstrap-canvas-ui.ts";
 const BUN_DESKTOP = "scripts/native/desktop.ts";
+const IOS_DESKTOP = "scripts/native/desktop-ios.ts";
 
 const PROBED =
   "a probe or a nullable accessor reads it, so a stub would turn a quiet absence into a throw";
@@ -72,12 +75,12 @@ export const SEAMS = [
   {
     seam: "bindAppRuntime",
     module: "sdk/system/apps.ts",
-    owner: { yoreos: "shared", "macos-app": "shared" },
+    owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared" },
   },
   {
     seam: "bindDesktopWindowSystem",
     module: "sdk/system/windows/internal/desktop-window-binding.ts",
-    owner: { yoreos: "shared", "macos-app": "shared" },
+    owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared" },
   },
   {
     seam: "bindFilePanelHost",
@@ -85,37 +88,37 @@ export const SEAMS = [
     // The root binds `platform.filePanels`: the Yore picker on YoreOS, the
     // Mac's own panels (sdk/platform/native/macos/file-panels.ts) in the
     // macOS app.
-    owner: { yoreos: "platform", "macos-app": "platform" },
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
   },
   {
     seam: "bindPortableLinkBase",
     module: "sdk/platform/portable-link-base.ts",
-    owner: { yoreos: "shared", "macos-app": "shared" },
+    owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared" },
   },
   {
     seam: "bindWindowMounts",
     module: "sdk/system/windows/mount.ts",
-    owner: { yoreos: "shared", "macos-app": "shared" },
+    owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared" },
   },
 
   // Bound by both roots' own storage and files.
   {
     seam: "bindFileSystem",
     module: "sdk/system/files/internal/files-binding.ts",
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindStoragePersistence",
     module: "sdk/system/storage.ts",
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindStorageHost",
     module: "sdk/platform/storage-host.ts",
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
 
   // YoreOS's host adapters bind these; the macOS app binds them to
@@ -123,147 +126,112 @@ export const SEAMS = [
   {
     seam: "bindBootPresentation",
     module: "sdk/platform/boot-presentation.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_SKIA_UI, "scripts/native/desktop-composition.ts"],
   },
   {
     seam: "bindDisplayHost",
     module: "sdk/platform/display.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_SKIA_UI, "sdk/platform/renderer/dom/browser-display.ts", BUN_DESKTOP],
-  },
-  {
-    seam: "bindFontsReady",
-    module: "sdk/platform/fonts.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [
+      BROWSER_SKIA_UI,
+      "sdk/platform/renderer/dom/browser-display.ts",
+      BUN_DESKTOP,
+      IOS_DESKTOP,
+    ],
   },
   {
     seam: "bindImageScalingHost",
     module: "sdk/platform/blob.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindMidiSynthFactory",
     module: "sdk/platform/midi-synth.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "shared", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindNetworkHost",
     module: "sdk/platform/network-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindPixelEncodingHost",
     module: "sdk/platform/pixel-encoding.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindServiceStorageHost",
     module: "sdk/platform/service-storage-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindAlertAnnouncer",
     module: "sdk/system/dialog/internal/alert-announcer.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-  },
-  {
-    seam: "bindSpeechAudio",
-    module: "sdk/platform/speech.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindWebDocumentHost",
     module: "sdk/platform/web-document-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
   },
 
   // YoreOS's host adapters bind these; the macOS app does not provide them
   // and leaves them unbound for the reason given.
   {
-    seam: "bindAudioAssets",
-    module: "sdk/platform/audio-assets.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
-  },
-  {
     seam: "bindAudioEnvironmentHost",
     module: "sdk/platform/web-audio.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
   },
   {
     seam: "bindAudioGraphHost",
     module: "sdk/platform/audio.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
   },
   {
-    seam: "bindAudioHost",
-    module: "sdk/platform/audio-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
-    unbound: PROBED,
-  },
-  {
-    seam: "bindAudioMedia",
-    module: "sdk/platform/media.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
-  },
-  {
-    seam: "bindAudioTasks",
-    module: "sdk/platform/audio-task.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
-    unbound: QUIET,
-  },
-  {
     seam: "bindBrowserBootPresentation",
     module: "sdk/platform/browser-desktop-bootstrap.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: BROWSER_ONLY,
   },
   {
     seam: "bindBrowserDisplay",
     module: "sdk/platform/renderer/dom/browser-display.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["sdk/platform/renderer/dom-bootstrap.ts"],
     unbound: BROWSER_ONLY,
   },
   {
     seam: "bindBrowserInput",
     module: "sdk/platform/renderer/dom/browser-input.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-input.ts"],
     unbound: BROWSER_ONLY,
   },
   {
     seam: "bindCameraHost",
     module: "sdk/platform/camera.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-camera.ts", BUN_DESKTOP],
     unbound: QUIET,
   },
   {
     seam: "bindCanvasImageHost",
     module: "sdk/platform/canvas.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
     unbound: QUIET,
   },
   {
@@ -272,76 +240,132 @@ export const SEAMS = [
     // The Mac's pasteboard, bound for an app whose code reaches the
     // clipboard (macos-app/services/clipboard.ts, chosen by the build:
     // scripts/native/scriptc/standalone/service-bindings.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindAudioAssets",
+    module: "sdk/platform/audio-assets.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-assets.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindAudioHost",
+    module: "sdk/platform/audio-host.ts",
+    // Bound for an app whose code reaches it (macos-app/services/sound.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindAudioMedia",
+    module: "sdk/platform/media.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-media.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindAudioTasks",
+    module: "sdk/platform/audio-task.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-tasks.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindRuntimeBundles",
+    module: "sdk/platform/vendors/runtime-bundle.ts",
+    // Bound for an app whose code reaches it (macos-app/services/runtime-bundles.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindSpeechAudio",
+    module: "sdk/platform/speech.ts",
+    // Bound for an app whose code reaches it (macos-app/services/speech.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindCompressionHost",
     module: "sdk/platform/compression.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "shared", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindDesktopCapture",
     module: "sdk/platform/desktop-capture.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI, BUN_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindDesktopImageDecoder",
     module: "sdk/platform/desktop-image.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI, BUN_DESKTOP],
     unbound: QUIET,
   },
   {
     seam: "bindDesktopRemoteInput",
     module: "sdk/platform/desktop-remote-input.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI, BUN_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindDevHookHost",
     module: "sdk/platform/dev-hooks.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: QUIET,
   },
   {
     seam: "bindDiskJournalHost",
     module: "sdk/platform/disk-journal-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindFileHost",
     module: "sdk/platform/files.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
   },
   {
+    seam: "bindFontsReady",
+    module: "sdk/platform/fonts.ts",
+    // The macOS session binds its window environment's fonts
+    // (macos-app/session.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
     seam: "bindGamepadHost",
     module: "sdk/platform/gamepads.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: QUIET,
   },
   {
     seam: "bindHostDirectoryHost",
     module: "sdk/platform/host-directory.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindProfileMigrationHost",
     module: "sdk/system/profile-migration.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,
   },
@@ -350,20 +374,20 @@ export const SEAMS = [
     module: "sdk/system/identity/internal/identity-persistence.ts",
     // The macOS app binds the identity every standalone app shares
     // (macos-app/shared-store.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindIdleSchedulerHost",
     module: "sdk/platform/scheduling.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: QUIET,
   },
   {
     seam: "bindInputObservers",
     module: "sdk/platform/input.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP],
     unbound: PROBED,
   },
@@ -371,34 +395,43 @@ export const SEAMS = [
     seam: "bindLifecycleHost",
     module: "sdk/platform/lifecycle.ts",
     // The macOS session binds its own (macos-app/session.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindMobileHost",
     module: "sdk/platform/mobile.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST],
+    // The iOS app's touch screen (ios-app/bindings.ts): a phone gets the
+    // phone layout, an iPad keeps the desktop's.
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "platform" },
+    adapters: [BROWSER_HOST, IOS_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindModuleWorkerBlobBoot",
+    module: "sdk/platform/module-worker-boot.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: ["shell/bootstrap-workers.ts"],
     unbound: PROBED,
   },
   {
     seam: "bindModuleWorkerFactory",
     module: "sdk/platform/make-worker.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-workers.ts"],
     unbound: PROBED,
   },
   {
     seam: "bindNativeNostrCache",
     module: "sdk/platform/nostr-cache-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BUN_DESKTOP, IOS_DESKTOP],
     unbound: QUIET,
   },
   {
     seam: "bindNeighborPrompts",
     module: "sdk/system/neighbors/internal/service.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
+    owner: { yoreos: "shared", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/neighbors/ui.ts"],
     unbound: QUIET,
   },
@@ -406,68 +439,73 @@ export const SEAMS = [
     seam: "bindOpaqueRegionsSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
     adapters: [BUN_DESKTOP],
   },
   {
     seam: "bindFlushDebugSwitch",
     module: "sdk/platform/renderer/skia-flush-debug.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
     adapters: [BUN_DESKTOP],
   },
   {
     seam: "bindLayoutVerifySwitch",
     module: "sdk/platform/renderer/skia-layout-verify.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
     adapters: [BUN_DESKTOP],
   },
   {
     seam: "bindFrameProfileSwitch",
     module: "sdk/platform/native/window-host/frame-profile.ts",
     // Only the macOS app's window host pumps a native frame (macos-app/bindings.ts).
-    owner: { yoreos: "unavailable", "macos-app": "platform" },
+    owner: { yoreos: "unavailable", "macos-app": "platform", "ios-app": "platform" },
   },
   {
     seam: "bindOutputDamageSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).
-    owner: { yoreos: "platform", "macos-app": "platform" },
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
     adapters: [BUN_DESKTOP],
   },
   {
     seam: "bindPackageFileStore",
     module: "sdk/system/packages/internal/file-store.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-packages.ts"],
     unbound: PROBED,
   },
   {
     seam: "bindPageHost",
     module: "sdk/platform/lifecycle.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
   },
   {
     seam: "bindPdfEngine",
     module: "sdk/platform/pdf.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // PDFKit, bound for an app whose code reaches the engine
+    // (macos-app/services/pdf.ts, chosen by the build:
+    // scripts/native/scriptc/standalone/service-bindings.ts). The iOS
+    // library has no PDFKit bridge yet.
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP],
-    unbound: QUIET,
+    unbound:
+      "the packaged runtime's PdfPages host already answers a missing engine with the unavailable error (macos-app/runtime.ts)",
   },
   {
     seam: "bindPdfExportHost",
     module: "sdk/platform/pdf-export.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    owner: { yoreos: "shared", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {
     seam: "bindPeerConnectionProvider",
     module: "sdk/platform/webrtc-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,
   },
@@ -476,70 +514,64 @@ export const SEAMS = [
     module: "sdk/platform/preferences.ts",
     // The macOS app binds the appearance its windows paint with: the shared
     // settings' accent and Light/Dark over macOS's.
-    owner: { yoreos: "platform", "macos-app": "platform" },
-    adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindProgramDiscInstaller",
     module: "sdk/system/program/internal/disc-installer.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
+    // A packaged app installs through the Setup it carries as a companion
+    // (build-app.ts `companionApps`), over the real files' disc mounts.
+    owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindRealFileOperations",
     module: "sdk/platform/real-files.ts",
     // The macOS root binds the Bun real file operations its files are built
     // over. YoreOS reads files through its own VFS and never binds it.
-    owner: { yoreos: "unavailable", "macos-app": "platform" },
-  },
-  {
-    seam: "bindRuntimeBundles",
-    module: "sdk/platform/vendors/runtime-bundle.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
+    owner: { yoreos: "unavailable", "macos-app": "platform", "ios-app": "platform" },
   },
   {
     seam: "bindSerializationHost",
     module: "sdk/platform/serialization.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: QUIET,
   },
   {
     seam: "bindSessionHost",
     module: "sdk/platform/session.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP],
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP, IOS_DESKTOP],
     unbound: QUIET,
   },
   {
     seam: "bindShellStateHost",
     module: "sdk/platform/shell-state.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: QUIET,
   },
   {
     seam: "bindSystemInfoHost",
     module: "sdk/platform/system-info.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
   },
   {
     seam: "bindThumbnailEngine",
     module: "sdk/platform/thumbnails.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
     adapters: ["shell/bootstrap-thumbnails.ts"],
     unbound: PROBED,
   },
   {
     seam: "bindWasmHost",
     module: "sdk/platform/wasm.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
-    adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP],
+    owner: { yoreos: "shared", "macos-app": "unavailable", "ios-app": "unavailable" },
+    adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP, IOS_DESKTOP],
     // A Wrench package's Wren worker binds its own realm's
     // (scriptc/standalone/bun-wren-worker.ts, or ScriptC's wren-worker.ts).
     unbound: PROBED,
@@ -547,9 +579,10 @@ export const SEAMS = [
   {
     seam: "bindWorkerHost",
     module: "sdk/platform/worker-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: ["shell/bootstrap-workers.ts", BUN_DESKTOP],
-    unbound: "binding it also binds the terminal worker service, so a stub does work at bind time",
+    // The macOS app binds Bun's for an app whose code reaches it
+    // (macos-app/services/workers.ts).
+    owner: { yoreos: "platform", "macos-app": "platform", "ios-app": "platform" },
+    adapters: ["shell/bootstrap-workers.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
 ] as const satisfies readonly SeamEntry[];
 

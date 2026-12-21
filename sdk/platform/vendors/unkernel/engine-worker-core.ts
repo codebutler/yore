@@ -26,6 +26,11 @@ import { unkernelLog, type UnkernelLog } from "./debug.ts";
 
 const IMAGE_ERROR_THROTTLE_MS = 15_000;
 const NINEP_ROOT_MAX_MSIZE = 512 * 1024;
+const NINEP_ROOT_REQUEST_TIMEOUT_MS = 120_000;
+const NINEP_ROOT_PTY_TIMEOUT_MS = 60_000;
+const NINEP_ROOT_READY_TIMEOUT_MS = 900_000;
+const BOOT_CONSOLE_MAX_CHARS = 8192;
+const BOOT_CONSOLE_ERROR_TAIL_CHARS = 2048;
 
 export interface EngineWorkerDeps {
   send(message: FromWorker, transfer?: Transferable[]): void;
@@ -53,6 +58,7 @@ export interface EngineWorkerDeps {
 export function createEngineWorker(deps: EngineWorkerDeps) {
   let vm: KernelInstance | undefined;
   let booted = false;
+  let bootedWithNinePRoot = false;
   let guestUser: string | undefined;
   let imageCache: Awaited<ReturnType<typeof openImageCache>> | undefined;
   let stopGpu: (() => void) | undefined;
@@ -79,7 +85,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
 
   function report(m: WorkerRequest, err: unknown) {
     if ("id" in m) {
-      if (debug) console.debug("[linux-unkernel-boot]", m.t, m.id, err);
+      console.warn("[linux] Debian PTY request failed", m.t, m.id, err);
       const pty = ptys.get(m.id);
       ptys.delete(m.id);
       // The page has one terminal per id. Retire the old session as well
@@ -107,12 +113,29 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
     booted = false;
     lastImageErrorAt = -Infinity;
     let bootFetchError: string | undefined;
+    let bootConsoleTail = "";
+    const bootConsoleDecoder = new TextDecoder();
+    const recordBootConsole = (bytes: Uint8Array) => {
+      if (booted || bytes.byteLength === 0) return;
+      bootConsoleTail += bootConsoleDecoder.decode(bytes, { stream: true });
+      if (bootConsoleTail.length > BOOT_CONSOLE_MAX_CHARS) {
+        bootConsoleTail = bootConsoleTail.slice(-BOOT_CONSOLE_MAX_CHARS);
+      }
+    };
+    const formatBootConsoleTail = () => {
+      const cleaned = bootConsoleTail.replace(/\r/g, "").trim();
+      if (!cleaned) return "";
+      return cleaned.length > BOOT_CONSOLE_ERROR_TAIL_CHARS
+        ? cleaned.slice(-BOOT_CONSOLE_ERROR_TAIL_CHARS)
+        : cleaned;
+    };
     progress("support");
     const createKernelFn =
       deps.createKernel ?? (await import("../../../../vendor/unkernel/dist/web.mjs")).createKernel;
     await requireJspi();
     guestUser = parseCmdline(request.cmdline).user;
     const ninepRootEnabled = !!request.ninepRoot?.enabled;
+    bootedWithNinePRoot = ninepRootEnabled;
     const hasSync = deps.hasSyncAccessHandle ?? (() => "FileSystemSyncAccessHandle" in globalThis);
     const backend = hasSync() ? request.dataDisk.backend : "idb";
     progress(ninepRootEnabled ? "9p-root" : "data-disk", ninepRootEnabled ? "vsock" : backend);
@@ -158,6 +181,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         const rootHandler = p9PortHandlerFn(request.ninepRoot.rootPort, {
           attachAname: "",
           maxMsize: NINEP_ROOT_MAX_MSIZE,
+          requestTimeout: NINEP_ROOT_REQUEST_TIMEOUT_MS,
           closePort: true,
         });
         stopNinePRootMounts.push(async () => {
@@ -168,6 +192,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           aname: rootTag,
           cache: "none",
           readOnly: false,
+          requestTimeout: NINEP_ROOT_REQUEST_TIMEOUT_MS,
           appendCmdline: false,
         };
       }
@@ -175,6 +200,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         const nixStoreHandler = p9PortHandlerFn(request.ninepRoot.nixStorePort, {
           attachAname: "",
           maxMsize: NINEP_ROOT_MAX_MSIZE,
+          requestTimeout: NINEP_ROOT_REQUEST_TIMEOUT_MS,
           closePort: true,
         });
         stopNinePRootMounts.push(async () => {
@@ -184,6 +210,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           [nixStoreTag]: {
             source: nixStoreHandler,
             readOnly: true,
+            requestTimeout: NINEP_ROOT_REQUEST_TIMEOUT_MS,
           },
         };
       }
@@ -224,6 +251,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         onProgress(p) {
           progress(p.stage);
         },
+        onOutput: recordBootConsole,
       });
     } catch (err) {
       await Promise.allSettled(stopNinePRootMounts.splice(0).map((stop) => stop()));
@@ -264,10 +292,28 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         traceDiskFlushes(disk, unkernelLog("disk", debug));
       }
       progress("guest-ready-check");
-      const result = await vm.exec("sh", ["-c", "exit 0"]);
-      if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
+      // First-boot 9P root seeding copies the distro image into YoreFS before
+      // kw-init starts kwbox tty serve, which can exceed kwtty's 30s default.
+      // Also fail boot loudly if /init fell back to the base initramfs shell
+      // (upper=none in /run/kw-base) instead of silently failing pty-open later.
+      const readyCmd = ninepRootEnabled
+        ? 'if [ -f /run/kw-base ] && grep -q "^upper=none$" /run/kw-base; then cat /run/kw-base >&2; cat /run/kw-overlay.msg >&2 2>/dev/null || true; dmesg 2>/dev/null | tail -n 30 >&2 || true; exit 42; fi; exit 0'
+        : "exit 0";
+      const result = await vm.exec("sh", ["-c", readyCmd], {
+        timeout: ninepRootEnabled ? NINEP_ROOT_READY_TIMEOUT_MS : undefined,
+      });
+      if (result.exitCode !== 0) {
+        const detail = result.stderr.trim();
+        const consoleTail = formatBootConsoleTail();
+        const parts = [
+          detail ? `Guest readiness check failed: ${detail}` : "Guest readiness check failed",
+        ];
+        if (consoleTail) parts.push(`--- guest boot console ---\n${consoleTail}`);
+        throw new Error(parts.join("\n"));
+      }
       await vm.mount("/mnt/yore", (deps.portFs ?? portFs)(request.files));
       booted = true;
+      bootConsoleTail = "";
       progress("ready");
       send({ t: "booted", ms: now() - start });
     } catch (err) {
@@ -343,7 +389,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
     } catch (err) {
       if (ptys.get(id) === pty) {
         ptys.delete(id);
-        if (debug) console.debug("[linux-unkernel-boot]", "pty-output", id, err);
+        console.warn("[linux] Debian PTY stream failed", id, err);
         send({ t: "pty-exit", id, code: -1 });
       }
     } finally {
@@ -386,6 +432,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           cols: m.cols,
           rows: m.rows,
           user: m.user,
+          ...(bootedWithNinePRoot ? { timeout: NINEP_ROOT_PTY_TIMEOUT_MS } : {}),
         });
         ptys.set(m.id, pty);
         void streamPty(m.id, pty);

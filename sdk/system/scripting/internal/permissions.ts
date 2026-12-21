@@ -281,7 +281,7 @@ export async function checkProgramMay(
 ): Promise<void> {
   if (!program) return;
   const spec = programSpec(program);
-  if (spec.trusted) return;
+  if (spec.trusted || spec.shipped) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,

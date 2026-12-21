@@ -181,13 +181,13 @@ export function wrenchRenameRule(
   return null;
 }
 
-/** `Forms`: each form of the project by its class name. */
+/** `Windows`: each window of the project by its class name. */
 function formsClass(project: ProjectDoc): LangClass {
   return {
-    name: "Forms",
+    name: "Windows",
     origin: "model",
     superclass: "Object",
-    description: "Every form of the project by name: Forms.Detail.show().",
+    description: "Every window of the project by name: Windows.Detail.show().",
     members: [
       ...project.forms.map(
         (f): LangMember => ({
@@ -195,7 +195,7 @@ function formsClass(project: ProjectDoc): LangClass {
           kind: "getter",
           isStatic: true,
           display: f.doc.form.name,
-          description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
+          description: `The window ${f.doc.form.name}. Reading it (or anything on it) loads the window.`,
           returns: { kind: "class", name: f.doc.form.name },
           definition: formDefinition(project, f.id),
         }),
@@ -204,15 +204,15 @@ function formsClass(project: ProjectDoc): LangClass {
         name: "find",
         kind: "method",
         isStatic: true,
-        display: "find(formClass, key)",
-        typed: "find(formClass: Class, key) → Form",
+        display: "find(windowClass, key)",
+        typed: "find(windowClass: Class, key) → Window",
         description:
-          "The loaded copy of a form whose key is key, or null: var note = Forms.find(Note, path).",
-        params: [{ name: "formClass" }, { name: "key" }],
+          "The loaded copy of a window whose key is key, or null: var note = Windows.find(Note, path).",
+        params: [{ name: "windowClass" }, { name: "key" }],
       },
     ],
-    help: { wrenClass: "Form" },
-    definition: { kind: "declaration", className: "Forms" },
+    help: { wrenClass: "Window" },
+    definition: { kind: "declaration", className: "Windows" },
     library: "Wrench object model",
   };
 }
@@ -437,7 +437,7 @@ export function formRunMembers(): LangMember[] {
       "setter",
       ["value"],
       "key=(value: any)",
-      "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
+      "Names this copy: Windows.find(Note, key) finds it, and Remember Position keeps its place per key.",
     ),
     member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
       kind: "class",
@@ -746,12 +746,12 @@ export function wrenchLanguageProvider(
     globals(unit): LangGlobal[] {
       return [
         {
-          name: "Forms",
+          name: "Windows",
           kind: "class",
-          type: { kind: "class", name: "Forms", static: true },
-          detail: "Forms",
+          type: { kind: "class", name: "Windows", static: true },
+          detail: "Windows",
           description:
-            "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
+            "Every window of the project by name: Windows.Detail.show(), Windows.Detail.button1.",
         },
         // A formula on a Repeater's template control (F16 § 6.3) also sees
         // the row's item and index.

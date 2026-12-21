@@ -12,6 +12,7 @@ import type {
   NativeSkiaStatus,
   NativeSkiaWindow,
   NativeSkiaWindowOptions,
+  NativeWindowFrame,
 } from "../skia/objects.ts";
 import type { SkiaTarget } from "../../renderer/skia-renderer-core.ts";
 
@@ -29,11 +30,35 @@ export class FakeOsWindow {
   /** Shown and not minimized: off screen, the OS has no drawable to present
    *  into (`present()` answers false), as on macOS. */
   onScreen = false;
+  /** A minimize leaves the window on screen, as macOS does while its
+   *  animation shrinks the window's pixels into the Dock, until the test
+   *  takes it off (`onScreen = false`). */
+  minimizeAnimates = false;
+  /** An animated rect waits for the test to step it (`osStep`), as the OS
+   *  takes a window to a zoomed frame over a moment. */
+  rectAnimates = false;
+  /** Where an animated rect is going, until its last step. */
+  animatingTo: NativeScreenRect | null = null;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
   /** On screen, but the OS has no drawable to give (a present answers
    *  false), as when a Metal layer's drawables run out. */
   noDrawable = false;
+  /** Frames the GPU still holds, as a test sets it (2: backpressure). */
+  inFlight = 0;
+  /** What its display link was asked (`frameRate`), in order, and whether
+   *  it has one (false: an OS without view display links). */
+  readonly frameRates: string[] = [];
+  linkable = false;
+  /** Its link's newest tick, its newest commit and its newest frame shown
+   *  (`frameTick`), as a test sets them. */
+  tick: NativeWindowFrame = {
+    vsync: 0,
+    target: 0,
+    committed: 0,
+    held: false,
+    shown: { committed: 0, vsync: 0, at: 0, before: 0 },
+  };
   /** Its output texture: the surface every frame of a geometry revision
    *  draws on, and whether it holds the last frame presented. */
   private output: {
@@ -102,7 +127,7 @@ export class FakeOsWindow {
       revision: this.revision,
       submitted: 0,
       completed: 0,
-      inFlight: 0,
+      inFlight: this.inFlight,
       presentedAt: 0,
       presentedFrame: 0,
       nativeNow: 0,
@@ -116,6 +141,21 @@ export class FakeOsWindow {
   osResize(width: number, height: number) {
     this.rect = { ...this.rect, width, height };
     this.revision++;
+  }
+  /** One step of an animated rect: the window is `part` of the way (0 to 1)
+   *  from where it was asked to where it is going. */
+  osStep(from: NativeScreenRect, part: number) {
+    const to = this.animatingTo;
+    if (!to) throw new Error("No animated rect");
+    const at = (a: number, b: number) => Math.round(a + (b - a) * part);
+    this.rect = {
+      x: at(from.x, to.x),
+      y: at(from.y, to.y),
+      width: at(from.width, to.width),
+      height: at(from.height, to.height),
+    };
+    this.revision++;
+    if (part >= 1) this.animatingTo = null;
   }
   /** The window moved to a display of another scale: its pixel size, and so
    *  its geometry revision, changes (SDL's display-scale and pixel-size
@@ -216,7 +256,14 @@ export class FakeOsWindow {
       setHitRegions: (regions) => {
         this.regions = regions;
       },
-      minimize: op("minimize", false),
+      frameRate: (rate) => {
+        this.frameRates.push(rate);
+        return this.linkable;
+      },
+      frameTick: () => ({ ...this.tick }),
+      minimize: () => {
+        op("minimize", this.minimizeAnimates ? undefined : false)();
+      },
       maximize: op("maximize"),
       restore: op("restore", true),
       raise: op("raise"),
@@ -233,6 +280,21 @@ export class FakeOsWindow {
         this.ops.push(
           `rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
         );
+        if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
+        this.rect = rect;
+        // A rect asked for while the OS animates ends the animation there.
+        this.animatingTo = null;
+      },
+      // The recording OS has no time: an animated rect lands at once, unless
+      // the test steps it.
+      animateRect: (rect) => {
+        this.ops.push(
+          `animate rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
+        );
+        if (this.rectAnimates) {
+          this.animatingTo = rect;
+          return;
+        }
         if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
         this.rect = rect;
       },
@@ -332,6 +394,13 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     },
     events: () => queue.splice(0),
     pending: () => queue.length,
+    vsyncs: () => [],
+    presents: () => [],
+    mediaNow: () => performance.now(),
+    installLoopWait: () => {
+      throw new Error("the recording app has no native idle wait");
+    },
+    frame: () => ({ generation: 0, vsync: 0, target: 0, held: false }),
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

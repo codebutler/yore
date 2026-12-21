@@ -8,7 +8,111 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-11 (**Linux 9P root Phase 3b — vendored `codebutler/unkernel#3` raw 9P `MessagePort` bridge, #2562**).
+> **Last updated:** 2026-12-16 (**9P2000.L guest root hardening, host rollback, MMU softmmu fix, and E2E fixes, #2562**).
+> Hardened the default 9P2000.L guest root stack and verified both Linux E2E
+> acceptance lanes live after PR #2853:
+> - **Writable 9P frame serialization & fast cached-dir sync-handle OPFS writes:**
+>   `sdk/lib/linux/internal/ninep-root-worker-runtime.ts` serializes 9P frames
+>   in strict FIFO order on writable mounts (`linuxroot`) so pipelined
+>   `unkernel` `WINDOW=16` bursts (`Tclunk` flush, `Tsetattr`, `Tlcreate`,
+>   `Tsymlink`, `Twalk`) cannot race on `LinuxRootFs` dentries or OPFS exclusive
+>   handles, while keeping read-only mounts (`nixstore`) concurrent so parallel
+>   lookups coalesce lazy NAR fetches. `sdk/lib/linux/internal/ninep-root-worker.ts`
+>   passes `supportsCreateWritable: false` when `createSyncAccessHandle` is
+>   available, caches OPFS directory handles (with stale-handle retry), and
+>   avoids opening an exclusive `SyncAccessHandle` for already-empty 0-byte
+>   placeholders — accelerating cold Debian seeding by ~6x–12x.
+> - **Reload file-size persistence under `cache=loose`:** `LinuxRootFs`
+>   (`sdk/lib/linux/internal/linux-root-fs.ts`) now persists `attrs.size` on
+>   regular-file MetaStore rows and hydrates any legacy row lacking `attrs.size`
+>   via a one-time OPFS `stat()` on first `lookup`/`getattr`, preventing
+>   `/nix/store` (`cache=loose`) binaries from reloading as 0 bytes
+>   (`switch_root: can't execute '/bin/sh': Exec format error`) after reload.
+> - **MMU `own_pt_base` race under async 9P IRQs:** `vendor/linux-wasm/runtime/kernel-worker.ts`
+>   now records `own_pt_base` immediately in `wasm_load_executable()`, refuses
+>   to let `switch_mm()`'s `__mmu_set_pt_base()` clobber `user_executable_params.pt_base`
+>   with a foreign PGD when a forked child schedules out during `ret_from_fork`
+>   or `__mmu_start()`, and tracks `active_mmu_pt_base` so `serialize_me()`
+>   restores the task's own PGD even before `user_executable_program` is assigned.
+> - **Worker-side purge & 9P generation rollback:** added a worker-side `purge`
+>   op (`ninep-root-protocol.ts` / `ninep-root-worker-runtime.ts` /
+>   `ninep-root-profile.ts`) so `resetLinux` clears both OPFS and `yore-files`
+>   IndexedDB rows cleanly without requiring a page reload, and implemented
+>   `rollbackNinePRootGeneration()` so `rollbackLinux()` switches
+>   `/nix/var/nix/profiles/system` atomically under default 9P root.
+> - **Debian readiness & diagnostics:** `sdk/platform/vendors/unkernel/engine-worker-core.ts`
+>   sets `requestTimeout: 120_000` ms on `root9p` / `nixstore` raw 9P handlers,
+>   `60_000` ms on `pty-open`, and `900_000` ms on `guest-ready-check`, detects
+>   initramfs `base_shell` fallback (`upper=none` in `/run/kw-base`) loudly at
+>   boot, and always logs PTY errors.
+> - **E2E lanes:** `scripts/e2e/linux-debian.mjs` fails fast if the shell
+>   reports `[Linux could not open or continue this shell]`, dumps browser
+>   console/errors on failure, and pierces shadow roots in `pressInstallerNext()`
+>   for the retained Installer UI. `scripts/e2e/linux-persistence.mjs` guards
+>   its `addInitScript` on opaque-origin `about:blank` navigations, fails fast
+>   on guest kernel panics, and verifies direct YoreFS persistence,
+>   `/run/current-system/boot/manifest.json` (`yorenix#272`), generation 2 +
+>   host rollback, per-mode isolation, and reset/reseed under default 9P root
+>   (while preserving legacy block-disk assertions when `yore.linux.ninepRoot="0"`).
+>
+> **Previously** (2026-12-15, **Linux 9P root Phase 4b — re-vendored `unkernel@c4ca580` (`v0.3.0-261215-c4ca580`), 9P2000.L guest root enabled BY DEFAULT on both engines, live dual-engine E2E verified, closes #2562**).
+> Re-vendored `vendor/unkernel/` from `codebutler/unkernel` release
+> `v0.3.0-261215-c4ca580` (`c4ca580d17a289cbd868bf844de814ef83b1107e`,
+> `KERNEL_ABI=4`, containing `unkernel#2` guest fixes, `unkernel#3` `kw9p` +
+> 9P-root initramfs, `unkernel#4` busybox-static pin, and universal UP/SMP
+> `unkernel.wasm` + `kwvk-naga.wasm`), keeping `vendor/unkernel/wland/`
+> (`wland#1`) untouched. Flipped `isNinePRootEnabled()`
+> (`sdk/lib/linux/internal/ninep-boot-plan.ts`) **ON by default** for both
+> engines (`unkernel` Debian and `nix-wasm`), while keeping explicit opt-out
+> via `localStorage["yore.linux.ninepRoot"] = "0"` (or `ninepRoot: false`).
+> Added per-engine root isolation inside `/Home/Library/linux`
+> (`/Home/Library/linux/debian`, `/Home/Library/linux/mmu`,
+> `/Home/Library/linux/nommu`) with `..` attach-root clamping in
+> `ninep-root-server.ts` so switching engines never collides across aarch64,
+> wasm32 fork-busybox, and wasm32 NOMMU busybox while sharing the
+> `/Home/Library/linux` folder policy and per-architecture
+> `/Home/Library/linux/nix/store/<arch>` caches. Fixed three live integration
+> issues uncovered during browser E2E testing: raised `engine-worker-core.ts`'s
+> `vm.exec` guest readiness timeout to 300 s for cold 9P distro seeding,
+> added automatic interrupted-seed recovery (preserving `home/`) in
+> `unkernel-service.ts`, and removed per-write `F_FULLFSYNC` barriers in
+> `ninep-root-worker.ts`'s direct OPFS writer so cold seeding completes cleanly.
+> Verified both engines live in Chromium (`?user=NinePDefault&saver=0&welcome=0&mocknet=1`,
+> `yore.linux.ninepRoot === null`):
+> - **Debian (`unkernel`):** cold seed + boot 165.5 s (166.2 s first output),
+>   warm reload boot 9.3 s (10.3 s to prompt; 5.0 s / 5.6 s after round-trip),
+>   bidirectional YoreFS coherence (`cache=none` on `/Home/Library/linux/debian`),
+>   and both Reset keeping home (212.2 s) and Reset deleting home (133.8 s).
+> - **`nix-wasm` NOMMU (`yorenix` ABI 15):** cold 9P boot 85.3 s post-installer
+>   (`root=linuxroot rootfstype=9p`), warm reload boot 10.2 s (2.0 s console /
+>   4.3 s first output), direct persistence in `/Home/Library/linux/nommu`, and
+>   clean round-trip engine isolation with Debian.
+>
+> **Previously** (2026-12-15, **Linux 9P root Phase 4a — `yorenix@f2aeaf5` runtime sync, strict `ENGINE_ABI = 15`, zstd lazy `/nix/store` NAR materialization, and live ABI 15 9P E2E verification, #2562**).
+> Synced `vendor/linux-wasm/runtime/boot.ts` from `codebutler/yorenix@f2aeaf5`
+> (`#260` kernel boot cmdline tunings: `rcupdate.rcu_expedited=1` and
+> `mitigations=off` in both `DEFAULT_CMDLINE` and `buildNinePRootCmdline()`,
+> matched in `sdk/lib/linux/internal/ninep-boot-plan.ts`), and removed the
+> temporary ABI 14 fallback (`MIN_SUPPORTED_IMAGE_ABI`) now that live R2
+> `packages/linux/latest.json` publishes `minEngine: 15` (`5ba2841bfecbb19b...`
+> MMU / `cb34d2edf2ce8fb4...` NOMMU). Vendored `fzstd@0.1.1` (`vendor/fzstd/`)
+> and wired Zstandard (`zstd`/`zst`) NAR decompression into
+> `sdk/lib/linux/internal/nix-store-materializer.ts` after live browser testing
+> against Cachix (`nix-wasm.cachix.org`) exposed that published `.narinfo`
+> entries use `Compression: zstd`. Verified `nix-wasm` NOMMU end-to-end in a
+> real browser with `yore.linux.ninepRoot="1"` against the live ABI 15 R2
+> channel: `linuxroot` + `nixstore` mounted over virtio-9p2000.L, `switch_root`
+> landed at a shell prompt (7.2s warm boot, 1.5s console), files written inside
+> Linux appeared immediately in YoreFS `/Home/Library/linux/...` and persisted
+> across page reload, and five live Cachix `.nar.zst` derivations lazily
+> materialized into `/Home/Library/linux/nix/store/wasm32-linux/`. Remaining
+> before flipping `yore.linux.ninepRoot` on by default (Phase 4b): re-vendor
+> `codebutler/unkernel` once its release build finishes, and update `yorenix`
+> `yore-ninep-root.sh`'s pre-`switch_root` `yore.system` symlink check
+> (`[ -e ... ] || [ -L ... ]`) so `yore.system` activates automatically on
+> first 9P boot.
+>
+> **Previously** (2026-12-11, **Linux 9P root Phase 3b — vendored `codebutler/unkernel#3` raw 9P `MessagePort` bridge, #2562**).
 > Synced `codebutler/unkernel#3` (`1111f7b27285cd063a9d8911ef4d01a690f2e975`,
 > `KERNEL_ABI=4`) into `vendor/unkernel/dist/` and wired
 > `sdk/platform/vendors/unkernel/engine-worker-core.ts` to use zero-copy raw
@@ -20,7 +124,7 @@
 > read-only `distro` image for first-boot seeding, and closes both raw port
 > handlers cleanly on early boot error or shutdown while leaving the default
 > EROFS + data-disk path 100% untouched. Both upstream 9P-root implementations
-> (`codebutler/nix-wasm#266` and `codebutler/unkernel#3`) and their `pc`
+> (`codebutler/yorenix#266` and `codebutler/unkernel#3`) and their `pc`
 > runtime integrations have now landed; **only publishing the rebuilt Linux and
 > Debian channel images** (carrying the `rootfstype=9p` / `yore.root=9p`
 > initramfs) **and flipping `yore.linux.ninepRoot` on by default** (after
@@ -75,7 +179,7 @@
 >   schema 3 / ABI 14 and `packages/linux-debian/latest.json` ABI 4) do not yet
 >   include a `rootfstype=9p` + `switch_root` initramfs. Legacy disk-image and
 >   state-disk code therefore stays intact until external image cutover:
->   - `codebutler/nix-wasm`: expose virtio-9p tags `linuxroot` + `nixstore` in the
+>   - `codebutler/yorenix`: expose virtio-9p tags `linuxroot` + `nixstore` in the
 >     engine/kernel transport, add `rootfstype=9p` + `switch_root` support to
 >     `initramfs.cpio.gz` (mounting `/tmp`, `/run`, `/dev`, `/proc`, `/sys` as
 >     tmpfs/devtmpfs/proc/sysfs), and republish the `linux` channel.
@@ -253,7 +357,7 @@
 > **2026-10-18 — guest desktop integration draft PRs.**
 > [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
 > tray, menu, notification, activation, and taskbar-attention paths.
-> [nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) adds a guest
+> [yorenix #250](https://github.com/codebutler/yorenix/pull/250) adds a guest
 > D-Bus session bus, SNI watcher and menu projection, desktop notification
 > service, and X11/Wayland attention forwarding. The XEmbed manager is still a
 > fallback while the upstream proxy evaluation remains open. The host checks
@@ -632,7 +736,7 @@
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
 > own `sdk/lib/linux/internal/` is now thin glue — `kernel-service.js` only (the /Ctl protocol + vsock binding are hoisted to `sdk/lib/emulator/internal/guest-ctl/`).
 > The linux-wasm build moved to the separate
-> [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
+> [`yorenix`](https://github.com/codebutler/yorenix) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
 > and pc now only vendors the built artifacts. Provenance/rebuild docs above
 > updated to point at nix-wasm.)
@@ -895,7 +999,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 > **As of 2026-06-18**, the JS engine (boot orchestrator, 9P stack, nix-store/cache
 > wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
-> the [nix-wasm](https://github.com/codebutler/nix-wasm) repo's `runtime/` package
+> the [yorenix](https://github.com/codebutler/yorenix) repo's `runtime/` package
 > via `nix-wasm/runtime/sync-to-pc.sh`. pc does **not** build this JS. A one-line
 > bytes-mode squashfs guard in `boot-nix-system.js` is pending the next
 > `sync-to-pc.sh` (see `vendor/linux-wasm/SOURCE.md`). Yore's own glue is only
@@ -1104,7 +1208,7 @@ What pc adds on top of upstream:
   `sdk/platform/make-worker.ts`'s `createModuleWorker` (a Blob shim) so module workers
   survive `coi-serviceworker` on GitHub Pages.
 
-**Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
+**Pinned provenance** (tracked in the [`yorenix`](https://github.com/codebutler/yorenix) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
 
 | Component | Upstream | Pin |
 |---|---|---|
@@ -1117,7 +1221,7 @@ What pc adds on top of upstream:
 > expired). GPL-2.0; `vendor/linux-wasm/LICENSE` is the kernel's COPYING.
 
 These artifacts are **not built in this repo.** They are produced by the
-separate [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds
+separate [`yorenix`](https://github.com/codebutler/yorenix) repo, which builds
 the whole `wasm32-linux-musl` NOMMU guest — kernel, userspace, the in-guest
 Nix + clang toolchain — **entirely through Nix derivations** (no hand-rolled
 build scripts). To regenerate an artifact, build the matching target there and

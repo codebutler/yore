@@ -20,7 +20,7 @@
   --font-mono: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
   --mono-faux-bold: 1;
   --mono-font-synthesis: none;
-  --font-code: 'Departure Mono','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+  --font-code: 'Departure Mono','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
   --code-faux-bold: 1;
   --code-font-synthesis: none;
 }
@@ -160,17 +160,17 @@
   --mono-font-synthesis: auto;
 }
 :root[data-code-font="spleen"] {
-  --font-code: 'Spleen 8x16','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+  --font-code: 'Spleen 8x16','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
   --code-faux-bold: 1;
   --code-font-synthesis: none;
 }
 :root[data-code-font="iosevka"] {
-  --font-code: 'Iosevka Term Slab','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+  --font-code: 'Iosevka Term Slab','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
   --code-faux-bold: 0;
   --code-font-synthesis: auto;
 }
 :root[data-code-font="krypton"] {
-  --font-code: 'Monaspace Krypton','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+  --font-code: 'Monaspace Krypton','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
   --code-faux-bold: 0;
   --code-font-synthesis: auto;
 }
@@ -197,7 +197,7 @@
     --font-mono: 'Spleen 8x16','Noto Sans Symbols',ui-monospace,monospace;
     --mono-faux-bold: 1;
     --mono-font-synthesis: none;
-    --font-code: 'Departure Mono','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+    --font-code: 'Departure Mono','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
     --code-faux-bold: 1;
     --code-font-synthesis: none;
   }
@@ -337,17 +337,17 @@
     --mono-font-synthesis: auto;
   }
   :root[data-code-font="spleen"] {
-    --font-code: 'Spleen 8x16','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+    --font-code: 'Spleen 8x16','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
     --code-faux-bold: 1;
     --code-font-synthesis: none;
   }
   :root[data-code-font="iosevka"] {
-    --font-code: 'Iosevka Term Slab','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+    --font-code: 'Iosevka Term Slab','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
     --code-faux-bold: 0;
     --code-font-synthesis: auto;
   }
   :root[data-code-font="krypton"] {
-    --font-code: 'Monaspace Krypton','Dotto Emoji','Noto Sans Symbols',ui-monospace,monospace;
+    --font-code: 'Monaspace Krypton','Yoremoji','Noto Sans Symbols',ui-monospace,monospace;
     --code-faux-bold: 0;
     --code-font-synthesis: auto;
   }

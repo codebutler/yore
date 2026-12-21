@@ -6,7 +6,7 @@ const form = blankForm().form;
 
 test("a default form is an ordinary sizable window with every button", () => {
   expect(formFrameLook(form)).toEqual({
-    title: "Form1",
+    title: "Window1",
     border: "sizable",
     close: true,
     minimize: true,

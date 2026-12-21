@@ -411,8 +411,8 @@ describe("DesktopWindowSystem", () => {
     recording.environment.mount(member);
     lead.configure({ app: "cluster" });
     member.configure({ app: "cluster" });
-    lead.setVisibility(true);
-    member.setVisibility(true);
+    lead.visible(true);
+    member.visible(true);
     system.register(lead);
     system.register(member);
     try {

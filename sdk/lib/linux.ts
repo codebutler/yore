@@ -34,7 +34,11 @@ import * as vfs from "../system/files.ts";
 import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
-import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
+import {
+  NINEP_ROOT_MIN_ENGINE_ABI,
+  checkImageAbi,
+  ensureLinuxImage,
+} from "../system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
   selectLinuxService,
@@ -74,10 +78,17 @@ import {
   type BootMirrorManifest,
 } from "./linux/internal/linux-store.ts";
 import {
+  engineRootHostPath,
   isNinePRootEnabled,
+  nixStoreGuestSubPath,
+  nixStoreHostPath,
   resetLinuxNinePRoot,
   type LinuxNinePResetVfs,
 } from "./linux/internal/ninep-boot-plan.ts";
+import {
+  purgeNinePRootSubtree,
+  rollbackNinePRootGeneration,
+} from "./linux/internal/ninep-root-profile.ts";
 import {
   startNinePRootSession,
   type NinePRootSession,
@@ -187,8 +198,9 @@ export interface KernelServiceOptions {
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
-  /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562).
-   *  Gated off by default until published channel images support `rootfstype=9p` + `switch_root`. */
+  /** 9P2000.L guest root over `appDataFolder("linux")` (#2562).
+   *  Enabled by default; pass `false` or set `localStorage["yore.linux.ninepRoot"] = "0"`
+   *  to fall back to the legacy state-disk path. */
   ninepRoot?: boolean | LinuxNinePRootOption;
   /** Optional dependency injection seams for headless unit tests. */
   _ensureLinuxImage?: typeof ensureLinuxImage;
@@ -431,7 +443,14 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // Resolve metadata first so channel updates never silently apply an old
       // writable delta to a different ext2 baseline.
       const ensureImage = opts._ensureLinuxImage ?? ensureLinuxImage;
-      const img = await ensureImage({ mode, pinnedSource: state?.base });
+      const requiredMinAbi = ninepRootCfg.enabled
+        ? Math.max(ENGINE_ABI, NINEP_ROOT_MIN_ENGINE_ABI)
+        : ENGINE_ABI;
+      const img = await ensureImage({ mode, pinnedSource: state?.base, minAbi: requiredMinAbi });
+      const resolvedImageAbi = img.imageAbi ?? img.stateBaseline?.source.minEngine;
+      if (resolvedImageAbi != null) {
+        checkImageAbi(resolvedImageAbi, { minAbi: requiredMinAbi });
+      }
 
       let vmlinux = img.vmlinux;
       let initramfs = img.initramfs;
@@ -597,7 +616,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           guestBootDirHidden && !state.installed && baseline
             ? {
                 manifest: {
-                  kernelAbi: ENGINE_ABI,
+                  kernelAbi: resolvedImageAbi ?? ENGINE_ABI,
                   generation: baseline.generation,
                   system: baseline.systemPath,
                   mode,
@@ -945,7 +964,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
               bootMode: mode,
               diskBytes: current.diskBytes,
               generation: manifest.generation,
-              kernelAbi: ENGINE_ABI,
+              kernelAbi: manifest.kernelAbi,
               systemPath: manifest.system,
             })
           : current,
@@ -958,7 +977,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         bootMode: mode,
         diskBytes: current?.diskBytes ?? stateDiskBytes,
         generation: manifest.generation,
-        kernelAbi: ENGINE_ABI,
+        kernelAbi: manifest.kernelAbi,
         systemPath: manifest.system,
       }),
     };
@@ -1033,7 +1052,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
             bootMode: mode,
             diskBytes: stateDiskBytes,
             generation: hostInstall.manifest.generation,
-            kernelAbi: ENGINE_ABI,
+            kernelAbi: hostInstall.manifest.kernelAbi,
             systemPath: hostInstall.manifest.system,
           }),
           undefined,
@@ -1264,9 +1283,38 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       await shutdown({ releaseLock: false });
       const ninepRootCfg = resolveNinePRoot();
       if (ninepRootCfg.enabled) {
-        await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? opts.vfs ?? vfs, {
-          deleteHome: !resetOpts.keepHome,
+        const resetVfs = ninepRootCfg.resetVfs ?? opts.vfs ?? vfs;
+        const deleteHome = !resetOpts.keepHome;
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: engineRootHostPath("mmu"),
+          deleteHome,
+          preserveNames: ["home", "root"],
         });
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: engineRootHostPath("nommu"),
+          deleteHome,
+          preserveNames: ["home", "root"],
+        });
+        await resetLinuxNinePRoot(resetVfs, {
+          rootPath: nixStoreHostPath("wasm32-linux"),
+          deleteHome: true,
+        });
+        if (!ninepRootCfg.resetVfs && !opts.vfs) {
+          await purgeNinePRootSubtree({
+            subPath: "/mmu",
+            deleteRoot: deleteHome,
+            preserveNames: deleteHome ? [] : ["home", "root"],
+          });
+          await purgeNinePRootSubtree({
+            subPath: "/nommu",
+            deleteRoot: deleteHome,
+            preserveNames: deleteHome ? [] : ["home", "root"],
+          });
+          await purgeNinePRootSubtree({
+            subPath: nixStoreGuestSubPath("wasm32-linux"),
+            deleteRoot: true,
+          });
+        }
       } else {
         await resetLinuxState(resetOpts);
       }
@@ -1293,8 +1341,17 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // Otherwise another tab can cold-boot while current/state/selected are only
       // partially synchronized to the previous generation.
       await shutdown({ releaseLock: false });
+      const mode = opts.mode?.() ?? "mmu";
+      const ninepRootCfg = resolveNinePRoot();
+      if (ninepRootCfg.enabled) {
+        return await rollbackNinePRootGeneration(mode, {
+          perArchStore: ninepRootCfg.perArchStore,
+          startSession: ninepRootCfg.startSession,
+          kernelAbi: ENGINE_ABI,
+        });
+      }
       return await rollbackBootGeneration({
-        mode: opts.mode?.() ?? "mmu",
+        mode,
         kernelAbi: ENGINE_ABI,
       });
     } finally {

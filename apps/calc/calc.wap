@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Calc
   description: A four-function calculator.
@@ -40,9 +40,9 @@ project:
         kind: app
         category: accessories
         startup: f_calc
-forms:
+windows:
   - id: f_calc
-    form:
+    window:
       name: CalcForm
       text: Calc
       width: 200
@@ -91,15 +91,13 @@ forms:
           foreground: foreground@0.9
           lineHeight: 1.05
           nowrap: true
-          padX: 10
-          padY: 8
+          padding: "8 10"
           textAlign: right
           widthSizing: fill
         mobile:
           font: display 40px
           height: 80
-          padX: 20
-          padY: 18
+          padding: "18 20"
           width: 366
       - id: c_keypad
         type: Box
@@ -135,12 +133,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keynegate
         type: Button
         name: keyNegate
@@ -157,12 +154,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keypercent
         type: Button
         name: keyPercent
@@ -179,12 +175,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keydivide
         type: Button
         name: keyDivide
@@ -204,12 +199,11 @@ forms:
           focusOnPress: false
           font: default 18px bold
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px bold
-          padY: 0
+          padding: "0"
         states:
           selected:
             background: accent@0.28
@@ -231,12 +225,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keyeight
         type: Button
         name: keyEight
@@ -253,12 +246,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keynine
         type: Button
         name: keyNine
@@ -275,12 +267,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keymultiply
         type: Button
         name: keyMultiply
@@ -300,12 +291,11 @@ forms:
           focusOnPress: false
           font: default 18px bold
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px bold
-          padY: 0
+          padding: "0"
         states:
           selected:
             background: accent@0.28
@@ -327,12 +317,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keyfive
         type: Button
         name: keyFive
@@ -349,12 +338,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keysix
         type: Button
         name: keySix
@@ -371,12 +359,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keysubtract
         type: Button
         name: keySubtract
@@ -396,12 +383,11 @@ forms:
           focusOnPress: false
           font: default 18px bold
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px bold
-          padY: 0
+          padding: "0"
         states:
           selected:
             background: accent@0.28
@@ -423,12 +409,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keytwo
         type: Button
         name: keyTwo
@@ -445,12 +430,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keythree
         type: Button
         name: keyThree
@@ -467,12 +451,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keyadd
         type: Button
         name: keyAdd
@@ -492,12 +475,11 @@ forms:
           focusOnPress: false
           font: default 18px bold
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px bold
-          padY: 0
+          padding: "0"
         states:
           selected:
             background: accent@0.28
@@ -520,12 +502,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keydecimal
         type: Button
         name: keyDecimal
@@ -542,12 +523,11 @@ forms:
           focusOnPress: false
           font: default 18px
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px
-          padY: 0
+          padding: "0"
       - id: c_keyequals
         type: Button
         name: keyEquals
@@ -565,18 +545,16 @@ forms:
           focusOnPress: false
           font: default 18px bold
           heightSizing: fill
-          padX: 0
-          padY: 8
+          padding: "8 0"
           widthSizing: fill
         mobile:
           font: default 28px bold
-          padY: 0
+          padding: "0"
     commands: []
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Button, KeySample, PressSample
+      import "gui/toolkit" for Button, KeySample, PressSample, Window
 
-      class CalcForm is Form {
+      class CalcForm is Window {
         formKeyDown(e as KeySample) { CalcState.press(e.key) }
         keyClick(e as PressSample(of Button)) { CalcState.press(e.source.tag) }
       }

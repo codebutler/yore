@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Button, TextArea, Window } from "../../sdk/gui/toolkit.ts";
+import { Button, Image, Text, TextArea, Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { signal } from "../../sdk/std/signal.ts";
@@ -45,7 +45,7 @@ for (const trigger of ["button", "enter"] as const) {
       slug: "example",
       cb: { onOpenIm() {}, onOpenGetInfo() {}, onSendInvite() {}, onInspectSignature() {} },
     });
-    win.setVisibility(true);
+    win.visible(true);
     const editor = required(
       descendants(win).find((node): node is TextArea => node instanceof TextArea),
       "room composer",
@@ -110,3 +110,49 @@ for (const trigger of ["button", "enter"] as const) {
     }
   });
 }
+
+test("room messages and toolbar render smileys via Yoremoji font without SVG images", () => {
+  const host = recordingEnvironment();
+  const win = new Window({ frame: { name: "room-smileys" } });
+  const convo: RoomConvo = {
+    slug: "example",
+    messages: signal([
+      {
+        id: "m1",
+        ts: 1_700_000_000_000,
+        fromSelf: false,
+        fromPubkey: "",
+        screenName: "Alice",
+        body: { text: "hello :) <3" },
+      },
+    ]),
+    members: signal([]),
+    topic: signal(""),
+    room: null,
+  };
+  const store: RoomViewOpts["store"] = {
+    roomConvo: () => convo,
+    roomSend: () => Promise.resolve(),
+    identiconUri: () => Promise.resolve(""),
+  };
+  host.environment.mount(win);
+  const view = buildRoomView(win, {
+    store,
+    slug: "example",
+    cb: { onOpenIm() {}, onOpenGetInfo() {}, onSendInvite() {}, onInspectSignature() {} },
+  });
+  try {
+    const nodes = descendants(win);
+    const texts = nodes.filter((n): n is Text => n instanceof Text).map((n) => n.getText());
+    expect(texts).toContain("😊");
+    expect(texts).toContain("🙂");
+    expect(texts).toContain("🧡");
+    const yoremojiImages = nodes.filter(
+      (n): n is Image => n instanceof Image && (n.getSource() ?? "").includes("yoremoji/"),
+    );
+    expect(yoremojiImages).toHaveLength(0);
+  } finally {
+    view.dispose();
+    win.dispose();
+  }
+});

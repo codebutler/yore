@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Notes
   description: "Plain or formatted notes: documents, drafts, undo, sharing, a tray, and one window per file."
@@ -38,9 +38,9 @@ project:
         kind: app
         category: app
         startup: f_memo
-forms:
+windows:
   - id: f_memo
-    form:
+    window:
       name: Note
       text: Notes
       width: 480
@@ -179,17 +179,16 @@ forms:
     commands: []
     code: |
       import "gui/document" for DocumentChange, DocumentShare
-      import "gui/form" for Form, FormLoadEvent
       import "gui/content" for RichTextEditor, RichTextInputSample, RichTextSelection
-      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, TextArea
+      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, TextArea, Window, WindowLoadEvent
       import "system/dialog" for Dialog
 
       // Both editors edit one document. The document service supplies saving,
       // drafts, one window per file, undo, recents, export and YoreLink.
-      class Note is Form {
+      class Note is Window {
         _ready as Bool or Null
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           if (document.value.count == 0) document.set(NoteFiles.value(""), "New note")
           document.onChange {|change as DocumentChange|
             if (!change.local) show_()
@@ -252,7 +251,7 @@ forms:
         static html(value as Map(of String, Any)) { "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Note</title>\n%(value["html"])\n" }
       }
   - id: f_board
-    form:
+    window:
       name: Board
       text: Notes
       width: 300
@@ -303,13 +302,12 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
       import "gui/lists" for ListViewItemDoubleClickEvent, ListView
       import "system/program" for Program
 
-      class Board is Form {
-        formLoad(e as FormLoadEvent) { refresh() }
+      class Board is Window {
+        formLoad(e as WindowLoadEvent) { refresh() }
         // The list shows each path's title (its Items formula over the paths cell).
         refresh() {
           paths.value = NoteFiles.all
@@ -352,8 +350,8 @@ modules:
           }
         }
         static show() {
-          Forms.Board.show()
-          Forms.Board.refresh()
+          Windows.Board.show()
+          Windows.Board.refresh()
         }
       }
 

@@ -15,7 +15,10 @@ import {
   USABLE,
   type FakeOsWindow,
 } from "../../../platform/native/window-host/recording-native-app.ts";
-import { createSkiaWindowRenderer } from "../../../platform/native/window-host/skia-window-renderer.ts";
+import {
+  createSkiaWindowRenderer,
+  type NativeWindowRenderer,
+} from "../../../platform/native/window-host/skia-window-renderer.ts";
 import { createExternalFileDrop } from "../../../platform/native/external-file-drop.ts";
 import type { PaintState } from "../../../platform/renderer/types.ts";
 import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
@@ -36,6 +39,8 @@ import { windowTitlebarHeight } from "../../../gui/internal/window-frame/applica
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { attachHostServices } from "../../../gui/internal/host-services.ts";
+import { createMountedWindowHost } from "./mounted-window-host.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
@@ -49,6 +54,9 @@ import {
   desktopNativeWindowPolicy,
   type NativeOpenRequest,
 } from "./native-window-host.ts";
+
+/** A window whose frames have not been shown yet (`NativeShownFrame`). */
+const NO_SHOWN = { committed: 0, vsync: 0, at: 0, before: 0 };
 
 const kit = await init({
   locateFile: (name) =>
@@ -78,6 +86,9 @@ function standalone(
     readonly menuCommand?: (id: string) => void;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
+    /** Stands between the host and the real renderer (a test watching
+     *  what the host asks of it). */
+    readonly wrapRender?: (render: NativeWindowRenderer) => NativeWindowRenderer;
   } = {},
 ) {
   const native = recordingNativeApp(kit);
@@ -116,7 +127,7 @@ function standalone(
   const system = createDesktopWindowSystem(scheduler);
   host = createNativeWindowHost(
     native.app,
-    render,
+    options.wrapRender?.(render) ?? render,
     desktopNativeWindowPolicy(
       () => system,
       options.quit ??
@@ -179,6 +190,9 @@ function standalone(
     root: host,
   });
   const unbindMounts = bindWindowMounts(mounts);
+  attachHostServices(environment, {
+    windows: createMountedWindowHost({ defaultApp: "dialog", logPrefix: "[native-test]" }),
+  });
   const unbindApps = bindAppRuntime({ captureProcessScope: () => null } as unknown as AppRuntime);
   const settle = async (milliseconds = 0) => {
     for (let round = 0; round < 3; round++) {
@@ -743,7 +757,7 @@ test("a window hidden while its first frame is held leaves the run loop idle", a
     });
     await s.settle();
     expect(s.host.pending()).toBe(true);
-    win.setVisibility(false);
+    win.visible(false);
     await s.settle();
     s.host.pump();
     expect(s.host.pending()).toBe(false);
@@ -1042,6 +1056,313 @@ test("maximize: Yore's zoom gives the OS window the usable area, and a restore p
     expect(windowSystem(a).frameState().maximized).toBe(false);
     expect(osA.ops).not.toContain("restore");
     expect(osA.rect).toEqual(before);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: the OS animates Yore's zoom, and each step is drawn at the size it gives the window", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const rects = () => osA.ops.filter((op) => op.startsWith("rect ")).length;
+    const placed = rects();
+
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops).toContain(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    // Nothing is drawn into the window before the OS moves it: Yore's frame
+    // is already the zoomed one, and the window is not.
+    const asked = osA.presents;
+    await s.settle(60);
+    expect(osA.presents).toBe(asked);
+    expect(osA.rect).toEqual(before);
+
+    // Each step: the frame takes the step's size and one frame is drawn.
+    osA.osStep(before, 0.5);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(a.frame()).toMatchObject({ width: osA.rect.width, height: osA.rect.height });
+    expect(osA.presents).toBeGreaterThan(asked);
+    osA.osStep(before, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    // The window is there: Yore asks for nothing more.
+    expect(osA.ops.filter((op) => op.startsWith("animate rect"))).toHaveLength(1);
+    expect(rects()).toBe(placed);
+
+    // The way back: Yore's frame stays the window's until the OS shrinks it.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.osStep(USABLE, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+    expect(rects()).toBe(placed);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a resize: content that follows its size hears the new size before the frame of that size is drawn", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const widths: number[] = [];
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const heard = widths.length;
+    const frames = osA.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    s.native.push(osA, 12);
+    // One pump, and no JavaScript job boundary: the report is not left to a
+    // microtask, where it would reach the content after this frame.
+    s.host.pump();
+    expect(osA.presents).toBe(frames + 1);
+    expect(widths.length).toBe(heard + 1);
+    expect(widths.at(-1)).toBe((widths[heard - 1] ?? 0) + 120);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.minimizeAnimates = true;
+    const shown = osA.presents;
+
+    minimizeWindow(a);
+    await s.settle(120);
+    expect(osA.ops.filter((op) => op === "minimize")).toHaveLength(1);
+    // Still on screen, and nothing was drawn over what it showed: a frame
+    // of the minimized window is an empty one.
+    expect(osA.onScreen).toBe(true);
+    expect(osA.presents).toBe(shown);
+
+    // In the Dock, then back: it draws again.
+    osA.onScreen = false;
+    s.native.push(osA, 29);
+    await s.settle(60);
+    osA.onScreen = true;
+    s.native.push(osA, 31);
+    await s.settle(120);
+    expect(windowSystem(a).frameState()).toMatchObject({ minimized: false, visible: true });
+    expect(osA.presents).toBeGreaterThan(shown);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: maximized again on its animated way back, it unzooms to where it was, not to the step it had reached", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    expect(osA.rect).toEqual(USABLE);
+    // Half-way back, maximized again.
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    const midway = { ...osA.rect };
+    expect(midway.width).toBeGreaterThan(before.width);
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    await step(midway, 1);
+    expect(osA.rect).toEqual(USABLE);
+
+    // Unmaximized, it goes back to the rect it had before the first zoom.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: a size asked for while the OS animates the zoom ends the animation there", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    // The frame is given a size of its own on the way back: the OS window
+    // takes it at once, and the animation is over.
+    a.setGeometry({ width: 300, height: 200 });
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toMatch(/^rect .* 300x200$/);
+    expect(osA.animatingTo).toBeNull();
+    expect(osA.rect).toMatchObject({ width: 300, height: 200 });
+    // Maximized and back again, that size is the one it returns to.
+    const asked = { ...osA.rect };
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(asked, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(asked);
+    expect(a.frame()).toMatchObject({ width: 300, height: 200 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: a zoom that only moves the window draws at once, with no step to wait for", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // Already the usable area's size, somewhere else.
+    a.setGeometry({ width: USABLE.width, height: USABLE.height });
+    await s.settle(60);
+    expect(osA.rect).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.rectAnimates = true;
+    const frames = osA.presents;
+    const asked = osA.ops.length;
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.slice(asked).some((op) => op.startsWith("animate rect "))).toBe(true);
+    // The maximized frame is drawn before any step: the OS only moves it.
+    expect(osA.presents).toBeGreaterThan(frames);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a resize: a size handler that throws is reported, and the other windows and handlers go on", async () => {
+  const s = standalone();
+  const reported: unknown[] = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error: unknown) => {
+    reported.push(error);
+  };
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const widths: number[] = [];
+    const thrower = new Box().fill();
+    thrower.onResize((event) => {
+      if (event.id === thrower.id) throw new Error("size handler failed");
+    });
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(thrower).child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const heard = widths.length;
+    const failures = reported.length;
+    const framesB = osB.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(reported.length).toBeGreaterThan(failures);
+    expect(String(reported.at(-1))).toContain("size handler failed");
+    // The handler after it heard its size, and the other window drew.
+    expect(widths.length).toBe(heard + 1);
+    expect(osB.presents).toBeGreaterThan(framesB);
+  } finally {
+    globalThis.reportError = report;
+    s.dispose();
+  }
+});
+
+test("a resize: a size handler that closes its own window ends that window's draw", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const probe = new Box().fill();
+    let closing = false;
+    probe.onResize((event) => {
+      if (closing && event.id === probe.id) a.dispose();
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const framesB = osB.presents;
+    closing = true;
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(osB.presents).toBeGreaterThan(framesB);
   } finally {
     s.dispose();
   }
@@ -2047,6 +2368,129 @@ test("a closing window's accessibility lets go of its OS window first", async ()
   }
 });
 
+test("a closing window's tree lets go of its OS window before the window closes", async () => {
+  // The tree's resources drawn on the window's GPU target (a painter
+  // canvas's surface and image) are the host's: the real host refuses to
+  // close a window while any is alive (`host has live GPU resources`), so
+  // the tree unmounts first. Disk Usage's chart failed every quit that way.
+  const unmounted: string[] = [];
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mount(win, frameId, os, placement) {
+        const mounted = render.mount(win, frameId, os, placement);
+        const unmount = mounted.unmount.bind(mounted);
+        mounted.unmount = () => {
+          let open = true;
+          try {
+            os.poll();
+          } catch {
+            open = false;
+          }
+          unmounted.push(open ? "while open" : "after the window closed");
+          unmount();
+        };
+        return mounted;
+      },
+    }),
+  });
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    win.dispose();
+    await s.settle();
+    expect(os.disposed).toBe(true);
+    expect(unmounted).toEqual(["while open"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an environment disposed with a window open unmounts its tree before the window closes", async () => {
+  // The app's teardown disposes the UI environment, which disposes every
+  // mount it still holds (`UiEnvironment.dispose`), not only the windows the
+  // app closed itself. That path too must leave the OS window open until the
+  // tree has let go of what it drew on the window's GPU target.
+  const closing: string[] = [];
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mount(win, frameId, os, placement) {
+        const mounted = render.mount(win, frameId, os, placement);
+        const close = os.dispose.bind(os);
+        os.dispose = () => {
+          closing.push(windowFrameNode(win)._root ? "tree mounted" : "tree gone");
+          close();
+        };
+        return mounted;
+      },
+    }),
+  });
+  try {
+    const { os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    s.environment.dispose();
+    expect(os.disposed).toBe(true);
+    expect(closing).toEqual(["tree gone"]);
+  } finally {
+    // The rest of the teardown (the environment's own is done).
+    s.dispose();
+  }
+});
+
+test("a closing popup's tree lets go of its OS window before the popup closes", async () => {
+  // As a window's: a popover's tree may draw on its popup's GPU target,
+  // which the real host refuses to close while that is alive. The popup
+  // closes by itself, and with the window it was opened from.
+  const unmounted: string[] = [];
+  let live: () => boolean = () => false;
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mountPopup(widget, environment, options, base, takesKeyboard) {
+        const mounted = render.mountPopup(widget, environment, options, base, takesKeyboard);
+        // A popup's tree goes by unmounting, or by disposing its mount (a
+        // popover's close, which unmounts it among the root's cleanups):
+        // either way, its popup window must still be open once the tree
+        // has gone. Heard once, where the tree went.
+        let heard = false;
+        for (const operation of ["unmount", "dispose"] as const) {
+          const run = mounted[operation].bind(mounted);
+          mounted[operation] = () => {
+            run();
+            if (heard || widget._root) return;
+            heard = true;
+            unmounted.push(live() ? "while open" : "after the popup closed");
+          };
+        }
+        return mounted;
+      },
+    }),
+  });
+  live = () => popups(s, "menu").length > 0;
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100);
+    const open = async () => {
+      s.native.push(os, 2, { 2: 20, 3: 40, 8: 0 });
+      await s.settle();
+      const popover = openPopover(
+        { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+        s.environment,
+      );
+      await s.settle();
+      expect(popups(s, "menu")).toHaveLength(1);
+      return popover;
+    };
+    (await open()).close();
+    await s.settle(300);
+    await open();
+    win.dispose();
+    await s.settle(300);
+    expect(popups(s, "menu")).toHaveLength(0);
+    expect(unmounted).toEqual(["while open", "while open"]);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("the cursor is the one under the pointer, in the window it is over", async () => {
   const s = standalone();
   try {
@@ -2182,6 +2626,255 @@ test("a new appearance repaints every window, though no widget changed", async (
     expect(after).not.toEqual(before);
     const luminance = ([r = 0, g = 0, b = 0]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     expect(luminance(after)).toBeLessThan(luminance(before) - 40);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the display links are asked only when a window's rate changes, and say whether one runs", async () => {
+  const s = standalone();
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    const os = s.native.windows[0];
+    if (!os) throw new Error("no OS window");
+    // An OS without view display links: nothing to pace by.
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: true });
+    os.linkable = true;
+    // Already asked to run: not asked again, so it still reads as linkless.
+    expect(s.host.frameRate("running").linked).toBe(false);
+    expect(s.host.frameRate("paused").linked).toBe(false);
+    expect(s.host.frameRate("running").linked).toBe(true);
+    expect(s.host.frameRate("running").linked).toBe(true);
+    expect(os.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window's link runs only while it is on screen, so nothing waits on a link that cannot tick", async () => {
+  const s = standalone();
+  try {
+    // No window yet (launch): nothing on screen, nothing linked.
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.linkable = true;
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    // Minimized: its link is paused, and no other window is on screen.
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    expect(osA.frameRates).toEqual(["running", "paused"]);
+    // Back on screen: running again.
+    s.native.push(osA, 31);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    expect(osA.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("under display links, a window is drawn once per vsync of its own screen, whichever tick woke the turn", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    const { win: b, os: osB } = await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    osA.linkable = true;
+    osB.linkable = true;
+    expect(s.host.frameRate("running").linked).toBe(true);
+    const now = performance.now();
+    // A's screen ticked 2 ms ago and A committed after it; B's screen is out
+    // of phase (its vsync 8 ms ago) and B has not committed since.
+    osA.tick = {
+      vsync: now - 2,
+      target: now + 14.667,
+      committed: now - 1,
+      held: false,
+      shown: NO_SHOWN,
+    };
+    osB.tick = {
+      vsync: now - 8,
+      target: now + 8.667,
+      committed: now - 20,
+      held: false,
+      shown: NO_SHOWN,
+    };
+    const before = { a: osA.presents, b: osB.presents };
+    a.setGeometry({ width: 420 });
+    b.setGeometry({ width: 420 });
+    // A has something to draw, so the turn says so, and the links keep running.
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(before.a);
+    expect(osB.presents).toBe(before.b + 1);
+    // A resize hold draws A all the same: the OS waits on that frame.
+    osA.tick = { ...osA.tick, held: true };
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 1);
+    // Links paused: no gate.
+    s.host.frameRate("paused");
+    osA.tick = { ...osA.tick, held: false };
+    a.setGeometry({ width: 440 });
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("under display links, a frame shown a refresh deeper than the window's least is drained by leaving one tick out", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await s.settle();
+    os.linkable = true;
+    expect(s.host.frameRate("running").linked).toBe(true);
+    const period = 16.667;
+    // The link's ticks: the vsync of tick `n`, the window having drawn on
+    // the one before.
+    const t0 = performance.now() - 60;
+    const tick = (n: number, shown: typeof NO_SHOWN) => {
+      const vsync = t0 + n * period;
+      os.tick = { vsync, target: vsync + period, committed: vsync - 2, held: false, shown };
+    };
+    // A frame shown three refreshes after its tick: the window's least.
+    tick(0, { committed: 1000, vsync: 998, at: 998 + 3 * period, before: 998 + 2 * period });
+    const before = os.presents;
+    win.setGeometry({ width: 420 });
+    s.host.pump();
+    expect(os.presents).toBe(before + 1);
+    expect(s.host.drained()).toEqual({ skips: 0, gaps: 0 });
+    // The next two show four after, each on the refresh after the one
+    // before: a frame queued. One deep frame is drawn after as usual; after
+    // the second, the window having drawn on its last tick, this tick is
+    // left out (the turn is still busy) and the queued frame covers it.
+    const at = 1015 + 4 * period;
+    tick(1, { committed: 1017, vsync: 1015, at, before: at - period });
+    win.setGeometry({ width: 430 });
+    s.host.pump();
+    expect(os.presents).toBe(before + 2);
+    const deep = { committed: 1034, vsync: 1015 + period, at: at + period, before: at };
+    tick(2, deep);
+    win.setGeometry({ width: 440 });
+    expect(s.host.pump()).toBe(true);
+    expect(os.presents).toBe(before + 2);
+    expect(s.host.drained().skips).toBe(1);
+    // A second turn in that vsync (input, another screen's tick) leaves it
+    // out too, and counts no second skip.
+    expect(s.host.pump()).toBe(true);
+    expect(os.presents).toBe(before + 2);
+    expect(s.host.drained().skips).toBe(1);
+    // The next tick draws: one tick is left out until a frame drawn after it
+    // has shown.
+    tick(3, deep);
+    s.host.pump();
+    expect(os.presents).toBe(before + 3);
+    // A held frame (a resize the OS waits on) is never left out.
+    tick(4, { committed: 1060, vsync: 1048, at: 1048 + 5 * period, before: 1048 + 4 * period });
+    os.tick = { ...os.tick, held: true };
+    win.setGeometry({ width: 460 });
+    s.host.pump();
+    expect(os.presents).toBe(before + 4);
+    expect(s.host.drained().skips).toBe(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the windows' commit time is each one's own native stamp, the oldest of those whose links run", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    expect(s.host.committed().oldest).toBe(-Infinity);
+    osA.linkable = true;
+    osB.linkable = true;
+    s.host.frameRate("running");
+    osA.tick = { vsync: 990, target: 1006.7, committed: 1001, held: false, shown: NO_SHOWN };
+    osB.tick = { vsync: 990, target: 1006.7, committed: 995, held: false, shown: NO_SHOWN };
+    // A tick for 998 is owed to B, which has not drawn since 995.
+    expect(s.host.committed()).toEqual({ oldest: 995, newest: 1001 });
+    osB.tick = { ...osB.tick, committed: 0 };
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
+    s.host.frameRate("paused");
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a draw left for later because two frames are in flight is counted", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await s.settle();
+    const before = s.render.backpressure();
+    osA.inFlight = 2;
+    a.setGeometry({ width: 420 });
+    // Still something to draw: the run loop keeps going, and the draw is
+    // counted as left for later, not presented.
+    const presents = osA.presents;
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(presents);
+    expect(s.render.backpressure()).toBe(before + 1);
+    osA.inFlight = 0;
+    s.host.pump();
+    expect(osA.presents).toBe(presents + 1);
+    expect(s.render.backpressure()).toBe(before + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("under display links, a popup is drawn once per vsync of its window's screen", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(
+      20,
+      20,
+      new Menu("Context").add(new Menu("First")).add(new Menu("Second")),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    osA.linkable = true;
+    s.host.frameRate("running");
+    const now = performance.now();
+    // Its window's screen ticked 2 ms ago; the popup has committed since
+    // (stamped ahead, so it stays committed for the whole test).
+    osA.tick = {
+      vsync: now - 2,
+      target: now + 14.667,
+      committed: now + 1e6,
+      held: false,
+      shown: NO_SHOWN,
+    };
+    menu.tick = { vsync: 0, target: 0, committed: now + 1e6, held: false, shown: NO_SHOWN };
+    const presents = menu.presents;
+    // The pointer moves over its rows: something to draw, left for its vsync.
+    const { width, height } = menu.rect;
+    s.native.push(menu, 2, { 2: width / 2, 3: height / 4, 8: 0 });
+    s.native.push(menu, 2, { 2: width / 2, 3: (height * 3) / 4, 8: 0 });
+    expect(s.host.pump()).toBe(true);
+    expect(menu.presents).toBe(presents);
+    // Not committed since its screen's vsync: drawn.
+    menu.tick = { ...menu.tick, committed: now - 20 };
+    s.host.pump();
+    expect(menu.presents).toBeGreaterThan(presents);
+    // Its commit counts among the windows' newest.
+    menu.tick = { ...menu.tick, committed: now + 2e6 };
+    expect(s.host.committed().newest).toBe(now + 2e6);
   } finally {
     s.dispose();
   }

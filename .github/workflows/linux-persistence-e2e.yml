@@ -35,7 +35,9 @@ concurrency:
 
 jobs:
   persistence:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    # Long-running acceptance lane (timeout 180m) with a 1.75 GiB state-disk SAB
+    # plus headed Chromium/SwiftShader: needs the 8 GB heavy pool (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4.2.2
@@ -44,7 +46,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -58,6 +60,7 @@ jobs:
       - name: Headed install, cold-boot, rollback, mode-switch, and reset acceptance
         env:
           HEADED: "1"
+          LINUX_PERSISTENCE_BROWSER_ARGS: "--use-angle=swiftshader,--enable-unsafe-swiftshader"
           LINUX_BOOT_TIMEOUT_MS: "3600000"
           LINUX_COMMAND_TIMEOUT_MS: "900000"
           LINUX_ACCEPTANCE_SCOPE: ${{ inputs.scope || 'full' }}

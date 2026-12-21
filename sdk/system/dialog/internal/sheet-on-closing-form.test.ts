@@ -6,7 +6,6 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 // retired owner. Reachability reads the window's presence, not isClosed().
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { Form } from "../../../gui/form.ts";
 import { Window } from "../../../gui/toolkit.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
@@ -16,7 +15,7 @@ import { createDesktopWindowMounts } from "../../windows/internal/browser-window
 import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
-import { sheetIsReachableOn } from "./open-dialog.ts";
+import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import { createAppRuntime } from "../../apps/internal/app-runtime.ts";
 import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";
@@ -82,7 +81,7 @@ async function settle(): Promise<void> {
 }
 
 test("a form whose Unload runs is still a sheet's parent until its window goes", async () => {
-  const form = new Form().title("Note A").setBodySize(200, 100);
+  const form = new Window().title("Note A").setBodySize(200, 100);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const seen: boolean[] = [];

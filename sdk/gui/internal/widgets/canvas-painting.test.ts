@@ -284,6 +284,7 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
 test("a picture with no program thread goes to the desktop's one picture worker, in software", async () => {
   const { providePainterWorkers } = await import("../painter-workers.ts");
   const spawned: string[] = [];
+  let terminated = 0;
   const t = fakeThread();
   const options: unknown[] = [];
   providePainterWorkers((url) => {
@@ -299,7 +300,9 @@ test("a picture with no program thread goes to the desktop's one picture worker,
       post() {},
       onMessage: () => () => {},
       onError: () => () => {},
-      terminate() {},
+      terminate() {
+        terminated++;
+      },
     };
   });
   const host = recordingEnvironment();
@@ -320,8 +323,27 @@ test("a picture with no program thread goes to the desktop's one picture worker,
     "picture 7 frame=1 steps=1",
     "picture 7 frame=1 steps=1",
   ]);
-  for (const canvas of canvases) canvas.dispose();
+  const [first, last] = canvases;
+  first?.dispose();
+  // The worker outlives a canvas while another still uses it, but not past
+  // the desktop: taking the spawner out ends it at once (a native session
+  // exits on it), and a canvas that lets go afterwards arms no linger.
+  expect(terminated).toBe(0);
   providePainterWorkers(null);
+  expect(terminated).toBe(1);
+  const delays: (number | undefined)[] = [];
+  const realSet = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    delays.push(ms);
+    return realSet(fn, ms);
+  }) as typeof setTimeout;
+  try {
+    last?.dispose();
+  } finally {
+    globalThis.setTimeout = realSet;
+  }
+  expect(delays).not.toContain(30_000);
+  expect(terminated).toBe(1);
 });
 
 for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as const) {
@@ -452,31 +474,11 @@ test("a canvas printed as paper draws in software; one on screen keeps WebGL", a
   screen.dispose();
 });
 
-test("a thread that draws nothing refuses a Paint handler and never takes the surface", () => {
-  const host = recordingEnvironment();
-  const t = fakeThread();
-  const thread: DrawingThread = { ...t.thread, unavailable: "No drawing here" };
-  const canvas = new Canvas();
-  expect(() => canvas.onPaint(() => {}, thread)).toThrow("No drawing here");
-  // The window's thread says the same for a handler given none.
-  const windowed = new Canvas();
-  setWindowDrawing(windowed, thread);
-  expect(() => windowed.onPaint(() => {})).toThrow("No drawing here");
-  widgetKernel(canvas).mount(host.renderer, "refused", host.environment);
-  for (const width of [200, 240])
-    expect(() => {
-      host.renderer.emit({ type: "resize", id: canvas.id, width, height: 100 });
-    }).not.toThrow();
-  expect(t.log).toEqual([]);
-});
-
-test("a picture on a window whose thread draws nothing is drawn by the host's picture thread", () => {
+test("a picture on a window with no drawing thread is drawn by the host's picture thread", () => {
   const host = recordingEnvironment();
   const release = providePictureThread(pictureReplayThread());
   try {
-    const t = fakeThread();
     const canvas = new Canvas();
-    setWindowDrawing(canvas, { ...t.thread, unavailable: "No drawing here" });
     const picture: readonly PictureCommand[] = [{ op: "clear", args: ["#123456"] }];
     canvasPicture(canvas, picture);
     widgetKernel(canvas).mount(host.renderer, "shape", host.environment);
@@ -485,9 +487,7 @@ test("a picture on a window whose thread draws nothing is drawn by the host's pi
       target: { type: "drawing-command-stream", displayPaced: true },
     });
     host.renderer.emit({ type: "resize", id: canvas.id, width: 40, height: 30 });
-    // The window's thread is never asked; the renderer gets the whole
-    // picture and its commit.
-    expect(t.log).toEqual([]);
+    // The renderer gets the whole picture and its commit.
     const actions = host.renderer.commands.flatMap((command) =>
       "action" in command ? [command.action] : [],
     );

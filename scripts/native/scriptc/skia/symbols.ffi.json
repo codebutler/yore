@@ -1071,6 +1071,48 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_loop_vsyncs",
+      "symbol": "ys_loop_vsyncs",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_presents",
+      "symbol": "ys_loop_presents",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_now",
+      "symbol": "ys_loop_now",
+      "params": [],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_loop_uninstall",
+      "symbol": "ys_loop_uninstall",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_stats",
+      "symbol": "ys_loop_stats",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_frame",
+      "symbol": "ys_loop_frame",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_wait",
+      "symbol": "ys_loop_wait",
+      "params": ["i32", "f64"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_cursor",
       "symbol": "ys_app_cursor",
       "params": ["u32", "i32", "mutable-bytes", "i32", "i32", "i32", "i32"],
@@ -1107,8 +1149,26 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_window_frame_rate",
+      "symbol": "ys_window_frame_rate",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_window_frame",
+      "symbol": "ys_window_frame",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_window_set_rect",
       "symbol": "ys_window_set_rect",
+      "params": ["u32", "i32", "i32", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_window_animate_rect",
+      "symbol": "ys_window_animate_rect",
       "params": ["u32", "i32", "i32", "i32", "i32"],
       "returns": "i32"
     },

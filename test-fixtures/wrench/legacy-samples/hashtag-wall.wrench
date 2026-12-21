@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Hashtag Wall
   description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: HashtagWall
       text: "#yore Wall"
       width: 380
@@ -76,18 +76,17 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "system/nostr" for Nostr, NostrNote
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
 
       // Every note on Nostr tagged #yore, newest first. The subscription
       // hands over the stored ones, then each new one as it arrives, from
       // anyone — Chirp included. A post is a kind-1 note tagged "t: yore",
       // signed with your key.
-      class HashtagWall is Form {
+      class HashtagWall is Window {
         _posting as Bool
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _posting = false
           Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n as NostrNote|
             // The wall shows the notes cell (its Items), newest first.

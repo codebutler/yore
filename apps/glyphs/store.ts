@@ -80,11 +80,10 @@ export const SETS: IconSet[] = [
   },
   { id: "yore", label: "Custom", dir: "yore", mono: true },
   {
-    id: "dotto",
-    label: "Dotto Emoji",
-    dir: "dotto",
+    id: "yoremoji",
+    label: "Yoremoji",
+    dir: "yore/yoremoji",
     mono: false,
-    source: "https://github.com/meritite-union/dotto-emoji",
   },
 ];
 export const SET_BY_ID: Record<string, IconSet> = Object.fromEntries(SETS.map((s) => [s.id, s]));
@@ -118,7 +117,7 @@ export const SIDEBAR_GROUPS: Array<{
     items: [
       { id: "noun-project", label: "Noun Project" },
       { id: "yore", label: "Custom" },
-      { id: "dotto", label: "Dotto Emoji" },
+      { id: "yoremoji", label: "Yoremoji" },
     ],
   },
 ];
@@ -130,7 +129,7 @@ export interface NounAttribution {
 }
 export interface GlyphData {
   manifest: Partial<Record<string, string[]>>;
-  dottoFileToEmoji: Record<string, string>;
+  yoremojiFileToEmoji: Record<string, string>;
   // The checked source also retains its human-readable _comment metadata.
   nounAttribution: Record<string, NounAttribution | string>;
 }
@@ -169,15 +168,15 @@ function attributionRecord(value: unknown): value is Record<string, NounAttribut
  * Valid source records are retained, including Noun Project's comment. */
 export function admitGlyphData(
   manifest: unknown,
-  dottoMap: unknown,
+  yoremojiMap: unknown,
   nounAttribution: unknown,
 ): GlyphData {
   if (!manifestRecord(manifest)) throw new TypeError("Invalid icon manifest");
-  if (!emojiRecord(dottoMap)) throw new TypeError("Invalid Dotto emoji map");
+  if (!emojiRecord(yoremojiMap)) throw new TypeError("Invalid Yoremoji map");
   if (!attributionRecord(nounAttribution)) throw new TypeError("Invalid Noun Project attribution");
-  const dottoFileToEmoji: Record<string, string> = {};
-  for (const [emoji, file] of Object.entries(dottoMap)) dottoFileToEmoji[file] = emoji;
-  return { manifest, dottoFileToEmoji, nounAttribution };
+  const yoremojiFileToEmoji: Record<string, string> = {};
+  for (const [emoji, file] of Object.entries(yoremojiMap)) yoremojiFileToEmoji[file] = emoji;
+  return { manifest, yoremojiFileToEmoji, nounAttribution };
 }
 
 export interface Pair {
@@ -185,8 +184,8 @@ export interface Pair {
   file: string;
 }
 
-// Load manifest + dotto emoji map + noun-project attribution in parallel and
-// invert the dotto map (emoji → file becomes file → emoji, what the tiles and
+// Load manifest + Yoremoji map + noun-project attribution in parallel and
+// invert the yoremoji map (emoji → file becomes file → emoji, what the tiles and
 // statusbar look up by). Each fetch degrades to {} so a missing sidecar file
 // never blanks the whole browser.
 export async function loadGlyphData(
@@ -199,12 +198,12 @@ export async function loadGlyphData(
         console.warn(`[glyphs] could not load ${path}:`, error);
         return {};
       });
-  const [manifest, dottoMap, nounAttribution] = await Promise.all([
+  const [manifest, yoremojiMap, nounAttribution] = await Promise.all([
     json(ICONS_ROOT + "manifest.json", (value) => {
       if (!manifestRecord(value)) throw new TypeError("Invalid icon manifest");
       return value;
     }),
-    json(ICONS_ROOT + "dotto/emoji-map.json", (value) => {
+    json(ICONS_ROOT + "yore/yoremoji/emoji-map.json", (value) => {
       if (!emojiRecord(value)) throw new TypeError("Invalid emoji map");
       return value;
     }),
@@ -213,7 +212,7 @@ export async function loadGlyphData(
       return value;
     }),
   ]);
-  return admitGlyphData(manifest, dottoMap, nounAttribution);
+  return admitGlyphData(manifest, yoremojiMap, nounAttribution);
 }
 
 // The set×manifest join: every (set, file) pair for the active set — or for
@@ -232,6 +231,15 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
 
 // The query filter — `query` is already trimmed + lowercased by the view's
 // debounce; an empty query passes the join through untouched.
-export function filterPairs(pairs: Pair[], query: string): Pair[] {
-  return query ? pairs.filter((p) => p.file.toLowerCase().includes(query)) : pairs;
+export function filterPairs(
+  pairs: Pair[],
+  query: string,
+  yoremojiFileToEmoji?: Record<string, string>,
+): Pair[] {
+  if (!query) return pairs;
+  return pairs.filter(
+    (p) =>
+      p.file.toLowerCase().includes(query) ||
+      (p.set.id === "yoremoji" && !!yoremojiFileToEmoji?.[p.file]?.includes(query)),
+  );
 }

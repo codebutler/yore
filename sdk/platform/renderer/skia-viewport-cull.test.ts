@@ -108,7 +108,7 @@ for (const scale of [1, 1.5, 2])
                 }
               : undefined,
             false,
-            mode === "viewport" ? (id) => extents.get(id) : false,
+            mode === "viewport" ? { kind: "node", get: (id) => extents.get(id) } : false,
           );
         });
       } finally {
@@ -245,7 +245,7 @@ for (const scale of [1, 1.5, 2])
           undefined,
           undefined,
           false,
-          fullVisibility ? (id) => extents.get(id) : false,
+          fullVisibility ? { kind: "node", get: (id) => extents.get(id) } : false,
         );
       } finally {
         canvas.restore();
@@ -373,6 +373,7 @@ for (const windowed of [true, false])
       tree.visible = true;
       const paint = tree.painter.paint.bind(tree.painter);
       let saves = 0;
+      let draws = 0;
       let boundedLayers = 0;
       tree.painter.paint = (...args) => {
         if (unculled) args[7] = false;
@@ -382,10 +383,17 @@ for (const windowed of [true, false])
           save = canvas.save,
           // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
           // oxlint-disable-next-line typescript/unbound-method
+          drawRect = canvas.drawRect,
+          // Capture the exact diagnostic hook for receiver-preserving forwarding or restoration after the probe.
+          // oxlint-disable-next-line typescript/unbound-method
           saveLayer = canvas.saveLayer;
         canvas.save = function () {
           saves++;
           return save.call(this);
+        };
+        canvas.drawRect = function (...rectArgs) {
+          draws++;
+          drawRect.apply(this, rectArgs);
         };
         canvas.saveLayer = function (paint, bounds, ...rest) {
           if (bounds) boundedLayers++;
@@ -398,6 +406,7 @@ for (const windowed of [true, false])
           }
         } finally {
           canvas.save = save;
+          canvas.drawRect = drawRect;
           canvas.saveLayer = saveLayer;
         }
       };
@@ -407,6 +416,7 @@ for (const windowed of [true, false])
         rows,
         draw() {
           saves = 0;
+          draws = 0;
           boundedLayers = 0;
           mount.flush();
           tree.flush();
@@ -417,6 +427,7 @@ for (const windowed of [true, false])
           renderer.drawSurface(target, [tree]);
           return {
             saves,
+            draws,
             boundedLayers,
             pixels: requireFixture(
               surface.getCanvas().readPixels(0, 0, {
@@ -446,9 +457,12 @@ for (const windowed of [true, false])
         const a = culled.draw(),
           b = full.draw();
         expect(a.pixels).toEqual(b.pixels);
-        if (top > 0) expect(a.saves).toBeLessThan(50);
+        if (top > 0) {
+          expect(a.saves).toBeLessThan(50);
+          expect(a.draws).toBeLessThan(50);
+        }
         if (windowed && top >= 66) expect(a.boundedLayers).toBe(1);
-        expect(b.saves).toBeGreaterThan(300);
+        expect(b.draws).toBeGreaterThan(300);
         await Bun.sleep(0);
       }
       // Geometry and scene revisions both retire the old extent map.

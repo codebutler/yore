@@ -8,7 +8,10 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
 import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
+import { bindIosAppPlatform } from "./ios-app/bindings.ts";
+import type { StandalonePlatform } from "./unavailable.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
+import type { SingleAppBinding } from "./macos-app/runtime.ts";
 import { openSharedYoreStore } from "./macos-app/shared-store.ts";
 import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
@@ -27,12 +30,11 @@ import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
 import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
 import { controlBounds, onWindowResize } from "../../sdk/platform/display.ts";
-import { fontsReady } from "../../sdk/platform/fonts.ts";
 import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
 import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
-import { createSpeechAudio } from "../../sdk/platform/speech.ts";
+import { createAudioOutput, type AudioDriver } from "../../sdk/platform/native/audio/output.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { writeLocalStorage } from "../../sdk/platform/storage.ts";
 import {
@@ -67,8 +69,8 @@ function expectedRootBindings(platform: Platform): SeamName[] {
   return SEAMS.filter((entry) => {
     const owner = entry.owner[platform];
     if (platform === "yoreos" && "adapters" in entry) return false;
-    // Only the macOS root stubs what it does not provide.
-    if (owner === "unavailable") return platform === "macos-app" && !("unbound" in entry);
+    // Only the standalone roots stub what they do not provide.
+    if (owner === "unavailable") return platform !== "yoreos" && !("unbound" in entry);
     return true;
   })
     .map((entry) => entry.seam)
@@ -121,69 +123,132 @@ test("a seam a host already bound makes the root refuse to boot", async () => {
   }
 });
 
-test("the macOS app root binds what it provides and stubs what it does not", async () => {
-  const profile = await mkdtemp(join(tmpdir(), "yore-seams-macos-"));
-  const path = join(profile, "package.ts");
-  await writeAppPackage("glyphs", path);
-  const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
-  const home = join(profile, "home");
-  await mkdir(join(home, "Documents"), { recursive: true });
-  const ops = { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home };
-  const storage = createNativeStorage(profile);
-  const screen = recordingWindowEnvironment(800, 600);
-  const environment = new UiEnvironment(
-    {
-      ...screen.environment.services,
-      assets: { read: async (p) => new Uint8Array(await readFile(resolve(repository, p))) },
+/** An audio driver with no device: streams take what is put and hold it. */
+function silentAudioDriver(): AudioDriver {
+  let next = 0;
+  const queued = new Map<number, number>();
+  return {
+    ensure() {},
+    open() {
+      queued.set(++next, 0);
+      return next;
     },
-    (widget, owner, options) =>
-      widgetKernel(widget).mount(screen.renderer, "recording", owner, options),
-  );
-  const timer = setInterval(() => {
-    screen.scheduler.advance(16);
-  }, 16);
-  const recording = recordSeamBindings();
-  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
-  const release = bindMacosAppPlatform(storage, ops, shared.identity);
-  try {
-    const files = createRealFileSystem({
-      ops: realFileOperations(),
-      appDataRoot: join(profile, "support"),
-    });
-    // Every optional binding: a seam the macOS app binds only for an app
-    // that reaches it is bound here, as the `owner` column says it can be.
-    const session = await startPackagedSession(appPackage, files, {
-      environment,
-      platform: testHostPlatform({ isApple: true }).platform,
-      onSuspend: () => () => {},
-      preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-      bindings: await loadBindings(SERVICE_BINDINGS),
-      clipboard: {
-        readText: () => Promise.resolve(null),
-        writeText: () => Promise.resolve(false),
-        readImage: () => Promise.resolve(null),
-        writeImage: () => Promise.resolve(false),
-      },
-    });
-    await session.dispose();
-  } finally {
-    recording.stop();
-    release();
-    shared.dispose();
-    clearInterval(timer);
-    environment.dispose();
-    screen.environment.dispose();
-    storage.dispose();
-    await rm(profile, { recursive: true, force: true });
-  }
-  expect(recording.seams().sort()).toEqual(expectedRootBindings("macos-app"));
-}, 30_000);
+    format() {},
+    put(id, data) {
+      queued.set(id, (queued.get(id) ?? 0) + data.byteLength);
+    },
+    queued: (id) => queued.get(id) ?? 0,
+    gain() {},
+    readGain: () => 1,
+    flush() {},
+    close(id) {
+      queued.delete(id);
+    },
+    dispose() {},
+  };
+}
 
-// Each seam the macOS app stubs, reached the way a program reaches it.
+/** Binds a standalone root as its launcher does (iOS reads its screen from
+ *  the window; these fakes give it a phone's). */
+function bindStandaloneRoot(
+  platform: StandalonePlatform,
+  ...args: Parameters<typeof bindMacosAppPlatform>
+): () => void {
+  if (platform === "macos-app") return bindMacosAppPlatform(...args);
+  return bindIosAppPlatform(...args, () => ({ width: 402, height: 874 }));
+}
+
+const STANDALONE_ROOTS: ReadonlyArray<{
+  platform: StandalonePlatform;
+  name: string;
+  message: RegExp;
+}> = [
+  { platform: "macos-app", name: "macOS", message: / is not available in a standalone app$/ },
+  { platform: "ios-app", name: "iOS", message: / is not available in the iOS app$/ },
+];
+
+for (const { platform, name } of STANDALONE_ROOTS)
+  test(`the ${name} app root binds what it provides and stubs what it does not`, async () => {
+    const profile = await mkdtemp(join(tmpdir(), "yore-seams-macos-"));
+    const path = join(profile, "package.ts");
+    await writeAppPackage("glyphs", path);
+    const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
+    const home = join(profile, "home");
+    await mkdir(join(home, "Documents"), { recursive: true });
+    const ops = {
+      ...bunRealFileOperations(() => Promise.resolve(null)),
+      homeDirectory: () => home,
+    };
+    const storage = createNativeStorage(profile);
+    const screen = recordingWindowEnvironment(800, 600);
+    const environment = new UiEnvironment(
+      {
+        ...screen.environment.services,
+        assets: { read: async (p) => new Uint8Array(await readFile(resolve(repository, p))) },
+      },
+      (widget, owner, options) =>
+        widgetKernel(widget).mount(screen.renderer, "recording", owner, options),
+    );
+    const timer = setInterval(() => {
+      screen.scheduler.advance(16);
+    }, 16);
+    const recording = recordSeamBindings();
+    // A sound output over no device: what the sound bindings play through.
+    const output = createAudioOutput(silentAudioDriver());
+    const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    const release = bindStandaloneRoot(platform, storage, ops, shared.identity);
+    try {
+      const files = createRealFileSystem({
+        ops: realFileOperations(),
+        appDataRoot: join(profile, "support"),
+      });
+      // Every optional binding: a seam the macOS app binds only for an app
+      // that reaches it is bound here, as the `owner` column says it can be.
+      const session = await startPackagedSession(appPackage, files, {
+        platformName: platform,
+        environment,
+        platform: testHostPlatform({ isApple: true }).platform,
+        onSuspend: () => () => {},
+        preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
+        // As the Bun build gives them: with its native library (which the
+        // PDF engine would load with the first PDF; none opens here).
+        // The iOS build leaves out the macOS-only rows (PDFKit).
+        bindings: (
+          await loadBindings(
+            SERVICE_BINDINGS.filter((row) => platform === "macos-app" || !row.macOnly),
+          )
+        ).map(
+          (bind): SingleAppBinding =>
+            (host) =>
+              bind({ ...host, ffiLibrary: join(profile, "libyore-skia.dylib") }),
+        ),
+        clipboard: {
+          readText: () => Promise.resolve(null),
+          writeText: () => Promise.resolve(false),
+          readImage: () => Promise.resolve(null),
+          writeImage: () => Promise.resolve(false),
+        },
+        audio: () => output,
+      });
+      await session.dispose();
+    } finally {
+      recording.stop();
+      release();
+      output.dispose();
+      shared.dispose();
+      clearInterval(timer);
+      environment.dispose();
+      screen.environment.dispose();
+      storage.dispose();
+      await rm(profile, { recursive: true, force: true });
+    }
+    expect(recording.seams().sort()).toEqual(expectedRootBindings(platform));
+  }, 30_000);
+
+// Each seam the standalone apps stub, reached the way a program reaches it.
 const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindBootPresentation: [() => mountBootCurtain()],
   bindDisplayHost: [() => controlBounds("x"), () => onWindowResize(() => {})],
-  bindFontsReady: [() => fontsReady()],
   bindImageScalingHost: [
     () => scaleImage(new Blob(), { maxDim: 1 }),
     () => sampleImage(new Blob(), 1),
@@ -197,7 +262,6 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindServiceStorageHost: [
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],
-  bindSpeechAudio: [() => createSpeechAudio()],
   // An alert with Talking Alerts on (with them off the announcer is not asked).
   bindAlertAnnouncer: [
     () => {
@@ -208,40 +272,43 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindWebDocumentHost: [() => webDocumentHost().prepare("")],
 };
 
-test("every seam the macOS app stubs throws the unavailable error when reached", async () => {
-  const stubbed = SEAMS.filter(
-    (entry) => entry.owner["macos-app"] === "unavailable" && !("unbound" in entry),
-  ).map((entry) => entry.seam);
-  expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
-  const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
-  const storage = createNativeStorage(profile);
-  const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
-  const release = bindMacosAppPlatform(
-    storage,
-    bunRealFileOperations(() => Promise.resolve(null)),
-    shared.identity,
-  );
-  try {
-    for (const seam of stubbed) {
-      const reaches = STUBBED[seam];
-      if (!reaches) throw new Error(`no probe for ${seam}`);
-      for (const reach of reaches) {
-        expect(await failure(reach)).toMatch(/ is not available in a standalone app$/);
+for (const { platform, name, message } of STANDALONE_ROOTS)
+  test(`every seam the ${name} app stubs throws the unavailable error when reached`, async () => {
+    const stubbed = SEAMS.filter(
+      (entry) => entry.owner[platform] === "unavailable" && !("unbound" in entry),
+    ).map((entry) => entry.seam);
+    expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
+    const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
+    const storage = createNativeStorage(profile);
+    const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
+    const release = bindStandaloneRoot(
+      platform,
+      storage,
+      bunRealFileOperations(() => Promise.resolve(null)),
+      shared.identity,
+    );
+    try {
+      for (const seam of stubbed) {
+        const reaches = STUBBED[seam];
+        if (!reaches) throw new Error(`no probe for ${seam}`);
+        for (const reach of reaches) {
+          expect(await failure(reach)).toMatch(message);
+        }
       }
+    } finally {
+      release();
+      shared.dispose();
+      storage.dispose();
+      await rm(profile, { recursive: true, force: true });
     }
-  } finally {
-    release();
-    shared.dispose();
-    storage.dispose();
-    await rm(profile, { recursive: true, force: true });
-  }
-});
+  });
 
-test("the browser entry's import graph never reaches the macOS app root", () => {
+test("the browser entry's import graph never reaches a standalone app root", () => {
   const graph = inspectImportGraph({
     root: ROOT,
     entries: ["shell/main.ts"],
-    forbidden: (name: string) => name.startsWith("shell/platforms/macos-app/"),
+    forbidden: (name: string) =>
+      name.startsWith("shell/platforms/macos-app/") || name.startsWith("shell/platforms/ios-app/"),
     // Vendored code never imports the shell; its own graph is not ours to walk.
     trusted: (name: string) => name.startsWith("vendor/") || name.startsWith("node_modules/"),
   });

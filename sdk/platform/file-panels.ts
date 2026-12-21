@@ -37,6 +37,11 @@ export interface FilePanelRequest {
 
 /** A host's file panels. */
 export interface FilePanelHost {
+  /** Whether a dialog may show this host's file browser inside itself, as
+   *  the document dialog's Existing tab does: true for the Yore picker, whose
+   *  browse view the shell installs. False for panels that only stand alone
+   *  (the Mac's NSOpenPanel), which a dialog opens with `pick` instead. */
+  readonly embeddable: boolean;
   /** The paths picked, or null when the user cancelled. */
   pick(request: FilePanelRequest, signal?: AbortSignal): Promise<string[] | null>;
   /** Moves an item to the Trash; resolves with where it went. */

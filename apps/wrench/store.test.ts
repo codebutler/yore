@@ -7,11 +7,11 @@ import {
   setMobileOverride,
   setProp,
   withMobileOverrides,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { createWrenchStore, memoryClipboard, mobilePreviewItems } from "./store.ts";
 
-function seeded(): FormDoc {
+function seeded(): WindowDoc {
   return addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
 }
 
@@ -101,7 +101,7 @@ describe("createWrenchStore", () => {
 
   test("click-to-place creates at the default size, selects it, and returns to the pointer", () => {
     const store = createWrenchStore(blankForm());
-    const edits: FormDoc[] = [];
+    const edits: WindowDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
     store.armCreate("Text");
     expect(store.tool.get()).toEqual({ kind: "create", token: "Text" });
@@ -188,7 +188,7 @@ describe("createWrenchStore", () => {
     expect(before).toMatchObject({ width: 120, height: 40 });
     store.resizeForm(600, 400);
     expect(store.formSize.get()).toEqual({ width: 600, height: 400 });
-    expect(store.status.get()).toBe("Form1 — 600 × 400");
+    expect(store.status.get()).toBe("Window1 — 600 × 400");
     // Items carry the registry minimum so the widget clamps per control.
     expect(before).toMatchObject({ minWidth: 20, minHeight: 20 });
   });
@@ -263,7 +263,7 @@ import { formatShortcut, parseChord } from "../../sdk/gui/shortcuts.ts";
 describe("history", () => {
   test("one undo step per gesture kind; undo/redo restore through the edit funnel", () => {
     const store = createWrenchStore(blankForm());
-    const edits: FormDoc[] = [];
+    const edits: WindowDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
     expect(store.history.canUndo()).toBe(false);
     store.applyChange({
@@ -362,7 +362,7 @@ describe("history", () => {
     expect(store.history.canUndo()).toBe(false);
     expect(store.editProperty({ key: "name", value: "go", phase: "commit" })).toBeNull();
     expect(store.doc.get().controls[0]?.name).toBe("go");
-    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "go  Button"]);
+    expect(store.objects.get().map((o) => o.label)).toEqual(["Window1  Window", "go  Button"]);
     expect(store.status.get()).toBe("go — 40, 60 × 100 × 30");
   });
 
@@ -419,7 +419,7 @@ describe("Properties window signals", () => {
     expect(store.selectedObject.get()).toBe(a);
     store.selectObject("");
     expect(store.selection.get()).toEqual([]);
-    expect(store.values.get()).toMatchObject({ name: "Form1", width: 480 });
+    expect(store.values.get()).toMatchObject({ name: "Window1", width: 480 });
     // A multi-selection edit applies to all.
     store.selection.set([a, b]);
     store.editProperty({ key: "text", value: "Both", phase: "commit" });
@@ -599,7 +599,7 @@ describe("code (F4)", () => {
     const caret = store.ensureHandler("button1", "Click");
     expect(store.doc.get().controls[0].handlers).toEqual({ Click: "button1Click" });
     const code = store.code.get();
-    expect(code).toContain('import "gui/toolkit" for PressSample, Button\n');
+    expect(code).toContain('import "gui/toolkit" for Window, PressSample, Button\n');
     expect(code).toContain("  button1Click(e as PressSample(of Button)) {\n    \n  }");
     expect(caret).toEqual({
       line: code.split("\n").findIndex((l) => l.includes("button1Click")) + 2,
@@ -635,7 +635,9 @@ describe("code (F4)", () => {
     store.selection.set([]);
     store.editProperty({ key: "name", value: "Main", phase: "commit" });
     expect(store.doc.get().form.name).toBe("Main");
-    expect(store.code.get()).toStartWith(`import "gui/form" for Form\n\nclass Main is Form {`);
+    expect(store.code.get()).toStartWith(
+      `import "gui/toolkit" for Window\n\nclass Main is Window {`,
+    );
   });
 
   test("a live Run locks the form but not its code (Edit and Continue)", () => {
@@ -698,14 +700,14 @@ describe("Outline panel", () => {
     expect(store.code.get()).toContain("  button1Click(e as PressSample(of Button)) {");
     // Not bound to the selection: nothing was selected.
     expect(store.selection.get()).toEqual([]);
-    expect(store.renameObject("c_b", "go")).toBe("There is already a control named go on Form1.");
+    expect(store.renameObject("c_b", "go")).toBe("There is already a control named go on Window1.");
     expect(store.renameObject("c_b", "Text")).toMatch(/lowercase letter/);
     expect(store.renameObject("c_b", "hide")).toMatch(/member of every form/);
     expect(store.renameObject("", "form1")).toMatch(/capital letter/);
     expect(store.renameObject("", "Main")).toBeNull();
-    expect(store.code.get()).toContain("class Main is Form {");
+    expect(store.code.get()).toContain("class Main is Window {");
     store.history.undo();
-    expect(store.doc.get().form.name).toBe("Form1");
+    expect(store.doc.get().form.name).toBe("Window1");
     store.history.undo();
     expect(store.doc.get().controls[0].name).toBe("button1");
     // Then the step that wired the handler.
@@ -786,7 +788,7 @@ describe("Outline panel", () => {
 });
 
 describe("containers (F8)", () => {
-  function framed(): FormDoc {
+  function framed(): WindowDoc {
     return addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
@@ -1185,13 +1187,13 @@ describe("shared handlers in the designer (F11)", () => {
     const store = createWrenchStore(two());
     expect("caret" in store.newHandler("Load", "loaded")).toBe(true);
     expect(store.doc.get().form.handlers).toEqual({ Load: "loaded" });
-    expect(store.doc.get().code).toContain("  loaded(e as FormLoadEvent) {");
+    expect(store.doc.get().code).toContain("  loaded(e as WindowLoadEvent) {");
     expect(store.values.get()["on:Load"]).toBe("loaded");
   });
 
   test("double-click on a control with a shared Click opens that method", () => {
     const store = createWrenchStore(
-      setCode(two(), "class Form1 is Form {\n  shared(e) {\n    System.print(e)\n  }\n}\n"),
+      setCode(two(), "class Window1 is Window {\n  shared(e) {\n    System.print(e)\n  }\n}\n"),
     );
     store.selection.set(["l1"]);
     // Only a method the form has is offered.
@@ -1284,7 +1286,7 @@ describe("sizing (Fixed / Hug / Fill)", () => {
 });
 
 describe("grid Row Sizes in the designer", () => {
-  function gridForm(): FormDoc {
+  function gridForm(): WindowDoc {
     let d = addControl(blankForm(), "Box", {
       rect: { x: 10, y: 10, width: 300, height: 200 },
       id: "g",
@@ -1375,7 +1377,7 @@ describe("grid Row Sizes in the designer", () => {
 describe("the component tray (F16.3)", () => {
   test("add selects the item; its rows edit, rename and delete as single steps; a control pick clears it", () => {
     const store = createWrenchStore(seeded());
-    const edits: FormDoc[] = [];
+    const edits: WindowDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
     const id = requiredFixtureValue(
       store.addTrayItem("Signal"),
@@ -1494,7 +1496,7 @@ describe("bound rows (F16.4)", () => {
       rect: { x: 10, y: 10 },
     }).doc;
     const store = createWrenchStore(doc);
-    const edits: FormDoc[] = [];
+    const edits: WindowDoc[] = [];
     store.onEdit((next) => edits.push(next));
     store.selection.set(["table"]);
     const table = {
@@ -1526,7 +1528,7 @@ describe("bound rows (F16.4)", () => {
 
   test("bind, rebind, two-way and unbind are single steps on the selected control; the grid's bound map follows", () => {
     const store = createWrenchStore(seeded());
-    const edits: FormDoc[] = [];
+    const edits: WindowDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
     expect(store.bindFormula("text", "x", false)).toMatch(/Select one control/);
     store.selection.set(["c_a"]);

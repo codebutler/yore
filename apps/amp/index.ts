@@ -56,6 +56,7 @@ import {
   BACKEND_OPTIONS,
   formatTime,
   libraryFromEntries,
+  isAudioEntry,
   isMidiEntry,
   nowPlayingTitle,
   pickAdjacentIndex,
@@ -1129,7 +1130,7 @@ export function create() {
       await show();
       return openAndPlay({ kind: "midi", file: entry.path, title: nowPlayingTitle(entry) });
     }
-    if (entry.kind === "audio") return openAudioEntry(entry);
+    if (isAudioEntry(entry)) return openAudioEntry(entry);
     if (!entry.file) return;
     const title = entry.artist
       ? entry.artist + " · " + (entry.title ?? entry.file)

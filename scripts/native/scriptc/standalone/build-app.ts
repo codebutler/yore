@@ -12,19 +12,24 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleVersion } from "./bundle.ts";
+import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
+import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
-import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { closeWrenModules, programWren } from "./wren-modules.ts";
+import { painterWorkerModules } from "./painter-workers.ts";
+import { audioTaskModules } from "./audio-tasks.ts";
+import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -33,6 +38,10 @@ export interface PackagedWapFile {
   readonly path: string;
   /** Its file, as a `file:` URL. */
   readonly url: string;
+  /** The Wrench libraries its project imports: each file's `file:` URL by
+   *  the name the imports give it (`@libraries/Card Table.wrench`). The
+   *  package carries their texts. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 /** What `writeAppPackage` wrote. */
@@ -79,7 +88,16 @@ async function writeWapPackage(
   for (const entry of entries)
     if (entry.kind === "wallpaper" || entry.kind === "saver")
       console.log(`skipped ${entry.id} (${entry.kind}): ${APPS_ONLY}`);
-  const modules = closeWrenModules(await programWrenImports(project));
+  const reached = await programWren(
+    project,
+    Object.fromEntries(
+      Object.entries(wap.libraries ?? {}).map(([name, url]) => [
+        name,
+        readFileSync(fileURLToPath(url), "utf8"),
+      ]),
+    ),
+  );
+  const modules = closeWrenModules(reached.imports);
   // The host adapters of the carried generated modules (a module whose
   // classes have no host side, generated so, has none).
   const library = GENERATED_MODULES.map((module) => module.path);
@@ -128,13 +146,15 @@ async function writeWapPackage(
       "import type { AppPackage } from " +
         JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
         ";",
-      "// The project the app runs, carried in the executable.",
+      "// The project the app runs and the Wrench libraries it imports, carried in",
+      "// the executable.",
       `const body = ${JSON.stringify(body)};`,
-      "const source = () => Promise.resolve(body);",
+      `const libraries: Readonly<Record<string, string>> = ${JSON.stringify(reached.libraries)};`,
+      "const carried = { text: () => Promise.resolve(body), libraries };",
       "export const appPackage: AppPackage = {",
       `  initialApp: ${JSON.stringify(id)},`,
       "  catalog: Object.fromEntries(",
-      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), source).filter(`,
+      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried).filter(`,
       `      ([entry]) => entry === ${JSON.stringify(id)},`,
       "    ),",
       "  ),",
@@ -152,6 +172,13 @@ async function writeWapPackage(
     ].sort(),
     bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
   };
+}
+
+/** The apps a package carries beside `manifest`'s own, by what the manifest
+ *  declares: one that installs disc packages carries Setup, the installer
+ *  that ensureDisc opens (packages/internal/install.ts). */
+export function companionApps(manifest: AppManifest): string[] {
+  return manifest.packages?.length ? ["installer"] : [];
 }
 
 /** Writes the package module of app `id` to `destination`: a native app's
@@ -174,14 +201,22 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
+    const companions = companionApps(manifest);
     writeFileSync(
       destination,
       [
         "import { manifest } from " + JSON.stringify(source) + ";",
+        ...companions.map(
+          (companion, i) =>
+            `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, "apps", companion, "manifest.ts"))};`,
+        ),
         "import type { AppPackage } from " +
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
-        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${JSON.stringify(id)}:manifest}};`,
+        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
+          `${JSON.stringify(id)}:manifest`,
+          ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
+        ].join(",")}}};`,
         "",
       ].join("\n"),
     );
@@ -192,7 +227,7 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets: creditAssets,
-      bindingEntries: [`apps/${id}/manifest.ts`],
+      bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
     };
   }
   const wap = findWap(id, waps);
@@ -237,15 +272,36 @@ export function stageBundleAssets(
   }
 }
 
+/** Where a Bun-compiled app's bundle keeps its parts: a macOS `.app`
+ *  (`Contents/MacOS/<id>`, `Contents/Resources/app`, the Skia library in
+ *  `Contents/Resources/native`), or an iOS `.app`, flat (`<App>.app/<id>`,
+ *  `<App>.app/app`, Skia linked into the executable). */
+export type PackagedLayout = "macos" | "ios";
+
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
- *  wren-worker-entry.ts): installs `Contents/Resources/app/` beside
- *  `Contents/MacOS/<Label>` as `Symbol.for("yore.packaged.resources")` before
- *  any module that reads it loads, never baking in the build checkout. */
-export function packagedResourceRootLines(): string[] {
+ *  each worker's entry): installs the bundle's resource folder (`layout`'s)
+ *  as `Symbol.for("yore.packaged.resources")` and its Skia library as
+ *  `Symbol.for("yore.packaged.native")` before any module that reads them
+ *  loads, never baking in the build checkout; and the executable's module
+ *  root, where its compiled entries are, as
+ *  `Symbol.for("yore.packaged.modules")` (a module worker's URL names its
+ *  entry there, compiled-resource-paths.mjs). Every entry sits at that root,
+ *  and `Bun.main` is the running realm's entry. */
+export function packagedResourceRootLines(layout: PackagedLayout = "macos"): string[] {
+  const resources =
+    layout === "ios"
+      ? '__yoreJoin(__yoreDirname(process.execPath), "app")'
+      : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app")';
+  const native =
+    layout === "ios"
+      ? "process.execPath"
+      : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/native/libyore-skia.dylib")';
   return [
     'import { dirname as __yoreDirname, join as __yoreJoin, resolve as __yoreResolve } from "node:path";',
     'import { pathToFileURL as __yorePathToFileURL } from "node:url";',
-    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.resources"), __yorePathToFileURL(__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app") + "/").href)) throw new TypeError("Cannot install packaged resource root");',
+    `if (!Reflect.set(globalThis, Symbol.for("yore.packaged.resources"), __yorePathToFileURL(${resources} + "/").href)) throw new TypeError("Cannot install packaged resource root");`,
+    `if (!Reflect.set(globalThis, Symbol.for("yore.packaged.native"), ${native})) throw new TypeError("Cannot install packaged native library");`,
+    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.modules"), new URL(".", __yorePathToFileURL(Bun.main)).href)) throw new TypeError("Cannot install packaged module root");',
   ];
 }
 
@@ -258,7 +314,10 @@ export function packagedResourceRootLines(): string[] {
  *  from the checkout by the repository's route (yoga/library.ts) unless
  *  `--yoga <libyore-yoga.dylib>` names a build, which must match the
  *  checkout. `--yoga-source <archive>` gives the route Yoga's pinned source
- *  archive the first time. What remains are the positional arguments. */
+ *  archive the first time. `--loop appkit` (with `--bun`) bakes
+ *  `YORE_NATIVE_LOOP=appkit` into the app and refuses a Bun without the
+ *  idle-wait hook (vendor/bun/README.md). What remains are the positional
+ *  arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
   const flags: {
@@ -270,12 +329,29 @@ function bundleFlags(args: readonly string[]) {
     version?: string;
     bun: boolean;
     aot: boolean;
+    loop?: "appkit";
+    /** An iOS app (`--ios-sim <template>` / `--ios <template>`): made from
+     *  the iOS Bun template the native host is linked into. */
+    ios?: { readonly target: IosTarget; readonly template: string };
+    sign?: string;
   } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
-    if (arg === "--bun") flags.bun = true;
+    if (arg === "--ios-sim" || arg === "--ios") {
+      const value = args[++i];
+      if (!value) throw new Error(`${arg} needs the iOS Bun template`);
+      flags.ios = { target: arg === "--ios" ? "device" : "simulator", template: resolve(value) };
+    } else if (arg === "--sign") {
+      const value = args[++i];
+      if (!value) throw new Error("--sign needs a codesign identity");
+      flags.sign = value;
+    } else if (arg === "--bun") flags.bun = true;
     else if (arg === "--aot") flags.aot = true;
-    else if (arg === "--version") {
+    else if (arg === "--loop") {
+      const value = args[++i];
+      if (value !== "appkit") throw new Error("--loop takes appkit (the default loop polls)");
+      flags.loop = value;
+    } else if (arg === "--version") {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
       flags.version = value;
@@ -289,9 +365,23 @@ function bundleFlags(args: readonly string[]) {
       flags[arg.slice(2) as "bundle" | "library" | "rtc" | "yoga"] = resolve(value);
     } else rest.push(arg);
   }
+  if (flags.ios) {
+    // The native host, Yoga and SDL are linked into the template: there is
+    // no library to carry, and an iOS loop polls.
+    if (!flags.bun || !flags.aot)
+      throw new Error("An iOS app is a Bun build compiled ahead of time: give --bun --aot");
+    if (!flags.bundle) throw new Error("An iOS app builds a bundle: give --bundle");
+    if (flags.library || flags.rtc || flags.yoga || flags.yogaSource || flags.loop)
+      throw new Error(
+        "An iOS app's native code is linked into its template: drop --library, --rtc, --yoga, --yoga-source and --loop",
+      );
+    return { flags, rest };
+  }
+  if (flags.sign) throw new Error("--sign signs an iOS app: give --ios");
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
+  if (flags.loop && !flags.bun) throw new Error("--loop appkit is a Bun build: give --bun");
   if (flags.yoga && !flags.bun) throw new Error("--yoga is for a Bun build: give --bun");
   if (flags.yogaSource && (!flags.bun || flags.yoga))
     throw new Error("--yoga-source is for a Bun build's own native Yoga: give --bun, not --yoga");
@@ -304,21 +394,26 @@ function bundleFlags(args: readonly string[]) {
  *  and its Wren worker. */
 export async function mainEntrySource(
   written: WrittenPackage,
-  { bun }: { bun: boolean },
+  { bun, loop, layout = "macos" }: { bun: boolean; loop?: "appkit"; layout?: PackagedLayout },
 ): Promise<string> {
   const wren = written.kind === "wap";
   const bindings = [
     ...new Set(
-      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)).map((row) =>
-        join(repository, row.binding),
-      ),
+      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
+        // A ScriptC executable cannot load a Bun-only row's library, and an
+        // iOS one has no macOS-only row's frameworks.
+        .filter((row) => (bun || !row.bunOnly) && (layout !== "ios" || !row.macOnly))
+        .map((row) => join(repository, row.binding)),
     ),
   ];
   return bun
     ? [
-        // The resource root is set from the bundle's Contents/Resources/app
-        // before any module that reads it loads.
-        ...packagedResourceRootLines(),
+        // The loop's mode (`--loop appkit`), before the macOS loop's module
+        // reads it; the environment may still choose another.
+        ...(loop ? [`process.env["YORE_NATIVE_LOOP"] ??= ${JSON.stringify(loop)};`] : []),
+        // The resource root is set from the bundle's resource folder before
+        // any module that reads it loads.
+        ...packagedResourceRootLines(layout),
         'const { appPackage } = await import("./package.ts");',
         ...(wren
           ? [
@@ -328,9 +423,13 @@ export async function mainEntrySource(
                 ");",
             ]
           : []),
-        "const { runBunPackagedApp } = await import(" +
-          JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
-          ");",
+        layout === "ios"
+          ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
+            JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
+            ");"
+          : "const { runBunPackagedApp } = await import(" +
+            JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
+            ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
@@ -348,14 +447,17 @@ export async function mainEntrySource(
               "import { bindPackagedWren } from " +
                 JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
                 ";",
-              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings);',
-              "try {",
             ]
           : []),
+        // A Wrench package's Wren workers go to the launcher, which stops
+        // them before the static Skia they draw with is disposed.
         'await runPackagedApp(appPackage,()=>new Worker(new URL("./bidi-worker.mjs",import.meta.url)),[' +
           bindings.map((_, i) => `binding${String(i)}`).join(",") +
-          "]);",
-        ...(wren ? ["} finally { await release(); }"] : []),
+          "]" +
+          (wren
+            ? ',()=>bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings)'
+            : "") +
+          ");",
         "",
       ].join("\n");
 }
@@ -365,15 +467,19 @@ export async function mainEntrySource(
  *  sets the resource root before anything that reads it loads, as main.ts
  *  does; its modules read their resources (wren.wasm, the hand-written
  *  library modules) from that root. */
-export async function bundleBunWrenWorker(source: string) {
+export async function bundleBunWrenWorker(
+  source: string,
+  workers: ReadonlyMap<string, string> = new Map(),
+  layout: PackagedLayout = "macos",
+  /** The worker's composition (a desktop's carries the debugger). */
+  program = fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url)),
+) {
   const entry = join(source, "wren-worker-entry.ts");
   writeFileSync(
     entry,
     [
-      ...packagedResourceRootLines(),
-      "await import(" +
-        JSON.stringify(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url))) +
-        ");",
+      ...packagedResourceRootLines(layout),
+      "await import(" + JSON.stringify(program) + ");",
       "",
     ].join("\n"),
   );
@@ -383,13 +489,151 @@ export async function bundleBunWrenWorker(source: string) {
     format: "esm",
     outdir: source,
     naming: "wren-worker.mjs",
-    plugins: [compiledResourcePaths(repository)],
+    plugins: [compiledResourcePaths(repository, workers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
   // One file: the bundle carries only it, so a split-off chunk would be lost.
   if (build.outputs.length !== 1)
     throw new Error(`The Wren worker bundled to ${String(build.outputs.length)} files, not one`);
   return join(source, "wren-worker.mjs");
+}
+
+/** Bundles the Bun build's painter worker (bun-painter-worker.ts) into
+ *  `<source>/painter-worker.mjs`, with `programs` (the repo-relative painter
+ *  programs the app can start, painter-workers.ts) compiled in: an executable
+ *  runs no code from disk, so the program a canvas names is looked up in it.
+ *  The worker sets the resource root first, as main.ts does. */
+export async function bundleBunPainterWorker(
+  source: string,
+  programs: readonly string[],
+  workers: ReadonlyMap<string, string> = new Map(),
+  layout: PackagedLayout = "macos",
+) {
+  const entry = join(source, "painter-worker-entry.ts");
+  writeFileSync(
+    entry,
+    [
+      ...packagedResourceRootLines(layout),
+      "const { servePackagedPainterWorker } = await import(" +
+        JSON.stringify(fileURLToPath(new URL("./bun-painter-worker.ts", import.meta.url))) +
+        ");",
+      "servePackagedPainterWorker({",
+      ...programs.map(
+        (program) =>
+          `  ${JSON.stringify(program)}: () => import(${JSON.stringify(join(repository, program))}),`,
+      ),
+      "});",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [entry],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "painter-worker.mjs",
+    plugins: [compiledResourcePaths(repository, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  // One file: the bundle carries only it, so a split-off chunk would be lost.
+  if (build.outputs.length !== 1)
+    throw new Error(`The painter worker bundled to ${String(build.outputs.length)} files, not one`);
+  return join(source, "painter-worker.mjs");
+}
+
+/** Bundles each module worker the app can start (module-workers.ts) into
+ *  `<source>/<entry>` (`workers`: program → entry file name), one file
+ *  apiece the executable carries as an entry point: an executable runs no
+ *  code from disk, and the URL that names a program names its entry
+ *  (compiled-resource-paths.mjs). Each entry imports the roots prelude
+ *  first, as a module of its own rather than through `await`: an ordinary
+ *  worker has no ready message, and one whose graph awaits at the top
+ *  level drops what it is posted before it settles. `root` is the
+ *  repository the programs are under; `served` gives a program the build
+ *  serves another way (the audio graph worker, with its tasks compiled in)
+ *  its entry's lines in place of importing the program; `layout` is the
+ *  bundle's, where the prelude finds its resources. Returns the entries'
+ *  paths. */
+export async function bundleBunModuleWorkers(
+  source: string,
+  workers: ReadonlyMap<string, string>,
+  root = repository,
+  served: ReadonlyMap<string, readonly string[]> = new Map(),
+  layout: PackagedLayout = "macos",
+): Promise<string[]> {
+  const prelude = join(source, "packaged-roots.ts");
+  writeFileSync(prelude, [...packagedResourceRootLines(layout), ""].join("\n"));
+  const entries: string[] = [];
+  for (const [program, name] of workers) {
+    const entry = join(source, name.replace(/\.mjs$/, ".entry.ts"));
+    writeFileSync(
+      entry,
+      [
+        'import "./packaged-roots.ts";',
+        ...(served.get(program) ?? [`import ${JSON.stringify(join(root, program))};`]),
+        "",
+      ].join("\n"),
+    );
+    const build = await Bun.build({
+      entrypoints: [entry],
+      target: "bun",
+      format: "esm",
+      outdir: source,
+      naming: name,
+      plugins: [compiledResourcePaths(root, workers)],
+    });
+    if (!build.success)
+      throw new Error(
+        `The module worker ${program} does not bundle:\n${build.logs.map(String).join("\n")}`,
+      );
+    // One file: the bundle carries only it, so a split-off chunk would be lost.
+    if (build.outputs.length !== 1)
+      throw new Error(
+        `The module worker ${program} bundled to ${String(build.outputs.length)} files, not one`,
+      );
+    entries.push(join(source, name));
+  }
+  return entries;
+}
+
+/** The program the native audio tasks start their graph worker with
+ *  (sdk/platform/native/audio/tasks.ts). */
+export const AUDIO_GRAPH_WORKER = "sdk/platform/native/audio/graph-worker.ts";
+
+/** The packaged audio graph worker's entry lines (after the roots
+ *  prelude): the graph runtime serving `tasks` (repo-relative audio-task
+ *  modules, audio-tasks.ts), each compiled in and loaded when a task starts
+ *  (bun-audio-graph-worker.ts). */
+export function audioGraphWorkerEntry(tasks: readonly string[], root = repository): string[] {
+  return [
+    "import { servePackagedAudioGraph } from " +
+      JSON.stringify(fileURLToPath(new URL("./bun-audio-graph-worker.ts", import.meta.url))) +
+      ";",
+    "servePackagedAudioGraph({",
+    ...tasks.map(
+      (task) => `  ${JSON.stringify(task)}: () => import(${JSON.stringify(join(root, task))}),`,
+    ),
+    "});",
+  ];
+}
+
+/** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
+ *  `<source>/svg-raster-worker.mjs`: one file the executable carries as an
+ *  entry point (bun-launcher.ts starts it by that name). */
+export async function bundleBunSvgRasterWorker(source: string) {
+  const build = await Bun.build({
+    entrypoints: [fileURLToPath(new URL("./svg-raster-worker.ts", import.meta.url))],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "svg-raster-worker.mjs",
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  if (build.outputs.length !== 1)
+    throw new Error(
+      `The SVG raster worker bundled to ${String(build.outputs.length)} files, not one`,
+    );
+  return join(source, "svg-raster-worker.mjs");
 }
 
 /** Whether `dir` or a directory above it holds `node_modules/@types/node`,
@@ -404,9 +648,42 @@ export function installedNodeTypes(dir: string): boolean {
   }
 }
 
+/** Why a ScriptC (non-`--bun`) build of app `id` is refused, or null: it
+ *  carries none of what `packaged` says the app needs. ScriptC compiles no
+ *  module worker into the executable (its lowering refuses a Worker whose
+ *  URL arrives through a parameter, SC2020, and workerHost and
+ *  createModuleWorker take theirs so), and its modules' URLs are not
+ *  rewritten to staged resources: it reads only the assets it packs into
+ *  the binary (`carried`). So an app that starts a module worker, or names
+ *  a folder or a file it does not carry, would build and then fail where it
+ *  reaches them; it is refused here instead. */
+export function scriptcRefusal(
+  id: string,
+  packaged: PackagedWorkers,
+  carried: readonly string[],
+): string | null {
+  const have = new Set(carried);
+  const needs = [
+    ...packaged.programs.map((program) => `module worker ${program}`),
+    ...packaged.folders.map((folder) => `folder ${folder.path}/`),
+    ...packaged.files.filter((file) => !have.has(file)).map((file) => `file ${file}`),
+  ];
+  return needs.length
+    ? `A ScriptC build of ${id} cannot carry what its code starts and names by URL ` +
+        "(ScriptC compiles in no module worker and stages no named file): build it with --bun.\n" +
+        needs.join("\n")
+    : null;
+}
+
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
-async function writeSource(id: string, destination: string, bun: boolean) {
+async function writeSource(
+  id: string,
+  destination: string,
+  bun: boolean,
+  loop: "appkit" | undefined,
+  layout: PackagedLayout = "macos",
+) {
   const source = join(resolve(destination), "source");
   mkdirSync(source, { recursive: true });
   // ScriptC starts declaration lookup at the generated entry. An external
@@ -437,9 +714,61 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   const resources = join(resolve(destination), "resources");
   rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
-  if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
-  else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
-  if (wren && bun) await bundleBunWrenWorker(source);
+  // What the app's code starts and names, read from all the app code its
+  // executable carries: the package and the service bindings it reaches.
+  const graph = [
+    ...selected.bindingEntries,
+    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS))
+      .filter((row) => layout !== "ios" || !row.macOnly)
+      .map((row) => row.binding),
+  ];
+  // The painter worker's programs: every app has one at least (the
+  // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
+  // names).
+  const painters = painterWorkerModules(graph);
+  // The audio tasks the app starts (audio-tasks.ts), compiled into its
+  // audio graph worker.
+  const tasks = audioTaskModules(graph);
+  // The module workers the app, its painter programs and its audio tasks
+  // start, each an entry of its own, and the data files they all name.
+  const packaged = packagedWorkers(graph, [...painters, ...tasks]);
+  let workers: ReadonlyMap<string, string> = new Map();
+  if (bun) {
+    workers = new Map(
+      packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
+    );
+    if (tasks.length && !workers.has(AUDIO_GRAPH_WORKER))
+      throw new Error(
+        `${id} starts audio tasks (${tasks.join(", ")}) but no audio graph worker: ` +
+          "its service bindings do not reach the native audio tasks",
+      );
+    // A named folder goes whole; what it weighs is said, since its reader
+    // may open only part of it.
+    for (const folder of packaged.folders)
+      console.log(
+        `[build-app] staging ${folder.path}/: ${String(folder.files.length)} files, ${(folder.bytes / 1048576).toFixed(1)} MB`,
+      );
+    stageBundleAssets(repository, resources, [
+      ...sharedUiAssets(),
+      ...selected.assets,
+      ...packaged.files,
+      ...packaged.folders.flatMap((folder) => folder.files),
+    ]);
+    await bundleBunSvgRasterWorker(source);
+    await bundleBunPainterWorker(source, painters, workers, layout);
+    await bundleBunModuleWorkers(
+      source,
+      workers,
+      repository,
+      new Map([[AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)]]),
+      layout,
+    );
+  } else {
+    const refusal = scriptcRefusal(id, packaged, [...sharedUiAssets(), ...selected.assets]);
+    if (refusal) throw new Error(refusal);
+    copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  }
+  if (wren && bun) await bundleBunWrenWorker(source, workers, layout);
   else if (wren)
     writeFileSync(
       join(source, "wren-worker.ts"),
@@ -447,7 +776,7 @@ async function writeSource(id: string, destination: string, bun: boolean) {
         JSON.stringify(fileURLToPath(new URL("./wren-worker.ts", import.meta.url))) +
         ";\n",
     );
-  writeFileSync(entry, await mainEntrySource(selected, { bun }));
+  writeFileSync(entry, await mainEntrySource(selected, { bun, layout, ...(loop ? { loop } : {}) }));
   writeFileSync(
     join(source, "tsconfig.json"),
     JSON.stringify({
@@ -455,7 +784,7 @@ async function writeSource(id: string, destination: string, bun: boolean) {
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets };
+  return { resources, entry, wren, assets: selected.assets, workers };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -465,12 +794,49 @@ export function bunCompilesAheadOfTime(buildHelp: string): boolean {
   return /^\s*--aot\s/m.test(buildHelp);
 }
 
+/** The runtime export the AppKit loop installs its idle wait through
+ *  (native_loop.rs `HOOK`; the codebutler/bun fork's). */
+export const IDLE_WAIT_HOOK = "_us_loop_set_idle_wait_v2";
+
+/** Whether `dyld_info -exports` output lists the idle-wait hook. `nm` sees
+ *  nothing in a stripped release Bun; the export trie is what dlsym reads. */
+export function exportsIdleWaitHook(exports: string): boolean {
+  return exports.split("\n").some((line) => line.trim().split(/\s+/).at(-1) === IDLE_WAIT_HOOK);
+}
+
+/** Whether the Bun at `bin` exports the idle-wait hook. */
+function bunHasIdleWaitHook(bin: string): boolean {
+  return exportsIdleWaitHook(execFileSync("dyld_info", ["-exports", bin], { encoding: "utf8" }));
+}
+
+/** The workers a packaged app's launcher starts by name (bun-launcher.ts),
+ *  bundled beside its main.ts. */
+function launcherWorkers(wren: boolean): string[] {
+  return [
+    "bidi-worker.mjs",
+    "svg-raster-worker.mjs",
+    "painter-worker.mjs",
+    ...(wren ? ["wren-worker.mjs"] : []),
+  ];
+}
+
 /** Compiles `entry` with Bun into the executable `out`; its modules read
  *  their resources from the bundle's `Contents/Resources/app`. The workers
- *  written beside it are entry points too, so the executable carries them
- *  (bun-launcher.ts starts them by name). `aot` compiles it to machine code
- *  ahead of time (Bun's `--compile --aot`). */
-async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+ *  written beside it (`named`, started by those names) are entry points
+ *  too, so the executable carries them (`moduleWorkers`, the module
+ *  workers' entries by program, are started by the URLs that name them).
+ *  `aot` compiles it to machine code ahead of time (Bun's
+ *  `--compile --aot`). */
+export async function compileWithBun(
+  entry: string,
+  named: readonly string[],
+  out: string,
+  aot: boolean,
+  moduleWorkers: ReadonlyMap<string, string>,
+  /** The Bun runtime the executable is made from, when not this Bun (the
+   *  iOS template, scripts/native/bun-ios/). */
+  template?: string,
+) {
   if (
     aot &&
     !bunCompilesAheadOfTime(
@@ -481,17 +847,23 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
       `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
     );
   const source = dirname(entry);
-  const workers = ["bidi-worker.mjs", ...(wren ? ["wren-worker.mjs"] : [])];
+  const workers = [...named, ...moduleWorkers.values()];
   const build = await Bun.build({
     entrypoints: [entry, ...workers.map((name) => join(source, name))],
+    // Every entry at the executable's module root, by its own name, whatever
+    // the working directory: the workers are started by those names, and
+    // Bun otherwise lays the entries out from a root of its own choosing
+    // (with enough of them, a directory above the checkout).
+    root: source,
     target: "bun",
     compile: {
       outfile: out,
       autoloadDotenv: false,
       autoloadBunfig: false,
       ...(aot ? { aot } : {}),
+      ...(template ? { executablePath: template } : {}),
     },
-    plugins: [compiledResourcePaths(repository)],
+    plugins: [compiledResourcePaths(repository, moduleWorkers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
 }
@@ -512,6 +884,14 @@ export async function buildApp(id: string, args: string[]) {
         JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,
       )
     : undefined;
+  if (flags.ios) {
+    await buildIosApp(id, destination, flags.ios, {
+      out: flags.bundle ?? "",
+      version: version ?? "",
+      ...(flags.sign ? { sign: flags.sign } : {}),
+    });
+    return;
+  }
   // So is a library built from another revision, before the long compile.
   if (flags.bundle && flags.library) await verifiedNativeBuild(resolve(flags.library));
   // A Bun bundle lays out with native Yoga: an executable compiled ahead of
@@ -524,9 +904,22 @@ export async function buildApp(id: string, args: string[]) {
       flags.yoga ??
       (await preparedYogaLibrary(flags.yogaSource ? { source: flags.yogaSource } : {}));
   }
-  const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
+  // The executable embeds the Bun running this build: its loop can sleep in
+  // AppKit only if that Bun has the idle-wait hook. Checked before the long
+  // compile; never a silent fallback.
+  if (flags.bun && !bunHasIdleWaitHook(process.execPath)) {
+    const why = `Bun ${Bun.version} (${process.execPath}) has no ${IDLE_WAIT_HOOK}: the app's loop will poll. Build with vendor/bun/build.sh's Bun (vendor/bun/README.md).`;
+    if (flags.loop) throw new Error(`--loop appkit: ${why}`);
+    console.error(`[build-app] WARNING: ${why}`);
+  }
+  const { resources, entry, wren, assets, workers } = await writeSource(
+    id,
+    destination,
+    flags.bun,
+    flags.loop,
+  );
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
+  if (flags.bun) await compileWithBun(entry, launcherWorkers(wren), executable, flags.aot, workers);
   else
     buildStandalone({
       name: id,
@@ -546,7 +939,37 @@ export async function buildApp(id: string, args: string[]) {
       ...(yoga ? { yoga } : {}),
       out: flags.bundle,
       ...(version ? { version } : {}),
+      // Which Bun the executable embeds, for anyone reading the bundle.
+      ...(flags.bun ? { info: { YoreBunRevision: Bun.revision } } : {}),
     });
+}
+
+/** Builds app `id` for iOS: its source under `destination`, the executable
+ *  made from `ios.template` ahead of time, then the flat `.app`. */
+async function buildIosApp(
+  id: string,
+  destination: string,
+  ios: { readonly target: IosTarget; readonly template: string },
+  bundle: { readonly out: string; readonly version: string; readonly sign?: string },
+) {
+  const { resources, entry, wren, workers } = await writeSource(
+    id,
+    destination,
+    true,
+    undefined,
+    "ios",
+  );
+  const executable = join(resolve(destination), id);
+  await compileWithBun(entry, launcherWorkers(wren), executable, true, workers, ios.template);
+  await bundleIosApp({
+    manifest: bundleManifest(id),
+    executable,
+    resources,
+    out: bundle.out,
+    target: ios.target,
+    version: bundle.version,
+    ...(bundle.sign ? { sign: bundle.sign } : {}),
+  });
 }
 
 if (import.meta.main) await buildApp(process.argv[2] ?? "", process.argv.slice(3));

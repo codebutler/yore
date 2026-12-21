@@ -191,10 +191,14 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - name: Install agent-browser Chromium
-        run: bunx agent-browser install --with-deps
+      - name: Install Playwright Chromium for agent-browser
+        run: |
+          bunx playwright install --with-deps chromium
+          chromium_path="$(node -e "import('playwright').then(p => console.log(p.chromium.executablePath()))")"
+          test -x "$chromium_path"
+          echo "AGENT_BROWSER_EXECUTABLE_PATH=$chromium_path" >> "$GITHUB_ENV"
       - name: Start dev server
         run: |
           python3 dev-server.py 8981 &
@@ -224,7 +228,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -270,7 +274,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -307,7 +311,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -446,7 +450,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium

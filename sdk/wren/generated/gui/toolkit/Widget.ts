@@ -11,6 +11,7 @@ import { DragOverSample } from "./DragOverSample.ts";
 import { DragStartSample } from "./DragStartSample.ts";
 import { DropSample } from "./DropSample.ts";
 import { Font } from "../../std/font/Font.ts";
+import { Insets } from "../../std/insets/Insets.ts";
 import { ItemAdopt } from "../drag-reorder/ItemAdopt.ts";
 import { ItemReorder } from "../drag-reorder/ItemReorder.ts";
 import { KeySample } from "./KeySample.ts";
@@ -33,6 +34,7 @@ import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
+import { WidgetOwnResizeEvent } from "./WidgetOwnResizeEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -361,10 +363,15 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getGap()", set: "this.gap(value)" },
       reads: t.num,
     }),
-    padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
-      wren: { get: "return this.getPadding()", set: "this.padding(value)" },
-      reads: t.num,
-    }),
+    padding: prop(
+      t.oneOf(t.num, t.value(Insets)),
+      "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      {
+        wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+        reads: t.value(Insets),
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
+      },
+    ),
     padX: prop(t.num, "Sets the padding on the left and right, in pixels.", {
       wren: { get: "return this.getPadX()", set: "this.padX(value)" },
       reads: t.num,
@@ -399,9 +406,13 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getPadR()", set: "this.padR(value)" },
     }),
     margin: prop(
-      t.optional(t.num),
-      "Sets the margin on all four sides, in pixels (the same as m).",
-      { wren: { get: "return this.getMargin()", set: "this.margin(value)" } },
+      t.optional(t.oneOf(t.num, t.value(Insets))),
+      "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      {
+        wren: { get: "return this.getMargin()", set: "this.margin(value)" },
+        reads: t.value(Insets),
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().margin(Insets.parse("6 10"))\nSystem.print(box.getMargin()) //> 6 10\n```',
+      },
     ),
     marginX: prop(t.optional(t.num), "Sets the margin on the left and right, in pixels.", {
       wren: { get: "return this.getMarginX()", set: "this.marginX(value)" },
@@ -678,6 +689,11 @@ export const Widget = defineClass("Widget", {
         wren: { get: "return this.isOwnsTouch()", set: "this.ownsTouch(value)" },
         reads: t.optional(t.bool),
       },
+    ),
+    selectable: prop(
+      t.bool,
+      "Lets the user select and copy the widget's text (false: the text is not selectable again).",
+      { wren: { get: "return this.isSelectable()", set: "this.selectable(value)" }, reads: t.bool },
     ),
     imageRendering: prop(
       t.optional(t.enum(["auto", "pixelated", "crisp-edges"])),
@@ -1643,15 +1659,19 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     padding: method(
-      { value: t.num },
+      { value: t.oneOf(t.num, t.value(Insets)) },
       t.void,
-      "Sets the padding on all four sides, in pixels (the same as p).",
-      { fluent: true, nowait: true },
+      "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
+      },
     ),
     getPadding: method(
       {},
-      t.num,
-      "The padding, in pixels (the top side's, where the sides differ).",
+      t.value(Insets),
+      "The space inside each edge, in pixels: what each side was given, else the widget's own default.",
     ),
     padX: method({ value: t.num }, t.void, "Sets the padding on the left and right, in pixels.", {
       fluent: true,
@@ -1742,15 +1762,19 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     margin: method(
-      { value: t.optional(t.num) },
+      { value: t.optional(t.oneOf(t.num, t.value(Insets))) },
       t.void,
-      "Sets the margin on all four sides, in pixels (the same as m).",
-      { fluent: true, nowait: true },
+      "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().margin(Insets.parse("6 10"))\nSystem.print(box.getMargin()) //> 6 10\n```',
+      },
     ),
     getMargin: method(
       {},
-      t.optional(t.num),
-      "The margin, in pixels (the top side's, where the sides differ), or null where none was set.",
+      t.value(Insets),
+      "The space outside each edge, in pixels (0 on a side given none).",
     ),
     marginX: method(
       { value: t.optional(t.num) },
@@ -2912,10 +2936,13 @@ export const Widget = defineClass("Widget", {
       "Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.",
       { fluent: true, nowait: true },
     ),
-    selectable: method({}, t.void, "Lets the user select and copy the widget's text.", {
-      fluent: true,
-      nowait: true,
-    }),
+    selectable: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the user select and copy the widget's text (false: the text is not selectable again).",
+      { fluent: true, nowait: true },
+    ),
+    isSelectable: method({}, t.bool, "Whether the user may select and copy the widget's text."),
     pixelated: method({}, t.void, "Scales the widget's pictures up in sharp pixels.", {
       fluent: true,
       nowait: true,
@@ -3253,6 +3280,27 @@ export const Widget = defineClass("Widget", {
       "The user clicked the widget (or pressed Enter or Space on it).",
     ),
     DoubleClick: event({ e: t.value(PressSample) }, "The user double-clicked the widget."),
+    OwnClick: event(
+      { e: t.value(PressSample) },
+      "The user clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.",
+    ),
+    OwnDoubleClick: event(
+      { e: t.value(PressSample) },
+      "The user double-clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.",
+    ),
+    OwnMouseDown: event(
+      { e: t.value(MouseSample) },
+      "A mouse button went down directly on this widget (not a descendant, and not during a drag).",
+    ),
+    OwnMouseUp: event(
+      { e: t.value(MouseSample) },
+      "A mouse button came up directly on this widget (not a descendant, and not during a drag).",
+    ),
+    OwnMouseMove: event(
+      { e: t.value(MouseSample) },
+      "The mouse moved directly over this widget (not a descendant, and not during a drag).",
+      { coalesce: {}, docs: "A Wren block hears the newest of a burst of moves." },
+    ),
     RightClick: event(
       { e: t.value(RightClickSample) },
       "The user right-clicked the widget (or pressed the menu key on it).",
@@ -3319,6 +3367,11 @@ export const Widget = defineClass("Widget", {
         coalesce: { per: "id" },
         docs: "A Wren block hears the newest size of each widget in a burst.",
       },
+    ),
+    OwnResize: event(
+      { e: t.value(WidgetOwnResizeEvent) },
+      "This widget's own laid-out size changed (never a descendant's).",
+      { coalesce: { per: "id" }, docs: "A Wren block hears the newest size in a burst." },
     ),
     Drag: event(
       { e: t.value(WidgetDragEvent) },

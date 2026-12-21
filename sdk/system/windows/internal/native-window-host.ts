@@ -18,7 +18,9 @@
 // Window policy is the window system's (`.claude/rules/platform-layering.md`);
 // the drawing is the renderer's (`NativeWindowRenderer`).
 
+import { debugFlag } from "../../../platform/perf-debug.ts";
 import type {
+  NativeFrameRate,
   NativeScreenRect,
   NativeSkiaApp,
   NativeSkiaAppEvent,
@@ -51,7 +53,11 @@ import {
   nativePhase,
   noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
+import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
+import { windowAnimationState } from "./window-state.ts";
+import { frameDue } from "./frame-due.ts";
+import { createPresentDrain, type PresentDrain } from "./present-drain.ts";
 
 /** The window system's answers to what the OS did to a window. */
 export interface NativeWindowPolicy {
@@ -123,6 +129,14 @@ export function desktopNativeWindowPolicy(
   });
 }
 
+/** `localStorage["yore.native.windowDebug"]="1"`: every minimize, maximize
+ *  and restore asked of the OS and reported by it, as `[native-window]`
+ *  lines with the time, beside the renderer's `present` lines. */
+function trace(win: Window, what: string): void {
+  if (debugFlag("yore.native.windowDebug"))
+    console.log(`[native-window] ${what} "${win.label()}" at=${performance.now().toFixed(1)}`);
+}
+
 /** What one OS window was last told, and what it last reported. */
 interface WindowRecord {
   readonly win: Window;
@@ -141,6 +155,13 @@ interface WindowRecord {
   maximized: boolean;
   /** Whether this host believes the window holds the OS keyboard focus. */
   key: boolean;
+  /** What its display link was last asked to do (`frameRate`; null: never
+   *  asked), and whether the window could do it (false: it has no link). */
+  frameRate: NativeFrameRate | null;
+  linked: boolean;
+  /** Under its display link, the ticks left out to drain its presentation
+   *  queue (present-drain.ts). */
+  readonly drain: PresentDrain;
   /** The frame's active state when last carried to the OS window. */
   active: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
@@ -156,6 +177,9 @@ interface WindowRecord {
   /** Where a window Yore maximized was before (its OS window takes the
    *  usable area by `setRect`, not by the OS's zoom). */
   unzoomed: NativeScreenRect | null;
+  /** Where the OS is taking the window step by step (`animateRect`), until
+   *  a step it reports gets there or another rect is asked for. */
+  animatingTo: NativeScreenRect | null;
   /** The window it is a child of (`setParent`): a sheet's parent, a tool
    *  window's owner. */
   parent: WindowRecord | null;
@@ -234,6 +258,24 @@ export interface NativeWindowHost extends DesktopRootHost {
   /** The key window's display refresh rate in Hz, or null when the host
    *  cannot tell (or no window is open). */
   refreshRate(): number | null;
+  /** Runs or stops the display links of the windows on screen: each tick
+   *  wakes the native idle wait (`NativeSkiaWindow.frameRate`). A window
+   *  that is not on screen (not shown yet, holding its first frame, hidden,
+   *  minimized) gets no running link: its link would never tick (design §4,
+   *  risk 9). `linked`: a window on screen has a running link; `onScreen`:
+   *  any window is on screen (false at launch, before the first shows). */
+  frameRate(rate: NativeFrameRate): { readonly linked: boolean; readonly onScreen: boolean };
+  /** When the windows last committed a frame (media clock, ms; stamped
+   *  natively at the commit). `oldest`: the oldest newest commit of the
+   *  windows whose links run, so a tick is skipped only when every one of
+   *  them has a frame after its vsync (-Infinity while none has committed,
+   *  or none runs). `newest`: any window's newest commit (-Infinity before
+   *  the first). */
+  committed(): { readonly oldest: number; readonly newest: number };
+  /** Since the host opened, the ticks windows were left out of to drain
+   *  their presentation queues, and those that left a refresh with no new
+   *  frame (present-drain.ts). */
+  drained(): { readonly skips: number; readonly gaps: number };
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -284,6 +326,10 @@ export function createNativeWindowHost(
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
   const popups = new Map<WidgetNode, PopupRecord>();
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** Ticks left out to drain a window's presentation queue, and the gaps
+   *  that windows closed since had left (`drained`). */
+  let drainSkipsGone = 0;
+  let drainGapsGone = 0;
   /** The window whose input was dispatched last: a menu or tooltip opened
    *  now is opened from it. */
   let inputWindow: WindowRecord | null = null;
@@ -322,23 +368,63 @@ export function createNativeWindowHost(
     return origin ?? { x: 0, y: 0 };
   }
 
-  function setRect(record: WindowRecord, rect: NativeScreenRect) {
-    const next = {
+  /** The OS window's rect for `rect`: whole points, at least one wide. */
+  function screenRect(rect: NativeScreenRect): NativeScreenRect {
+    return {
       x: Math.round(rect.x),
       y: Math.round(rect.y),
       width: Math.max(1, Math.ceil(rect.width)),
       height: Math.max(1, Math.ceil(rect.height)),
     };
-    const was = record.screen;
-    if (
-      next.x === was.x &&
-      next.y === was.y &&
-      next.width === was.width &&
-      next.height === was.height
-    )
-      return;
+  }
+
+  function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  /** Whether giving the OS window `rect` changes its size, not only its
+   *  place (a zoom that only moves it has no step to wait for). */
+  function changesSize(record: WindowRecord, rect: NativeScreenRect): boolean {
+    const next = screenRect(rect);
+    return next.width !== record.screen.width || next.height !== record.screen.height;
+  }
+
+  /** A step the OS reported took the window where it was animating to. */
+  function arrived(record: WindowRecord) {
+    if (record.animatingTo && sameRect(record.animatingTo, record.screen))
+      record.animatingTo = null;
+  }
+
+  /** Gives the OS window `rect`. True when the OS animates the change.
+   *
+   *  `animate`: the change is a zoom (a maximize, or the way back), which
+   *  the OS window makes over a moment. The frame follows each step it
+   *  reports (`observeSize`), so nothing here asks again meanwhile. Asked
+   *  for any other rect meanwhile, the OS window takes it at once and the
+   *  animation ends there. */
+  function setRect(record: WindowRecord, rect: NativeScreenRect, animate = false): boolean {
+    const next = screenRect(rect);
+    // Where the window is, or where the OS is still taking it: while it
+    // does, the frame follows each step, and asks for the step it is at.
+    if (sameRect(next, record.screen)) return false;
+    if (record.animatingTo && sameRect(next, record.animatingTo)) return false;
+    trace(
+      record.win,
+      `ask ${animate ? "animated " : ""}rect ${String(next.x)},${String(next.y)} ${String(next.width)}x${String(next.height)}`,
+    );
+    // A window nobody sees takes the rect at once.
+    if (animate && record.shown && !record.minimized) {
+      // The OS takes the window there step by step, and reports each step
+      // (a move, a resize): `record.screen` follows those, as it does a
+      // drag, and reaches `next` with the last.
+      record.animatingTo = next;
+      record.os.animateRect(next);
+      return true;
+    }
+    record.animatingTo = null;
     record.screen = next;
     record.os.setRect(next);
+    return false;
   }
 
   function placement(record: () => WindowRecord): NativeWindowPlacement {
@@ -389,6 +475,9 @@ export function createNativeWindowHost(
   function forget(record: WindowRecord) {
     if (record.disposed) return;
     record.disposed = true;
+    const drained = record.drain.stats();
+    drainSkipsGone += drained.skips;
+    drainGapsGone += drained.gaps;
     records.delete(record.win);
     byOs.delete(record.os);
     if (focused === record.win) focused = null;
@@ -401,8 +490,10 @@ export function createNativeWindowHost(
     // left open.
     for (const popup of popups.values())
       if (popup.base === record) {
-        forgetPopup(popup);
+        // The root first: its tree lets go of the popup's GPU target before
+        // the popup window closes (mountRoot).
         if (popup.root.lifecycle !== "disposed") popup.root.dispose();
+        forgetPopup(popup);
       }
     // A window parented to it (a sheet, a tool window) is the window
     // system's to close: it is unparented first, so the OS does not close
@@ -555,24 +646,43 @@ export function createNativeWindowHost(
       disposed: false,
     };
     popups.set(widget, popup);
+    let mounted: UiMount;
     try {
       // A popup menu (and so a popover) takes the keyboard while it is open
       // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
-      const mounted = render.mountPopup(
-        widget,
-        environment,
-        mountOptions,
-        base.win,
-        kind === "menu",
-      );
-      widget.own(() => {
-        forgetPopup(popup);
-      });
-      return mounted;
+      mounted = render.mountPopup(widget, environment, mountOptions, base.win, kind === "menu");
     } catch (error) {
       forgetPopup(popup);
       throw error;
     }
+    // The popup window closes once its tree has let go of what it drew on
+    // the popup's GPU target, as a window's does: the real host refuses to
+    // close a window with live GPU resources. So it closes after the mount
+    // goes, not from a cleanup of the root's: a popover's close disposes its
+    // mount, which disposes the root (and its cleanups) before it unmounts
+    // the tree. A root disposed by itself unmounts through its environment.
+    const closeAfter = (operation: () => void) => {
+      try {
+        operation();
+      } finally {
+        forgetPopup(popup);
+      }
+    };
+    return {
+      flush: () => {
+        mounted.flush();
+      },
+      unmount: () => {
+        closeAfter(() => {
+          mounted.unmount();
+        });
+      },
+      dispose: () => {
+        closeAfter(() => {
+          mounted.dispose();
+        });
+      },
+    };
   }
 
   function scaleOf(root: WidgetNode): number | null {
@@ -702,8 +812,18 @@ export function createNativeWindowHost(
         regions: "",
         edgeResize: true,
         unzoomed: null,
+        animatingTo: null,
         parent: null,
         modal: null,
+        frameRate: null,
+        linked: false,
+        drain: createPresentDrain(
+          debugFlag("yore.native.drainDebug")
+            ? (line) => {
+                console.log(line);
+              }
+            : undefined,
+        ),
         sheets: new Set(),
         lentToPopup: false,
         pressing: false,
@@ -712,16 +832,20 @@ export function createNativeWindowHost(
       record = created;
       records.set(win, created);
       byOs.set(os, created);
-      const mounted = render.mount(
+      // Owned before the mount, so it runs after the mount's own cleanups
+      // (a window's cleanups run newest first): the OS window closes only
+      // once its tree has let go of everything drawn on its GPU target —
+      // a painter canvas's surface and image. Closed first, the host
+      // refuses (`host has live GPU resources`) and quitting fails.
+      win.own(() => {
+        forget(created);
+      });
+      return render.mount(
         win,
         windowSystem(win).frameId(),
         os,
         placement(() => created),
       );
-      win.own(() => {
-        forget(created);
-      });
-      return mounted;
     } catch (error) {
       if (record) forget(record);
       else os.dispose();
@@ -763,6 +887,7 @@ export function createNativeWindowHost(
     }
     switch (kind) {
       case 1:
+        trace(win, "os close request");
         policy.close(win);
         return;
       case 11:
@@ -802,10 +927,12 @@ export function createNativeWindowHost(
         const y = v[3];
         if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y))
           record.screen = { ...record.screen, x, y };
+        arrived(record);
         render.moved(win);
         return;
       }
       case 29:
+        trace(win, "os minimized");
         if (record.minimized) return;
         record.minimized = true;
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
@@ -813,6 +940,7 @@ export function createNativeWindowHost(
       case 31:
         // Back from the Dock, or unzoomed: a present it refused meanwhile
         // can find a drawable now.
+        trace(win, "os restored");
         render.exposed(win);
         if (record.minimized) {
           record.minimized = false;
@@ -824,6 +952,7 @@ export function createNativeWindowHost(
         }
         return;
       case 30:
+        trace(win, "os maximized");
         record.maximized = true;
         if (!windowSystem(win).frameState().maximized)
           windowSystem(win).applyFrameState({ maximized: true });
@@ -852,6 +981,7 @@ export function createNativeWindowHost(
       for (const listener of desktopListeners) listener();
     }
     record.screen = { ...record.screen, width: Math.round(width), height: Math.round(height) };
+    arrived(record);
     render.resized(record.win, status);
     if (width > 0 && height > 0 && windowSystem(record.win).frameMounted()) {
       const frame = record.win.frame();
@@ -897,22 +1027,47 @@ export function createNativeWindowHost(
     const { win, os } = record;
     if (!windowSystem(win).frameMounted()) return;
     const state = windowSystem(win).frameState();
+    // This turn zooms or unzooms the window itself.
+    let zoom = false;
     if (state.minimized !== record.minimized) {
       record.minimized = state.minimized;
+      trace(win, state.minimized ? "ask minimize" : "ask restore");
       if (state.minimized) os.minimize();
       else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
+      trace(win, state.maximized ? "ask maximize" : "ask unmaximize");
       if (osFrameGestures) {
         if (state.maximized) os.maximize();
         else os.restore();
       } else if (state.maximized) {
         // A window that is not resizable is not zoomed by the OS: it takes
-        // its display's usable area itself.
-        record.unzoomed = record.screen;
+        // its display's usable area itself. Maximized again on its way back
+        // from a zoom, it goes back to where that way was going, not to the
+        // step it had reached; the frame's own restore size, read from the
+        // frame the steps resized, is put right too.
+        const rest = record.animatingTo;
+        record.unzoomed = rest ?? record.screen;
+        const restore = windowAnimationState(win).preMaxRect;
+        if (rest && restore) {
+          // The step's place and size were the frame's: moved by as much as
+          // the step was short of the rest.
+          const shift = (length: typeof restore.left, by: number) =>
+            typeof length === "number" ? length + by : length;
+          windowAnimationState(win).preMaxRect = {
+            left: shift(restore.left, rest.x - record.screen.x),
+            top: shift(restore.top, rest.y - record.screen.y),
+            width: rest.width,
+            height: rest.height,
+          };
+        }
         const { usable } = os.displayBounds();
-        setRect(record, usable);
+        // Growing, Yore's frame is already laid out at the far end, so what
+        // each step uncovers is built before the step shows it.
+        const resized = changesSize(record, usable);
+        if (setRect(record, usable, true) && resized) render.stepping(win);
       } else {
+        zoom = true;
         // Back where it was, unless Yore moved it meanwhile.
         const unzoomed = record.unzoomed;
         record.unzoomed = null;
@@ -925,12 +1080,19 @@ export function createNativeWindowHost(
       record.pending = null;
       if (frame.width > 0 && frame.height > 0) {
         const size = { width: frame.width, height: frame.height };
-        setRect(
-          record,
-          record.modal
-            ? centredOn(record.modal.display, size)
-            : { x: place.x, y: place.y, ...size },
-        );
+        const from = record.screen;
+        const target = record.modal
+          ? centredOn(record.modal.display, size)
+          : { x: place.x, y: place.y, ...size };
+        const resized = changesSize(record, target);
+        if (setRect(record, target, zoom) && resized) {
+          // Shrinking, Yore's frame goes back to the size the window still
+          // has and follows each step from there (`observeSize`): left at
+          // the far end, what the window shows on the way would be only
+          // what the smaller window keeps.
+          win.setGeometry({ width: from.width, height: from.height });
+          render.stepping(win);
+        }
       }
     }
     const title = win.label();
@@ -990,12 +1152,12 @@ export function createNativeWindowHost(
   }
 
   function pumpOnce(): boolean {
-    const events = nativePhase("events", () => app.events());
+    const events = nativePhase("events", () => coalesceNativeWheels(app.events()));
     if (events.length)
       noteNativePump((sample) => {
-        // The OS's clock (`nativeNow`) is any window's.
-        const record = records.values().next().value;
-        if (record && !record.disposed) sample.eventsReadAt = record.os.poll().nativeNow;
+        // The OS's clock (a window's `nativeNow`), read without a window
+        // poll: that pumps the OS queue again, after the read.
+        sample.eventsReadAt = app.mediaNow();
       });
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;
@@ -1033,15 +1195,92 @@ export function createNativeWindowHost(
       }
     });
     let busy = events.length > 0;
-    for (const record of records.values()) if (render.draw(record.win)) busy = true;
+    // Under display links, each window is drawn once per vsync of its own
+    // screen (frame-due.ts): a turn another screen's tick woke leaves it be.
+    // Without links (`frameRate` never asked to run) nothing is read.
+    // A window whose newest frame showed later than its frames can is left
+    // out of one tick, so its queued frame covers that refresh
+    // (present-drain.ts).
+    let now: number | null = null;
+    let skipped = false;
+    for (const record of records.values()) {
+      let leaveOut: (() => boolean) | undefined;
+      if (record.frameRate === "running" && record.linked) {
+        now ??= app.mediaNow();
+        const tick = record.os.frameTick();
+        if (!frameDue(tick, now)) {
+          skipped = true;
+          continue;
+        }
+        const at = now;
+        leaveOut = () => {
+          if (!record.drain.skip(tick, at)) return false;
+          skipped = true;
+          return true;
+        };
+      }
+      if (render.draw(record.win, leaveOut)) busy = true;
+    }
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
         reconcilePopup(popup);
-        if (popup.os && render.drawPopup(popup.root)) busy = true;
+        if (!popup.os) continue;
+        // A popup shows on its window's screen: once per vsync of it, like
+        // the window (frame-due.ts), by the window's tick and its own commit.
+        const base = popup.base;
+        if (!base.disposed && base.frameRate === "running" && base.linked) {
+          now ??= app.mediaNow();
+          const tick = base.os.frameTick();
+          const committed = popup.os.frameTick().committed;
+          if (!frameDue({ ...tick, committed }, now)) {
+            skipped = true;
+            continue;
+          }
+        }
+        if (render.drawPopup(popup.root)) busy = true;
       }
     });
+    // A window or popup left for its own vsync that has something to draw
+    // keeps the links running until it is drawn.
+    if (skipped && render.wantsDraw()) busy = true;
     return busy;
+  }
+
+  function frameRate(rate: NativeFrameRate): { linked: boolean; onScreen: boolean } {
+    let linked = false;
+    let onScreen = false;
+    for (const record of records.values()) {
+      if (record.disposed) continue;
+      // Links attach only once the window is on screen: shown (its first
+      // frame no longer held) and not minimized. Its OS window's link would
+      // not tick before, and a loop waiting on it would wait out its
+      // fallback, deaf to wakes.
+      const shown = record.shown && !record.minimized;
+      if (shown) onScreen = true;
+      const asked: NativeFrameRate = shown ? rate : "paused";
+      if (record.frameRate !== asked) {
+        record.frameRate = asked;
+        record.linked = record.os.frameRate(asked);
+      }
+      if (asked !== "paused" && record.linked) linked = true;
+    }
+    return { linked, onScreen };
+  }
+
+  function committed(): { oldest: number; newest: number } {
+    let oldest = Infinity;
+    let newest = -Infinity;
+    for (const record of records.values()) {
+      if (record.disposed) continue;
+      const at = record.os.frameTick().committed || -Infinity;
+      newest = Math.max(newest, at);
+      if (record.frameRate === "running" && record.linked) oldest = Math.min(oldest, at);
+    }
+    for (const popup of popups.values())
+      if (!popup.disposed && popup.os)
+        newest = Math.max(newest, popup.os.frameTick().committed || -Infinity);
+    return { oldest: oldest === Infinity ? -Infinity : oldest, newest };
   }
 
   function refreshRate(): number | null {
@@ -1111,6 +1350,18 @@ export function createNativeWindowHost(
         render.wantsDraw() ||
         [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,
+    frameRate,
+    committed,
+    drained: () => {
+      let skips = drainSkipsGone;
+      let gaps = drainGapsGone;
+      for (const record of records.values()) {
+        const drained = record.drain.stats();
+        skips += drained.skips;
+        gaps += drained.gaps;
+      }
+      return { skips, gaps };
+    },
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

@@ -47,6 +47,8 @@ the tab in front.
   give it a window of its own. The page moves with it, history and all. A
   tab's right-click menu has the same moves.
 - Closing a window's last tab closes the window.
+- Choose **Tabs on Left** (from the menu under the window title, or a tab's
+  right-click menu) to move the tab strip to the left edge of the page area.
 - Keys (in an installed Yore app — a browser tab keeps these for itself):
   `Ctrl`+`T` new tab, `Ctrl`+`W` close tab, `Ctrl`+`N` new window,
   `Ctrl`+`Tab` / `Ctrl`+`Shift`+`Tab` next and previous tab.

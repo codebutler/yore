@@ -7,11 +7,12 @@ import { itemAt } from "../../sdk/std/array.ts";
 // snap-to-grid and accent remain available.
 
 import { signal, computed, effect, onCleanup, type Signal } from "../../sdk/std/signal.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Bounds, Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Checkbox,
   FormRow,
+  Icon,
   Input,
   openPopover,
   accentColor,
@@ -122,38 +123,44 @@ function fontPickerButton(
   size: Signal<number>,
   setFamily: (value: MonoFontId) => Promise<void>,
   setSize: (value: number) => Promise<void>,
-): Button {
+): Box {
   const name = (id: string) => MONO_FONT_OPTIONS.find((option) => option.value === id)?.label ?? id;
+  const open = signal(false);
   const faceName = new Text()
-    .size(14)
+    .style("inline")
+    .growAuto()
+    .minW(0)
+    .nowrap()
     .ellipsis()
-    .w(146)
-    .textAlign("left")
+    .noPointer()
     .bindText(computed(() => name(family.get())));
   if (label === "Terminal") faceName.mono();
   else faceName.codeFont();
-  const trigger = new Button()
-    .w(212)
-    .h(34)
-    .padX(8)
+  const sizeLabel = new Text()
+    .style("inline")
+    .flexNone()
+    .nowrap()
+    .opacity(0.6)
+    .noPointer()
+    .mL(6)
+    .mR(2)
+    .bindText(computed(() => `${String(size.get())} px`));
+  const caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
+  const trigger = new Box("select")
+    .flexRow()
+    .w(230)
+    .minW(0)
+    .padR(3)
+    .noDrag()
+    .role("button")
+    .tabIndex(0)
     .ariaLabel(`Choose ${label.toLowerCase()} font`)
     .tooltip(`Choose ${label.toLowerCase()} font and size`)
-    .child(
-      new Box()
-        .flexRow()
-        .items("center")
-        .w(196)
-        .children([
-          faceName,
-          new Text()
-            .w(50)
-            .textAlign("right")
-            .opacity(0.7)
-            .bindText(computed(() => `${String(size.get())} px ▾`)),
-        ]),
-    );
+    .bindSelected(open)
+    .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
+    .children([faceName, sizeLabel, caret]);
   let close: (() => void) | null = null;
-  trigger.onClick((event) => {
+  const toggle = (anchor: Bounds) => {
     if (close) {
       close();
       return;
@@ -198,17 +205,28 @@ function fontPickerButton(
         new FormRow("Size", sizeInput, { labelWidth: 40, gap: 8, labelAlign: "left" }),
         new Box().p(7).border(fg(0.25)).child(sample),
       ]);
+    open.set(true);
     const handle = openPopover(
-      { anchor: event.bounds, content, trigger, placement: "bottom-start", band: "menu" },
+      { anchor, content, trigger, placement: "bottom-start", band: "menu" },
       environmentOf(trigger),
     ).onDismiss(() => {
       close = null;
+      open.set(false);
     });
     close = () => {
       handle.close();
     };
     familySelect.focus();
-  });
+  };
+  trigger
+    .onClick((event) => {
+      toggle(event.bounds);
+    })
+    .onKeyDown((event) => {
+      if ((event.key !== "Enter" && event.key !== " ") || event.composing) return;
+      toggle(trigger.measure());
+      event.consume();
+    });
   onCleanup(() => close?.());
   return trigger;
 }
@@ -620,21 +638,21 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
             setTextCaretStyle(raw);
             caretStyle.set(raw);
           }),
-        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+        { labelWidth: 84, gap: 8, labelAlign: "left" },
       ),
     )
     .child(
       new FormRow(
         "Terminal",
         fontPickerButton("Terminal", monoFont, monoSize, setSystemMonoFont, setSystemMonoSize),
-        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+        { labelWidth: 84, gap: 8, labelAlign: "left" },
       ),
     )
     .child(
       new FormRow(
         "Code editor",
         fontPickerButton("Code editor", codeFont, codeSize, setSystemCodeFont, setSystemCodeSize),
-        { labelWidth: "auto", gap: 8, labelAlign: "left" },
+        { labelWidth: 84, gap: 8, labelAlign: "left" },
       ),
     )
     .child(

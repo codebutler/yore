@@ -28,7 +28,7 @@ function setup() {
     report: () => {},
   });
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   const inputs = () =>
     requiredFixtureValue(

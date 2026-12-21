@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Chat Room
   description: One chat window, using either Buzz chat rooms or a raw YoreNet Rooms channel.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: ChatWindow
       text: Chat Room
       width: 380
@@ -32,7 +32,7 @@ forms:
         height: 28
         tabIndex: 0
         binds:
-          items: '["Buzz chat service", "YoreNet channel"]'
+          items: "[\"Buzz chat service\", \"YoreNet channel\"]"
           selected:
             formula: transportPick
             twoWay: true
@@ -114,18 +114,17 @@ forms:
         kind: Signal
         name: transportPick
         type: String or Null
-        value: '"Buzz chat service"'
+        value: "\"Buzz chat service\""
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "net/chat" for Chat, ChatRoom, ChatLine, ChatMember, ChatRoomMembersChangeEvent, ChatTopic
       import "net/rooms" for Rooms, Room, RoomChannel, RoomMessage, RoomJoinEvent, RoomLeaveEvent
       import "system/identity" for Identity
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
 
       // Two transports, one window. Buzz supplies history, signed messages and
       // topics. A Rooms channel supplies raw messages and peer membership.
-      class ChatWindow is Form {
+      class ChatWindow is Window {
         _room as Room or ChatRoom or Null
         _generation as Num
         _raw as Bool
@@ -133,7 +132,7 @@ forms:
         _chat as RoomChannel
         _connecting as Bool
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _room = null
           _generation = 0
           _connecting = false

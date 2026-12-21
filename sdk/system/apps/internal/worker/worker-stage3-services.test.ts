@@ -324,9 +324,9 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
   const encoder = new TextEncoder();
   const manifest = {
     yore: ["alpha.svg", "arrow-left.svg"],
-    dotto: ["smile.svg"],
+    yoremoji: ["smile.svg"],
   };
-  const dottoMap = { "😀": "smile.svg" };
+  const yoremojiMap = { "😀": "smile.svg" };
 
   const handle = spawnAppWorker({
     app: "glyphs",
@@ -342,7 +342,7 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
       fixturePromise(() => {
         readPaths.push(path);
         if (path.endsWith("manifest.json")) return encoder.encode(JSON.stringify(manifest));
-        if (path.endsWith("emoji-map.json")) return encoder.encode(JSON.stringify(dottoMap));
+        if (path.endsWith("emoji-map.json")) return encoder.encode(JSON.stringify(yoremojiMap));
         if (path.endsWith("attribution.json")) return encoder.encode("{}");
         return encoder.encode("<svg/>");
       }),
@@ -358,7 +358,7 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
       () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("3 icons"),
     );
     expect(readPaths).toContain("img/icons/manifest.json");
-    expect(readPaths).toContain("img/icons/dotto/emoji-map.json");
+    expect(readPaths).toContain("img/icons/yore/yoremoji/emoji-map.json");
     expect(readPaths).toContain("img/icons/noun-project/attribution.json");
 
     // Verify statusbar and sidebar counts reflect all 3 icons.

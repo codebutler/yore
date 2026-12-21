@@ -12,18 +12,21 @@
 // The host services a binding may fill (outside drops, floating dock
 // panels) are attached here as delegates over slots, because a UI
 // environment takes its host services once, before any binding runs. One
-// no binding filled, and the engine sessions (the macOS app has none),
-// fail with "… is not available in a standalone app".
+// no binding filled, the engine sessions (the macOS app has none) and PDF
+// documents without the PDF binding's engine fail with "… is not available
+// in a standalone app".
 
 import { bindSeam } from "../seams.ts";
-import { unavailable } from "../unavailable.ts";
+import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import type { DesktopRuntimeOptions } from "../yoreos.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { pdfEngine, pdfEngineBound, type PdfEngine } from "../../../sdk/platform/pdf.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import {
   attachHostServices,
   type DockFloatHost,
@@ -32,6 +35,8 @@ import {
 } from "../../../sdk/gui/internal/host-services.ts";
 import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
 import { providePictureThread } from "../../../sdk/gui/internal/picture-thread.ts";
+import { providePainterWorkers } from "../../../sdk/gui/internal/painter-workers.ts";
+import { spawnPainterWorker } from "../../../sdk/platform/drawing/painter-worker-host.ts";
 import { pictureReplayThread } from "../../../sdk/platform/drawing/picture-replay.ts";
 import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
 import {
@@ -84,9 +89,20 @@ export interface SingleAppHostServices {
 export interface SingleAppHost {
   readonly environment: UiEnvironment;
   readonly platform: DesktopRuntimeOptions["platform"];
+  /** The root presenting the app, which a binding names for what it cannot
+   *  provide. */
+  readonly platformName: StandalonePlatform;
   /** The OS clipboard, as the presenting host reaches it; null when it has
    *  none. */
   readonly clipboard: ClipboardHost | null;
+  /** The bundle's native library, where the toolchain loads it through FFI
+   *  (the Bun build: bun-launcher.ts gives it): a binding's worker may load
+   *  it too (the PDF engine). Absent where it is linked into the executable
+   *  (ScriptC). */
+  readonly ffiLibrary?: string;
+  /** The sound output, opened on first use (the presenting host owns and
+   *  closes it); null when the host has none. */
+  readonly audio: (() => NativeAudioOutput) | null;
   /** Fills one of the app's host services; the returned function empties it
    *  again. A service filled twice throws. */
   provide<K extends keyof SingleAppHostServices>(
@@ -102,8 +118,12 @@ export type SingleAppBinding = (
 ) => (() => void | Promise<void>) | Promise<() => void | Promise<void>>;
 
 export interface SingleAppRuntimeOptions {
-  /** The package's one app. */
+  /** The package's app: the one the session opens, quits and ends with. */
   readonly app: { id: string; manifest: AppManifest };
+  /** Apps the package carries for it, by id: one its code opens (Setup,
+   *  which installs its disc packages). They run in the same process and
+   *  quit with it. */
+  readonly companions?: Readonly<Record<string, AppManifest>>;
   readonly environment: UiEnvironment;
   /** Where windows are realized (the macOS root's NativeWindowHost). */
   readonly root: DesktopRootHost;
@@ -111,9 +131,13 @@ export interface SingleAppRuntimeOptions {
   readonly platform: DesktopRuntimeOptions["platform"];
   /** The OS clipboard a clipboard binding binds (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The sound output a sound binding binds (absent: none). */
+  readonly audio?: (() => NativeAudioOutput) | null;
   /** The optional seams the app's code reaches, bound in order after the
    *  window system and app runtime, released in reverse after the app quits. */
-  readonly bindings: readonly SingleAppBinding[];
+  readonly bindings: readonly SingleAppBinding[] /** The root presenting the app, named by what it does not provide
+   *  ("macos-app" when absent). */;
+  readonly platformName?: StandalonePlatform;
 }
 
 export interface SingleAppRuntime {
@@ -131,35 +155,43 @@ export interface SingleAppRuntime {
 type Release = () => void | Promise<void>;
 
 /** The standalone message for `feature`, as an error to reject with. */
-function standaloneError(feature: string): Error {
+function standaloneError(feature: string, platform: StandalonePlatform): Error {
   try {
-    return unavailable(feature, "macos-app");
+    return unavailable(feature, platform);
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
   }
 }
 
-/** The macOS app has no engines: an EngineSurface, WebView or PdfPages
- *  starts, and shows the standalone message where it shows a failure. */
-const standaloneSessions: SessionHost = {
-  engine: (kind) => ({
-    label: kind,
-    start: () => Promise.reject(standaloneError(`The ${kind} engine`)),
-  }),
-  webContent: () => ({
-    label: "Web pages",
-    start: () => Promise.reject(standaloneError("Showing web pages")),
-  }),
-  pdf: () => ({
-    open: () => Promise.reject(standaloneError("Opening PDF documents")),
-    rasterize: () => Promise.reject(standaloneError("Opening PDF documents")),
-    textRuns: () => Promise.reject(standaloneError("Opening PDF documents")),
-  }),
-};
+/** An unbound seam's engine: opening a PDF says it is not available. */
+function noPdfEngine(platform: StandalonePlatform): PdfEngine {
+  const missing = () => Promise.reject(standaloneError("Opening PDF documents", platform));
+  return { open: missing, rasterize: missing, textRuns: missing };
+}
+
+/** A packaged app has no engines: an EngineSurface or WebView starts, and
+ *  shows the standalone message where it shows a failure. PdfPages opens
+ *  documents with the PDF engine the app's PDF binding bound (PDFKit,
+ *  services/pdf.ts) — the same one the Skia page draws with (`pdfEngine()`,
+ *  skia-pdf-pages.ts) — and says it is not available without one. */
+function standaloneSessions(platform: StandalonePlatform): SessionHost {
+  const none = noPdfEngine(platform);
+  return {
+    engine: (kind) => ({
+      label: kind,
+      start: () => Promise.reject(standaloneError(`The ${kind} engine`, platform)),
+    }),
+    webContent: () => ({
+      label: "Web pages",
+      start: () => Promise.reject(standaloneError("Showing web pages", platform)),
+    }),
+    pdf: () => (pdfEngineBound() ? pdfEngine() : none),
+  };
+}
 
 /** The fillable host services, each a delegate over a slot a binding fills
  *  (`SingleAppHost.provide`). */
-function hostServiceSlots() {
+function hostServiceSlots(platform: StandalonePlatform) {
   const slots: {
     externalFiles: ExternalFileHost | null;
     dockFloat: DockFloatHost | null;
@@ -168,7 +200,7 @@ function hostServiceSlots() {
     import: (files) =>
       slots.externalFiles
         ? slots.externalFiles.import(files)
-        : Promise.reject(standaloneError("Dropping files from outside the app")),
+        : Promise.reject(standaloneError("Dropping files from outside the app", platform)),
     reportError(error) {
       if (slots.externalFiles) slots.externalFiles.reportError(error);
       else console.error("[macos-app] a drop from outside failed", error);
@@ -181,7 +213,7 @@ function hostServiceSlots() {
     open: (request) =>
       slots.dockFloat
         ? slots.dockFloat.open(request)
-        : Promise.reject(standaloneError("Floating panels")),
+        : Promise.reject(standaloneError("Floating panels", platform)),
     close(win) {
       slots.dockFloat?.close(win);
     },
@@ -216,6 +248,7 @@ export async function createSingleAppRuntime(
   options: SingleAppRuntimeOptions,
 ): Promise<SingleAppRuntime> {
   const { app, environment, platform } = options;
+  const platformName = options.platformName ?? "macos-app";
   // Released last-bound first; the app runtime's own disposal (its apps
   // quitting) runs before any of them, while every seam is still bound.
   const releases: Release[] = [];
@@ -241,7 +274,7 @@ export async function createSingleAppRuntime(
       if (failures.length) throw new AggregateError(failures, "Standalone app cleanup failed");
     })());
 
-  const slots = hostServiceSlots();
+  const slots = hostServiceSlots(platformName);
   try {
     releases.push(bindSeam("bindFileSystem", () => bindFileSystem(options.files)));
     if (!environment.hasHostServices)
@@ -250,7 +283,7 @@ export async function createSingleAppRuntime(
         files: boundFileHost,
         widgetState: storageWidgetState,
         ...slots.services,
-        sessions: standaloneSessions,
+        sessions: standaloneSessions(platformName),
       });
     releases.push(installDesktopEnvironment(environment));
     // A fault shows the crash screen, whose Restart is the platform's.
@@ -263,6 +296,13 @@ export async function createSingleAppRuntime(
     // A retained picture (a Shape, a Line) goes straight to the window
     // renderer, which replays whole pictures; there is no picture worker.
     releases.push(providePictureThread(pictureReplayThread()));
+    // A canvas's painter program (`canvasPainterWorker`) runs in the painter
+    // worker its toolchain binds (painterWorkers); with none bound, starting
+    // one fails saying so.
+    providePainterWorkers(spawnPainterWorker);
+    releases.push(() => {
+      providePainterWorkers(null);
+    });
     releases.push(
       shellViewport.install({
         read: () => environment.services.geometry.read(),
@@ -291,11 +331,11 @@ export async function createSingleAppRuntime(
     releases.push(bindSeam("bindWindowMounts", () => bindWindowMounts(mounts)));
 
     const runtime = createDesktopAppRuntime({
-      catalog: { [app.id]: app.manifest },
+      catalog: { ...options.companions, [app.id]: app.manifest },
       // A packaged macOS app already runs one app in its own OS process and
       // bundles its entry directly rather than shipping separate worker scripts.
       allowAppWorkers: false,
-      missingApp: (id) => unavailable(id, "macos-app"),
+      missingApp: (id) => unavailable(id, platformName),
       vfs: options.files,
       events: {
         processesChanged: () => {
@@ -325,7 +365,7 @@ export async function createSingleAppRuntime(
       appContext: {
         assets: environment.services.assets,
         // There is no in-process browser to fall back to.
-        openHttp: platform.openHttp ?? (() => unavailable("Opening web pages", "macos-app")),
+        openHttp: platform.openHttp ?? (() => unavailable("Opening web pages", platformName)),
         // Leaving (a quit, a restart) is the bound lifecycle host's page hide.
         onSuspend: (callback) => onPageHide(callback),
       },
@@ -352,7 +392,7 @@ export async function createSingleAppRuntime(
       },
       // The dev loop's in-place rebuild is the desktop's.
       loadDevelopmentHost: () =>
-        Promise.resolve().then(() => unavailable("Development reload", "macos-app")),
+        Promise.resolve().then(() => unavailable("Development reload", platformName)),
     });
     quitApps = runtime.dispose;
     releases.push(bindSeam("bindAppRuntime", () => bindAppRuntime(runtime)));
@@ -360,7 +400,9 @@ export async function createSingleAppRuntime(
     const host: SingleAppHost = {
       environment,
       platform,
+      platformName,
       clipboard: options.clipboard ?? null,
+      audio: options.audio ?? null,
       provide: (service, value) => slots.provide(service, value),
     };
     for (const bind of options.bindings) releases.push(await bind(host));

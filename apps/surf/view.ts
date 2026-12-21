@@ -42,7 +42,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { getServers, onServersChanged } from "../../sdk/system/web.ts";
 import type { ServerInfo } from "./store.ts";
-import { createSurfTabs } from "./tabs.ts";
+import { createSurfTabPosition, createSurfTabs, type SurfTabPosition } from "./tabs.ts";
 import {
   DocumentLayout,
   type DocumentAdoptRequest,
@@ -109,6 +109,8 @@ export interface SurfViewOpts {
   adopt(request: DocumentAdoptRequest): void;
   /** Opens a torn-off tab's new window. */
   readonly windowHost: (request: DocumentTearOffRequest) => void;
+  /** Shared top/left tab strip preference across Surf windows. */
+  readonly tabPosition?: SurfTabPosition;
   /** The last tab left this window. */
   onEmpty(): void;
 }
@@ -141,6 +143,8 @@ interface SurfViewControls {
 
 function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Window } {
   const tabs = createSurfTabs<SurfTab>();
+  const tabPosition = opts.tabPosition ?? createSurfTabPosition();
+  const tabsOnLeft = computed(() => tabPosition.value.get() === "left");
   const focused = computed(() => {
     const id = tabs.active.get();
     return tabs.tabs.get().find((tab) => tab.id === id) ?? null;
@@ -457,20 +461,34 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
 
   // ── Pages ───────────────────────────────────────────────────────────
 
-  const newTabBtn = new Button()
-    .look("ghost")
-    .flexNone()
-    .w(30)
-    .inlineFlex()
-    .justify("center")
-    .borderLeft(fg(0.1))
-    .foreground(fg(0.6))
-    .cursor("pointer")
-    .hover(new Style().foreground(fg()).background(fg(0.08)))
-    .ariaLabel("New tab")
-    .tooltip("New Tab")
-    .child(new Icon("plus").size(15))
-    .onClick(() => void openTab());
+  function makeNewTabButton(vertical: boolean): Button {
+    const button = new Button()
+      .look("ghost")
+      .foreground(fg(0.6))
+      .cursor("pointer")
+      .hover(new Style().foreground(fg()).background(fg(0.08)))
+      .ariaLabel("New tab")
+      .tooltip("New Tab")
+      .onClick(() => void openTab());
+    if (vertical) {
+      return button
+        .grow()
+        .h(28)
+        .flexRow()
+        .justify("start")
+        .gap(6)
+        .padX(10)
+        .child(new Icon("plus").flexNone().size(14))
+        .child(new Text("New Tab").size(14));
+    }
+    return button
+      .flexNone()
+      .w(30)
+      .inlineFlex()
+      .justify("center")
+      .borderLeft(fg(0.1))
+      .child(new Icon("plus").size(15));
+  }
 
   const layout = new DocumentLayout<SurfTab>({ key: "surf" })
     .grow()
@@ -478,6 +496,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     .minW(0)
     .bindTabs(tabs.tabs)
     .bindActiveTab(tabs.active)
+    .bindTabPosition(tabPosition.value)
     .onClose((id) => {
       closeTab(id);
     })
@@ -487,8 +506,13 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     .onAdopt((request) => {
       opts.adopt(request);
     })
-    .onTearOff(opts.windowHost)
-    .trailing(newTabBtn);
+    .onTearOff(opts.windowHost);
+  effect(() => {
+    const vertical = tabsOnLeft.get();
+    untrack(() => {
+      layout.trailing(makeNewTabButton(vertical));
+    });
+  });
   layout.onPaneNeeded((id) => {
     const tab = tabs.tabs.get().find((t) => t.id === id);
     if (tab) layout.paneContent(id, tab.view.pane);
@@ -572,6 +596,16 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     .onRun(() => {
       cycle(-1);
     });
+  const tabsOnLeftCommand = new Command("surf.tabs-on-left", "Tabs on Left")
+    .icon("sidebar")
+    .group("View")
+    .bindChecked(tabsOnLeft)
+    .onRun(() => {
+      tabPosition.toggle();
+    });
+  layout.onTabMenu(({ menu }) => {
+    menu.add(tabsOnLeftCommand.menuItem());
+  });
   const consoleCommand = new Command("surf.console", "Console")
     .icon("terminal")
     .group("View")
@@ -596,6 +630,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     newWindowCommand,
     nextTabCommand,
     previousTabCommand,
+    tabsOnLeftCommand,
     consoleCommand,
     viewSourceCommand,
   ])
@@ -608,6 +643,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     "surf.next-tab",
     "surf.previous-tab",
     "separator",
+    "surf.tabs-on-left",
     "surf.view-source",
     "surf.console",
   ]);

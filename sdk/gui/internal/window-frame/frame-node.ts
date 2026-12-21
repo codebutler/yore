@@ -1,5 +1,5 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
-import type { WidgetNode, WindowKeyHandler } from "../../widget-kernel.ts";
+import type { WidgetNode, WindowDialogKernelHooks, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "../mounted-window-state.ts";
 import type {
   WindowFrameCommand,
@@ -30,6 +30,8 @@ export function registerWindowFrameNode(content: WidgetNode, frame: WindowFrameN
 export interface WindowFrameNodeHooks {
   /** Postcommit reactive publication, forwarded to the semantic Window. */
   readonly publishState: (revision: number) => void;
+  /** Dialog/window-policy hooks read by the kernel (initial focus, Escape fallback). */
+  readonly dialogHooks?: WindowDialogKernelHooks;
 }
 
 /**
@@ -72,6 +74,10 @@ export class WindowFrameNode extends Widget {
 
   override _rootKeyTarget(): WidgetNode | null {
     return this.#content;
+  }
+
+  override _windowDialogHooks(): WindowDialogKernelHooks | null {
+    return this.#hooks.dialogHooks ?? null;
   }
 
   /** The window's key handler (null: none). The content hears a key first, as a

@@ -185,7 +185,9 @@ export async function decodeWrapFile(entry: FileEntry) {
   if (!path) throw new Error("Wrap file has no path.");
   const source = await readText(path);
   const project = parseProject(source);
-  const rows = installedWrapRows(path, project);
+  // Only the /Apps volume's bundled branch sets `shipped`; its installed
+  // branch clears it, so a user's own file cannot claim it.
+  const rows = installedWrapRows(path, project, undefined, entry.shipped === true);
   if (rows.length === 0) throw new Error("No app entries declared.");
   return {
     revision: source,

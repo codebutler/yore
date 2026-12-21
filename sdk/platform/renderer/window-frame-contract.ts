@@ -266,21 +266,30 @@ export function copyWindowFramePaperAppearance(value: unknown): WindowFramePaper
 
 /** Own every paper appearance in a snapshot before a renderer mutates its tree. */
 export function copyWindowFramePaperSnapshot(snapshot: RenderSnapshot): RenderSnapshot {
+  // One read: an appearance may be a getter.
   const { windowPaper, ...content } = snapshot.state.content;
   if (windowPaper !== undefined && snapshot.kind !== "application-window")
     throw new Error("window paper appearance requires an application-window");
-  const children = snapshot.children.map(copyWindowFramePaperSnapshot);
+  let children: RenderSnapshot[] | null = null;
+  for (let index = 0; index < snapshot.children.length; index++) {
+    const child = snapshot.children[index] as RenderSnapshot;
+    const copy = copyWindowFramePaperSnapshot(child);
+    if (children) children.push(copy);
+    else if (copy !== child) {
+      children = snapshot.children.slice(0, index);
+      children.push(copy);
+    }
+  }
+  // A subtree with no paper appearance in it has nothing to own: it stays
+  // the object it was, which the scene knows it by.
+  if (windowPaper === undefined) return children ? { ...snapshot, children } : snapshot;
   return {
     ...snapshot,
     state: {
       ...snapshot.state,
-      content: {
-        ...content,
-        windowPaper:
-          windowPaper === undefined ? undefined : copyWindowFramePaperAppearance(windowPaper),
-      },
+      content: { ...content, windowPaper: copyWindowFramePaperAppearance(windowPaper) },
     },
-    children,
+    children: children ?? snapshot.children,
   };
 }
 

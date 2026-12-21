@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Hello
   description: Type a name, click the button, get a greeting and an alert.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Form1
       text: Hello
       width: 320
@@ -53,12 +53,11 @@ forms:
           text: Say Hello
     commands: []
     code: |
-      import "gui/form" for Form
       import "system/dialog" for Dialog
       import "gui/styled-text" for StyledText
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window
 
-      class Form1 is Form {
+      class Form1 is Window {
         helloButtonClick(e as PressSample(of Button)) {
           var name = nameText.value
           if (name == "") name = "World"

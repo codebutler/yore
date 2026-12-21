@@ -142,3 +142,150 @@ test("a transform transition that carries an observed box out of view reports it
     surface.delete();
   }
 });
+
+test("dynamically attached, detached, and reattached resize and visibility watchers report changes", async () => {
+  const root = new Box().w(100).h(100).scroll().flexCol();
+  const resizes: Array<[number, number]> = [];
+  const vis: string[] = [];
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-visibility.test.ts: expected kit.MakeSurface(100, 100)",
+  );
+  const renderer = new SkiaWidgetRenderer();
+  root.mount(renderer, {
+    kit,
+    surface,
+    text: new SkiaText(kit, {}),
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    tree.flush();
+    await Promise.resolve();
+    const child = new Box()
+      .w(60)
+      .h(40)
+      .onResize(({ width, height }) => void resizes.push([width, height]))
+      .observeVisibility(
+        root,
+        0,
+        () => vis.push("show"),
+        () => vis.push("hide"),
+      );
+    root.child(child);
+    root.flush();
+    tree.flush();
+    await Promise.resolve();
+    expect(resizes).toEqual([[60, 40]]);
+    expect(vis).toEqual(["show"]);
+
+    // Detach then reattach with a new size: both watchers re-fire.
+    root.remove(child);
+    root.flush();
+    tree.flush();
+    await Promise.resolve();
+    child.w(80);
+    root.child(child);
+    root.flush();
+    tree.flush();
+    await Promise.resolve();
+    expect(resizes).toEqual([
+      [60, 40],
+      [80, 40],
+    ]);
+    expect(vis).toEqual(["show", "show"]);
+  } finally {
+    root.dispose();
+    surface.delete();
+  }
+});
+
+test("a subtree detached across a scene log miss keeps its descendant resize and visibility watchers on reattach", async () => {
+  const root = new Box().w(100).h(100).flexCol();
+  const resizes: Array<[number, number]> = [];
+  const vis: string[] = [];
+  const counter = new Box().w(10).h(10);
+  root.child(counter);
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-visibility.test.ts: expected kit.MakeSurface(100, 100)",
+  );
+  const renderer = new SkiaWidgetRenderer();
+  root.mount(renderer, {
+    kit,
+    surface,
+    text: new SkiaText(kit, {}),
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    tree.flush();
+    await Promise.resolve();
+
+    // Admit wrapper+inner into RetainedScene, detach it, and advance >256 scene revisions
+    // before `#syncWatchers` runs so the watcher sync takes its full-seed branch while
+    // wrapper (and descendant `inner`) is retained in the scene but detached.
+    const inner = new Box()
+      .w(50)
+      .h(30)
+      .onResize(({ width, height }) => void resizes.push([width, height]))
+      .observeVisibility(
+        root,
+        0,
+        () => vis.push("show"),
+        () => vis.push("hide"),
+      );
+    const wrapper = new Box().w(50).h(30).child(inner);
+    const wrapperSnap = wrapper.snapshot();
+    const counterSnap = counter.snapshot();
+    tree.scene.apply([{ type: "children", id: root.id, children: [counterSnap, wrapperSnap] }]);
+    tree.scene.apply([{ type: "children", id: root.id, children: [counterSnap] }]);
+    for (let i = 0; i < 260; i++) {
+      tree.scene.apply([
+        { type: "layout", id: counter.id, changes: { width: { unit: "px", value: 10 + (i % 2) } } },
+      ]);
+    }
+    tree.flush();
+    await Promise.resolve();
+    expect(resizes).toEqual([]);
+    expect(vis).toEqual([]);
+
+    // Reattach wrapper with its unchanged snapshot (so only root & wrapper are logged, not inner):
+    // descendant watchers must still fire.
+    root.child(wrapper);
+    tree.scene.apply([{ type: "children", id: root.id, children: [counterSnap, wrapperSnap] }]);
+    tree.flush();
+    await Promise.resolve();
+    expect(resizes).toEqual([[50, 30]]);
+    expect(vis).toEqual(["show"]);
+  } finally {
+    root.dispose();
+    surface.delete();
+  }
+});

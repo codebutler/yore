@@ -111,7 +111,7 @@ const same = (a: unknown, b: unknown): boolean =>
  * run.onClick {|e| System.print("run") }
  * ```
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 heightSizing=hug rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padX:Horizontal_Padding,padY:Vertical_Padding,selected:Selected,focusOnPress:Focus_On_Press event=Click order=60
+ * @wren-control icon=wrench-button size=100x30 min=20x20 heightSizing=hug rows=text,look:Look,iconName:Icon,verticalAlignment,rounded:Corner_Radius,padding,letterSpacing:Letter_Spacing,selected:Selected,focusOnPress:Focus_On_Press event=Click order=60
  * @wren-category Common
  * @wren-placed minW=0 minH=0 overflow=hidden nowrap
  */
@@ -385,7 +385,7 @@ export class Button extends Widget {
    * nothing else took the key (a button or a multi-line field with the
    * focus keeps its own Enter). One per window; the first one wins.
    *
-   * @wren-design label=Default exclusive=form
+   * @wren-design label=Default exclusive=window
    * @example
    * ```wren
    * import "gui/toolkit" for Button
@@ -406,7 +406,7 @@ export class Button extends Widget {
    * Makes the button its window's cancel button: Escape presses it when
    * nothing else took the key. One per window; the first one wins.
    *
-   * @wren-design label=Cancel exclusive=form
+   * @wren-design label=Cancel exclusive=window
    */
   cancelButton(on: boolean): this {
     return this.#windowAction("cancel", on);

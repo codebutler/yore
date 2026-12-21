@@ -6,7 +6,7 @@ import { defined } from "../../invariants.ts";
 // the outline alone.
 
 import { findClass, outline } from "../code-model.ts";
-import type { FormDoc } from "../form-model.ts";
+import type { WindowDoc } from "../form-model.ts";
 import type { PropSpec } from "./types.ts";
 
 /** A code property's row for its setter's annotation, or null when the
@@ -18,6 +18,7 @@ function rowForType(type: string): object | null {
   if (t === "Bool") return { kind: "boolean" };
   if (t === "Color") return { kind: "color", theme: true };
   if (t === "Font") return { kind: "font" };
+  if (t === "Insets") return { kind: "insets" };
   const literals = t.split(/\s+or\s+/).map((part) => /^"([^"\\]*)"$/.exec(part)?.[1]);
   if (literals.length > 1 && literals.every((l) => l !== undefined))
     return {
@@ -30,7 +31,7 @@ function rowForType(type: string): object | null {
 /** The UserControl's code properties (F15.3): a public getter with a setter
  *  of the same name whose parameter is annotated with a type a row edits.
  *  `unannotated` lists the pairs with no usable annotation (a hint). */
-export function codeProperties(doc: FormDoc): {
+export function codeProperties(doc: WindowDoc): {
   readonly rows: readonly PropSpec[];
   readonly unannotated: readonly string[];
 } {

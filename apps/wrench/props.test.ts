@@ -18,7 +18,7 @@ import {
   withMobileOverrides,
   serializeForm,
   parseFormRecord,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { addUserControl, blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
@@ -73,7 +73,7 @@ test("a mobile property sits below its base row, persists, and affects only mobi
   const reopened = parseFormRecord(readYaml(serializeForm(withWidth)) as Record<string, unknown>);
   expect(reopened).toEqual(withWidth);
   expect(removeMobileOverride(reopened, "c_a", "text").controls[0].mobile).toBeUndefined();
-  expect(() => parseFormRecord({ form: { mobile: { name: "PhoneForm" } } })).toThrow(
+  expect(() => parseFormRecord({ window: { mobile: { name: "PhoneForm" } } })).toThrow(
     /cannot be overridden/,
   );
 });
@@ -224,7 +224,7 @@ test("Store Of offers the project's Records and accepts a selected Record", () =
   );
 });
 
-function doc(): FormDoc {
+function doc(): WindowDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   const b = addControl(a.doc, "Text", { rect: { x: 200, y: 100 }, id: "c_b" });
   const c = addControl(b.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_c" });
@@ -235,7 +235,9 @@ describe("specsFor / sections", () => {
   test("nothing selected → the form's rows; one control → its type's rows", () => {
     // The form's properties, then its own events' rows.
     const form = specsFor(BUILTIN_CONTROLS, doc(), []);
-    expect(form.slice(0, FORM_PROPS.length)).toEqual([...FORM_PROPS]);
+    expect(form.slice(0, FORM_PROPS.length).map((s) => s.key)).toEqual(
+      FORM_PROPS.map((s) => s.key),
+    );
     expect(form.slice(FORM_PROPS.length).map((p) => p.key)).toContain("on:Load");
     const keys = specsFor(BUILTIN_CONTROLS, doc(), ["c_a"]).map((p) => p.key);
     expect(keys).toContain("name");
@@ -292,9 +294,11 @@ describe("specsFor / sections", () => {
     expect(sectionsSignature(d, ["c_a"])).toBe(sectionsSignature(d, ["c_c"]));
     expect(sectionsSignature(d, ["c_a"])).not.toBe(sectionsSignature(d, ["c_a", "c_c"]));
     expect(sectionsSignature(d, ["c_a", "c_b"])).toBe(sectionsSignature(d, ["c_b", "c_a"]));
-    expect(sectionsSignature(d, [])).toBe("form|true|true|");
+    expect(sectionsSignature(d, [])).toBe("window|true|true||button1,text1,button2");
     // The form's window switches decide its read-only rows.
-    expect(sectionsSignature(setFormProp(d, "resizable", false), [])).toBe("form|true|false|");
+    expect(sectionsSignature(setFormProp(d, "resizable", false), [])).toBe(
+      "window|true|false||button1,text1,button2",
+    );
   });
 
   test("one flush alphabetical list with (Name) pinned first, then the Events", () => {
@@ -343,7 +347,7 @@ describe("valuesFor", () => {
     });
     expect(mixed.length).toBe(0);
     expect(valuesFor(BUILTIN_CONTROLS, doc(), []).values).toMatchObject({
-      name: "Form1",
+      name: "Window1",
       width: 480,
       resizable: true,
       titlebar: true,
@@ -575,14 +579,14 @@ describe("defaultsFor", () => {
 
   test("the form's defaults follow a blank form, with the caption tracking its name", () => {
     const defaults = defaultsFor(BUILTIN_CONTROLS, blankForm(), []);
-    expect(defaults).toMatchObject({ text: "Form1", width: 480, height: 320, titlebar: true });
+    expect(defaults).toMatchObject({ text: "Window1", width: 480, height: 320, titlebar: true });
     expect(defaults.backColor).toBe("");
     expect("name" in defaults).toBe(false);
   });
 });
 
 describe("a derived row's default follows the control's other rows", () => {
-  function toolButton(props: Record<string, string | number | boolean | null> = {}): FormDoc {
+  function toolButton(props: Record<string, string | number | boolean | null> = {}): WindowDoc {
     let d = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "t1" }).doc;
     for (const [key, value] of Object.entries({ look: "tool", iconName: "play", ...props }))
       d = setProp(d, "t1", key, value);
@@ -591,22 +595,30 @@ describe("a derived row's default follows the control's other rows", () => {
 
   test("a tool Button with a glyph shows padding 0, and a stored 0 is not bold", () => {
     const d = toolButton();
-    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(0);
-    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
-    const zero = toolButton({ padX: 0 });
-    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padX).toBe(
-      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padX,
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padding).toBe("0");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padding).toBe("0");
+    const zero = toolButton({ padding: "0" });
+    expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padding).toBe(
+      defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padding,
     );
-    // A standard Button's default is the face's 16 / 3, and 0 is bold there.
-    const standard = setProp(doc(), "c_a", "padX", 0);
-    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 16, padY: 3 });
-    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padX).toBe(0);
+    // A standard Button's default is the face's 3 / 16, and 0 is bold there.
+    const standard = setProp(doc(), "c_a", "padding", "0");
+    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padding: "3 16" });
+    expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padding).toBe("0");
   });
 
   test("12 on a tool Button with a glyph differs from its default (bold)", () => {
-    const d = toolButton({ padX: 12 });
-    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padX).toBe(12);
-    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padX).toBe(0);
+    const d = toolButton({ padding: "0 12" });
+    expect(valuesFor(BUILTIN_CONTROLS, d, ["t1"]).values.padding).toBe("0 12");
+    expect(defaultsFor(BUILTIN_CONTROLS, d, ["t1"]).padding).toBe("0");
+  });
+
+  test("an insets row keeps its shortest text and refuses text that is no insets", () => {
+    const d = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "4 8 4 8");
+    expect(controlById(d, "t1")?.props.padding).toBe("4 8");
+    expect(() =>
+      applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "wide"),
+    ).toThrow("is not one to four numbers");
   });
 
   test("an icon Button's Accessible Name defaults to its caption, and an explicit one is bold", () => {
@@ -644,16 +656,16 @@ describe("a derived row's default follows the control's other rows", () => {
         ).props,
     ).toBe(false);
     // A value that differs from the default is still stored, an explicit 12 included.
-    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padX", 12);
+    const wide = applyPropertyEdit(BUILTIN_CONTROLS, toolButton(), ["t1"], "padding", "0 12");
     expect(
       requiredFixtureValue(
         controlById(wide, "t1"),
         'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(wide, "t1")',
-      ).props.padX,
-    ).toBe(12);
-    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padX", 0);
+      ).props.padding,
+    ).toBe("0 12");
+    const back = applyPropertyEdit(BUILTIN_CONTROLS, wide, ["t1"], "padding", "0");
     expect(
-      "padX" in
+      "padding" in
         requiredFixtureValue(
           controlById(back, "t1"),
           'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
@@ -677,9 +689,9 @@ describe("a derived row's default follows the control's other rows", () => {
           controlById(back, "t1"),
           'clearing a derived row, or typing its default, stores nothing and is not bold requires controlById(back, "t1")',
         ),
-        new Set(["padX", "look"]),
+        new Set(["padding", "look"]),
       ),
-    ).toEqual({ padX: 0 });
+    ).toEqual({ padding: "0" });
     expect(
       unsetDerivedValues(
         BUILTIN_CONTROLS,
@@ -695,8 +707,8 @@ describe("a derived row's default follows the control's other rows", () => {
   test("editing the look moves the default the grid compares with", () => {
     const d = toolButton();
     const label = setProp(d, "t1", "look", "iconLabel");
-    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padX: 8, padY: 5 });
-    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padY).toBe(5);
+    expect(defaultsFor(BUILTIN_CONTROLS, label, ["t1"])).toMatchObject({ padding: "5 8" });
+    expect(valuesFor(BUILTIN_CONTROLS, label, ["t1"]).values.padding).toBe("5 8");
   });
 });
 
@@ -754,7 +766,7 @@ describe("form start position (F7)", () => {
   });
 
   test("window switches: none but Titlebar without one; Maximizable only when resizable", () => {
-    const kind = (d: FormDoc, key: string) =>
+    const kind = (d: WindowDoc, key: string) =>
       specsFor(BUILTIN_CONTROLS, d, []).find((s) => s.key === key)?.kind;
     const d = blankForm();
     for (const key of ["resizable", "titlebar", "closable", "minimizable", "maximizable"])
@@ -791,13 +803,13 @@ describe("form start position (F7)", () => {
 });
 
 describe("Events rows (F11)", () => {
-  function form(): FormDoc {
+  function form(): WindowDoc {
     let d = blankForm();
     d = addControl(d, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     d = addControl(d, "Text", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
     return setCode(
       d,
-      "class Form1 is Form {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",
+      "class Window1 is Window {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",
     );
   }
 
@@ -939,14 +951,14 @@ describe("sizing and alignment rows", () => {
 describe("a placed UserControl's defaults are its own", () => {
   test("forwarded rows read as unchanged until set, and a forwarded derived row starts as its control reads", () => {
     const { project, id } = addUserControl(blankProject());
-    let inner: FormDoc = project.userControls[0].doc;
+    let inner: WindowDoc = project.userControls[0].doc;
     inner = setFormProp(inner, "name", "Pad");
     inner = addControl(inner, "Button", { rect: { x: 0, y: 0 }, id: "c_btn" }).doc;
     inner = setProp(inner, "c_btn", "look", "tool");
     inner = setProp(inner, "c_btn", "iconName", "play");
     inner = setFormProp(inner, "exposed", [
       { name: "caption", control: "c_btn", prop: "text" },
-      { name: "gap", control: "c_btn", prop: "padX" },
+      { name: "gap", control: "c_btn", prop: "padding" },
     ]);
     const types = projectControls({ ...project, userControls: [{ id, doc: inner }] });
     const host = addControl(blankForm(), "Pad", { rect: { x: 0, y: 0 }, id: "u1" }).doc;
@@ -954,15 +966,15 @@ describe("a placed UserControl's defaults are its own", () => {
     const { values } = valuesFor(types, host, ["u1"]);
     expect(defaults.caption).toBe(values.caption);
     // The inner tool Button with a glyph reads 0, not Box's null.
-    expect(defaults.gap).toBe(0);
-    expect(values.gap).toBe(0);
+    expect(defaults.gap).toBe("0");
+    expect(values.gap).toBe("0");
   });
 });
 
 describe("state look sections", () => {
-  const withLook = (d: FormDoc, ids: string[], state: "hover" | "selected" = "selected") =>
+  const withLook = (d: WindowDoc, ids: string[], state: "hover" | "selected" = "selected") =>
     ids.reduce((acc, id) => setStateLook(acc, id, state, true), d);
-  const sectionsOf = (d: FormDoc, ids: string[]) =>
+  const sectionsOf = (d: WindowDoc, ids: string[]) =>
     sectionsFor(specsFor(BUILTIN_CONTROLS, d, ids), mobileKeysFor(d, ids), sharedStates(d, ids));
 
   test("keys round-trip and reject unknown states and fields", () => {
@@ -1157,4 +1169,23 @@ test("a single selection's value rows are bindable; names, events, mobile childr
       .flatMap((s) => s.specs ?? [])
       .some((row) => row.bindable),
   ).toBe(false);
+});
+
+test("Initial Focus offers non-container controls, edits initialFocus, and tracks rename/delete", () => {
+  const d = doc();
+  const row = specsFor(BUILTIN_CONTROLS, d, []).find((s) => s.key === "initialFocus");
+  expect(row?.label).toBe("Initial Focus");
+  expect(row?.kind).toBe("enum");
+  expect(row?.kind === "enum" ? row.options : []).toEqual([
+    { value: "", label: "(automatic)" },
+    { value: "button1", label: "button1" },
+    { value: "text1", label: "text1" },
+    { value: "button2", label: "button2" },
+  ]);
+  expect(valuesFor(BUILTIN_CONTROLS, d, []).values.initialFocus).toBe("");
+  const chosen = applyPropertyEdit(BUILTIN_CONTROLS, d, [], "initialFocus", "text1");
+  expect(chosen.form.initialFocus).toBe("text1");
+  expect(valuesFor(BUILTIN_CONTROLS, chosen, []).values.initialFocus).toBe("text1");
+  const cleared = applyPropertyEdit(BUILTIN_CONTROLS, chosen, [], "initialFocus", "");
+  expect(cleared.form.initialFocus).toBeNull();
 });

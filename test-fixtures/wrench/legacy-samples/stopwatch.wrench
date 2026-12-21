@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Stopwatch
   description: A tray Timer counts into a Signal; a bound readout shows it. Access keys.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Form1
       text: Stopwatch
       width: 260
@@ -76,7 +76,6 @@ forms:
           Tick: ticked
     commands: []
     code: |
-      import "gui/form" for Form
 
       // tick is a Timer in the form's component tray (Interval 100, Enabled off,
       // its Tick wired to ticked) and tenths a Signal there. The readout's Text is
@@ -84,9 +83,9 @@ forms:
       // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
       // Alt+S / Alt+R are the access keys the & in each Text makes.
       import "std/timers" for TimerTickEvent
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window
 
-      class Form1 is Form {
+      class Form1 is Window {
         ticked(e as TimerTickEvent) {
           tenths.set(tenths.value + 1)
         }

@@ -3,7 +3,7 @@
 
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { TestForm } from "./TestForm.ts";
+import { TestWindow } from "./TestWindow.ts";
 
 export const TestApp = defineClass("TestApp", {
   module: "system/testing",
@@ -12,9 +12,9 @@ export const TestApp = defineClass("TestApp", {
   docs: '```wren\nimport "system/testing" for TestRun\nif (false) System.print(TestRun.start().app.open("About").name)\n```',
   methods: {
     open: method(
-      { form: t.string },
-      t.handle(TestForm),
-      "Shows the form named `form` in the running program and answers it.",
+      { name: t.string },
+      t.handle(TestWindow),
+      "Shows the window named `window` in the running program and answers it.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var about = TestRun.start().app.open("About")\n  System.print(about.shown)\n}\n```',
       },

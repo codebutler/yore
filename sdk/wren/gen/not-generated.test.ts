@@ -151,6 +151,12 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "A remote document tree is a recursive worker data structure; Wren receives Page collaboration through HTML until its value format can represent that tree.",
     },
     {
+      key: "TileGrid.onTileRecycle",
+      file: "sdk/gui/internal/widgets/tile-grid.ts",
+      reason:
+        "The tile's new content must be bound before the frame presents, and a Wren block runs on a later turn.",
+    },
+    {
       key: "TreeNode.legend",
       file: "sdk/gui/internal/widgets/tree.ts",
       reason:

@@ -2,6 +2,10 @@
 //! clipboard, resize-transaction hold, and macOS peer wiring.
 //!
 //! Replaces `sdk/platform/native/skia/metal.mm` with the exact same `ys_*` C ABI.
+//!
+//! The same host runs on iOS, where SDL's window is a `UIWindow` with a Metal
+//! view. Each AppKit call below is `target_os = "macos"`; on iOS it has a
+//! UIKit counterpart or a named "unavailable" failure (`crate::ios`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -13,6 +17,8 @@ use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
+#[cfg(target_os = "macos")]
+use block2::DynBlock;
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool, ClassBuilder, Sel};
@@ -21,6 +27,12 @@ use objc2::{Encode, Encoding, class, msg_send, sel};
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
 };
+#[cfg(target_os = "ios")]
+use crate::ios::{
+    NSRect, NSSize, accessibility_tree, file_drag, file_panels, file_receive, menu_bar, print,
+    text_accessibility, yore_macos_last_error,
+};
+#[cfg(target_os = "macos")]
 use crate::macos::{
     NSPoint, NSRect, NSSize, accessibility_tree, file_drag, file_panels, file_receive, menu_bar,
     ns_app, nsstring, nsstring_to_string, print, text_accessibility, yore_macos_last_error,
@@ -48,6 +60,19 @@ const OUTPUT_TEXTURE_DEFAULT: bool = true;
 /// the resized frame to present.
 const RESIZE_HOLD_SECONDS: f64 = 0.1;
 
+/// The same for a size the OS gave the window as a step of its own animation
+/// (a zoom). The step's frame is laid out and drawn before the run loop turns
+/// again, as a view drawing inside AppKit's resize would be, and a window
+/// that grew to the display can take longer than `RESIZE_HOLD_SECONDS` to
+/// build what the growth uncovered. Giving up earlier would show the new
+/// bounds with the old frame in a corner of them.
+const RESIZE_STEP_HOLD_SECONDS: f64 = 0.5;
+
+/// How long a window asked to minimize or hide is taken to be on its way
+/// out (`MetalHost::parked_at`): the Dock's minimize animation, about 0.6 s,
+/// with room to spare.
+const PARK_SECONDS: f64 = 1.0;
+
 // Metal constants (verified against macOS SDK headers).
 const MTL_PIXEL_FORMAT_BGRA8_UNORM: usize = 80;
 const MTL_TEXTURE_USAGE_SHADER_READ: usize = 0x1;
@@ -58,16 +83,44 @@ const MTL_COMMAND_BUFFER_STATUS_COMPLETED: usize = 4;
 const MTL_COMMAND_BUFFER_STATUS_ERROR: usize = 5;
 
 // AppKit / Carbon Apple Event constants.
+#[cfg(target_os = "macos")]
 const NS_EVENT_TYPE_KEY_DOWN: usize = 10;
 const NS_EVENT_MODIFIER_SHIFT: usize = 1 << 17;
 const NS_EVENT_MODIFIER_CONTROL: usize = 1 << 18;
 const NS_EVENT_MODIFIER_OPTION: usize = 1 << 19;
 const NS_EVENT_MODIFIER_COMMAND: usize = 1 << 20;
 
+#[cfg(target_os = "macos")]
 const K_CORE_EVENT_CLASS: u32 = 0x6165_7674; // 'aevt'
+#[cfg(target_os = "macos")]
 const K_AE_QUIT_APPLICATION: u32 = 0x7175_6974; // 'quit'
+#[cfg(target_os = "macos")]
 const USER_CANCELED_ERR: i32 = -128;
+#[cfg(target_os = "macos")]
 const KEY_ERROR_NUMBER: u32 = 0x6572_726e; // 'errn'
+
+/// Whether `layer` presents in step with the display. An iOS
+/// `CAMetalLayer` always does (it has no `displaySyncEnabled`).
+fn layer_display_sync(layer: &AnyObject) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let b: Bool = unsafe { msg_send![layer, displaySyncEnabled] };
+        b.as_bool()
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let _ = layer;
+        true
+    }
+}
+
+/// SDL's property for the platform window: an `NSWindow` on macOS, a
+/// `UIWindow` on iOS. Both answer `screen` (whose `maximumFramesPerSecond`
+/// is the display's fastest rate); nothing else is sent to it on iOS.
+#[cfg(target_os = "macos")]
+const NATIVE_WINDOW_POINTER: &CStr = SDL_PROP_WINDOW_COCOA_WINDOW_POINTER;
+#[cfg(target_os = "ios")]
+const NATIVE_WINDOW_POINTER: &CStr = SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER;
 
 // Window creation flags (`ys_window_create`).
 const WINDOW_BORDERLESS: c_int = 1 << 0;
@@ -126,12 +179,14 @@ unsafe extern "C" {
 #[link(name = "QuartzCore", kind = "framework")]
 unsafe extern "C" {
     fn CACurrentMediaTime() -> f64;
+    static kCAGravityTopLeft: *mut AnyObject;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFAllocatorDefault: *const c_void;
     static kCFRunLoopCommonModes: *const c_void;
+    static kCFRunLoopDefaultMode: *const c_void;
     fn CFAbsoluteTimeGetCurrent() -> f64;
     fn CFRunLoopGetMain() -> *mut c_void;
     fn CFRunLoopTimerCreate(
@@ -153,17 +208,28 @@ unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGMainDisplayID() -> u32;
     fn CGDisplayBounds(display: u32) -> NSRect;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {
     static NSAppearanceNameAqua: *mut AnyObject;
     static NSAppearanceNameDarkAqua: *mut AnyObject;
-    static NSEventTrackingRunLoopMode: *const c_void;
+    #[link_name = "NSEventTrackingRunLoopMode"]
+    static TRACKING_RUN_LOOP_MODE: *const c_void;
+}
+
+#[cfg(target_os = "ios")]
+#[link(name = "UIKit", kind = "framework")]
+unsafe extern "C" {
+    #[link_name = "UITrackingRunLoopMode"]
+    static TRACKING_RUN_LOOP_MODE: *const c_void;
+    fn UIAccessibilityIsReduceMotionEnabled() -> Bool;
 }
 
 fn resize_trace() -> bool {
@@ -219,16 +285,37 @@ struct Timing {
     frame: u32,
     presented_bits: AtomicU64,
     reported: AtomicBool,
+    /// When it was committed, and the vsync its window's display link last
+    /// ticked for then (the vsync it was drawn for; 0 with no link), ms on
+    /// the media clock. Main thread only, set before the present is read.
+    committed_bits: AtomicU64,
+    tick_vsync: f64,
 }
 
 impl Timing {
-    fn new(frame: u32) -> Self {
+    fn new(frame: u32, tick_vsync: f64) -> Self {
         Self {
             frame,
             presented_bits: AtomicU64::new(0.0_f64.to_bits()),
             reported: AtomicBool::new(false),
+            committed_bits: AtomicU64::new(0.0_f64.to_bits()),
+            tick_vsync,
         }
     }
+}
+
+/// The newest frame Metal reported shown: when it was committed, the vsync
+/// it was drawn for (`Timing::tick_vsync`), when it was shown, and when the
+/// shown frame before it was (ms, media clock; zeros before the first). How
+/// far behind its vsync a frame showed, against the least that frames show,
+/// is the presentation queue a loop paced by the display link drains
+/// (present-drain.ts).
+#[derive(Clone, Copy, Default)]
+struct ShownFrame {
+    committed: f64,
+    tick_vsync: f64,
+    shown: f64,
+    before: f64,
 }
 
 struct Presented {
@@ -540,6 +627,7 @@ fn create_timed_command_queue(
 // YoreQuitEvents (process quit Apple Event handler)
 // ---------------------------------------------------------------------------
 
+#[cfg(target_os = "macos")]
 static QUIT_EVENTS_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
     let mut builder = ClassBuilder::new(c"YoreQuitEvents", class!(NSObject))
         .expect("YoreQuitEvents class registration");
@@ -555,9 +643,146 @@ static QUIT_EVENTS_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
 
 thread_local! {
     static LIVE_APP: RefCell<Weak<MetalApp>> = const { RefCell::new(Weak::new()) };
+    #[cfg(target_os = "macos")]
     static QUIT_EVENTS_INSTALLED: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
+/// The native event the test hooks queue: an accessibility press (20) on no
+/// widget of window `handle`.
+fn test_native_event(handle: u32) -> Event {
+    let mut event = Event::new();
+    event.values[0] = 20.0;
+    event.values[15] = handle as f64;
+    event
+}
+
+extern "C" fn test_push_timer_cb(_timer: *mut c_void, info: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(app) = LIVE_APP.with(|cell| cell.borrow().upgrade())
+            && let Err(err) = app.push_event(test_native_event(info as usize as u32))
+        {
+            eprintln!("[yore-skia] warning: the test event could not be queued ({err})");
+        }
+    }));
+}
+
+thread_local! {
+    /// What the last accessibility query of a test timer (`ys_host_test` op
+    /// 10) answered: the first element's screen frame.
+    static TEST_AX_FRAME: Cell<Option<NSRect>> = const { Cell::new(None) };
+}
+
+/// A test timer's accessibility query: what VoiceOver asks the window's first
+/// accessibility element for (its frame), from inside whatever runs the run
+/// loop when the timer fires (the idle wait, say).
+#[cfg_attr(target_os = "ios", allow(unused_variables))]
+extern "C" fn test_ax_query_cb(_timer: *mut c_void, info: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        #[cfg(target_os = "ios")]
+        let frame: Option<NSRect> = None;
+        #[cfg(target_os = "macos")]
+        let frame = get_host(info as usize as u32).ok().and_then(|host| {
+            let window = host.native_window().ok()?;
+            unsafe {
+                let view: *mut AnyObject = msg_send![window, contentView];
+                let children: *mut AnyObject = msg_send![view, accessibilityChildren];
+                if children.is_null() {
+                    return None;
+                }
+                let first: *mut AnyObject = msg_send![children, firstObject];
+                if first.is_null() {
+                    return None;
+                }
+                let frame: NSRect = msg_send![first, accessibilityFrame];
+                Some(frame)
+            }
+        });
+        TEST_AX_FRAME.with(|cell| cell.set(frame));
+    }));
+}
+
+/// A one-shot timer `ms` from now in the main run loop's default mode.
+unsafe fn test_timer(ms: i32, callback: extern "C" fn(*mut c_void, *mut c_void), info: u32) {
+    let mut ctx = CFRunLoopTimerContext {
+        version: 0,
+        info: info as usize as *mut c_void,
+        retain: ptr::null(),
+        release: ptr::null(),
+        copy_description: ptr::null(),
+    };
+    unsafe {
+        let timer = CFRunLoopTimerCreate(
+            kCFAllocatorDefault,
+            CFAbsoluteTimeGetCurrent() + (ms as f64) / 1000.0,
+            0.0,
+            0,
+            0,
+            callback,
+            &mut ctx,
+        );
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
+        CFRelease(timer);
+    }
+}
+
+/// Runs the live app's native expiries that are due (an unanswered quit
+/// request is cancelled after `termination_timeout`) and returns when the
+/// next one is due (ms, the media clock), for the loop's idle wait: it
+/// wakes for them, so they never wait for JavaScript's next turn. The
+/// resize hold has a run-loop timer of its own.
+pub(crate) fn native_expiries() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_terminations();
+    let terms = app.terminations.try_borrow().ok()?;
+    terms
+        .iter()
+        .map(|&(_, since)| (since + app.termination_timeout) * 1000.0)
+        .reduce(f64::min)
+}
+
+/// When the live app's held resize expires (`CACurrentMediaTime`, ms), while
+/// a window owes its frame: the loop's idle wait must not turn the run loop
+/// until then (`MetalApp::pump`). An expired hold is released here.
+pub(crate) fn resize_hold() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_resize();
+    if !app.resize_waiting() {
+        return None;
+    }
+    let state = app.resize.try_borrow().ok()?;
+    state
+        .held
+        .then(|| (state.held_since + state.limit) * 1000.0)
+}
+
+/// What the live app has that JavaScript has not read, for the loop's idle
+/// wait (`native_loop.rs`, main thread): how many events wait in its queue,
+/// and whether a gamepad is open (SDL reads gamepads only when pumped).
+/// None while no app is live (SDL is not running).
+pub(crate) fn live_input() -> Option<(usize, bool)> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    let queued = app.events.try_borrow().map_or(0, |events| events.len());
+    let gamepads = app.gamepads.try_borrow().is_ok_and(|pads| !pads.is_empty());
+    Some((queued, gamepads))
+}
+
+/// iOS asks an app to quit through no event: the system ends it.
+#[cfg(target_os = "ios")]
+fn install_quit_events() {}
+
+#[cfg(target_os = "ios")]
+fn answer_termination(_suspension: *mut c_void, _allow: bool) {}
+
+#[cfg(target_os = "macos")]
 fn install_quit_events() {
     QUIT_EVENTS_INSTALLED.with(|slot| {
         let mut guard = slot.borrow_mut();
@@ -582,6 +807,7 @@ fn install_quit_events() {
     });
 }
 
+#[cfg(target_os = "macos")]
 fn answer_termination(suspension: *mut c_void, allow: bool) {
     unsafe {
         let manager: *mut AnyObject =
@@ -603,6 +829,7 @@ fn answer_termination(suspension: *mut c_void, allow: bool) {
     }
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn quit_events_handler(
     _this: *mut AnyObject,
     _cmd: Sel,
@@ -655,6 +882,8 @@ struct ResizeState {
     holders: Vec<(Weak<MetalHost>, bool)>,
     held_since: f64,
     held: bool,
+    /// How long this hold may last (`RESIZE_HOLD_SECONDS`, or longer).
+    limit: f64,
     timer: *mut c_void,
 }
 
@@ -664,6 +893,7 @@ impl Default for ResizeState {
             holders: Vec::new(),
             held_since: 0.0,
             held: false,
+            limit: RESIZE_HOLD_SECONDS,
             timer: ptr::null_mut(),
         }
     }
@@ -720,6 +950,82 @@ pub(crate) struct MetalApp {
     menu_taken: RefCell<Vec<TakenKey>>,
 }
 
+/// SDL's event watch: runs inside AppKit's own resize notification, before
+/// the run loop turn that applied the new frame ends. A size a step of
+/// `animate_frame`'s animation gave the window opens the resize hold there,
+/// so the frame change waits in its Core Animation transaction for the frame
+/// drawn at that size and the two reach the screen together. Any other
+/// resize AppKit makes (its own `zoom:` in the OS-gesture measurement mode,
+/// a display reconfiguration) gets no hold: one of those may run its steps
+/// synchronously, where a hold could only make them land at once. Nor does
+/// a step inside a tracking loop (an open menu), where nothing draws until
+/// it ends: a hold there would only delay each step by its limit.
+///
+/// `catch_unwind` does nothing in the shipped library, whose release profile
+/// aborts on a panic (`Cargo.toml`), so nothing here may panic: a borrow
+/// already taken (AppKit re-entering us) skips the hold instead.
+unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -> bool {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if info.is_null() || event.is_null() {
+            return;
+        }
+        if unsafe { (*event).event_type } != SDL_EVENT_WINDOW_RESIZED {
+            return;
+        }
+        let app = unsafe { &*info.cast::<MetalApp>() };
+        let resized = unsafe { (*event).window };
+        let Ok(windows) = app.windows.try_borrow() else {
+            return;
+        };
+        let Some(host) = windows.get(&resized.window_id).and_then(Weak::upgrade) else {
+            return;
+        };
+        drop(windows);
+        if host.animation.get() == 0 {
+            return;
+        }
+        let free = app.resize.try_borrow_mut().is_ok()
+            && host.state.try_borrow_mut().is_ok()
+            && host.layer.try_borrow_mut().is_ok();
+        if !free {
+            return;
+        }
+        // A step while the window still owes the frame of the step before
+        // would be one applied under that frame (`MetalApp::pump` keeps that
+        // from happening); a size it asked for itself holds already.
+        if app.resize_waits_for(&host) {
+            if resize_trace() {
+                eprintln!(
+                    "[native-resize] step while waiting t={:.3} to={}x{}",
+                    trace_now_ms(),
+                    resized.data1,
+                    resized.data2
+                );
+            }
+            return;
+        }
+        let tracking: bool = unsafe {
+            let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), currentRunLoop];
+            let mode: *mut AnyObject = msg_send![run_loop, currentMode];
+            let b: Bool = msg_send![mode, isEqual: TRACKING_RUN_LOOP_MODE.cast::<AnyObject>()];
+            !mode.is_null() && b.as_bool()
+        };
+        if tracking {
+            return;
+        }
+        if resize_trace() {
+            eprintln!(
+                "[native-resize] step t={:.3} to={}x{}",
+                trace_now_ms(),
+                resized.data1,
+                resized.data2
+            );
+        }
+        host.hold_resize_to(resized.data1, resized.data2, RESIZE_STEP_HOLD_SECONDS);
+    }));
+    true
+}
+
 extern "C" fn resize_hold_timer_cb(_timer: *mut c_void, info: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if info.is_null() {
@@ -734,10 +1040,14 @@ extern "C" fn resize_hold_timer_cb(_timer: *mut c_void, info: *mut c_void) {
 }
 
 impl MetalApp {
+    /// Queues an event for JavaScript. Every push goes through here: the
+    /// loop's idle wait (`native_loop.rs`) counts them as input JavaScript has
+    /// not read.
     fn push_event(&self, event: Event) -> Result<(), String> {
         let mut events = self.events.borrow_mut();
         require(events.len() < 8192, "native input queue overflow")?;
         events.push_back(event);
+        super::native_loop::note_input();
         Ok(())
     }
 
@@ -746,7 +1056,31 @@ impl MetalApp {
         self.events.borrow_mut().retain(|e| e.values[15] != target);
     }
 
-    fn hold_resize(self: &Rc<Self>, host: &Rc<MetalHost>) {
+    /// The run loop timer that ends a hold nothing presented for.
+    fn resize_hold_timer(self: &Rc<Self>, after: f64) -> *mut c_void {
+        let mut ctx = CFRunLoopTimerContext {
+            version: 0,
+            info: Rc::as_ptr(self) as *mut c_void,
+            retain: ptr::null(),
+            release: ptr::null(),
+            copy_description: ptr::null(),
+        };
+        unsafe {
+            let t = CFRunLoopTimerCreate(
+                kCFAllocatorDefault,
+                CFAbsoluteTimeGetCurrent() + after,
+                0.0,
+                0,
+                0,
+                resize_hold_timer_cb,
+                &mut ctx,
+            );
+            CFRunLoopAddTimer(CFRunLoopGetMain(), t, kCFRunLoopCommonModes);
+            t
+        }
+    }
+
+    fn hold_resize(self: &Rc<Self>, host: &Rc<MetalHost>, limit: f64) {
         if host.layer.borrow().is_none() {
             return;
         }
@@ -756,30 +1090,27 @@ impl MetalApp {
             unsafe {
                 let _: () = msg_send![class!(CATransaction), begin];
             }
-            let mut ctx = CFRunLoopTimerContext {
-                version: 0,
-                info: Rc::as_ptr(self) as *mut c_void,
-                retain: ptr::null(),
-                release: ptr::null(),
-                copy_description: ptr::null(),
-            };
-            let timer = unsafe {
-                let t = CFRunLoopTimerCreate(
-                    kCFAllocatorDefault,
-                    CFAbsoluteTimeGetCurrent() + RESIZE_HOLD_SECONDS,
-                    0.0,
-                    0,
-                    0,
-                    resize_hold_timer_cb,
-                    &mut ctx,
-                );
-                CFRunLoopAddTimer(CFRunLoopGetMain(), t, kCFRunLoopCommonModes);
-                t
-            };
+            let timer = self.resize_hold_timer(limit);
             let mut state = self.resize.borrow_mut();
             state.held = true;
             state.held_since = media_time();
+            state.limit = limit;
             state.timer = timer;
+        } else if limit > self.resize.borrow().limit {
+            // A longer hold joins a shorter one: the one transaction waits
+            // for both.
+            let left = self.resize.borrow().held_since + limit - media_time();
+            let timer = self.resize_hold_timer(left.max(0.0));
+            let mut state = self.resize.borrow_mut();
+            let old = std::mem::replace(&mut state.timer, timer);
+            state.limit = limit;
+            drop(state);
+            if !old.is_null() {
+                unsafe {
+                    CFRunLoopTimerInvalidate(old);
+                    CFRelease(old);
+                }
+            }
         }
         let mut state = self.resize.borrow_mut();
         for (weak, presented) in &mut state.holders {
@@ -835,6 +1166,18 @@ impl MetalApp {
         }
     }
 
+    /// Whether any window owes the frame of a held resize. A borrow already
+    /// taken (re-entry from AppKit) answers false rather than panicking.
+    fn resize_waiting(&self) -> bool {
+        let Ok(state) = self.resize.try_borrow() else {
+            return false;
+        };
+        state
+            .holders
+            .iter()
+            .any(|(weak, presented)| !*presented && weak.strong_count() > 0)
+    }
+
     fn resize_waits_for(&self, host: &MetalHost) -> bool {
         let state = self.resize.borrow();
         for (weak, presented) in &state.holders {
@@ -850,7 +1193,7 @@ impl MetalApp {
     fn expire_resize(&self) {
         let expired = {
             let state = self.resize.borrow();
-            state.held && media_time() - state.held_since > RESIZE_HOLD_SECONDS
+            state.held && media_time() - state.held_since > state.limit
         };
         if expired {
             if resize_trace() {
@@ -1017,7 +1360,32 @@ impl MetalApp {
             self.expire_terminations();
         }
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
-        while unsafe { SDL_PollEvent(&mut e) } {
+        let mut held;
+        loop {
+            // While a window owes the frame of a size it was given, nothing
+            // turns the run loop, from any caller and for any window: a turn
+            // could apply the OS's next animation step to that window under
+            // the frame being drawn for the one before
+            // (`NativeSkiaGeometryChanged`: the layout thrown away, the hold
+            // left to expire). Events SDL already queued are still taken.
+            // The hold ends by its present, `ResizeGiveUp`, its timer or
+            // `expire_resize` above.
+            //
+            // SDL's queue, drained either way: the idle wait stops counting
+            // it as unread unless SDL queued more meanwhile (native_loop.rs).
+            let sdl_seen = super::native_loop::sdl_generation();
+            held = self.resize_waiting();
+            let got = if held {
+                unsafe {
+                    SDL_PeepEvents(&mut e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0
+                }
+            } else {
+                unsafe { SDL_PollEvent(&mut e) }
+            };
+            if !got {
+                super::native_loop::sdl_drained(sdl_seen);
+                break;
+            }
             let mut out = Event::new();
             let event_type = unsafe { e.event_type };
             out.values[1] = (unsafe { e.common.timestamp } as f64) / 1e6 + self.event_clock_offset;
@@ -1100,6 +1468,40 @@ impl MetalApp {
                     out.values[2] = b.x as f64;
                     out.values[3] = b.y as f64;
                     out.values[4] = b.button as f64;
+                }
+                // A finger on a touch screen (a trackpad's are not: SDL
+                // reports those as the mouse and its wheel): app event 39,
+                // [2..3] where it is in window points, [4] the phase (1 down,
+                // 2 move, 3 up, 4 cancelled), [5] the finger, [6] pressure.
+                SDL_EVENT_FINGER_DOWN
+                | SDL_EVENT_FINGER_MOTION
+                | SDL_EVENT_FINGER_UP
+                | SDL_EVENT_FINGER_CANCELED => {
+                    let f = unsafe { e.tfinger };
+                    if unsafe { SDL_GetTouchDeviceType(f.touch_id) } != SDL_TOUCH_DEVICE_DIRECT {
+                        continue;
+                    }
+                    let Some(t) = &target else {
+                        continue;
+                    };
+                    let mut w: c_int = 0;
+                    let mut h: c_int = 0;
+                    if !unsafe { SDL_GetWindowSize(t.window.get(), &mut w, &mut h) } {
+                        continue;
+                    }
+                    out.values[0] = 39.0;
+                    out.values[2] = f.x as f64 * w as f64;
+                    out.values[3] = f.y as f64 * h as f64;
+                    out.values[4] = match event_type {
+                        SDL_EVENT_FINGER_DOWN => 1.0,
+                        SDL_EVENT_FINGER_MOTION => 2.0,
+                        SDL_EVENT_FINGER_UP => 3.0,
+                        _ => 4.0,
+                    };
+                    // The finger's id, kept exact in a double (UIKit's are
+                    // object addresses, well under 2^53).
+                    out.values[5] = (f.finger_id & ((1 << 53) - 1)) as f64;
+                    out.values[6] = f.pressure as f64;
                 }
                 SDL_EVENT_MOUSE_WHEEL => {
                     let w = unsafe { e.wheel };
@@ -1267,6 +1669,12 @@ impl MetalApp {
             }
             self.push_event(out)?;
         }
+        // SDL's pump took everything in AppKit's queue too, unless a held
+        // resize kept it from turning the run loop: then AppKit's head event
+        // is still the one the idle wait reported.
+        if !held {
+            super::native_loop::appkit_drained();
+        }
         self.menu_taken.borrow_mut().clear();
         Ok(())
     }
@@ -1303,7 +1711,15 @@ impl Drop for MetalApp {
                 unsafe { yore_skia_mtl_context_destroy(ctx) };
             }
             if self.initialized.replace(false) {
-                unsafe { SDL_Quit() };
+                // SDL_Quit drops every event watch, the idle wait's too.
+                super::native_loop::sdl_quitting();
+                unsafe {
+                    SDL_RemoveEventWatch(
+                        Some(resize_watch_cb),
+                        ptr::from_mut(self).cast::<c_void>(),
+                    );
+                    SDL_Quit();
+                }
             }
         });
     }
@@ -1315,6 +1731,10 @@ fn event_window(e: &SDL_Event) -> SDL_WindowID {
             SDL_EVENT_MOUSE_MOTION => e.motion.window_id,
             SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP => e.button.window_id,
             SDL_EVENT_MOUSE_WHEEL => e.wheel.window_id,
+            SDL_EVENT_FINGER_DOWN
+            | SDL_EVENT_FINGER_MOTION
+            | SDL_EVENT_FINGER_UP
+            | SDL_EVENT_FINGER_CANCELED => e.tfinger.window_id,
             SDL_EVENT_PINCH_BEGIN | SDL_EVENT_PINCH_UPDATE | SDL_EVENT_PINCH_END => {
                 e.pinch.window_id
             }
@@ -1373,7 +1793,12 @@ struct HostState {
     fail_initial_poll: bool,
     last_presented: f64,
     last_presented_frame: u32,
+    shown_frame: ShownFrame,
     gpu_latency_ms: f64,
+    /// When the newest frame was committed (ms, media clock; 0 before the
+    /// first): the window's own frame for a vsync is drawn once
+    /// (`ys_window_frame`).
+    last_commit_ms: f64,
 }
 
 impl Default for HostState {
@@ -1408,7 +1833,9 @@ impl Default for HostState {
             fail_initial_poll: false,
             last_presented: 0.0,
             last_presented_frame: 0,
+            shown_frame: ShownFrame::default(),
             gpu_latency_ms: 0.0,
+            last_commit_ms: 0.0,
         }
     }
 }
@@ -1430,8 +1857,28 @@ pub(crate) struct MetalHost {
     parent_host: RefCell<Option<Weak<MetalHost>>>,
     children: RefCell<Vec<Weak<MetalHost>>>,
     closed: Cell<bool>,
+    /// The animation of its frame AppKit is running for `animate_frame`
+    /// (its serial), or 0.
+    animation: Cell<u64>,
+    /// When it was asked to minimize or hide (`media_time`), or 0 once
+    /// shown or restored. SDL calls it minimized only when the Dock's
+    /// animation ends (about 0.6 s later); until then this says it draws no
+    /// frame. It lapses after `PARK_SECONDS`, from then on the window's own
+    /// flags say: the Dock can give the window back without asking us, and
+    /// macOS can refuse a minimize outright.
+    parked_at: Cell<f64>,
     hit_regions: RefCell<Vec<HitRegion>>,
     state: RefCell<HostState>,
+    /// Its display link (`native_loop.rs`, retained), made on the first
+    /// `ys_window_frame_rate`; null until then, or when the view has none.
+    frame_link: Cell<*mut AnyObject>,
+    /// What the link was last asked (`ys_window_frame_rate`'s level), and
+    /// the screen rate its range was set for (Hz): the range follows the
+    /// window to a screen of another rate (`follow_screen_rate`).
+    frame_link_level: Cell<c_int>,
+    frame_link_hz: Cell<f64>,
+    /// Test hooks only: a screen rate (Hz) to use instead of the screen's.
+    test_screen_hz: Cell<f64>,
 }
 
 impl MetalHost {
@@ -1470,8 +1917,9 @@ impl MetalHost {
         });
     }
 
-    fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int) {
-        if self.closed.get() {
+    fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int, limit: f64) {
+        let parked_at = self.parked_at.get();
+        if self.closed.get() || (parked_at > 0.0 && media_time() - parked_at < PARK_SECONDS) {
             return;
         }
         {
@@ -1484,7 +1932,7 @@ impl MetalHost {
         if (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0 {
             return;
         }
-        self.app.hold_resize(self);
+        self.app.hold_resize(self, limit);
     }
 
     fn geometry(&self) -> Result<(), String> {
@@ -1579,28 +2027,39 @@ impl MetalHost {
             }
         }
         self.app.measure_gpu();
-        {
-            let mut st = self.state.borrow_mut();
-            let mut idx = 0;
-            while idx < st.timings.len() {
-                if st.timings[idx].reported.load(Ordering::Acquire) {
-                    let when =
-                        f64::from_bits(st.timings[idx].presented_bits.load(Ordering::Relaxed));
-                    let frame = st.timings[idx].frame;
-                    if when == 0.0 {
-                        st.dropped_presents += 1;
-                    } else if when >= st.last_presented {
-                        st.last_presented = when;
-                        st.last_presented_frame = frame;
-                    }
-                    st.timings.remove(idx);
-                } else {
-                    idx += 1;
-                }
-            }
-        }
+        self.collect_presented();
+        // Not while a window owes a held frame (`MetalApp::pump`).
         self.app.pump()?;
         Ok(())
+    }
+
+    /// Takes the presents Metal has reported since the last call: the
+    /// newest shown (`last_presented`, `shown_frame`) and those that never
+    /// reached the screen (`dropped_presents`).
+    fn collect_presented(&self) {
+        let mut st = self.state.borrow_mut();
+        let mut idx = 0;
+        while idx < st.timings.len() {
+            if st.timings[idx].reported.load(Ordering::Acquire) {
+                let timing = st.timings.remove(idx).expect("timing in range");
+                let when = f64::from_bits(timing.presented_bits.load(Ordering::Relaxed));
+                if when == 0.0 {
+                    st.dropped_presents += 1;
+                } else if when >= st.last_presented {
+                    st.last_presented = when;
+                    st.last_presented_frame = timing.frame;
+                    let before = st.shown_frame.shown;
+                    st.shown_frame = ShownFrame {
+                        committed: f64::from_bits(timing.committed_bits.load(Ordering::Relaxed)),
+                        tick_vsync: timing.tick_vsync,
+                        shown: when,
+                        before,
+                    };
+                }
+            } else {
+                idx += 1;
+            }
+        }
     }
 
     fn set_parent_host(self: &Rc<Self>, parent: Option<&Rc<MetalHost>>) {
@@ -1626,7 +2085,7 @@ impl MetalHost {
         let ns_win = unsafe {
             SDL_GetPointerProperty(
                 SDL_GetWindowProperties(win),
-                SDL_PROP_WINDOW_COCOA_WINDOW_POINTER.as_ptr(),
+                NATIVE_WINDOW_POINTER.as_ptr(),
                 ptr::null_mut(),
             )
             .cast::<AnyObject>()
@@ -1641,6 +2100,9 @@ impl MetalHost {
         }
         autoreleasepool(|_| {
             self.app.forget_resize(self);
+            unsafe {
+                super::native_loop::drop_frame_link(self.frame_link.replace(ptr::null_mut()))
+            };
             let children: Vec<Rc<MetalHost>> = self
                 .children
                 .borrow_mut()
@@ -1869,6 +2331,20 @@ fn make_app(
         },
         sdl_error(),
     )?;
+    // A touch screen's fingers arrive as touches (app event 39), which the
+    // shared input policy turns into presses and pans; SDL's own mouse made
+    // from the first finger would press twice.
+    #[cfg(target_os = "ios")]
+    require(
+        unsafe {
+            SDL_SetHintWithPriority(
+                SDL_HINT_TOUCH_MOUSE_EVENTS.as_ptr(),
+                c"0".as_ptr(),
+                SDL_HINT_OVERRIDE,
+            )
+        },
+        sdl_error(),
+    )?;
     require(
         unsafe { SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) },
         sdl_error(),
@@ -1966,6 +2442,10 @@ fn make_app(
         menu_taken: RefCell::new(Vec::new()),
     });
     LIVE_APP.with(|cell| *cell.borrow_mut() = Rc::downgrade(&app));
+    require(
+        unsafe { SDL_AddEventWatch(Some(resize_watch_cb), Rc::as_ptr(&app) as *mut c_void) },
+        sdl_error(),
+    )?;
     Ok(app)
 }
 
@@ -1993,7 +2473,9 @@ extern "C" fn drop_emit_cb(
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
         event.values[12] = event.text.len() as f64;
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!("[yore-skia] warning: a file drop could not be queued ({err})");
+        }
     }));
 }
 
@@ -2022,7 +2504,11 @@ extern "C" fn text_ax_action_cb(
         if !text.is_null() && text_len > 0 {
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!(
+                "[yore-skia] warning: a text accessibility action could not be queued ({err})"
+            );
+        }
     }));
 }
 
@@ -2037,7 +2523,9 @@ extern "C" fn ax_tree_action_cb(kind: c_int, root: u64, widget: u64, ctx: *mut c
         event.values[1] = root as f64;
         event.values[2] = widget as f64;
         event.values[15] = host.handle.get() as f64;
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!("[yore-skia] warning: an accessibility action could not be queued ({err})");
+        }
     }));
 }
 
@@ -2078,7 +2566,13 @@ fn make_window(
         parent_host: RefCell::new(None),
         children: RefCell::new(Vec::new()),
         closed: Cell::new(false),
+        animation: Cell::new(0),
+        parked_at: Cell::new(0.0),
         hit_regions: RefCell::new(Vec::new()),
+        frame_link: Cell::new(ptr::null_mut()),
+        frame_link_level: Cell::new(0),
+        frame_link_hz: Cell::new(0.0),
+        test_screen_hz: Cell::new(0.0),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
             ..HostState::default()
@@ -2133,7 +2627,12 @@ fn make_window(
     require(!view.is_null(), sdl_error())?;
 
     let native_win = host.native_window()?;
+    // The AppKit peers attach to the window's content view; the iOS ones
+    // (`crate::ios`) take nothing.
+    #[cfg(target_os = "macos")]
     let content_view: *mut AnyObject = unsafe { msg_send![native_win, contentView] };
+    #[cfg(target_os = "ios")]
+    let content_view: *mut AnyObject = ptr::null_mut();
     let owner_ptr = Rc::as_ptr(&host) as *mut c_void;
 
     host.file_drag
@@ -2167,7 +2666,12 @@ fn make_window(
         let _: () = msg_send![&*layer, setDevice: &*app.device];
         let _: () = msg_send![&*layer, setPixelFormat: MTL_PIXEL_FORMAT_BGRA8_UNORM];
         let _: () = msg_send![&*layer, setFramebufferOnly: Bool::NO];
+        // Always synchronized on iOS, where the property does not exist.
+        #[cfg(target_os = "macos")]
         let _: () = msg_send![&*layer, setDisplaySyncEnabled: Bool::YES];
+        // A frame the window outgrew stays its own size at the top left
+        // until the next one: never scaled to the new bounds.
+        let _: () = msg_send![&*layer, setContentsGravity: kCAGravityTopLeft];
     }
     *host.layer.borrow_mut() = Some(layer);
 
@@ -2248,6 +2752,45 @@ fn take_event(
     Ok(1)
 }
 
+#[cfg(target_os = "ios")]
+fn is_dark_appearance() -> bool {
+    // UIUserInterfaceStyleDark
+    const DARK: isize = 2;
+    unsafe {
+        let traits: *mut AnyObject = msg_send![class!(UITraitCollection), currentTraitCollection];
+        if traits.is_null() {
+            return false;
+        }
+        let style: isize = msg_send![traits, userInterfaceStyle];
+        style == DARK
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn is_reduced_motion() -> bool {
+    unsafe { UIAccessibilityIsReduceMotionEnabled() }.as_bool()
+}
+
+#[cfg(target_os = "ios")]
+fn is_app_active() -> bool {
+    // UIApplicationStateActive
+    const ACTIVE: isize = 0;
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        !app.is_null() && {
+            let state: isize = msg_send![app, applicationState];
+            state == ACTIVE
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn is_app_active() -> bool {
+    let active: Bool = unsafe { msg_send![ns_app(), isActive] };
+    active.as_bool()
+}
+
+#[cfg(target_os = "macos")]
 fn is_dark_appearance() -> bool {
     unsafe {
         let app = ns_app();
@@ -2270,6 +2813,7 @@ fn is_dark_appearance() -> bool {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn is_reduced_motion() -> bool {
     unsafe {
         let ws: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
@@ -2485,32 +3029,54 @@ pub unsafe extern "C" fn ys_app_menu_test(
                     return Ok(1);
                 }
 
-                unsafe {
-                    let native_win = host.native_window()?;
-                    let win_num: isize = msg_send![native_win, windowNumber];
-                    let proc_info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
-                    let uptime: f64 = msg_send![proc_info, systemUptime];
-                    let ns_chars = nsstring(characters);
-                    let event: *mut AnyObject = msg_send![
-                        class!(NSEvent),
-                        keyEventWithType: NS_EVENT_TYPE_KEY_DOWN,
-                        location: NSPoint { x: 0.0, y: 0.0 },
-                        modifierFlags: ns_flags,
-                        timestamp: uptime,
-                        windowNumber: win_num,
-                        context: ptr::null_mut::<AnyObject>(),
-                        characters: &*ns_chars,
-                        charactersIgnoringModifiers: &*ns_chars,
-                        isARepeat: Bool::NO,
-                        keyCode: key_code
-                    ];
-                    let _: () = msg_send![ns_app(), sendEvent: event];
-                }
+                send_appkit_key(&host, ns_flags, key_code, characters)?;
                 Ok(1)
             }
             _ => Err("unknown app menu test hook".to_string()),
         }
     })
+}
+
+/// Sends a key-down to AppKit as the menu bar receives it (`ys_app_menu_test`).
+#[cfg(target_os = "macos")]
+fn send_appkit_key(
+    host: &MetalHost,
+    ns_flags: usize,
+    key_code: u16,
+    characters: &str,
+) -> Result<(), String> {
+    unsafe {
+        let native_win = host.native_window()?;
+        let win_num: isize = msg_send![native_win, windowNumber];
+        let proc_info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        let uptime: f64 = msg_send![proc_info, systemUptime];
+        let ns_chars = nsstring(characters);
+        let event: *mut AnyObject = msg_send![
+            class!(NSEvent),
+            keyEventWithType: NS_EVENT_TYPE_KEY_DOWN,
+            location: NSPoint { x: 0.0, y: 0.0 },
+            modifierFlags: ns_flags,
+            timestamp: uptime,
+            windowNumber: win_num,
+            context: ptr::null_mut::<AnyObject>(),
+            characters: &*ns_chars,
+            charactersIgnoringModifiers: &*ns_chars,
+            isARepeat: Bool::NO,
+            keyCode: key_code
+        ];
+        let _: () = msg_send![ns_app(), sendEvent: event];
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "ios")]
+fn send_appkit_key(
+    _host: &MetalHost,
+    _ns_flags: usize,
+    _key_code: u16,
+    _characters: &str,
+) -> Result<(), String> {
+    Err("the menu bar is unavailable on iOS".to_string())
 }
 
 #[unsafe(no_mangle)]
@@ -2562,11 +3128,11 @@ pub unsafe extern "C" fn ys_app_poll(app: u32, out: *mut f64, bytes: usize) -> c
         )?;
         let owner = get_app(app)?;
         owner.pump()?;
-        let active: Bool = unsafe { msg_send![ns_app(), isActive] };
+        let active = is_app_active();
         unsafe {
             *out = if is_dark_appearance() { 1.0 } else { 0.0 };
             *out.add(1) = if is_reduced_motion() { 1.0 } else { 0.0 };
-            *out.add(2) = if active.as_bool() { 1.0 } else { 0.0 };
+            *out.add(2) = if active { 1.0 } else { 0.0 };
         }
         Ok(1)
     })
@@ -2705,10 +3271,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             .layer
             .borrow()
             .as_ref()
-            .map(|layer| {
-                let b: Bool = unsafe { msg_send![&**layer, displaySyncEnabled] };
-                b.as_bool()
-            })
+            .map(|layer| layer_display_sync(layer))
             .unwrap_or(false);
 
         let st = host.state.borrow();
@@ -2884,7 +3447,8 @@ pub unsafe extern "C" fn ys_app_event(
 pub extern "C" fn ys_host_resize(h: u32, w: c_int, height: c_int) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(h)?;
-        host.hold_resize_to(w, height);
+        host.end_animation()?;
+        host.hold_resize_to(w, height, RESIZE_HOLD_SECONDS);
         require(
             unsafe { SDL_SetWindowSize(host.window.get(), w, height) },
             sdl_error(),
@@ -3002,8 +3566,66 @@ pub unsafe extern "C" fn ys_host_test(
                     if left <= 0.0 {
                         break;
                     }
-                    unsafe { CFRunLoopRunInMode(NSEventTrackingRunLoopMode, left, 0) };
+                    unsafe { CFRunLoopRunInMode(TRACKING_RUN_LOOP_MODE, left, 0) };
                 }
+                Ok(1)
+            }
+            8 => {
+                // Queues an accessibility press for this window at once, as a
+                // run-loop callback does (ax_tree_action_cb).
+                host.app.push_event(test_native_event(host.handle.get()))?;
+                Ok(1)
+            }
+            9 => {
+                // The same, from a one-shot timer `x` ms from now in the main
+                // run loop's default mode: it fires inside whatever runs the
+                // loop then (the idle wait, say).
+                require((0..=5000).contains(&x), "test timer time out of range")?;
+                unsafe { test_timer(x, test_push_timer_cb, host.handle.get()) };
+                Ok(1)
+            }
+            10 => {
+                // Asks the window's first accessibility element for its frame
+                // from a one-shot timer `x` ms from now, as VoiceOver's query
+                // would arrive; op 11 reads the answer.
+                require((0..=5000).contains(&x), "test timer time out of range")?;
+                TEST_AX_FRAME.with(|cell| cell.set(None));
+                unsafe { test_timer(x, test_ax_query_cb, host.handle.get()) };
+                Ok(1)
+            }
+            11 => {
+                // The answer as four f64s (screen x, y, width, height); NaN
+                // when the timer has not fired or there was no element.
+                require(
+                    !out.is_null() && bytes >= 4 * size_of::<f64>(),
+                    "short test frame",
+                )?;
+                let frame = TEST_AX_FRAME.with(Cell::get);
+                let values = frame.map_or([f64::NAN; 4], |f| {
+                    [f.origin.x, f.origin.y, f.size.width, f.size.height]
+                });
+                for (index, value) in values.iter().enumerate() {
+                    let bytes = value.to_ne_bytes();
+                    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out.add(index * 8), 8) };
+                }
+                Ok(1)
+            }
+            12 => {
+                // A screen rate (Hz) to use instead of the screen's; 0 is the
+                // screen's own.
+                host.test_screen_hz.set(f64::from(x));
+                Ok(1)
+            }
+            13 => {
+                // The window's link's preferred maximum rate (Hz; 0 with no
+                // link), as one f64.
+                require(
+                    !out.is_null() && bytes >= size_of::<f64>(),
+                    "short test rate",
+                )?;
+                let rate = super::native_loop::frame_link_max_hz(host.frame_link.get());
+                let bytes = rate.to_ne_bytes();
+                unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out, 8) };
                 Ok(1)
             }
             _ => Err("unknown host test hook".to_string()),
@@ -3321,10 +3943,7 @@ pub unsafe extern "C" fn ys_frame_present(
             .layer
             .borrow()
             .as_ref()
-            .map(|layer| {
-                let b: Bool = unsafe { msg_send![&**layer, displaySyncEnabled] };
-                b.as_bool()
-            })
+            .map(|layer| layer_display_sync(layer))
             .unwrap_or(false);
         require(display_sync, "display sync turned off: frames could tear")?;
 
@@ -3505,7 +4124,10 @@ pub unsafe extern "C" fn ys_frame_present(
             host.state.borrow().timings.len() < 256,
             "presentation timing queue overflow",
         )?;
-        let timing = Arc::new(Timing::new(h));
+        let timing = Arc::new(Timing::new(
+            h,
+            super::native_loop::link_tick(host.frame_link.get()).0,
+        ));
         let (trace_w, trace_h): (usize, usize) = unsafe {
             let dr_tex: *mut AnyObject = msg_send![&*drawable, texture];
             (msg_send![dr_tex, width], msg_send![dr_tex, height])
@@ -3519,12 +4141,28 @@ pub unsafe extern "C" fn ys_frame_present(
                 trace_h
             );
         }
-        {
+        // When the drawable reaches the screen, where Metal says so: the iOS
+        // Simulator's drawables have no presented handler, and their
+        // presents go unreported (no shown frame, no dropped one).
+        let reports_present: bool = unsafe {
+            let b: Bool = msg_send![
+                &*drawable,
+                respondsToSelector: sel!(addPresentedHandler:)
+            ];
+            b.as_bool()
+        };
+        if reports_present {
             let timing_cb = Arc::clone(&timing);
+            // The loop trace's present ring (native_loop.rs), while it runs.
+            let committed =
+                super::native_loop::recording_presents().then(super::native_loop::media_now_ms);
             let block = RcBlock::new(move |presented_drawable: *mut AnyObject| {
                 let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
                     if !presented_drawable.is_null() {
                         let pt: f64 = msg_send![presented_drawable, presentedTime];
+                        if let Some(committed) = committed {
+                            super::native_loop::note_present(committed, pt * 1000.0);
+                        }
                         timing_cb
                             .presented_bits
                             .store((pt * 1000.0).to_bits(), Ordering::Relaxed);
@@ -3543,8 +4181,11 @@ pub unsafe extern "C" fn ys_frame_present(
             unsafe {
                 let _: () = msg_send![&*drawable, addPresentedHandler: &*block];
             }
+            host.state
+                .borrow_mut()
+                .timings
+                .push_back(Arc::clone(&timing));
         }
-        host.state.borrow_mut().timings.push_back(timing);
 
         let with_transaction: bool = host
             .layer
@@ -3578,6 +4219,10 @@ pub unsafe extern "C" fn ys_frame_present(
         unsafe {
             let _: () = msg_send![&*command, commit];
         }
+        host.state.borrow_mut().last_commit_ms = committed_media * 1000.0;
+        timing
+            .committed_bits
+            .store((committed_media * 1000.0).to_bits(), Ordering::Relaxed);
         if with_transaction {
             unsafe {
                 let _: () = msg_send![&*command, waitUntilScheduled];
@@ -3857,7 +4502,28 @@ pub unsafe extern "C" fn ys_host_window_info(
             !out.is_null() && n >= 4 * size_of::<f64>(),
             "short window info",
         )?;
+        // An iOS window fills its screen: no window number, its origin at
+        // the screen's, and SDL's title.
+        #[cfg(target_os = "ios")]
+        unsafe {
+            let raw = SDL_GetWindowTitle(host.window.get());
+            let title_utf8 = if raw.is_null() {
+                &[][..]
+            } else {
+                CStr::from_ptr(raw).to_bytes()
+            };
+            *out = 0.0;
+            *out.add(1) = 0.0;
+            *out.add(2) = 0.0;
+            *out.add(3) = title_utf8.len() as f64;
+            if !title_utf8.is_empty() && title_bytes >= title_utf8.len() {
+                require(!title.is_null(), "missing window title buffer")?;
+                ptr::copy_nonoverlapping(title_utf8.as_ptr(), title, title_utf8.len());
+            }
+        }
+        #[cfg(target_os = "macos")]
         let window = host.native_window()?;
+        #[cfg(target_os = "macos")]
         unsafe {
             let content_view: *mut AnyObject = msg_send![window, contentView];
             let bounds: NSRect = msg_send![content_view, bounds];
@@ -3965,27 +4631,257 @@ pub unsafe extern "C" fn ys_window_set_hit_regions(
     })
 }
 
+/// Serials of `animate_frame`'s animations, so the end of one a later one
+/// replaced is not taken for the end of the later one.
+#[cfg(target_os = "macos")]
+static ANIMATION_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// Moves and resizes `host`'s window to `frame` (screen coordinates) over the
+/// time AppKit gives a resize of that distance. The call returns at once: the
+/// frame changes step by step on the run loop, each step a resize the window
+/// reports and redraws like a drag of its edge.
+#[cfg(target_os = "macos")]
+fn animate_frame(host: &Rc<MetalHost>, ns_win: *mut AnyObject, frame: NSRect) {
+    let serial = ANIMATION_SERIAL.fetch_add(1, Ordering::Relaxed) + 1;
+    host.animation.set(serial);
+    let weak = Rc::downgrade(host);
+    let ended = RcBlock::new(move || {
+        if let Some(host) = weak.upgrade()
+            && host.animation.get() == serial
+        {
+            host.animation.set(0);
+        }
+    });
+    unsafe {
+        let duration: f64 = msg_send![ns_win, animationResizeTime: frame];
+        if resize_trace() {
+            eprintln!(
+                "[native-resize] animate t={:.3} to={:.0},{:.0} {:.0}x{:.0} over={:.3}",
+                trace_now_ms(),
+                frame.origin.x,
+                frame.origin.y,
+                frame.size.width,
+                frame.size.height,
+                duration
+            );
+        }
+        let block = RcBlock::new(move |context: *mut AnyObject| {
+            let _: () = msg_send![context, setDuration: duration];
+            let animator: *mut AnyObject = msg_send![ns_win, animator];
+            let _: () = msg_send![animator, setFrame: frame, display: Bool::YES];
+        });
+        let _: () = msg_send![
+            class!(NSAnimationContext),
+            runAnimationGroup: &*block,
+            completionHandler: &*ended
+        ];
+    }
+}
+
+impl MetalHost {
+    /// Ends `animate_frame`'s animation where it is, before the window is
+    /// given a rect or size of its own: a frame set without the animator
+    /// leaves the animation running, and its remaining steps take the window
+    /// back towards where it was going (measured: a Tile asked part of the
+    /// way through a zoom ended at the zoom's rect). Replacing it with a
+    /// zero-length animation of the frame it has is what stops it.
+    fn end_animation(&self) -> Result<(), String> {
+        if self.animation.replace(0) == 0 {
+            return Ok(());
+        }
+        // Nothing animates an iOS window's frame (`ys_window_animate_rect`).
+        #[cfg(target_os = "ios")]
+        return Ok(());
+        #[cfg(target_os = "macos")]
+        self.end_frame_animation()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn end_frame_animation(&self) -> Result<(), String> {
+        let ns_win = self.native_window()?;
+        unsafe {
+            let here: NSRect = msg_send![ns_win, frame];
+            let block = RcBlock::new(move |context: *mut AnyObject| {
+                let _: () = msg_send![context, setDuration: 0.0f64];
+                let animator: *mut AnyObject = msg_send![ns_win, animator];
+                let _: () = msg_send![animator, setFrame: here, display: Bool::NO];
+            });
+            let _: () = msg_send![
+                class!(NSAnimationContext),
+                runAnimationGroup: &*block,
+                completionHandler: ptr::null::<DynBlock<dyn Fn()>>()
+            ];
+        }
+        Ok(())
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(w)?;
         let window = host.window.get();
+        // A window asked to minimize or hide draws no frame for a size it is
+        // given meanwhile (a zoom's steps go on through the Dock's
+        // animation): the frame it owes is let go now, rather than holding
+        // every window's Core Animation commits until the hold expires.
+        match op {
+            0 | 5 => {
+                host.parked_at.set(media_time());
+                if host.app.resize_waits_for(&host) {
+                    host.app.release_resize(&host);
+                }
+            }
+            1 | 2 | 4 => host.parked_at.set(0.0),
+            _ => {}
+        }
         match op {
             0 => require(unsafe { SDL_MinimizeWindow(window) }, sdl_error())?,
             1 => require(unsafe { SDL_MaximizeWindow(window) }, sdl_error())?,
             2 => require(unsafe { SDL_RestoreWindow(window) }, sdl_error())?,
+            #[cfg(target_os = "macos")]
             3 => {
                 let ns_win = host.native_window()?;
                 unsafe {
                     let _: () = msg_send![ns_win, orderFront: ptr::null_mut::<AnyObject>()];
                 }
             }
+            // Bring to front without focus: an iOS window is always in front.
+            #[cfg(target_os = "ios")]
+            3 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
             4 => require(unsafe { SDL_ShowWindow(window) }, sdl_error())?,
             5 => require(unsafe { SDL_HideWindow(window) }, sdl_error())?,
             6 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
             _ => return Err("unknown window operation".to_string()),
         }
         Ok(1)
+    })
+}
+
+/// Pauses the window's display link (`level` 0) or runs it (1) at its
+/// screen's fastest rate (`native_loop.rs`, "Frames from the display
+/// link"). The first call makes the link. 1 when the window has a link, 0
+/// when it cannot have one (before macOS 14, or a window already closed
+/// natively, as its parent's close takes a child): its frames are then the
+/// caller's to pace, and the caller's loop goes on.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
+    main_autorelease(-1, || {
+        let Ok(host) = get_host(w) else {
+            return Ok(0);
+        };
+        let Ok(ns_window) = host.native_window() else {
+            return Ok(0);
+        };
+        let mut link = host.frame_link.get();
+        if link.is_null() {
+            if level <= 0 {
+                return Ok(1);
+            }
+            link = unsafe { super::native_loop::make_frame_link(ns_window) };
+            if link.is_null() {
+                return Ok(0);
+            }
+            host.frame_link.set(link);
+        }
+        let max_hz = screen_max_hz(&host, ns_window);
+        unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
+        host.frame_link_level.set(level);
+        host.frame_link_hz.set(max_hz);
+        Ok(1)
+    })
+}
+
+/// The fastest rate of the screen `ns_window` is on (Hz; 0 when it is on
+/// none), or the test hooks' stand-in.
+fn screen_max_hz(host: &MetalHost, ns_window: *mut AnyObject) -> f64 {
+    let test = host.test_screen_hz.get();
+    if test > 0.0 {
+        return test;
+    }
+    unsafe {
+        let screen: *mut AnyObject = msg_send![ns_window, screen];
+        if screen.is_null() {
+            0.0
+        } else {
+            let fps: isize = msg_send![screen, maximumFramesPerSecond];
+            fps as f64
+        }
+    }
+}
+
+/// Keeps a running link's rate range at the fastest rate of the screen its
+/// window is on now: a window dragged from a 120 Hz panel to a 60 Hz display
+/// mid-animation (or back) has its range set again, not left at the rate of
+/// the screen it was on when the link was asked to run.
+fn follow_screen_rate(host: &MetalHost) {
+    let link = host.frame_link.get();
+    let level = host.frame_link_level.get();
+    if link.is_null() || level <= 0 {
+        return;
+    }
+    let Ok(ns_window) = host.native_window() else {
+        return;
+    };
+    let max_hz = screen_max_hz(host, ns_window);
+    if max_hz != host.frame_link_hz.get() {
+        unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
+        host.frame_link_hz.set(max_hz);
+    }
+}
+
+/// The window's own display-link tick and frame, into `out` (f64s), after
+/// setting a running link's rate range again if the window is now on a
+/// screen of another rate (`follow_screen_rate`): the
+/// vsync its link last ticked for and the target a frame drawn now is shown
+/// at (ms, media clock; zeros before its first tick, or with no link), when
+/// its newest frame was committed (ms; 0 before the first), and 1 while it
+/// owes the OS the frame of a held resize. A window on another screen, or
+/// at another rate, ticks for vsyncs of its own: a turn draws it once per
+/// vsync of its own screen, whichever window's tick woke the loop. Then its
+/// newest frame Metal reported shown (`ShownFrame`): when it was committed,
+/// the vsync it was drawn for, when it was shown and when the shown frame
+/// before it was (zeros before the first). How many it wrote.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
+/// is 0).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) -> c_int {
+    main_autorelease(-1, || {
+        let written = (bytes / size_of::<f64>()).min(8);
+        // A window already closed natively (a parent's close takes its
+        // children) has no link and no frame: zeros, not an error.
+        let Ok(host) = get_host(w) else {
+            for index in 0..written {
+                unsafe { *out.add(index) = 0.0 };
+            }
+            return Ok(written as c_int);
+        };
+        follow_screen_rate(&host);
+        let (vsync, target) = super::native_loop::link_tick(host.frame_link.get());
+        host.collect_presented();
+        let (committed, shown) = {
+            let st = host.state.borrow();
+            (st.last_commit_ms, st.shown_frame)
+        };
+        host.app.expire_resize();
+        let held = host.app.resize_waits_for(&host);
+        let values = [
+            vsync,
+            target,
+            committed,
+            if held { 1.0 } else { 0.0 },
+            shown.committed,
+            shown.tick_vsync,
+            shown.shown,
+            shown.before,
+        ];
+        let written = (bytes / size_of::<f64>()).min(values.len());
+        for (index, value) in values.iter().take(written).enumerate() {
+            unsafe { *out.add(index) = *value };
+        }
+        Ok(written as c_int)
     })
 }
 
@@ -4001,7 +4897,8 @@ pub extern "C" fn ys_window_set_rect(
         require(width > 0 && height > 0, "invalid window size")?;
         let host = get_host(w)?;
         let window = host.window.get();
-        host.hold_resize_to(width, height);
+        host.end_animation()?;
+        host.hold_resize_to(width, height, RESIZE_HOLD_SECONDS);
         require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
         require(
             unsafe { SDL_SetWindowSize(window, width, height) },
@@ -4010,6 +4907,62 @@ pub extern "C" fn ys_window_set_rect(
         host.geometry()?;
         Ok(1)
     })
+}
+
+/// As `ys_window_set_rect`, with the frame changing over a moment as the
+/// OS's own zoom does for a window with a system titlebar (a maximize, and
+/// the way back). A window nobody sees (hidden, minimized) takes the rect at
+/// once.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_window_animate_rect(
+    w: u32,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+) -> c_int {
+    let hidden = main_autorelease(-1, || {
+        require(width > 0 && height > 0, "invalid window size")?;
+        let host = get_host(w)?;
+        let flags = unsafe { SDL_GetWindowFlags(host.window.get()) };
+        if (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0 {
+            return Ok(1);
+        }
+        // An iOS window's frame is the system's to animate: it takes the
+        // rect at once.
+        #[cfg(target_os = "ios")]
+        return Ok(1);
+        #[cfg(target_os = "macos")]
+        let ns_win = host.native_window()?;
+        #[cfg(target_os = "macos")]
+        unsafe {
+            // SDL's rect is the content's, from the main display's top left;
+            // AppKit's frame is from its bottom left.
+            let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+            let main: *mut AnyObject = msg_send![screens, firstObject];
+            require(!main.is_null(), "no display")?;
+            let display: NSRect = msg_send![main, frame];
+            let content = NSRect {
+                origin: NSPoint {
+                    x: f64::from(x),
+                    y: display.size.height - f64::from(y) - f64::from(height),
+                },
+                size: NSSize {
+                    width: f64::from(width),
+                    height: f64::from(height),
+                },
+            };
+            let frame: NSRect = msg_send![ns_win, frameRectForContentRect: content];
+            animate_frame(&host, ns_win, frame);
+        }
+        #[cfg(target_os = "macos")]
+        Ok(0)
+    });
+    match hidden {
+        1 => ys_window_set_rect(w, x, y, width, height),
+        0 => 1,
+        failed => failed,
+    }
 }
 
 /// # Safety
@@ -4079,7 +5032,7 @@ pub unsafe extern "C" fn ys_window_display(w: u32, out: *mut f64, bytes: usize) 
                 let mut hz = 0.0_f64;
                 let ns_win = SDL_GetPointerProperty(
                     SDL_GetWindowProperties(window),
-                    SDL_PROP_WINDOW_COCOA_WINDOW_POINTER.as_ptr(),
+                    NATIVE_WINDOW_POINTER.as_ptr(),
                     ptr::null_mut(),
                 )
                 .cast::<AnyObject>();
@@ -4097,6 +5050,16 @@ pub unsafe extern "C" fn ys_window_display(w: u32, out: *mut f64, bytes: usize) 
                     }
                 }
                 *out.add(9) = if hz > 0.0 { hz } else { 0.0 };
+            }
+            // Four more values ask for the window's safe area (in window
+            // points): what a notch, rounded corners or a home indicator
+            // leave alone. A whole desktop window's is the window.
+            if bytes >= 14 * size_of::<f64>() {
+                let mut safe = SDL_Rect::default();
+                require(SDL_GetWindowSafeArea(window, &mut safe), sdl_error())?;
+                for (i, v) in [safe.x, safe.y, safe.w, safe.h].into_iter().enumerate() {
+                    *out.add(10 + i) = v as f64;
+                }
             }
         }
         Ok(1)

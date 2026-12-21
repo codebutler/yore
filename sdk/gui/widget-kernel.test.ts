@@ -4589,3 +4589,113 @@ describe("removable subscriptions", () => {
     expect(list.size).toBe(0);
   });
 });
+
+test("a children patch sends a child nothing changed as the snapshot it was", () => {
+  const renderer = new RecordingRenderer();
+  const leaf = new WidgetNode("text");
+  const kept = new WidgetNode("column").append(leaf);
+  const other = new WidgetNode("text");
+  const root = new WidgetNode("column").append(kept).append(other);
+  const mounted = root.mount(renderer, "snapshot-identity");
+  const children = () => {
+    const patch = renderer.batches.flat().find((each) => each.type === "children");
+    if (patch?.type !== "children") throw new Error("no children patch");
+    renderer.batches.length = 0;
+    return patch.children;
+  };
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const first = children();
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const second = children();
+  expect(second[0]).toBe(first[0]);
+  expect(second[1]).toBe(first[1]);
+  // A change anywhere in a child's subtree makes a new snapshot of it, and
+  // of nothing beside it.
+  leaf.paint({ opacity: 0.5 });
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const third = children();
+  expect(third[0]).not.toBe(second[0]);
+  expect(third[0]?.children[0]?.state.paint.opacity).toBe(0.5);
+  expect(third[1]).toBe(second[1]);
+  // So does a change of who its children are.
+  kept.append(new WidgetNode("text"));
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const fourth = renderer.batches
+    .flat()
+    .find((each) => each.type === "children" && each.id === root.id);
+  if (fourth?.type !== "children") throw new Error("no children patch");
+  expect(fourth.children[0]).not.toBe(third[0]);
+  expect(fourth.children[0]?.children).toHaveLength(2);
+  expect(fourth.children[1]).toBe(third[1]);
+  mounted.dispose();
+});
+
+test("batched replaceChildren rechecks child parent after cancelInput focus-loss callbacks", () => {
+  const renderer = new RecordingRenderer();
+  const a = new WidgetNode("button");
+  const b = new WidgetNode("button");
+  const c = new WidgetNode("button");
+  const source = new WidgetNode("column").append(a).append(b).append(c);
+  const target = new WidgetNode("column");
+  const root = new WidgetNode("column").append(source).append(target);
+  const mounted = root.mount(renderer, "replace-children-reparent");
+  // Focus-loss during batched removal of [a, b] re-parents `a` into `target`.
+  a.onFocusEvent((event) => {
+    if (!event.focused) target.append(a);
+  });
+  renderer.mounts[0].inputs.observeFocus({ id: a.id, focused: true });
+
+  source.replaceChildren([c]);
+  expect(a.parent).toBe(target);
+  expect(a.lifecycle).toBe("mounted");
+  expect(target.childNodes).toEqual([a]);
+  expect(b.parent).toBeNull();
+  expect(b.lifecycle).toBe("detached");
+  expect(source.childNodes).toEqual([c]);
+  mounted.dispose();
+});
+
+test("root dispose preserves child re-entrant parent disposal and keeps later siblings indexed during cleanups", () => {
+  const renderer = new RecordingRenderer();
+  const frame = new WidgetNode("box");
+  class CascadingChild extends WidgetNode {
+    #disposingFrame = false;
+    constructor() {
+      super("box");
+    }
+    override dispose(): void {
+      if (frame.lifecycle !== "disposed" && !this.#disposingFrame) {
+        this.#disposingFrame = true;
+        frame.dispose();
+        return;
+      }
+      super.dispose();
+    }
+  }
+  const child = new CascadingChild();
+  frame.append(child);
+  const mountedFrame = frame.mount(renderer, "reentrant-frame");
+  mountedFrame.dispose();
+  expect(frame.lifecycle).toBe("disposed");
+  expect(child.lifecycle).toBe("disposed");
+
+  const root = new WidgetNode("column");
+  const first = new WidgetNode("box");
+  const slider = new WidgetNode("slider").control({ min: 0, max: 100, value: 25, step: 1 });
+  let updated = false;
+  first.own(() => {
+    slider.control({ disabled: true });
+    updated = true;
+  });
+  root.append(first).append(slider);
+  root.mount(renderer, "sibling-cleanup-slider");
+  root.dispose();
+  expect(updated).toBe(true);
+  expect(root.lifecycle).toBe("disposed");
+  expect(first.lifecycle).toBe("disposed");
+  expect(slider.lifecycle).toBe("disposed");
+});

@@ -39,18 +39,24 @@ async function gzipBytes(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<Arr
 async function buildSignedCacheEntry(opts: {
   entryName: string;
   node: NarNode;
-  compression?: "none" | "gzip";
+  compression?: "none" | "gzip" | "zstd";
   references?: string[];
   signKey?: { name: string; privateKey: CryptoKey };
 }) {
   const narBytes = encodeNar(opts.node);
   const narHash = await computeNixSha256(narBytes);
   const compression = opts.compression ?? "none";
-  const wireBytes = compression === "gzip" ? await gzipBytes(narBytes) : narBytes;
+  const wireBytes =
+    compression === "gzip"
+      ? await gzipBytes(narBytes)
+      : compression === "zstd"
+        ? new Uint8Array(Bun.zstdCompressSync(narBytes))
+        : narBytes;
   const fileHash = await computeNixSha256(wireBytes);
   const digest = opts.entryName.slice(0, 32);
   const storePath = `/nix/store/${opts.entryName}`;
-  const url = `nar/${digest}.nar${compression === "gzip" ? ".gz" : ""}`;
+  const ext = compression === "gzip" ? ".gz" : compression === "zstd" ? ".zst" : "";
+  const url = `nar/${digest}.nar${ext}`;
   const references = opts.references ?? [];
 
   const lines = [
@@ -544,6 +550,67 @@ describe("Lazy /nix/store NAR materializer", () => {
     );
     expect(String(spoofErr)).toMatch(/StorePath mismatch/);
     expect(matSpoof.metrics().integrityFailures).toBe(1);
+
+    await fs.dispose();
+  });
+
+  test("materializes zstd-compressed NARs (Cachix format) via built-in defaultDecompress", async () => {
+    const tree = createMemoryByteTree();
+    const meta = createMemoryMetaStore();
+    const fs = createLinuxRootFs({ tree, meta });
+    await fs.init();
+
+    const built = await buildSignedCacheEntry({
+      entryName: DRV_A,
+      compression: "zstd",
+      node: {
+        kind: "directory",
+        entries: [
+          {
+            name: "init",
+            node: {
+              kind: "regular",
+              executable: true,
+              contents: new Uint8Array(enc.encode("#!/bin/sh\necho zstd-ok\n")),
+              offset: 0,
+              size: 23,
+            },
+          },
+        ],
+      },
+    });
+
+    const fetchImpl = ((input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith(`/${built.digest}.narinfo`)) {
+        return Promise.resolve(new Response(built.narInfoText, { status: 200 }));
+      }
+      if (url.endsWith(`/${built.url}`)) {
+        return Promise.resolve(new Response(built.wireBytes, { status: 200 }));
+      }
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    }) as typeof fetch;
+
+    const materializer = createNixStoreMaterializer({
+      fs,
+      config: {
+        cacheBaseUrl: "https://cache.test",
+        storeSubPath: "/nix/store/wasm32-linux",
+      },
+      fetchImpl,
+    });
+
+    const stat = await materializer.ensureMaterialized(DRV_A);
+    expect(stat).not.toBeNull();
+    if (!stat) throw new Error("expected zstd-materialized stat");
+    const initFile = await fs.lookup(stat.inodeId, "init");
+    expect(initFile?.kind).toBe("file");
+    if (!initFile) throw new Error("expected init file");
+    const handle = await fs.open(initFile.inodeId, P9_DOTL_O.RDONLY);
+    expect(dec.decode(await fs.read(handle, 0, 64))).toBe("#!/bin/sh\necho zstd-ok\n");
+    await fs.close(handle);
+    expect(materializer.metrics().materialized).toBe(1);
+    expect(materializer.metrics().integrityFailures).toBe(0);
 
     await fs.dispose();
   });

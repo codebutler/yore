@@ -66,9 +66,6 @@ export type Response =
       globals?: WrenDebugVariable[];
       /** Drawing surfaces that showed a new frame during the request. */
       committed?: number[];
-      /** The init's answer when the worker draws nothing: why
-       *  (DrawingThread.unavailable). */
-      drawingUnavailable?: string;
       /** What a recording surface's frame drew (a "recorded" request). */
       recorded?: PainterCommand[];
       /** When the worker started and finished the request, on the shared

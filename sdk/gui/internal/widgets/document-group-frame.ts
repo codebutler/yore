@@ -10,14 +10,22 @@ import { bindKeyed } from "../bind-keyed.ts";
 import { Menu } from "../menu-tree.ts";
 import { Style } from "../style.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import type { DocRect } from "../document-layout-model.ts";
+import type { DocRect, DocumentTabPosition } from "../document-layout-model.ts";
 import type { MenuHandle } from "../../menu.ts";
 import type { Rect, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { documentTabRow, readTabTitle, type DocumentLayoutTab } from "./document-tab-row.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
-import { type PointerSample, Widget, buttonColor, foregroundColor, inputColor } from "./widget.ts";
+import {
+  type PointerSample,
+  Widget,
+  buttonColor,
+  foregroundColor,
+  inputColor,
+  percent,
+  px,
+} from "./widget.ts";
 import { HandlerSlot } from "../listeners.ts";
 
 /** One pointer sample from a tab, in client pixels. */
@@ -48,6 +56,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
   #active: ReadSignal<string | null> = { get: () => null };
   readonly #activeId = signal<string | null>(null);
   readonly #strong = signal(true);
+  readonly #tabPosition = signal<DocumentTabPosition>("top");
   #gripPointer: number | null = null;
   #gripTab = "";
   #overflowMenu: MenuHandle | null = null;
@@ -84,21 +93,23 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
         this.#openOverflowMenu(event.left, event.bottom);
       });
 
-    this.#trailing = new Box().flexRow().flexNone().items("stretch");
+    this.#trailing = new Box().flexRow().flexNone().items("stretch").hidden();
 
     this.#bar = new Box()
-      .flexRow()
-      .items("stretch")
       .flexNone()
       .background(buttonColor())
-      .borderBottom(foregroundColor(0.15))
       .child(this.#strip)
       .child(this.#overflow)
       .child(this.#trailing);
 
-    this.body = new Box().grow().relative().minH(0).background(inputColor());
+    this.body = new Box().grow().relative().minW(0).minH(0).background(inputColor());
 
     this.child(this.#bar).child(this.body);
+    this.own(
+      effect(() => {
+        this.#applyTabPosition(this.#tabPosition.get());
+      }),
+    );
     // Any press inside the group — its strip or its pane — gives it the
     // focus. Capture phase, so a pane that consumes its presses still counts.
     this.onPointerEvent((event) => {
@@ -153,11 +164,28 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     return this;
   }
 
+  /** Where the group's tab strip sits (`"top"` or `"left"`). */
+  bindTabPosition(source: ReadSignal<DocumentTabPosition>): this {
+    this.own(
+      effect(() => {
+        this.#tabPosition.set(source.get());
+      }),
+    );
+    return this;
+  }
+
+  /** Strip orientation for drag hit-testing (`"x"` on top, `"y"` on left). */
+  stripAxis(): "x" | "y" {
+    return this.#tabPosition.get() === "left" ? "y" : "x";
+  }
+
   /** A widget pinned at the strip's end (Terminal's "+"). The layout moves it
    *  to whichever group has the focus. */
   trailing(widget: Widget | null): this {
+    if (this.#trailing.lifecycle === "disposed") return this;
     for (const child of this.#trailing.childNodes.slice()) this.#trailing.remove(child);
     if (widget) this.#trailing.child(widget);
+    this.#trailing.hidden(!widget);
     return this;
   }
 
@@ -207,6 +235,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     const parts = documentTabRow(tab, {
       active: computed(() => this.#activeId.get() === tab.id),
       strong: this.#strong,
+      tabPosition: this.#tabPosition,
       activate: () => this.#onActivate.get()?.(tab.id),
       close: () => this.#onClose.get()?.(tab.id),
       titleChanged: () => {
@@ -273,22 +302,76 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     });
   }
 
+  #applyTabPosition(position: DocumentTabPosition): void {
+    if (position === "left") {
+      this.layout({ mode: "row", align: "stretch" });
+      widgetKernel(this.#bar)
+        .layout({
+          mode: "column",
+          align: "stretch",
+          width: px(180),
+          maxWidth: percent(40),
+        })
+        .borderBottom(null)
+        .borderRight(foregroundColor(0.15));
+      widgetKernel(this.#strip).layout({
+        mode: "column",
+        align: "stretch",
+        minWidth: px(0),
+        minHeight: px(0),
+        overflowX: "hidden",
+        overflowY: "auto",
+      });
+      widgetKernel(this.#strip).paint({ scrollbar: "thin" });
+      widgetKernel(this.#trailing)
+        .layout({ mode: "row", align: "stretch", justify: "center" })
+        .borderTop(foregroundColor(0.15));
+    } else {
+      this.layout({ mode: "column", align: undefined });
+      widgetKernel(this.#bar)
+        .layout({
+          mode: "row",
+          align: "stretch",
+          width: undefined,
+          maxWidth: undefined,
+        })
+        .borderBottom(foregroundColor(0.15))
+        .borderRight(null);
+      widgetKernel(this.#strip).layout({
+        mode: "row",
+        align: "center",
+        minWidth: px(0),
+        minHeight: undefined,
+        overflowX: "hidden",
+        overflowY: "hidden",
+      });
+      widgetKernel(this.#strip).paint({ scrollbar: undefined });
+      widgetKernel(this.#trailing).layout({ mode: "row", align: "stretch", justify: undefined });
+      widgetKernel(this.#trailing).paint({ borderTop: undefined });
+    }
+    this.afterMount(() => {
+      this.#updateOverflow();
+    });
+  }
+
   #updateOverflow(): void {
     let overflowing = false;
-    try {
-      if (this.#strip.lifecycle === "mounted") {
-        const host = this.#strip.measure();
-        for (const node of this.#strip.childNodes) {
-          const rect = (node as Widget).measure();
-          if (rect.right > host.right + 1) {
-            overflowing = true;
-            break;
+    if (this.#tabPosition.get() === "top") {
+      try {
+        if (this.#strip.lifecycle === "mounted") {
+          const host = this.#strip.measure();
+          for (const node of this.#strip.childNodes) {
+            const rect = (node as Widget).measure();
+            if (rect.right > host.right + 1) {
+              overflowing = true;
+              break;
+            }
           }
         }
+      } catch {
+        // A headless or not-yet-laid-out host cannot measure; no chevron.
+        overflowing = false;
       }
-    } catch {
-      // A headless or not-yet-laid-out host cannot measure; no chevron.
-      overflowing = false;
     }
     this.#overflow.hidden(!overflowing);
     if (!overflowing) {

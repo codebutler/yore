@@ -1,10 +1,10 @@
-version: 13
+version: 14
 project:
   name: Star Rating
   description: "A UserControl placed twice: a value it keeps, a colour it forwards, a Changed it raises."
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Form1
       text: Star Rating
       width: 300
@@ -66,9 +66,9 @@ forms:
           text: Click a star.
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
 
-      class Form1 is Form {
+      class Form1 is Window {
         // Both Ratings raise Changed into this one method; e.source says which.
         ratingChanged(e as RatingChangedEvent) {
           var which = e.source == food ? "Food" : "Service"

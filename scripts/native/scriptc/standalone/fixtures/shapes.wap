@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Shapes
   description: A form of Shapes, retained pictures with no Wren Paint, for the packaged runtime.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: accessories
         startup: f_main
-forms:
+windows:
   - id: f_main
-    form:
+    window:
       name: MainForm
       text: Shapes
       width: 240
@@ -40,7 +40,8 @@ forms:
           strokeWidth: 3
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
 
-      class MainForm is Form {
+      class MainForm is Window {
       }
+modules: []

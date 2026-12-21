@@ -33,6 +33,7 @@ const record = (overrides: Partial<RealFileRecord>): RealFileRecord => ({
   path: "/home/doc.txt",
   id: null,
   fields: null,
+  receipt: null,
   ...overrides,
 });
 

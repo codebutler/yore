@@ -25,7 +25,7 @@ import {
   applyDiskOverlayBlobStreamInPlace,
   inspectDiskOverlayBlobStream,
   inspectDiskOverlayStream,
-  splitDiskOverlayStream,
+  iterDiskOverlayStreamChunks,
   TINYEMU_BLOCK_SIZE,
 } from "../../emulator/disk-overlay.ts";
 import type { NixWasmMode } from "./mode.ts";
@@ -261,9 +261,9 @@ export async function saveStateDiskOverlay(
 
 const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
 const JOURNAL_CHUNK_BYTES = 4 * 1024 * 1024;
-// Compress and commit at most 32 MiB of source data at once. This cuts the
-// transaction count by up to 8x while keeping peak transient memory bounded.
-const EXTERNAL_CHUNK_BATCH = 8;
+// Compress and commit at most 16 MiB of source data at once. This cuts the
+// transaction count by up to 4x while keeping peak transient memory bounded.
+const EXTERNAL_CHUNK_BATCH = 4;
 type StateDiskOverlay = Blob | Uint8Array;
 
 type StateDiskJournalFrame = {
@@ -284,9 +284,18 @@ type StateDiskJournalManifest = {
 };
 
 async function gzipStateDiskChunk(bytes: Uint8Array): Promise<Blob> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return transformStateDiskChunk(copy, new CompressionStream("gzip"), "application/gzip");
+  let input: Uint8Array<ArrayBuffer>;
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    input = bytes as Uint8Array<ArrayBuffer>;
+  } else {
+    input = new Uint8Array(bytes.byteLength);
+    input.set(bytes);
+  }
+  return transformStateDiskChunk(input, new CompressionStream("gzip"), "application/gzip");
 }
 
 async function gunzipStateDiskChunk(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
@@ -442,15 +451,21 @@ async function writeStateDiskJournalFrame(
   const externalChunks = typeof writeChunks === "function" || typeof writeChunk === "function";
 
   const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
-  const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
+  const totalBytes = bytes.byteLength;
   let written = 0;
-  onProgress?.(written, bytes.byteLength);
+  let totalEncodedBytes = 0;
+  let chunkCount = 0;
+  onProgress?.(written, totalBytes);
   if (typeof writeChunks === "function") {
-    for (let start = 0; start < chunks.length; start += EXTERNAL_CHUNK_BATCH) {
-      const batch = chunks.slice(start, start + EXTERNAL_CHUNK_BATCH);
+    let batch: Uint8Array<ArrayBuffer>[] = [];
+    const flushBatch = async () => {
+      if (!batch.length) return;
+      const batchStart = chunkCount;
+      const currentBatch = batch;
+      batch = [];
       const records = await Promise.all(
-        batch.map(async (frame, offset) => {
-          const chunkName = `chunk-${String(start + offset).padStart(8, "0")}`;
+        currentBatch.map(async (frame, offset) => {
+          const chunkName = `chunk-${String(batchStart + offset).padStart(8, "0")}`;
           return {
             path: `${frameDir}/${chunkName}`,
             blob: await gzipStateDiskChunk(frame),
@@ -458,19 +473,24 @@ async function writeStateDiskJournalFrame(
         }),
       );
       await writeChunks.call(vfs, mode, records);
+      const batchBytes = currentBatch.reduce((total, frame) => total + frame.byteLength, 0);
+      totalEncodedBytes += batchBytes;
+      chunkCount += currentBatch.length;
       // Independent CBHD chunks each carry their own small stream header, so
       // their encoded byte lengths can slightly exceed the source overlay.
-      written = Math.min(
-        bytes.byteLength,
-        written + batch.reduce((total, frame) => total + frame.byteLength, 0),
-      );
-      onProgress?.(written, bytes.byteLength);
+      written = Math.min(totalBytes, written + batchBytes);
+      onProgress?.(written, totalBytes);
+    };
+    for (const frame of iterDiskOverlayStreamChunks(bytes, JOURNAL_CHUNK_BYTES)) {
+      batch.push(frame);
+      if (batch.length >= EXTERNAL_CHUNK_BATCH) await flushBatch();
     }
+    await flushBatch();
   } else {
-    for (const [index, frame] of chunks.entries()) {
+    for (const frame of iterDiskOverlayStreamChunks(bytes, JOURNAL_CHUNK_BYTES)) {
       // Hand IndexedDB compressed, bounded, independently replayable records.
       const blob = await gzipStateDiskChunk(frame);
-      const chunkName = `chunk-${String(index).padStart(8, "0")}`;
+      const chunkName = `chunk-${String(chunkCount).padStart(8, "0")}`;
       const chunkPath = `${frameDir}/${chunkName}`;
       if (typeof writeChunk === "function") {
         await writeChunk.call(vfs, mode, chunkPath, blob);
@@ -484,16 +504,17 @@ async function writeStateDiskJournalFrame(
           versioning: false,
         });
       }
-      written = Math.min(bytes.byteLength, written + frame.byteLength);
-      onProgress?.(written, bytes.byteLength);
+      totalEncodedBytes += frame.byteLength;
+      chunkCount++;
+      written = Math.min(totalBytes, written + frame.byteLength);
+      onProgress?.(written, totalBytes);
     }
   }
 
-  const size = chunks.reduce((total, frame) => total + frame.byteLength, 0);
   const manifest: StateDiskJournalManifest = {
     version: externalChunks ? 4 : 3,
-    size,
-    chunks: chunks.length,
+    size: totalEncodedBytes,
+    chunks: chunkCount,
     encoding: "gzip",
     ...(externalChunks ? { storage: "linux-idb" as const } : {}),
   };

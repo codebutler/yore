@@ -136,6 +136,7 @@ export type {
   DocSplit,
   DocTree,
   DocumentLayoutValue,
+  DocumentTabPosition,
 } from "./internal/document-layout-model.ts";
 export type {
   DesignItem,

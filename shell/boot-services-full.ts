@@ -1,10 +1,12 @@
 import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
+import { followPresence } from "../sdk/system/contacts/internal/follow.ts";
 import { initNetwork } from "./tray/yorenet.ts";
 import { initInternetToast } from "./internet-toast.ts";
 import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
 import { initSmbTrigger } from "./smb-trigger.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
+import { audioNow, ensureAudio, readFrequencyData, readWaveData } from "../sdk/platform/audio.ts";
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
@@ -315,10 +317,6 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { load } = await import("../sdk/system/contacts.ts");
             return load();
           },
-          "contacts.save": async (cards) => {
-            const { save } = await import("../sdk/system/contacts.ts");
-            return save(cards as Parameters<typeof save>[0]);
-          },
           "contacts.upsert": async (card) => {
             const { upsert } = await import("../sdk/system/contacts.ts");
             return upsert(card as Parameters<typeof upsert>[0]);
@@ -430,6 +428,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             const identity = await ensureIdentity();
             return identity.setProfile(text as string);
           },
+          "identity.setCard": async (card) => {
+            const identity = await ensureIdentity();
+            return identity.setCard(card as Identity.ContactCard);
+          },
           "identity.sign": async (message) => {
             const identity = await ensureIdentity();
             const bytes =
@@ -492,6 +494,18 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { tone } = await import("../sdk/system/audio.ts");
             tone((opts as Parameters<typeof tone>[0] | undefined) ?? {});
           },
+          "audio.now": () => {
+            ensureAudio();
+            return audioNow();
+          },
+          "audio.spectrum": () => {
+            ensureAudio();
+            return readFrequencyData() ?? new Uint8Array(64);
+          },
+          "audio.waveform": () => {
+            ensureAudio();
+            return readWaveData() ?? new Uint8Array(2048);
+          },
           "files.openEntry": async (entry, parent) => {
             const { openEntry } = await import("../sdk/system/files/internal/file-opener.ts");
             return openEntry(
@@ -540,6 +554,11 @@ function createWorkerDesktopServices(): DesktopBootService {
                 offAvail = rd.onRemoteDesktopAvailabilityChanged(() => {
                   pushRemote(false);
                 });
+              })
+              .catch(() => undefined);
+            void ensureIdentity()
+              .then((id) => {
+                if (!disposed) emitter.pushIdentity(id.currentIdentity());
               })
               .catch(() => undefined);
             const offControl = onRemoteDesktopControlChange(() => {
@@ -735,6 +754,9 @@ function createNetworkBootService(): DesktopBootService {
     },
     beforeStartupItems(own) {
       own(installAwareness());
+      // Linked address-book cards follow what their people publish whenever
+      // they are seen on YoreNet, whether or not Cards is open.
+      own(followPresence());
     },
     beginShutdown() {
       active = false;

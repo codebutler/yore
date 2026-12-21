@@ -37,7 +37,8 @@ import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
-import { pathFor, readById, readText, stat } from "../../system/files.ts";
+import { resolveLibraryPath } from "../module-names.ts";
+import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
@@ -55,6 +56,8 @@ export interface MadeAppProgram {
   readonly file?: string;
   /** The libraries it was made with, by absolute path. */
   readonly libraries?: Readonly<Record<string, string>>;
+  /** It ships with the desktop (a bundled `.wap`): trusted (RunInfo.shipped). */
+  readonly shipped?: boolean;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -160,6 +163,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       app: id,
       mode: "app",
       title: program.title,
+      ...(program.shipped ? { shipped: true } : {}),
       path: program.path,
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
@@ -476,19 +480,50 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
+/** A project carried with its app (a packaged app's resources), not read
+ *  from a file: its text, and the Wrench libraries it imports. */
+export interface CarriedProject {
+  readonly text: () => Promise<string>;
+  /** Each library's text by the name the imports give it (`@libraries/Card
+   *  Table.wrench`, or an absolute path under no import root): a rooted
+   *  name resolves under this realm's roots, wherever the build had them. */
+  readonly libraries: Readonly<Record<string, string>>;
+}
+
 /** Load an installed project's current revision for a new app run. */
 export function installedAppProgram(
   file: string,
   title: string,
   path: string,
   entry?: string,
-  source?: () => Promise<string>,
+  carried?: CarriedProject,
+  shipped = false,
 ): () => Promise<MadeAppProgram> {
   return async () => {
-    // A project read from elsewhere (a packaged app's resources) has no file
-    // record, and so no saved source path or libraries.
-    let project = parseProject(source ? await source() : await readText(file));
-    const record = source ? null : await stat(file);
+    // A carried project has no file record, and so no saved source path;
+    // its libraries came with it (none is read from this machine's files).
+    let project = parseProject(carried ? await carried.text() : await readText(file));
+    if (carried) {
+      const entries = project.project.app.entries;
+      if (entries.length) {
+        const own = entries.find((item) => item.id === entry);
+        if (!own) throw new Error(`it has no entry "${String(entry)}".`);
+        project = { ...project, project: { ...project.project, startup: own.startup } };
+      }
+      return {
+        project,
+        title,
+        path,
+        // The run resolves the program's imports with no file of its own.
+        libraries: Object.fromEntries(
+          Object.entries(carried.libraries).map(([name, text]) => [
+            resolveLibraryPath("", name),
+            text,
+          ]),
+        ),
+      };
+    }
+    const record = await stat(file);
     const entries = project.project.app.entries;
     if (entries.length) {
       const own = entries.find((item) => item.id === entry);
@@ -512,6 +547,11 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
+      // Trusted only when everything it runs ships too: a library read from
+      // a writable folder (the user's @libraries) is the user's code.
+      ...(shipped && Object.keys(libraries.texts).every((p) => !isWritablePath(p))
+        ? { shipped: true }
+        : {}),
     };
   };
 }

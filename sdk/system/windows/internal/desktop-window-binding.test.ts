@@ -437,3 +437,18 @@ test("startup activation and taskbar strut changes apply original layout policy 
     host.environment.dispose();
   }
 });
+
+test("closeWindow returns false safely for missing or non-object handles", async () => {
+  const { closeWindow } = await import("../../windows.ts");
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const release = bindDesktopWindowSystem(system);
+  try {
+    expect(await closeWindow(undefined as unknown as Window)).toBe(false);
+    expect(await closeWindow(null as unknown as Window)).toBe(false);
+  } finally {
+    system.dispose();
+    release();
+    host.environment.dispose();
+  }
+});

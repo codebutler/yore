@@ -46,6 +46,10 @@ import {
 } from "../../../system/files/internal/folder-policy.ts";
 import { createKernelService } from "../../linux.ts";
 import {
+  ImageTooOldError,
+  NINEP_ROOT_MIN_ENGINE_ABI,
+} from "../../../system/packages/internal/linux-channel.ts";
+import {
   buildNinePRootCmdline,
   parseNinePRootCmdline,
   type LinuxNinePResetVfs,
@@ -179,11 +183,15 @@ function createMemoryResetVfs(initial: Record<string, "file" | "folder">): {
   return { vfs, entries };
 }
 
-function makeFakeImage(overrides: { systemPath?: string; nixCacheBaseUrl?: string | null } = {}) {
+function makeFakeImage(
+  overrides: { systemPath?: string; nixCacheBaseUrl?: string | null; imageAbi?: number } = {},
+) {
+  const abi = overrides.imageAbi ?? ENGINE_ABI;
   return {
     vmlinux: new Blob([new Uint8Array([0, 97, 115, 109])]),
     initramfs: new Blob([new Uint8Array([31, 139, 8, 0])]),
     squashfs: new ArrayBuffer(16),
+    imageAbi: overrides.imageAbi,
     nixCacheBaseUrl:
       overrides.nixCacheBaseUrl !== undefined
         ? overrides.nixCacheBaseUrl
@@ -198,7 +206,7 @@ function makeFakeImage(overrides: { systemPath?: string; nixCacheBaseUrl?: strin
             url: "https://cache.yore.test/linux-installed.iso",
             bytes: 1024,
             sha256: "0".repeat(64),
-            minEngine: ENGINE_ABI,
+            minEngine: abi,
             nixCacheBaseUrl: "https://cache.yore.test/nix-cache",
           },
           overlay: new Blob([new Uint8Array([1, 2, 3, 4])]),
@@ -341,7 +349,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(await rootServer.info()).toMatchObject({
       cid: 1,
       mountTag: "linuxroot",
-      aname: "/",
+      aname: "/mmu",
       cacheMode: "none",
       readOnly: false,
     });
@@ -450,7 +458,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(attr.size).toBe(9);
 
     await tree.write(
-      `${HOME_DIR}${LINUX_ROOT_SUBPATH}/home/note.txt`,
+      `${HOME_DIR}${LINUX_ROOT_SUBPATH}/mmu/home/note.txt`,
       new Blob(["edited-on-host"]),
     );
     expect((await rpc(rootServer, { type: P9.Tlopen, tag: tag++, fid: 3, flags: 0 })).type).toBe(
@@ -688,11 +696,26 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
     const { vfs: resetVfs, entries: resetEntries } = createMemoryResetVfs({
       [LINUX_ROOT_PATH]: "folder",
-      [`${LINUX_ROOT_PATH}/etc`]: "folder",
-      [`${LINUX_ROOT_PATH}/etc/hosts`]: "file",
-      [`${LINUX_ROOT_PATH}/home`]: "folder",
-      [`${LINUX_ROOT_PATH}/home/eric`]: "folder",
-      [`${LINUX_ROOT_PATH}/home/eric/notes.txt`]: "file",
+      [`${LINUX_ROOT_PATH}/debian`]: "folder",
+      [`${LINUX_ROOT_PATH}/debian/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/debian/etc/os-release`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/etc/hosts`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu/home`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/home/eric`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/home/eric/notes.txt`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu/root`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/root/nix-only`]: "file",
+      [`${LINUX_ROOT_PATH}/nommu`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/etc/hosts`]: "file",
+      [`${LINUX_ROOT_PATH}/nommu/root`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/root/nommu-keep`]: "file",
+      [`${LINUX_ROOT_PATH}/nix`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store/wasm32-linux`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store/wasm32-linux/drv`]: "file",
     });
 
     const systemPath = "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
@@ -767,18 +790,36 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(service.isBooted()).toBe(false);
     expect(bridge.isTerminated()).toBe(true);
 
-    // resetLinux({ keepHome: true }) preserves /Home/Library/linux/home while deleting system files
+    // resetLinux({ keepHome: true }) preserves mmu/nommu home/ + root/ and leaves debian/ untouched
     await service.resetLinux({ keepHome: true });
     expect([...resetEntries.keys()].sort()).toEqual([
       LINUX_ROOT_PATH,
-      `${LINUX_ROOT_PATH}/home`,
-      `${LINUX_ROOT_PATH}/home/eric`,
-      `${LINUX_ROOT_PATH}/home/eric/notes.txt`,
+      `${LINUX_ROOT_PATH}/debian`,
+      `${LINUX_ROOT_PATH}/debian/etc`,
+      `${LINUX_ROOT_PATH}/debian/etc/os-release`,
+      `${LINUX_ROOT_PATH}/mmu`,
+      `${LINUX_ROOT_PATH}/mmu/home`,
+      `${LINUX_ROOT_PATH}/mmu/home/eric`,
+      `${LINUX_ROOT_PATH}/mmu/home/eric/notes.txt`,
+      `${LINUX_ROOT_PATH}/mmu/root`,
+      `${LINUX_ROOT_PATH}/mmu/root/nix-only`,
+      `${LINUX_ROOT_PATH}/nix`,
+      `${LINUX_ROOT_PATH}/nix/store`,
+      `${LINUX_ROOT_PATH}/nommu`,
+      `${LINUX_ROOT_PATH}/nommu/root`,
+      `${LINUX_ROOT_PATH}/nommu/root/nommu-keep`,
     ]);
 
-    // resetLinux({ keepHome: false }) deletes the entire /Home/Library/linux subtree
+    // resetLinux({ keepHome: false }) deletes mmu/nommu roots while still preserving debian/
     await service.resetLinux({ keepHome: false });
-    expect(resetEntries.size).toBe(0);
+    expect([...resetEntries.keys()].sort()).toEqual([
+      LINUX_ROOT_PATH,
+      `${LINUX_ROOT_PATH}/debian`,
+      `${LINUX_ROOT_PATH}/debian/etc`,
+      `${LINUX_ROOT_PATH}/debian/etc/os-release`,
+      `${LINUX_ROOT_PATH}/nix`,
+      `${LINUX_ROOT_PATH}/nix/store`,
+    ]);
   });
 
   test("createKernelService disposes NinePRootSession on boot failure and on worker crash", async () => {
@@ -854,5 +895,66 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     );
     await Bun.sleep(10);
     expect(lateKill).toBe(1);
+  });
+
+  test("createKernelService enforces ABI 15 when 9P root is enabled (rejects ABI 14, accepts ABI 15)", async () => {
+    const requestedMinAbis: Array<number | undefined> = [];
+    let sessionStarted = false;
+    let bootCalled = false;
+
+    const abi14Service = createKernelService({
+      mode: () => "mmu",
+      ninepRoot: {
+        enabled: true,
+        startSession: () => {
+          sessionStarted = true;
+          return Promise.reject(new Error("startSession must not run for ABI 14"));
+        },
+      },
+      _ensureLinuxImage: (deps) => {
+        requestedMinAbis.push(deps?.minAbi);
+        return Promise.resolve(makeFakeImage({ imageAbi: NINEP_ROOT_MIN_ENGINE_ABI - 1 }));
+      },
+      _bootNixSystem: () => {
+        bootCalled = true;
+        return Promise.resolve(makeFakeHandle());
+      },
+    });
+
+    const error = await abi14Service.ensureBooted().then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(ImageTooOldError);
+    expect(requestedMinAbis).toEqual([NINEP_ROOT_MIN_ENGINE_ABI]);
+    expect(sessionStarted).toBe(false);
+    expect(bootCalled).toBe(false);
+
+    // ABI 15 image is accepted for 9P root boot.
+    const tree = createMemoryByteTree();
+    const meta = createMemoryMetaStore();
+    const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+    const abi15Service = createKernelService({
+      mode: () => "mmu",
+      ninepRoot: {
+        enabled: true,
+        startSession: (sessionOpts) =>
+          startNinePRootSession({
+            ...sessionOpts,
+            createClient: (clientOpts) =>
+              createNinePRootClient({ ...clientOpts, createWorker: () => bridge.worker }),
+          }),
+      },
+      _ensureLinuxImage: (deps) => {
+        requestedMinAbis.push(deps?.minAbi);
+        return Promise.resolve(makeFakeImage({ imageAbi: NINEP_ROOT_MIN_ENGINE_ABI }));
+      },
+      _bootNixSystem: () => Promise.resolve(makeFakeHandle()),
+    });
+
+    await abi15Service.ensureBooted();
+    expect(abi15Service.isBooted()).toBe(true);
+    expect(requestedMinAbis).toEqual([NINEP_ROOT_MIN_ENGINE_ABI, NINEP_ROOT_MIN_ENGINE_ABI]);
+    await abi15Service.shutdown();
   });
 });

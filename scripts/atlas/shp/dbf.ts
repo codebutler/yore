@@ -119,12 +119,14 @@ export function readDbf(
         return text.replaceAll("\u0000", "").trim();
       case "N":
       case "F": {
-        if (t === "") return null;
-        if (!NUMBER.test(t))
+        // ESRI / Shapelib writes all-asterisk or all-NUL numeric cells for NULL values.
+        const n = text.replaceAll("\u0000", "").trim();
+        if (n === "" || /^\*+$/.test(n)) return null;
+        if (!NUMBER.test(n))
           throw new Error(
-            `${what}: record ${String(i + 1)} field ${field.name} not numeric (${JSON.stringify(t)})`,
+            `${what}: record ${String(i + 1)} field ${field.name} not numeric (${JSON.stringify(n)})`,
           );
-        return Number(t);
+        return Number(n);
       }
       case "D": {
         if (t === "" || /^0+$/.test(t)) return null;

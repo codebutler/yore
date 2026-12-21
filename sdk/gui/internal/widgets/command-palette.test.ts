@@ -350,7 +350,7 @@ test("a window opens its palette with its commands and searches", async () => {
       request.type === "measure" ? rectangle : command(tree, request);
     host.environment.mount(win);
     // A shown, active window: its content can hold the focus.
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     // The last widget the renderer was asked to focus.
     const focusedId = () => host.renderer.focusRequests.at(-1)?.id ?? null;
     // The renderer reports the button focused.
@@ -422,7 +422,7 @@ test("a palette closes with its window and with its view's generation", async ()
     host.renderer.command = (tree, request) =>
       request.type === "measure" ? rectangle : command(tree, request);
     host.environment.mount(win);
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
 
     // A view's generation adds a command and a search, opens the palette, then goes.
     const picked: string[] = [];
@@ -452,12 +452,12 @@ test("a palette closes with its window and with its view's generation", async ()
       "a palette closes with its window and with its view's generation requires windowSystem(win).commandPalette()",
     );
     expect(second.lifecycle).toBe("mounted");
-    win.setVisibility(false);
+    win.visible(false);
     expect(second.lifecycle).toBe("disposed");
     expect(windowSystem(win).commandPalette()).toBeNull();
 
     // So does disposing it.
-    win.setVisibility(true);
+    win.visible(true);
     win.openCommandPalette();
     const third = requiredFixtureValue(
       windowSystem(win).commandPalette(),
@@ -582,7 +582,7 @@ test("a window opens on its plain search with an empty query, else on the comman
     host.renderer.command = (tree, request) =>
       request.type === "measure" ? rectangle : command(tree, request);
     host.environment.mount(win);
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     win.addCommand(cmd("go", "Go")).titleCommands(["go"]);
     win.addPaletteSearch(new PaletteSearch("", "Symbols").items([{ id: "a", label: "Apples" }]));
     win.openCommandPalette({ query: "" });

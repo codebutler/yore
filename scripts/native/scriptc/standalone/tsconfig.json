@@ -4,6 +4,7 @@
   "exclude": [],
   "files": [
     "../../../../shell/platforms/macos-app/launch.ts",
+    "../../../../shell/platforms/ios-app/run.ts",
     "wren.ts",
     "wren-worker.ts",
     "bun-wren-worker.ts",

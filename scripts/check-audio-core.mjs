@@ -24,7 +24,13 @@ if (import.meta.main) {
   const errors = audioCoreViolations(source);
   if (new Bun.CryptoHasher("sha256").update(source).digest("hex") !== manifest.sha256)
     errors.push("Audio graph artifact differs from its build manifest");
-  for (const file of ["assets.ts", "tasks.ts", "graph-worker.ts"]) {
+  for (const file of [
+    "assets.ts",
+    "tasks.ts",
+    "graph-worker.ts",
+    "graph-worker-runtime.ts",
+    "pacer.ts",
+  ]) {
     const code = await Bun.file(
       new URL("../sdk/platform/native/audio/" + file, import.meta.url),
     ).text();

@@ -356,11 +356,11 @@ test("opt-in ninepRoot wires raw p9PortHandler root9p + p9Exports before createK
   expect(handlerCalls).toEqual([
     {
       port: rootChannel.port1,
-      opts: { attachAname: "", maxMsize: 512 * 1024, closePort: true },
+      opts: { attachAname: "", maxMsize: 512 * 1024, requestTimeout: 120_000, closePort: true },
     },
     {
       port: nixChannel.port1,
-      opts: { attachAname: "", maxMsize: 512 * 1024, closePort: true },
+      opts: { attachAname: "", maxMsize: 512 * 1024, requestTimeout: 120_000, closePort: true },
     },
   ]);
   expect(kernelOpts?.disks).toBeUndefined();
@@ -370,12 +370,14 @@ test("opt-in ninepRoot wires raw p9PortHandler root9p + p9Exports before createK
     aname: "linuxroot",
     cache: "none",
     readOnly: false,
+    requestTimeout: 120_000,
     appendCmdline: false,
   });
   expect(kernelOpts?.p9Exports).toEqual({
     nixstore: {
       source: nixHandler,
       readOnly: true,
+      requestTimeout: 120_000,
     },
   });
   // Only /mnt/yore is mounted post-boot; root + nixstore ride raw 9P over vsock port 564
@@ -432,6 +434,79 @@ test("early createKernel failure in ninepRoot mode still closes both raw p9PortH
     op: "boot",
     message: "kernel boot aborted",
   });
+  expect(rootClose).toHaveBeenCalledTimes(1);
+  expect(nixClose).toHaveBeenCalledTimes(1);
+  rootChannel.port2.close();
+  nixChannel.port2.close();
+});
+
+test("ninepRoot readiness check fails boot loudly with diagnostic detail on base_shell fallback", async () => {
+  const sent: FromWorker[] = [];
+  const rootClose = mock(() => {});
+  const nixClose = mock(() => {});
+  const rootChannel = new MessageChannel();
+  const nixChannel = new MessageChannel();
+  const { vm, stop } = makeFakeVm({ disks: [{ persistent: false }] });
+  (vm as unknown as { exec: ReturnType<typeof mock> }).exec = mock(() =>
+    Promise.resolve({
+      exitCode: 42,
+      stdout: "",
+      stderr: "upper=none\nwhy=failed to seed 9p root 'linuxroot' from /dev/wda (usr)\n",
+    }),
+  );
+
+  const dispatch = createEngineWorker({
+    send(m) {
+      sent.push(m);
+    },
+    checkSupport: () => Promise.resolve({ jspi: true } as never),
+    openImageCache: () =>
+      Promise.resolve({
+        prefetch: () => Promise.resolve(),
+        fetch: () => Promise.resolve(new Response()),
+      }),
+    setGlobalFetch: () => {},
+    p9PortHandler(port) {
+      return {
+        handle: () => new Uint8Array(),
+        close: port === rootChannel.port1 ? rootClose : nixClose,
+      };
+    },
+    createKernel: (opts) => {
+      opts?.onOutput?.(
+        new TextEncoder().encode(
+          "cp: can't create '/mnt/etc/ssl/certs/NetLock.pem': Not a directory\r\n",
+        ),
+      );
+      return Promise.resolve(vm);
+    },
+    attachWland: () => Promise.resolve(() => {}),
+    bridgeVsock: () => () => {},
+    portFs: () => ({}) as never,
+    soundSinkOverPort: () => ({}) as never,
+  });
+
+  await dispatch(
+    makeBootRequest({
+      ninepRoot: {
+        enabled: true,
+        rootPort: rootChannel.port1,
+        nixStorePort: nixChannel.port1,
+      },
+    }),
+  );
+
+  expect(sent.some((m) => m.t === "booted")).toBe(false);
+  const err = sent.find((m) => m.t === "error");
+  expect(err).toMatchObject({
+    t: "error",
+    op: "boot",
+  });
+  const errMessage = err?.t === "error" ? err.message : "";
+  expect(errMessage).toContain("failed to seed 9p root 'linuxroot' from /dev/wda (usr)");
+  expect(errMessage).toContain("guest boot console");
+  expect(errMessage).toContain("cp: can't create '/mnt/etc/ssl/certs/NetLock.pem'");
+  expect(stop).toHaveBeenCalledTimes(1);
   expect(rootClose).toHaveBeenCalledTimes(1);
   expect(nixClose).toHaveBeenCalledTimes(1);
   rootChannel.port2.close();

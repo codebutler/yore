@@ -55,7 +55,7 @@ Frame did in VB6. Containers can hold other containers.
   inside it; with nothing selected they land on the form.
 - **Bring to Front** and **Send to Back** restack a control among the
   others in its own container. The Format commands work on controls that
-  share a container, and **Center in Form** centres them in it.
+  share a container, and **Center in Window** centres them in it.
 - A marquee drawn on the form selects the form's own controls; click to
   select one inside a container.
 
@@ -156,7 +156,7 @@ draws them in.
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and every
   reference in code follows — `names.items(…)` in its form, and
-  `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
+  `Windows.Book.names` in other forms and modules (see **Rename Symbol** under
   Code). Its event handlers keep their names: a handler is a method like any
   other, wired to the control in **Events**.
 - Controls inside a Frame or Box are listed under it (open or
@@ -283,7 +283,7 @@ and undoing it in any one of them undoes all of them.
 ## Format
 
 The Design tab's toolbar groups these behind **Order▾**, **Align▾**, **Make
-Same Size▾**, **Spacing▾** and **Center in Form▾** (a button with a small
+Same Size▾**, **Spacing▾** and **Center in Window▾** (a button with a small
 arrow opens a menu), with **Lock Controls** beside them; the right-click menu
 and **Format** in the title palette have them too. They arrange the selection. Alignment and Make Same Size follow the
 **first** control you selected.
@@ -294,7 +294,7 @@ and **Format** in the title palette have them too. They arrange the selection. A
   to the grid.
 - **Horizontal / Vertical Spacing**: make the gaps equal (three or more
   controls), increase or decrease them by one grid step, or remove them.
-- **Center in Form**, horizontally or vertically, as a group.
+- **Center in Window**, horizontally or vertically, as a group.
 - **Lock Controls** stops the mouse, the arrow keys and Format from moving
   or resizing anything on the form (the Properties panel still works). It is
   saved with the project.
@@ -368,7 +368,7 @@ property. Set **Text** to empty for an icon-only button and give it a
 
 Wrench has no menu bar: the command palette (click the window's title, or
 press ⌘/Ctrl+Shift+P) holds every command — New…, Undo/Redo/History,
-Start/End/Restart, Add Form/Module, Make App…, **Edit**, **Code**, **Debug**,
+Start/End/Restart, Add Window/Module, Make App…, **Edit**, **Code**, **Debug**,
 **Format** and **View** submenus, Options…, Print…, YoreLink and **Wrench
 Help** — with each command's key. Hover a toolbar button for its name and
 key; a button with a small arrow in its corner opens a menu.
@@ -413,11 +413,11 @@ instead of controls: see **Commands and the toolbar** below.
 Each form has one Wren text, shown in the **Form1 [Code]** tab:
 
 ```wren
-import "gui/form" for Form
+import "gui/toolkit" for Window
 import "system/dialog" for Dialog
 import "gui/toolkit" for PressSample, Button
 
-class Form1 is Form {
+class Form1 is Window {
   helloButtonClick(e as PressSample(of Button)) {
     greeting.text = "Hello, " + nameText.value
     Dialog.alert("Hello!")
@@ -451,7 +451,7 @@ called anything.
   `selectedItem` for the picked item (its `e.value` is the row's internal
   key); a Checkbox's `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
-  **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
+  **WidgetResizeEvent** for Resize; its **Load** is a **WindowLoadEvent**,
   whose `e.arg` is what showDialog(arg) was given. Every event's
   **`e.source`** is the object it happened to — the control or the form (a
   command's event has **`e.command`** instead) — so one handler can serve several. The form hears every key
@@ -500,7 +500,7 @@ called anything.
   stopped, a hover shows the value instead (see Debugging).
 - **Go to Definition** (F12, or right-click a name) jumps to one of your own
   methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
-  module, `Forms.Card`. It opens that file's Code tab. **Last Position**
+  module, `Windows.Card`. It opens that file's Code tab. **Last Position**
   (Ctrl+Shift+F2, the Code toolbar's back arrow, or the right-click menu) jumps
   back to where you came from, across files, declarations and controls. The
   right-click menu also has **Open in Help**, **Toggle Breakpoint** and
@@ -634,7 +634,7 @@ called anything.
   `title.font = title.font.withSize(24).withBold(true)`; **`background`**
   and **`foreground`** are Colors. **`tag`** holds any value you like (a
   Map, a number, an object). `this` is the running form, a
-  [Form](help://ref:gui/form:Form) (`this.title = "Hi"`, `this.close()`).
+  [Window](help://ref:gui/toolkit:Window) (`this.title = "Hi"`, `this.close()`).
 - A property's setter is also a method that returns the control, so settings
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
@@ -704,12 +704,12 @@ hover says what a name is, and a value given where it doesn't fit is
 marked. The program runs the same with or without the annotations.
 
 ```wren
-import "gui/form" for Form
+import "gui/toolkit" for Window
 import "gui/toolkit" for PressSample, Button
 
 record Contact { name as String, phone as String or Null }
 
-class Form1 is Form {
+class Form1 is Window {
   _contacts as List(of Contact)
 
   addButtonClick(e as PressSample(of Button)) {
@@ -765,11 +765,11 @@ widgets. A new control has its type's defaults and is on no form until you
 add it. Here the form's Load, wired to `formLoad` in its Events, makes nine:
 
 ```wren
-import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for Window, WindowLoadEvent
 import "gui/toolkit" for Button
 
-class Form1 is Form {
-  formLoad(e as FormLoadEvent) {
+class Form1 is Window {
+  formLoad(e as WindowLoadEvent) {
     _keys = []
     for (i in 0...9) {
       var b = Button.new()
@@ -815,7 +815,7 @@ values in bold.
   form (or press Enter) to open its designer, a module to open its code; the
   panel's buttons are **View Code**, **View Object**, **Add** and **Remove**,
   and its right-click menu adds **Rename** (F2),
-  **Set as Startup** and **Project Preferences**. Add Form, Add Module and
+  **Set as Startup** and **Project Preferences**. Add Window, Add Module and
   Project Preferences are in the title palette too.
 - Each form has a **Design** tab and a **Code** tab, and each module a Code
   tab. Close any tab; the Project panel opens it again. F7 shows the code of
@@ -871,7 +871,7 @@ class Main {
   last one closes (or on `Program.end()`, or End). A window shown from a
   form's event belongs to that form, and closes when it unloads.
 - With no forms, the Toolbox, Outline and Properties say so and offer
-  **Add Form**; the project opens on `Main`'s code.
+  **Add Window**; the project opens on `Main`'s code.
 - **Make App** works the same: the made app runs `Main.run()` and quits when
   its last window closes.
 
@@ -893,20 +893,20 @@ keeps the output visible after the run ends; closing it ends a running program.
 ### Forms and modules in code
 
 ```wren
-import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for Window, WindowLoadEvent
 import "gui/toolkit" for PressSample, Button
 
-class Book is Form {
+class Book is Window {
   addButtonClick(e as PressSample(of Button)) {
     var blank = {"name": "", "phone": "", "email": ""}
     // Opens Card as a dialog and waits for its answer.
-    var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
-    if (contact != null) Contacts.add(contact)
+    var contact = Windows.Card.showDialog({"contact": blank, "title": "New Contact"})
+    if (contact != null) People.add(contact)
   }
 }
 
-class Card is Form {
-  formLoad(e as FormLoadEvent) { nameText.text = e.arg["contact"]["name"] }
+class Card is Window {
+  formLoad(e as WindowLoadEvent) { nameText.text = e.arg["contact"]["name"] }
   okButtonClick(e as PressSample(of Button)) { close({"name": nameText.text}) }
   cancelButtonClick(e as PressSample(of Button)) { close() }
 }
@@ -915,17 +915,17 @@ class Card is Form {
 Each method runs because an **Events** row wires it: Book's `addButton`
 Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 
-- `Forms.<Name>` is one of the project's forms (`Forms.Card`). Your form's
+- `Windows.<Name>` is one of the project's forms (`Windows.Card`). Your form's
   class can't answer `Card.show()` itself — Wren doesn't inherit statics —
   so `Forms` is where the forms live.
 - `show()` loads the form (its Load handler runs, once) and opens its window.
   `hide()` hides it and keeps its controls as they are; `load()` loads it
-  without showing; `close()` runs its Unload handler (a **FormUnloadEvent**)
+  without showing; `close()` runs its Unload handler (a **WindowUnloadEvent**)
   and unloads it — shown again
   later, it starts fresh from the designer. `visible` reads (and sets)
   whether it shows.
 - **Dialogs.** `showDialog(arg)` loads the form fresh, runs its Load
-  handler with `arg` as the FormLoadEvent's `e.arg`, and shows it
+  handler with `arg` as the WindowLoadEvent's `e.arg`, and shows it
   **modally**: its window is a
   sheet on the form that asked, every other form waits, and `showDialog`
   returns what the dialog passed to **`close(result)`** — `null` for a plain
@@ -936,17 +936,17 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 - A control belongs to its form. Inside that form's code it is a member of
   the form: `nameText.value`, or `this.nameText.value`. Anywhere else —
   another form, a module, the Immediate window — it is
-  `Forms.<Name>.<control>`: `Forms.Card.nameText.value = "Ada"`. `this` is the form whose code is
+  `Windows.<Name>.<control>`: `Windows.Card.nameText.value = "Ada"`. `this` is the form whose code is
   running.
 
   ```wren
-  import "gui/form" for Form
+  import "gui/toolkit" for Window
   import "gui/toolkit" for PressSample, Button
 
-  class Main is Form {
+  class Main is Window {
     saveButtonClick(e as PressSample(of Button)) {
       status.text = "Saved"                    // this form's control
-      Forms.Log.lastSaved.text = "Saved"       // another form's
+      Windows.Log.lastSaved.text = "Saved"       // another form's
     }
   }
   ```
@@ -954,7 +954,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 - A name no control, command or member of the form answers (a typo, or a
   control renamed since) is marked with a warning as you type; it fails when
   the line runs.
-- A module's classes (`class Contacts`, with `static` methods) are shared by
+- A module's classes (`class People`, with `static` methods) are shared by
   every form. The whole project compiles together, so any file can use a
   class declared in another.
 - The program ends when no form is loaded any more — closing the last
@@ -962,15 +962,15 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 
 #### More than one window of a form
 
-`Forms.Note` is the form's own window. Give its class a constructor and
+`Windows.Note` is the form's own window. Give its class a constructor and
 each `Note.new(…)` is another window of the same form, with its own
 controls, its own fields and its own events — one per open document:
 
 ```wren
-import "gui/form" for Form
+import "gui/toolkit" for Window
 import "system/files" for Files
 
-class Note is Form {
+class Note is Window {
   construct new() {}
   construct new(path) {
     _path = path
@@ -978,7 +978,7 @@ class Note is Form {
     body.text = Files.readText(path)
   }
   static open(path) {
-    var note = Forms.find(Note, path)
+    var note = Windows.find(Note, path)
     if (note == null) note = Note.new(path)
     note.show()
   }
@@ -986,15 +986,15 @@ class Note is Form {
 ```
 
 - A copy loads the first time anything on it is used, like any form.
-  Closing its window unloads it; `Forms.find` no longer finds it, and
+  Closing its window unloads it; `Windows.find` no longer finds it, and
   opening its document again makes a new one.
-- `key` names a copy (a document's path). `Forms.find(Note, key)` returns
+- `key` names a copy (a document's path). `Windows.find(Note, key)` returns
   the loaded copy with that key, or `null`. With StartUpPosition set to
   Remember, each key keeps its own place on the screen; otherwise a copy
   steps down and right of the last window of its form.
 - A made app whose **Launched again** (Project Preferences ▸ Manifest) is **Open
   a new window** opens a new copy of its startup form each time it is
-  launched while it runs, made as `Forms.<Name>` is (its `construct new()`
+  launched while it runs, made as `Windows.<Name>` is (its `construct new()`
   runs, if it has one).
 
 ## UserControls
@@ -1276,9 +1276,9 @@ the toolbar so the user's own arrangement is saved):
 
 ```wren
 import "gui/commands" for Command
-import "gui/form" for Form
+import "gui/toolkit" for Window
 
-var win = Form.new({"frame": {"name": "notes"}}).title("Notes")
+var win = Window.new({"frame": {"name": "notes"}}).title("Notes")
 var share = Command.new("notes.share", "Share…").icon("handshake")
   .group("Share").onRun {|e| invite() }
 win.addCommand(share)
@@ -1295,10 +1295,10 @@ and `add(row)`, `add(row, index)`, `remove(row)`, `clear()` and `items()`
 edit a menu:
 
 ```wren
-import "gui/form" for FormLoadEvent
+import "gui/toolkit" for WindowLoadEvent
 import "gui/toolkit" for Menu
 
-formLoad(e as FormLoadEvent) {
+formLoad(e as WindowLoadEvent) {
   _recent = Menu.new()
   fileRecent.submenu(_recent)
 }
@@ -1353,16 +1353,16 @@ right-click.
   handler's wait, **End** stops that waiting handler too.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events:
-  `Forms.Form1.input1.value = "hi"` changes the live form, and a bare
-  expression (`Forms.Form1.listView1.rowCount`) prints its value. It runs at
+  `Windows.Form1.input1.value = "hi"` changes the live form, and a bare
+  expression (`Windows.Form1.listView1.rowCount`) prints its value. It runs at
   the program's top level: `this` means nothing there, so reach a form as
-  `Forms.Form1` and its controls through it. In break mode it runs in the
+  `Windows.Form1` and its controls through it. In break mode it runs in the
   stopped method, where the form's controls are members again. The command
   line is a Wren editor with completion, hover and signature help: **Enter**
   runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
   first/last line bring back earlier entries. `Ctrl+.` (or right-click ▸
   **Quick Fix…**) offers the same fixes as a Code tab — a misspelt
-  `Forms.Form1.input1.vlaue` becomes `value` — and `Ctrl+T` goes to any
+  `Windows.Form1.input1.vlaue` becomes `value` — and `Ctrl+T` goes to any
   symbol in the project.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
@@ -1370,7 +1370,7 @@ right-click.
   the handler and keeps the program running, End ends it. The error shows
   in Output with its line (click it to jump). While the sheet is up the program
   keeps running; a second error goes to Output.
-- **Watches**: add a Wren expression (`Forms.Form1.input1.value.count`) and
+- **Watches**: add a Wren expression (`Windows.Form1.input1.value.count`) and
   it is re-read after every event while the program runs, and at every stop
   in break mode (where the stopped form's controls are members: `input1`). A
   mistake shows `<error>`. Each value says its class (`count as Num = 3`),
@@ -1589,7 +1589,7 @@ way a user would. Each test gets a fresh program: nothing one test did is
 left for the next.
 
 - **`TestRun.start()`** starts the project at its startup form, runs its
-  Load handler, and answers that form as a **TestForm**. Calling it again in
+  Load handler, and answers that form as a **TestWindow**. Calling it again in
   the same test answers the same form. **`TestRun.open("Settings")`** starts
   the project with another form as the startup form, and
   `form.app.open("About")` shows another form of the running program.
@@ -2373,10 +2373,10 @@ note to drag around the form, and a list of dropped files.
 - **Print…** (Ctrl/⌘+P, or the title palette)
   prints, for the **Range** **Current Module** (the form in front, or the
   module whose code is in front) or the whole **Project** (every form, then
-  every module's code), any of **Form Image** (the form in its window frame, as the
+  every module's code), any of **Window Image** (the form in its window frame, as the
   designer draws it but without the grid or handles), **Code** (the form's
   code, as typed, in a monospace font that wraps at the page edge) and
-  **Form As Text** (every control's position and the properties you
+  **Window As Text** (every control's position and the properties you
   changed). Each part starts on a new page; all of it is one print job.
 - **Print Setup…** in the title palette picks the page: **Portrait** or
   **Landscape**, and **Normal**, **Narrow** or no margins. It applies to
@@ -2436,7 +2436,7 @@ your own classes and methods.
 Every class is in Help too, in the API Reference: each control is a
 toolkit class ([gui/toolkit](help://ref:gui/toolkit)) with its properties,
 methods and events, a command is a [Command](help://ref:gui/commands:Command), a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
-form is a [Form](help://ref:gui/form:Form). The events' values (`e` in a
+form is a [Window](help://ref:gui/toolkit:Window). The events' values (`e` in a
 handler) are there too: a click's [PressSample](help://ref:gui/toolkit:PressSample),
 a key's [KeySample](help://ref:gui/toolkit:KeySample). New to
 Wren itself? Start with the [Wren section](help://wren) — its
@@ -2461,12 +2461,12 @@ event's `painter` (import what you draw with from `gui/drawing`). With
 `canvas1`'s Paint wired to `canvas1Paint`:
 
 ```wren
-import "gui/form" for Form
+import "gui/toolkit" for Window
 import "gui/drawing" for Paint, Bounds, Border
 import "gui/pictures" for CanvasPaintEvent, Canvas
 import "std/color" for Color
 
-class Form1 is Form {
+class Form1 is Window {
   canvas1Paint(e as CanvasPaintEvent(of Canvas)) {
     var p = e.painter
     p.clear(Color.window)
@@ -2572,13 +2572,13 @@ Program`), usually from its startup form's Load handler. The file or URL
 that launched the app arrives as soon as the program listens:
 
 ```wren
-import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for Window, WindowLoadEvent
 import "gui/toolkit" for Menu
 import "system/program" for Program
 import "system/tray" for Tray
 
-class Memos is Form {
-  formLoad(e as FormLoadEvent) {
+class Memos is Window {
+  formLoad(e as WindowLoadEvent) {
     Program.onOpen {|e|
       for (path in e.paths) open(path)
     }
@@ -2677,9 +2677,9 @@ mark and the "Delete this draft?" prompt.
   share sheet.
 
 ```wren
-import "gui/form" for Form
+import "gui/toolkit" for Window
 
-class Jot is Form {
+class Jot is Window {
   formLoad(e) {
     body.value = document.value
     document.onChange {|change|

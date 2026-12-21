@@ -31,6 +31,7 @@ import type {
 import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
+import { Insets as StdInsets } from "../../../std/insets.ts";
 import { FONT_FAMILIES } from "../../../std/font/families.ts";
 
 type TypographyFamily = NonNullable<TypographyState["family"]>;
@@ -66,7 +67,7 @@ import {
 } from "../drag-drop.ts";
 import type { DropFilter } from "../drag-rules.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { Listeners } from "../listeners.ts";
+import { Listeners, uncaptured } from "../listeners.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 function publicPressEvent(event: PressEvent): Omit<PressEvent, "pointerId"> {
@@ -1676,21 +1677,44 @@ export class Widget extends WidgetNode {
     return this.layout({ padding: insets(value) });
   }
 
-  /** Sets the padding on all four sides, in pixels (the same as p). */
-  padding(value: number): this {
-    return this.p(value);
-  }
-
-  /** The padding, in pixels (the top side's, where the sides differ). */
-  getPadding(): number {
-    return this.state.layout.padding?.top ?? this.state.layout.paddingTop ?? 0;
-  }
-
   /**
-   * Sets the padding on the left and right, in pixels.
+   * Sets the space inside the widget's edges: a number for every side, or
+   * Insets for each side on its own.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "std/insets" for Insets
+   * var box = Box.new().padding(Insets.parse("12 14"))
+   * System.print(box.getPadding()) //> 12 14
+   * ```
    *
    * @wren-default auto
    */
+  padding(value: number | StdInsets): this {
+    if (typeof value === "number") return this.p(value);
+    return this.layout({
+      padding: undefined,
+      paddingTop: value.top,
+      paddingRight: value.right,
+      paddingBottom: value.bottom,
+      paddingLeft: value.left,
+    });
+  }
+
+  /** The space inside each edge, in pixels: what each side was given, else the widget's own default. */
+  getPadding(): StdInsets {
+    const { layout } = this.state;
+    const own = recipeDefaults(this.state.paint.recipe)?.layout.padding;
+    return new StdInsets(
+      layout.paddingTop ?? layout.padding?.top ?? own?.top ?? 0,
+      layout.paddingRight ?? layout.padding?.right ?? own?.right ?? 0,
+      layout.paddingBottom ?? layout.padding?.bottom ?? own?.bottom ?? 0,
+      layout.paddingLeft ?? layout.padding?.left ?? own?.left ?? 0,
+    );
+  }
+
+  /** Sets the padding on the left and right, in pixels. */
   padX(value: number): this {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
@@ -1706,11 +1730,7 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /**
-   * Sets the padding on the top and bottom, in pixels.
-   *
-   * @wren-default auto
-   */
+  /** Sets the padding on the top and bottom, in pixels. */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
   }
@@ -1795,14 +1815,42 @@ export class Widget extends WidgetNode {
     return this.layout({ margin: insets(value) });
   }
 
-  /** Sets the margin on all four sides, in pixels (the same as m). */
-  margin(value: number | null): this {
-    return value === null ? this.layout({ margin: undefined }) : this.m(value);
+  /**
+   * Sets the space outside the widget's edges: a number for every side,
+   * Insets for each side on its own, or null for none.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "std/insets" for Insets
+   * var box = Box.new().margin(Insets.parse("6 10"))
+   * System.print(box.getMargin()) //> 6 10
+   * ```
+   *
+   * @wren-design
+   * @wren-default "0"
+   */
+  margin(value: number | StdInsets | null): this {
+    if (value === null) return this.layout({ margin: undefined });
+    if (typeof value === "number") return this.m(value);
+    if (value.equals(StdInsets.all(0))) return this.layout({ margin: undefined });
+    return this.#marginSides({
+      top: value.top,
+      right: value.right,
+      bottom: value.bottom,
+      left: value.left,
+    });
   }
 
-  /** The margin, in pixels (the top side's, where the sides differ), or null where none was set. */
-  getMargin(): number | null {
-    return this.state.layout.margin?.top ?? null;
+  /** The space outside each edge, in pixels (0 on a side given none). */
+  getMargin(): StdInsets {
+    const margin = this.state.layout.margin;
+    return new StdInsets(
+      margin?.top ?? 0,
+      margin?.right ?? 0,
+      margin?.bottom ?? 0,
+      margin?.left ?? 0,
+    );
   }
 
   /** Sets the margin on the left and right, in pixels. */
@@ -3166,9 +3214,14 @@ export class Widget extends WidgetNode {
     return this.interactions({ dragBlock: true });
   }
 
-  /** Lets the user select and copy the widget's text. */
-  selectable(): this {
-    return this.paint({ selectableText: true });
+  /** Lets the user select and copy the widget's text (false: the text is not selectable again). */
+  selectable(on = true): this {
+    return this.paint({ selectableText: on || undefined });
+  }
+
+  /** Whether the user may select and copy the widget's text. */
+  isSelectable(): boolean {
+    return this.state.paint.selectableText === true;
   }
 
   /** Scales the widget's pictures up in sharp pixels. */
@@ -3696,6 +3749,94 @@ export class Widget extends WidgetNode {
     });
   }
 
+  #ownPressArmed = false;
+  #ownPressTracked = false;
+
+  #trackOwnPress(): void {
+    if (this.#ownPressTracked) return;
+    this.#ownPressTracked = true;
+    uncaptured(() => {
+      this.onPointer((event) => {
+        if (event.phase === "down") this.#ownPressArmed = event.id === this.id;
+      });
+    });
+  }
+
+  /**
+   * The user clicked directly on this widget (not a descendant) for a press
+   * that began on this widget itself. Coordinates `x`/`y` are relative to this
+   * widget's bounds.
+   */
+  onOwnClick(
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
+  ): this {
+    this.#trackOwnPress();
+    return this.onClick((event) => {
+      if (!this.#ownPressArmed || event.id !== this.id) return;
+      return handler({
+        ...event,
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
+      });
+    });
+  }
+
+  /**
+   * The user double-clicked directly on this widget (not a descendant) for a
+   * press that began on this widget itself. Coordinates `x`/`y` are relative
+   * to this widget's bounds.
+   */
+  onOwnDoubleClick(
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
+  ): this {
+    this.#trackOwnPress();
+    return this.onDoubleClick((event) => {
+      if (!this.#ownPressArmed || event.id !== this.id) return;
+      return handler({
+        ...event,
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
+      });
+    });
+  }
+
+  /** A mouse button went down directly on this widget (not a descendant, and
+   *  not during a drag). */
+  onOwnMouseDown(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("down", handler);
+  }
+
+  /** A mouse button came up directly on this widget (not a descendant, and
+   *  not during a drag). */
+  onOwnMouseUp(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("up", handler);
+  }
+
+  /**
+   * The mouse moved directly over this widget (not a descendant, and not
+   * during a drag).
+   *
+   * A Wren block hears the newest of a burst of moves.
+   *
+   * @wren-coalesce
+   */
+  onOwnMouseMove(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("move", handler);
+  }
+
+  #onOwnMouse(phase: "down" | "up" | "move", handler: (e: MouseSample) => void): this {
+    return this.onPointer((event) => {
+      if (event.id !== this.id || event.phase !== phase || dragging(this)) return;
+      return deliverMouseSample(event, phase, event.bounds, handler);
+    });
+  }
+
   /** The user right-clicked the widget (or pressed the menu key on it). */
   onRightClick(
     handler:
@@ -3948,6 +4089,19 @@ export class Widget extends WidgetNode {
     handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
   ): this {
     return this.onResizeEvent(handler);
+  }
+
+  /**
+   * This widget's own laid-out size changed (never a descendant's).
+   *
+   * A Wren block hears the newest size in a burst.
+   *
+   * @wren-coalesce per=id
+   */
+  onOwnResize(
+    handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
+  ): this {
+    return this.onResizeEvent((sample) => (sample.id === this.id ? handler(sample) : undefined));
   }
 
   /** Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves. */

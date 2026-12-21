@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Address Book
   description: A Store-bound DataTable with searchable contacts, a separate editor, undo and printing.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Book
       text: Address Book
       width: 680
@@ -232,18 +232,17 @@ forms:
           - editUpper
           - editLower
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/toolkit" for Button, PressSample, Menu, MouseSample, WidgetResizeEvent
+      import "gui/toolkit" for Button, PressSample, Menu, MouseSample, WidgetResizeEvent, Window, WindowLoadEvent
       import "system/dialog" for Dialog
       import "@libraries/Contacts.wrench" for Contacts
 
       // The table binds to the Store and its selection; the separate editor
       // returns a draft, applied as one undoable change only when accepted.
-      class Book is Form {
+      class Book is Window {
         _path as String
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _path = Contacts.file
           _recent = Menu.new()
           fileRecent.submenu(_recent)
@@ -252,7 +251,7 @@ forms:
         addClick(e as PressSample(of Button)) { add_() }
         fileNewRun(e as CommandRunEvent) { add_() }
         add_() {
-          var data = Forms.Card.showDialog({"contact": Contact.new("").data, "title": "Add Contact"})
+          var data = Windows.Card.showDialog({"contact": Contact.new("").data, "title": "Add Contact"})
           if (data == null) return
           var contact = rolodex.add(Contact.from(data))
           rolodex.selection.set(contact)
@@ -260,7 +259,7 @@ forms:
         editClick(e as PressSample(of Button)) {
           var contact = rolodex.selection.value
           if (contact == null) return
-          var data = Forms.Card.showDialog({"contact": contact.data, "title": "Edit Contact"})
+          var data = Windows.Card.showDialog({"contact": contact.data, "title": "Edit Contact"})
           if (data == null) return
           rolodex.transact("Edit contact") {
             contact.name.set(data["name"])
@@ -324,7 +323,7 @@ forms:
         }
       }
   - id: f_card
-    form:
+    window:
       name: Card
       text: Contact
       width: 330
@@ -430,14 +429,13 @@ forms:
           placeholder: Notes
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
 
-      class Card is Form {
+      class Card is Window {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           var arg = e.arg
           nameLabel.labelFor(nameText)
           phoneLabel.labelFor(phoneText)

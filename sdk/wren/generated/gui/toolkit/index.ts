@@ -45,11 +45,11 @@ import { DragStartSample } from "./DragStartSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
 import { DropSample } from "./DropSample.ts";
 import { DragEndSample } from "./DragEndSample.ts";
+import { MouseSample } from "./MouseSample.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { ScrollSample } from "./ScrollSample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { KeySample } from "./KeySample.ts";
-import { MouseSample } from "./MouseSample.ts";
 import { HoverSample } from "./HoverSample.ts";
 import { PointerPressSample } from "./PointerPressSample.ts";
 import { TextRange } from "./TextRange.ts";
@@ -75,6 +75,7 @@ import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
+import { WidgetOwnResizeEvent } from "./WidgetOwnResizeEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
 import { CheckControlChangeEvent } from "./CheckControlChangeEvent.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
@@ -87,6 +88,8 @@ import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
+import { WindowLoadEvent } from "./WindowLoadEvent.ts";
+import { WindowUnloadEvent } from "./WindowUnloadEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
 import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
@@ -138,11 +141,11 @@ export {
   DragOverSample,
   DropSample,
   DragEndSample,
+  MouseSample,
   RightClickSample,
   ScrollSample,
   KeyStrokeSample,
   KeySample,
-  MouseSample,
   HoverSample,
   PointerPressSample,
   TextRange,
@@ -168,6 +171,7 @@ export {
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
   WidgetResizeEvent,
+  WidgetOwnResizeEvent,
   WidgetDragEvent,
   CheckControlChangeEvent,
   TextControlValueEvent,
@@ -180,6 +184,8 @@ export {
   SearchFieldEnterEvent,
   SearchFieldEscapeEvent,
   TabbedPaneChangeEvent,
+  WindowLoadEvent,
+  WindowUnloadEvent,
   WindowCloseRequestEvent,
   WindowShowingChangeEvent,
   WindowSuspendedChangeEvent,
@@ -189,7 +195,7 @@ export {
   ListboxDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, MouseSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetOwnResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowLoadEvent, WindowUnloadEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -237,11 +243,11 @@ export const MODULE = {
     DragOverSample,
     DropSample,
     DragEndSample,
+    MouseSample,
     RightClickSample,
     ScrollSample,
     KeyStrokeSample,
     KeySample,
-    MouseSample,
     HoverSample,
     PointerPressSample,
     TextRange,
@@ -267,6 +273,7 @@ export const MODULE = {
     WidgetHoverChangeEvent,
     WidgetWheelEvent,
     WidgetResizeEvent,
+    WidgetOwnResizeEvent,
     WidgetDragEvent,
     CheckControlChangeEvent,
     TextControlValueEvent,
@@ -279,6 +286,8 @@ export const MODULE = {
     SearchFieldEnterEvent,
     SearchFieldEscapeEvent,
     TabbedPaneChangeEvent,
+    WindowLoadEvent,
+    WindowUnloadEvent,
     WindowCloseRequestEvent,
     WindowShowingChangeEvent,
     WindowSuspendedChangeEvent,

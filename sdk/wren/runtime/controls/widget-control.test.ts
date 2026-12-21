@@ -271,13 +271,12 @@ describe("every public widget has designer metadata", () => {
 });
 
 describe("effective-value rows", () => {
-  test("a stored padX: 0 is applied, not skipped as unchanged (a Button reads 12)", () => {
+  test("a stored padding of 0 sides is applied, not skipped as unchanged (a Button reads 3 16)", () => {
     const kind = BUILTIN_CONTROLS.type("Button");
-    const control = kind.build("run", { ...kind.defaultProps("button1"), padX: 0 });
+    const control = kind.build("run", { ...kind.defaultProps("button1"), padding: "3 0" });
     expect(control.widget.state.layout.paddingLeft).toBe(0);
     expect(control.widget.state.layout.paddingRight).toBe(0);
-    expect(control.get("padX")).toBe(0);
-    expect(control.get("padY")).toBe(3);
+    expect(control.get("padding")).toBe("3 0");
     control.dispose();
   });
 
@@ -285,10 +284,9 @@ describe("effective-value rows", () => {
     const rows = (type: string) => BUILTIN_CONTROLS.type(type).props.map((p) => p.key);
     for (const type of ["Box", "Button", "Text"]) {
       expect(rows(type)).toContain("rounded");
-      expect(rows(type)).toContain("padX");
-      expect(rows(type)).toContain("padY");
+      expect(rows(type)).toContain("padding");
     }
-    expect(rows("Input")).not.toContain("padX");
+    expect(rows("Input")).not.toContain("padding");
     expect(rows("Input")).not.toContain("rounded");
   });
 });
@@ -469,7 +467,7 @@ describe("derived rows (@wren-default auto)", () => {
 
   test("font, padding, rounding and the accessible name are derived, and a new control stores none of them", () => {
     const derived = kind.design.rows.filter((r) => r.derived).map((r) => r.key);
-    expect(derived.sort()).toEqual(["ariaLabel", "font", "padX", "padY", "rounded"]);
+    expect(derived.sort()).toEqual(["ariaLabel", "font", "padding", "rounded"]);
     const stored = kind.defaultProps("button1");
     for (const key of derived) expect(key in stored).toBe(false);
   });
@@ -489,31 +487,31 @@ describe("derived rows (@wren-default auto)", () => {
         "propDefaults",
         "Missing test capability: propDefaults",
       ).propDefaults(props, "b");
-    expect(at({})).toMatchObject({ font: "default 15px", padX: 16, padY: 3, rounded: 0 });
-    expect(at({ look: "tool", iconName: "play" })).toMatchObject({ padX: 0, padY: 0 });
-    expect(at({ look: "iconLabel" })).toMatchObject({ padX: 8, padY: 5, rounded: 4 });
+    expect(at({})).toMatchObject({ font: "default 15px", padding: "3 16", rounded: 0 });
+    expect(at({ look: "tool", iconName: "play" })).toMatchObject({ padding: "0" });
+    expect(at({ look: "iconLabel" })).toMatchObject({ padding: "5 8", rounded: 4 });
     // The derived rows' own stored values never feed their default.
     expect(
       requiredFixtureProperty(
         kind,
         "propDefaults",
         "Missing test capability: propDefaults",
-      ).propDefaults({ look: "tool", iconName: "play", padX: 12 }, "b").padX,
-    ).toBe(0);
+      ).propDefaults({ look: "tool", iconName: "play", padding: "0 12" }, "b").padding,
+    ).toBe("0");
   });
 
   test("an explicit value is applied whatever order the rows come in", () => {
     for (const props of [
-      { padX: 12, look: "tool", iconName: "play" },
-      { look: "tool", iconName: "play", padX: 12 },
+      { padding: "0 12", look: "tool", iconName: "play" },
+      { look: "tool", iconName: "play", padding: "0 12" },
     ]) {
       const control = kind.build("run", props);
-      expect(control.get("padX")).toBe(12);
+      expect(control.get("padding")).toBe("0 12");
       expect(control.widget.getPadX()).toBe(12);
       control.dispose();
     }
-    const zero = kind.build("run", { padX: 0 });
-    expect(zero.get("padX")).toBe(0);
+    const zero = kind.build("run", { padding: "0" });
+    expect(zero.get("padding")).toBe("0");
     zero.dispose();
   });
 });
@@ -902,8 +900,8 @@ describe("designer capabilities come from the declaration, not the widget's name
     }
     const declared = { ...designOf("Checkbox"), widget: "Choice", exclusiveGroup: "join" };
     const type = widgetControlType(declared, Choice, descOf("Checkbox"));
-    const run = type.build("run", {}, { group: "wrench-Form1-c_frame" });
-    expect((run.widget as Choice).joined()).toBe("wrench-Form1-c_frame");
+    const run = type.build("run", {}, { group: "wrench-Window1-c_frame" });
+    expect((run.widget as Choice).joined()).toBe("wrench-Window1-c_frame");
     const a = type.build("design", {});
     const b = type.build("design", {});
     expect((a.widget as Choice).joined()).toMatch(/^wrench-design-/);
@@ -916,8 +914,8 @@ describe("designer capabilities come from the declaration, not the widget's name
     ).build("run", {}, { group: "x" });
     expect((plain.widget as Choice).joined()).toBe("");
     // The toolkit's Radio is grouped the same way, by its declaration.
-    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Form1-form" });
-    expect(radio.widget.state.control.group).toBe("wrench-Form1-form");
+    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Window1-form" });
+    expect(radio.widget.state.control.group).toBe("wrench-Window1-form");
     for (const c of [run, a, b, plain, radio]) c.dispose();
   });
 

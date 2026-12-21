@@ -185,7 +185,7 @@ for (const cancellation of ["cancel", "lost", "host", "hide"] as const)
       f.pointer();
       f.pointer({ type: "move", x: 30, y: 40 });
       if (cancellation === "host") f.renderer.cancelHostInput(f.tree, { type: "session" });
-      else if (cancellation === "hide") f.root.setVisibility(false);
+      else if (cancellation === "hide") f.root.visible(false);
       else
         f.pointer({
           type: cancellation === "lost" ? "move" : "cancel",
@@ -193,7 +193,7 @@ for (const cancellation of ["cancel", "lost", "host", "hide"] as const)
           buttons: 0,
         });
       expect(ends).toBe(1);
-      if (cancellation === "hide") f.root.setVisibility(true);
+      if (cancellation === "hide") f.root.visible(true);
       f.pointer({ type: "move", x: 60, y: 60, buttons: 0 });
       expect(f.root.frame()).toMatchObject({ left: 20, top: 30 });
       expect(ends).toBe(1);
@@ -206,7 +206,7 @@ test("retiring a window inside drag-start prevents stale movement", () => {
   const f = fixture();
   try {
     f.root.onFrameEvent((event) => {
-      if (event.type === "drag-start") f.root.setVisibility(false);
+      if (event.type === "drag-start") f.root.visible(false);
     });
     f.pointer();
     f.pointer({ type: "move", x: 30, y: 40 });
@@ -311,6 +311,23 @@ test("pointer-owning controls never start a frame drag: the kernel marks them, n
   }
 });
 
+test("a press reports the kind of pointer that made it", () => {
+  const f = fixture();
+  const kinds: (string | undefined)[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => kinds.push(event.pointerType));
+    f.root.flush();
+    for (const pointerType of ["mouse", "touch", "pen"] as const) {
+      f.pointer({ pointerType });
+      f.pointer({ pointerType, type: "up", buttons: 0 });
+    }
+    expect(kinds).toEqual(["mouse", "touch", "pen"]);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("pointer press counts preserve double clicks and reset after cancellation or movement", () => {
   const f = fixture();
   const counts: number[] = [];
@@ -338,6 +355,28 @@ test("pointer press counts preserve double clicks and reset after cancellation o
     f.pointer({ pointerId: 2 });
     f.pointer({ pointerId: 2, type: "up", buttons: 0 });
     expect(counts).toEqual([1, 2, 1, 1, 1]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("two taps are a double-tap though each finger is a pointer of its own", () => {
+  const f = fixture();
+  const counts: number[] = [];
+  try {
+    f.child.child(new Box().w(30).h(30));
+    widgetKernel(f.child).onPressEvent((event) => counts.push(event.clickCount));
+    f.root.flush();
+    const tap = (pointerId: number, pointerType: "touch" | "mouse" = "touch") => {
+      f.pointer({ pointerId, pointerType });
+      f.pointer({ pointerId, pointerType, type: "up", buttons: 0 });
+    };
+    tap(10);
+    tap(11);
+    expect(counts).toEqual([1, 2]);
+    // A mouse click after a tap starts a sequence of its own.
+    tap(1, "mouse");
+    expect(counts).toEqual([1, 2, 1]);
   } finally {
     f.dispose();
   }

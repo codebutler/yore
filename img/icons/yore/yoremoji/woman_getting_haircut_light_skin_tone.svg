@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges">
+<path fill="#30213e" d="M2 0h2v1H2zM8 0h1v1H8zM1 1h1v1H1zM4 1h1v1H4zM7 1h1v1H7zM9 1h3v1H9zM0 2h1v1H0zM2 2h1v1H2zM4 2h1v1H4zM6 2h1v1H6zM12 2h2v1H12zM1 3h1v1H1zM4 3h2v1H4zM14 3h1v1H14zM2 4h2v1H2zM14 4h1v1H14zM1 5h1v1H1zM4 5h2v1H4zM15 5h1v1H15zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM15 6h1v1H15zM1 7h1v1H1zM4 7h1v1H4zM15 7h1v1H15zM2 8h2v1H2zM8 8h1v1H8zM11 8h1v1H11zM15 8h1v1H15zM3 9h1v1H3zM8 9h1v1H8zM11 9h1v1H11zM15 9h1v1H15zM3 10h1v1H3zM15 10h1v1H15zM3 11h1v1H3zM9 11h2v1H9zM15 11h1v1H15zM3 12h1v1H3zM15 12h1v1H15zM4 13h1v1H4zM13 13h2v1H13zM3 14h1v1H3zM14 14h1v1H14zM4 15h10v1H4z"/>
+<path fill="#ffae78" d="M2 1h1v1H2zM1 2h1v1H1z"/>
+<path fill="#ff6458" d="M3 1h1v1H3zM3 2h1v1H3zM2 3h2v1H2zM4 4h1v1H4zM2 5h2v1H2zM1 6h1v1H1z"/>
+<path fill="#ffffff" d="M8 1h1v1H8zM7 2h1v1H7zM6 3h1v1H6z"/>
+<path fill="#ceb7c6" d="M8 2h1v1H8zM7 3h1v1H7zM6 4h1v1H6zM6 5h2v1H6zM7 6h2v1H7zM9 7h1v1H9z"/>
+<path fill="#bd6c48" d="M9 2h3v1H9zM8 3h2v1H8zM11 3h3v1H11zM7 4h6v1H7zM8 5h5v1H8zM5 6h1v1H5zM9 6h1v1H9zM5 7h1v1H5zM5 8h1v1H5zM5 9h1v1H5zM5 10h1v1H5z"/>
+<path fill="#fff5d4" d="M10 3h1v1H10z"/>
+<path fill="#9280ac" d="M5 4h1v1H5z"/>
+<path fill="#83404a" d="M13 4h1v1H13zM13 5h2v1H13zM6 6h1v1H6zM13 6h2v1H13zM6 7h1v1H6zM14 7h1v1H14zM4 8h1v1H4zM14 8h1v1H14zM4 9h1v1H4zM14 9h1v1H14zM4 10h1v1H4zM14 10h1v1H14zM4 11h2v1H4zM14 11h1v1H14zM4 12h3v1H4zM13 12h2v1H13z"/>
+<path fill="#cc3953" d="M3 6h1v1H3zM2 7h2v1H2z"/>
+<path fill="#ffddbc" d="M10 6h3v1H10zM8 7h1v1H8zM10 7h4v1H10zM6 8h2v1H6zM9 8h2v1H9zM12 8h2v1H12zM6 9h2v1H6zM9 9h2v1H9zM12 9h2v1H12zM6 10h1v1H6zM8 10h4v1H8zM13 10h1v1H13zM6 11h3v1H6zM11 11h3v1H11zM7 12h6v1H7z"/>
+<path fill="#fff3db" d="M7 7h1v1H7z"/>
+<path fill="#ff91af" d="M7 10h1v1H7zM12 10h1v1H12z"/>
+<path fill="#e095f7" d="M5 13h3v1H5zM10 13h3v1H10zM4 14h1v1H4zM13 14h1v1H13z"/>
+<path fill="#df987e" d="M8 13h2v1H8z"/>
+<path fill="#8e59c1" d="M5 14h8v1H5z"/>
+</svg>

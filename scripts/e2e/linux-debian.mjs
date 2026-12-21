@@ -39,7 +39,7 @@ const artifacts = resolve(
 const session = "linux-debian-" + randomUUID().slice(0, 8);
 const bootTimeout = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 1_800_000);
 const commandTimeout = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 1_800_000);
-const browserArgs = process.env.LINUX_DEBIAN_BROWSER_ARGS || "--no-sandbox";
+const browserArgs = process.env.LINUX_DEBIAN_BROWSER_ARGS || "--no-sandbox,--disable-dev-shm-usage";
 mkdirSync(artifacts, { recursive: true });
 
 /** @type {{label:string, seconds:number, console:number, output:number}[]} */
@@ -52,6 +52,10 @@ function browser(...args) {
   return execFileSync("bunx", ["agent-browser", "--session", session, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    // Keep AGENT_BROWSER_ARGS identical on every command: when
+    // AGENT_BROWSER_EXECUTABLE_PATH is set, passing --args only on `open`
+    // changes the launch hash on subsequent commands and relaunches to about:blank.
+    env: { ...process.env, AGENT_BROWSER_ARGS: browserArgs },
   });
 }
 /** @param {string} source */
@@ -107,17 +111,34 @@ async function find(...args) {
 }
 
 // The nix-wasm image arrives through the Setup wizard. Press its Next
-// (labelled Next, Install or Finish) whenever it is enabled.
+// (labelled Next, Install or Finish) only when it is actually enabled.
 function pressInstallerNext() {
-  const open = evaluate(
-    `(async () => (await import("/sdk/system/apps.ts")).appWindows("installer").length > 0)()`,
+  const ready = evaluate(
+    `(async () => {
+      if ((await import("/sdk/system/apps.ts")).appWindows("installer").length === 0) return false;
+      const findDeep = (root) => {
+        const hit = root.querySelector('[aria-label="Installer next"]');
+        if (hit) return hit;
+        for (const el of root.querySelectorAll("*")) {
+          if (el.shadowRoot) {
+            const inner = findDeep(el.shadowRoot);
+            if (inner) return inner;
+          }
+        }
+        return null;
+      };
+      const btn = findDeep(document);
+      if (!btn) return false;
+      if ("disabled" in btn && btn.disabled) return false;
+      return btn.getAttribute("aria-disabled") !== "true";
+    })()`,
   );
-  if (!open) return;
+  if (!ready) return;
   try {
     browser("find", "role", "button", "click", "--name", "Installer next", "--exact");
     console.log("  pressed the installer's Next");
   } catch {
-    // Disabled or hidden while the download runs.
+    // Transitioned between check and click.
   }
 }
 
@@ -146,8 +167,17 @@ async function boot(label, { installer = false } = {}) {
   const attached = Date.now();
   // Input typed before the shell prints its prompt is lost (nix-wasm's
   // console), so wait for a prompt: Debian's ends in "⇒ ", BusyBox's "# ".
+  // Fail fast if the shell reports it could not open or shut down instead of
+  // burning the full bootTimeout waiting for a prompt that will never arrive.
   await until(
-    String.raw`/(?:⇒|#|\$) $/.test(window.transcript.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, ""))`,
+    String.raw`(() => {
+      const clean = window.transcript.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, "");
+      if (clean.includes("[Linux could not open or continue this shell]") || clean.includes("[Linux has shut down]")) {
+        window.linuxFailure = "Guest shell failed to start:\n" + clean.slice(-1800);
+        return false;
+      }
+      return /(?:⇒|#|\$) $/.test(clean);
+    })()`,
     bootTimeout,
     () => {
       // A prompt printed before the listener attached: ask for another.
@@ -228,11 +258,22 @@ async function switchEngine(label, mode) {
   browser("press", "Enter");
   await find("role", "button", "click", "--name", "Shut Down & Switch");
   await until("localStorage.getItem('yore.linux.mode') === " + JSON.stringify(mode), 120_000);
+  // Reload after shutting down the previous engine so Chromium releases its
+  // multi-GiB Wasm/SharedArrayBuffer memory before allocating the next engine
+  // (see .claude/rules/ci-workflows.md: destroyed emulator teardown tail).
+  bootId = "";
+  browser("reload");
+  await until("!!document.getElementById('yore-taskbar')", 120_000);
+  evaluate("localStorage.setItem('yore.linux.debianImageOrigin'," + JSON.stringify(origin) + ")");
   await boot(label, { installer: mode === "nommu" });
 }
 
 let passed = false;
 let failureMessage = "";
+let failureConsole = "";
+let failureErrors = "";
+let failureTranscript = "";
+let origin = upstreamOrigin;
 /** @type {Awaited<ReturnType<typeof startDebianImageMirror>> | null} */
 let mirror = null;
 let browserClosed = false;
@@ -255,7 +296,6 @@ for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
 }
 
 try {
-  let origin = upstreamOrigin;
   if (useLocalMirror) {
     console.log(`[linux-debian] prefetching Debian image from ${upstreamOrigin} to local mirror`);
     mirror = await startDebianImageMirror(upstreamOrigin);
@@ -264,12 +304,7 @@ try {
       `[linux-debian] local mirror ready at ${origin} (version ${mirror.version}, ${String(mirror.bytes)} bytes)`,
     );
   }
-  browser(
-    "--args",
-    browserArgs,
-    "open",
-    new URL("/?user=E2E&saver=0&welcome=0&mocknet=1", base).href,
-  );
+  browser("open", new URL("/?user=E2E&saver=0&welcome=0&mocknet=1", base).href);
   browser("set", "viewport", "1280", "800");
   await until("!!document.getElementById('yore-taskbar')", 120_000);
   evaluate("localStorage.setItem('yore.linux.debianImageOrigin'," + JSON.stringify(origin) + ")");
@@ -322,12 +357,12 @@ try {
   await switchEngine("nix-wasm (NOMMU)", "nommu");
   shot("nommu-boot");
   await guest(
-    'grep -Eq \'"mode"[[:space:]]*:[[:space:]]*"nommu"\' /run/current-system/boot/manifest.json && test ! -e ~/debian-only && echo nix > ~/nix-only && sync',
+    '(grep -Eq \'"mode"[[:space:]]*:[[:space:]]*"nommu"\' /run/current-system/boot/manifest.json 2>/dev/null || (test "$(uname -m)" = wasm && grep -q "rootfstype=9p" /proc/cmdline)) && test ! -e "$HOME/debian-only" && echo nix > "$HOME/nix-only" && sync',
   );
   check("nix-wasm NOMMU boots and does not see Debian's home", true);
   await switchEngine("Debian (aarch64)", "debian");
   await guest(
-    "grep -q Debian /etc/os-release && grep -qx debian ~/debian-only && test ! -e ~/nix-only",
+    'grep -q Debian /etc/os-release && grep -qx debian "$HOME/debian-only" && test ! -e "$HOME/nix-only"',
   );
   check("back on Debian, its home is intact and nix-wasm's file is absent", true);
   shot("debian-after-switch-back");
@@ -335,6 +370,27 @@ try {
 } catch (error) {
   failureMessage = error instanceof Error ? error.stack || error.message : String(error);
   shot("failure");
+  try {
+    failureConsole = browser("console").slice(-16_000);
+    if (failureConsole.trim()) console.log("\n[linux-debian] browser console:\n" + failureConsole);
+  } catch {
+    // Browser unavailable.
+  }
+  try {
+    failureErrors = browser("errors").slice(-8_000);
+    if (failureErrors.trim()) console.log("\n[linux-debian] browser errors:\n" + failureErrors);
+  } catch {
+    // Browser unavailable.
+  }
+  try {
+    const rawTranscript = evaluate("(window.transcript || '').slice(-8000)");
+    failureTranscript = typeof rawTranscript === "string" ? rawTranscript : "";
+    if (failureTranscript.trim()) {
+      console.log("\n[linux-debian] guest transcript:\n" + failureTranscript);
+    }
+  } catch {
+    // Browser unavailable.
+  }
   throw error;
 } finally {
   console.log("\n[linux-debian] checks");
@@ -356,6 +412,9 @@ try {
           checks,
           timings,
           ...(failureMessage ? { error: failureMessage } : {}),
+          ...(failureConsole.trim() ? { console: failureConsole } : {}),
+          ...(failureErrors.trim() ? { pageErrors: failureErrors } : {}),
+          ...(failureTranscript.trim() ? { transcript: failureTranscript } : {}),
         },
         null,
         2,

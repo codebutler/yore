@@ -20,6 +20,7 @@ import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
+import { Insets as T_Insets } from "../../../../std/insets.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { WindowFrameRect as U_WindowFrameRect } from "../../../../platform/renderer/window-frame-contract.ts";
@@ -431,7 +432,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.p(a.value);
       },
       padding: (a, _c) => {
-        o.padding(a.value);
+        o.padding(typeof a.value === "object" ? revive(T_Insets, a.value) : a.value);
       },
       getPadding: (_a, _c) => o.getPadding(),
       padX: (a, _c) => {
@@ -488,12 +489,15 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.m(a.value);
       },
       margin: (a, _c) => {
-        o.margin(nul(a.value));
+        o.margin(
+          a.value == null
+            ? null
+            : typeof a.value === "object"
+              ? revive(T_Insets, a.value)
+              : a.value,
+        );
       },
-      getMargin: (_a, _c) => {
-        const r = o.getMargin();
-        return nul(r);
-      },
+      getMargin: (_a, _c) => o.getMargin(),
       marginX: (a, _c) => {
         o.marginX(nul(a.value));
       },
@@ -1047,9 +1051,10 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       noDrag: (_a, _c) => {
         o.noDrag();
       },
-      selectable: (_a, _c) => {
-        o.selectable();
+      selectable: (a, _c) => {
+        o.selectable(opt(a.on));
       },
+      isSelectable: (_a, _c) => o.isSelectable(),
       pixelated: (_a, _c) => {
         o.pixelated();
       },
@@ -1317,6 +1322,114 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           });
         });
       },
+      OwnClick: (fire) => {
+        o.onOwnClick((p0) => {
+          fire({
+            e: {
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
+              pointerType: nul(p0.pointerType),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+            },
+          });
+        });
+      },
+      OwnDoubleClick: (fire) => {
+        o.onOwnDoubleClick((p0) => {
+          fire({
+            e: {
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
+              pointerType: nul(p0.pointerType),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+            },
+          });
+        });
+      },
+      OwnMouseDown: (fire) => {
+        o.onOwnMouseDown((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      OwnMouseUp: (fire) => {
+        o.onOwnMouseUp((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      OwnMouseMove: (fire) => {
+        o.onOwnMouseMove((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
       RightClick: (fire) => {
         o.onRightClick((p0) => {
           fire({
@@ -1555,6 +1668,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
         });
       },
+      OwnResize: (fire) => {
+        o.onOwnResize((p0) => {
+          fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
+        });
+      },
       Drag: (fire) => {
         o.onDrag((p0) => {
           fire({
@@ -1670,6 +1788,17 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
         o.bordered(opt(a.value));
       },
       isBordered: (_a, _c) => o.isBordered(),
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
+      borderEdges: (a, _c) => {
+        o.borderEdges(a.value);
+      },
+      getBorderEdges: (_a, _c) => o.getBorderEdges(),
     },
     events: { ...base.events },
   };
@@ -2339,8 +2468,39 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       openCommandPalette: (a, _c) => {
         o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
+      load: async (a, _c) => {
+        await o.load(opt(a.arg));
+      },
+      isLoaded: (_a, _c) => o.isLoaded(),
       show: async (_a, c) => {
         await o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
+      },
+      showDialog: async (a, c) =>
+        await o.showDialog(
+          opt(a.arg),
+          c.window,
+          c.environment,
+          c.drawing ?? undefined,
+          c.app,
+          c.signal,
+        ),
+      isDialog: (_a, _c) => o.isDialog(),
+      hide: (_a, _c) => {
+        o.hide();
+      },
+      close: async (a, _c) => {
+        await o.close(opt(a.result));
+      },
+      startPosition: (a, _c) => {
+        o.startPosition(a.position);
+      },
+      getStartPosition: (_a, _c) => o.getStartPosition(),
+      initialFocus: (a, _c) => {
+        o.initialFocus(a.widget == null ? null : wrapWidget.unwrap(a.widget));
+      },
+      getInitialFocus: (_a, _c) => {
+        const r = o.getInitialFocus();
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
       releaseKeysWhenInactive: (a, _c) => {
         o.releaseKeysWhenInactive(opt(a.on));
@@ -2444,9 +2604,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       setPinned: (a, _c) => {
         o.setPinned(a.pinned);
       },
-      setVisibility: (a, _c) => {
-        o.setVisibility(a.visible);
-      },
       setGeometry: (a, _c) => {
         o.setGeometry(((r) => ({ ...compact(r) }))(a.geometry));
       },
@@ -2465,6 +2622,12 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
     },
     events: {
       ...base.events,
+      Load: (fire) => {
+        o.onLoad((p0) => fire({ e: { arg: p0 } }));
+      },
+      Unload: (fire) => {
+        o.onUnload(() => fire({ e: {} }));
+      },
       CloseRequest: (fire) => {
         o.onCloseRequest(() => {
           fire({ e: {} });

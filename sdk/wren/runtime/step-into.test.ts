@@ -77,7 +77,7 @@ describe("Step Into from design", () => {
   static run() {
     var greeting = "main"
     System.print(greeting)
-    Forms.Form1.show()
+    Windows.Window1.show()
   }
 }
 `,

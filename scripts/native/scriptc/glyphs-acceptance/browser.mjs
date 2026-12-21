@@ -162,7 +162,7 @@ try {
   clickRect(credit.tiles.find((tile) => tile.selected)?.rect);
   check(!state().tiles.some((tile) => tile.selected), "Clicking a selected tile must deselect it");
 
-  category("Dotto Emoji");
+  category("Yoremoji");
   wait(800);
   clickRect(state().tiles[0]?.rect);
   const emoji = captureMounted("emoji");

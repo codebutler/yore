@@ -1,5 +1,5 @@
 // Project file reading and validation; live serialization remains in the model.
-import type { FormDoc } from "./form-read.ts";
+import type { WindowDoc } from "./form-read.ts";
 import { blankForm, CLASS_NAME_RE, FormParseError, parseFormRecord } from "./form-read.ts";
 import type { AppParam, ParamType } from "./params.ts";
 import { PARAM_TYPES } from "./params.ts";
@@ -24,7 +24,7 @@ import { dataRecordName, parseRecordUnit } from "./record-model.ts";
 /** The project format. A breaking change to the stored shape changes this
  * number; the parser refuses every other one (it never branches on it).
  * Optional text resources are a compatible spelling of resource bytes. */
-export const PROJECT_VERSION = 13 as const;
+export const PROJECT_VERSION = 14 as const;
 
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
@@ -315,13 +315,13 @@ export function userControlCode(name: string): string {
 /** The size a new UserControl's surface starts at. */
 export const USER_CONTROL_SIZE = { width: 160, height: 40 } as const;
 
-export function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormDoc {
+export function parseUserControlRecord(raw: Record<string, unknown>, at: string): WindowDoc {
   const spec = raw.control;
   if (!isRecord(spec)) throw new FormParseError(`${at}control must be an object.`);
   const name = str(spec.name, `${at}control.name`);
   return parseFormRecord(
     {
-      form: {
+      window: {
         name,
         width: spec.width ?? USER_CONTROL_SIZE.width,
         height: spec.height ?? USER_CONTROL_SIZE.height,
@@ -421,10 +421,10 @@ export function parseProject(text: string): ProjectDoc {
   if ("startup" in info) throw new FormParseError("project.startup was replaced by defaultTarget.");
   if (isRecord(info.app) && "kind" in info.app)
     throw new FormParseError("project.app.kind is determined by the default Run Target.");
-  const rawForms = raw.forms ?? [];
+  const rawForms = raw.windows ?? [];
   const rawModules = raw.modules ?? [];
   const rawResources = raw.resources ?? [];
-  if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
+  if (!Array.isArray(rawForms)) throw new FormParseError("windows must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
   const rawTests = raw.tests ?? [];
   if (!Array.isArray(rawTests)) throw new FormParseError("tests must be an array.");
@@ -444,8 +444,8 @@ export function parseProject(text: string): ProjectDoc {
     return parseRecordUnit(entry, at);
   });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
-    const at = `forms[${String(i)}].`;
-    if (!isRecord(entry)) throw new FormParseError(`forms[${String(i)}] must be an object.`);
+    const at = `windows[${String(i)}].`;
+    if (!isRecord(entry)) throw new FormParseError(`windows[${String(i)}] must be an object.`);
     const doc = parseFormRecord(entry, at);
     return { id: str(entry.id, `${at}id`), doc };
   });

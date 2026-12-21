@@ -2,6 +2,7 @@ import { defined } from "./invariants.ts";
 import type { HostWorker } from "../platform/host-worker.ts";
 import { wrenWorkers } from "./worker-factory.ts";
 import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
+import { claimRemoteDrawingTarget } from "../gui/internal/remote-canvas-targets.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
 
@@ -88,7 +89,6 @@ export async function createWorkerVM(
     detail?: string;
     globals?: WrenDebugVariable[];
     recorded?: PainterCommand[];
-    drawingUnavailable?: string;
   };
   const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
   // Stops block the worker and a runaway script never reads its messages, so
@@ -146,15 +146,32 @@ export async function createWorkerVM(
     return settle(message).then((settled) => settled.result);
   }
 
+  const pendingClaims = new Set<Promise<void>>();
+  const drainClaims = async (): Promise<void> => {
+    while (pendingClaims.size > 0) {
+      await Promise.all(pendingClaims);
+    }
+  };
+  const afterClaims = (send: () => void): void => {
+    if (pendingClaims.size === 0) {
+      send();
+      return;
+    }
+    void drainClaims().then(send);
+  };
+
   function settle(message: Settling): Promise<Settled> {
     if (!worker) return Promise.reject(defined(death, "death must exist"));
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
-      try {
-        defined(worker, "worker must exist").postMessage(message);
-      } catch (error) {
-        die(new Error(errorMessage(error)));
-      }
+      afterClaims(() => {
+        if (!worker) return;
+        try {
+          worker.postMessage(message);
+        } catch (error) {
+          die(new Error(errorMessage(error)));
+        }
+      });
     });
   }
 
@@ -166,6 +183,11 @@ export async function createWorkerVM(
         message.type === "call"
           ? await host.call(message.name, message.arg, message.context)
           : transferableBytes(await host.callBin(message.name, message.arg, message.context));
+      // A host call's reply may carry `Callbacks_.early_` blocks (such as a
+      // Canvas's Paint) for a surface whose async remote-target claim started
+      // during this call. Wait for every in-flight claim to post `surface:
+      // attach` before unparking the worker with the reply.
+      await drainClaims();
       // A promise may outlive disposal. Never reply to a dead worker (or
       // detach the host's result buffer after its consumer has been killed).
       if (!worker) return;
@@ -173,6 +195,7 @@ export async function createWorkerVM(
       clock?.unparked();
       worker.postMessage(reply, typeof result === "string" ? [] : [result.buffer]);
     } catch (error) {
+      await drainClaims();
       if (!worker) return;
       try {
         const reply: Request = { type: "reply", id: message.id, error: errorMessage(error) };
@@ -269,7 +292,6 @@ export async function createWorkerVM(
               detail: data.detail,
               globals: data.globals,
               recorded: data.recorded,
-              drawingUnavailable: data.drawingUnavailable,
             });
           break;
         }
@@ -417,33 +439,56 @@ export async function createWorkerVM(
   const surfaceEvents = new Map<number, DrawingSurfaceEvents>();
   let nextSurface = 0;
   const post = (message: Request) => {
-    try {
-      worker?.postMessage(message);
-    } catch (error) {
-      die(new Error(errorMessage(error)));
-    }
+    afterClaims(() => {
+      try {
+        worker?.postMessage(message);
+      } catch (error) {
+        die(new Error(errorMessage(error)));
+      }
+    });
   };
-  // Why the worker draws nothing, when its init said so.
-  let drawingUnavailable: string | undefined;
   const drawing: DrawingThread = {
-    get unavailable() {
-      return drawingUnavailable;
-    },
     attach(transfer, size, appearance, events, options) {
       const surface = ++nextSurface;
       surfaceEvents.set(surface, events);
-      if (worker)
-        postDrawingTarget(worker, transfer, {
-          type: "surface",
-          op: "attach",
-          surface,
-          size,
-          appearance,
-          root: SITE_ROOT,
-          ...withKit(),
-          trace: readLocalStorage(FRAME_DEBUG) === "1",
-          ...(options?.software ? { software: true } : {}),
-        });
+      const sendAttach = (resolved: typeof transfer) => {
+        if (!worker || !surfaceEvents.has(surface)) return;
+        try {
+          postDrawingTarget(worker, resolved, {
+            type: "surface",
+            op: "attach",
+            surface,
+            size,
+            appearance,
+            root: SITE_ROOT,
+            ...withKit(),
+            trace: readLocalStorage(FRAME_DEBUG) === "1",
+            ...(options?.software ? { software: true } : {}),
+          });
+        } catch (error) {
+          die(new Error(errorMessage(error)));
+        }
+      };
+      if (worker) {
+        const claimed = claimRemoteDrawingTarget(transfer);
+        if (claimed) {
+          const wait = claimed
+            .then(
+              (resolved) => {
+                sendAttach(resolved);
+              },
+              (error: unknown) => {
+                console.warn("[wren] remote canvas drawing claim failed:", error);
+              },
+            )
+            .finally(() => {
+              pendingClaims.delete(wait);
+            });
+          pendingClaims.add(wait);
+        } else {
+          sendAttach(transfer);
+        }
+      }
       return surface;
     },
     resize: (surface, size) => {
@@ -518,7 +563,7 @@ export async function createWorkerVM(
     ...(watchdogControl ? { watchdog: watchdogControl } : {}),
   };
   try {
-    const initialized = await settle({
+    await settle({
       type: "init",
       id: nextRequest++,
       bootstrap,
@@ -544,7 +589,6 @@ export async function createWorkerVM(
       ...(watchdogOpts && watchdogDebugEnabled() ? { watchdogTrace: true } : {}),
       ...(bridgeDebug ? { bridgeTrace: true } : {}),
     });
-    drawingUnavailable = initialized.drawingUnavailable;
     return vm;
   } catch (error) {
     try {

@@ -1,15 +1,15 @@
-version: 13
+version: 14
 project:
   name: Porthole
   description: View and control another Yore desktop over YoreNet.
-  defaultTarget: porthole
-  icon: monitor
   keywords:
     - remote
     - desktop
     - screen
     - yorenet
     - sharing
+  defaultTarget: porthole
+  icon: monitor
   app:
     launch: new-window
     entries:
@@ -18,11 +18,10 @@ project:
         kind: app
         category: internet
         startup: f_client
-forms:
+windows:
   - id: f_client
-    form:
+    window:
       name: Porthole
-      text: Porthole
       width: 860
       height: 398
       handlers:
@@ -36,28 +35,33 @@ forms:
         y: 0
         width: 860
         height: 398
+        tabIndex: 0
         props:
           flow: column
-          widthSizing: fill
           heightSizing: fill
+          widthSizing: fill
       - id: c_dock
         type: DockLayout
         name: dock
-        parent: c_root
         width: 860
         height: 370
+        tabIndex: 1
+        parent: c_root
         props:
-          panelNames: Desktops
-          startupLayout: '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"tabs","panels":["Desktops"],"active":"Desktops"},{"kind":"center"}],"sizes":[200,1]},"hidden":[],"lastPosition":{},"autoHide":{"left":[],"right":[],"top":[],"bottom":[]},"autoHideSize":{},"floating":[]}'
-          widthSizing: fill
           heightSizing: fill
+          panelNames: Desktops
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Desktops\"],\"active\":\"Desktops\"},{\"kind\":\"center\"}],\"sizes\":[200,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
+          widthSizing: fill
       - id: c_hosts
         type: ListView
         name: hosts
-        parent: c_dock
-        slot: Desktops
+        x: 0
+        y: 0
         width: 200
         height: 370
+        tabIndex: 2
+        parent: c_dock
+        slot: Desktops
         handlers:
           ItemDoubleClick: desktopOpened
         binds:
@@ -66,82 +70,93 @@ forms:
             formula: picked
             twoWay: true
         props:
-          empty: No desktops available
           bordered: false
-          widthSizing: fill
+          empty: No desktops available
           heightSizing: fill
+          widthSizing: fill
       - id: c_hostName
         type: Text
         name: hostName
-        parent: c_hosts
         x: 0
         y: 0
         width: 200
         height: 22
+        tabIndex: 3
+        parent: c_hosts
         binds:
           text: item.name
           tooltip: item.detail
         props:
+          padding: "0 8"
           verticalAlignment: middle
-          padX: 8
           widthSizing: fill
       - id: c_documents
         type: DocumentLayout
         name: documents
-        parent: c_dock
-        slot: center
+        x: 0
+        y: 0
         width: 660
         height: 370
+        tabIndex: 4
+        parent: c_dock
+        slot: center
         handlers:
           Activate: documentActivated
           Close: documentClosed
         props:
-          widthSizing: fill
           heightSizing: fill
+          widthSizing: fill
       - id: c_empty
         type: EmptyState
         name: emptyMessage
-        parent: c_documents
-        slot: empty
+        x: 0
+        y: 0
         width: 600
         height: 340
+        tabIndex: 5
+        parent: c_documents
+        slot: empty
         props:
           text: Choose a desktop from the Desktops panel, or enter its key.
       - id: c_statusBar
         type: StatusBar
         name: statusBar
-        parent: c_root
         width: 860
         height: 26
+        tabIndex: 6
+        parent: c_root
         props:
           widthSizing: fill
       - id: c_statusText
         type: Text
         name: statusText
-        parent: c_statusBar
         width: 400
         height: 20
+        tabIndex: 7
+        parent: c_statusBar
         binds:
           text: "active.value == null ? globalStatus.value : active.value.status.value"
         props: {}
       - id: c_statusSpacer
         type: Spacer
         name: statusSpacer
-        parent: c_statusBar
         width: 8
         height: 20
+        tabIndex: 8
+        parent: c_statusBar
         props:
           widthSizing: fill
       - id: c_panelsButton
         type: Button
         name: panelsButton
-        parent: c_statusBar
         width: 28
         height: 22
+        tabIndex: 9
+        parent: c_statusBar
         props:
-          look: tool
+          text: ""
           iconName: sidebar
-          text: ''
+          look: tool
           tooltip: Panels
     tray:
       - id: t_desktops
@@ -168,7 +183,7 @@ forms:
         kind: Signal
         name: globalStatus
         type: String
-        value: '""'
+        value: "\"\""
     commands:
       - id: m_connect
         name: connect
@@ -182,8 +197,8 @@ forms:
         toggle: true
         handler: controlRun
         binds:
-          checked: "active.value != null && active.value.controlling.value"
-          enabled: "active.value != null && active.value.hasFrame.value"
+          checked: active.value != null && active.value.controlling.value
+          enabled: active.value != null && active.value.hasFrame.value
           text: "active.value != null && active.value.controlling.value ? \"Release control\" : \"Request control\""
       - id: m_key
         name: sendKey
@@ -191,14 +206,14 @@ forms:
         icon: text-box
         handler: sendKeyRun
         binds:
-          enabled: "active.value != null && active.value.controlling.value"
+          enabled: active.value != null && active.value.controlling.value
       - id: m_display
         name: remoteDisplay
         text: Show remote desktop at actual size
         icon: expand
         handler: remoteDisplayRun
         binds:
-          enabled: "active.value != null && active.value.hasFrame.value"
+          enabled: active.value != null && active.value.hasFrame.value
           icon: "(active.value == null || active.value.fitting.value) ? \"expand\" : \"monitor\""
           text: "(active.value == null || active.value.fitting.value) ? \"Show remote desktop at actual size\" : \"Fit remote desktop to window\""
       - id: m_disconnect
@@ -207,7 +222,7 @@ forms:
         icon: logout
         handler: disconnectRun
         binds:
-          enabled: "active.value != null"
+          enabled: active.value != null
     toolbar:
       entries:
         - connect
@@ -219,8 +234,8 @@ forms:
         - flexible-space
         - disconnect
     code: |
+      import "gui/toolkit" for Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
       import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem
@@ -231,11 +246,11 @@ forms:
       // area, the status bar and the toolbar follow. Each tab is a DesktopTab whose
       // status, frame, control and fit are cells, so the commands' rows and the
       // status text are formulas. Only the handlers are code.
-      class Porthole is Form {
+      class Porthole is Window {
         _tabs as Map(of String, DesktopTab)
         _discovery as RemoteDesktopDiscovery or Null
 
-        formLoad(e as FormLoadEvent(of Porthole)) {
+        formLoad(e as WindowLoadEvent(of Porthole)) {
           _tabs = {}
           _discovery = null
           documents.bindTabs(tabs)
@@ -267,13 +282,13 @@ forms:
           if (failure != null) globalStatus.set("Could not connect to YoreNet: %(failure)")
         }
 
-        formUnload(e as FormUnloadEvent(of Porthole)) {
+        formUnload(e as WindowUnloadEvent(of Porthole)) {
           if (_discovery != null) _discovery.close()
           for (key in _tabs.keys) _tabs[key].viewer.dispose()
         }
 
         connectRun(e as CommandRunEvent) {
-          var value as String or Null = Forms.ConnectHost.showDialog()
+          var value as String or Null = Windows.ConnectHost.showDialog()
           if (value != null) openAddress_(value)
         }
         controlRun(e as CommandRunEvent) {
@@ -343,15 +358,13 @@ forms:
         }
       }
   - id: f_connect
-    form:
+    window:
       name: ConnectHost
       text: Connect to desktop
       width: 470
       height: 155
       resizable: false
       maximizable: false
-      handlers:
-        Load: formLoad
     controls:
       - id: d_label
         type: Text
@@ -360,6 +373,7 @@ forms:
         y: 14
         width: 438
         height: 24
+        tabIndex: 0
         props:
           text: "Desktop address or key:"
       - id: d_address
@@ -369,8 +383,9 @@ forms:
         y: 40
         width: 438
         height: 28
+        tabIndex: 1
         props:
-          placeholder: "npub, 64-digit key, or invite link"
+          placeholder: npub, 64-digit key, or invite link
       - id: d_cancel
         type: Button
         name: cancelButton
@@ -378,6 +393,7 @@ forms:
         y: 103
         width: 88
         height: 30
+        tabIndex: 2
         handlers:
           Click: cancelClick
         props:
@@ -390,6 +406,7 @@ forms:
         y: 103
         width: 88
         height: 30
+        tabIndex: 3
         handlers:
           Click: connectClick
         props:
@@ -397,11 +414,9 @@ forms:
           defaultButton: true
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, Window
 
-      class ConnectHost is Form {
-        formLoad(e as FormLoadEvent) { address.focus() }
+      class ConnectHost is Window {
         cancelClick(e as PressSample(of Button)) { close(null) }
         connectClick(e as PressSample(of Button)) {
           var value = address.value.trim()

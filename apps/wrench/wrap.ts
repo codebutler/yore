@@ -6,7 +6,7 @@ import {
   CONTAINER_TYPE,
   isLocked,
   parentMap,
-  type FormDoc,
+  type WindowDoc,
   type Rect,
 } from "../../sdk/wren/runtime/form-model.ts";
 
@@ -14,11 +14,11 @@ export type BoxDirection = "row" | "column";
 export type MeasuredControl = (id: string) => Partial<Rect> | null;
 
 export function wrapControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   direction: BoxDirection,
   measured?: MeasuredControl,
-): { doc: FormDoc; id: string } | null {
+): { doc: WindowDoc; id: string } | null {
   const wanted = new Set(ids);
   const parents = parentMap(doc.controls);
   const ancestors = (id: string): string[] => {

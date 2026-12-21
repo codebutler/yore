@@ -254,7 +254,7 @@ for (const trigger of ["button", "enter"] as const) {
     };
     host.environment.mount(win);
     const view = buildJoinChatView(win, hooks);
-    win.setVisibility(true);
+    win.visible(true);
     const field = requiredFixtureValue(
       descendants(win)
         .filter((node): node is Input => node instanceof Input)

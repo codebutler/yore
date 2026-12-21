@@ -18,6 +18,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../sdk/gui/property-font.ts";
 import { Font } from "../../sdk/std/font.ts";
+import { Insets } from "../../sdk/std/insets.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
@@ -46,8 +47,9 @@ import {
   setTabIndex,
   setFormHandler,
   setHandler,
+  tabOrder,
   type ControlSpec,
-  type FormDoc,
+  type WindowDoc,
   type ProjectNames,
   controlById,
   derivedDefault,
@@ -58,6 +60,7 @@ import {
   setTrayField,
   setTrayHandler,
 } from "../../sdk/wren/runtime/form-model.ts";
+import { templateMap } from "../../sdk/wren/runtime/repeater-model.ts";
 import {
   trayKind,
   trayKindDefaults,
@@ -130,7 +133,7 @@ export function canOverrideOnMobile(spec: PropSpec): boolean {
   );
 }
 
-export function mobileKeysFor(doc: FormDoc, ids: readonly string[]): ReadonlySet<string> {
+export function mobileKeysFor(doc: WindowDoc, ids: readonly string[]): ReadonlySet<string> {
   const controls = selectedControls(doc, ids);
   if (controls.length > 1) return new Set();
   const values = controls[0]?.mobile ?? (!controls.length ? doc.form.mobile : undefined) ?? {};
@@ -148,57 +151,57 @@ function hasMobileRowKey(keys: ReadonlySet<string>, key: string): boolean {
   );
 }
 
-/** The form's own rows: what the designer stores about a form (FormSpec) —
- *  its toolkit Form's title, content size and background, the frame switches
- *  it is made with, where it opens, whether it takes drops. */
+/** The window's own rows: what the designer stores about a window (WindowSpec) —
+ *  its toolkit Window's title, content size and background, the frame switches
+ *  it is made with, where it opens, whether it takes drops, initial focus. */
 export const FORM_PROPS: readonly PropSpec[] = [
   {
     key: "name",
     label: "(Name)",
     kind: "text",
     description:
-      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
+      "The window's class name in code (`class Window1 is Window`). Renaming it renames the class.",
   },
   {
     key: "text",
     label: "Title",
     kind: "text",
-    description: "The text in the form's title bar at run time (`this.title` in code).",
+    description: "The text in the window's title bar at run time (`this.title` in code).",
   },
   {
     key: "width",
     label: "Width",
     kind: "number",
     min: 100,
-    description: "Width of the form's client area, in pixels (`this.width`).",
+    description: "Width of the window's client area, in pixels (`this.width`).",
   },
   {
     key: "height",
     label: "Height",
     kind: "number",
     min: 60,
-    description: "Height of the form's client area, in pixels (`this.height`).",
+    description: "Height of the window's client area, in pixels (`this.height`).",
   },
   {
     key: "resizable",
     label: "Resizable",
     kind: "boolean",
     description:
-      "Whether the user can resize the form's window by its edges (and maximize it). Off while Titlebar is off.",
+      "Whether the user can resize the window by its edges (and maximize it). Off while Titlebar is off.",
   },
   {
     key: "titlebar",
     label: "Titlebar",
     kind: "boolean",
     description:
-      "Whether the form's window has a titlebar. Without one it has no title, buttons or resize edges, and the other window switches do nothing.",
+      "Whether the window has a titlebar. Without one it has no title, buttons or resize edges, and the other window switches do nothing.",
   },
   {
     key: "closable",
     label: "Closable",
     kind: "boolean",
     description:
-      "Whether the titlebar has a Close button. Code can still close the form (close()).",
+      "Whether the titlebar has a Close button. Code can still close the window (close()).",
   },
   {
     key: "minimizable",
@@ -211,13 +214,13 @@ export const FORM_PROPS: readonly PropSpec[] = [
     label: "Maximizable",
     kind: "boolean",
     description:
-      "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
+      "Whether the titlebar has a Maximize button. Only a resizable window can be maximized.",
   },
   {
     key: "utility",
     label: "Utility Window",
     kind: "boolean",
-    description: "Use a compact tool-window titlebar for this form.",
+    description: "Use a compact tool-window titlebar for this window.",
   },
   {
     key: "backColor",
@@ -225,7 +228,7 @@ export const FORM_PROPS: readonly PropSpec[] = [
     kind: "color",
     theme: true,
     description:
-      "Background colour of the form (`this.background`). Theme follows the desktop's light/dark palette.",
+      "Background colour of the window (`this.background`). Theme follows the desktop's light/dark palette.",
   },
   {
     key: "startPosition",
@@ -236,14 +239,22 @@ export const FORM_PROPS: readonly PropSpec[] = [
       { value: "remember", label: "Remember position" },
     ],
     description:
-      "Where the form's window opens: Center centres it on the screen every time; Remember position centres it the first time, then opens it where the user last left it.",
+      "Where the window opens: Center centres it on the screen every time; Remember position centres it the first time, then opens it where the user last left it.",
   },
   {
     key: "allowDrop",
     label: "AllowDrop",
     kind: "boolean",
     description:
-      "Whether things can be dropped on the running form: dragged controls and files from Filer raise the form's DragOver and Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
+      "Whether things can be dropped on the running window: dragged controls and files from Filer raise the window's DragOver and Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
+  },
+  {
+    key: "initialFocus",
+    label: "Initial Focus",
+    kind: "enum",
+    options: [{ value: "", label: "(automatic)" }],
+    description:
+      "The control that receives focus when the window opens (`initialFocus`). (automatic) focuses the first text field or default button when shown as a dialog.",
   },
 ];
 
@@ -305,28 +316,46 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
 /** The window switches that do nothing without a titlebar. */
 const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);
 
-/** The form's rows as its switches leave them: without a titlebar the other
+/** Focusable control names on `doc` (excluding repeater template controls and pure layout containers). */
+function initialFocusChoices(doc: WindowDoc): string[] {
+  const under = templateMap(doc.controls);
+  return tabOrder(doc)
+    .filter((c) => {
+      if (under.has(c.id)) return false;
+      const builtin = builtinControlType(c.type);
+      return !builtin || builtin.design.container === null;
+    })
+    .map((c) => c.name);
+}
+
+/** The window's rows as its switches leave them: without a titlebar the other
  *  window switches are read-only (they do nothing), and Maximizable is while
- *  the form cannot be resized. */
-function formSpecs(doc: FormDoc): readonly PropSpec[] {
+ *  the window cannot be resized. */
+function formSpecs(doc: WindowDoc): readonly PropSpec[] {
   const { titlebar, resizable } = doc.form;
-  if (titlebar && resizable) return FORM_PROPS;
-  return FORM_PROPS.map((spec) =>
-    !titlebar && TITLED_SWITCHES.has(spec.key)
+  const focusOptions = [
+    { value: "", label: "(automatic)" },
+    ...initialFocusChoices(doc).map((name) => ({ value: name, label: name })),
+  ];
+  return FORM_PROPS.map((spec) => {
+    if (spec.key === "initialFocus" && spec.kind === "enum") {
+      return { ...spec, options: focusOptions };
+    }
+    return !titlebar && TITLED_SWITCHES.has(spec.key)
       ? readOnly(spec, "Turn Titlebar on to change it.")
       : !resizable && spec.key === "maximizable"
         ? readOnly(spec, "Turn Resizable on to change it.")
-        : spec,
-  );
+        : spec;
+  });
 }
 
-function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
+function selectedControls(doc: WindowDoc, ids: readonly string[]): ControlSpec[] {
   return doc.controls.filter((c) => ids.includes(c.id));
 }
 
 /** The states every selected control has a look for, in file order: the
  *  sections Properties shows. Nothing selected (the form) has none. */
-export function sharedStates(doc: FormDoc, ids: readonly string[]): StateName[] {
+export function sharedStates(doc: WindowDoc, ids: readonly string[]): StateName[] {
   const controls = selectedControls(doc, ids);
   if (!controls.length) return [];
   return STATE_NAMES.filter((state) => controls.every((c) => state in stateLooksOf(c)));
@@ -379,7 +408,7 @@ function readOnly(spec: PropSpec, why: string): PropSpec {
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
 export function specsFor(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
 ): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
@@ -400,7 +429,7 @@ export function specsFor(
 }
 
 function placementSpecs(
-  doc: FormDoc,
+  doc: WindowDoc,
   controls: readonly ControlSpec[],
   specs: readonly PropSpec[],
 ): readonly PropSpec[] {
@@ -438,7 +467,7 @@ export function eventOfKey(key: string): string | null {
 /** Methods an event can be wired to: the form class's instance methods,
  *  plus any name something is already wired to (kept visible when its
  *  method was deleted or is not written yet). Sorted. */
-export function handlerChoices(doc: FormDoc): string[] {
+export function handlerChoices(doc: WindowDoc): string[] {
   const names = new Set<string>();
   for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
     if (m.kind === "method") names.add(m.name);
@@ -453,7 +482,7 @@ export function handlerChoices(doc: FormDoc): string[] {
 
 function eventSpecs(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   controls: readonly ControlSpec[],
 ): PropSpec[] {
   const first = itemAt(controls, 0);
@@ -468,7 +497,7 @@ function eventSpecs(
 }
 
 /** One Events row per event: which method it runs. */
-function eventRows(doc: FormDoc, events: readonly { readonly name: string }[]): PropSpec[] {
+function eventRows(doc: WindowDoc, events: readonly { readonly name: string }[]): PropSpec[] {
   const choices = handlerChoices(doc);
   return events.map((e) => ({
     key: EVENT_KEY + e.name,
@@ -499,7 +528,7 @@ const TRAY_NAME_SPEC: PropSpec = {
 /** The rows for one tray item. An unknown kind (a file from a newer
  *  catalog) shows (Name) alone. */
 export function traySpecsFor(
-  doc: FormDoc,
+  doc: WindowDoc,
   item: TrayItemSpec,
   recordNames?: readonly string[],
 ): readonly PropSpec[] {
@@ -526,7 +555,7 @@ export function traySpecsFor(
 
 /** Changes exactly when `traySpecsFor` would produce a different list. */
 export function traySignature(
-  doc: FormDoc,
+  doc: WindowDoc,
   item: TrayItemSpec,
   recordNames?: readonly string[],
 ): string {
@@ -542,7 +571,7 @@ export function readTrayProp(item: TrayItemSpec, key: string): PropValue {
   return key === "name" ? item.name : trayRowValue(item, key);
 }
 
-export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {
+export function trayValuesFor(doc: WindowDoc, item: TrayItemSpec): GridValues {
   const values: Record<string, GridValue> = {};
   for (const spec of traySpecsFor(doc, item))
     values[spec.key] = toGridValue(readTrayProp(item, spec.key));
@@ -554,7 +583,7 @@ const EMPTY_ROLES: ReadonlySet<string> = new Set(["type", "expression", "formula
 
 /** A fresh item of the kind: its rows' defaults (the grid bolds what differs);
  *  (Name) and the intrinsic texts are always set. */
-export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
+export function trayDefaultsFor(doc: WindowDoc, item: TrayItemSpec): GridValues {
   const out: Record<string, GridValue> = {};
   const defaults = trayKindDefaults(item.kind);
   const roles = new Map(trayKind(item.kind)?.rows.map((r) => [r.key, r.role]) ?? []);
@@ -575,13 +604,13 @@ export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
 /** One grid edit on a tray item → one document (`PropertyEditError` with the
  *  message the user should see). */
 export function applyTrayEdit(
-  doc: FormDoc,
+  doc: WindowDoc,
   item: TrayItemSpec,
   key: string,
   value: GridValue,
   phase: "preview" | "commit" = "commit",
   recordNames?: readonly string[],
-): FormDoc {
+): WindowDoc {
   const spec = traySpecsFor(doc, item, recordNames).find((p) => p.key === key);
   if (!spec) return doc;
   let next = coerce(spec, value, phase !== "preview");
@@ -607,12 +636,12 @@ export function applyTrayEdit(
 }
 
 /** Changes exactly when `sectionsFor` would produce a different list. */
-export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
+export function sectionsSignature(doc: WindowDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
   const mobile = [...mobileKeysFor(doc, ids)].sort().join(",");
   // The form's window switches decide which of its rows are read-only.
   if (!controls.length)
-    return `form|${String(doc.form.titlebar)}|${String(doc.form.resizable)}|${handlerChoices(doc).join(",")}${mobile ? `|${mobile}` : ""}`;
+    return `window|${String(doc.form.titlebar)}|${String(doc.form.resizable)}|${handlerChoices(doc).join(",")}|${initialFocusChoices(doc).join(",")}${mobile ? `|${mobile}` : ""}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -839,7 +868,7 @@ export function toGridValue(value: PropValue): GridValue {
   return value === null ? "" : value;
 }
 
-export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
+export function readProp(doc: WindowDoc, control: ControlSpec | null, key: string): PropValue {
   const event = eventOfKey(key);
   if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
   if (!control && doc.form.userControl && key === "exposed") return formatExposed(doc);
@@ -894,7 +923,7 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
 
 /** The grid shows fonts as an editor record; the project stores a Font value. */
 export function storedMobileValue(
-  doc: FormDoc,
+  doc: WindowDoc,
   control: ControlSpec | null,
   key: string,
 ): PropValue {
@@ -922,7 +951,7 @@ function asLaidOut(control: ControlSpec, laidOut: LaidOut | undefined): ControlS
  *  controls disagree (rendered blank; an edit still applies to all). */
 export function valuesFor(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   laidOut?: LaidOut,
 ): { values: GridValues; mixed: readonly string[] } {
@@ -980,7 +1009,7 @@ const ALWAYS_SET = new Set(["name", "left", "top", "tabIndex"]);
  *  computed per object, never baked into the sections. */
 export function defaultsFor(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
 ): GridValues {
   const specs = specsFor(types, doc, ids);
@@ -991,7 +1020,7 @@ export function defaultsFor(
     // A blank form's settings, keeping this form's name (its Text starts
     // as the name) and lock state.
     const form = doc.form;
-    const fresh: FormDoc = {
+    const fresh: WindowDoc = {
       ...doc,
       form: { ...blankForm().form, name: form.name, text: form.name, locked: form.locked },
     };
@@ -1104,12 +1133,12 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
  *  the look. An empty value takes the field away (the control's own look
  *  shows through again). */
 function applyStateEdit(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   { state, field }: { state: StateName; field: string },
   value: GridValue,
   phase: "preview" | "commit",
-): FormDoc {
+): WindowDoc {
   if (!sharedStates(doc, ids).includes(state)) return doc;
   let next: PropValue | undefined;
   if (value === "") next = undefined;
@@ -1132,7 +1161,7 @@ function applyStateEdit(
  *  the user should see (a bad name, a bad colour, a read-only row). */
 export function applyPropertyEdit(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   key: string,
   value: GridValue,
@@ -1140,7 +1169,7 @@ export function applyPropertyEdit(
   reserved?: ReadonlySet<string>,
   elsewhere?: ProjectNames,
   laidOut?: LaidOut,
-): FormDoc {
+): WindowDoc {
   const stateKey = parseStatePropertyKey(key);
   if (stateKey) return applyStateEdit(doc, ids, stateKey, value, phase);
   const mobileKey = basePropertyKey(key);
@@ -1217,7 +1246,10 @@ export function applyPropertyEdit(
       if (typeof parsed === "string") throw new PropertyEditError(parsed);
       return setFormProp(doc, key, parsed as never);
     }
-    // Every other form row is the FormSpec field of the same name; `coerce`
+    if (key === "initialFocus") {
+      return setFormProp(doc, "initialFocus", next === "" || next === null ? null : String(next));
+    }
+    // Every other window row is the WindowSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).
     return setFormProp(doc, key as FormPropKey, next as never);
   }
@@ -1273,6 +1305,14 @@ export function applyPropertyEdit(
         break;
       }
       default: {
+        // An insets row keeps its shortest CSS-style text ("12 14"), and
+        // refuses text that names no insets.
+        if (spec.kind === "insets" && typeof next === "string") {
+          const insets = Insets.parse(next);
+          if (!insets)
+            throw new PropertyEditError(`"${next}" is not one to four numbers of pixels.`);
+          next = insets.toString();
+        }
         // A derived row left empty (text) or at what the control's other rows
         // give it is unset, not stored: it keeps following them (and does not
         // show as changed).

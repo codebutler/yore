@@ -69,11 +69,18 @@ function kindOf(type: TypeIR): DesignRowKind | null {
     case "enum":
       return "enum";
     case "value":
-      return type.cls === "Color" ? "color" : type.cls === "Font" ? "font" : null;
+      return type.cls === "Color"
+        ? "color"
+        : type.cls === "Font"
+          ? "font"
+          : type.cls === "Insets"
+            ? "insets"
+            : null;
     case "list":
       return type.of.k === "string" ? "list" : null;
     case "oneOf":
       if (type.of.some((t) => t.k === "value" && t.cls === "Font")) return "font";
+      if (type.of.some((t) => t.k === "value" && t.cls === "Insets")) return "insets";
       if (type.of.some((t) => t.k === "num" || t.k === "int")) return "number";
       // Text that may also be styled runs (`Widget.text`): the row edits the plain text.
       if (type.of.some((t) => t.k === "string" || t.k === "text")) return "text";
@@ -471,7 +478,7 @@ export function designRows(
         ? { step: defined(num("step"), 'num("step") must exist') }
         : {}),
       ...(kind === "color" && p.type.optional ? { theme: true } : {}),
-      ...(exclusive === "form" || exclusive === "container" ? { exclusive } : {}),
+      ...(exclusive === "window" || exclusive === "container" ? { exclusive } : {}),
       ...(kind === "text" && (format === "icon" || format === "tracks") ? { format } : {}),
       setter: defined(p.sugar.set, "p.sugar.set must exist"),
       reader: p.sugar.get,

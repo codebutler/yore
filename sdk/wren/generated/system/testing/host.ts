@@ -13,7 +13,7 @@ import * as D from "./index.ts";
 import { wrapCommand } from "../../gui/commands/host.ts";
 import { wrapWidget } from "../../gui/toolkit/host.ts";
 
-export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => {
+export const membersTestWindow = (o: M.TestWindow): ClassImpl<typeof D.TestWindow> => {
   return {
     props: {
       name: { get: () => o.name },
@@ -29,6 +29,9 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       command: (a, _c) => {
         const r = o.command(a.name);
         return wrapCommand.wrap(r);
+      },
+      run: async (a, _c) => {
+        await o.run(a.name);
       },
       click: async (a, _c) => {
         await o.click(a.name);
@@ -76,7 +79,7 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
     events: {},
   };
 };
-export const wrapTestForm = handleClass(D.TestForm, M.TestForm, membersTestForm);
+export const wrapTestWindow = handleClass(D.TestWindow, M.TestWindow, membersTestWindow);
 export const membersTestFrame = (o: M.TestFrame): ClassImpl<typeof D.TestFrame> => {
   return {
     props: {
@@ -123,8 +126,8 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
     props: {},
     methods: {
       open: async (a, _c) => {
-        const r = await o.open(a.form);
-        return wrapTestForm.wrap(r);
+        const r = await o.open(a.name);
+        return wrapTestWindow.wrap(r);
       },
     },
     events: {},
@@ -308,6 +311,17 @@ export const membersFakeSharing = (o: M.FakeSharing): ClassImpl<typeof D.FakeSha
   };
 };
 export const wrapFakeSharing = handleClass(D.FakeSharing, M.FakeSharing, membersFakeSharing);
+export const membersFakeContacts = (o: M.FakeContacts): ClassImpl<typeof D.FakeContacts> => {
+  return {
+    props: { cards: { get: () => o.cards.map((x) => x) } },
+    methods: {
+      add: (a, _c) => o.add(((r) => ({ ...compact(r) }))(a.update)),
+      publish: async (a, _c) => await o.publish(a.pubkey, compact(a.card), a.screenName),
+    },
+    events: {},
+  };
+};
+export const wrapFakeContacts = handleClass(D.FakeContacts, M.FakeContacts, membersFakeContacts);
 export const membersFakeTerminal = (o: M.FakeTerminal): ClassImpl<typeof D.FakeTerminal> => {
   return {
     props: {
@@ -352,19 +366,20 @@ export const bindings: readonly ServiceBinding[] = [
     statics: {
       start: async (_a, _c) => {
         const r = await M.TestRun.start();
-        return wrapTestForm.wrap(r);
+        return wrapTestWindow.wrap(r);
       },
       open: async (a, _c) => {
-        const r = await M.TestRun.open(a.form);
-        return wrapTestForm.wrap(r);
+        const r = await M.TestRun.open(a.name);
+        return wrapTestWindow.wrap(r);
       },
       terminal: async (_a, _c) => {
         const r = await M.TestRun.terminal();
         return wrapFakeTerminal.wrap(r);
       },
+      tell: async (a, _c) => await M.TestRun.tell(a.verb, a.args),
     },
   }),
-  constructorsOf(D.TestForm, {}),
+  constructorsOf(D.TestWindow, {}),
   constructorsOf(D.TestFrame, {}),
   implement(D.Snapshot, {
     statics: {
@@ -372,7 +387,7 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Snapshot.of(
           wrapTestFrame.is(a.target)
             ? wrapTestFrame.unwrap(a.target)
-            : wrapTestForm.unwrap(a.target),
+            : wrapTestWindow.unwrap(a.target),
         );
         return wrapSnapshotMatch.wrap(r);
       },
@@ -424,6 +439,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.sharing;
         return wrapFakeSharing.wrap(r);
       },
+      contacts: () => {
+        const r = M.Fake.contacts;
+        return wrapFakeContacts.wrap(r);
+      },
       terminal: () => {
         const r = M.Fake.terminal;
         return wrapFakeTerminal.wrap(r);
@@ -444,6 +463,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeMail, {}),
   constructorsOf(D.FakeShelf, {}),
   constructorsOf(D.FakeSharing, {}),
+  constructorsOf(D.FakeContacts, {}),
   constructorsOf(D.FakeTerminal, {}),
   constructorsOf(D.FakeRandom, {}),
 ];

@@ -270,7 +270,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
     win.own(() => {
       view.destroy();
     });
-    win.setVisibility(true);
+    win.visible(true);
     const own = spyOn(host.environment.retirement, "own");
     try {
       let target: WidgetNode | null | undefined;

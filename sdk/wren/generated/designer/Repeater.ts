@@ -126,13 +126,25 @@ export const RepeaterDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "padding",
       label: "Padding",
-      description: "Sets the padding on all four sides, in pixels (the same as p).",
-      kind: "number",
+      description:
+        "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      kind: "insets",
       setter: "padding",
       reader: "getPadding",
-      default: 0,
+      default: "0",
+      derived: true,
     },
     {
       key: "rowsSelectable",

@@ -495,6 +495,8 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
   });
 
   test("record file names", () => {
+    expect(recordFileName("1", 1990, "09", "007")).toBe("TGR09007.RT1");
+    expect(recordFileName("NAM", 1990, "09", "007")).toBe("TGR90S09.NAM");
     expect(recordFileName("5", 1992, "09", "007")).toBe("TGR09007.F55");
     expect(recordFileName("NAM", 1992, "09", "007")).toBe("TGR92S09.NAM");
     expect(recordFileName("C", 2006, "09", "007")).toBe("TGR09007.RTC");
@@ -503,26 +505,36 @@ describe("TIGER/Line reader over Middlesex County, CT", () => {
     expect(recordFileName("C", 1999, "09", "007")).toBe("TGR09007.RTC");
     expect(() => recordFileName("NAM", 1999, "09", "007")).toThrow(/no transcribed layout/);
   });
+
+  test("1990 right-justified integer ZIP codes zero-pad and drop 0", () => {
+    const rt6 = "60003 113879064  1         10         12          8          80000 6413    0";
+    const rows = readRecords(rt6, "6", 1990, "tgr09007.rt6");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.zipL).toBe("06413");
+    expect(rows[0]?.zipR).toBe("");
+  });
 });
 
 describe("layout families", () => {
   test("each release belongs to its family", () => {
     expect(FAMILY).toEqual({
+      1990: "F92",
       1992: "F92",
       1999: "L99",
       2000: "L99",
+      2001: "L99",
       2002: "L02",
       2003: "L02",
+      2004: "L02",
       2005: "L02",
       2006: "L02",
     });
   });
 
   test("a release with no transcribed layout throws on lookup", () => {
-    // 2004 was never transcribed (no dictionaries/2004.json).
-    const v = 2004 as Vintage;
+    const v = 1995 as Vintage;
     expect(RELEASE_TYPES[v]).toBeUndefined();
-    expect(() => layoutFor("1", v)).toThrow("TIGER/Line 2004 has no transcribed layout for RT1");
+    expect(() => layoutFor("1", v)).toThrow("TIGER/Line 1995 has no transcribed layout for RT1");
   });
 
   test("2006's layouts are unchanged (snapshot taken before 2002/2003/2005 joined L02)", () => {

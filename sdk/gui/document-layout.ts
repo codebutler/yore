@@ -23,4 +23,5 @@ export type {
   DocDropTarget,
   DocSide,
   DocumentLayoutValue,
+  DocumentTabPosition,
 } from "./internal/document-layout-model.ts";

@@ -11,7 +11,7 @@ import { itemAt } from "../../std/array.ts";
 //           compile error ends the run before any window exists, marked at
 //           its file's own line) → boot one instance per form → the startup
 //           object: show the startup form, or run `Main.run()`.
-//   forms   every form IS a toolkit Form (gui/form) its Wren makes on first
+//   forms   every designed window IS a toolkit Window (gui/toolkit) its Wren makes on first
 //           use (the prelude's WrenchForms_.boot_, the generated late
 //           constructor): its Load and Unload are Wren blocks the Form
 //           awaits (its controls are built in its Load, control-source.ts),
@@ -96,9 +96,9 @@ import { itemAt } from "../../std/array.ts";
 //           return), close every window. Closing a form's window itself runs
 //           its Unload as a block, even while another handler waits.
 //
-// Per-form state (handlers, controls, window) lives in one RunForm
+// Per-form state (handlers, controls, window) lives in one RunWindow
 // each, so a hot swap of one form class can replace just that form's
-// handler table (`RunForm.handlers`).
+// handler table (`RunWindow.handlers`).
 //
 // Every timer the run uses (Time.sleep, Timers.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
@@ -167,7 +167,6 @@ import {
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
-import { Form } from "../../gui/form.ts";
 import { locateLibraryLine, type LibraryReader, type ResolvedLibraries } from "./libraries.ts";
 import { readText } from "../../system/files.ts";
 import {
@@ -181,7 +180,7 @@ import {
   type ProgramLines,
 } from "./debug-lines.ts";
 import type { EditAndContinue } from "./edit-continue.ts";
-import { withMobileOverrides, type FormDoc } from "./form-model.ts";
+import { withMobileOverrides, type WindowDoc } from "./form-model.ts";
 import { trayKind, trayRowWith } from "./tray-model.ts";
 import { isMobile } from "../../system/environment.ts";
 import {
@@ -330,8 +329,8 @@ export function reportEventSampleError(
   error: unknown,
 ): void {
   const object =
-    wiring && (wiring.object === "" || wiring.object === "Form")
-      ? (formName ?? "Form")
+    wiring && (wiring.object === "" || wiring.object === "Window")
+      ? (formName ?? "Window")
       : wiring?.object;
   const where = wiring ? `${String(object)}.${wiring.event}` : `callback ${String(id)}`;
   const message = error instanceof Error ? error.message : String(error);
@@ -351,6 +350,9 @@ export interface RunInfo {
   readonly mode: RunMode;
   /** Program.title — the project's name. */
   readonly title: string;
+  /** A made app that ships with the desktop (a bundled `.wap`): trusted
+   *  like the desktop's own code (ProgramSessionOptions.shipped). */
+  readonly shipped?: boolean;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
   /** What a form with StartUpPosition "remember" keys its last place by,
@@ -515,25 +517,25 @@ function applyDbg(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-/** One form object of the running project, from its first use (its Wren
- *  made its toolkit Form and told the host, wrench.form) until its Form is
- *  disposed. A form closed and shown again is a fresh object: a RunForm of
+/** One window object of the running project, from its first use (its Wren
+ *  made its toolkit Window and told the host, wrench.window) until its Window is
+ *  disposed. A window closed and shown again is a fresh object: a RunWindow of
  *  its own under the same run id. */
-interface RunForm extends SessionForm {
-  /** Its run id: the designer form's id for its default copy, `<docId>~<n>`
+interface RunWindow extends SessionForm {
+  /** Its run id: the designer window's id for its default copy, `<docId>~<n>`
    *  for a copy its class made (a document's copy too). */
   readonly id: string;
-  /** The designer form it is a copy of, as this device lays it out. */
-  readonly doc: FormDoc;
+  /** The designer window it is a copy of, as this device lays it out. */
+  readonly doc: WindowDoc;
   /** Handler method name → how many parameters it declares. */
   handlers: Map<string, number>;
-  /** The toolkit Form its Wren object is. */
-  readonly host: Form;
+  /** The toolkit Window its Wren object is. */
+  readonly host: Window;
 }
 
-/** A designer form: what each of its run forms starts from. */
+/** A designer window: what each of its run windows starts from. */
 interface RunDesign {
-  readonly doc: FormDoc;
+  readonly doc: WindowDoc;
   /** Handler method name → how many parameters it declares (Edit and
    *  Continue replaces it). */
   handlers: Map<string, number>;
@@ -543,7 +545,7 @@ interface RunDesign {
  *  parameters it declares. Every instance method: a handler is any method
  *  the project wires an event to. The first declared of an overloaded name
  *  wins. */
-function handlerTable(doc: FormDoc, code: string): Map<string, number> {
+function handlerTable(doc: WindowDoc, code: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of findClass(outline(code), doc.form.name)?.members ?? [])
     if (m.kind === "method" && !out.has(m.name)) out.set(m.name, m.params.length);
@@ -566,11 +568,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   });
   const units: readonly SourceUnit[] = projectSource(project).units;
   /** The form objects in use, by run id (wrench.form). */
-  const forms = new Map<string, RunForm>();
+  const forms = new Map<string, RunWindow>();
   /** Each designer form, by its id. */
   const designs = new Map<string, RunDesign>();
   /** A form as this device runs it: a phone's own values applied. */
-  const onThisDevice = <T extends { readonly doc: FormDoc }>(f: T): T =>
+  const onThisDevice = <T extends { readonly doc: WindowDoc }>(f: T): T =>
     isMobile() ? { ...f, doc: withMobileOverrides(f.doc) } : f;
   /** A form's tray item that takes the program's launch invite (a kind
    *  with an `invite` row: a Share) and that row's label, or null. */
@@ -666,10 +668,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // host has — its drawing thread, its page setup, a document's chrome —
   // and lets it go when it is disposed.
 
-  /** Observe a form adopted by the session; keep the IDE's design metadata. */
-  function adoptForm(owned: SessionForm): void {
-    const design = defined(designs.get(docFormId(owned.id)), "adopted form design");
-    const f: RunForm = { ...owned, doc: design.doc, handlers: design.handlers };
+  /** Observe a window adopted by the session; keep the IDE's design metadata. */
+  function adoptWindow(owned: SessionForm): void {
+    const design = defined(designs.get(docFormId(owned.id)), "adopted window design");
+    const f: RunWindow = { ...owned, doc: design.doc, handlers: design.handlers };
     forms.set(f.id, f);
     dbg("adopt", design.doc.form.name, f.id);
     f.host.pageSetup(page);
@@ -687,7 +689,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Whether form `f`'s window is on its desktop — its Unload running
    *  included (it is closed then and still there, the parent of a "Save
    *  changes?" its Unload asks). */
-  function showing(f: RunForm): boolean {
+  function showing(f: RunWindow): boolean {
     return windowSystem(f.host).onDesktop();
   }
 
@@ -750,7 +752,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     dbg("raise", { sessionBusy: session.busy, busy });
     if (info.desktop)
       guard(async () => {
-        await interpret("WrenchForms_.raiseLayers_()", true, false);
+        await interpret("WrenchWindows_.raiseLayers_()", true, false);
       });
     for (const win of runWindows()) reshow(win);
   }
@@ -807,7 +809,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function dialogParent(formId?: unknown): Window | null {
     // A closed form whose window is still leaving (its Unload is running)
     // can hold no sheet: the window is unmounted before the sheet mounts.
-    const holds = (f: RunForm) =>
+    const holds = (f: RunWindow) =>
       showing(f) && !f.host.isClosed() && f.host.lifecycle === "mounted";
     const asked = typeof formId === "string" ? forms.get(formId) : undefined;
     if (asked && holds(asked)) return asked.host;
@@ -849,15 +851,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     environment: desktopEnvironment(),
     beforeAsk: admitAsk,
     ending: end,
-    adopted: adoptForm,
+    adopted: adoptWindow,
     released: teardownForm,
     bindingPushed: cb.bindingPushed?.bind(cb),
     bindingFailed: cb.bindingFailed?.bind(cb),
     blockAdopted: (id, owned, objectId, event) => {
       const f = owned ? forms.get(owned.id) : null;
       const object =
-        objectId === "Form"
-          ? "Form"
+        objectId === "Window"
+          ? "Window"
           : (f?.doc.controls.find((c) => c.id === objectId)?.name ?? objectId ?? "");
       if (event) {
         blockEvents.set(id, { object, event });
@@ -865,6 +867,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       dbg("block adopted", id, f?.doc.form.name ?? "program");
     },
+    ...(info.shipped ? { shipped: true } : {}),
     program: {
       title: info.title,
       path: info.path,
@@ -878,7 +881,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   onKeptWindowClosed(session.signal, () => {
     if (!over()) maybeEnd();
   });
-  function currentForm(): RunForm | null {
+  function currentForm(): RunWindow | null {
     const owned = session.currentForm();
     currentDbg("current", owned?.id ?? null, bindings?.callingBlock() ?? null);
     return owned ? (forms.get(owned.id) ?? null) : null;

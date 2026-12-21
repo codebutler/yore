@@ -22,7 +22,7 @@ function setup(over: Partial<SheetViewOpts> = {}) {
     ...over,
   });
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   return {
     win,

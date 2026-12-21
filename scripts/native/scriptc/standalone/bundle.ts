@@ -93,6 +93,8 @@ export async function bundleApp(options: {
   out: string;
   /** The bundle's version; package.json's when absent (one is required). */
   version?: string;
+  /** More Info.plist strings (infoPlist's `extra`). */
+  info?: Readonly<Record<string, string>>;
 }): Promise<void> {
   const out = resolve(options.out);
   if (!out.endsWith(".app")) throw new Error("A bundle's path must end in .app: " + out);
@@ -116,9 +118,9 @@ export async function bundleApp(options: {
   try {
     await mkdir(join(contents, "MacOS"), { recursive: true });
     await mkdir(join(contents, "Resources"), { recursive: true });
-    await writeFile(join(contents, "Info.plist"), infoPlist(manifest, version));
+    await writeFile(join(contents, "Info.plist"), infoPlist(manifest, version, options.info));
     await writeFile(join(contents, "PkgInfo"), "APPL????");
-    await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"));
+    await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"), library);
     await cp(resolve(options.executable), join(contents, "MacOS", manifest.label));
     await cp(resolve(options.resources), join(contents, "Resources/app"), {
       recursive: true,

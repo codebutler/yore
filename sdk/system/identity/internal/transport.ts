@@ -4,6 +4,7 @@
 // to main (private keys never enter a worker).
 
 import type { PublicIdentity } from "../../identity.ts";
+import type { ContactCard } from "./contact-card.ts";
 import type { SystemSignatureField, SystemSignatureTag } from "./system-signature.ts";
 
 export interface IdentityWorkerTransport {
@@ -11,6 +12,7 @@ export interface IdentityWorkerTransport {
   currentIdentity(): PublicIdentity | null;
   setScreenName(name: string): Promise<void>;
   setProfile(text: string): Promise<void>;
+  setCard(card: ContactCard): Promise<void>;
   sign(message: Uint8Array): Promise<string>;
   signSystem(
     signer: string,

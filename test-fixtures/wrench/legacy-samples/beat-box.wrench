@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Beat Box
   description: A drum machine on Audio.tone and the audio clock, with a spectrum scope.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: BeatBox
       text: Beat Box
       width: 360
@@ -83,8 +83,7 @@ forms:
           text: ""
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, Text, PressSample
+      import "gui/toolkit" for Button, Text, PressSample, Window, WindowLoadEvent
       import "gui/drawing" for Paint
       import "gui/pictures" for CanvasPaintEvent, Canvas
       import "std/color" for Color
@@ -95,7 +94,7 @@ forms:
       // time. A timer wakes every 25 ms and schedules each step that falls in
       // the next tenth of a second at its exact moment, so the beat holds
       // steady even while a paint or a click keeps the program busy.
-      class BeatBox is Form {
+      class BeatBox is Window {
         _names as List(of String)
         _pattern as List(of List(of Bool))
         _pads as List(of List(of Button))
@@ -107,7 +106,7 @@ forms:
         _step as Num
         _next as Num
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _names = ["Kick", "Snare", "Hat", "Clap"]
           _pattern = [
             [true, false, false, false, true, false, false, false],

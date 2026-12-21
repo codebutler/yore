@@ -3,9 +3,8 @@ import { promiseFrom } from "../../std/promise.ts";
 // One project's execution resources. The desktop and the test driver supply
 // their environment and services; neither owns another VM or form lifetime.
 
-import type { Widget } from "../../gui/toolkit.ts";
+import type { Widget, Window } from "../../gui/toolkit.ts";
 import { after } from "../../std/timers.ts";
-import type { Form } from "../../gui/form.ts";
 import { establishWindowLifetime } from "../../gui/internal/window-lifetime.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -19,8 +18,7 @@ import {
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HostBindings, SubscribedBlock } from "../bindings/dispatch.ts";
 import type { Caller } from "../bindings/define.ts";
-import { wrapWidget } from "../generated/gui/toolkit/host.ts";
-import { wrapForm } from "../generated/gui/form/host.ts";
+import { wrapWidget, wrapWindow } from "../generated/gui/toolkit/host.ts";
 import { controlOwner } from "./control-owner.ts";
 import { docFormId } from "./form-copies.ts";
 import type { InterpretOptions, VMOptions, WrenValueResult, WrenVM } from "../types.ts";
@@ -59,8 +57,8 @@ export type SessionVM = Omit<WrenVM, "dispose" | "interpret">;
 
 export interface SessionForm {
   readonly id: string;
-  readonly host: Form;
-  /** Ends after Unload, independently of the form that showed this one. */
+  readonly host: Window;
+  /** Ends after Unload, independently of the window that showed this one. */
   readonly signal: AbortSignal;
 }
 
@@ -70,7 +68,11 @@ interface OwnedForm extends SessionForm {
 
 export interface ProgramSessionOptions {
   readonly environment: UiEnvironment;
-  readonly program: Omit<ProgramSpec, "end" | "ask" | "trusted">;
+  readonly program: Omit<ProgramSpec, "end" | "ask" | "trusted" | "shipped">;
+  /** The program ships with the desktop (a bundled `.wap` in /Apps, read
+   *  from a file the user cannot change): the desktop's own, never asked
+   *  before it acts as the user. Every other Wren program is asked. */
+  readonly shipped?: boolean;
   /** Optional admission for both verbs and exports, including service asks.
    *  An adapter may wait/reject (the desktop waits for startup); it cannot
    *  fire or answer the request. Without a gate, delivery stays synchronous. */
@@ -119,9 +121,12 @@ export class ProgramSession {
     this.#options = options;
     this.program = makeProgram({
       ...options.program,
-      // A Wren program is never the desktop's own: it is asked before it
-      // acts as the user (checkProgramMay), whatever its adapter passed.
+      // A Wren program is never the desktop's own TypeScript, whatever its
+      // adapter passed. It is asked before it acts as the user
+      // (checkProgramMay) unless it ships with the desktop: a bundled app
+      // is the desktop's own, like a native one.
       trusted: false,
+      shipped: options.shipped === true,
       // Services (including a document's Export menu) ask through the same
       // ledger as external callers. An adapter cannot omit this tracking.
       ask: (kind, name, value) => this.ask(kind, name, value),
@@ -209,7 +214,7 @@ export class ProgramSession {
     return [...this.#forms.values()];
   }
 
-  adopt(id: string, host: Form): SessionForm {
+  adopt(id: string, host: Window): SessionForm {
     if (this.signal.aborted) throw new Error("The program has ended.");
     const existing = this.#forms.get(id);
     if (existing) {
@@ -270,7 +275,7 @@ export class ProgramSession {
       return null;
     }
     for (const form of this.#forms.values())
-      if (form.host === widget) return { form, object: "Form" };
+      if (form.host === widget) return { form, object: "Window" };
     const owner = controlOwner(widget.getControlId());
     const form = owner ? this.form(owner.formId) : null;
     return form && owner ? { form, object: owner.designId } : null;
@@ -379,7 +384,7 @@ export class ProgramSession {
       const place =
         options.placeKey === undefined
           ? ""
-          : `\nWrenchForms_.place_ = ${wrenString(options.placeKey)}`;
+          : `\nWrenchWindows_.place_ = ${wrenString(options.placeKey)}`;
       const documents =
         options.documents !== false && prepared.documents ? `\n${prepared.documents}` : "";
       stages.push({
@@ -464,13 +469,13 @@ export class ProgramSession {
         modules: prepared.resolved.modules,
         library: prepared.prelude,
         methods: {
-          "wrench.form": (arg: string) => {
+          "wrench.window": (arg: string) => {
             const [ref, id] = JSON.parse(arg) as [unknown, string];
             if (!prepared.forms.some((form) => form.id === docFormId(id)))
-              throw new Error("That form is not in the running project.");
-            const host = wrapForm.unwrap(
+              throw new Error("That window is not in the running project.");
+            const host = wrapWindow.unwrap(
               defined(this.#bindings, "active program bindings").resolve(ref) as Parameters<
-                typeof wrapForm.unwrap
+                typeof wrapWindow.unwrap
               >[0],
             );
             this.adopt(id, host);

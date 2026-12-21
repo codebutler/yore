@@ -27,12 +27,14 @@ import {
   type SkiaFrameSample,
 } from "../../renderer/skia-performance.ts";
 import { skiaFlushTotals } from "../../renderer/skia-flush-debug.ts";
+import { enableTurnWatch, takeTurnWatch } from "../../turn-watch.ts";
 
 export type NativeFramePhase =
   | "events"
   | "size"
   | "winFlush"
   | "treeFlush"
+  | "settle"
   | "accessibility"
   | "textInput"
   | "acquire"
@@ -87,6 +89,11 @@ export interface NativePumpSample {
    *  distinct values over a run are the display's own present cadence, which
    *  the pump interval need not match. Null when nothing was drawn. */
   presentedAt: number | null;
+  /** The display's vsync nearest `presentedAt`, from the host's passive
+   *  display link (ms, the same clock): `presentedAt - vsyncAt` places the
+   *  present against the display. Null when nothing was drawn or the host
+   *  has no link. */
+  vsyncAt: number | null;
   /** The host's GPU time of its last timed frame (`YORE_SKIA_GPU_TIME=1`). */
   gpuFrameMs: number;
   /** The renderer's own phases for the frames drawn this pump, ms. */
@@ -100,6 +107,10 @@ export interface NativePumpSample {
    *  the sample's end, so consecutive samples differ by the turn and the
    *  gap before it. */
   flushes?: { flushes: number; skipped: number; ms: number };
+  /** The turn watch's counts and inclusive times (ms) for this pump and the
+   *  gap before it (turn-watch.ts): wheel events and their distance, scroll
+   *  distance applied, tiles built, kept and disposed, patches applied. */
+  turn?: Record<string, number>;
 }
 
 /** The most samples kept: the newest, about seven minutes of 120 Hz pumps.
@@ -192,6 +203,7 @@ function install(): Collector {
   // first, so that read cannot turn the collector off again.
   installSkiaPerformance();
   skiaFrameProfiler.enabled = true;
+  enableTurnWatch();
   skiaFrameProfiler.subscribe((frame: SkiaFrameSample) => {
     const sample = c.current;
     if (!sample) return;
@@ -270,6 +282,7 @@ export function beginNativePump(): () => void {
     nodes: 0,
     gpuLatencyMs: 0,
     presentedAt: null,
+    vsyncAt: null,
     gpuFrameMs: 0,
     render: {},
     damageFraction: null,
@@ -284,6 +297,8 @@ export function beginNativePump(): () => void {
     sample.cpu = c.lastEndCpu - cpu;
     const flushes = skiaFlushTotals();
     if (flushes) sample.flushes = flushes;
+    const turn = takeTurnWatch();
+    if (turn) sample.turn = turn;
     c.samples.push(sample);
     const dropped = keepNewest(c.samples, NATIVE_FRAME_SAMPLES_KEPT);
     if (dropped && !c.dropped)

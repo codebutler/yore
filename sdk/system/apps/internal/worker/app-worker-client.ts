@@ -65,12 +65,13 @@ import {
 import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
+  SYNC_RESULT_CANVAS_BYTES,
   answerSyncBoolRead,
   answerSyncRectRead,
   answerSyncValueNone,
   answerSyncValueRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
-import { shouldUseBlobModuleWorkerShim } from "../../../../platform/browser-module-worker.ts";
+import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker-boot.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
 import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
@@ -525,7 +526,8 @@ export function spawnAppWorker(
         | "window-chrome"
         | "window-intent"
         | "rich-text-policy"
-        | "edit-takers";
+        | "edit-takers"
+        | "key-hold-answer";
     }
   >;
   const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
@@ -832,32 +834,6 @@ export function spawnAppWorker(
     resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
     resolveWindowRef,
     resolveWidget: (windowRef, widgetId) => shadows.get(windowRef)?.nodeForWorker(widgetId) ?? null,
-    mountEmbeddedShadow: (ref, contentId) => {
-      const root = createShadowNode("box");
-      const shadow = new ShadowTree({
-        overlay: true,
-        root,
-        contentId,
-        ref,
-        post: postWithRoster,
-        resolveMainId,
-        storeSyncRetry,
-        trace: traceEnabled,
-        beforeRelay: (tree) => {
-          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
-          lastRelayed = tree;
-        },
-      });
-      shadows.set(ref, shadow);
-      return {
-        root,
-        resolveNode: (workerId) => shadow.nodeForWorker(workerId) ?? null,
-        dispose: () => {
-          if (shadows.get(ref) === shadow) shadows.delete(ref);
-          shadow.dispose();
-        },
-      };
-    },
     mountWorkerPreview: (slot, previewKind, envelope) => {
       const ref = -1_000_000 - ++nextPreviewRef;
       const box = createShadowNode("box");
@@ -1140,6 +1116,11 @@ export function spawnAppWorker(
       });
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
+      if (plain.sheet || plain.modal) {
+        mounted.onCloseRequest(() => {
+          post({ kind: "window-close", window: shadow.ref });
+        });
+      }
       if (!beforeClose.has(shadow.ref)) {
         beforeClose.set(
           shadow.ref,
@@ -1415,6 +1396,9 @@ export function spawnAppWorker(
           .get(message.window)
           ?.applyEditTakers(message.focusedId, message.operations, message.claimsEditingKeys);
         return;
+      case "key-hold-answer":
+        shadows.get(message.window)?.answerKeyHold(message.holdId, message.verdict);
+        return;
     }
   };
 
@@ -1435,6 +1419,7 @@ export function spawnAppWorker(
       case "window-intent":
       case "rich-text-policy":
       case "edit-takers":
+      case "key-hold-answer":
         if (
           staged.has(message.window) &&
           message.kind === "command" &&
@@ -1627,6 +1612,78 @@ export function spawnAppWorker(
         answerSyncBoolRead(message.sync, value);
         return;
       }
+      case "sync-audio": {
+        try {
+          const handler = desktopWorkerServiceHandler(`audio.${message.method}`);
+          if (!handler) {
+            answerSyncValueNone(message.sync);
+            return;
+          }
+          const raw = handler();
+          if (message.method === "now") {
+            const bytes = new Uint8Array(8);
+            new DataView(bytes.buffer).setFloat64(0, typeof raw === "number" ? raw : 0, true);
+            answerSyncValueRead(message.sync, SYNC_RESULT_CANVAS_BYTES, bytes);
+          } else if (raw instanceof Uint8Array) {
+            answerSyncValueRead(message.sync, SYNC_RESULT_CANVAS_BYTES, raw);
+          } else {
+            answerSyncValueNone(message.sync);
+          }
+        } catch {
+          answerSyncValueNone(message.sync);
+        }
+        return;
+      }
+      case "claim-drawing-target": {
+        try {
+          const node = shadows.get(message.window)?.nodeForWorker(message.id);
+          if (!node || node.lifecycle !== "mounted" || !node._root) {
+            post({
+              kind: "drawing-target-claimed",
+              claimId: message.claimId,
+              ok: false,
+              error: `Canvas widget ${String(message.id)} is not mounted`,
+            });
+            return;
+          }
+          const begin = node._root.command({
+            type: "canvas-surface",
+            id: node.id,
+            action: {
+              type: "begin-drawing",
+              width: message.width,
+              height: message.height,
+            },
+          });
+          if (begin.type !== "canvas-drawing") {
+            post({
+              kind: "drawing-target-claimed",
+              claimId: message.claimId,
+              ok: false,
+              error: "Main renderer returned no canvas drawing target",
+            });
+            return;
+          }
+          post({
+            kind: "drawing-target-claimed",
+            claimId: message.claimId,
+            ok: true,
+            target: begin.target,
+          });
+        } catch (error) {
+          post({
+            kind: "drawing-target-claimed",
+            claimId: message.claimId,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+      case "debug-log": {
+        console.log(`[${message.prefix}]`, ...message.values);
+        return;
+      }
       case "sync-read-retry": {
         const cached = syncRetries.get(message.retryId);
         syncRetries.delete(message.retryId);
@@ -1754,10 +1811,19 @@ export function spawnAppWorker(
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
+      // The budget timer ends with the race: left running, it would keep a
+      // native session's process alive for the whole budget after a quit.
+      let deadline: ReturnType<typeof setTimeout> | undefined;
       return Promise.race([
         createdPromise.then(() => rpc<undefined>("onQuit")),
-        new Promise<void>((resolve) => setTimeout(resolve, budget)),
-      ]).catch(() => undefined);
+        new Promise<void>((resolve) => {
+          deadline = setTimeout(resolve, budget);
+        }),
+      ])
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(deadline);
+        });
     },
   };
   // Published intent methods (`openCompose`, `openIm`, a verb's `active`)
@@ -1987,8 +2053,7 @@ export function spawnAppWorker(
           hasMeshHost: hasMeshHost(),
           hasAudio: true,
           hasCanvasImageHost: true,
-          useBlobModuleWorkerShim:
-            typeof navigator !== "undefined" ? shouldUseBlobModuleWorkerShim(navigator) : false,
+          useBlobModuleWorkerShim: moduleWorkersBootThroughBlob(),
           ...(options.wren && (options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl)
             ? { wrenBootstrapUrl: options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl }
             : {}),

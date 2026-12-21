@@ -12,7 +12,6 @@ import { bindings as m_gui_content } from "./gui/content/host.ts";
 import { bindings as m_gui_document } from "./gui/document/host.ts";
 import { bindings as m_gui_engines } from "./gui/engines/host.ts";
 import { bindings as m_gui_floating } from "./gui/floating/host.ts";
-import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
 import { bindings as m_gui_mesh } from "./gui/mesh/host.ts";
 import { bindings as m_gui_palette } from "./gui/palette/host.ts";
@@ -45,6 +44,7 @@ import { bindings as m_system_appearance } from "./system/appearance/host.ts";
 import { bindings as m_system_audio } from "./system/audio/host.ts";
 import { bindings as m_system_awareness_publish } from "./system/awareness-publish/host.ts";
 import { bindings as m_system_clipboard } from "./system/clipboard/host.ts";
+import { bindings as m_system_contacts } from "./system/contacts/host.ts";
 import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
 import { bindings as m_system_identity } from "./system/identity/host.ts";
@@ -80,7 +80,6 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_document,
   ...m_gui_engines,
   ...m_gui_floating,
-  ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_mesh,
   ...m_gui_palette,
@@ -113,6 +112,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_audio,
   ...m_system_awareness_publish,
   ...m_system_clipboard,
+  ...m_system_contacts,
   ...m_system_dialog,
   ...m_system_files,
   ...m_system_identity,

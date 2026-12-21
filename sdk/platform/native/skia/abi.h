@@ -463,6 +463,47 @@ YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCE
 /* Drains SDL's queue like ys_app_poll; returns how many events wait for
    ys_app_event (an idle run loop's check before running a turn). */
 YORE_EXPORT int ys_app_pending(uint32_t app) YORE_NOEXCEPT;
+/* The display's newest vsyncs from a passive display link on a thread of its
+   own (yore-native/src/skia/native_loop.rs): (timestamp, targetTimestamp)
+   pairs in ms on the CACurrentMediaTime clock, oldest first; returns how many
+   pairs it wrote. The first call starts the link and returns 0; -1 when the
+   link cannot start (ys_error says why). */
+YORE_EXPORT int ys_loop_vsyncs(double *out, size_t bytes) YORE_NOEXCEPT;
+/* Moves the presents recorded since the last call (any window's, while the
+   vsync link runs) into out as (committed, shown) pairs, ms on the same clock,
+   oldest first; returns how many pairs it wrote. shown is 0 for a frame that
+   never reached the screen. */
+YORE_EXPORT int ys_loop_presents(double *out, size_t bytes) YORE_NOEXCEPT;
+/* CACurrentMediaTime in ms: the clock of the vsync and present rings. */
+YORE_EXPORT double ys_loop_now(void) YORE_NOEXCEPT;
+/* The idle wait (YORE_NATIVE_LOOP=appkit): the main thread sleeps in the main
+   CFRunLoop until `fd` is readable (< 0: no descriptor), `timeout_ms` passes
+   (< 0: none) or input JavaScript has not read waits for the app, reported
+   once per input. Returns 1 for input, 0 otherwise, -1 off the main thread.
+   JavaScript must not run during it. */
+YORE_EXPORT int ys_loop_wait(int fd, double timeout_ms) YORE_NOEXCEPT;
+/* Makes ys_loop_wait the runtime's main-thread idle wait through the
+   runtime's us_loop_set_idle_wait_v2 hook (the calling thread's own loop);
+   the runtime calls `wake` where JavaScript may run after a wait that ended
+   for input. Returns 1, or 0 with the error set when the runtime has no hook
+   of that version. A wait that fails gives the idle wait back to the
+   runtime (the stats' `installed` turns 0). */
+YORE_EXPORT int ys_loop_install(void (*wake)(void)) YORE_NOEXCEPT;
+/* Gives the idle wait back to the runtime and removes the wait's run-loop
+   source, observer and SDL event watch. Returns 1, or 0 with the error set. */
+YORE_EXPORT int ys_loop_uninstall(void) YORE_NOEXCEPT;
+/* The idle wait's counters as doubles: waits, ended by the descriptor, by the
+   timeout, by input, wakes slept through, ms asleep, calls into JavaScript
+   refused inside the wait, waits that ended before sleeping for input already
+   queued, 1 while the runtime's idle wait is ys_loop_wait, display-link ticks
+   received, and waits that ended for a tick. Returns how many it wrote. */
+YORE_EXPORT int ys_loop_stats(double *out, size_t bytes) YORE_NOEXCEPT;
+/* The newest tick of the windows' display links (ys_window_frame_rate) as
+   doubles: its generation (it moves once per new vsync), its vsync and its
+   target (ms, CACurrentMediaTime clock), and 1 while a window owes the frame
+   of a held resize (no tick comes until it is drawn). The idle wait returns
+   for each new generation once. Returns how many it wrote. */
+YORE_EXPORT int ys_loop_frame(double *out, size_t bytes) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */
@@ -485,7 +526,11 @@ YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uin
 YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
 /* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
-   the RGBA of (x, y) in the last presented drawable into out (yore-native/src/skia/metal.rs). */
+   the RGBA of (x, y) in the last presented drawable into out; 8 queues a
+   native event for the window now and 9 from a main run-loop timer x ms
+   later; 10 asks the window's first accessibility element for its frame
+   from such a timer and 11 reads the answer (four doubles) into out (the
+   idle wait's tests); the rest: yore-native/src/skia/metal.rs. */
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
@@ -547,8 +592,20 @@ YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t
                                           const int32_t *kinds, size_t kindBytes) YORE_NOEXCEPT;
 /* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus. */
 YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
+/* The window's display link: level 0 pauses it, 1 runs it at the screen's
+   fastest rate. The first call makes it. Returns 1, or 0 when the window can
+   have no link (before macOS 14, or one already closed natively). */
+YORE_EXPORT int ys_window_frame_rate(uint32_t w, int level) YORE_NOEXCEPT;
+/* The window's own display-link tick and frame as doubles: the vsync its link
+   last ticked for and the target a frame drawn now is shown at (ms,
+   CACurrentMediaTime clock; zeros before its first tick or with no link), when
+   its newest frame was committed (ms; 0 before the first), and 1 while it owes
+   the frame of a held resize. Windows on different screens tick for vsyncs of
+   their own. Returns how many it wrote. */
+YORE_EXPORT int ys_window_frame(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
 /* Screen points, top-left origin. */
 YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_animate_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
 /* out: x, y, width, height (screen points). */
 YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
 /* out: display bounds x, y, w, h; usable bounds x, y, w, h; window scale. */

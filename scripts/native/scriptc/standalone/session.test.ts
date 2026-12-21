@@ -17,6 +17,7 @@ import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts"
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../../sdk/platform/link-opener.ts";
+import { fontsReady } from "../../../../sdk/platform/fonts.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
@@ -95,10 +96,18 @@ for (const id of ["glyphs"]) {
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);
     const renderer = screen.renderer;
+    // The roles each "are the fonts ready?" asks the window environment.
+    const fontRoles: string[][] = [];
     const environment = new UiEnvironment(
       {
         ...screen.environment.services,
         assets: { read: async (path) => new Uint8Array(await readFile(resolve(repository, path))) },
+        fonts: {
+          ready(roles) {
+            fontRoles.push([...roles]);
+            return screen.environment.services.fonts.ready(roles);
+          },
+        },
       },
       (widget, owner, options) => widgetKernel(widget).mount(renderer, "recording", owner, options),
     );
@@ -144,6 +153,11 @@ for (const id of ["glyphs"]) {
         // to).
         openLink("https://example.com/");
         expect(opened).toEqual(["https://example.com/"]);
+        // A program waiting for the fonts (Amp's marquee) is answered by
+        // the window environment, as on the desktop.
+        fontRoles.length = 0;
+        await fontsReady();
+        expect(fontRoles).toEqual([["ui", "mono", "display"]]);
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);
         restoreWindow(window);
@@ -154,6 +168,13 @@ for (const id of ["glyphs"]) {
       } finally {
         await session.dispose();
       }
+      // The session took its binding with it.
+      expect(
+        await fontsReady().then(
+          () => "resolved",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+      ).toBe("Font host is not bound");
     } finally {
       clearInterval(timer);
       environment.dispose();
@@ -176,6 +197,7 @@ async function wrenSession(
   scenario: string,
   id: string,
   fixture?: string,
+  library?: string,
 ): Promise<Record<string, unknown>> {
   const child = Bun.spawn(
     [
@@ -183,7 +205,9 @@ async function wrenSession(
       fileURLToPath(new URL("./wren-session-check.ts", import.meta.url)),
       scenario,
       id,
-      ...(fixture ? [fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url))] : []),
+      ...[fixture, library].flatMap((file) =>
+        file ? [fileURLToPath(new URL(`./fixtures/${file}`, import.meta.url))] : [],
+      ),
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
@@ -220,6 +244,17 @@ test("the packaged Calc runs on the single-app runtime and its reduced bindings"
   expect(report.outside).toEqual([]);
 }, 60_000);
 
+test("a packaged program runs the Wrench library it imports, carried with it", async () => {
+  // The title is the library's answer: its text came from the package (the
+  // session's library folder is empty), and its own import (std/json) was
+  // carried too.
+  const report = await wrenSession("opens", "greets", "greets.wap", "greeter.wrench");
+  expect(report.opened).toBe(true);
+  expect(report.titles).toEqual(['Hello from "Greeter"']);
+  expect(report.quit).toBe(true);
+  expect(report.outside).toEqual([]);
+}, 60_000);
+
 test("a runtime error in a packaged app is reported, not a silently frozen window", async () => {
   const report = await wrenSession("throws", "throws-on-load", "throws-on-load.wap");
   expect(report.reported).toBe(true);
@@ -242,32 +277,37 @@ test("⌘Q while the program waits in a host call quits, and its worker is termi
   expect(afterQuit).toEqual(allExited(afterQuit.made));
 }, 60_000);
 
-test("a packaged program painting a Canvas from Wren gets a Wren runtime error, not a crash", async () => {
+test("a packaged program painting a Canvas from Wren hands it to its Wren worker", async () => {
   const report = await wrenSession("paints", "paints", "paints.wap");
-  // Wrench's Run-time error sheet, raised where the Paint handler is wired
-  // (a made app has no Output for the failed post).
-  expect(report.reported).toBe(true);
-  expect(report.titles).toContain("Paints — Run-time error");
-  expect(
-    (report.shown as string[]).some((text) =>
-      text.startsWith(
-        "gui/pictures.Canvas.onPaint: Wren drawing is not available in a standalone app",
-      ),
-    ),
-  ).toBe(true);
-  // The form's Canvas sizes without throwing out of the renderer's event
-  // dispatch (the crash screen), and is not left claimed.
-  expect(report.canvas).toBe(true);
+  expect(report.opened).toBe(true);
+  expect(report.canvases).toBe(1);
+  // Sized twice; nothing thrown out of the renderer's event dispatch.
   expect(report.resizes).toEqual(["ok", "ok"]);
+  // The Paint handler is taken, not refused as it is wired, and the canvas
+  // is handed to the program's own worker on a display-paced command stream
+  // (bun-wren-worker.ts draws it with the bundle's Skia). The harness keeps
+  // that surface: a test has no Skia library, so the pixels are the built
+  // app's check (a Paint then finds no surface, and says so on its sheet).
+  expect(report.attached).toEqual(["drawing-command-stream paced=true"]);
+  // That sheet is the only one: nothing else went wrong.
+  expect(report.shown).toEqual([
+    expect.stringMatching(/^Painter: this canvas is not drawn here/),
+    "Continue",
+    "End",
+  ]);
   expect(report.quit).toBe(true);
 }, 60_000);
 
-test("a packaged form's Shapes hand their pictures to the window renderer, with no error sheet", async () => {
+test("a packaged form's Shapes are drawn by its Wren worker, with no error sheet", async () => {
   const report = await wrenSession("shapes", "shapes", "shapes.wap");
   expect(report.opened).toBe(true);
-  // Both Shapes, each a canvas showing a retained picture, drew one.
   expect(report.canvases).toBe(2);
-  expect(report.pictured).toBe(2);
+  expect(report.resizes).toEqual(["ok", "ok", "ok", "ok"]);
+  // Each Shape's retained picture goes to the program's worker, as in YoreOS.
+  expect(report.attached).toEqual([
+    "drawing-command-stream paced=true",
+    "drawing-command-stream paced=true",
+  ]);
   expect(report.titles).toEqual(["Shapes"]);
   expect(report.quit).toBe(true);
 }, 60_000);

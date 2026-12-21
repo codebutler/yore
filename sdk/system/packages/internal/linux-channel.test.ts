@@ -2,6 +2,8 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  NINEP_ROOT_MIN_ENGINE_ABI,
+  checkImageAbi,
   resolveLinuxChannel,
   ensureLinuxImage,
   EngineTooOldError,
@@ -63,17 +65,82 @@ const INSTALLED_LATEST = {
   },
 };
 
-function legacyImageMember(path: string) {
+function legacyImageMember(path: string, minEngine = ENGINE_ABI) {
   if (path.endsWith("manifest.json")) {
-    return new Blob([JSON.stringify({ version: 1, minEngine: ENGINE_ABI })]);
+    return new Blob([JSON.stringify({ version: 1, minEngine })]);
   }
   return new Blob([new Uint8Array([1, 2, 3])]);
 }
 
-test("production Linux installs use the off-thread Blob verifier", () => {
+test("production Linux installs use the off-thread Blob verifier and OPFS disc staging", () => {
   const source = readFileSync(new URL("./linux-channel.ts", import.meta.url), "utf8");
   expect(source).toContain('(await import("./verify.ts")).verifyBlob');
   expect(source).not.toContain('(await import("./verify.ts")).verifyBytes');
+  expect(source).toContain('(await import("./file-store.ts")).packageFileStore()');
+  expect(source).toContain("stageDisc");
+  expect(source).toContain("adoptDisc");
+});
+
+test("ensureLinuxImage forwards stageDisc and adoptDisc to installCore", async () => {
+  let stagedPkg = "";
+  let adoptedPath = "";
+  const fakeVfs = {
+    stat: () => fixturePromise(() => null),
+    readBlob: (p: string) => fixturePromise(() => legacyImageMember(p)),
+    write: () => fixturePromise(() => ({ id: "fallback", path: "" })),
+    mkdir: async () => {},
+  };
+  await ensureLinuxImage({
+    mode: "nommu",
+    _resolve: () =>
+      fixturePromise(() => ({
+        entry: {
+          pkgId: "linux-installed-nommu",
+          title: "Linux System (NOMMU)",
+          isoName: "linux-installed-nommu.iso",
+          url: "https://h/installed/nommu.iso",
+          bytes: 128,
+          sha256: "ab",
+          version: "v1",
+          volumeName: "Linux System",
+        },
+        minEngine: ENGINE_ABI,
+        nixCacheBaseUrl: "https://h/nc",
+        offline: false,
+      })),
+    vfs: fakeVfs,
+    stageDisc: async (download, _signal, _progress, publish) => {
+      stagedPkg = download.pkgId;
+      return publish(new Blob([new Uint8Array(128)]), {
+        handle: {} as FileSystemFileHandle,
+        attempt: "attempt-1",
+      });
+    },
+    adoptDisc: (path) => {
+      adoptedPath = path;
+      return fixturePromise(() => ({
+        id: "adopted-1",
+        path,
+        pkgVersion: "v1",
+        size: 128,
+        sha256: "ab",
+      }));
+    },
+    mountIso: () => fixturePromise(() => "/Discs/Linux System"),
+    ejectBySourceId: () => false,
+    verify: () => fixturePromise(() => true),
+    installer: {
+      installerUI: () => ({
+        begin: () => fixturePromise(() => ({ signal: new AbortController().signal })),
+        progress: () => {},
+        finish: async () => {},
+        fail: () => fixturePromise(() => "cancel"),
+        chooseComponents: () => fixturePromise(() => ["linux-installed-nommu"]),
+      }),
+    },
+  });
+  expect(stagedPkg).toBe("linux-installed-nommu");
+  expect(adoptedPath).toBe("/Home/Library/packages/Discs/linux-installed-nommu.iso");
 });
 
 test("removing Linux also drops every preseeded image and sidecar", () => {
@@ -253,10 +320,23 @@ test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (Yor
 });
 
 test("ensureLinuxImage throws ImageTooOldError when image ABI < ENGINE_ABI (image behind)", async () => {
-  // The pr-426 scenario: a newer engine paired with the old published image.
+  // An image older than this build's ENGINE_ABI (e.g. ABI 14 on engine ABI 15)
+  // is rejected before download.
   {
     const error = await ensureLinuxImage({
       _resolve: resolveWith(ENGINE_ABI - 1),
+      vfs: minimalVfs(),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(ImageTooOldError);
+  }
+  // Opt-in 9P root also enforces NINEP_ROOT_MIN_ENGINE_ABI (15).
+  {
+    const error = await ensureLinuxImage({
+      minAbi: NINEP_ROOT_MIN_ENGINE_ABI,
+      _resolve: resolveWith(NINEP_ROOT_MIN_ENGINE_ABI - 1),
       vfs: minimalVfs(),
     }).then(
       () => undefined,
@@ -534,10 +614,11 @@ test.each([
   expect(result.nixCacheBaseUrl).toBe(cache);
 });
 
-// checkImageAbi — the shared exact-match guard (#401): the boot path and the
+// checkImageAbi — the shared engine↔image ABI guard (#401): the boot path and the
 // registry row's install-time preflight both go through it.
-test("checkImageAbi: exact match passes, mismatches throw in the naming direction", async () => {
-  const { checkImageAbi } = await import("./linux-channel.ts");
+test("checkImageAbi: requires exact ENGINE_ABI match and enforces 9P root minAbi", () => {
+  expect(ENGINE_ABI).toBe(15);
+  expect(NINEP_ROOT_MIN_ENGINE_ABI).toBe(15);
   expect(() => {
     checkImageAbi(ENGINE_ABI);
   }).not.toThrow();
@@ -547,6 +628,12 @@ test("checkImageAbi: exact match passes, mismatches throw in the naming directio
   expect(() => {
     checkImageAbi(ENGINE_ABI - 1);
   }).toThrow(ImageTooOldError);
+  expect(() => {
+    checkImageAbi(NINEP_ROOT_MIN_ENGINE_ABI - 1, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI });
+  }).toThrow(ImageTooOldError);
+  expect(() => {
+    checkImageAbi(NINEP_ROOT_MIN_ENGINE_ABI, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI });
+  }).not.toThrow();
 });
 
 test("the linux registry row's preflight runs the ABI guard on entry.minEngine (#401)", async () => {
@@ -557,7 +644,7 @@ test("the linux registry row's preflight runs the ABI guard on entry.minEngine (
     const completed = await row.preflight({ ...row }).then(() => true);
     expect(completed).toBe(true);
   }
-  // Matching ABI → passes; mismatch → the guard's error surfaces pre-download.
+  // Exact ABI match → pass; higher or lower → guard error surfaces pre-download.
   {
     const completed = await row.preflight({ ...row, minEngine: ENGINE_ABI }).then(() => true);
     expect(completed).toBe(true);

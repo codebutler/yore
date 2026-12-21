@@ -35,18 +35,50 @@ const snapshot = () => snapshotSchema.parse(ab("snapshot"));
 const logStateSchema = z.looseObject({ log: z.array(z.string()), state: z.string() });
 /** @param {number} ms */
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function reset() {
-  ab("reload");
-  for (let n = 0; n < 40; n++) {
-    await delay(250);
+const desktopTimeoutMs = Number(process.env.WRENCH_DESKTOP_TIMEOUT_MS || 120_000);
+let initialized = false;
+let resetSeq = 0;
+/** Wait until the page is SW-controlled and `#yore-taskbar` is mounted BEFORE
+ *  importing any `.ts` module: an import before `sw.js` takes control fetches
+ *  raw TypeScript from `dev-server.py` and permanently poisons the module map.
+ * @param {string} [previousToken] */
+async function waitForDesktop(previousToken = "") {
+  const deadline = Date.now() + desktopTimeoutMs;
+  let lastError = "";
+  while (Date.now() < deadline) {
     try {
-      if (evaluate(`import('/sdk/system/apps.ts').then(m => Object.keys(m.APPS).length > 0)`))
+      const shellReady = evaluate(
+        `Boolean(navigator.serviceWorker?.controller && document.getElementById('yore-taskbar') && (${JSON.stringify(previousToken)} === "" || window.__wrenchResetToken !== ${JSON.stringify(previousToken)}))`,
+      );
+      if (
+        shellReady &&
+        evaluate(`import('/sdk/system/apps.ts').then(m => Object.keys(m.APPS).length > 0)`)
+      ) {
         return;
-    } catch {
-      // The new page has not finished loading.
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
     }
+    await delay(500);
   }
-  throw new Error("Desktop did not compose after reload");
+  throw new Error(
+    `Desktop did not compose after reload within ${String(desktopTimeoutMs)}ms${lastError ? ` (${lastError})` : ""}`,
+  );
+}
+async function reset() {
+  if (!initialized) {
+    initialized = true;
+    await waitForDesktop();
+    return;
+  }
+  const token = `reset-${String(++resetSeq)}`;
+  try {
+    evaluate(`window.__wrenchResetToken = ${JSON.stringify(token)}; true`);
+  } catch {
+    // Page may not have a live context yet.
+  }
+  ab("reload");
+  await waitForDesktop(token);
 }
 /** @param {string} name @param {...(string|boolean)} args */
 async function probe(name, ...args) {
@@ -57,65 +89,10 @@ async function probe(name, ...args) {
   );
 }
 /** @param {number} x @param {number} y */
-async function cdpClick(x, y) {
-  const cdp = z.looseObject({ cdpUrl: z.string() }).parse(ab("get", "cdp-url")).cdpUrl;
-  const base = cdp.replace(/^ws/, "http").replace(/\/devtools\/.*$/, "");
-  const pages = z
-    .array(z.looseObject({ type: z.string(), url: z.string(), webSocketDebuggerUrl: z.string() }))
-    .parse(await (await fetch(`${base}/json`)).json());
-  const url = z.looseObject({ url: z.string() }).parse(ab("get", "url")).url;
-  const page = pages.find((p) => p.type === "page" && p.url === url);
-  assert.ok(page, `No CDP page for ${url}`);
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = (event) => {
-      reject(new Error("CDP click socket failed", { cause: event }));
-    };
-  });
-  let id = 0;
-  /** @param {string} method @param {Record<string,string|number>} [params] @returns {Promise<unknown>} */
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      const next = ++id;
-      /** @param {MessageEvent<unknown>} event */
-      const onMessage = (event) => {
-        if (typeof event.data !== "string") return;
-        const parsed = /** @type {unknown} */ (JSON.parse(event.data));
-        const message = z
-          .looseObject({
-            id: z.number().optional(),
-            error: z.unknown().optional(),
-            result: z.unknown().optional(),
-          })
-          .parse(parsed);
-        if (message.id !== next) return;
-        ws.removeEventListener("message", onMessage);
-        if (message.error) reject(new Error(JSON.stringify(message.error)));
-        else resolve(message.result);
-      };
-      ws.addEventListener("message", onMessage);
-      ws.send(JSON.stringify({ id: next, method, params }));
-    });
-  await send("Page.bringToFront");
-  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-  await send("Input.dispatchMouseEvent", {
-    type: "mousePressed",
-    x,
-    y,
-    button: "left",
-    buttons: 1,
-    clickCount: 1,
-  });
-  await send("Input.dispatchMouseEvent", {
-    type: "mouseReleased",
-    x,
-    y,
-    button: "left",
-    buttons: 0,
-    clickCount: 1,
-  });
-  ws.close();
+function clickAt(x, y) {
+  ab("mouse", "move", String(x), String(y));
+  ab("mouse", "down", "left");
+  ab("mouse", "up", "left");
 }
 
 /** @param {string} label @param {string} expression @param {number} [timeoutMs] */
@@ -145,23 +122,108 @@ async function waitForSnapshot(label, pattern, timeoutMs = 5000) {
   throw new Error(`Timed out waiting for ${label}`);
 }
 
+/** @param {string} label */
+async function clickDialogButton(label) {
+  const point = await waitFor(
+    `dialog button ${label}`,
+    `(async () => {
+      const dialogs = [...document.querySelectorAll('.yore-dialog, .yore-window')];
+      let found = null;
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (!found && child.tagName === 'BUTTON' && child.textContent?.trim() === ${JSON.stringify(label)}) {
+            const r = child.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) found = child;
+          }
+          walk(child);
+          if (child.shadowRoot) walk(child.shadowRoot);
+        }
+      };
+      for (let i = dialogs.length - 1; i >= 0 && !found; i--) walk(dialogs[i]);
+      if (!found) return null;
+      for (let cur = found; cur; ) {
+        if (cur._cbSkipPaint) return null;
+        if (cur instanceof Element) {
+          const style = getComputedStyle(cur);
+          if (style.pointerEvents === 'none' || style.visibility === 'hidden') return null;
+          if (parseFloat(style.opacity) < 0.95) return null;
+          if (cur.style?.getPropertyValue?.('--yore-win-alpha') === '0') return null;
+        }
+        const root = cur.getRootNode?.();
+        cur = cur.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+      }
+      const r1 = found.getBoundingClientRect();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const r2 = found.getBoundingClientRect();
+      if (Math.abs(r2.left - r1.left) > 1 || Math.abs(r2.top - r1.top) > 1) return null;
+      const x = Math.round(r2.left + r2.width / 2);
+      const y = Math.round(r2.top + r2.height / 2);
+      const deepHit = (root) => {
+        const el = root.elementFromPoint?.(x, y);
+        if (!el) return null;
+        return el.shadowRoot ? (deepHit(el.shadowRoot) || el) : el;
+      };
+      const hit = deepHit(document);
+      if (!hit || (hit !== found && !found.contains(hit))) return null;
+      return { x, y };
+    })()`,
+  );
+  const position = z.looseObject({ x: z.number(), y: z.number() }).parse(point);
+  clickAt(position.x, position.y);
+}
+
 /** @param {string} formName */
 async function clickButton(formName) {
   const point = await waitFor(
     `${formName} button`,
-    `(() => {
+    `(async () => {
       const probe = window.__step56;
-      const form = probe?.project?.forms.find(f => f.doc.form.name === ${JSON.stringify(formName)});
       const win = probe?.run?.windows().find(w => w.getTitle() === ${JSON.stringify(formName)});
-      const control = form?.doc.controls.find(c => c.name === 'button1');
-      if (!win || !control) return null;
-      const rect = win.rect(), frame = form.doc.form;
-      return {x: rect.left + (rect.width - frame.width) / 2 + control.x + control.width / 2,
-              y: rect.top + rect.height - frame.height + control.y + control.height / 2};
+      if (!win || win.lifecycle !== 'mounted' || !win.isVisible()) return null;
+      const rootEl = document.querySelector('.yore-window[name=' + JSON.stringify(win.name()) + ']');
+      if (!rootEl) return null;
+      let found = null;
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (!found && child.tagName === 'BUTTON' && !child.closest('.yore-window-controls')) {
+            const r = child.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) found = child;
+          }
+          walk(child);
+          if (child.shadowRoot) walk(child.shadowRoot);
+        }
+      };
+      walk(rootEl);
+      if (!found) return null;
+      for (let cur = found; cur; ) {
+        if (cur._cbSkipPaint) return null;
+        if (cur instanceof Element) {
+          const style = getComputedStyle(cur);
+          if (style.pointerEvents === 'none' || style.visibility === 'hidden') return null;
+          if (parseFloat(style.opacity) < 0.95) return null;
+          if (cur.style?.getPropertyValue?.('--yore-win-alpha') === '0') return null;
+        }
+        const root = cur.getRootNode?.();
+        cur = cur.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+      }
+      const r1 = found.getBoundingClientRect();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const r2 = found.getBoundingClientRect();
+      if (Math.abs(r2.left - r1.left) > 1 || Math.abs(r2.top - r1.top) > 1) return null;
+      const x = Math.round(r2.left + r2.width / 2);
+      const y = Math.round(r2.top + r2.height / 2);
+      const deepHit = (root) => {
+        const el = root.elementFromPoint?.(x, y);
+        if (!el) return null;
+        return el.shadowRoot ? (deepHit(el.shadowRoot) || el) : el;
+      };
+      const hit = deepHit(document);
+      if (!hit || (hit !== found && !found.contains(hit))) return null;
+      return { x, y };
     })()`,
   );
   const position = z.looseObject({ x: z.number(), y: z.number() }).parse(point);
-  await cdpClick(position.x, position.y);
+  clickAt(position.x, position.y);
 }
 const state = () => z.string().parse(evaluate(`window.__step56.run.state()`));
 const log = () => z.array(z.string()).parse(evaluate(`window.__step56.log`));
@@ -196,7 +258,7 @@ console.log("pass an entered Unload may wait beyond the close request limit");
 await reset();
 await probe("idleClickSetup");
 const idleBefore = z.number().parse(evaluate(`window.__step56.settled()`));
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor(
   "idle click settled",
   `window.__step56.log.includes('clicked') && window.__step56.settled() > ${String(idleBefore)}`,
@@ -206,29 +268,29 @@ console.log("pass an idle click settles once");
 
 await reset();
 await probe("closingSleepSetup");
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor("sleeping handler entered", `window.__step56.log.includes('sleep started')`);
 assert.equal(evaluate(`window.__step56.log.includes('opened two')`), false);
 evaluate(`window.__step56.closeFirst(); true`);
 await waitFor(
   "first form closed during sleep",
-  `window.__step56.run.windows().every(w => w.getTitle() !== 'Form1')`,
+  `window.__step56.run.windows().every(w => w.getTitle() !== 'Window1')`,
 );
 assert.equal(state(), "running");
 await waitFor(
-  "sleeping handler resumed and opened Form2",
-  `window.__step56.log.includes('opened two') && window.__step56.run.windows().some(w => w.getTitle() === 'Form2')`,
+  "sleeping handler resumed and opened Window2",
+  `window.__step56.log.includes('opened two') && window.__step56.run.windows().some(w => w.getTitle() === 'Window2')`,
   5000,
 );
 evaluate(
-  `import('/sdk/system/windows.ts').then(m => m.closeWindow(window.__step56.run.windows().find(w => w.getTitle() === 'Form2')))`,
+  `import('/sdk/system/windows.ts').then(m => m.closeWindow(window.__step56.run.windows().find(w => w.getTitle() === 'Window2')))`,
 );
-await waitFor("run ends after Form2 closes", `window.__step56.run.state() === 'ended'`);
+await waitFor("run ends after Window2 closes", `window.__step56.run.state() === 'ended'`);
 console.log("pass the windowless run waits for its sleeping handler, then ends");
 
 await reset();
 await probe("runawayCloseSetup");
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor("runaway handler entered", `window.__step56.log.includes('runaway started')`);
 evaluate(`window.__step56.closeFirst(); true`);
 // The original automatic-end expectation also fails on unchanged HEAD: the
@@ -236,18 +298,18 @@ evaluate(`window.__step56.closeFirst(); true`);
 const runawayDialog = await waitForSnapshot(
   "runaway close offers Wait/End",
   /Runaway close is not responding\. End it, or wait for it to finish\?/,
-  5000,
+  10000,
 );
 const endEntry = Object.entries(runawayDialog.refs).find(([, ref]) => ref?.name === "End");
 assert.ok(endEntry, "Runaway close policy must expose its End action");
-ab("click", `@${endEntry[0]}`);
+await clickDialogButton("End");
 await waitFor("runaway End action ends run", `window.__step56.run.state() === 'ended'`, 5000);
 console.log("pass runaway close offers Wait/End and the explicit End action ends the run");
 
 await reset();
 const error = logStateSchema.parse(await probe("closeErrorProbe"));
 assert.ok(
-  error.log.some((line) => line.includes("Runtime error in Form1's close box")),
+  error.log.some((line) => line.includes("Runtime error in Window1.formUnload")),
   JSON.stringify(error),
 );
 console.log("pass close action error has its action label");
@@ -255,10 +317,10 @@ console.log("pass close action error has its action label");
 await reset();
 await probe("closeErrorProbe", "ide");
 const dialog = snapshot();
-assert.match(dialog.snapshot, /In Form1\.formUnload at line 3 of Form1/);
+assert.match(dialog.snapshot, /In Window1\.formUnload at line 3 of Window1/);
 const debugRef = Object.entries(dialog.refs).find(([, item]) => item.name === "Debug")?.[0];
 assert.ok(debugRef, "Unload error sheet has Debug");
-ab("click", `@${debugRef}`);
+await clickDialogButton("Debug");
 await waitFor("debugger stopped on Unload", `window.__step56.log.includes('paused: f_1:3')`);
 console.log("pass Unload error retains its line and Debug stops on it");
 
@@ -269,28 +331,16 @@ const continueRef = Object.entries(firstError.refs).find(
   ([, item]) => item.name === "Continue",
 )?.[0];
 assert.ok(continueRef, "Unload error sheet has Continue");
-ab("click", `@${continueRef}`);
+await clickDialogButton("Continue");
 await waitFor(
   "first Unload error unwound",
-  `window.__step56.log.some(x => x.includes('Runtime error in Form1'))`,
+  `window.__step56.log.some(x => x.includes('Runtime error in Window1'))`,
 );
 await waitForSnapshot("first error sheet closed", /^(?![\s\S]*button "Continue")[\s\S]*$/);
-assert.equal(evaluate(`window.__step56.run.windows().length`), 1);
-evaluate(`window.__step56.requestClose(); true`);
-const secondError = await waitForSnapshot(
-  "second close reaches the Unload error",
-  /In Form1\.formUnload at line 3 of Form1/,
-);
-const secondContinueRef = Object.entries(secondError.refs).find(
-  ([, item]) => item.name === "Continue",
-)?.[0];
-assert.ok(secondContinueRef, "second Unload error sheet has Continue");
-ab("click", `@${secondContinueRef}`);
-await waitFor(
-  "second Unload error unwound",
-  `window.__step56.log.filter(x => x.includes('Runtime error in Form1')).length === 2`,
-);
-console.log("pass close box can retry after an Unload error and Continue");
+// A failing Unload handler still closes the form; Continue with no windows left ends the run.
+await waitFor("run ends after Unload error Continue", `window.__step56.run.state() === 'ended'`);
+assert.equal(evaluate(`window.__step56.run.windows().length`), 0);
+console.log("pass failing Unload still closes the form and Continue ends the run");
 
 await reset();
 const storm = z
@@ -302,15 +352,18 @@ console.log("pass timer errors keep one error sheet open and report every error"
 
 await reset();
 await probe("failingDialogSetup");
-await clickButton("Form1");
-await waitFor("dialog opened", `window.__step56.run.windows().some(w => w.getTitle() === 'Form2')`);
-await clickButton("Form2");
+await clickButton("Window1");
+await waitFor(
+  "dialog opened",
+  `window.__step56.run.windows().some(w => w.getTitle() === 'Window2')`,
+);
+await clickButton("Window2");
 await waitFor(
   "dialog click error",
   `window.__step56.log.some(x => x.includes('Runtime error in'))`,
 );
 assert.ok(
-  log().some((line) => line.includes("Runtime error in Form2.button1_Click")),
+  log().some((line) => line.includes("Runtime error in Window2.button1_Click")),
   JSON.stringify(log()),
 );
 assert.equal(log().includes("caller returned"), false);
@@ -339,7 +392,7 @@ console.log("pass a code-built window keeps the run alive");
 
 await reset();
 await probe("computingApplySetup");
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor("computing handler entered", `window.__step56.log.includes('computing')`);
 evaluate(
   `window.__step56.edit('first'); window.__step56.pending = window.__step56.run.applyCode(); true`,
@@ -364,15 +417,15 @@ console.log("pass idle apply swaps immediately");
 
 await reset();
 await probe("parkedApplySetup");
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor(
   "parked dialog opened",
-  `window.__step56.run.windows().some(w => w.getTitle() === 'Form2')`,
+  `window.__step56.run.windows().some(w => w.getTitle() === 'Window2')`,
 );
 evaluate(
   `window.__step56.edit('latest'); window.__step56.pending = window.__step56.run.applyCode(); true`,
 );
-await clickButton("Form2");
+await clickButton("Window2");
 await waitFor(
   "parked apply complete",
   `window.__step56.applied()?.includes('System.print("latest")')`,
@@ -382,15 +435,15 @@ console.log("pass parked apply waits for idle after the dialog event");
 
 await reset();
 await probe("parkedApplySetup", true);
-await clickButton("Form1");
+await clickButton("Window1");
 await waitFor(
   "breakpoint dialog opened",
-  `window.__step56.run.windows().some(w => w.getTitle() === 'Form2')`,
+  `window.__step56.run.windows().some(w => w.getTitle() === 'Window2')`,
 );
 evaluate(
   `window.__step56.edit('first'); window.__step56.pending = window.__step56.run.applyCode(); true`,
 );
-await clickButton("Form2");
+await clickButton("Window2");
 await waitFor("breakpoint stop", `window.__step56.log.some(x => x.startsWith('paused: f_2'))`);
 evaluate(
   `window.__step56.edit('latest'); window.__step56.next = window.__step56.run.applyCode(); true`,

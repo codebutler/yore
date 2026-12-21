@@ -7,6 +7,8 @@ import {
   archForLinuxEngine,
   buildNinePMountPlan,
   buildNinePRootCmdline,
+  engineRootAname,
+  engineRootHostPath,
   isNinePRootEnabled,
   nixStoreGuestSubPath,
   nixStoreHostPath,
@@ -45,21 +47,28 @@ function createMemoryResetVfs(initial: Record<string, "file" | "folder">): {
 }
 
 describe("9P root boot plan, per-arch layout, cmdline, and reset", () => {
-  test("feature flag is gated off by default and opts in only on '1' or 'true'", () => {
+  test("feature flag is enabled by default and opts out only on '0' or 'false'", () => {
     const makeStore = (val: string | null) => ({
       getItem: (key: string) => (key === LINUX_NINEP_ROOT_FLAG ? val : null),
     });
-    expect(isNinePRootEnabled(makeStore(null))).toBe(false);
-    expect(isNinePRootEnabled(makeStore("0"))).toBe(false);
-    expect(isNinePRootEnabled(makeStore("false"))).toBe(false);
+    expect(isNinePRootEnabled(makeStore(null))).toBe(true);
     expect(isNinePRootEnabled(makeStore("1"))).toBe(true);
     expect(isNinePRootEnabled(makeStore("true"))).toBe(true);
+    expect(isNinePRootEnabled(makeStore("0"))).toBe(false);
+    expect(isNinePRootEnabled(makeStore("false"))).toBe(false);
   });
 
-  test("maps engines to architectures and per-architecture /nix/store paths", () => {
+  test("maps engines to architectures, per-engine root paths, and per-architecture /nix/store paths", () => {
     expect(archForLinuxEngine("debian")).toBe("aarch64-linux");
     expect(archForLinuxEngine("mmu")).toBe("wasm32-linux");
     expect(archForLinuxEngine("nommu")).toBe("wasm32-linux");
+
+    expect(engineRootAname("debian")).toBe("/debian");
+    expect(engineRootAname("mmu")).toBe("/mmu");
+    expect(engineRootAname("nommu")).toBe("/nommu");
+    expect(engineRootHostPath("debian")).toBe(`${LINUX_ROOT_PATH}/debian`);
+    expect(engineRootHostPath("mmu")).toBe(`${LINUX_ROOT_PATH}/mmu`);
+    expect(engineRootHostPath("nommu")).toBe(`${LINUX_ROOT_PATH}/nommu`);
 
     expect(nixStoreGuestSubPath()).toBe("/nix/store");
     expect(nixStoreGuestSubPath("aarch64-linux")).toBe("/nix/store/aarch64-linux");
@@ -68,14 +77,14 @@ describe("9P root boot plan, per-arch layout, cmdline, and reset", () => {
     expect(nixStoreHostPath("aarch64-linux")).toBe(`${LINUX_ROOT_PATH}/nix/store/aarch64-linux`);
   });
 
-  test("builds dual-mount plan with cache=none root/home and cache=loose ro /nix/store", () => {
+  test("builds dual-mount plan with cache=none per-engine root/home and cache=loose ro /nix/store", () => {
     const debianPlan = buildNinePMountPlan({ engine: "debian" });
     expect(debianPlan.arch).toBe("aarch64-linux");
-    expect(debianPlan.hostRootPath).toBe(LINUX_ROOT_PATH);
+    expect(debianPlan.hostRootPath).toBe(`${LINUX_ROOT_PATH}/debian`);
     expect(debianPlan.root).toMatchObject({
       tag: NINEP_ROOT_MOUNT_TAG,
       target: "/",
-      aname: "/",
+      aname: "/debian",
       cacheMode: "none",
       readOnly: false,
       transport: "vsock",

@@ -7,7 +7,7 @@
 // whole page, however many canvases, so a designer full of shapes costs one
 // CanvasKit, not one each.
 
-import { servePainterWorker } from "./painter-worker-runtime.ts";
+import { servePainterWorker } from "./painter-worker-service.ts";
 
 // Pictures are drawn by the surface host as they arrive; there is no
 // program here to run an Update or a Paint, or to hear a message.

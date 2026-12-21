@@ -48,20 +48,60 @@ export interface NativeInputWindow<Tree> {
   capture(value: boolean): void;
 }
 
+/**
+ * One turn's batch of events with each run of wheel records merged into one:
+ * consecutive wheels of one window, with the same modifiers and nothing else
+ * between them, become a single wheel of their summed amounts at the last
+ * one's place and time. A trackpad's momentum sends a wheel every display
+ * frame whether or not the app keeps up; a turn that ran long finds several
+ * waiting, and scrolling once per record made that turn longer still (each
+ * record a hit test, a scroll handler, a layout). A browser coalesces the
+ * wheel events its main thread fell behind on the same way. Pinches, which
+ * multiply, and records with anything between them are left as they are.
+ */
+export function coalesceNativeWheels<Event extends NativeSkiaEvent & { readonly window?: unknown }>(
+  events: readonly Event[],
+): readonly Event[] {
+  let merged: Event[] | null = null;
+  let last: Event | null = null;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    if (!event) continue;
+    const v = event.values;
+    const wheel = v[0] === 5 && v[14] !== 1;
+    if (wheel && last !== null && last.window === event.window && last.values[8] === v[8]) {
+      merged ??= events.slice(0, i);
+      const values = Float64Array.from(v);
+      values[10] = (last.values[10] ?? 0) + (v[10] ?? 0);
+      values[11] = (last.values[11] ?? 0) + (v[11] ?? 0);
+      last = { ...event, values };
+      merged[merged.length - 1] = last;
+      continue;
+    }
+    last = wheel ? event : null;
+    merged?.push(event);
+  }
+  return merged ?? events;
+}
+
 function eventValue(values: Float64Array, index: number): number {
   const value = values[index];
   if (value === undefined || !Number.isFinite(value)) throw new Error("Invalid native event field");
   return value;
 }
 
-/** The topmost root at (x, y), or undefined. */
-function hitTree<Tree>(window: NativeInputWindow<Tree>, x: number, y: number): Tree | undefined {
+/** The topmost root at (x, y), falling back to `window.root`. Skip hitting
+ *  `window.root` itself when it is the bottommost fallback, since the caller
+ *  routes misses to `window.root` anyway. */
+function hitTree<Tree>(window: NativeInputWindow<Tree>, x: number, y: number): Tree {
   const trees = window.trees();
   for (let i = trees.length - 1; i >= 0; i--) {
     const tree = trees[i];
-    if (tree !== undefined && window.hit(tree, x, y)) return tree;
+    if (tree === undefined) continue;
+    if (i === 0 && tree === window.root) return window.root;
+    if (window.hit(tree, x, y)) return tree;
   }
-  return undefined;
+  return window.root;
 }
 
 /**
@@ -96,7 +136,7 @@ export function dispatchNativeInput<Tree>(
     }
     const x = eventValue(v, 2);
     const y = eventValue(v, 3);
-    const destination = window.pointerOwner ?? hitTree(window, x, y) ?? window.root;
+    const destination = window.pointerOwner ?? hitTree(window, x, y);
     if (kind === 3) window.pointerOwner = destination;
     renderer.pointer(destination, {
       type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
@@ -118,7 +158,7 @@ export function dispatchNativeInput<Tree>(
   }
   if (kind === 5) {
     const sample = decodeNativeSdlWheelRecord((index) => eventValue(v, index), 16);
-    renderer.wheel(hitTree(window, sample.x, sample.y) ?? window.root, sample);
+    renderer.wheel(hitTree(window, sample.x, sample.y), sample);
     return true;
   }
   if (kind === 6 || kind === 7) {

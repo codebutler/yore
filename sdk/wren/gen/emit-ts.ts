@@ -156,8 +156,8 @@ function handleRefs(c: ClassIR): Set<string> {
 
 /** The handle classes of `m` that `c` names through `classRef`: those that
  *  name `c` back (directly or not, through any class of the module) and sort
- *  before it — so every cycle of handles that name each other (TestForm.app
- *  is a TestApp, TestApp.open answers a TestForm) has an edge that imports
+ *  before it — so every cycle of handles that name each other (TestWindow.app
+ *  is a TestApp, TestApp.open answers a TestWindow) has an edge that imports
  *  nothing, and the descriptor modules load in any order. A handle named by
  *  `classRef` resolves by its name when it crosses, as a value's field does. */
 function handleBreaks(m: ModuleIR, c: ClassIR): string[] {
@@ -1078,13 +1078,13 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
  *  caller's behalf (sdk/system/scripting/internal/app-service.ts: the app's
  *  existence, the caller's permission, then the app's instance). */
 function appService(m: ModuleIR, member: string): string {
-  return `appWrenService<Service>(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+  return `appWrenService<Service>(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c)`;
 }
 
 /** The expression asking for the caller's permission to use an app's
  *  member without loading the app (a bus property: existence + permission). */
 function appAccessCall(m: ModuleIR, member: string): string {
-  return `appAccess(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+  return `appAccess(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c)`;
 }
 
 /** An app module's `Service`: what its create() publishes as wrenService,
@@ -1156,7 +1156,7 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
       if (!live) return;
       const e = ${sample};
       delivered = delivered
-        .then(() => appStillAllowed(${id}, c.signal))
+        .then(() => appStillAllowed(${id}, c))
         .then(
           (ok) => { if (ok && !c.signal.aborted) a.fn({ e }); },
           (error: unknown) => { console.warn(${str(`wren: a change of ${app}.${busChange} was dropped: its permission check failed`)}, error); },

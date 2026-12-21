@@ -254,8 +254,12 @@ function runText(form) {
   function collectShadowText(node) {
     let text = "";
     for (const child of node.children) {
+      if (child.tagName === "STYLE") continue;
       if (child.shadowRoot) {
-        text += child.shadowRoot.textContent + "\n";
+        for (const s of child.shadowRoot.children) {
+          if (s.tagName !== "STYLE")
+            text += (s instanceof HTMLElement ? s.innerText : s.textContent) + "\n";
+        }
         text += collectShadowText(child.shadowRoot);
       }
       text += collectShadowText(child);
@@ -352,11 +356,10 @@ async function writeKeysProject() {
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
     doc,
-    `import "gui/form" for Form, FormLoadEvent
-import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent
+    `import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent, Window, WindowLoadEvent
 
-class Form1 is Form {
-  formLoad(e as FormLoadEvent) {
+class Window1 is Window {
+  formLoad(e as WindowLoadEvent) {
     _clicks = 0
     input1.value = "from code"
   }
@@ -509,20 +512,36 @@ async function check(name, run) {
   }
 }
 // The first browser navigation may still be waiting for service-worker control
-// and desktop composition. The smoke starts only when the public app runtime
-// answers; CI creates a fresh browser for every invocation.
+// and desktop composition. NEVER dynamically import a `.ts` module before
+// `navigator.serviceWorker.controller` and `#yore-taskbar` are live: an early
+// `.ts` import bypasses `sw.js`, hits raw TypeScript from `dev-server.py`, and
+// permanently poisons `/sdk/system/apps.ts` in the document's module map.
+const desktopTimeoutMs = Number(process.env.WRENCH_DESKTOP_TIMEOUT_MS || 120_000);
+const desktopDeadline = Date.now() + desktopTimeoutMs;
 let desktopReady = false;
-for (let attempt = 0; attempt < 120 && !desktopReady; attempt++) {
+let lastBootError = "";
+while (Date.now() < desktopDeadline && !desktopReady) {
   try {
-    desktopReady = evaluate(async () => {
-      (await import("/sdk/system/apps.ts")).appsByKind("app");
-      return true;
-    });
-  } catch {
-    await sleep(250);
+    const shellReady = evaluate(() =>
+      Boolean(navigator.serviceWorker.controller && document.getElementById("yore-taskbar")),
+    );
+    if (shellReady) {
+      desktopReady = Boolean(
+        evaluate(async () => {
+          (await import("/sdk/system/apps.ts")).appsByKind("app");
+          return true;
+        }),
+      );
+    }
+  } catch (error) {
+    lastBootError = error instanceof Error ? error.message : String(error);
   }
+  if (!desktopReady) await sleep(500);
 }
-assert.ok(desktopReady, "desktop did not finish booting");
+assert.ok(
+  desktopReady,
+  `desktop did not finish booting within ${String(desktopTimeoutMs)}ms${lastBootError ? ` (${lastBootError})` : ""}`,
+);
 // The designer's tray strip and cords need the room (the default viewport is
 // too short for the strip under the Artboard).
 ab("set", "viewport", "1440", "900");
@@ -791,8 +810,22 @@ await check("countdown", async () => {
 await check("address-book Card", async () => {
   await start("address-book.wrench");
   await click("Add");
-  await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
-  await sleep(500); // The modal controls mount after the window frame.
+  await until("the Card", () => {
+    const card = document.querySelector('.yore-window[name$=":f_card"]');
+    if (!card) return false;
+    let hasInput = false;
+    /** @param {Element | ShadowRoot} node */
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (child instanceof HTMLInputElement) hasInput = true;
+        walk(child);
+        if (child.shadowRoot) walk(child.shadowRoot);
+      }
+    };
+    walk(card);
+    return hasInput;
+  });
+  await sleep(300);
   evaluate(focusField, 0, "f_card");
   ab("keyboard", "type", "Ada Lovelace");
   evaluate(focusField, 1, "f_card");
@@ -962,14 +995,19 @@ await check("sketchbook", async () => {
       return { x: r.x, y: r.y };
     }),
   );
-  const before = evaluate(() => window.__smokeFrames.paints);
+  const before = evaluate(() => {
+    window.__smokeFrames.beforeDrag = window.__smokeFrames.paints;
+    return window.__smokeFrames.paints;
+  });
   ab("mouse", "move", String(pad.x + 60), String(pad.y + 100));
   ab("mouse", "down");
   for (let i = 1; i <= 8; i++)
     ab("mouse", "move", String(pad.x + 60 + i * 30), String(pad.y + 100 + (i % 2) * 40));
   ab("mouse", "up");
   const after = await until("the stroke's repaints", () =>
-    window.__smokeFrames.paints >= 4 ? window.__smokeFrames.paints : null,
+    window.__smokeFrames.paints >= (window.__smokeFrames.beforeDrag ?? 0) + 3
+      ? window.__smokeFrames.paints
+      : null,
   );
   // (until's probe runs in the page: `before` is only this script's.)
   assert.ok(
@@ -1178,8 +1216,15 @@ await check("bill-splitter", async () => {
   ab("press", "Enter"); // New Bill, the first button
   await until("an empty bill", () => /Add the people who are paying/.test(window.__smokeRunText()));
   await click("Open…");
-  await until("the Open picker", () => !!document.querySelector(".yore-dialog-resizable"));
-  await sleep(800);
+  await until("the Open picker", () => {
+    const picker = document.querySelector(".yore-dialog-resizable");
+    return (
+      picker instanceof HTMLElement &&
+      picker.style.getPropertyValue("--yore-win-alpha") !== "0" &&
+      getComputedStyle(picker).pointerEvents !== "none"
+    );
+  });
+  await sleep(600);
   const picked = evaluate(() => {
     const picker = document.querySelector(".yore-dialog-resizable");
     /** @type {Element[]} */
@@ -1325,6 +1370,7 @@ await check("todo-code", async () => {
   await sleep(2500);
   ab("press", "F5");
   await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+  await sleep(600);
   // Earlier samples leave the window cascade low enough that the bottom row can
   // fall below the viewport: drag the window up by its titlebar first.
   {

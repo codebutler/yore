@@ -6,7 +6,7 @@
 // WebStorage / WebRequestLog worker transports over the worker's RPC channel.
 
 import { promiseFrom } from "../../../../std/promise.ts";
-import { Color } from "../../../../std/color.ts";
+import type { Color } from "../../../../std/color.ts";
 import { bindClipboardHost, type ClipboardData } from "../../../../platform/clipboard.ts";
 import { bindCanvasImageHost } from "../../../../platform/canvas.ts";
 import { pngDataUrlFromRgba } from "../../../../platform/pixels-png.ts";
@@ -57,7 +57,7 @@ import { setCodeEditorCollaborationWorkerTransport } from "../../../../gui/inter
 import type { CodeEditorCollaborationId } from "../../../../platform/renderer/code-editor-contract.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
-import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
+import type { WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { providePainterWorkers } from "../../../../gui/internal/painter-workers.ts";
 import { bindMeshHost } from "../../../../gui/internal/mesh-host.ts";
 import {
@@ -154,13 +154,6 @@ export type WorkerRpcCall = <T = unknown>(
   args: readonly unknown[],
 ) => Promise<T>;
 
-export interface EmbeddedRootHandle {
-  readonly ref: WindowRef;
-  readonly contentId: WidgetId;
-  flush(): void;
-  dispose(): void;
-}
-
 export interface WorkerServiceProxyController {
   readonly pdfEngine: PdfEngine | null;
   serializeDocumentCfg(cfg: DocumentCfg): WorkerDocumentCfg;
@@ -213,7 +206,11 @@ export function installWorkerServiceProxies(options: {
   readonly windowByRef: (ref: WindowRef) => Window | null;
   readonly frontmostWindow: () => Window | null;
   readonly windowRefForNode: (node: WidgetNode) => { ref: WindowRef; flush: () => void } | null;
-  readonly mountEmbeddedRoot: (rootNode: WidgetNode) => EmbeddedRootHandle;
+  readonly syncAudio?: {
+    readonly now: () => number;
+    readonly spectrum: () => number[];
+    readonly waveform: () => number[];
+  };
   readonly unavailable: (what: string) => Error;
 }): WorkerServiceProxyController {
   const {
@@ -223,7 +220,7 @@ export function installWorkerServiceProxies(options: {
     windowByRef,
     frontmostWindow,
     windowRefForNode,
-    mountEmbeddedRoot,
+    syncAudio,
     unavailable,
   } = options;
   const callVoid = async (service: string, method: string, args: unknown[]): Promise<void> => {
@@ -297,6 +294,13 @@ export function installWorkerServiceProxies(options: {
         tone: (opts) => {
           void call("audio", "tone", [opts ?? {}]).catch(() => undefined);
         },
+        ...(syncAudio
+          ? {
+              now: () => syncAudio.now(),
+              spectrum: () => syncAudio.spectrum(),
+              waveform: () => syncAudio.waveform(),
+            }
+          : {}),
       }),
     );
   }
@@ -531,7 +535,6 @@ export function installWorkerServiceProxies(options: {
       );
     });
   };
-  let nextCustomDialogId = 0;
   cleanups.push(
     setDialogWorkerTransport({
       alert: (message, opts) =>
@@ -559,62 +562,6 @@ export function installWorkerServiceProxies(options: {
             plainDialogOpts(opts as Record<string, unknown>),
           ]),
         ),
-      color: (color, opts) =>
-        abortable(opts.signal, null, async () => {
-          const picked = await call<string | null>("dialog", "color", [
-            color ? color.toString() : null,
-            plainDialogOpts(opts as Record<string, unknown>),
-          ]);
-          return picked ? (Color.parse(picked) ?? null) : null;
-        }),
-      custom: (opts) => {
-        const dialogId = ++nextCustomDialogId;
-        const wrapper = new Box().flexCol();
-        if (opts.growBody) wrapper.grow().minH(0);
-        if (opts.body) wrapper.child(opts.body);
-        const embedded = mountEmbeddedRoot(wrapper);
-        const initialFocusId = opts.initialFocus ? opts.initialFocus.id : null;
-        const plainOpts = plainDialogOpts(
-          Object.fromEntries(
-            Object.entries(opts as Record<string, unknown>).filter(
-              ([k]) => k !== "body" && k !== "initialFocus",
-            ),
-          ),
-        );
-        // Register the embedded shadow on main FIRST, flush the initial body
-        // subtree patches SECOND, and open `dialog.custom` THIRD on the same
-        // FIFO channel so `shadow.root` and `initialFocus` are already populated
-        // before main calls `customDialog(...)`.
-        void call("dialog", "prepareCustom", [embedded.ref, embedded.contentId]).catch(
-          () => undefined,
-        );
-        embedded.flush();
-        const settled = abortable(opts.signal ?? undefined, false as JsonValue, () =>
-          call<JsonValue>("dialog", "custom", [
-            dialogId,
-            embedded.ref,
-            embedded.contentId,
-            initialFocusId,
-            plainOpts,
-          ]),
-        ).finally(() => {
-          embedded.dispose();
-        });
-        return {
-          result: () => settled,
-          setPrimaryEnabled: (enabled) => {
-            void call("dialog", "customAction", [dialogId, "setPrimaryEnabled", enabled]).catch(
-              () => undefined,
-            );
-          },
-          accept: () => {
-            void call("dialog", "customAction", [dialogId, "accept", null]).catch(() => undefined);
-          },
-          dismiss: () => {
-            void call("dialog", "customAction", [dialogId, "dismiss", null]).catch(() => undefined);
-          },
-        };
-      },
       openFile: (opts) =>
         abortable(opts.signal, null, () =>
           call<string | null>("dialog", "openFile", [
@@ -1108,7 +1055,6 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setContactsWorkerTransport({
       load: () => call<AddressBookCard[]>("contacts", "load", []),
-      save: (cards) => callVoid("contacts", "save", [cards]),
       upsert: (card) => call<AddressBookCard>("contacts", "upsert", [card]),
       remove: (cardId) => callVoid("contacts", "remove", [cardId]),
     }),
@@ -1728,6 +1674,10 @@ export function installWorkerServiceProxies(options: {
       setProfile: async (text) => {
         await callVoid("identity", "setProfile", [text]);
         if (cachedIdentity) cachedIdentity = { ...cachedIdentity, profile: text };
+      },
+      setCard: async (card) => {
+        await callVoid("identity", "setCard", [card]);
+        if (cachedIdentity) cachedIdentity = { ...cachedIdentity, card };
       },
       sign: (message) => call<string>("identity", "sign", [message]),
       signSystem: (signer, tag, fields) =>

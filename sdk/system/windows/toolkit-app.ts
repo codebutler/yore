@@ -165,8 +165,10 @@ export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
   // Run the window's close-time teardown exactly as closeWindow would, without
   // closing the frame: the editors register flush / unfollow / share-stop
   // through onAppWindowClose (a TOPIC_BEFORE_CLOSE subscription filtered by
-  // app), and onWindowClose's per-window hook rides the same signal.
+  // app), and per-window teardown runs via Window.onUnload (resetUnload fires
+  // and clears it for the rebuilt instance).
   busEmit(TOPIC_BEFORE_CLOSE, appWindow);
+  windowSystem(appWindow).resetUnload();
   instanceGenerations.get(appWindow)?.();
   instanceGenerations.delete(appWindow);
   instanceValues.delete(appWindow);
@@ -190,38 +192,6 @@ export function isInstanceWindow(appWindow: Window): boolean {
  *  has been rebuilt by the new module's mount (immediately if none is pending). */
 export function instanceWindowRebuilt(appWindow: Window): Promise<void> {
   return rebuildSettled.get(appWindow)?.promise ?? Promise.resolve();
-}
-
-// A filtered, fire-once, idempotent wrapper over TOPIC_BEFORE_CLOSE. Apps with
-// lifecycle toolkitApp doesn't cover (custom mountWindow calls — archiver,
-// machines, scribe, filer) otherwise hand-roll the exact same shape: subscribe
-// to the bus-wide close event, filter to THIS window, self-unsubscribe once it
-// fires. `onWindowClose(win, fn)` wires it once — a second call for the SAME win
-// is a no-op (WeakSet-tracked), so a cache-hit re-open of an instanceKey/
-// singleton window never double-subscribes — and `fn` runs at most once, right
-// before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
-// close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
-//
-// The callback receives the same typed window identity supplied by the caller.
-// Native frame lookup stays inside the platform/window-manager boundary.
-const closeWired = new WeakMap<Window, { off: () => void; fn: (win: Window) => void }>();
-
-export function onWindowClose(win: Window, fn: (win: Window) => void): void {
-  if (closeWired.has(win)) return;
-  if (win.lifecycle !== "mounted") throw new Error("onWindowClose: window is not mounted");
-  const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-    if (closingWin !== win) return;
-    off();
-    closeWired.delete(win);
-    fn(win);
-  });
-  closeWired.set(win, { off, fn });
-  // Owners may dispose a mirror directly when its guest window disappears.
-  // That path never emits BEFORE_CLOSE; don't retain it through the bus.
-  win.own(() => {
-    off();
-    closeWired.delete(win);
-  });
 }
 
 /** Subscribe to semantic close events for every mounted window of one app. */
@@ -555,7 +525,7 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
       teardown(true);
       if (win.lifecycle === "mounted") destroyWindowGroup(win);
     });
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       teardown();
     });
     win.own(() => {

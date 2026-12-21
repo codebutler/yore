@@ -1,9 +1,8 @@
 import { rejects } from "node:assert/strict";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
-import { Form } from "../../gui/form.ts";
+import { Window } from "../../gui/toolkit.ts";
 import { createSandboxEnvironment } from "../../gui/internal/sandbox-environment.ts";
-import type { Window } from "../../gui/internal/widgets/window.ts";
 import { blankProject } from "./project-model.ts";
 import { prepareProgram } from "./program-source.ts";
 import { ProgramSession } from "./program-session.ts";
@@ -199,7 +198,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
   const { owner, environment } = session();
   const entered = Promise.withResolvers<undefined>();
   const release = Promise.withResolvers<undefined>();
-  const form = new Form().onUnload(async () => {
+  const form = new Window().onUnload(async () => {
     entered.resolve(undefined);
     await release.promise;
   });
@@ -214,7 +213,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
     await closing;
     expect(adopted.signal.aborted).toBe(true);
     expect(owner.form("f_1")).toBeNull();
-    const next = owner.adopt("f_1", new Form());
+    const next = owner.adopt("f_1", new Window());
     expect(next.signal).not.toBe(adopted.signal);
     expect(next.signal.aborted).toBe(false);
   } finally {
@@ -226,7 +225,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
 
 test("End disposes an unshown loaded form and tolerates a reentrant End", async () => {
   const { owner, environment } = session();
-  const form = new Form();
+  const form = new Window();
   const adopted = owner.adopt("f_1", form);
   await form.load();
   let repeated: Promise<void> | undefined;
@@ -346,8 +345,8 @@ for (const phase of ["ending", "released", "cleanup", "form"] as const)
             },
           }),
     });
-    const first = owner.adopt("f_1", new Form());
-    const second = owner.adopt("f_2", new Form());
+    const first = owner.adopt("f_1", new Window());
+    const second = owner.adopt("f_2", new Window());
     if (phase === "form") {
       const dispose = first.host.dispose.bind(first.host);
       spyOn(first.host, "dispose").mockImplementation(() => {
@@ -390,10 +389,10 @@ for (const thread of ["main", "worker"] as const) {
       const base = await prepare();
       const execution = `class Execution {
   static run() {
-var inner = Callbacks_.own_(Forms.Form1, Fn.new {
+var inner = Callbacks_.own_(Windows.Window1, Fn.new {
   Fiber.abort("inner failure")
 })
-var outer = Callbacks_.own_(Forms.Form1, Fn.new {
+var outer = Callbacks_.own_(Windows.Window1, Fn.new {
   ExecutionProbe.postFail()
   ExecutionProbe.keep {
     ${caught ? "System.print(Fiber.new { inner[1].call([]) }.try())\n    ExecutionProbe.done()" : "inner[1].call([])"}
@@ -804,3 +803,28 @@ class AskProbe {
     });
   }
 }
+
+test("a shipped Wren program is marked shipped, never trusted, and still runs host calls", async () => {
+  const { programSpec } = await import("../../system/program/internal/program.ts");
+  const { environment } = createSandboxEnvironment({});
+  const plain = new ProgramSession({ environment, program: { title: "Script", path: "" } });
+  const shipped = new ProgramSession({
+    environment,
+    shipped: true,
+    program: { title: "Cards", path: "/Apps/Personal", app: "cards" },
+  });
+  try {
+    expect(programSpec(plain.program).shipped).toBe(false);
+    expect(programSpec(shipped.program).shipped).toBe(true);
+    // The bindings refuse to run a script as a trusted Program: a shipped
+    // one is not trusted, so its host calls go through.
+    expect(programSpec(shipped.program).trusted).toBe(false);
+    await shipped.open(await prepare(), { thread: "worker" });
+    const show = 'import "gui/toolkit" for Window\nvar win = Window.new()\nwin.show()';
+    expect((await shipped.execute(show)).rc).toBe(0);
+  } finally {
+    await plain.dispose();
+    await shipped.dispose();
+    environment.dispose();
+  }
+});

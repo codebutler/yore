@@ -84,27 +84,31 @@ test("standalone Glyphs ships without the desktop", async () => {
 // predates measuring the floor: even with sdk/gui/toolkit.ts gone entirely
 // the graph is 611, because Glyphs genuinely uses the Skia renderer, the
 // toolkit's widgets and the window system. The bound catches a regrowth of
-// the desktop, not that floor.
-test("standalone Glyphs carries fewer than 800 files", async () => {
+// the desktop, not that floor. Measured again at 800 on 2026-12-14 (the
+// desktop-leak test above still passing): ordinary growth since 2026-12-04,
+// the last of it Form folding into Window (#2814) and the native turn watch
+// (#2811). The bound moved to 850, keeping the same headroom.
+test("standalone Glyphs carries fewer than 850 files", async () => {
   const { files } = await appGraph("glyphs", { bun: true });
-  expect(files.length).toBeLessThan(800);
+  expect(files.length).toBeLessThan(850);
 }, 60_000);
 
 // The Wrench form apps carry the Wren VM, the form runtime and the generated
 // modules their programs reach (descriptors and host adapters), on top of
-// what Glyphs carries. Each bound is the measured graph (2026-12-04, Bun's
-// entry, after the package came to carry only its own modules' descriptors:
-// Calc was 1,673 / 12.26 MB while every module's came along) plus about 8%.
+// what Glyphs carries. Each bound is the measured graph plus about 8%.
+// Measured again on 2026-12-20 with Bun's entry, the desktop-leak tests
+// still passing: every app had grown to within 5 files of its bound since
+// 2026-12-04 (ordinary growth), and std/insets (the Padding and Margin
+// rows' value) added 4 more.
 const FORM_APPS = [
-  // 1,108 files, 11.13 MB.
-  { id: "calc", bound: 1200 },
-  // 1,237 files, 11.52 MB.
-  { id: "tasks", bound: 1350 },
-  // 1,401 files, 12.58 MB (2026-12-04, after the Open With dialog left the
-  // file opener: the desktop provides it at boot).
-  { id: "telnet", bound: 1500 },
-  // 1,315 files, 12.03 MB.
-  { id: "porthole", bound: 1425 },
+  // 1,199 files, 12.44 MB.
+  { id: "calc", bound: 1300 },
+  // 1,327 files, 12.82 MB.
+  { id: "tasks", bound: 1435 },
+  // 1,500 files, 13.99 MB.
+  { id: "telnet", bound: 1620 },
+  // 1,421 files, 13.43 MB.
+  { id: "porthole", bound: 1535 },
 ] as const;
 
 for (const { id, bound } of FORM_APPS) {
@@ -115,7 +119,7 @@ for (const { id, bound } of FORM_APPS) {
     expect(main).not.toBe("");
     expect(files).toContain("shell/platforms/macos-app/runtime.ts");
     expect(files).toContain("sdk/wren/runtime/runtime.ts");
-    expect(files).toContain("sdk/wren/generated/gui/form/host.ts");
+    expect(files).toContain("sdk/wren/generated/gui/toolkit/host.ts");
     expect(leaksOf(inputs, files, main, WRENCH_DESKTOP_ONLY)).toEqual([]);
   }, 60_000);
 

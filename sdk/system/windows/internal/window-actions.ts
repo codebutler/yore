@@ -286,6 +286,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     opts: { origin?: WindowEffectRect | null } = {},
   ): Promise<boolean> {
     const win = value;
+    if (typeof (win as unknown) !== "object" || (win as unknown) === null)
+      return Promise.resolve(false);
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
       const host = effects();

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Life
   description: "A wallpaper: Conway's Game of Life on the desktop's own grid, its windows walls of living cells."
@@ -11,9 +11,9 @@ project:
         kind: wallpaper
         category: wallpaper
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Life
       width: 400
       height: 300
@@ -35,7 +35,7 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
       import "std/timers" for Timers
@@ -48,7 +48,7 @@ forms:
       // standing on the desktop is a wall of living cells: it feeds life into
       // the open desktop, and dragging a window reshapes the field. Run shows
       // it in a window, where nothing stands on it.
-      class Life is Form {
+      class Life is Window {
         _cell as Num
         _cols as Num
         _rows as Num
@@ -59,7 +59,7 @@ forms:
         _next as List(of Num)
         _onDesktop as Bool or Null
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _cell = Screen.cell()
           _cols = 0
           _rows = 0

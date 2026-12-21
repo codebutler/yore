@@ -1,0 +1,4 @@
+{
+  "packages": ["fzstd"],
+  "expects": ["decompress"]
+}

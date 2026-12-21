@@ -13,6 +13,10 @@ upstream berrry-wine demo site. Each subdirectory is one program;
   the Buzz proxies.
 - `winhlp32/` — Microsoft WinHelp viewer (`winhlp32.exe`) from Windows 98 SE.
   Used when Filer opens a `.hlp` file under berrry-wine.
+- `hover/` — Microsoft Hover! from the Windows 95 CD-ROM (`\FUNSTUFF\HOVER`).
+  3D hovercraft capture-the-flag game.
+- `3d-maze/` — Microsoft OpenGL 3D Maze Screen Saver (`ssmaze.scr`) from
+  Windows 95 OSR2 / Windows 98.
 - `winamp/in_midi.dll` — Winamp 2.91's MIDI input plug-in ("Nullsoft MIDI
   player 3.01"), added to the upstream catalog's Winamp install by
   `WINE_LOCAL_EXTRA_FILES` (the asset host ships only `in_mp3.dll`). Extracted

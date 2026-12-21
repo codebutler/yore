@@ -998,3 +998,43 @@ test("an unmounted layout builds a tab no other layout holds once it is mounted"
   expect(built).toEqual(["new"]);
   t.dispose();
 });
+
+test("tabPosition('left') lays each group out as a row with a vertical scrolling strip and supports vertical reorder", () => {
+  const { layout, renderer } = setup(["a", "b", "c"]);
+  expect(layout.getTabPosition()).toBe("top");
+  const frame = requiredFixtureValue(
+    findAll(layout, (n) => n instanceof DocumentGroupFrame)[0],
+    "expected a DocumentGroupFrame",
+  );
+  expect(widgetKernel(frame).state.layout.mode).toBe("column");
+
+  layout.tabPosition("left");
+  expect(layout.getTabPosition()).toBe("left");
+  expect(widgetKernel(frame).state.layout.mode).toBe("row");
+  const strip = requiredFixtureValue(
+    findAll(frame, (n) => widgetKernel(n).state.semantics.role === "tablist")[0],
+    "expected a tablist",
+  );
+  expect(widgetKernel(strip).state.layout.mode).toBe("column");
+  expect(widgetKernel(strip).state.layout.overflowY).toBe("auto");
+
+  // Drag tab "a" below tab "b" in the vertical strip to reorder.
+  const rows = tabRows(frame);
+  renderer.emit(pointer(rows[0].id, "down", 80, 10));
+  renderer.commandResults.push(
+    rect(0, 0, 180, 300), // strip
+    rect(180, 0, 420, 300), // pane
+    rect(0, 0, 180, 28), // a
+    rect(0, 28, 180, 28), // b
+    rect(0, 56, 180, 28), // c
+  );
+  renderer.emit(pointer(rows[0].id, "move", 80, 50));
+  renderer.emit(pointer(rows[0].id, "up", 80, 50));
+  expect(shapeOf(layout.value().root)).toBe("g1:b,a*,c");
+
+  // Switching back to "top" restores horizontal layout cleanly.
+  layout.tabPosition("top");
+  expect(widgetKernel(frame).state.layout.mode).toBe("column");
+  expect(widgetKernel(strip).state.layout.mode).toBe("row");
+  expect(widgetKernel(strip).state.layout.overflowY).toBe("hidden");
+});

@@ -10,16 +10,18 @@ import { bindSeam } from "../seams.ts";
 import { appWindows } from "../../../sdk/system/apps.ts";
 import type { FileSystemHost } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import { bindPreferences, type AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import {
   environmentRootHost,
   type DesktopRootHost,
 } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
-import { unavailable } from "../unavailable.ts";
+import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
 export interface PackagedSessionOptions {
@@ -33,9 +35,20 @@ export interface PackagedSessionOptions {
   readonly bindings: readonly SingleAppBinding[];
   /** The OS clipboard, for the clipboard binding (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The sound output, for the sound binding (absent: none). */
+  readonly audio?: (() => NativeAudioOutput) | null;
   /** The appearance the app's windows paint with (the shared settings'
    *  accent and Light/Dark over macOS's), for code that reads it directly. */
   readonly preferences: AppearancePreferences;
+  /** The root presenting the app ("macos-app" when absent). */
+  readonly platformName?: StandalonePlatform;
+  /** Whether the app's window is hidden (an iOS app in the background), and
+   *  each change; absent where the host does not report it, which reaching
+   *  the visibility then says. */
+  readonly visibility?: {
+    hidden(): boolean;
+    onChange(callback: (hidden: boolean) => void): () => void;
+  };
 }
 
 /** The seams every packaged native app is given: Copy Link's web address. */
@@ -67,7 +80,9 @@ export async function startPackagedSession(
   }
   try {
     // The app's lifecycle: leaving (quit, a restart) is the window host's
-    // suspend; the window's visibility is not reported yet.
+    // suspend; the window's visibility is the host's where it reports it.
+    const platformName = options.platformName ?? "macos-app";
+    const visibility = options.visibility;
     cleanup.push(
       bindSeam("bindLifecycleHost", () =>
         bindLifecycleHost({
@@ -78,22 +93,39 @@ export async function startPackagedSession(
             };
           },
           onPageHide: options.onSuspend,
-          isPageHidden: () => unavailable("Window visibility", "macos-app"),
-          onVisibilityChange: () => unavailable("Window visibility", "macos-app"),
+          isPageHidden: () =>
+            visibility ? visibility.hidden() : unavailable("Window visibility", platformName),
+          onVisibilityChange: (callback) =>
+            visibility
+              ? visibility.onChange(callback)
+              : unavailable("Window visibility", platformName),
         }),
       ),
     );
     cleanup.push(bindSeam("bindPreferences", () => bindPreferences(options.preferences)));
+    // "The fonts are ready" is the window environment's answer: the native
+    // host loaded its faces before the first window, so it resolves at once,
+    // and rejects by name for a role the host did not load. The roles are
+    // the ones a window waits for before it is revealed (macos-app/window.ts).
+    cleanup.push(
+      bindSeam("bindFontsReady", () =>
+        bindFontsReady(() => options.environment.services.fonts.ready(["ui", "mono", "display"])),
+      ),
+    );
     const manifest = pkg.catalog[pkg.initialApp];
     if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
+    const { [pkg.initialApp]: _initial, ...companions } = pkg.catalog;
     const runtime = await createSingleAppRuntime({
       app: { id: pkg.initialApp, manifest },
+      companions,
       environment: options.environment,
       root: options.root ?? environmentRootHost(options.environment),
       files,
       platform: options.platform,
       clipboard: options.clipboard ?? null,
+      audio: options.audio ?? null,
       bindings: [...packagedBindings(options.platform), ...options.bindings],
+      platformName,
     });
     cleanup.push(() => runtime.dispose());
     return {

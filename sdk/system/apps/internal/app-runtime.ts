@@ -7,6 +7,10 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { APP_WORKER_DEBUG } from "../../../gui/internal/app-worker-protocol.ts";
 
+/** `localStorage["yore.apps.launchDebug"]="1"` traces each `openApp` from the
+ *  request through load and show to its commit or failure (`[apps-launch]`). */
+const LAUNCH_DEBUG = "yore.apps.launchDebug";
+
 /** Set to "0" to run worker apps on the main thread (the measurement control). */
 export const WORKER_APPS_FLAG = "yore.apps.workerApps";
 import type {
@@ -1807,12 +1811,26 @@ export function createAppRuntime({
   async function openApp(id: string, ...args: unknown[]) {
     const operation = beginOperation();
     let mod: AppInstance | null = null;
+    const started = performance.now();
+    const trace = (step: string, ...values: unknown[]) => {
+      flagLog(
+        LAUNCH_DEBUG,
+        "apps-launch",
+        id,
+        step,
+        `+${(performance.now() - started).toFixed(0)}ms`,
+        ...values,
+      );
+    };
+    trace("open");
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
       mod = await raceOperation(operation, loadApp(id, operation));
+      trace("loaded", { worker: processes.get(id)?.worker != null });
       if (entry.kind === "app") {
         await raceOperation(operation, mod.show?.(...args));
+        trace("shown");
         commitLaunch(id, mod);
         return;
       }
@@ -1830,9 +1848,11 @@ export function createAppRuntime({
           unloadVisual(otherId);
         }
         await raceOperation(operation, mod.start?.(...args));
+        trace("started");
         commitLaunch(id, mod);
       }
     } catch (error) {
+      trace("failed", error instanceof Error ? error.message : String(error));
       rollbackLaunch(id, mod, operation);
       throw error;
     } finally {

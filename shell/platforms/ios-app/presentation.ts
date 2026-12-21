@@ -98,6 +98,8 @@ const IDLE_TURN_MS = 250;
 /** A busy turn's wait, ms (the display's rate on every iPhone but ProMotion
  *  models, which then draw at 60 Hz). */
 const BUSY_POLL_MS = 8;
+/** A hidden app's turn, ms: it only watches for being shown again. */
+const HIDDEN_TURN_MS = 100;
 
 /** `YORE_IOS_LAYOUT_DEBUG=1` logs the screen, the safe area, the working
  *  area and each window's frame whenever the geometry changes, as
@@ -640,6 +642,17 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         advance();
       } else previousTime = performance.now();
       const due = scheduler.nextDue();
+      // In the background nothing is drawn, so a frame stays due: that is no
+      // reason to spin. Turn slowly until iOS shows the app again (input
+      // still wakes the wait sooner).
+      if (hidden) {
+        loopTrace?.turn(false);
+        woken.reason = null;
+        const slept = performance.now();
+        await wake.sleep(HIDDEN_TURN_MS);
+        loopTrace?.slept(performance.now() - slept, wokenBy(woken));
+        continue;
+      }
       // A frame the screen refused is owed: the next turn draws it.
       busy ||= due === 0 || unshown;
       loopTrace?.turn(busy);
@@ -651,7 +664,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       const idleMs = idleWait ? IDLE_TURN_MS : IDLE_POLL_MS;
       woken.reason = null;
       const slept = performance.now();
-      await wake.sleep(hidden ? idleMs * 4 : Math.min(idleMs, due ?? idleMs));
+      await wake.sleep(Math.min(idleMs, due ?? idleMs));
       loopTrace?.slept(performance.now() - slept, wokenBy(woken));
     }
     if (quit)

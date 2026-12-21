@@ -179,6 +179,25 @@ function fakeHost() {
   return { host, frames, log };
 }
 
+test("a drawing's pixels follow the canvas: they never size it (dense displays)", async () => {
+  // A painter draws at the canvas's size times the display's density, so its
+  // target is twice the canvas on a 2x display. Taken as the canvas's own size
+  // it laid the canvas out twice as big, and the picture drew zoomed in about
+  // its corner (Disk Usage's sunburst on iPad and at dpr 2).
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const canvas = new Canvas().widthSizing("fill").heightSizing("fill");
+  const current = fixture(undefined, canvas);
+  try {
+    current.root.flush();
+    expect(canvas.rect()).toMatchObject({ width: 4, height: 3 });
+    canvasModes(canvas).beginDrawing(8, 6);
+    current.root.flush();
+    expect(canvas.rect()).toMatchObject({ width: 4, height: 3 });
+  } finally {
+    current.dispose();
+  }
+});
+
 test("a renderer without a GPU host refuses a worker transfer visibly", () => {
   const current = fixture();
   expect(() => transferCanvasToWorker(current.canvas, 4, 3, { context: "webgl" })).toThrow(

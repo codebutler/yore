@@ -31,8 +31,7 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
       await mkdir(directory, { recursive: true });
     await writeFile(join(rustSource, "Cargo.toml"), '[package]\nname = "yore-native"\n');
     await writeFile(join(rustSource, "Cargo.lock"), "version = 4\n");
-    for (const name of ["lib.rs", "input.rs", "pdfkit.rs"])
-      await writeFile(join(rustSource, "src", name), name);
+    for (const name of ["lib.rs", "input.rs"]) await writeFile(join(rustSource, "src", name), name);
     for (const name of [
       "build-skia-ffi.mjs",
       "build-skia-dependencies.mjs",

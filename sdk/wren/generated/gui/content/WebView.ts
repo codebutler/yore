@@ -33,6 +33,11 @@ export const WebView = defineClass("WebView", {
         reads: t.optional(t.value(WebViewSandbox)),
       },
     ),
+    bordered: prop(
+      t.bool,
+      "Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.",
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" }, reads: t.bool },
+    ),
   },
   methods: {
     source: method(
@@ -66,6 +71,15 @@ export const WebView = defineClass("WebView", {
       "Shows HTML text; desktopChrome asks the host to style its embedded page.",
       { fluent: true, nowait: true },
     ),
+    bindDocument: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.",
+      {
+        wren: 'Signal.bind_(this, "document", signal) {|v| this.document(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     sandbox: method(
       {
         permits: t.record(
@@ -86,6 +100,13 @@ export const WebView = defineClass("WebView", {
       t.optional(t.value(WebViewSandbox)),
       "What the page may do, or null where the view was never sandboxed (the desktop's own permissions).",
     ),
+    bordered: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.",
+      { fluent: true, nowait: true },
+    ),
+    isBordered: method({}, t.bool, "Whether the page has a frame around it."),
     postMessage: method(
       { message: t.any },
       t.void,

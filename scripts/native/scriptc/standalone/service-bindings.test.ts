@@ -93,7 +93,7 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
       expect(calc).toContain("link-opener.ts");
       expect(calc).not.toContain("speech.ts");
     }
-    // PDFKit is reached over FFI: a Bun build's binding, never ScriptC's.
+    // PDFium runs in a module worker: a Bun build's binding, never ScriptC's.
     const viewerBun = await entry("viewer", true);
     expect(viewerBun).toContain("pdf.ts");
     expect(viewerBun).toContain("workers.ts");

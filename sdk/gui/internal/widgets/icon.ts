@@ -103,6 +103,11 @@ export class Icon extends Widget {
       : this.name(value);
   }
 
+  /** `iconName()` that follows a signal. */
+  bindIconName(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.iconName(value.get())));
+  }
+
   /** The icon's name when its picture is a plain named icon, else "". */
   getIconName(): string {
     if (!this.#glyph) return this.getName();

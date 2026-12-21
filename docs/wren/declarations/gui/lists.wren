@@ -19,6 +19,7 @@ record DataTableDesignColumn {
   align as "left" or "right" or "center"
   sortable as Bool
   valueType as "text" or "number" or Null
+  template as Bool or Null
 }
 
 record DataTableDesignRow {
@@ -82,25 +83,6 @@ record RepeaterKeySample {
   alt as Bool
   ctrl as Bool
   meta as Bool
-}
-
-record SidebarGroup {
-  header as String or Null
-  items as List(of SidebarItemSpec)
-  extra as Widget or Null
-}
-
-record SidebarItemSpec {
-  id as String
-  label as String or Widget
-  count as Num or Null
-  badgeCount as Num or Null
-  leadingDot as Bool or Null
-  leadingDotTooltip as String or Null
-  trailingIcon as String or Null
-  trailing as Widget or Null
-  disabled as Bool or Null
-  stacked as Bool or Null
 }
 
 record TreeNode {
@@ -398,6 +380,14 @@ class DataTable is Widget {
   // The rows' ids in the order shown (sorted).
   visibleRowIds() as List(of String)
 
+  // The row widgets that exist now, in the order shown (sorted): every row,
+  // or past 400 rows the ones near the view (`visibleRange`).
+  getRowWidgets() as List(of Widget)
+
+  // Where the rows that exist now are, in the order shown: rows `start` up to
+  // (not including) `end`.
+  visibleRange() as DataTableRowRange
+
   // Keeps one row per item of a List (or a Signal, Computed or Fn holding
   // one): render gives an item's row as a value (a Map of the row's fields),
   // and every row goes to data with the item's key as its id, kept as long as
@@ -413,6 +403,11 @@ class DataTable is Widget {
   // Follows a Signal, Computed or Fn with the picked item: the row holding it
   // is picked (none when the list does not hold it).
   bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as DataTable
+
+  // Fills a column's cells (a column whose cells are requested): render makes
+  // the widget the cell of an item's row shows, built when the table shows
+  // the row and kept, by the item's identity, until the row leaves.
+  cells(of T)(column as String, render as Fn(T, Num)) as DataTable
 
   // The user picked a row (a click, or the arrow keys): its id. The table
   // keeps the pick from then on (see `selectedKey`).
@@ -433,6 +428,16 @@ class DataTable is Widget {
   // A row's widget is ready after a data, column or sorting update. Rows with
   // the same id retain their widget; access it through `rowWidget(id)`.
   onRowBuilt(fn as Fn(DataTableRowBuiltEvent))
+
+  // A cell of a `requested` column is coming into view (its row was made, or
+  // scrolled near the view): put its content in `e.cell`. A cell stays while
+  // its row is shown, whatever new data or sorting comes.
+  onCellNeeded(fn as Fn(DataTableCellRequest))
+
+  // A requested cell left the view (its row left the data or the view, or its
+  // column went or stopped being requested): `e.cell` is the program's again,
+  // to dispose with whatever it built in it.
+  onCellReleased(fn as Fn(DataTableCellRequest))
 }
 
 // A file in an icon view: its glyph over its name, with the alias, shared and
@@ -1742,6 +1747,14 @@ class Sidebar is Widget {
   // Makes the rail with its groups of rows, none picked.
   construct new(groups as List(of SidebarGroup))
 
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups as List(of SidebarGroup)
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))
+
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels as List(of String)
 
@@ -1759,6 +1772,20 @@ class Sidebar is Widget {
 
   // Picks the row whose id is `value` (null: none).
   value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups() as Sidebar
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups(groups as List(of SidebarGroup)) as Sidebar
+
+  // The groups of rows, as last given.
+  getGroups() as List(of SidebarGroup)
+
+  // `groups()` that follows a signal (counts that change, a list of feeds).
+  bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup))) as Sidebar
 
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels(labels as List(of String)) as Sidebar
@@ -1901,6 +1928,12 @@ class DataTableColumn {
 
   // How its cells' content aligns ("left" by default).
   align as "left" or "right" or "center" or Null
+
+  // The program fills the column's cells on request: the table asks for the
+  // cell of each row it shows through `onCellNeeded` and gives it back
+  // through `onCellReleased` (a row's own `cells` entry for the column is not
+  // shown, though it still sorts by its `sortKeys`).
+  requested as Bool or Null
 }
 
 // One row of a data table: its id and its cells, in column order. A widget in
@@ -1967,6 +2000,31 @@ class DataTableBackgroundContextMenuInfo(of T as DataTable) {
 
   // The modifier keys held.
   modifiers as EventModifiers
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Where the rows a table has made are, in the order shown (`visibleRange`).
+class DataTableRowRange {
+  // The first one's place.
+  start as Num
+
+  // One past the last one's place.
+  end as Num
+}
+
+// A cell a table asks its program to fill (`onCellNeeded`), or gives back
+// (`onCellReleased`): a cell of a column whose cells are `requested`.
+class DataTableCellRequest(of T as DataTable) {
+  // The id of the row the cell is in.
+  key as String
+
+  // The id of the cell's column.
+  column as String
+
+  // The cell: an empty box the program puts the cell's content in (`child`).
+  cell as Box
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -2123,6 +2181,18 @@ class IndexRange {
   end as Num
 }
 
+// A titled group of sidebar rows, with a widget after them if one is given.
+class SidebarGroup {
+  // The group's small caption.
+  header as String or Null
+
+  // The group's rows.
+  items as List(of SidebarItemSpec)
+
+  // A widget after the rows, such as an empty-state hint.
+  extra as Widget or Null
+}
+
 // Where a sidebar row was right-clicked: its id and the pointer's position.
 class SidebarItemContext(of T as Sidebar) {
   // The row's id.
@@ -2154,6 +2224,40 @@ class ColumnBrowserItem {
 
   // Dims the row (an entry that cannot be chosen).
   muted as Bool or Null
+}
+
+// One row of a sidebar: the value it selects, its label, and what sits beside
+// it.
+class SidebarItemSpec {
+  // What picking the row makes the sidebar's value.
+  id as String
+
+  // The row's text, or a widget to show instead.
+  label as String or Widget
+
+  // A dim count at the row's end.
+  count as Num or Null
+
+  // An accent count badge, built when its row is realized.
+  badgeCount as Num or Null
+
+  // An online/status dot before the label, built when its row is realized.
+  leadingDot as Bool or Null
+
+  // The leading dot's tooltip, if any.
+  leadingDotTooltip as String or Null
+
+  // An icon after the label, built when its row is realized.
+  trailingIcon as String or Null
+
+  // A widget at the row's end, such as a badge.
+  trailing as Widget or Null
+
+  // A placeholder row that cannot be picked.
+  disabled as Bool or Null
+
+  // Stack the label and what follows it top to bottom (name over host).
+  stacked as Bool or Null
 }
 
 // What a ColumnBrowser's ColumnPress event carries.

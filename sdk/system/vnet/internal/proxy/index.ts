@@ -5,6 +5,7 @@ import { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
 import { registerService } from "../services.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
 import { APPS } from "../../../apps.ts";
+import { SYSTEM_PROXIES } from "./system-proxies.ts";
 import { promiseFrom } from "../../../../std/promise.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
@@ -58,18 +59,19 @@ let enabled = false;
 let serviceHandles: { unregister(): void }[] = [];
 
 /**
- * Scan APPS for proxy: manifests and arm dispatch.
+ * Scan APPS for proxy: manifests, add the system services' own (YorePost's
+ * mail bridge), and arm dispatch.
  * Safe to call on every vnet enable(); idempotent table rebuild.
  */
 export function enableProxy(): Promise<void> {
   return promiseFrom(() => {
     try {
-      rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
+      rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>, SYSTEM_PROXIES);
       for (const handle of serviceHandles) handle.unregister();
       serviceHandles = listProxyBindings().map((binding) =>
         registerService({
           port: binding.port,
-          label: `${binding.appId} ${binding.protocol}`,
+          label: `${binding.owner} ${binding.protocol}`,
           onConnection: (conn) => {
             dispatchProxyConnection(conn, binding);
           },

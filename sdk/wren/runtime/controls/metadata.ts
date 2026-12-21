@@ -271,6 +271,8 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
         return { ...base, kind: "color", theme: row.theme === true };
       case "text":
         return { ...base, kind: "text", ...(row.format ? { format: row.format } : {}) };
+      case "formula":
+        return { ...base, kind: "formula" };
       default:
         return { ...base, kind: row.kind };
     }
@@ -282,7 +284,7 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
     const out: Record<string, PropValue> = {};
     for (const r of own) if (r.default !== undefined) out[r.spec.key] = r.default;
     for (const row of design.rows)
-      if (!row.derived) out[row.key] = designDefault(row.default, name);
+      if (!row.derived && row.kind !== "formula") out[row.key] = designDefault(row.default, name);
     return out;
   };
   return {
@@ -297,10 +299,12 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
     ...(design.container ? { container: true } : {}),
     ...(design.flow ? { flow: design.flow.direction } : {}),
     ...(design.flow?.own ? { ownFlow: true } : {}),
-    ...(design.slots.some((s) => s.via.kind !== "keyed")
+    // A keyed slot's names come from a list row and a cell template's from
+    // a spec (control-tree.ts slotNames): neither is a fixed slot.
+    ...(design.slots.some((s) => s.via.kind !== "keyed" && s.via.kind !== "cells")
       ? {
           slots: design.slots
-            .filter((s) => s.via.kind !== "keyed")
+            .filter((s) => s.via.kind !== "keyed" && s.via.kind !== "cells")
             .map((s) => ({ name: s.name, label: s.label })),
         }
       : {}),

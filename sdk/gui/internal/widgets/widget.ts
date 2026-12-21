@@ -1702,6 +1702,11 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Follows a signal with the space inside the widget's edges (see `padding`). */
+  bindPadding(value: ReadSignal<number | StdInsets>): this {
+    return this.own(effect(() => this.padding(value.get())));
+  }
+
   /** The space inside each edge, in pixels: what each side was given, else the widget's own default. */
   getPadding(): StdInsets {
     const { layout } = this.state;
@@ -2744,6 +2749,11 @@ export class Widget extends WidgetNode {
     return this.uiFont();
   }
 
+  /** `font()` that follows a signal (a title bold while it is unread, say). */
+  bindFont(value: ReadSignal<Font>): this {
+    return this.own(effect(() => this.font(value.get())));
+  }
+
   /** The font, as a `Font` value (the default face at 14 pixels where none was set). */
   getFont(): Font {
     const t = this.state.paint.typography ?? {};
@@ -3056,7 +3066,11 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.italic(value.get())));
   }
 
-  /** The pointer's look over the widget. */
+  /**
+   * The pointer's look over the widget (null: its parent's).
+   *
+   * @wren-design
+   */
   cursor(
     value:
       | "default"

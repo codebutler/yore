@@ -14,6 +14,7 @@ import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import type { WrenLanguageService } from "../sdk/wren/language/service.ts";
 import { runTests } from "../sdk/wren/runtime/testing/runner.ts";
 import { BUILTIN_CONTROLS } from "../sdk/wren/runtime/controls/registry.ts";
+import { DESIGNER_CONTROLS } from "../sdk/wren/generated/designer/index.ts";
 import type { TestResult } from "../sdk/wren/runtime/testing/protocol.ts";
 import { projectResource } from "../sdk/wren/runtime/project-model.ts";
 import { snapshotResourceName } from "../sdk/wren/runtime/testing/snapshots.ts";
@@ -128,6 +129,27 @@ describe("shipped .wap apps keep their looks in the designer", () => {
             found.push(`${form.doc.form.name}:${String(i + 1)}: ${m[1] ?? ""}.${m[2] ?? ""}`);
         });
       }
+      expect(found).toEqual([]);
+    });
+  }
+});
+
+/** Every control the designer places (not a tray kind): a form makes them
+ *  from its rows, a list or table from its row or cell template. */
+const PLACED_CONTROLS = DESIGNER_CONTROLS.filter((d) => !d.tray).map((d) => d.widget);
+
+describe("shipped .wap apps design their controls", () => {
+  for (const path of WAPS) {
+    test(`${path.split("/").slice(-2).join("/")}: no form or UserControl code constructs a control`, () => {
+      const project = load(path);
+      const found: string[] = [];
+      const made = new RegExp(`\\b(${PLACED_CONTROLS.join("|")})\\.new\\b`, "g");
+      for (const form of [...project.forms, ...project.userControls])
+        form.doc.code.split("\n").forEach((line, i) => {
+          if (/^\s*\/\//.test(line)) return;
+          for (const m of line.matchAll(made))
+            found.push(`${form.doc.form.name}:${String(i + 1)}: ${m[0]}`);
+        });
       expect(found).toEqual([]);
     });
   }

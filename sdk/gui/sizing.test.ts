@@ -5,6 +5,8 @@ import { Color } from "../std/color.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { Image } from "./internal/widgets/image.ts";
+import { WebView } from "./internal/widgets/web-view.ts";
+import { MarkdownView } from "./internal/widgets/markdown-view.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { required as requiredFixtureValue } from "../std/testing/required.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
@@ -302,6 +304,29 @@ test("Fill text cut with an ellipsis has no content floor across, whichever is s
   expect(minWidth(after)).toEqual({ unit: "px", value: 0 });
   after.ellipsis(false);
   expect(minWidth(after)).toEqual({ unit: "min-content" });
+});
+
+test("A Fill web view has no content floor: its page scrolls inside it", () => {
+  // A browser's iframe is 300 pixels wide at min-content, which pushed
+  // Beacon's composer past a narrower reader pane.
+  const layout = (w: WebView) =>
+    (w as unknown as { state: { layout: { minWidth?: unknown; minHeight?: unknown } } }).state
+      .layout;
+  const view = new WebView().widthSizing("fill").heightSizing("fill");
+  new Box().flexCol().child(view);
+  expect(layout(view).minWidth).toEqual({ unit: "px", value: 0 });
+  expect(layout(view).minHeight).toEqual({ unit: "px", value: 0 });
+});
+
+test("A Fill document view has no content floor across: it reflows", () => {
+  // A blog post's picture held Beacon's reader at its own width.
+  const layout = (w: MarkdownView) =>
+    (w as unknown as { state: { layout: { minWidth?: unknown; minHeight?: unknown } } }).state
+      .layout;
+  const view = new MarkdownView().widthSizing("fill").heightSizing("fill");
+  new Box().flexRow().child(view);
+  expect(layout(view).minWidth).toEqual({ unit: "px", value: 0 });
+  expect(layout(view).minHeight).toEqual({ unit: "min-content" });
 });
 
 test("layout: content minima update after caption edits, removal and container resize", () => {

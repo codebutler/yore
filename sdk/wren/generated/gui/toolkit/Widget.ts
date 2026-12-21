@@ -368,6 +368,7 @@ export const Widget = defineClass("Widget", {
       "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
       {
         wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+        bind: "bindPadding",
         reads: t.value(Insets),
         docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
       },
@@ -587,6 +588,7 @@ export const Widget = defineClass("Widget", {
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
       {
         wren: { get: "return this.getFont()", set: "this.font(value)" },
+        bind: "bindFont",
         reads: t.value(Font),
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
@@ -674,7 +676,7 @@ export const Widget = defineClass("Widget", {
           "nwse-resize",
         ]),
       ),
-      "The pointer's look over the widget.",
+      "The pointer's look over the widget (null: its parent's).",
       { wren: { get: "return this.getCursor()", set: "this.cursor(value)" } },
     ),
     pointerEvents: prop(
@@ -1668,6 +1670,15 @@ export const Widget = defineClass("Widget", {
         docs: '```wren\nimport "gui/toolkit" for Box\nimport "std/insets" for Insets\nvar box = Box.new().padding(Insets.parse("12 14"))\nSystem.print(box.getPadding()) //> 12 14\n```',
       },
     ),
+    bindPadding: method(
+      { signal: t.follows(t.oneOf(t.num, t.value(Insets))) },
+      t.void,
+      "Follows a signal with the space inside the widget's edges (see `padding`).",
+      {
+        wren: 'Signal.bind_(this, "padding", signal) {|v| this.padding(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     getPadding: method(
       {},
       t.value(Insets),
@@ -2559,6 +2570,12 @@ export const Widget = defineClass("Widget", {
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "std/font" for Font\nvar title = Text.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
       },
     ),
+    bindFont: method(
+      { signal: t.follows(t.value(Font)) },
+      t.void,
+      "`font()` that follows a signal (a title bold while it is unread, say).",
+      { wren: 'Signal.bind_(this, "font", signal) {|v| this.font(v) }\nreturn this', fluent: true },
+    ),
     getFont: method(
       {},
       t.value(Font),
@@ -2840,7 +2857,7 @@ export const Widget = defineClass("Widget", {
         ),
       },
       t.void,
-      "The pointer's look over the widget.",
+      "The pointer's look over the widget (null: its parent's).",
       { fluent: true, nowait: true },
     ),
     getCursor: method(

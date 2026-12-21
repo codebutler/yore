@@ -92,7 +92,7 @@ step "libyore_native.a"
   MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_TARGET_DIR="$out/cargo" \
     RUSTFLAGS="--remap-path-prefix=$repo=. --remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=$HOME/.rustup=rustup" \
     cargo build --release --locked -j "$jobs" --no-default-features \
-    --features input,pdfkit,macos,skia,rtc,webgl >/dev/null)
+    --features input,macos,skia,rtc,webgl >/dev/null)
 
 step "template"
 rtc_build="$rtc/build"

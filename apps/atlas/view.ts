@@ -51,6 +51,7 @@ import {
 } from "./share-out.ts";
 import { routeLink } from "./links.ts";
 import type { Itinerary } from "./itinerary.ts";
+import { remove as removeDraft, saveDraft } from "../../sdk/system/mail.ts";
 import { Calendar, Mail } from "../../sdk/system/scripting/clients.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
@@ -1116,11 +1117,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const trip = untrack(() => shareable.get());
     if (!trip) return;
     const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
-    await Mail.compose({
+    // The kind is Atlas's own, so Atlas saves the draft; Mail takes a kind
+    // only from a draft the mail service vouches for, never as an argument.
+    const draftId = await saveDraft({
       subject: m.title,
       body: directionsMailBody(m),
       kind: DIRECTIONS_KIND,
     });
+    try {
+      await Mail.compose({ draftId });
+    } catch (e) {
+      await removeDraft(draftId).catch(() => {});
+      throw e;
+    }
   }
   for (const command of [
     new Command("atlas.print", "Print Trip…")

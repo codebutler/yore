@@ -172,7 +172,7 @@ function noPdfEngine(platform: StandalonePlatform): PdfEngine {
 
 /** A packaged app has no engines: an EngineSurface or WebView starts, and
  *  shows the standalone message where it shows a failure. PdfPages opens
- *  documents with the PDF engine the app's PDF binding bound (PDFKit,
+ *  documents with the PDF engine the app's PDF binding bound (PDFium,
  *  services/pdf.ts) — the same one the Skia page draws with (`pdfEngine()`,
  *  skia-pdf-pages.ts) — and says it is not available without one. */
 function standaloneSessions(platform: StandalonePlatform): SessionHost {

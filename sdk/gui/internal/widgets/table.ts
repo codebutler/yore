@@ -36,7 +36,7 @@ export function withTableUpdates(table: Table, update: () => void): void {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Table
+ * import "gui/table" for Table
  * var t = Table.new()
  * var head = t.head().row()
  * head.headerCell("Name")

@@ -193,6 +193,61 @@ function formulasOf(type: TypeIR, path: readonly string[]): DesignFormula[] {
   );
 }
 
+/** The `@wren-cell-template` field of a spec's record: the path to the
+ *  list of records it is in (each entry has an `id`), and its name. */
+function cellTemplateOf(
+  type: TypeIR,
+  path: readonly string[],
+): { readonly path: readonly string[]; readonly field: string }[] {
+  if (type.k === "list") return cellTemplateOf(type.of, path);
+  if (type.k !== "record") return [];
+  return type.fields.flatMap((f) =>
+    f.cellTemplate ? [{ path, field: f.name }] : cellTemplateOf(f.type, [...path, f.name]),
+  );
+}
+
+/** `@wren-cells` (the class's or an ancestor's): one slot per template
+ *  column, from the one `@wren-cell-template` field of its specs. */
+function cellSlotsOf(
+  c: ClassIR,
+  classes: ReadonlyMap<string, ClassIR>,
+  problems: string[],
+): DesignerControl["slots"] {
+  const chain = lineage(c, classes);
+  if (!chain.some((k) => k.cells)) return [];
+  const where = `${c.file}: ${c.name} @wren-cells`;
+  const found: { spec: string; path: readonly string[]; field: string }[] = [];
+  for (const k of chain)
+    for (const spec of k.specs ?? []) {
+      const param = k.methods.find((m) => m.name === spec.member)?.params[0]?.type;
+      if (param?.k !== "record") continue;
+      for (const t of cellTemplateOf(param, []))
+        if (!found.some((f) => f.spec === spec.key)) found.push({ spec: spec.key, ...t });
+    }
+  const at = found[0];
+  if (found.length !== 1 || !at || !at.path.length) {
+    problems.push(
+      `${where}: give exactly one @wren-spec a @wren-cell-template boolean field in a list of records with an id (its template columns).`,
+    );
+    return [];
+  }
+  return [
+    {
+      name: "",
+      label: "Cell",
+      via: {
+        kind: "cells",
+        member: "cells",
+        needed: "onCellNeeded",
+        released: "onCellReleased",
+        spec: at.spec,
+        path: at.path,
+        field: at.field,
+      },
+    },
+  ];
+}
+
 /** `@wren-rows`, from the class or the nearest ancestor that declares it. */
 function rowValuesOf(c: ClassIR, classes: ReadonlyMap<string, ClassIR>): DesignRowValues | null {
   const declared = lineage(c, classes).find((k) => k.rowsSetter);
@@ -552,6 +607,8 @@ export async function probeDesigner(
         continue;
       }
       const withDefaults: DesignRow[] = rows.map(({ defaultTag, ...row }) => {
+        // A formula row stores nothing: there is no default to read.
+        if (row.kind === "formula") return { ...row, default: null };
         if (defaultTag !== undefined && defaultTag !== DERIVED_DEFAULT)
           return { ...row, default: literal(defaultTag) };
         const read = widget[row.reader];
@@ -601,6 +658,7 @@ export async function probeDesigner(
         if (flowBy.rowSizes !== undefined && rowOf(flowBy.rowSizes)?.kind !== "text")
           problems.push(`${where}: @wren-container rowSizes=${flowBy.rowSizes} names no text row.`);
       }
+      const cellSlots = cellSlotsOf(c, classes, problems);
       controls.push({
         widget: c.name,
         module: c.module,
@@ -611,10 +669,11 @@ export async function probeDesigner(
         size: size(tag.get("size"), { width: 100, height: 30 }),
         ...(Object.keys(sizing).length ? { sizing } : {}),
         min: size(tag.get("min"), { width: 8, height: 8 }),
-        container: c.control.container ?? (c.control.slots?.length ? "place" : null),
+        container:
+          c.control.container ?? (c.control.slots?.length || cellSlots.length ? "place" : null),
         flow: c.control.flow ?? null,
         ...(flowBy ? { flowBy } : {}),
-        slots: c.control.slots ?? [],
+        slots: [...(c.control.slots ?? []), ...cellSlots],
         rows: withDefaults,
         events,
         ...templateOf(c, classes),

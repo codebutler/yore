@@ -54,6 +54,104 @@ export const SearchFieldDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description:
+        "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
+      key: "cursor",
+      label: "Cursor",
+      description: "The pointer's look over the widget (null: its parent's).",
+      kind: "enum",
+      options: [
+        {
+          value: "default",
+          label: "Default",
+        },
+        {
+          value: "pointer",
+          label: "Pointer",
+        },
+        {
+          value: "text",
+          label: "Text",
+        },
+        {
+          value: "grab",
+          label: "Grab",
+        },
+        {
+          value: "grabbing",
+          label: "Grabbing",
+        },
+        {
+          value: "move",
+          label: "Move",
+        },
+        {
+          value: "cell",
+          label: "Cell",
+        },
+        {
+          value: "copy",
+          label: "Copy",
+        },
+        {
+          value: "crosshair",
+          label: "Crosshair",
+        },
+        {
+          value: "not-allowed",
+          label: "Not allowed",
+        },
+        {
+          value: "none",
+          label: "None",
+        },
+        {
+          value: "zoom-in",
+          label: "Zoom in",
+        },
+        {
+          value: "zoom-out",
+          label: "Zoom out",
+        },
+        {
+          value: "col-resize",
+          label: "Col resize",
+        },
+        {
+          value: "row-resize",
+          label: "Row resize",
+        },
+        {
+          value: "ew-resize",
+          label: "Ew resize",
+        },
+        {
+          value: "ns-resize",
+          label: "Ns resize",
+        },
+        {
+          value: "nesw-resize",
+          label: "Nesw resize",
+        },
+        {
+          value: "nwse-resize",
+          label: "Nwse resize",
+        },
+      ],
+      setter: "cursor",
+      reader: "getCursor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:
@@ -126,6 +224,15 @@ export const SearchFieldDesign: DesignerControl = {
       setter: "margin",
       reader: "getMargin",
       default: "0",
+    },
+    {
+      key: "placeholder",
+      label: "Placeholder",
+      description: "The hint shown while it is empty (and its accessible name).",
+      kind: "text",
+      setter: "placeholder",
+      reader: "getPlaceholder",
+      default: "Find",
     },
     {
       key: "tag",

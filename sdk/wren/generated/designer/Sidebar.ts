@@ -54,6 +54,93 @@ export const SidebarDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "cursor",
+      label: "Cursor",
+      description: "The pointer's look over the widget (null: its parent's).",
+      kind: "enum",
+      options: [
+        {
+          value: "default",
+          label: "Default",
+        },
+        {
+          value: "pointer",
+          label: "Pointer",
+        },
+        {
+          value: "text",
+          label: "Text",
+        },
+        {
+          value: "grab",
+          label: "Grab",
+        },
+        {
+          value: "grabbing",
+          label: "Grabbing",
+        },
+        {
+          value: "move",
+          label: "Move",
+        },
+        {
+          value: "cell",
+          label: "Cell",
+        },
+        {
+          value: "copy",
+          label: "Copy",
+        },
+        {
+          value: "crosshair",
+          label: "Crosshair",
+        },
+        {
+          value: "not-allowed",
+          label: "Not allowed",
+        },
+        {
+          value: "none",
+          label: "None",
+        },
+        {
+          value: "zoom-in",
+          label: "Zoom in",
+        },
+        {
+          value: "zoom-out",
+          label: "Zoom out",
+        },
+        {
+          value: "col-resize",
+          label: "Col resize",
+        },
+        {
+          value: "row-resize",
+          label: "Row resize",
+        },
+        {
+          value: "ew-resize",
+          label: "Ew resize",
+        },
+        {
+          value: "ns-resize",
+          label: "Ns resize",
+        },
+        {
+          value: "nesw-resize",
+          label: "Nesw resize",
+        },
+        {
+          value: "nwse-resize",
+          label: "Nwse resize",
+        },
+      ],
+      setter: "cursor",
+      reader: "getCursor",
+      default: null,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:
@@ -127,6 +214,16 @@ export const SidebarDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "groups",
+      label: "Groups",
+      description:
+        "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
+      kind: "formula",
+      setter: "groups",
+      reader: "getGroups",
+      default: null,
+    },
+    {
       key: "itemLabels",
       label: "Items",
       description: "Replaces the rows with one per label, in one group (its id is the label).",
@@ -164,6 +261,15 @@ export const SidebarDesign: DesignerControl = {
       default: "",
     },
     {
+      key: "value",
+      label: "Value",
+      description: "Picks the row whose id is `value` (null: none).",
+      kind: "text",
+      setter: "value",
+      reader: "getValue",
+      default: null,
+    },
+    {
       key: "visible",
       label: "Visible",
       description: "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
@@ -179,6 +285,11 @@ export const SidebarDesign: DesignerControl = {
       description:
         "Runs when the user picks a row — the one already picked included — with its id.",
       sample: "SidebarChangeEvent",
+    },
+    {
+      name: "ItemContextMenu",
+      description: "Runs when a row is right-clicked, with its id and where.",
+      sample: "SidebarItemContext",
     },
     {
       name: "DragStart",

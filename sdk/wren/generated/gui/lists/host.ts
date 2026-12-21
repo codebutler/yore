@@ -13,8 +13,11 @@ import * as D from "./index.ts";
 import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
 import type { ListViewItem as U_ListViewItem } from "../../../../gui/internal/widgets/list-view.ts";
+import type { SidebarGroup as U_SidebarGroup } from "../../../../gui/internal/widgets/sidebar.ts";
+import type { SidebarItemSpec as U_SidebarItemSpec } from "../../../../gui/internal/widgets/sidebar.ts";
 import { membersText } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
+import { wrapBox } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
@@ -184,6 +187,11 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
         const r = o.visibleRowIds();
         return [...r];
       },
+      getRowWidgets: (_a, _c) => {
+        const r = o.getRowWidgets();
+        return r.map((x) => wrapWidget.wrap(x));
+      },
+      visibleRange: (_a, _c) => o.visibleRange(),
     },
     events: {
       ...base.events,
@@ -215,6 +223,16 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
       RowBuilt: (fire) => {
         o.onRowBuilt((p0) => {
           fire({ e: { id: p0 } });
+        });
+      },
+      CellNeeded: (fire) => {
+        o.onCellNeeded((p0) => {
+          fire({ e: { key: p0.key, column: p0.column, cell: wrapBox.wrap(p0.cell) } });
+        });
+      },
+      CellReleased: (fire) => {
+        o.onCellReleased((p0) => {
+          fire({ e: { key: p0.key, column: p0.column, cell: wrapBox.wrap(p0.cell) } });
         });
       },
     },
@@ -901,6 +919,29 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      groups: (a, _c) => {
+        o.groups(
+          a.groups == null
+            ? null
+            : a.groups.map((x) =>
+                ((r) => ({
+                  ...compact(r),
+                  items: r.items.map((x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
+                      trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                    }))(x),
+                  ),
+                  extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
+                }))(x),
+              ),
+        );
+      },
+      getGroups: (_a, _c) => {
+        const r = o.getGroups();
+        return r.map((x) => out_SidebarGroup(x) as never);
+      },
       itemLabels: (a, _c) => {
         o.itemLabels([...a.labels]);
       },
@@ -939,6 +980,18 @@ export const wrapSidebar = handleClass(D.Sidebar, M.Sidebar, membersSidebar);
 function out_ListViewItem(v: unknown): unknown {
   const r = v as U_ListViewItem;
   return { ...r, leading: r.leading == null ? r.leading : wrapWidgetNode.wrap(r.leading) };
+}
+function out_SidebarGroup(v: unknown): unknown {
+  const r = v as U_SidebarGroup;
+  return {
+    ...r,
+    items: r.items.map((x) => out_SidebarItemSpec(x)),
+    extra: r.extra == null ? r.extra : wrapWidget.wrap(r.extra),
+  };
+}
+function out_SidebarItemSpec(v: unknown): unknown {
+  const r = v as U_SidebarItemSpec;
+  return { ...r, trailing: r.trailing == null ? r.trailing : wrapWidget.wrap(r.trailing) };
 }
 
 /** This module's bindings (its service, its values' host members). */

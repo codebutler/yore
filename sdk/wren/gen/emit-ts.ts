@@ -271,6 +271,7 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "cells") return "return Signal.cells_(this, column, render)";
   if (fn.vm?.kind === "items") {
     if (fn.vm.values)
       return `return Signal.valueRows_(this, source, render) {|rows| this.${fn.vm.values}(rows) }`;
@@ -965,6 +966,12 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (t.k === "void") return expr;
   if (!t.optional) return inner(expr);
+  // A value or record holding handles is converted when present (its
+  // conversion keeps an absent one as it is), like a handle.
+  if ((t.k === "value" || t.k === "record") && carriesHandle(t, cx)) {
+    cx.helpers.add("nul");
+    return `(nul(${outConv(expr, t, cx)}) as never)`;
+  }
   if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") {
     cx.helpers.add("nul");
     return `nul(${expr})`;

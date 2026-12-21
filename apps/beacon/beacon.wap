@@ -1,0 +1,1348 @@
+version: 14
+project:
+  name: Beacon
+  description: Feed reader — follow people's YoreNet feeds and RSS feeds, publish your own.
+  keywords:
+    - rss
+    - news
+    - feed
+    - reader
+    - subscribe
+    - blog
+    - devlog
+    - posts
+    - beacon
+  defaultTarget: beacon
+  icon: rss-square
+  app:
+    closeToTray: true
+    entries:
+      - id: beacon
+        label: Beacon
+        kind: app
+        category: internet
+        startup: f_beacon
+windows:
+  - id: f_beacon
+    window:
+      name: BeaconWindow
+      text: Beacon
+      width: 720
+      height: 520
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 720
+        height: 520
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_toolbarStandIn
+        type: Box
+        name: toolbarStandIn
+        width: 720
+        height: 30
+        tabIndex: 1
+        parent: c_root
+        props:
+          flow: row
+          items: center
+          justify: end
+          padding: "0 6"
+          widthSizing: fill
+      - id: c_search
+        type: SearchField
+        name: searchField
+        width: 240
+        height: 22
+        tabIndex: 2
+        parent: c_toolbarStandIn
+        handlers:
+          Input: searchTyped
+        props:
+          background: input
+          borderColor: foreground@0.25
+          placeholder: Search posts…
+      - id: c_dock
+        type: DockLayout
+        name: dock
+        width: 720
+        height: 464
+        tabIndex: 3
+        parent: c_root
+        props:
+          heightSizing: fill
+          panelNames: Feeds
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Feeds\"],\"active\":\"Feeds\"},{\"kind\":\"center\"}],\"sizes\":[180,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
+          widthSizing: fill
+        mobile:
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"center\"},\"hidden\":[\"Feeds\"],\"lastPosition\":{\"Feeds\":{\"kind\":\"beside\",\"of\":[\"\\u0000center\"],\"side\":\"left\",\"px\":180}},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
+      - id: c_feeds
+        type: Sidebar
+        name: feedList
+        x: 0
+        y: 0
+        width: 180
+        height: 464
+        tabIndex: 4
+        parent: c_dock
+        slot: Feeds
+        handlers:
+          Change: feedPicked
+          ItemContextMenu: feedMenu
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_split
+        type: SplitView
+        name: split
+        x: 0
+        y: 0
+        width: 540
+        height: 464
+        tabIndex: 5
+        parent: c_dock
+        slot: center
+        props:
+          heightSizing: fill
+          position: 240
+          widthSizing: fill
+      - id: c_listPane
+        type: Box
+        name: listPane
+        x: 0
+        y: 0
+        width: 240
+        height: 464
+        tabIndex: 6
+        parent: c_split
+        slot: a
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_loading
+        type: Box
+        name: loadingRow
+        width: 240
+        height: 30
+        tabIndex: 7
+        parent: c_listPane
+        binds:
+          visible: BeaconView.loadingText(summary.value, feed.value, headlines.value.count) != ""
+        props:
+          flow: row
+          gap: 8
+          items: center
+          padding: "6 10"
+          widthSizing: fill
+      - id: c_loadingBar
+        type: Progress
+        name: loadingBar
+        width: 80
+        height: 12
+        tabIndex: 8
+        parent: c_loading
+        props: {}
+      - id: c_loadingText
+        type: Text
+        name: loadingText
+        width: 140
+        height: 20
+        tabIndex: 9
+        parent: c_loading
+        binds:
+          text: BeaconView.loadingText(summary.value, feed.value, headlines.value.count)
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: fill
+      - id: c_list
+        type: ListView
+        name: postList
+        x: 0
+        y: 0
+        width: 240
+        height: 434
+        tabIndex: 10
+        parent: c_listPane
+        binds:
+          empty: BeaconView.emptyText(feed.value, query.value)
+          items: headlines
+          selected:
+            formula: picked
+            twoWay: true
+        props:
+          bordered: false
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_row
+        type: Box
+        name: postRow
+        x: 0
+        y: 0
+        width: 240
+        height: 40
+        tabIndex: 11
+        parent: c_list
+        handlers:
+          MouseDown: postPressed
+        props:
+          widthSizing: fill
+      - id: c_dot
+        type: Box
+        name: unreadDot
+        x: 8
+        y: 10
+        width: 7
+        height: 7
+        tabIndex: 12
+        parent: c_row
+        binds:
+          opacity: "unread.value.contains(item.id) ? 1 : 0"
+        props:
+          background: accent
+          rounded: 4
+      - id: c_rowTitle
+        type: Text
+        name: rowTitle
+        x: 23
+        y: 4
+        width: 209
+        height: 18
+        tabIndex: 13
+        parent: c_row
+        binds:
+          font: BeaconView.titleFont(unread.value.contains(item.id))
+          text: item.title
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: fill
+      - id: c_rowMeta
+        type: Text
+        name: rowMeta
+        x: 23
+        y: 22
+        width: 209
+        height: 16
+        tabIndex: 14
+        parent: c_row
+        binds:
+          text: item.byline
+        props:
+          ellipsis: true
+          foreground: foreground@0.55
+          nowrap: true
+          widthSizing: fill
+      - id: c_reader
+        type: Box
+        name: readerPane
+        x: 0
+        y: 0
+        width: 300
+        height: 464
+        tabIndex: 16
+        parent: c_split
+        slot: b
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_empty
+        type: EmptyState
+        name: emptyReader
+        width: 300
+        height: 464
+        tabIndex: 17
+        parent: c_reader
+        binds:
+          visible: "!composing.value && article.value == null"
+        props:
+          heightSizing: fill
+          text: Select a post to read.
+          widthSizing: fill
+      - id: c_article
+        type: Box
+        name: articleBox
+        width: 300
+        height: 464
+        tabIndex: 18
+        parent: c_reader
+        binds:
+          visible: "!composing.value && article.value != null"
+        props:
+          flow: column
+          heightSizing: fill
+          scrolling: both
+          widthSizing: fill
+      - id: c_articleTitle
+        type: Text
+        name: articleTitle
+        width: 272
+        height: 28
+        tabIndex: 19
+        parent: c_article
+        binds:
+          text: "article.value == null ? \"\" : article.value.title"
+        props:
+          heightSizing: hug
+          margin: "12 14 4 14"
+          style: heading2
+          widthSizing: fill
+      - id: c_metaRow
+        type: Box
+        name: metaRow
+        width: 300
+        height: 32
+        tabIndex: 20
+        parent: c_article
+        props:
+          borderColor: foreground@0.15
+          borderEdges: bottom
+          bordered: true
+          flow: row
+          gap: 8
+          items: center
+          padding: "0 14 6 14"
+          widthSizing: fill
+      - id: c_articleMeta
+        type: Text
+        name: articleMeta
+        width: 200
+        height: 20
+        tabIndex: 21
+        parent: c_metaRow
+        binds:
+          text: "article.value == null ? \"\" : article.value.byline"
+        props:
+          foreground: foreground@0.6
+          widthSizing: fill
+      - id: c_subscribe
+        type: Button
+        name: subscribeButton
+        width: 84
+        height: 24
+        tabIndex: 22
+        parent: c_metaRow
+        handlers:
+          Click: subscribeClick
+        binds:
+          visible: article.value != null && article.value.followable
+        props:
+          text: Subscribe
+      - id: c_articleScroll
+        type: Box
+        name: articleScroll
+        width: 300
+        height: 400
+        tabIndex: 23
+        parent: c_article
+        binds:
+          visible: article.value != null && article.value.html == ""
+        props:
+          flow: column
+          heightSizing: fill
+          padding: "8 14"
+          scrolling: both
+          widthSizing: fill
+      - id: c_articleDoc
+        type: MarkdownView
+        name: articleDoc
+        width: 272
+        height: 380
+        tabIndex: 24
+        parent: c_articleScroll
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_articleFrame
+        type: WebView
+        name: articleFrame
+        width: 300
+        height: 400
+        tabIndex: 25
+        parent: c_article
+        binds:
+          visible: article.value != null && article.value.html != ""
+        props:
+          background: window
+          bordered: false
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_composer
+        type: Box
+        name: composer
+        width: 300
+        height: 464
+        tabIndex: 26
+        parent: c_reader
+        binds:
+          visible: composing.value
+        props:
+          flow: column
+          gap: 8
+          heightSizing: fill
+          padding: 12
+          scrolling: both
+          widthSizing: fill
+      - id: c_postTitle
+        type: Input
+        name: postTitle
+        width: 276
+        height: 26
+        tabIndex: 27
+        parent: c_composer
+        binds:
+          value:
+            formula: draftTitle
+            twoWay: true
+        props:
+          maxLen: 200
+          placeholder: Post title
+          widthSizing: fill
+      - id: c_composeMode
+        type: Segmented
+        name: composeTabs
+        width: 276
+        height: 26
+        tabIndex: 28
+        parent: c_composer
+        handlers:
+          Change: composeModeChanged
+        binds:
+          value: composeMode.value
+        props:
+          segmentLabels: |-
+            Write
+            Preview
+          value: Write
+          variant: subtle
+          widthSizing: fill
+      - id: c_postBody
+        type: TextArea
+        name: postBody
+        width: 276
+        height: 300
+        tabIndex: 29
+        parent: c_composer
+        binds:
+          value:
+            formula: draftBody
+            twoWay: true
+          visible: composeMode.value == "Write"
+        props:
+          heightSizing: fill
+          placeholder: Write your post… Markdown supported.
+          widthSizing: fill
+      - id: c_previewScroll
+        type: Box
+        name: previewScroll
+        width: 276
+        height: 300
+        tabIndex: 30
+        parent: c_composer
+        binds:
+          visible: composeMode.value == "Preview" && preview.value != null && preview.value.html == ""
+        props:
+          bordered: true
+          borderColor: foreground@0.2
+          flow: column
+          heightSizing: fill
+          padding: "8 10"
+          scrolling: both
+          widthSizing: fill
+      - id: c_previewDoc
+        type: MarkdownView
+        name: previewDoc
+        width: 256
+        height: 280
+        tabIndex: 31
+        parent: c_previewScroll
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_previewFrame
+        type: WebView
+        name: previewFrame
+        width: 276
+        height: 300
+        tabIndex: 32
+        parent: c_composer
+        binds:
+          visible: composeMode.value == "Preview" && preview.value != null && preview.value.html != ""
+        props:
+          background: window
+          bordered: false
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_composeActions
+        type: Box
+        name: composeActions
+        width: 276
+        height: 28
+        tabIndex: 33
+        parent: c_composer
+        props:
+          flow: row
+          gap: 8
+          justify: end
+          widthSizing: fill
+      - id: c_cancel
+        type: Button
+        name: cancelButton
+        width: 80
+        height: 26
+        tabIndex: 34
+        parent: c_composeActions
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+      - id: c_publish
+        type: Button
+        name: publishButton
+        width: 80
+        height: 26
+        tabIndex: 35
+        parent: c_composeActions
+        handlers:
+          Click: publishClick
+        binds:
+          enabled: draftTitle.value.trim() != ""
+        props:
+          text: Publish
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        width: 720
+        height: 26
+        tabIndex: 36
+        parent: c_root
+        props:
+          widthSizing: fill
+      - id: c_statusText
+        type: Text
+        name: statusText
+        width: 400
+        height: 20
+        tabIndex: 37
+        parent: c_statusBar
+        binds:
+          text: BeaconView.status(summary.value)
+        props: {}
+      - id: c_throbber
+        type: Throbber
+        name: feedsLoading
+        width: 16
+        height: 16
+        tabIndex: 38
+        parent: c_statusBar
+        binds:
+          loading: summary.value != null && summary.value.loadingIds.count > 0
+          visible: summary.value != null && summary.value.loadingIds.count > 0
+        props:
+          tooltip: Updating feeds…
+      - id: c_statusSpacer
+        type: Spacer
+        name: statusSpacer
+        width: 8
+        height: 20
+        tabIndex: 39
+        parent: c_statusBar
+        props:
+          widthSizing: fill
+      - id: c_panelsButton
+        type: Button
+        name: panelsButton
+        width: 28
+        height: 22
+        tabIndex: 40
+        parent: c_statusBar
+        props:
+          iconName: sidebar
+          look: tool
+          text: ""
+          tooltip: Panels
+    tray:
+      - id: t_reader
+        kind: Signal
+        name: reader
+        type: NewsReader or Null
+        value: "null"
+      - id: t_summary
+        kind: Signal
+        name: summary
+        type: NewsSummary or Null
+        value: "null"
+      - id: t_posts
+        kind: Signal
+        name: postsVersion
+        type: Num
+        value: "0"
+      - id: t_reads
+        kind: Signal
+        name: readVersion
+        type: Num
+        value: "0"
+      - id: t_feed
+        kind: Signal
+        name: feed
+        type: String
+        value: "\"all\""
+      - id: t_query
+        kind: Signal
+        name: query
+        type: String
+        value: "\"\""
+      - id: t_picked
+        kind: Signal
+        name: picked
+        type: NewsHeadline or Null
+        value: "null"
+      - id: t_pickedId
+        kind: Signal
+        name: pickedId
+        type: String or Null
+        value: "null"
+      - id: t_composing
+        kind: Signal
+        name: composing
+        type: Bool
+        value: "false"
+      - id: t_composeMode
+        kind: Signal
+        name: composeMode
+        type: String
+        value: "\"Write\""
+      - id: t_draftTitle
+        kind: Signal
+        name: draftTitle
+        type: String
+        value: "\"\""
+      - id: t_draftBody
+        kind: Signal
+        name: draftBody
+        type: String
+        value: "\"\""
+      - id: t_showing
+        kind: Signal
+        name: showing
+        type: Bool
+        value: "true"
+      - id: t_headlines
+        kind: Computed
+        name: headlines
+        type: List(of NewsHeadline)
+        formula: BeaconView.headlines(reader.value, feed.value, query.value, postsVersion.value)
+      - id: t_unread
+        kind: Computed
+        name: unread
+        type: List(of String)
+        formula: BeaconView.unread(reader.value, feed.value, postsVersion.value + readVersion.value)
+      - id: t_article
+        kind: Computed
+        name: article
+        type: NewsArticle or Null
+        formula: BeaconView.article(reader.value, pickedId.value, postsVersion.value)
+      - id: t_groups
+        kind: Computed
+        name: sidebarGroups
+        type: List(of SidebarGroup)
+        formula: BeaconView.groups(summary.value)
+      - id: t_articleDoc
+        kind: Computed
+        name: articleDocument
+        type: StyledDocument
+        formula: BeaconView.document(article.value)
+      - id: t_previewDoc
+        kind: Computed
+        name: previewDocument
+        type: StyledDocument
+        formula: BeaconView.document(preview.value)
+      - id: t_articleHtml
+        kind: Computed
+        name: articleHtml
+        type: String
+        formula: "article.value == null ? \"\" : article.value.html"
+      - id: t_preview
+        kind: Computed
+        name: preview
+        type: NewsArticle or Null
+        formula: BeaconView.preview(reader.value, composeMode.value, draftTitle.value, draftBody.value)
+      - id: t_previewHtml
+        kind: Computed
+        name: previewHtml
+        type: String
+        formula: "preview.value == null ? \"\" : preview.value.html"
+    commands:
+      - id: m_refresh
+        name: refresh
+        text: Refresh
+        icon: reload
+        group: Feed
+        handler: refreshRun
+        binds:
+          enabled: reader.value != null
+      - id: m_compose
+        name: compose
+        text: New Post
+        icon: edit
+        group: Feed
+        handler: composeRun
+        binds:
+          enabled: reader.value != null
+      - id: m_follow
+        name: follow
+        text: Follow…
+        icon: plus
+        group: Feed
+        handler: followRun
+        binds:
+          enabled: reader.value != null
+      - id: m_markAllRead
+        name: markAllRead
+        text: Mark All Read
+        icon: check
+        group: Feed
+        handler: markAllReadRun
+        binds:
+          enabled: reader.value != null && unread.value.count > 0
+      - id: m_unfollow
+        name: unfollow
+        text: Unsubscribe…
+        icon: minus
+        group: Feed
+        handler: unfollowRun
+        binds:
+          enabled: BeaconView.isFollowed(summary.value, feed.value)
+      - id: m_share
+        name: shareFeed
+        text: Copy Feed Link
+        icon: link
+        group: Share
+        handler: shareFeedRun
+        binds:
+          enabled: reader.value != null
+      - id: m_toggleRead
+        name: toggleRead
+        text: Mark as Read
+        icon: eye
+        group: Post
+        handler: toggleReadRun
+        binds:
+          enabled: picked.value != null
+          text: "picked.value != null && !unread.value.contains(picked.value.id) ? \"Mark as Unread\" : \"Mark as Read\""
+      - id: m_copyPostLink
+        name: copyPostLink
+        text: Copy Link to Post
+        icon: link
+        group: Post
+        handler: copyPostLinkRun
+        binds:
+          enabled: picked.value != null
+      - id: m_deletePost
+        name: deletePost
+        text: Delete Post…
+        icon: delete
+        group: Post
+        handler: deletePostRun
+        binds:
+          enabled: picked.value != null && picked.value.mine
+    titleCommands:
+      - shareFeed
+    toolbar:
+      entries:
+        - refresh
+        - compose
+        - follow
+        - separator
+        - markAllRead
+        - shareFeed
+        - flexible-space
+        - search
+    popups:
+      - id: p_post
+        name: postPopup
+        items:
+          - toggleRead
+          - copyPostLink
+          - separator
+          - deletePost
+      - id: p_feed
+        name: feedPopup
+        items:
+          - markAllRead
+          - separator
+          - unfollow
+    code: |
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Box, Button, MouseSample, PressSample, SearchField, SearchFieldInputEvent, Window, WindowLoadEvent, WindowShowingChangeEvent, WindowUnloadEvent
+      import "gui/toolbar-item" for ToolbarItem
+      import "gui/bars" for Segmented, SegmentedChangeEvent
+      import "gui/lists" for Sidebar, SidebarChangeEvent, SidebarItemContext
+      import "net/yorenews" for NewsHeadline, NewsReader, YoreNews
+      import "std/signal" for Signal
+      import "system/clipboard" for Clipboard
+      import "system/dialog" for Dialog
+      import "system/program" for Program, UrlEvent
+      import "system/tray" for Tray
+
+      // The reader is YoreNews (net/yorenews): the feeds followed, their
+      // posts and read marks. Its summary is a cell the sidebar, the status
+      // bar and the tray follow; postsVersion and readVersion count its
+      // changes, so the headlines, the unread marks and the article are
+      // Computeds that read it again when it says something changed. The
+      // picked headline is kept by id (pickedId): a change of posts makes
+      // new headlines, and the pick moves to the new copy.
+      class BeaconWindow is Window {
+        _news as NewsReader or Null
+        _stops as List(of Fn)
+
+        formLoad(e as WindowLoadEvent) {
+          _stops = []
+          _news = null
+          // A form's toolbar holds its commands; the search field is a
+          // control, offered to it as a toolbar item under the name its
+          // arrangement gives it. Its designed row only stands in for the
+          // toolbar in the designer.
+          this.addToolbarItem(ToolbarItem.new("search", "Search").content(searchField))
+          toolbarStandIn.visible = false
+          dock.configurePanel({"id": "Feeds", "title": "Feeds", "icon": "rss-square", "minWidth": 140})
+          dock.floating()
+          panelsButton.menu(dock.viewMenu())
+          // A post is a page only sandboxed: its scripts never run. The
+          // sandbox is set before the first page is given.
+          // The rows the designer has no row for are bound here: the
+          // sidebar's groups and pick, and the documents shown.
+          feedList.bindGroups(sidebarGroups)
+          feedList.bindValue(feed)
+          articleDoc.bindDocument(articleDocument)
+          previewDoc.bindDocument(previewDocument)
+          articleFrame.sandbox({"sameOrigin": true})
+          articleFrame.bindDocument(articleHtml)
+          previewFrame.sandbox({"sameOrigin": true})
+          previewFrame.bindDocument(previewHtml)
+          var news = YoreNews.open()
+          _news = news
+          reader.set(news)
+          summary.set(news.summary())
+          news.onChange {|change|
+            if (change.posts) postsVersion.set(postsVersion.value + 1)
+            if (change.read) readVersion.set(readVersion.value + 1)
+            summary.set(news.summary())
+          }
+          Tray.add({"id": "beacon", "label": "Beacon", "icon": "px-rss-square"})
+          Tray.onClick("beacon") {|click|
+            if (showing.value) {
+              this.hide()
+            } else {
+              this.show()
+            }
+          }
+          this.onShowingChange {|change as WindowShowingChangeEvent| showing.set(change.showing) }
+          // The tray asks for attention while posts wait unread and the
+          // window is out of sight.
+          _stops.add(Signal.effect {
+            var s = summary.value
+            var attention = s != null && s.totalUnread > 0 && !showing.value
+            Signal.untrack { Tray.update("beacon", {"attention": attention}) }
+          })
+          // The pick: a headline picked in the list opens it (and marks it
+          // read); a new copy of the picked headline is picked again.
+          _stops.add(Signal.effect {
+            var list = headlines.value
+            var p = picked.value
+            Signal.untrack { follow_(list, p) }
+          })
+          Program.onUrl {|event as UrlEvent| openUrl(event.url) }
+          var launched = Program.launchUrl()
+          if (launched != null) openUrl(launched)
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          for (stop in _stops) stop.call()
+          Tray.remove("beacon")
+          if (_news != null) _news.close()
+        }
+
+        // Open a beacon: link: a post, or a feed to follow.
+        openUrl(url as String) {
+          var news = _news
+          if (news == null) return
+          var target = news.openLink(url)
+          this.show()
+          if (target.post != null) {
+            feed.set("all")
+            open_(target.post)
+          } else if (target.feed != null) {
+            feed.set(target.feed)
+          }
+        }
+
+        searchTyped(e as SearchFieldInputEvent(of SearchField)) { query.set(e.value) }
+
+        feedPicked(e as SidebarChangeEvent(of Sidebar)) { pickFeed_(e.value) }
+
+        feedMenu(e as SidebarItemContext(of Sidebar)) {
+          if (!BeaconView.isFeedRow(e.id)) return
+          pickFeed_(e.id)
+          this.popupMenu(feedPopup)
+        }
+
+        postPressed(e as MouseSample(of Box), item as NewsHeadline, index as Num) {
+          if (e.button != "right") return
+          picked.set(item)
+          this.popupMenu(postPopup)
+        }
+
+        subscribeClick(e as PressSample(of Button)) {
+          var news = _news
+          var shown = article.value
+          if (news == null) return
+          if (shown == null) return
+          news.follow(shown.feed)
+        }
+
+        composeModeChanged(e as SegmentedChangeEvent(of Segmented)) { composeMode.set(e.value) }
+
+        cancelClick(e as PressSample(of Button)) { composing.set(false) }
+
+        publishClick(e as PressSample(of Button)) {
+          var news = _news
+          if (news == null || draftTitle.value.trim() == "") return
+          var id = news.publish(draftTitle.value.trim(), draftBody.value)
+          composing.set(false)
+          draftTitle.set("")
+          draftBody.set("")
+          composeMode.set("Write")
+          feed.set("mine")
+          open_(id)
+        }
+
+        refreshRun(e as CommandRunEvent) {
+          if (_news != null) _news.refresh()
+        }
+
+        composeRun(e as CommandRunEvent) {
+          composeMode.set("Write")
+          composing.set(true)
+          postTitle.focus()
+        }
+
+        followRun(e as CommandRunEvent) {
+          var news = _news
+          if (news == null) return
+          var answer = Dialog.prompt("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:",
+            {"title": "Follow Feed", "okLabel": "Follow"})
+          if (answer == null || answer.trim() == "") return
+          var problem = news.followProblem(answer.trim())
+          if (problem != null) {
+            Dialog.alert(problem, {"title": "Follow Feed"})
+            return
+          }
+          feed.set(news.follow(answer.trim()))
+        }
+
+        markAllReadRun(e as CommandRunEvent) {
+          if (_news != null) _news.markFeedRead(feed.value)
+        }
+
+        unfollowRun(e as CommandRunEvent) {
+          var news = _news
+          var id = feed.value
+          if (news == null || !BeaconView.isFollowed(summary.value, id)) return
+          var name = BeaconView.feedName(summary.value, id)
+          if (!Dialog.confirm("Unsubscribe from “%(name)”?", {"title": "Unsubscribe", "okLabel": "Unsubscribe"})) return
+          news.unfollow(id)
+          feed.set("all")
+        }
+
+        shareFeedRun(e as CommandRunEvent) {
+          if (_news == null) return
+          copy_(_news.feedLink(), "A link to your feed has been copied to the clipboard.",
+            "Copy this link to share your feed:", "Share Feed")
+        }
+
+        toggleReadRun(e as CommandRunEvent) {
+          var news = _news
+          var p = picked.value
+          if (news == null) return
+          if (p == null) return
+          news.markRead(p.id, unread.value.contains(p.id))
+        }
+
+        copyPostLinkRun(e as CommandRunEvent) {
+          var news = _news
+          var p = picked.value
+          if (news == null) return
+          if (p == null) return
+          copy_(news.postLink(p.id), "A link to this post has been copied to the clipboard.",
+            "Copy this link to share the post:", "Copy Link")
+        }
+
+        deletePostRun(e as CommandRunEvent) {
+          var news = _news
+          var p = picked.value
+          if (news == null) return
+          if (p == null) return
+          if (!p.mine) return
+          var ok = Dialog.confirm("Delete this post? It's removed from your device, but peers who already received it keep their copy.",
+            {"title": "Delete Post", "okLabel": "Delete"})
+          if (!ok) return
+          news.deletePost(p.id)
+        }
+
+        // A sidebar row: a feed to show, or a person to discover (followed,
+        // then shown).
+        pickFeed_(row as String) {
+          var news = _news
+          if (news == null) return
+          var id = row
+          if (row.startsWith(BeaconView.DISCOVER)) {
+            id = row.replace(BeaconView.DISCOVER, "")
+            news.follow(id)
+          }
+          if (id != feed.value) {
+            pickedId.set(null)
+            picked.set(null)
+          }
+          feed.set(id)
+        }
+
+        follow_(list as List(of NewsHeadline), p as NewsHeadline or Null) {
+          if (p != null) {
+            if (p.id != pickedId.value) open_(p.id)
+            return
+          }
+          // The list let go of the pick: its headline has a new copy.
+          var id = pickedId.value
+          if (id == null) return
+          var copy = BeaconView.find(list, id)
+          if (copy != null) picked.set(copy)
+        }
+
+        // Show a post, and mark it read.
+        open_(id as String) {
+          composing.set(false)
+          pickedId.set(id)
+          // A new post opens at its top.
+          articleScroll.scrollTo(0, 0)
+          var copy = BeaconView.find(headlines.value, id)
+          if (copy != null && picked.value != copy) picked.set(copy)
+          if (_news != null) _news.markRead(id, true)
+        }
+
+        copy_(link as String, done as String, ask as String, title as String) {
+          var failed = Fiber.new { Clipboard.write(link) }.try()
+          if (failed == null) {
+            Dialog.alert(done, {"title": title})
+          } else {
+            Dialog.prompt(ask, {"title": title, "defaultValue": link})
+          }
+        }
+      }
+modules:
+  - id: m_view
+    name: BeaconModel
+    code: |
+      import "gui/styled-document" for StyledDocument
+      import "std/font" for Font
+      import "net/yorenews" for NewsArticle, NewsFeed, NewsHeadline, NewsPeer, NewsReader, NewsSummary
+
+      // What the window shows of YoreNews, as functions of the reader and
+      // its summary.
+      class BeaconView {
+        // A Discover row's id is this, then the person's key.
+        static DISCOVER { "discover:" }
+
+        static headlines(news as NewsReader or Null, feed as String, query as String, version as Num) as List(of NewsHeadline) {
+          if (news == null) return []
+          return news.headlines(feed, query)
+        }
+
+        static unread(news as NewsReader or Null, feed as String, version as Num) as List(of String) {
+          if (news == null) return []
+          return news.unreadIn(feed)
+        }
+
+        static article(news as NewsReader or Null, id as String or Null, version as Num) as NewsArticle or Null {
+          if (news == null || id == null) return null
+          return news.article(id)
+        }
+
+        static preview(news as NewsReader or Null, mode as String, title as String, body as String) as NewsArticle or Null {
+          if (news == null || mode != "Preview") return null
+          return news.preview(title, body)
+        }
+
+        // A headline's title is bold while the post is unread.
+        static titleFont(unread as Bool) as Font { Font.default().withBold(unread) }
+
+        static document(shown as NewsArticle or Null) as StyledDocument {
+          if (shown == null) return StyledDocument.styledDocument([])
+          return shown.document
+        }
+
+        static find(list as List(of NewsHeadline), id as String) as NewsHeadline or Null {
+          for (h in list) if (h.id == id) return h
+          return null
+        }
+
+        // The sidebar's rows: the three views, the feeds followed, and the
+        // people seen on YoreNet who are not followed yet. Map literals of
+        // SidebarGroup's fields, so a bare List (SidebarGroup is a value
+        // class, which a Map literal does not fit).
+        static groups(s as NewsSummary or Null) as List {
+          if (s == null) return []
+          var top = [
+            BeaconView.row("all", "All Items", s.allUnread),
+            BeaconView.row("public", "Public Feeds", s.publicUnread),
+            BeaconView.row("mine", "My Feed", 0)
+          ]
+          var feeds = s.feeds.map {|f| BeaconView.row(f.id, f.title, f.unread) }.toList
+          if (feeds.count == 0) feeds = [{"id": "no-feeds", "label": "No feeds yet", "disabled": true}]
+          var groups = [{"items": top}, {"header": "Subscriptions", "items": feeds}]
+          if (s.discover.count > 0) {
+            groups.add({"header": "Discover", "items": s.discover.map {|p| BeaconView.person(p) }.toList})
+          }
+          return groups
+        }
+
+        static row(id as String, label as String, unread as Num) as Map {
+          if (unread > 0) return {"id": id, "label": label, "badgeCount": unread}
+          return {"id": id, "label": label}
+        }
+
+        static person(p as NewsPeer) as Map {
+          if (p.online) {
+            return {"id": BeaconView.DISCOVER + p.pubkey, "label": p.name, "leadingDot": true,
+              "leadingDotTooltip": "online now", "trailingIcon": "plus"}
+          }
+          return {"id": BeaconView.DISCOVER + p.pubkey, "label": p.name, "trailingIcon": "plus"}
+        }
+
+        // Whether a sidebar row is a feed of posts (not a placeholder or a
+        // person to discover).
+        static isFeedRow(id as String) as Bool { id != "no-feeds" && !id.startsWith(BeaconView.DISCOVER) }
+
+        static isFollowed(s as NewsSummary or Null, id as String) as Bool {
+          if (s == null) return false
+          return s.feeds.any {|f| f.id == id }
+        }
+
+        static feedName(s as NewsSummary or Null, id as String) as String {
+          if (s != null) {
+            for (f in s.feeds) if (f.id == id) return f.title
+          }
+          return id
+        }
+
+        static emptyText(feed as String, query as String) as String {
+          if (query.trim() != "") return "No matching posts. Try a different search."
+          if (feed == "mine") return "You haven't posted yet. Use the compose button to publish."
+          if (feed == "public") return "No public posts seen yet. They'll appear here as peers broadcast."
+          return "No posts yet. Subscribe to a feed or wait for posts to arrive."
+        }
+
+        // "Loading <feed>…" while the feed shown (or, for All Items, any
+        // feed) is loading and nothing is listed yet.
+        static loadingText(s as NewsSummary or Null, feed as String, shown as Num) as String {
+          if (s == null || shown > 0 || s.loadingIds.count == 0) return ""
+          if (feed == "all") return "Loading %(s.loading.join(", "))…"
+          for (i in 0...s.loadingIds.count) {
+            if (s.loadingIds[i] == feed) return "Loading %(s.loading[i])…"
+          }
+          return ""
+        }
+
+        static status(s as NewsSummary or Null) as String {
+          if (s == null) return ""
+          var bits = [s.network, s.online == 1 ? "1 feed online" : "%(s.online) feeds online"]
+          if (s.totalUnread > 0) bits.add("%(s.totalUnread) unread")
+          return bits.join(" · ")
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Beacon
+
+      Feeds over **YoreNews** — and RSS.
+
+      A feed reader with an old-school RSS feel. Feeds come from two backends:
+      **people** (a feed is a peer's key; subscribing means following that
+      person over YoreNet) and **RSS** (a feed URL polled over plain fetch).
+      The desktop's own development blog ships as a built-in Atom subscription,
+      "Development Blog" (`blog/feed.xml`; each entry's body is the markdown file
+      the feed points at).
+
+      ## Reading
+
+      - The Feeds panel lists the feeds you follow. Like any dock panel it can
+        be moved, floated, pinned to the edge or closed; reopen it from the
+        panels button at the right end of the status bar.
+      - The middle column shows headlines from the selected feed; click one to
+        read it in the reading pane.
+      - The search field at the right of the toolbar filters headlines by full text (title + body) across
+        the selected feed.
+      - Posts from people you follow arrive while you're online, and are
+        backfilled when an offline peer reconnects. RSS feeds refresh on launch
+        and on the Refresh button; a spinner in the status bar shows while they
+        load.
+
+      ## Following
+
+      - Subscribe to a peer feed by its owner's key or follow link, or to an RSS
+        feed by its URL, via the Follow toolbar button.
+      - Unsubscribe at any time from the feed's right-click menu in the Feeds panel.
+
+      ## Publishing
+
+      - You have your own feed. Publish a post and it's signed and broadcast to
+        your online followers (and delivered to the rest when they reconnect).
+
+      ## Notes
+
+      - Peer feeds are person-to-person over YoreNet; RSS feeds must be
+        same-origin or CORS-friendly (the built-in Development Blog is served
+        with the site itself, so it works offline once loaded).
+tests:
+  - id: t_1
+    name: BeaconTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun
+      import "net/testing" for FakeNet
+
+      var Blog = "https://yore.test/blog/feed.xml"
+      var Atom = "<?xml version=\"1.0\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Development Blog</title>" +
+        "<entry><id>tag:yore.test,2026:first-light</id><title>First light</title><updated>2026-12-01T00:00:00Z</updated>" +
+        "<content type=\"text\">The desktop boots.</content></entry></feed>"
+
+      Testie.test("Reading") {|it|
+        it.should("follow the Development Blog from the start and read its posts") {
+          Fake.http.respond(Blog, Atom)
+          var form = TestRun.open("BeaconWindow")
+          Expect.value(form["postList[0].rowTitle"].text).toEqual("First light")
+          Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(true)
+          Expect.value(form["postList[0].unreadDot"].opacity).toEqual(1)
+          Expect.value(form["emptyReader"].visible).toEqual(true)
+          // Opening a post shows it and marks it read.
+          form.click("postList[0].postRow")
+          Expect.value(form["articleTitle"].text).toEqual("First light")
+          Expect.value(form["articleBox"].visible).toEqual(true)
+          Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(false)
+          Expect.value(form["postList[0].unreadDot"].opacity).toEqual(0)
+          form.run("toggleRead")
+          Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(true)
+          Expect.value(form["postList[0].unreadDot"].opacity).toEqual(1)
+        }
+        it.should("say what each empty view is for") {
+          var form = TestRun.open("BeaconWindow")
+          Expect.value(form["postList"].empty).toEqual("No posts yet. Subscribe to a feed or wait for posts to arrive.")
+          form.select("feedList", "public")
+          Expect.value(form["postList"].empty).toEqual("No public posts seen yet. They'll appear here as peers broadcast.")
+          Expect.value(BeaconView.emptyText("all", "nothing")).toEqual("No matching posts. Try a different search.")
+        }
+      }
+
+      Testie.test("Following") {|it|
+        it.should("follow a person and receive their posts") {
+          var grace = FakeNet.news.peer("Grace")
+          var form = TestRun.open("BeaconWindow")
+          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          form.run("follow")
+          Expect.value(form["feedList"].value).toEqual(grace.pubkey)
+          Fake.clock.advance(1000)
+          grace.post("Compilers", "A first program.")
+          Expect.value(form["postList[0].rowTitle"].text).toEqual("Compilers")
+          Expect.value(form["postList[0].rowMeta"].text.startsWith("Grace")).toEqual(true)
+          Expect.value(form["statusText"].text).toEqual("online · 1 feed online · 1 unread")
+          Expect.value(form.command("unfollow").isEnabled()).toEqual(true)
+          Fake.dialogs.answer("Unsubscribe from", true)
+          form.run("unfollow")
+          Expect.value(form["feedList"].value).toEqual("all")
+          Expect.value(form.command("unfollow").isEnabled()).toEqual(false)
+        }
+        it.should("catch up on a person's posts when following them") {
+          var grace = FakeNet.news.peer("Grace")
+          grace.post("Before", "Posted before Beacon opened.")
+          var form = TestRun.open("BeaconWindow")
+          Fake.dialogs.answer("Paste a feed", grace.pubkey)
+          form.run("follow")
+          Expect.value(form["postList[0].rowTitle"].text).toEqual("Before")
+        }
+        it.should("follow someone from Discover") {
+          var grace = FakeNet.news.peer("Grace")
+          var form = TestRun.open("BeaconWindow")
+          Expect.value(form.command("unfollow").isEnabled()).toEqual(false)
+          form.select("feedList", "discover:" + grace.pubkey)
+          Expect.value(form["feedList"].value).toEqual(grace.pubkey)
+          Expect.value(form.command("unfollow").isEnabled()).toEqual(true)
+        }
+        it.should("refuse what is not a feed") {
+          var form = TestRun.open("BeaconWindow")
+          Fake.dialogs.answer("Paste a feed", "nonsense")
+          form.run("follow")
+          Expect.value(Fake.dialogs.shown[-1]).toEqual("That doesn't look like a feed pubkey, follow link, or RSS URL.")
+        }
+        it.should("offer the post of someone not followed to subscribe to") {
+          var grace = FakeNet.news.peer("Grace")
+          var form = TestRun.open("BeaconWindow")
+          Fake.clock.advance(1000)
+          grace.post("Hello, world", "Public.")
+          form.select("feedList", "public")
+          form.click("postList[0].postRow")
+          Expect.value(form["subscribeButton"].visible).toEqual(true)
+          form.click("subscribeButton")
+          Expect.value(form["subscribeButton"].visible).toEqual(false)
+        }
+      }
+
+      Testie.test("Publishing") {|it|
+        it.should("publish a post that reaches other desktops") {
+          var grace = FakeNet.news.peer("Grace")
+          var form = TestRun.open("BeaconWindow")
+          form.run("compose")
+          Expect.value(form["composer"].visible).toEqual(true)
+          Expect.value(form["publishButton"].enabled).toEqual(false)
+          form.type("postTitle", "Hello")
+          form.type("postBody", "My **first** post.")
+          form.click("publishButton")
+          Expect.value(form["composer"].visible).toEqual(false)
+          Expect.value(form["feedList"].value).toEqual("mine")
+          Expect.value(form["postList[0].rowTitle"].text).toEqual("Hello")
+          Expect.value(form["articleTitle"].text).toEqual("Hello")
+          Expect.value(grace.received()).toEqual(["Hello"])
+        }
+        it.should("delete only the user's own posts") {
+          var form = TestRun.open("BeaconWindow")
+          form.run("compose")
+          form.type("postTitle", "Oops")
+          form.click("publishButton")
+          Expect.value(form.command("deletePost").isEnabled()).toEqual(true)
+          Fake.dialogs.answer("Delete this post?", true)
+          form.run("deletePost")
+          Expect.value(form["postList"].empty).toEqual("You haven't posted yet. Use the compose button to publish.")
+          Expect.value(form["emptyReader"].visible).toEqual(true)
+        }
+        it.should("copy links to the feed and to a post") {
+          var form = TestRun.open("BeaconWindow")
+          form.run("shareFeed")
+          Expect.value(Fake.clipboard.read().contains("beacon")).toEqual(true)
+          form.run("compose")
+          form.type("postTitle", "Linked")
+          form.click("publishButton")
+          form.run("copyPostLink")
+          Expect.value(Fake.clipboard.read().contains("post")).toEqual(true)
+        }
+      }

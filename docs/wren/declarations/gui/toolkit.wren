@@ -690,7 +690,7 @@ class Widget is WidgetNode {
 
   // Sets the space inside the widget's edges: a number for every side, or
   // Insets for each side on its own.
-  padding=(value as Num or Insets)
+  padding=(value as Num or Insets or Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets))
 
   // Sets the padding on the left and right, in pixels.
   padX as Num
@@ -946,7 +946,7 @@ class Widget is WidgetNode {
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
-  font=(value as String or Font)
+  font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign as "left" or "center" or "right" or "justify"
@@ -1016,10 +1016,10 @@ class Widget is WidgetNode {
   // Slants the text (on), or sets it upright.
   italic=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)
 
   // Whether the widget takes presses ("auto") or lets them through ("none").
@@ -1728,6 +1728,10 @@ class Widget is WidgetNode {
   // Insets for each side on its own.
   padding(value as Num or Insets) as Widget
 
+  // Follows a signal with the space inside the widget's edges (see
+  // `padding`).
+  bindPadding(signal as Signal(of Num or Insets) or Computed(of Num or Insets) or (Fn() as Num or Insets)) as Widget
+
   // The space inside each edge, in pixels: what each side was given, else the
   // widget's own default.
   getPadding() as Insets
@@ -2392,6 +2396,9 @@ class Widget is WidgetNode {
   // CSS-style family name for the chrome faces.
   font(value as String or Font) as Widget
 
+  // `font()` that follows a signal (a title bold while it is unread, say).
+  bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font)) as Widget
+
   // The font, as a `Font` value (the default face at 14 pixels where none was
   // set).
   getFont() as Font
@@ -2604,10 +2611,10 @@ class Widget is WidgetNode {
   // Follows a signal with whether the text is italic.
   bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor() as Widget
 
-  // The pointer's look over the widget.
+  // The pointer's look over the widget (null: its parent's).
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
 
   // The pointer's look over the widget, or null where none was set (or the
@@ -3195,6 +3202,16 @@ class Box is Widget {
   // something else.
   gridRowSizes=(value as String)
 
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling as "both" or "horizontal" or "vertical" or "none"
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling=(value as "both" or "horizontal" or "vertical" or "none")
+
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
   bordered as Bool
@@ -3242,6 +3259,14 @@ class Box is Widget {
 
   // The number of columns a grid box has.
   getGridColumns() as Num
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling(value as "both" or "horizontal" or "vertical" or "none") as Box
+
+  // Which ways the box scrolls content that does not fit.
+  getScrolling() as "both" or "horizontal" or "vertical" or "none"
 
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
@@ -3900,17 +3925,42 @@ class SearchField is Widget {
   // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor=(value as Color or Null)
+
   // Sets the text (without reporting it).
   value as String
 
   // Sets the text (without reporting it).
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // The hint shown while it is empty (and its accessible name).
+  placeholder as String
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder=(value as String)
+
   // Turns the browser's spell checking on or off.
   spellcheck as Bool or Null
 
   // Turns the browser's spell checking on or off.
   spellcheck=(value as Bool or Null)
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor() as SearchField
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor(value as Color) as SearchField
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets the text (without reporting it).
   value(text as String) as SearchField
@@ -3921,6 +3971,12 @@ class SearchField is Widget {
   // Follows a signal of the text (see `value`). Pair it with `onInput` to
   // keep the signal following the user.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SearchField
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder(text as String) as SearchField
+
+  // The hint shown while it is empty.
+  getPlaceholder() as String
 
   // Turns the browser's spell checking on or off.
   spellcheck() as SearchField
@@ -4041,85 +4097,6 @@ class TabbedPane is Widget {
 
   // Runs when the user selects another tab, with its value.
   onChange(fn as Fn(TabbedPaneChangeEvent))
-}
-
-// A table of rows and cells: `head()` and `body()` give its two sections,
-// `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell
-// to a row. Every part is a widget, styled like any other.
-class Table is Widget {
-  // Makes an empty table.
-  construct new()
-
-  // The table's header section (made, at the top, the first time it is asked
-  // for; made again if it was taken out or disposed).
-  head() as TableHead
-
-  // The table's body section (made, after the header, the first time it is
-  // asked for; made again if it was taken out or disposed).
-  body() as TableBody
-
-  // Sizes columns by the first row alone (fast, predictable widths).
-  fixedLayout() as Table
-}
-
-// The body rows of a table: made by its table (`Table.body()`).
-class TableBody is Widget {
-  // Adds a row at the end and gives it back.
-  row() as TableRow
-}
-
-// One cell of a table row: made by its row (`cell()`).
-class TableCell is Widget {
-  // Spans `value` columns.
-  columnSpan as Num or Null
-
-  // Spans `value` columns.
-  columnSpan=(value as Num or Null)
-
-  // Spans `value` columns.
-  columnSpan() as TableCell
-
-  // Spans `value` columns.
-  columnSpan(value as Num) as TableCell
-
-  // How many columns the cell spans, or null where it was never given a span
-  // (one).
-  getColumnSpan() as Num or Null
-}
-
-// The header rows of a table: made by its table (`Table.head()`).
-class TableHead is Widget {
-  // Adds a row at the end and gives it back.
-  row() as TableRow
-}
-
-// A header cell, the caption of a column (or row): made by its row
-// (`headerCell()`).
-class TableHeaderCell is Widget {
-  // Draws it as a data grid's column header (with the sort affordance when
-  // `sortable`).
-  dataHeader() as TableHeaderCell
-
-  // Draws it as a data grid's column header (with the sort affordance when
-  // `sortable`).
-  dataHeader(sortable as Bool) as TableHeaderCell
-}
-
-// One row of a table: made by its head or body (`row()`).
-class TableRow is Widget {
-  // Adds a cell at the end (with its text, if given) and gives it back.
-  cell() as TableCell
-
-  // Adds a cell at the end (with its text, if given) and gives it back.
-  cell(text as String) as TableCell
-
-  // Adds a header cell at the end (with its text, if given) and gives it
-  // back.
-  headerCell() as TableHeaderCell
-
-  // Adds a header cell at the end (with its text, if given) and gives it
-  // back.
-  headerCell(text as String) as TableHeaderCell
 }
 
 // A text field for several lines.
@@ -5266,8 +5243,49 @@ class SplitView is Widget {
   // The second pane (right, or bottom).
   paneB as Widget // read-only
 
-  // The draggable divider between them.
-  divider as Box // read-only
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation as "horizontal" or "vertical"
+
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation=(value as "horizontal" or "vertical")
+
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior as "drawer" or "drill" or "stack" or "none"
+
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior=(value as "drawer" or "drill" or "stack" or "none")
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel as String
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane as "first" or "second"
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane=(value as "first" or "second")
 
   // Shows or hides pane A (the divider hides with it).
   showA as Bool
@@ -5288,6 +5306,46 @@ class SplitView is Widget {
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
   position=(value as Num)
+
+  // The draggable divider between the panes.
+  divider as Box // read-only
+
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation(value as "horizontal" or "vertical") as SplitView
+
+  // How the panes are laid out: "horizontal" (side by side) or "vertical".
+  getOrientation() as "horizontal" or "vertical"
+
+  // How the split adapts on a phone (narrower than 520 pixels): "drawer" (the
+  // first pane slides over the second from a button), "drill" (one pane at a
+  // time: the first, then the second under a back bar), "stack" (one above
+  // the other) or "none" (as on the desktop). A horizontal split uses a
+  // drawer and a vertical one stays as it is unless told.
+  mobileBehavior(value as "drawer" or "drill" or "stack" or "none") as SplitView
+
+  // How the split adapts on a phone: "drawer", "drill", "stack" or "none".
+  getMobileBehavior() as "drawer" or "drill" or "stack" or "none"
+
+  // The text of the back bar over the second pane when a phone shows one pane
+  // at a time (the "drill" layout).
+  backLabel(text as String) as SplitView
+
+  // The back bar's text on a phone.
+  getBackLabel() as String
+
+  // `backLabel()` that follows a signal (the folder a list shows).
+  bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SplitView
+
+  // Which pane a phone shows when it shows one at a time (the "drill"
+  // layout): "first", or "second" under its back bar. The user moves between
+  // them: a back bar goes to the first, and a list split (`ListDetail`) goes
+  // to the second when a row is picked.
+  phonePane(pane as "first" or "second") as SplitView
+
+  // The pane a phone shows when it shows one at a time: "first" or "second".
+  getPhonePane() as "first" or "second"
 
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView

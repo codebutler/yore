@@ -23,6 +23,7 @@ import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
+import { MODULE as m_gui_table } from "./gui/table/index.ts";
 import { MODULE as m_gui_toolbar_item } from "./gui/toolbar-item/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
@@ -42,6 +43,7 @@ import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
 import { MODULE as m_net_socket } from "./net/socket/index.ts";
 import { MODULE as m_net_testing } from "./net/testing/index.ts";
 import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
+import { MODULE as m_net_yorenews } from "./net/yorenews/index.ts";
 import { MODULE as m_std_canonical } from "./std/canonical/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
@@ -68,6 +70,7 @@ import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_proof } from "./system/proof/index.ts";
+import { MODULE as m_system_proof_inspector } from "./system/proof-inspector/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
@@ -104,6 +107,7 @@ export const GENERATED_MODULES = [
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
+  m_gui_table,
   m_gui_toolbar_item,
   m_gui_toolkit,
   m_gui_tools,
@@ -123,6 +127,7 @@ export const GENERATED_MODULES = [
   m_net_socket,
   m_net_testing,
   m_net_yorelink,
+  m_net_yorenews,
   m_std_canonical,
   m_std_color,
   m_std_font,
@@ -149,6 +154,7 @@ export const GENERATED_MODULES = [
   m_system_presence,
   m_system_program,
   m_system_proof,
+  m_system_proof_inspector,
   m_system_screen,
   m_system_screensaver,
   m_system_scripting_apps,

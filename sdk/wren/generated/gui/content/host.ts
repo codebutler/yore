@@ -29,6 +29,7 @@ import type { CodeEditorSelection as U_CodeEditorSelection } from "../../../../p
 import type { CodeEditorSelectionRange as U_CodeEditorSelectionRange } from "../../../../platform/renderer/code-editor-contract.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { ListItem as U_ListItem } from "../../../../gui/styled-document.ts";
+import type { RichTextSelection as U_RichTextSelection } from "../../../../platform/renderer/rich-text-contract.ts";
 import type { StyledDocument as U_StyledDocument } from "../../../../gui/styled-document.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
@@ -353,6 +354,28 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
   };
 };
 export const wrapCodeEditor = handleClass(D.CodeEditor, M.CodeEditor, membersCodeEditor);
+export const membersPreview = (o: M.Preview): ClassImpl<typeof D.Preview> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      letter: (a, _c) => {
+        o.letter(nul(a.id));
+      },
+      getLetter: (_a, _c) => {
+        const r = o.getLetter();
+        return nul(r);
+      },
+      fallback: (a, _c) => {
+        o.fallback(a.text);
+      },
+      getFallback: (_a, _c) => o.getFallback(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapPreview = handleClass(D.Preview, M.Preview, membersPreview);
 export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
   const base = membersWidget(o);
   return {
@@ -513,7 +536,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       length: (_a, _c) => o.length(),
       selection: (_a, _c) => {
         const r = o.selection();
-        return nul(r);
+        return nul(r == null ? r : out_RichTextSelection(r)) as never;
       },
       select: (a, _c) => {
         o.select(compact(a.selection));
@@ -628,7 +651,9 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         o.onContextMenu((p0) => {
           fire({
             e: {
-              selection: nul(p0.selection),
+              selection: nul(
+                p0.selection == null ? p0.selection : out_RichTextSelection(p0.selection),
+              ) as never,
               selectedText: p0.selectedText,
               link: nul(p0.link),
               embed: nul(p0.embed),
@@ -711,6 +736,10 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
         const r = o.getSandbox();
         return nul(r);
       },
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
       postMessage: (a, _c) => {
         o.postMessage(a.message);
       },
@@ -1163,6 +1192,12 @@ function out_ListItem(v: unknown): unknown {
   const r = v as U_ListItem;
   return { ...r, blocks: r.blocks.map((x) => out_Block(x)) };
 }
+function out_RichTextSelection(v: unknown): unknown {
+  const r = v as U_RichTextSelection & {
+    source?: Parameters<typeof wrapRichTextEditor.wrap>[0] | null;
+  };
+  return { ...r, source: r.source == null ? r.source : wrapRichTextEditor.wrap(r.source) };
+}
 function out_StyledDocument(v: unknown): unknown {
   const r = v as U_StyledDocument;
   return { ...r, blocks: r.blocks.map((x) => out_Block(x)) };
@@ -1171,6 +1206,7 @@ function out_StyledDocument(v: unknown): unknown {
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.CodeEditor, { new: (_a, _c) => wrapCodeEditor.wrap(new M.CodeEditor()) }),
+  constructorsOf(D.Preview, { new: (_a, _c) => wrapPreview.wrap(new M.Preview()) }),
   constructorsOf(D.Console, {
     new: (a, _c) =>
       wrapConsole.wrap(

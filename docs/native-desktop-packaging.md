@@ -92,8 +92,9 @@ regression also removes its source tree, relocates through a Unicode/space path,
 loads an asset and a worker, and checks the supervisor's IPC restart receipt
 from the executable's child process.
 
-Run native acceptance outside restrictive execution sandboxes: macOS PDFKit can
-abort inside a worker when denied access to its system services. The tested
+Run native acceptance outside restrictive execution sandboxes: macOS system
+frameworks (the print peer's PDFKit among them) can abort when denied access to
+their system services. The tested
 local bundle is ad-hoc signed, not Developer ID signed or notarized. Finder
 launch, clean-machine acceptance and release signing remain release gates;
 passing this smoke test does not establish support for every catalog app.

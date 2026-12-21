@@ -205,6 +205,25 @@ export function withSpecFormula(
 
 // ── Row values ──────────────────────────────────────────────────────────────
 
+/** The entries of a control's specs whose cells are designed templates
+ *  (`@wren-cells`: a table's template columns), as `<spec>:<entry id>`. A
+ *  formula of such an entry fills nothing: the template does. */
+function templateEntries(
+  design: DesignerControl | null,
+  specs: ControlSpecs | undefined,
+): Set<string> {
+  const out = new Set<string>();
+  for (const slot of design?.slots ?? []) {
+    const via = slot.via;
+    if (via.kind !== "cells") continue;
+    const value = specs?.[via.spec];
+    if (value === undefined) continue;
+    for (const { id, record } of entriesAt(value, via.path))
+      if (record[via.field] === true) out.add(`${via.spec}:${id}`);
+  }
+  return out;
+}
+
 /** Whether a control's rows come from its Items now, as a spec's
  *  `@wren-rows-from` field says (a table's Source); null when no spec of its
  *  says (its Items, when bound, decide). */
@@ -237,6 +256,7 @@ export function rowValueSource(
   lookup: DesignLookup = builtinDesign,
 ): string | null {
   const targets = new Map<string, string[]>();
+  const templates = templateEntries(lookup(type), specs);
   for (const spec of specsOf(type, lookup)) {
     const value = specs?.[spec.key];
     if (value === undefined) continue;
@@ -244,6 +264,14 @@ export function rowValueSource(
     for (const f of all) {
       const target = f.formula.target;
       if (target === undefined) continue;
+      // A template column's cell is the widget its template builds: its
+      // place in the row holds nothing (the place still counts).
+      if (templates.has(`${f.spec}:${f.entry}`) && f.formula.or === undefined) {
+        const list = targets.get(target) ?? [];
+        list.push(wrenLiteral(""));
+        targets.set(target, list);
+        continue;
+      }
       let text = f.text.trim();
       // A formula left empty falls back to another (`or=`: a sort key to its
       // cell's). That one may give a widget its own field takes (a cell);
@@ -282,12 +310,21 @@ export function sketchRows(
 ): Record<string, DesignJson>[] | null {
   if (!design.rowValues) return null;
   const targets = new Map<string, string[]>();
+  const templates = templateEntries(design, specs);
   let written = false;
   for (const spec of design.specs ?? []) {
     const value = specs?.[spec.key];
     if (value === undefined) continue;
     for (const f of specFormulas(spec, value)) {
       if (f.formula.target === undefined || f.formula.or !== undefined) continue;
+      // A template column's cell shows its template (the designer puts it in).
+      if (templates.has(`${f.spec}:${f.entry}`)) {
+        written = true;
+        const list = targets.get(f.formula.target) ?? [];
+        list.push("");
+        targets.set(f.formula.target, list);
+        continue;
+      }
       const text = f.text.trim();
       if (text) written = true;
       const list = targets.get(f.formula.target) ?? [];

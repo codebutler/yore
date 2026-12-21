@@ -3,7 +3,8 @@
 
 import type { TcpConn } from "../services.ts";
 
-/** Eager manifest field on AppManifest.proxy. */
+/** Eager manifest field on AppManifest.proxy, or a system service's own
+ *  declaration (system-proxies.ts). */
 export interface ProxyManifest {
   /** Pubkey family for dest IPv6 (namespaces yore6-addr). */
   identity: string;
@@ -40,7 +41,8 @@ export interface ProxyModule {
 
 /** One row in the port → plugin table. */
 export interface ProxyBinding {
-  appId: string;
+  /** Who declared it: an app id, or a system service id ("yorepost"). */
+  owner: string;
   identity: string;
   port: number;
   protocol: string;

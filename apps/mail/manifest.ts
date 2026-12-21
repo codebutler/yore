@@ -14,18 +14,6 @@ export const manifest = {
   module: () => import("./index.ts"),
   worker: new URL("./index.ts", import.meta.url).href,
 
-  // Guest SMTP/Submission + IMAP4rev1 bridge (mail.internal).
-  proxy: {
-    identity: "yore",
-    listen: [
-      { port: 25, protocol: "smtp" },
-      { port: 587, protocol: "smtp" },
-      { port: 143, protocol: "imap" },
-    ],
-    dns: { zone: "mail.internal" },
-    module: () => import("../../sdk/system/mail/proxy.ts"),
-  },
-
   // Scriptable surface — see docs/app-isolation.md §4.
   scripting: () => import("./scripting.ts"),
   verbs: {

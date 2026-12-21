@@ -49,13 +49,6 @@ function interceptAttaches(onAttach: (fields: Record<string, unknown>) => void) 
 }
 
 test("a Wren VM's attaches reach its host without CanvasKit, however late", async () => {
-  const module = await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
-  const compile = spyOn(WebAssembly, "compileStreaming").mockImplementation(() =>
-    Promise.resolve(module),
-  );
-  restores.push(() => {
-    compile.mockRestore();
-  });
   const kits: boolean[] = [];
   interceptAttaches((fields) => {
     kits.push("kitModule" in fields);

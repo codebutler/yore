@@ -14,7 +14,6 @@ import { postSurfaceAttachment } from "./post-surface-wire.ts";
 import type { SurfaceRequest } from "./thread.ts";
 import { themePalette } from "../theme-palette.ts";
 
-const EMPTY_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const size = { width: 20, height: 10, density: 1 };
 const appearance = { colorScheme: "light", palette: themePalette("light") } as const;
 const events = { picture() {}, committed() {}, idle() {} };
@@ -25,11 +24,12 @@ afterEach(() => {
   for (const restore of restores.splice(0)) restore();
 });
 
-/** CanvasKit compiles at once, to an empty module; the spy counts compiles. */
-async function instantCompile() {
-  const module = await WebAssembly.compile(EMPTY_MODULE);
+/** Counts CanvasKit compiles. A compile would be the bug, so it never
+ *  settles to a module: a fake left in kit-module.ts's cache would reach the
+ *  real CanvasKit workers of every later test in this process. */
+function countCompiles() {
   const compile = spyOn(WebAssembly, "compileStreaming").mockImplementation(() =>
-    Promise.resolve(module),
+    Promise.reject(new Error("CanvasKit compiled for a host that does not use it")),
   );
   restores.push(() => {
     compile.mockRestore();
@@ -38,7 +38,7 @@ async function instantCompile() {
 }
 
 test("a host whose painter workers draw with their own Skia is never sent CanvasKit (#2894)", async () => {
-  const compile = await instantCompile();
+  const compile = countCompiles();
   const attaches: Record<string, unknown>[] = [];
   // The packaged host's painter factory: a worker_threads worker that draws
   // with the executable's Skia and refuses an attach carrying a kit, as
@@ -87,7 +87,7 @@ test("a host whose painter workers draw with their own Skia is never sent Canvas
   }
 });
 
-test("a painter host whose worker refuses a surface stops it instead of throwing", async () => {
+test("a painter host whose worker refuses a surface stops it instead of throwing", () => {
   const create = spyOn(painterWorkers, "create").mockImplementation(() => {
     const controller = new AbortController();
     return {
@@ -130,7 +130,7 @@ test("a painter host whose worker refuses a surface stops it instead of throwing
 });
 
 test("a CanvasKit worker's attach carries the page's compiled CanvasKit once it has one", async () => {
-  await instantCompile();
+  // The real compile, from the checkout's vendor/canvaskit.
   const posted: Record<string, unknown>[] = [];
   const worker = {
     postMessage(message: object) {
@@ -147,8 +147,11 @@ test("a CanvasKit worker's attach carries the page's compiled CanvasKit once it 
     root: new URL("../../../", import.meta.url).href,
   };
   postSurfaceAttachment(worker, attach, []);
-  await settle();
-  postSurfaceAttachment(worker, { ...attach, surface: 2 }, []);
+  for (let surface = 2; !(posted.at(-1)?.["kitModule"] instanceof WebAssembly.Module); surface++) {
+    if (surface > 500) throw new Error("CanvasKit never compiled");
+    await settle();
+    postSurfaceAttachment(worker, { ...attach, surface }, []);
+  }
   expect(posted.at(-1)?.["kitModule"]).toBeInstanceOf(WebAssembly.Module);
   expect(posted.every((message) => !("target" in message))).toBe(true);
 });

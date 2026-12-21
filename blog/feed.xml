@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-20T21:20:08Z</updated>
+  <updated>2026-12-20T21:51:21Z</updated>
+  <entry>
+    <title>Cards learns to keep itself current</title>
+    <id>2026-12-20-cards-keeps-itself-current</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-20-cards-keeps-itself-current.md"/>
+    <published>2026-12-20T21:51:21Z</published>
+    <updated>2026-12-20T21:51:21Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="cards"/>
+    <category term="yorenet"/>
+    <category term="presence"/>
+    <category term="trust"/>
+    <summary>Porting the Cards address book from TypeScript to a Wrench app turned into giving every user a published contact card that follows them across YoreNet. On the way, the fix that let shipped apps skip permission prompts broke every one of them, and a list&#39;s two-way selection kept dropping the card being edited.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2876" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-12-20-cards-keeps-itself-current.md"/>
+  </entry>
   <entry>
     <title>Disk Usage as a project</title>
     <id>2026-12-20-disk-usage-as-a-project</id>

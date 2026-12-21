@@ -18,6 +18,7 @@
 import type { Box, Widget } from "../../gui/toolkit.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { APPS, loadAppModule } from "../apps.ts";
+import type { StoredEnvelope } from "./internal/mail-model.ts";
 import {
   mailPreviewWorkerTransport,
   mainWorkerPreviewProvider,
@@ -97,21 +98,56 @@ function ownerOfKind(kind: string): string | null {
   return null;
 }
 
+/** Where a letter preview reads a stored letter: its fields as stored, the
+ *  signed proof included; null when the mailbox has no letter `id`. */
+export type LetterReader = (id: string) => Promise<StoredEnvelope | null>;
+
+/** The mailbox on this thread. An isolated app worker's mail crosses to the
+ *  main thread without its proofs, so it reads nothing here and a Preview
+ *  in a worker shows no card (no worker program places one today). */
+const readStoredLetter: LetterReader = async (id) => {
+  const { mailWorkerTransport } = await import("./internal/transport.ts");
+  if (mailWorkerTransport()) return null;
+  const { readEnvelope } = await import("./internal/store.ts");
+  const envelope = await readEnvelope(id);
+  return envelope?.msgId ? envelope : null;
+};
+
 /**
  * The desktop's `previews` host service (a toolkit `Preview` widget's
- * views): mount the registered preview for a letter of `kind`; when none is
- * registered yet, load the app that declares the kind in its `mailKinds` and
- * try again. Resolves to the disposer, or null when no app draws the kind.
+ * cards): read the letter with mailbox id `id` from the mailbox, and mount
+ * the card registered for its kind; when none is registered yet, load the
+ * app that declares the kind in its `mailKinds` and try again.
+ *
+ * Only the id comes from the program. The letter is the stored one, and it
+ * is drawn only when its signed proof verifies against exactly the fields
+ * the card is drawn from (the signer is the sender; name, subject, body and
+ * kind are bound): a delivered letter, or one the user sent. A letter a
+ * program wrote into the mail folder itself, a draft, or one changed after
+ * it was signed gets no card, so no program can borrow another app's
+ * trusted card (its Accept button) for a sender or an invite it made up.
+ * Resolves to the disposer, or null when there is no card for the letter.
  */
-export async function mountPreviewForKind(
+export async function mountLetterPreview(
   host: Box,
-  kind: string,
-  envelope: unknown,
+  id: string,
+  read: LetterReader = readStoredLetter,
 ): Promise<(() => void) | null> {
-  const first = await mountPreview(host, kind, envelope);
+  const envelope = await read(id).catch(() => null);
+  const kind = envelope?.kind;
+  if (!envelope || !kind) return null;
+  const { verifyMailProof } = await import("./internal/protocol.ts");
+  if (!(await verifyMailProof(envelope).catch(() => false))) {
+    console.warn("[mail] no card for a letter whose proof does not verify:", id);
+    return null;
+  }
+  // The card is drawn from the fields just verified, as Mail shows them.
+  const { publicEnvelope } = await import("./internal/mail-model.ts");
+  const verified = publicEnvelope(envelope);
+  const first = await mountPreview(host, kind, verified);
   if (first) return first;
   const owner = ownerOfKind(kind);
   if (!owner) return null;
   await ensureMailPreviewOwner(owner);
-  return mountPreview(host, kind, envelope);
+  return mountPreview(host, kind, verified);
 }

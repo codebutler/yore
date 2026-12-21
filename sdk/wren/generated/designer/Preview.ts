@@ -101,11 +101,11 @@ export const PreviewDesign: DesignerControl = {
       key: "fallback",
       label: "Fallback Text",
       description:
-        "The text shown while the view is on its way, and when no program draws the kind.",
+        "The text shown while the card is on its way, and when there is no card for the letter.",
       kind: "text",
       setter: "fallback",
       reader: "getFallback",
-      default: "This needs its app to preview. Open that app to view it.",
+      default: "This letter can't be shown here.",
     },
     {
       key: "font",

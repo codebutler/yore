@@ -23,7 +23,7 @@
  * @wren-service
  */
 export { CodeEditor } from "./internal/widgets/code-editor.ts";
-export { Preview, type PreviewContent } from "./internal/widgets/preview.ts";
+export { Preview } from "./internal/widgets/preview.ts";
 export {
   Console,
   type ConsoleEntry,

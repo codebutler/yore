@@ -359,11 +359,11 @@ export const membersPreview = (o: M.Preview): ClassImpl<typeof D.Preview> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
-      preview: (a, _c) => {
-        o.preview(((r) => ({ ...compact(r), value: r.value }))(a.content));
+      letter: (a, _c) => {
+        o.letter(nul(a.id));
       },
-      getPreview: (_a, _c) => {
-        const r = o.getPreview();
+      getLetter: (_a, _c) => {
+        const r = o.getLetter();
         return nul(r);
       },
       fallback: (a, _c) => {

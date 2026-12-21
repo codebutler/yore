@@ -3,57 +3,56 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { PreviewContent } from "./PreviewContent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const Preview = defineClass("Preview", {
   module: "gui/content",
   wire: "gui/content.Preview",
   description:
-    "A view of a value that the program owning its kind draws: a Calendar invite's card in a letter, with its Accept and Decline buttons, or Atlas's directions.",
-  docs: 'Give it `preview` (a kind and a value). The desktop finds the program that\ndraws that kind, loading it if it has to, and puts its view here. Until\nthen, and when no program draws the kind, it shows its fallback text: the\nvalue itself is never shown as text, since only its owner knows what is\nsafe to show of it.\n\n```wren\nimport "gui/content" for Preview\nvar card = Preview.new()\ncard.preview({"kind": "calendar-invite", "value": {"body": "{}"}})\nSystem.print(card.getPreview().kind) //> calendar-invite\n```',
+    "The card the program owning a letter's kind draws for it: a Calendar invite with its Accept and Decline buttons, or Atlas's directions.",
+  docs: 'Give it `letter`, the mailbox id of a letter (`MailItem.id`). The desktop\nreads that letter from the mailbox, checks its signature, finds the\nprogram that draws its kind (loading it if it has to) and puts its card\nhere. Until then, and when the letter is not in the mailbox, is not\nsigned (a draft), fails its check, or no program draws its kind, it shows\nits fallback text and no actions.\n\n```wren\nimport "gui/content" for Preview\nvar card = Preview.new()\ncard.letter("1234")\nSystem.print(card.getLetter()) //> 1234\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty preview.", { host: true }) },
   props: {
-    preview: prop(
-      t.record({ kind: t.string, value: t.any }, "PreviewContent"),
-      "Shows the view the program owning `content.kind` draws for `content.value` (null: nothing). Content equal to what it shows already changes nothing.",
-      {
-        wren: { get: "return this.getPreview()", set: "this.preview(value)" },
-        bind: "bindPreview",
-        reads: t.optional(t.value(PreviewContent)),
-      },
+    letter: prop(
+      t.optional(t.string),
+      "Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.",
+      { wren: { get: "return this.getLetter()", set: "this.letter(value)" }, bind: "bindLetter" },
     ),
     fallback: prop(
       t.string,
-      "The text shown while the view is on its way, and when no program draws the kind.",
+      "The text shown while the card is on its way, and when there is no card for the letter.",
       { wren: { get: "return this.getFallback()", set: "this.fallback(value)" }, reads: t.string },
     ),
   },
   methods: {
-    preview: method(
-      { content: t.record({ kind: t.string, value: t.any }, "PreviewContent") },
+    letter: method(
+      { id: t.optional(t.string) },
       t.void,
-      "Shows the view the program owning `content.kind` draws for `content.value` (null: nothing). Content equal to what it shows already changes nothing.",
+      "Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.",
       { fluent: true, nowait: true },
     ),
-    getPreview: method({}, t.optional(t.value(PreviewContent)), "What it shows, as last given."),
-    bindPreview: method(
-      { signal: t.follows(t.record({ kind: t.string, value: t.any }, "PreviewContent")) },
+    getLetter: method(
+      {},
+      t.optional(t.string),
+      "The mailbox id of the letter it shows, as last given.",
+    ),
+    bindLetter: method(
+      { signal: t.follows(t.string) },
       t.void,
-      "`preview()` that follows a signal (the letter picked in a list).",
+      "`letter()` that follows a signal (the letter picked in a list).",
       {
-        wren: 'Signal.bind_(this, "preview", signal) {|v| this.preview(v) }\nreturn this',
+        wren: 'Signal.bind_(this, "letter", signal) {|v| this.letter(v) }\nreturn this',
         fluent: true,
       },
     ),
     fallback: method(
       { text: t.string },
       t.void,
-      "The text shown while the view is on its way, and when no program draws the kind.",
+      "The text shown while the card is on its way, and when there is no card for the letter.",
       { fluent: true, nowait: true },
     ),
-    getFallback: method({}, t.string, "The text shown while there is no view."),
+    getFallback: method({}, t.string, "The text shown while there is no card."),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

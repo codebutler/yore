@@ -429,18 +429,19 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 
 ## Preview (class is Widget, import "gui/content")
 
-A view of a value that the program owning its kind draws: a Calendar invite's card in a letter, with its Accept and Decline buttons, or Atlas's directions.
+The card the program owning a letter's kind draws for it: a Calendar invite with its Accept and Decline buttons, or Atlas's directions.
 
 - `static new()` (Wren) — `new()`. An empty preview.
-- `preview` (Wren) — `preview as PreviewContent or Null`. Shows the view the program owning `content.kind` draws for `content.value` (null: nothing). Content equal to what it shows already changes nothing.
-- `preview=(_)` (Wren) — `preview=(value as PreviewContent or Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent))`. Shows the view the program owning `content.kind` draws for `content.value` (null: nothing). Content equal to what it shows already changes nothing.
-- `fallback` (Wren) — `fallback as String`. The text shown while the view is on its way, and when no program draws the kind.
-- `fallback=(_)` (Wren) — `fallback=(value as String)`. The text shown while the view is on its way, and when no program draws the kind.
-- `preview(_)` → `gui/content.Preview.preview` — `preview(content as PreviewContent)`. Shows the view the program owning `content.kind` draws for `content.value` (null: nothing). Content equal to what it shows already changes nothing.
-- `getPreview()` → `gui/content.Preview.getPreview` — `getPreview() as PreviewContent or Null`. What it shows, as last given.
-- `bindPreview(_)` (Wren) — `bindPreview(signal as Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent))`. `preview()` that follows a signal (the letter picked in a list).
-- `fallback(_)` → `gui/content.Preview.fallback` — `fallback(text as String)`. The text shown while the view is on its way, and when no program draws the kind.
-- `getFallback()` → `gui/content.Preview.getFallback` — `getFallback() as String`. The text shown while there is no view.
+- `letter` (Wren) — `letter as String or Null`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter=(_)` (Wren) — `letter=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `fallback` (Wren) — `fallback as String`. The text shown while the card is on its way, and when there is no card for the letter.
+- `fallback=(_)` (Wren) — `fallback=(value as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `letter()` → `gui/content.Preview.letter` — `letter()`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter(_)` → `gui/content.Preview.letter` — `letter(id as String)`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `getLetter()` → `gui/content.Preview.getLetter` — `getLetter() as String or Null`. The mailbox id of the letter it shows, as last given.
+- `bindLetter(_)` (Wren) — `bindLetter(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `letter()` that follows a signal (the letter picked in a list).
+- `fallback(_)` → `gui/content.Preview.fallback` — `fallback(text as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `getFallback()` → `gui/content.Preview.getFallback` — `getFallback() as String`. The text shown while there is no card.
 
 ## Console (class is Widget, import "gui/content")
 
@@ -855,13 +856,6 @@ A box in the page's client coordinates.
 - `top` — `top as Num`. The top edge.
 - `right` — `right as Num`. The right edge.
 - `bottom` — `bottom as Num`. The bottom edge.
-
-## PreviewContent (value, import "gui/content")
-
-What a Preview shows: a value, and the kind that says which program draws it.
-
-- `kind` — `kind as String`. The kind of the value (a letter's `kind`: "calendar-invite").
-- `value` — `value as Any`. The value the owning program draws (a letter's fields).
 
 ## ConsoleSubmission (value, import "gui/content")
 

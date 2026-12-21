@@ -692,47 +692,47 @@ class CodeEditor is Widget {
   onDataTipLink(fn as Fn(CodeEditorSelection))
 }
 
-// A view of a value that the program owning its kind draws: a Calendar
-// invite's card in a letter, with its Accept and Decline buttons, or Atlas's
-// directions.
+// The card the program owning a letter's kind draws for it: a Calendar invite
+// with its Accept and Decline buttons, or Atlas's directions.
 class Preview is Widget {
   // An empty preview.
   construct new()
 
-  // Shows the view the program owning `content.kind` draws for
-  // `content.value` (null: nothing). Content equal to what it shows already
-  // changes nothing.
-  preview as PreviewContent or Null
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter as String or Null
 
-  // Shows the view the program owning `content.kind` draws for
-  // `content.value` (null: nothing). Content equal to what it shows already
-  // changes nothing.
-  preview=(value as PreviewContent or Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent))
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
-  // The text shown while the view is on its way, and when no program draws
-  // the kind.
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
   fallback as String
 
-  // The text shown while the view is on its way, and when no program draws
-  // the kind.
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
   fallback=(value as String)
 
-  // Shows the view the program owning `content.kind` draws for
-  // `content.value` (null: nothing). Content equal to what it shows already
-  // changes nothing.
-  preview(content as PreviewContent) as Preview
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter() as Preview
 
-  // What it shows, as last given.
-  getPreview() as PreviewContent or Null
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter(id as String) as Preview
 
-  // `preview()` that follows a signal (the letter picked in a list).
-  bindPreview(signal as Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent)) as Preview
+  // The mailbox id of the letter it shows, as last given.
+  getLetter() as String or Null
 
-  // The text shown while the view is on its way, and when no program draws
-  // the kind.
+  // `letter()` that follows a signal (the letter picked in a list).
+  bindLetter(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Preview
+
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
   fallback(text as String) as Preview
 
-  // The text shown while there is no view.
+  // The text shown while there is no card.
   getFallback() as String
 }
 
@@ -1850,16 +1850,6 @@ class CodeEditorBounds {
 
   // The bottom edge.
   bottom as Num
-}
-
-// What a Preview shows: a value, and the kind that says which program draws
-// it.
-class PreviewContent {
-  // The kind of the value (a letter's `kind`: "calendar-invite").
-  kind as String
-
-  // The value the owning program draws (a letter's fields).
-  value as Any
 }
 
 // A line the user entered at the prompt.

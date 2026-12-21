@@ -808,7 +808,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Box.borderColor": { value: Color.accent },
   "Box.borderEdges": { value: "top" },
   "Box.scrolling": { value: "vertical" },
-  "Preview.preview": { value: { kind: "calendar-invite", value: { body: "{}" } } },
+  "Preview.letter": { value: "41" },
   "Sidebar.groups": { value: [{ items: [{ id: "inbox", label: "Inbox", badgeCount: 3 }] }] },
   "Widget.padding": { value: new Insets(2, 4, 6, 8) },
   "Widget.marginX": { value: 6 },

@@ -84,7 +84,7 @@ export const Sidebar = defineClass("Sidebar", {
         wren: { get: "return this.getGroups()", set: "this.groups(value)" },
         bind: "bindGroups",
         reads: t.list(t.value(SidebarGroup)),
-        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0]["items"][0]["badgeCount"]) //> 3\n```',
+        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0].items[0].badgeCount) //> 3\n```',
       },
     ),
     itemLabels: prop(
@@ -143,7 +143,7 @@ export const Sidebar = defineClass("Sidebar", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0]["items"][0]["badgeCount"]) //> 3\n```',
+        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0].items[0].badgeCount) //> 3\n```',
       },
     ),
     getGroups: method({}, t.list(t.value(SidebarGroup)), "The groups of rows, as last given."),

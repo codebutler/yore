@@ -184,7 +184,7 @@ export class Sidebar extends Widget {
    * import "gui/lists" for Sidebar
    * var rail = Sidebar.new()
    * rail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])
-   * System.print(rail.getGroups()[0]["items"][0]["badgeCount"]) //> 3
+   * System.print(rail.getGroups()[0].items[0].badgeCount) //> 3
    * ```
    */
   groups(groups: readonly SidebarGroup[]): this {

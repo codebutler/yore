@@ -101,6 +101,8 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
       const hit = find(id);
       return hit ? defined(hit.items[hit.at], "required hit.items[hit.at]") : null;
     },
+    // Test letters are unsigned, as drafts are: no proof to inspect.
+    proofFor: () => null,
     markRead: ({ id }) => {
       const hit = find(id);
       const m = hit?.items[hit.at];

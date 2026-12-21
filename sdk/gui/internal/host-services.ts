@@ -15,7 +15,6 @@ import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
 import type { ExternalDropFile } from "../../platform/renderer/file-transfer-contract.ts";
-import type { JsonValue } from "../../std/json-value.ts";
 import type { Box } from "./widgets/box.ts";
 import type { Window } from "./widgets/window.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
@@ -99,13 +98,15 @@ export interface SessionHost {
   pdf(): PdfEngine | null;
 }
 
-/** The views other programs draw for values of a kind they own (a Calendar
- *  invite in a letter): what a `Preview` shows. */
+/** The cards other programs draw for letters of a kind they own (a Calendar
+ *  invite): what a `Preview` shows. */
 export interface PreviewHost {
-  /** Put the view the program owning `kind` draws for `value` into `slot`
-   *  (its only child), loading that program first if it must, and resolve
-   *  to what takes the view down again; null when no program draws `kind`. */
-  mount(slot: Box, kind: string, value: JsonValue): Promise<(() => void) | null>;
+  /** Read the letter with mailbox id `letter` from the mailbox itself, and
+   *  put the card the program owning its kind draws for it into `slot` (its
+   *  only child), loading that program first if it must. Resolves to what
+   *  takes the card down again; null when the letter is not in the mailbox,
+   *  its signed proof does not verify, or no program draws its kind. */
+  mount(slot: Box, letter: string): Promise<(() => void) | null>;
 }
 
 /** Where widgets keep state across sessions (a split's width, a dock's

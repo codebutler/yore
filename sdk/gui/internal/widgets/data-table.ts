@@ -952,7 +952,7 @@ export class DataTable extends Widget {
             needed.push({ key, column: valueCell.columnId, cell: box });
           }
           let held = boxes.get(key);
-          if (!held) boxes.set(key, (held = new Map()));
+          if (!held) boxes.set(key, (held = new Map<string, Box>()));
           held.set(valueCell.columnId, box);
           if (cell.childNodes.length !== 1 || cell.childNodes[0] !== box)
             cell.text("").replaceChildren([box]);

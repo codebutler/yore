@@ -302,7 +302,7 @@ export function widgetControlType(
         widget,
         (e: CellRequest) => {
           let row = cells.get(e.key);
-          if (!row) cells.set(e.key, (row = new Map()));
+          if (!row) cells.set(e.key, (row = new Map<string, Widget>()));
           row.set(e.column, e.cell);
           fillCell?.(e.column, sketchKeys.indexOf(e.key), e.cell);
         },
@@ -432,7 +432,7 @@ export function widgetControlType(
                   );
               }
               const sketch = sketchRows(design, specs, itemsBound);
-              sketchKeys = (sketch ?? []).map((r) => String(r.id));
+              sketchKeys = (sketch ?? []).map((r) => (typeof r.id === "string" ? r.id : ""));
               if (design.rowValues && sketch)
                 defined(
                   methods[design.rowValues.setter],

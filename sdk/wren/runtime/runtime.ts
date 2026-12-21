@@ -795,9 +795,29 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("maybeEnd", { state, busy, blocksBusy: bindings?.blocksBusy() ?? false });
       return;
     }
-    const loaded = [...forms.values()].some((f) => f.host.isLoaded() && !f.host.isClosed());
+    // A form keeps the program going while it is loaded: its Load ran and
+    // its own close has not finished (`isLoaded()` goes false then). Not
+    // `isClosed()`: that also reads true for a form its window system put
+    // away, and a hidden form (`hide()`, a made app's hide, the close box
+    // closing to the tray) is still loaded — its program must not end
+    // under its tray icon. An Unload still running keeps the VM busy, so
+    // the run does not end under it either.
+    const loaded = [...forms.values()].some((f) => f.host.isLoaded());
     const windows = windowsKeptOpen(session.signal);
-    dbg("maybeEnd", { loaded, windows, busy });
+    dbg(
+      "maybeEnd",
+      JSON.stringify({
+        loaded,
+        windows,
+        busy,
+        forms: [...forms.values()].map((f) => ({
+          id: f.id,
+          loaded: f.host.isLoaded(),
+          closed: f.host.isClosed(),
+          showing: showing(f),
+        })),
+      }),
+    );
     if (!loaded && windows === 0) end();
   }
 

@@ -183,7 +183,9 @@ async function boot(msg: BootMessage) {
     (...args: A): R => {
       try {
         const result = run(...args);
-        console.log(`[yore-vfs] ${op} ${args[0]} -> ${describe(result)}`);
+        const early = vfsClient.lastRound?.earlyWakes ?? 0;
+        const wakes = early > 0 ? ` (${String(early)} early wakes)` : "";
+        console.log(`[yore-vfs] ${op} ${args[0]} -> ${describe(result)}${wakes}`);
         return result;
       } catch (error) {
         const fields: unknown =

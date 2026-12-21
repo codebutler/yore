@@ -122,7 +122,7 @@ windows:
             columns:
               - id: name
                 header: Folder
-                cell: UsageView.nameCell(item, expanded)
+                template: true
                 sort: item["name"]
                 width: 222
                 align: left
@@ -151,6 +151,123 @@ windows:
             rows: []
         props:
           heightSizing: fill
+          widthSizing: fill
+      - id: c_nameRow
+        type: Box
+        name: nameRow
+        x: 0
+        y: 0
+        width: 222
+        height: 15
+        tabIndex: 10
+        parent: c_folderTable
+        slot: name
+        binds:
+          padding: Insets.new(0, 0, 0, item["depth"] * 14)
+        props:
+          flow: row
+          gap: 5
+          items: center
+          widthSizing: fill
+      - id: c_twisty
+        type: Box
+        name: twisty
+        width: 14
+        height: 14
+        tabIndex: 11
+        parent: c_nameRow
+        props:
+          flow: row
+          justify: center
+      - id: c_chevron
+        type: Icon
+        name: chevron
+        width: 12
+        height: 12
+        tabIndex: 12
+        parent: c_twisty
+        handlers:
+          Click: chevronClick
+        binds:
+          ariaLabel: "expanded.value.containsKey(item[\"path\"]) ? \"Collapse\" : \"Expand\""
+          iconName: "expanded.value.containsKey(item[\"path\"]) ? \"chevron-down\" : \"chevron-right\""
+          visible: UsageTree.expandable(item)
+        props:
+          cursor: pointer
+      - id: c_sharePill
+        type: Box
+        name: sharePill
+        width: 38
+        height: 15
+        tabIndex: 13
+        parent: c_nameRow
+        binds:
+          visible: item["depth"] > 0
+        props:
+          background: foreground@0.08
+      - id: c_shareTrack
+        type: Box
+        name: shareTrack
+        x: 0
+        y: 0
+        width: 38
+        height: 15
+        tabIndex: 14
+        parent: c_sharePill
+        binds:
+          padding: Insets.new(0, 38 - (item["share"] * 38).round, 0, 0)
+        props:
+          flow: row
+      - id: c_shareFill
+        type: Box
+        name: shareFill
+        width: 38
+        height: 15
+        tabIndex: 15
+        parent: c_shareTrack
+        props:
+          background: accent@0.35
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_shareText
+        type: Text
+        name: shareText
+        x: 0
+        y: 0
+        width: 38
+        height: 15
+        tabIndex: 16
+        parent: c_sharePill
+        binds:
+          text: "\"%((item[\"share\"] * 100).round) \\%\""
+        props:
+          font: default 12px
+          lineHeight: 15px
+          textAlign: center
+          verticalAlignment: middle
+      - id: c_kindIcon
+        type: Icon
+        name: kindIcon
+        width: 13
+        height: 13
+        tabIndex: 17
+        parent: c_nameRow
+        binds:
+          iconName: "item[\"isFolder\"] ? \"folder\" : \"file\""
+      - id: c_nameText
+        type: Text
+        name: nameText
+        width: 120
+        height: 14
+        tabIndex: 18
+        parent: c_nameRow
+        binds:
+          text: "item[\"name\"] == \"\" ? item[\"path\"] : item[\"name\"]"
+        props:
+          ellipsis: true
+          heightSizing: hug
+          nowrap: true
+          style: inline
           widthSizing: fill
       - id: c_chartPane
         type: Box
@@ -285,8 +402,9 @@ windows:
       import "gui/toolkit" for MouseSample, PressSample, Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/toolbar-item" for ToolbarItem
       import "gui/lists" for DataTable, DataTableRowDblClickEvent, Select, SelectChangeEvent
-      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent, Icon
       import "std/color" for Color
+      import "std/insets" for Insets
       import "std/signal" for Signal
 
       // The tree is a DataTable over the rows Computed (the scanned tree,
@@ -342,6 +460,11 @@ windows:
         }
 
         rescanRun(e as CommandRunEvent) { rescan_() }
+
+        // A folder's chevron (in its row's Folder cell) opens or closes it.
+        chevronClick(e as PressSample(of Icon), item as UsageNode) {
+          expanded.set(UsageTree.toggled(expanded.value, item["path"]))
+        }
         rootChanged(e as SelectChangeEvent(of Select)) { rescan_() }
 
         // Double-clicking a folder's row opens or closes it.
@@ -429,11 +552,8 @@ modules:
     name: UsageModel
     code: |
       import "gui/drawing" for Gradient, Paint, Painter, Path
-      import "gui/pictures" for Icon
-      import "gui/toolkit" for Box, Text
       import "std/color" for Color
       import "std/font" for Font
-      import "std/signal" for Signal
       import "std/time" for Date
       import "system/files" for Files, FileEntry
 
@@ -581,31 +701,6 @@ modules:
           for (i in 0...nodes.count) keyed.add([nodes[i]["size"], i, nodes[i]])
           keyed.sort {|a, b| a[0] > b[0] || (a[0] == b[0] && a[1] < b[1]) }
           return keyed.map {|k| k[2] }.toList
-        }
-      }
-
-      // The tree's Folder cell: indent, the open/close chevron, the share
-      // of the parent folder as a bar behind its percentage, and the name.
-      class UsageView {
-        static nameCell(node as UsageNode, expanded as Signal(of Map(of String, Bool))) as Box {
-          var open = expanded.value.containsKey(node["path"])
-          var cell = Box.new().flexRow().gap(5).minW(0).padL(node["depth"] * 14)
-          var twisty = Box.new().flexNone().inlineFlex().justify("center").w(14).h(14)
-          if (UsageTree.expandable(node)) {
-            twisty.child(Icon.new(open ? "chevron-down" : "chevron-right").w(12).h(12))
-            twisty.cursor("pointer").ariaLabel(open ? "Collapse" : "Expand")
-            twisty.onClick {|e| expanded.set(UsageTree.toggled(expanded.value, node["path"])) }
-          }
-          cell.child(twisty)
-          if (node["depth"] > 0) {
-            var pill = Box.new().relative().flexNone().w(38).h(15).background(Color.foreground.withOpacity(0.08))
-            pill.child(Box.new().absolute().left(0).top(0).bottom(0).w((node["share"] * 38).round).background(Color.accent.withOpacity(0.35)))
-            pill.child(Text.new("%((node["share"] * 100).round) \%").relative().size(12).align("center").lineHeight("15px").tabularNums())
-            cell.child(pill)
-          }
-          cell.child(Icon.new(node["isFolder"] ? "folder" : "file").w(13).h(13).flexNone())
-          cell.child(Text.new(node["name"] == "" ? node["path"] : node["name"]).style("inline").nowrap().ellipsis())
-          return cell
         }
       }
 
@@ -993,6 +1088,33 @@ tests:
         it.should("stop when a newer scan takes over") {
           Files.mkdir(Fixture.home("Docs"))
           Expect.value(UsageScan.new("Home Folder", Fn.new {|n| }, Fn.new { false }).run()).toEqual(null)
+        }
+      }
+
+      Testie.test("The Folder cells") {|it|
+        it.should("name each row, show its share of its parent and open a folder from its chevron") {
+          Files.mkdir(Fixture.home("Docs"))
+          Fake.files.write(Fixture.home("Docs/a.txt"), "hello")
+          Fake.files.write(Fixture.home("b.txt"), "hi")
+          var form = TestRun.open("UsageForm")
+          Expect.value(form["folderTable[0].nameText"].text).toEqual("Home Folder")
+          Expect.value(form["folderTable[0].chevron"].iconName).toEqual("chevron-right")
+          // The root is the whole: it shows no share.
+          Expect.value(form["folderTable[0].sharePill"].visible).toEqual(false)
+          form.click("folderTable[0].chevron")
+          Expect.value(form["folderTable[0].chevron"].iconName).toEqual("chevron-down")
+          Expect.value(form["folderTable[1].nameText"].text).toEqual("Docs")
+          Expect.value(form["folderTable[1].shareText"].text).toEqual("71 \%")
+          Expect.value(form["folderTable[2].nameText"].text).toEqual("b.txt")
+          Expect.value(form["folderTable[2].shareText"].text).toEqual("29 \%")
+          // The bar behind the share fills as much of its track as the share.
+          Expect.value(form["folderTable[1].shareTrack"].padding.right).toEqual(11)
+          Expect.value(form["folderTable[2].shareTrack"].padding.right).toEqual(27)
+          // A file has nothing to open; a folder's row indents under its parent.
+          Expect.value(form["folderTable[2].chevron"].visible).toEqual(false)
+          Expect.value(form["folderTable[1].nameRow"].padding.left).toEqual(14)
+          form.click("folderTable[0].chevron")
+          Expect.value(form["folderTable"].visibleRowIds().count).toEqual(1)
         }
       }
 

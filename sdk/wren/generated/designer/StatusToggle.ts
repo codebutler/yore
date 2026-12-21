@@ -161,6 +161,16 @@ export const StatusToggleDesign: DesignerControl = {
       default: "standard",
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

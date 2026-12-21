@@ -1,7 +1,10 @@
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** The platform roots Yore runs as. */
-export type PlatformName = "macos-app" | "yoreos";
+export type PlatformName = "macos-app" | "ios-app" | "yoreos";
+
+/** The roots that package one app as an OS application. */
+export type StandalonePlatform = Exclude<PlatformName, "yoreos">;
 
 /**
  * What a seam a platform does not provide is bound to. A platform never leaves
@@ -10,6 +13,11 @@ export type PlatformName = "macos-app" | "yoreos";
  * feature and the platform instead of doing something plausible.
  */
 export function unavailable(feature: string, platform: PlatformName): never {
-  const where = platform === "macos-app" ? "a standalone app" : "YoreOS";
+  const where =
+    platform === "macos-app"
+      ? "a standalone app"
+      : platform === "ios-app"
+        ? "the iOS app"
+        : "YoreOS";
   throw new YoreError(`${feature} is not available in ${where}`, "ENOTSUP");
 }

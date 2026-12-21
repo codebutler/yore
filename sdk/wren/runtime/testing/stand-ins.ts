@@ -22,6 +22,7 @@ import { Security } from "../../generated/system/security/Security.ts";
 import { Notify } from "../../generated/system/notify/Notify.ts";
 import { Notification } from "../../generated/system/notify/Notification.ts";
 import { Awareness } from "../../generated/system/awareness-publish/Awareness.ts";
+import { Presence } from "../../generated/system/presence/Presence.ts";
 
 /** The desktop a test run's program sees (`Screen.width`/`height`). */
 const TEST_SCREEN = { width: 1280, height: 800 } as const;
@@ -67,6 +68,14 @@ export function createStandIns(enabled: boolean): StandIns {
       // Nobody sees a notification; it is gone as soon as it is shown.
       stub(Notify, {
         show: () => instanceOf(Notification, { methods: { dismiss: () => {} } }),
+      }),
+      // Nobody else is on YoreNet: an empty roster that never changes.
+      stub(Presence, {
+        props: { buddies: { get: () => [] } },
+        onBuddiesChange: () => {},
+        getRoster: () => [],
+        getByPubkey: () => null,
+        isPresenceRunning: () => false,
       }),
       // A desktop of a fixed size with nothing on it and no pointer.
       stub(Screen, {

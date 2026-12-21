@@ -627,6 +627,7 @@ type WorkerInitMessage = InitMessage & {
   /// table and every access faults forever (the #129 two-user-task fork bug —
   /// single-task A2 smokes never switch between two user tasks, so never hit it).
   let own_pt_base = 0;
+  let active_mmu_pt_base: UlongGlobal | null = null;
 
   /// #175 (MMU fork+exec): set true immediately before the kernel's wasm_collapse()
   /// export is called to abandon the user call stack after exec() (see
@@ -825,8 +826,11 @@ type WorkerInitMessage = InitMessage & {
     // instance's __mmu_pt_base. Re-apply the baked root so the instrumented
     // user code we're about to return to walks OUR table. No-op for tasks
     // without a softmmu instance (idle/kthreads, own_pt_base 0).
-    if (own_pt_base && user_executable_program && user_executable_program.exports.__mmu_pt_base) {
-      user_executable_program.exports.__mmu_pt_base.value = own_pt_base;
+    const ptGlobal =
+      (user_executable_program && user_executable_program.exports.__mmu_pt_base) ||
+      active_mmu_pt_base;
+    if (own_pt_base && ptGlobal) {
+      ptGlobal.value = own_pt_base;
     }
     return required(switch_to_last_task, "last_task store")[0]; // last_task was written by the caller just prior to waking.
   };
@@ -1227,9 +1231,16 @@ type WorkerInitMessage = InitMessage & {
     /// materializes it only in MMU vmlinux builds).
     __mmu_set_pt_base: (pt_base) => {
       const v = Number(pt_base || 0);
-      if (user_executable_params) user_executable_params.pt_base = v;
-      if (user_executable_program && user_executable_program.exports.__mmu_pt_base) {
-        user_executable_program.exports.__mmu_pt_base.value = v;
+      // Do NOT overwrite user_executable_params.pt_base once wasm_load_executable
+      // has recorded this task's immutable own_pt_base: switch_mm(self, next)
+      // runs on THIS worker when scheduling out (including during ret_from_fork
+      // or __mmu_start faults) and passes `next`'s foreign pgd.
+      if (user_executable_params && !own_pt_base) user_executable_params.pt_base = v;
+      const ptGlobal =
+        (user_executable_program && user_executable_program.exports.__mmu_pt_base) ||
+        active_mmu_pt_base;
+      if (ptGlobal) {
+        ptGlobal.value = v;
       }
     },
 
@@ -1336,13 +1347,15 @@ type WorkerInitMessage = InitMessage & {
         user_executable_imports = null;
         return 1;
       }
+      own_pt_base = Number(pt_base || 0);
+      active_mmu_pt_base = null;
       user_executable_params = {
         data_start: data_start,
         table_start: table_start,
         // pc (#128 software MMU): this image's page-table root (0 = NOMMU /
         // uninstrumented). Applied to the instance's __mmu_pt_base global at
         // instantiation — per-instance, so context switches swap nothing.
-        pt_base: Number(pt_base || 0),
+        pt_base: own_pt_base,
         // pc (#139 Gate 0.2): size the user table from the binary's import
         // section (a table smaller than declared fails instantiate).
         table_initial: table_initial,
@@ -2132,12 +2145,14 @@ type WorkerInitMessage = InitMessage & {
           // instantiate, before pt_base could be set, and place data through a
           // zero table) and re-exports it as __mmu_start — run it now, after
           // pt_base and before relocs.
-          if (exports.__mmu_pt_base && user_params().pt_base) {
-            exports.__mmu_pt_base.value = user_params().pt_base;
+          const targetPtBase = own_pt_base || user_params().pt_base;
+          if (exports.__mmu_pt_base && targetPtBase) {
+            exports.__mmu_pt_base.value = targetPtBase;
+            active_mmu_pt_base = exports.__mmu_pt_base;
             // pc (#128/#129): remember OUR immutable root so serialize_me can
             // restore it after a context switch clobbers the instance global
             // with a foreign pgd (see own_pt_base's declaration).
-            own_pt_base = user_params().pt_base;
+            own_pt_base = targetPtBase;
           }
           if (exports.__mmu_start) {
             exports.__mmu_start();

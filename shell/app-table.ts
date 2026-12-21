@@ -37,8 +37,6 @@ import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
 import { manifest as calendarManifest } from "../apps/calendar/manifest.ts";
-import { manifest as usageManifest } from "../apps/usage/manifest.ts";
-import { manifest as cardsManifest } from "../apps/cards/manifest.ts";
 import { manifest as internalsManifest } from "../apps/internals/manifest.ts";
 import { manifest as terminalManifest } from "../apps/terminal/manifest.ts";
 import { manifest as linuxManifest } from "../apps/linux/manifest.ts";
@@ -115,8 +113,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   burst: burstManifest,
   wrench: wrenchManifest,
   calendar: calendarManifest,
-  usage: usageManifest,
-  cards: cardsManifest,
   internals: internalsManifest,
   terminal: terminalManifest,
   linux: linuxManifest,

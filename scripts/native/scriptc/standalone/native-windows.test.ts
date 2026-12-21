@@ -209,7 +209,7 @@ async function quit(s: Awaited<ReturnType<typeof session>>) {
 test.skipIf(!onMac)(
   "an app whose launch fails ends with that failure, never a quiet exit",
   async () => {
-    // Disk Usage starts its chart's painter worker as its window is built.
+    // Amp starts its visualizer's painter worker as its window is built.
     // When that fails, the runtime rolls the launch back, which ends the
     // session before the run loop looks again: the app once exited 0 there
     // with nothing said.
@@ -218,7 +218,7 @@ test.skipIf(!onMac)(
       throw new Error("no painter worker in this test");
     };
     try {
-      const s = await session(undefined, "usage");
+      const s = await session(undefined, "amp");
       try {
         const failure = await s.running.then(
           () => "",

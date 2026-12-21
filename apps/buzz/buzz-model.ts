@@ -70,41 +70,39 @@ export function imScope(pubkey: string): string {
 }
 
 // ── smileys ─────────────────────────────────────────────────────────────
-// Emoticon shortcode → vendored Dotto Emoji SVG. Substitution is render-only;
-// the underlying text survives in the message body.
-const DOTTO = "img/icons/dotto/";
-
-export const SHORTCODE_TO_IMG: Record<string, string> = {
-  ":-)": DOTTO + "slightly_smiling_face.svg",
-  ":)": DOTTO + "slightly_smiling_face.svg",
-  ":-(": DOTTO + "slightly_frowning_face.svg",
-  ":(": DOTTO + "slightly_frowning_face.svg",
-  ":-D": DOTTO + "grinning_face_with_smiling_eyes.svg",
-  ":D": DOTTO + "grinning_face_with_smiling_eyes.svg",
-  ":-P": DOTTO + "face_with_tongue.svg",
-  ":P": DOTTO + "face_with_tongue.svg",
-  ":p": DOTTO + "face_with_tongue.svg",
-  ";-)": DOTTO + "winking_face.svg",
-  ";)": DOTTO + "winking_face.svg",
-  "<3": DOTTO + "orange_heart.svg",
-  "B-)": DOTTO + "smiling_face_with_sunglasses.svg",
-  "B)": DOTTO + "smiling_face_with_sunglasses.svg",
+// Emoticon shortcode → Yoremoji Unicode character (rendered via fonts/Yoremoji.ttf).
+// Substitution is render-only; the underlying text survives in the message body.
+export const SHORTCODE_TO_EMOJI: Record<string, string> = {
+  ":-)": "🙂",
+  ":)": "🙂",
+  ":-(": "🙁",
+  ":(": "🙁",
+  ":-D": "😄",
+  ":D": "😄",
+  ":-P": "😛",
+  ":P": "😛",
+  ":p": "😛",
+  ";-)": "😉",
+  ";)": "😉",
+  "<3": "🧡",
+  "B-)": "😎",
+  "B)": "😎",
 };
 
-export const DEFAULT_SMILEY_SRC = DOTTO + "smiling_face_with_smiling_eyes.svg";
+export const DEFAULT_SMILEY_EMOJI = "😊";
 
 // The expressive emoji shown in the picker grid.
-export const PICKER_EMOJI: ReadonlyArray<{ code: string; src: string; label: string }> = [
-  { code: ":)", src: DOTTO + "slightly_smiling_face.svg", label: "Smile" },
-  { code: ":(", src: DOTTO + "slightly_frowning_face.svg", label: "Frown" },
-  { code: ":D", src: DOTTO + "grinning_face_with_smiling_eyes.svg", label: "Big smile" },
-  { code: ":P", src: DOTTO + "face_with_tongue.svg", label: "Tongue out" },
-  { code: ";)", src: DOTTO + "winking_face.svg", label: "Wink" },
-  { code: "<3", src: DOTTO + "orange_heart.svg", label: "Heart" },
-  { code: "B)", src: DOTTO + "smiling_face_with_sunglasses.svg", label: "Sunglasses" },
+export const PICKER_EMOJI: ReadonlyArray<{ code: string; emoji: string; label: string }> = [
+  { code: ":)", emoji: "🙂", label: "Smile" },
+  { code: ":(", emoji: "🙁", label: "Frown" },
+  { code: ":D", emoji: "😄", label: "Big smile" },
+  { code: ":P", emoji: "😛", label: "Tongue out" },
+  { code: ";)", emoji: "😉", label: "Wink" },
+  { code: "<3", emoji: "🧡", label: "Heart" },
+  { code: "B)", emoji: "😎", label: "Sunglasses" },
 ];
 
-const SMILEY_SORTED = Object.keys(SHORTCODE_TO_IMG).sort((a, b) => b.length - a.length);
+const SMILEY_SORTED = Object.keys(SHORTCODE_TO_EMOJI).sort((a, b) => b.length - a.length);
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -139,15 +137,15 @@ export function containsMentionOf(text: string, screenName: string): boolean {
 // ── message tokenisation ────────────────────────────────────────────────
 // A message renders as a run of tokens. Text runs may still contain smileys;
 // mention runs are whole `@name` chips. The toolkit view maps each token to a
-// Span / Image / mention-Span widget.
+// Text widget (smileys render via fonts/Yoremoji.ttf).
 export type MsgToken =
   | { kind: "text"; text: string }
-  | { kind: "smiley"; code: string; src: string }
+  | { kind: "smiley"; code: string; emoji: string }
   | { kind: "mention"; name: string; self: boolean };
 
 export type SmileyToken =
   | { kind: "text"; text: string }
-  | { kind: "smiley"; code: string; src: string };
+  | { kind: "smiley"; code: string; emoji: string };
 
 // Split a plain text run into text + smiley tokens.
 export function smileyTokens(text: string): SmileyToken[] {
@@ -157,7 +155,11 @@ export function smileyTokens(text: string): SmileyToken[] {
   for (const m of text.matchAll(SMILEY_RE)) {
     const idx = m.index;
     if (idx > last) out.push({ kind: "text", text: text.slice(last, idx) });
-    out.push({ kind: "smiley", code: m[0], src: SHORTCODE_TO_IMG[m[0]] || DEFAULT_SMILEY_SRC });
+    out.push({
+      kind: "smiley",
+      code: m[0],
+      emoji: SHORTCODE_TO_EMOJI[m[0]] || DEFAULT_SMILEY_EMOJI,
+    });
     last = idx + m[0].length;
   }
   if (last < text.length) out.push({ kind: "text", text: text.slice(last) });

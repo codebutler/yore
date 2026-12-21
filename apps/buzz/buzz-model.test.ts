@@ -2,10 +2,13 @@ import { expect, test } from "bun:test";
 import {
   clockLabel,
   containsMentionOf,
+  DEFAULT_SMILEY_EMOJI,
   imScope,
   meetingText,
   messageTokens,
+  PICKER_EMOJI,
   receiptGlyph,
+  SHORTCODE_TO_EMOJI,
   smileyTokens,
   statusPhrase,
   warnDecayLevel,
@@ -44,11 +47,21 @@ test("warnDecayLevel decays over 10h and clamps", () => {
   expect(warnDecayLevel(many, now)).toBe(100); // clamped
 });
 
-test("smileyTokens splits text and emoticons", () => {
-  const toks = smileyTokens("hi :) there");
-  expect(toks.map((t) => t.kind)).toEqual(["text", "smiley", "text"]);
-  const smiley = toks.find((t) => t.kind === "smiley");
-  expect(smiley).toMatchObject({ kind: "smiley", code: ":)" });
+test("smileyTokens splits text and emoticons into Unicode Yoremoji characters", () => {
+  const toks = smileyTokens("hi :) there <3 B)");
+  expect(toks).toEqual([
+    { kind: "text", text: "hi " },
+    { kind: "smiley", code: ":)", emoji: "🙂" },
+    { kind: "text", text: " there " },
+    { kind: "smiley", code: "<3", emoji: "🧡" },
+    { kind: "text", text: " " },
+    { kind: "smiley", code: "B)", emoji: "😎" },
+  ]);
+  expect(DEFAULT_SMILEY_EMOJI).toBe("😊");
+  expect(Object.values(SHORTCODE_TO_EMOJI).every((e) => !e.includes(".svg"))).toBe(true);
+  expect(PICKER_EMOJI.every((item) => item.emoji.length > 0 && !item.emoji.includes(".svg"))).toBe(
+    true,
+  );
 });
 
 test("messageTokens marks mentions and self-mentions", () => {

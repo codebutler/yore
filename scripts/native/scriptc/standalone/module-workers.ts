@@ -15,7 +15,10 @@
 // literal URLs its callers pass (and a literal default of the parameter) are
 // programs as well; its callers are read the same way. A start whose program
 // the build cannot read fails the build rather than ship an app whose worker
-// fails at run time. Each program's own graph is read too: a worker may start
+// fails at run time. A start from an object URL (`URL.createObjectURL(…)`,
+// directly or through a `const`) runs code its own module made at run time:
+// there is no program to carry, so it is listed, not refused (an executable
+// compiled ahead of time interprets that code). Each program's own graph is read too: a worker may start
 // workers and name files of its own.
 //
 // The same reading finds the data files (JSON, wasm, …) and folders the
@@ -58,6 +61,19 @@ export interface WorkerStartReading {
   readonly programs: readonly string[];
   readonly forwarders: ReadonlyMap<string, number>;
   readonly unreadable: readonly string[];
+  /** Starts from an object URL: code made at run time (`file:line: text`). */
+  readonly runtime: readonly string[];
+}
+
+/** Whether `node` is a `URL.createObjectURL(…)` call. */
+function objectUrl(node: ts.Expression): boolean {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "createObjectURL" &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "URL"
+  );
 }
 
 /** The name a function is called by: its own, or that of the variable,
@@ -93,8 +109,9 @@ export function readWorkerStarts(
   const programs: string[] = [];
   const forwarders = new Map<string, number>();
   const unreadable: string[] = [];
+  const runtime: string[] = [];
   if (!/Worker/.test(source) && ![...starts.keys()].some((name) => source.includes(name)))
-    return { programs, forwarders, unreadable };
+    return { programs, forwarders, unreadable, runtime };
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const constants = constInitializers(tree);
   /** The program a URL expression names literally (or through a `const`). */
@@ -108,11 +125,23 @@ export function readWorkerStarts(
     const literal = only && relativeModuleUrl(bare(only));
     return literal ? repoPath(file, literal, root) : null;
   };
+  /** Whether a URL expression is an object URL, or a `const` of one. */
+  const madeAtRunTime = (node: ts.Expression): boolean => {
+    const value = bare(node);
+    if (objectUrl(value)) return true;
+    if (!ts.isIdentifier(value)) return false;
+    const values = constants.get(value.text);
+    return !!values?.length && values.every((each) => objectUrl(bare(each)));
+  };
   /** Reads one start's URL argument. */
   const read = (start: ts.Node, argument: ts.Expression) => {
     const program = named(argument);
     if (program !== null) {
       programs.push(program);
+      return;
+    }
+    if (madeAtRunTime(argument)) {
+      runtime.push(place(file, tree, start));
       return;
     }
     const chain = chainRoot(argument);
@@ -183,7 +212,7 @@ export function readWorkerStarts(
     ts.forEachChild(node, visit);
   };
   visit(tree);
-  return { programs, forwarders, unreadable };
+  return { programs, forwarders, unreadable, runtime };
 }
 
 /** What a packaged app's executable carries for its workers. */

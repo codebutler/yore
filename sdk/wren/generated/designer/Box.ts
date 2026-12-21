@@ -91,13 +91,73 @@ export const BoxDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "borderColor",
+      label: "Border Color",
+      description: "The colour of a bordered box's border (null: the foreground at half strength).",
+      kind: "color",
+      theme: true,
+      setter: "borderColor",
+      reader: "getBorderColor",
+      default: null,
+    },
+    {
+      key: "borderEdges",
+      label: "Border Edges",
+      description:
+        'The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").',
+      kind: "enum",
+      options: [
+        {
+          value: "all",
+          label: "All",
+        },
+        {
+          value: "top",
+          label: "Top",
+        },
+        {
+          value: "bottom",
+          label: "Bottom",
+        },
+        {
+          value: "left",
+          label: "Left",
+        },
+        {
+          value: "right",
+          label: "Right",
+        },
+        {
+          value: "top-bottom",
+          label: "Top bottom",
+        },
+        {
+          value: "left-right",
+          label: "Left right",
+        },
+      ],
+      setter: "borderEdges",
+      reader: "getBorderEdges",
+      default: "all",
+    },
+    {
       key: "bordered",
       label: "Bordered",
-      description: "Draws a thin border around the box (or, given false, none).",
+      description:
+        "Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.",
       kind: "boolean",
       setter: "bordered",
       reader: "isBordered",
       default: false,
+    },
+    {
+      key: "padBSafeArea",
+      label: "Bottom Safe Area Padding",
+      description: "The padding below the content plus the screen's bottom safe area.",
+      kind: "number",
+      setter: "padBSafeArea",
+      reader: "getPadBSafeArea",
+      default: null,
     },
     {
       key: "gridColumns",
@@ -201,16 +261,6 @@ export const BoxDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "padX",
-      label: "Horizontal Padding",
-      description: "Sets the padding on the left and right, in pixels.",
-      kind: "number",
-      setter: "padX",
-      reader: "getPadX",
-      default: 0,
-      derived: true,
-    },
-    {
       key: "justify",
       label: "Justify",
       description:
@@ -243,6 +293,16 @@ export const BoxDesign: DesignerControl = {
       default: "start",
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "opacity",
       label: "Opacity",
       description: "Sets how opaque the widget is, from 0 (invisible) to 1.",
@@ -254,11 +314,13 @@ export const BoxDesign: DesignerControl = {
     {
       key: "padding",
       label: "Padding",
-      description: "Sets the padding on all four sides, in pixels (the same as p).",
-      kind: "number",
+      description:
+        "Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.",
+      kind: "insets",
       setter: "padding",
       reader: "getPadding",
-      default: 0,
+      default: "0",
+      derived: true,
     },
     {
       key: "gridRowSizes",
@@ -290,14 +352,14 @@ export const BoxDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "padY",
-      label: "Vertical Padding",
-      description: "Sets the padding on the top and bottom, in pixels.",
+      key: "padTSafeArea",
+      label: "Top Safe Area Padding",
+      description:
+        "The padding above the content plus the screen's top safe area (a phone's notch).",
       kind: "number",
-      setter: "padY",
-      reader: "getPadY",
-      default: 0,
-      derived: true,
+      setter: "padTSafeArea",
+      reader: "getPadTSafeArea",
+      default: null,
     },
     {
       key: "visible",

@@ -159,6 +159,96 @@ export async function verifiedNativeBuild(library) {
   return manifest;
 }
 
+const ANGLE_LIBRARIES = ["libEGL.dylib", "libGLESv2.dylib"];
+/** Where the packaged ANGLE libraries sit under Resources/native; the runtime
+ *  reads them through `angle/verified-manifest.json` (`verifyAngleArtifacts`). */
+const PACKAGED_ANGLE = "angle/angle/out/YoreMetal";
+
+/**
+ * What the packaged records say besides the hashes.
+ * @typedef {{
+ *   abi: number,
+ *   skia: string,
+ *   patch: string,
+ *   sdl: string,
+ *   rtcProvenance: Record<string, unknown>,
+ *   angle?: Record<string, unknown>,
+ * }} PackagedNativeRecords
+ */
+
+/**
+ * Writes the records the packaged runtime checks its native libraries against —
+ * `manifest.json` (Skia and SDL), the WebRTC library's `provenance.json`
+ * (`nativeRtcLibrary`) and ANGLE's `verified-manifest.json`
+ * (`verifyAngleArtifacts`) — hashing each library as it is in `frameworks`.
+ * Call it after the nested code is signed: signing rewrites a library's bytes,
+ * so a hash taken before it names a file that never ships.
+ * @param {string} frameworks The bundle's `Contents/Resources/native`.
+ * @param {PackagedNativeRecords} records
+ */
+export async function writePackagedNativeRecords(frameworks, records) {
+  /** @param {unknown} value */
+  const json = (value) => JSON.stringify(value, null, 2) + "\n";
+  await writeFile(
+    join(frameworks, "provenance.json"),
+    json({ ...records.rtcProvenance, sha256: await hash(join(frameworks, "libyore-rtc.dylib")) }),
+  );
+  if (records.angle) {
+    /** @type {Record<string,string>} */
+    const libraries = {};
+    for (const name of ANGLE_LIBRARIES)
+      libraries[name] = await hash(join(frameworks, PACKAGED_ANGLE, name));
+    await writeFile(
+      join(frameworks, "angle/verified-manifest.json"),
+      json({ ...records.angle, libraries }),
+    );
+  }
+  await writeFile(
+    join(frameworks, "manifest.json"),
+    json({
+      schema: 1,
+      abi: records.abi,
+      skia: records.skia,
+      patch: records.patch,
+      library: {
+        path: "libyore-skia.dylib",
+        sha256: await hash(join(frameworks, "libyore-skia.dylib")),
+      },
+      sdl: { path: records.sdl, sha256: await hash(join(frameworks, records.sdl)) },
+      ...(records.angle ? { angle: { cache: "angle" } } : {}),
+    }),
+  );
+}
+
+/**
+ * Checks a packaged bundle's native libraries the way its runtime will: ANGLE
+ * through `verifyAngleArtifacts`, WebRTC through `nativeRtcLibrary` against the
+ * bundled runtime sources, and Skia and SDL against `manifest.json`. A bundle
+ * that would not start, or would start with YoreNet off, fails here instead.
+ * @param {string} contents The bundle's `Contents`.
+ */
+export async function verifyPackagedNative(contents) {
+  const frameworks = join(contents, "Resources/native");
+  const manifest = nativeBuildRecord
+    .omit({ inputs: true })
+    .parse(JSON.parse(await readFile(join(frameworks, "manifest.json"), "utf8")));
+  if (manifest.angle) await verifyAngleArtifacts(join(frameworks, manifest.angle.cache));
+  const rtc = nativeRtcLibrary(
+    join(contents, "Resources/runtime"),
+    join(frameworks, "libyore-rtc.dylib"),
+  );
+  assert.ok(
+    "path" in rtc,
+    `Packaged WebRTC library: ${"unavailable" in rtc ? rtc.unavailable : ""}`,
+  );
+  for (const entry of [manifest.library, manifest.sdl])
+    assert.equal(
+      await hash(join(frameworks, entry.path)),
+      entry.sha256,
+      `Packaged ${entry.path} differs from manifest.json`,
+    );
+}
+
 /**
  * @typedef {{
  *   library?: string,
@@ -292,56 +382,37 @@ export async function packageCompiledDesktop(options) {
     assert.equal(basename(packagedLibrary), "libyore-skia.dylib");
     const packagedSdl = await copyNativeLibrary(sdl, frameworks, copied, copyOptions);
     const packagedRtc = await copyNativeLibrary(rtc, frameworks, copied, copyOptions);
-    const provenance = z
+    assert.equal(basename(packagedRtc), "libyore-rtc.dylib");
+    const rtcProvenance = z
       .record(z.string(), z.unknown())
       .parse(JSON.parse(await readFile(join(dirname(rtc), "provenance.json"), "utf8")));
-    await writeFile(
-      join(frameworks, "provenance.json"),
-      JSON.stringify({ ...provenance, sha256: await hash(packagedRtc) }, null, 2) + "\n",
-    );
+    /** @type {Record<string, unknown> | undefined} */
     let angle;
     if (manifest.angle?.cache) {
       const cache = resolve(dirname(library), manifest.angle.cache);
       const source = await verifyAngleArtifacts(cache);
-      const destination = join(frameworks, "angle/angle/out/YoreMetal");
       /** @type {Map<string,string>} */
       const angleLibraries = new Map();
-      const record = z
+      angle = z
         .record(z.string(), z.unknown())
         .parse(JSON.parse(await readFile(join(cache, "verified-manifest.json"), "utf8")));
-      /** @type {Record<string,string>} */
-      const libraries = {};
-      for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
-        const file = await copyNativeLibrary(
+      for (const name of ANGLE_LIBRARIES)
+        await copyNativeLibrary(
           join(source, name),
-          destination,
+          join(frameworks, PACKAGED_ANGLE),
           angleLibraries,
           copyOptions,
         );
-        libraries[name] = await hash(file);
-      }
-      await writeFile(
-        join(frameworks, "angle/verified-manifest.json"),
-        JSON.stringify({ ...record, libraries }, null, 2) + "\n",
-      );
-      angle = { cache: "angle" };
     }
-    await writeFile(
-      join(frameworks, "manifest.json"),
-      JSON.stringify(
-        {
-          schema: 1,
-          abi: manifest.abi,
-          skia: manifest.skia,
-          patch: manifest.patch,
-          library: { path: basename(packagedLibrary), sha256: await hash(packagedLibrary) },
-          sdl: { path: basename(packagedSdl), sha256: await hash(packagedSdl) },
-          ...(angle ? { angle } : {}),
-        },
-        null,
-        2,
-      ) + "\n",
-    );
+    /** @type {PackagedNativeRecords} */
+    const nativeRecords = {
+      abi: manifest.abi,
+      skia: manifest.skia,
+      patch: manifest.patch,
+      sdl: basename(packagedSdl),
+      rtcProvenance,
+      ...(angle ? { angle } : {}),
+    };
     const build = await Bun.build({
       entrypoints: [join(repository, "scripts/native/compiled-desktop.mjs")],
       target: "bun",
@@ -406,8 +477,12 @@ export async function packageCompiledDesktop(options) {
       entitlementsSha256: entitlementsMeta?.sha256,
       runner: options.runner,
       cwd: repository,
+      // The records hash the libraries as they ship, so they are written once
+      // signing has rewritten them, and sealed into the bundle after.
+      beforeSeal: () => writePackagedNativeRecords(frameworks, nativeRecords),
     });
     createdArchivePath = releaseResult.archiveOutput;
+    await verifyPackagedNative(contents);
 
     const finalRecord = withReleaseVerification(preSealRecord, {
       notarized: releaseResult.signing.notarized,

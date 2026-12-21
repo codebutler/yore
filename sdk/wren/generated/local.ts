@@ -12,6 +12,7 @@ export const GENERATED_LOCAL_MODULES: LocalModules = {
   "std/canonical": async () => (await import("./std/canonical/host.ts")).bindings,
   "std/color": async () => (await import("./std/color/host.ts")).bindings,
   "std/font": async () => (await import("./std/font/host.ts")).bindings,
+  "std/insets": async () => (await import("./std/insets/host.ts")).bindings,
   "std/number-format": async () => (await import("./std/number-format/host.ts")).bindings,
   "std/strings": async () => (await import("./std/strings/host.ts")).bindings,
 };

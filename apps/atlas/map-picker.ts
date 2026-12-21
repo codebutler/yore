@@ -15,8 +15,8 @@ import {
 import type { DiscStatus } from "./layers.ts";
 import {
   YEAR_MAX,
-  YEAR_MIN,
   clampYear,
+  firstMapYear,
   lastMapYear,
   editionInEffect,
   type MapChoice,
@@ -159,7 +159,7 @@ export function mapEntries(
  *  Built-in or Detailed, the year they keep); null at either end. */
 export function stepYear(c: MapChoice, dir: -1 | 1): MapChoice | null {
   const year = c.year + dir;
-  if (year < YEAR_MIN || year > lastMapYear(c.region)) return null;
+  if (year < firstMapYear(c.region) || year > lastMapYear(c.region)) return null;
   return { map: "year", year, ...(c.region ? { region: c.region } : {}) };
 }
 

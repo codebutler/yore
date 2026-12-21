@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<base href="../">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yoremoji · Emoji coverage</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2IiBzaGFwZS1yZW5kZXJpbmc9ImNyaXNwRWRnZXMiPgo8cGF0aCBmaWxsPSIjMzAyMTNlIiBkPSJNMyAwaDF2MUgzek0xMiAwaDF2MUgxMnpNMiAxaDF2MUgyek00IDFoMXYxSDR6TTExIDFoMXYxSDExek0xMyAxaDF2MUgxM3pNMSAyaDF2MUgxek01IDJoMXYxSDV6TTEwIDJoMXYxSDEwek0xNCAyaDF2MUgxNHpNMiAzaDF2MUgyek00IDNoOHYxSDR6TTEzIDNoMXYxSDEzek0zIDRoMnYxSDN6TTExIDRoMnYxSDExek0yIDVoMXYxSDJ6TTEzIDVoMXYxSDEzek0xIDZoMXYxSDF6TTE0IDZoMXYxSDE0ek0wIDdoMXYxSDB6TTUgN2gxdjFINXpNMTAgN2gxdjFIMTB6TTE1IDdoMXYxSDE1ek0wIDhoMXYxSDB6TTUgOGgxdjFINXpNMTAgOGgxdjFIMTB6TTE1IDhoMXYxSDE1ek0wIDloMXYxSDB6TTE1IDloMXYxSDE1ek0xIDEwaDF2MUgxek03IDEwaDJ2MUg3ek0xNCAxMGgxdjFIMTR6TTIgMTFoMXYxSDJ6TTEzIDExaDF2MUgxM3pNMyAxMmgxMHYxSDN6TTMgMTNoNHYxSDN6TTEwIDEzaDR2MUgxMHpNMyAxNGg0djFIM3pNMTAgMTRoNHYxSDEweiIvPgo8cGF0aCBmaWxsPSIjOTVmZmJkIiBkPSJNMyAxaDF2MUgzek0xMiAxaDF2MUgxMnoiLz4KPHBhdGggZmlsbD0iIzE0ODI4MCIgZD0iTTIgMmgxdjFIMnpNNCAyaDF2MUg0ek0xMSAyaDF2MUgxMXpNMTMgMmgxdjFIMTN6TTMgM2gxdjFIM3pNMTIgM2gxdjFIMTJ6Ii8+CjxwYXRoIGZpbGw9IiM0NGRiYjYiIGQ9Ik0zIDJoMXYxSDN6TTEyIDJoMXYxSDEyeiIvPgo8cGF0aCBmaWxsPSIjZmZjYWZmIiBkPSJNNSA0aDZ2MUg1ek0zIDVoMnYxSDN6TTExIDVoMnYxSDExek0yIDZoMXYxSDJ6TTEzIDZoMXYxSDEzek0xIDdoMXYxSDF6TTE0IDdoMXYxSDE0ek0xIDhoMXYxSDF6Ii8+CjxwYXRoIGZpbGw9IiNlMDk1ZjciIGQ9Ik01IDVoNnYxSDV6TTMgNmgxMHYxSDN6TTIgN2gzdjFIMnpNNiA3aDR2MUg2ek0xMSA3aDN2MUgxMXpNMiA4aDN2MUgyek02IDhoNHYxSDZ6TTExIDhoNHYxSDExek0yIDloMTJ2MUgyek0zIDEwaDR2MUgzek05IDEwaDR2MUg5eiIvPgo8cGF0aCBmaWxsPSIjOGU1OWMxIiBkPSJNMSA5aDF2MUgxek0xNCA5aDF2MUgxNHpNMiAxMGgxdjFIMnpNMTMgMTBoMXYxSDEzek0zIDExaDEwdjFIM3oiLz4KPC9zdmc+Cg==">
+<style>
+  @font-face {
+    font-family: "Yoremoji";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("fonts/Yoremoji.ttf") format("truetype");
+  }
+  :root {
+    color-scheme: light dark;
+    --page: #faf9f6;
+    --surface: white;
+    --sky: #cdc1ff;
+    --shade: #211e30;
+    --control: #c8c6ce;
+    --ink: #211e30;
+    --muted: #676476;
+    --line: #dcd9e3;
+    --purple: #6742cd;
+    --lavender: #eae4ff;
+    --mint: #69e2a3;
+    --mono: ui-monospace, "SF Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #181623;
+      --surface: #302c40;
+      --sky: #493887;
+      --shade: #0d0a15;
+      --control: #716980;
+      --ink: #faf7ff;
+      --muted: #c4bfd5;
+      --line: #514a65;
+      --purple: #c6acff;
+      --lavender: #46376a;
+    }
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: auto; max-width: 1232px; padding: 0 36px 60px;
+    background: var(--page); color: var(--ink);
+    font: 15px/1.4 system-ui,sans-serif;
+  }
+  h1,h2,h3,p { margin: 0 }
+  button, input, select { color: inherit; font: inherit }
+  button,select,label { cursor: pointer }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; border: none; background: none; padding: 0 }
+  button:hover { color: var(--purple) }
+  button:disabled { opacity: .5; cursor: default }
+  :focus-visible { outline: 3px solid var(--purple); outline-offset: 2px }
+  img { image-rendering: pixelated }
+  .yoremoji {
+    font-family: "Yoremoji";
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  header,.row,nav button,.controls,section h2 { display: flex; align-items: center; gap: 14px }
+  header { min-height: 88px }
+  h1 { display: flex; gap: 14px; align-items: center; font-size: 21px; letter-spacing: -.045em; margin-right: auto }
+  h1 .yoremoji { width: 40px; height: 40px; font-size: 35px }
+  h1 strong { font-size: 30px; font-weight: 850; letter-spacing: -.06em }
+  h1 span:not(.yoremoji) { border-left: 1px solid var(--control); padding-left: 14px }
+  .outlined { background: var(--surface); border: 1.5px solid var(--ink); padding: 9px 15px; border-radius: 8px; box-shadow: 2px 2px var(--shade) }
+  .outlined:hover { background: var(--lavender); color: var(--ink) }
+  .outlined:active { transform: translate(2px,2px); box-shadow: none }
+  #about { padding: 10px; font-weight: 500 }
+  .banner {
+    position: relative; isolation: isolate; overflow: hidden;
+    background: var(--sky); border: 2px solid; border-radius: 16px;
+    box-shadow: 3px 3px var(--shade); padding: 26px 32px; margin-bottom: 34px;
+  }
+  .sky { position: absolute; inset: 0 0 0 58%; z-index: -1; overflow: hidden }
+  .sky .yoremoji, .sky img, .sky svg { position: absolute }
+  .rocket { left: 43%; top: calc(50% - 72px); width: 144px; height: 144px; font-size: 126px }
+  .cloud { width: 128px; height: 128px; font-size: 112px; bottom: -24px; left: 12% }
+  .cloud.small { width: 96px; height: 96px; font-size: 84px; left: auto; right: -14px; bottom: 20% }
+  .sky svg { width: 100%; height: 100% }
+  .label,nav h2 { font: bold 12px var(--mono); letter-spacing: .09em; text-transform: uppercase }
+  #percent { font-size: 54px; line-height: 1.12; letter-spacing: -.06em; font-weight: 800 }
+  .banner .row { gap: 24px; margin: 8px 0 13px; width: 58% }
+  .track { flex: 1; height: 26px; background: #f9f7ff; border: 2px solid; border-radius: 5px; overflow: hidden; position: relative }
+  .track::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg,transparent 0 calc(2.5% - 1px),#211e3070 calc(2.5% - 1px) 2.5%) }
+  #fill { height: 100%; background: var(--mint); box-shadow: inset 0 -4px #16976455 }
+  #totals { display: flex; align-items: center; font-size: 15px; gap: 11px }
+  #totals span + span::before { content: "·"; margin-right: 11px }
+  main { display: grid; grid-template-columns: 250px 1fr; gap: 32px; align-items: start }
+  nav { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto }
+  nav h2 { margin: 12px 0 17px 12px; color: var(--muted) }
+  nav button { width: 100%; gap: 10px; padding: 10px; border-radius: 8px; border: 1px solid transparent; margin: 2px 0 }
+  nav button:hover { background: #efedf5 }
+  nav button[aria-pressed=true] { background: var(--lavender); border-color: var(--purple); color: #4f2ca7 }
+  .category { flex: 1; display: grid; grid-template-columns: 1fr auto; text-align: left; align-items: center; row-gap: 6px; font-size: 13px }
+  .count { font: 12px var(--mono); letter-spacing: -.04em; color: var(--muted) }
+  .mini { grid-column: 1/-1; height: 4px; background: #211e3017; border-radius: 2px }
+  .mini i { display: block; background: #865edf; border-radius: inherit; height: 100% }
+  .controls { justify-content: space-between; flex-wrap: wrap; gap: 10px }
+  .search { position: relative; flex: 1; min-width: 210px }
+  .search svg { position: absolute; left: 12px; top: 12px; color: var(--muted) }
+  input[type=search],select { width: 100%; padding: 10px 12px 10px 39px; height: 43px; background: var(--surface); border: 1px solid var(--control); border-radius: 9px; font-size: 14px }
+  select { display: none; padding-left: 10px }
+  .tabs { border: 1px solid var(--control); border-radius: 9px; display: flex; background: var(--surface); padding: 3px }
+  .tabs button { padding: 7px 13px; font-size: 13px; border-radius: 6px }
+  .tabs button[aria-pressed=true] { background: var(--ink); color: var(--page) }
+  .tabs span { font: 12px var(--mono); opacity: .82 }
+  .options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 20px 0 16px; font-size: 13px; color: var(--muted) }
+  .options label { display: flex; gap: 7px; align-items: center }
+  input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--purple); margin: 0 }
+  section h2 { font-size: 18px; letter-spacing: -.03em; gap: 10px; margin-bottom: 14px }
+  section h2::after { content: ""; flex: 1; border-top: 1px solid var(--line) }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(64px,1fr)); gap: 8px; margin-bottom: 24px }
+  .tile { position: relative; aspect-ratio: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 9px }
+  .tile img { width: 32px; height: auto }
+  .tile.drawn::after {
+    content: ""; position: absolute; right: 4px; bottom: 4px;
+    width: 12px; height: 12px; background: var(--mint) center/10px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1 6l3 3 7-7' fill='none' stroke='%23174334' stroke-width='2'/%3E%3C/svg%3E"); border-radius: 4px;
+  }
+  .native { font: 30px/1 ApplePreview,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif }
+  :where(#results:not(.compare)) .tile.missing { background: #efedf1; border: 1px dashed #c5c2ce }
+  :where(#results:not(.compare)) .tile.missing span { filter: grayscale(1); opacity: .52 }
+  .tile:hover,.tile:focus-visible { background: #f5f1ff; border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple) }
+  .tile:hover .native,.tile:focus-visible .native { opacity: 1; filter: none }
+  #more { margin: 4px auto; display: flex }
+  #empty { text-align: center; padding: 60px 0 }
+  #empty p { margin-bottom: 18px }
+  dialog { background: var(--surface); color: inherit; width: min(520px,93%); padding: 28px; border: 2px solid; box-shadow: 4px 4px var(--shade); border-radius: 14px }
+  dialog::backdrop { background: #20173366 }
+  .close { position: absolute; top: 13px; right: 14px; width: 30px; height: 30px; font-size: 24px }
+  dialog h2 { margin: 6px 18px 10px 0; line-height: 1.2; letter-spacing: -.03em }
+  dialog p { margin-top: 14px; font-size: 14px; overflow-wrap: anywhere }
+  .comparison { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 20px 0; text-align: center; font-size: 13px; font-weight: 600 }
+  .preview { height: 116px; background: #f4f2f7; display: grid; place-items: center; border-radius: 10px; margin-bottom: 8px }
+
+  #codes { font: 13px/1.6 var(--mono); color: var(--muted) }
+  a { color: var(--purple) }
+  #results.compare .grid { grid-template-columns: repeat(auto-fill,minmax(min(255px,100%),1fr)); gap: 12px }
+  .compare .tile { aspect-ratio: auto; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 0; padding: 13px 8px 10px; overflow: hidden; background: var(--surface) }
+  .compare .tile strong { grid-column: 1/-1; font-size: 14px; font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px }
+  .compare .tile .sample { display: grid; justify-items: center; align-items: center; grid-template-rows: 50px auto; gap: 5px; font-size: 12px; font-weight: 500; color: var(--muted) }
+  .compare .sample + .sample { border-left: 1px solid var(--line) }
+  .compare .tile .sample:last-child { color: var(--purple); font-weight: 700 }
+  .compare .tile img { width: 48px; height: 48px }
+  .compare .tile .native { font-size: 38px; filter: none; opacity: 1 }
+  .compare .tile .absent { font: 22px var(--mono); color: var(--muted); opacity: 1; filter: none }
+  .compare .tile:hover { background: #f5f1ff }
+  .compare .tile.drawn::after { right: 7px; bottom: auto; top: 7px }
+  .preview img { width: 96px; max-width: 100%; height: auto }
+  .preview .native { font-size: min(64px,14vw) }
+  #previous { margin-left: auto }
+  #detail .row { flex-wrap: wrap }
+  .review { font: 20px var(--mono); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px }
+  [hidden] { display: none !important }
+  @media (prefers-color-scheme: dark) {
+    nav img, nav .yoremoji, .tile img, .tile .yoremoji, .preview img, .preview .yoremoji { filter: drop-shadow(0 0 1px #ede3ff99) }
+    .outlined, dialog { border-color: var(--control) }
+    .banner { border-color: #9984e5 }
+    .track { background: #211936; border-color: #cbbfff }
+    .track::after { background: repeating-linear-gradient(90deg,transparent 0 calc(2.5% - 1px),#9887ba88 calc(2.5% - 1px) 2.5%) }
+    nav button:hover, .preview { background: #413952 }
+    nav button[aria-pressed=true] { color: var(--ink) }
+    .mini { background: #ffffff24 }
+    .mini i { background: #ae8aff }
+    input::placeholder { color: var(--muted) }
+    :where(#results:not(.compare)) .tile.missing { background: #252232; border-color: var(--control) }
+    .tile:hover, .tile:focus-visible, .compare .tile:hover { background: var(--lavender) }
+    dialog::backdrop { background: #0b071ab3 }
+  }
+  @media(max-width: 960px) {
+    body { padding: 0 20px 40px }
+    main { grid-template-columns: 1fr }
+    nav { display: none }
+    select { display: block }
+    .rocket { width: 112px; height: 112px; font-size: 98px; left: 36%; top: calc(50% - 56px) }
+    .cloud { width: 80px; height: 80px; font-size: 70px; bottom: -14px }
+    .cloud.small { width: 64px; height: 64px; font-size: 56px }
+  }
+  @media(max-width: 660px) {
+    body { padding: 0 14px 30px }
+    header { gap: 8px; min-height: 72px }
+    h1 { gap: 8px; font-size: 16px }
+    h1 strong { font-size: 20px }
+    dialog { padding: 18px }
+    #detail .row { gap: 8px; font-size: 13px }
+    #about { padding: 3px }
+    h1 span:not(.yoremoji), #about span, .cloud.small { display: none }
+    h1 img, h1 .yoremoji { width: 30px; height: 30px; font-size: 26.25px }
+    .outlined { padding: 8px 10px; font-size: 13px }
+    .banner { padding: 18px 15px; margin-bottom: 22px }
+    .banner .row { width: 72%; display: block; margin: 5px 0 14px }
+    .track { height: 17px; margin-top: 8px }
+    #percent { font-size: 40px }
+    #totals { font-size: 12px; gap: 6px; flex-wrap: wrap }
+    #totals span + span::before { margin-right: 6px }
+    .sky { left: 70%; bottom: 28% }
+    .rocket { width: 80px; height: 80px; font-size: 70px; top: 12px; left: 10% }
+    .cloud { display: none }
+    .tabs { width: 100% }
+    .tabs button { flex: auto; padding: 8px 4px; gap: 4px }
+    .grid { grid-template-columns: repeat(auto-fill,minmax(54px,1fr)); gap: 6px }
+  }
+</style>
+<header>
+  <h1><span class="yoremoji" aria-hidden="true">👾</span><strong>Yoremoji</strong><span>Emoji coverage</span></h1>
+  <button id="about" aria-label="About the macOS comparison">
+    <span id="system"></span>
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v2"/></svg>
+  </button>
+  <button class="outlined" id="export" disabled>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 0v10m-4-4 4 4 4-4M1 10v4h14v-4"/></svg>
+    Export CSV
+  </button>
+</header>
+<p id="loading" role="status">Loading emoji…</p>
+<div id="app" hidden>
+  <div class="banner">
+    <div class="sky" aria-hidden="true">
+      <svg viewBox="0 0 480 180" preserveAspectRatio="none">
+        <defs>
+          <path id="star" d="M-2 -10h4v8h8v4h-8v8h-4v-8h-8v-4h8z"/>
+          <path id="glint" d="M-3 -15h6v9h3v3h6v6h-6v3H3v9h-6V6h-3V3h-6v-6h6v-3h3z"/>
+        </defs>
+        <g fill="white">
+          <use href="#star" x="66" y="44"/><use href="#glint" x="383" y="76"/>
+          <use href="#star" x="331" y="146"/><use href="#glint" x="180" y="68"/>
+          <path d="M20 109h6v6h-6zM209 27h6v6h-6zM456 34h6v6h-6zM306 88h5v5h-5z"/>
+        </g>
+        <g fill="#8563d8">
+          <use href="#star" x="128" y="27"/><use href="#star" x="417" y="160"/>
+          <path d="M35 78h5v5h-5zM198 152h6v6h-6zM365 22h6v6h-6z"/>
+        </g>
+      </svg>
+      <span class="yoremoji cloud" aria-hidden="true">☁️</span>
+      <span class="yoremoji cloud small" aria-hidden="true">☁️</span>
+      <span class="yoremoji rocket" aria-hidden="true">🚀</span>
+    </div>
+    <p class="label">Yoremoji coverage</p>
+    <div class="row"><strong id="percent"></strong><div class="track"><div id="fill"></div></div></div>
+    <div id="totals"></div>
+  </div>
+  <main>
+    <nav aria-label="Categories">
+      <h2>Categories</h2>
+      <div id="categories"></div>
+    </nav>
+    <div>
+      <div class="controls">
+        <select id="category" aria-label="Category"></select>
+        <div class="search">
+          <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m13 13 6 6"/></svg>
+          <input id="query" type="search" aria-label="Search emoji" placeholder="Search by name, emoji or code point">
+        </div>
+        <div class="tabs" role="group" aria-label="Artwork status">
+          <button data-status="all" aria-pressed="true">All <span></span></button>
+          <button data-status="drawn" aria-pressed="false">Drawn <span></span></button>
+          <button data-status="missing" aria-pressed="false">Missing <span></span></button>
+        </div>
+      </div>
+      <div class="options">
+        <p id="summary" role="status"></p>
+        <label><input type="checkbox" id="compare" checked> Compare artwork</label>
+        <label><input type="checkbox" id="beyond"> <span id="extra-label">Include beyond macOS</span></label>
+        <label><input type="checkbox" id="hide-tones"> Hide skin tones</label>
+      </div>
+      <div id="results" class="compare"></div>
+      <button class="outlined" id="more">Show more</button>
+      <div id="empty" hidden><p>No emoji match these filters.</p><button class="outlined" id="reset">Clear filters</button></div>
+    </div>
+  </main>
+</div>
+<dialog id="info" aria-labelledby="info-title">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="info-title">How coverage is counted</h2>
+  <p id="source"></p>
+  <p>Each supported sequence counts once, including flags, families, skin tones and standalone components. Hiding skin tones removes entries containing a skin tone modifier from all totals.</p>
+  <p>Drawn emoji have a matching entry in <a href="img/icons/yore/yoremoji/emoji-map.json">Yoremoji’s SVG map</a>. Text and emoji presentation variants share one drawing. The middle column uses Apple Color Emoji when available and your local emoji font otherwise. The default count compares Yoremoji with the macOS snapshot. Select “Include beyond macOS” to count the complete Unicode inventory. A dash in the system column marks a sequence missing from the Mac snapshot.</p>
+  <p>Use the left and right arrow keys in a preview to step through the filtered list. Export CSV saves every match for the current filters.</p>
+  <p><a href="https://www.unicode.org/Public/emoji/latest/emoji-test.txt">Unicode emoji data</a> · <a href="data/UNICODE-LICENSE.txt">License</a> · <a href="https://github.com/meritite-union/dotto-emoji">Dotto by Meritite Union</a> · <a href="img/icons/dotto/LICENSE">CC BY-SA 4.0</a></p>
+</dialog>
+<dialog id="detail" aria-labelledby="name">
+  <button class="close" aria-label="Close">×</button>
+  <div class="label" id="group"></div>
+  <h2 id="name"></h2>
+  <div id="codes"></div>
+  <div class="comparison">
+    <div><div class="preview" id="legacy"></div>Dotto</div>
+    <div><div class="preview"><span class="native" id="native"></span></div><span id="middle">System</span></div>
+    <div><div class="preview" id="art"></div>Yoremoji</div>
+  </div>
+  <div class="row"><button class="outlined" id="copy">Copy emoji</button><a id="font" href="fonts/Yoremoji.ttf" download="Yoremoji.ttf">Yoremoji.ttf ↓</a>
+    <button class="review" id="previous" aria-label="Previous emoji">←</button>
+    <button class="review" id="next" aria-label="Next emoji">→</button>
+  </div>
+</dialog>
+<script type="module">
+  const $ = id => document.getElementById(id);
+  const number = n => n.toLocaleString("en-US");
+  const normalize = text => text.replaceAll("\uFE0F", "").toLowerCase();
+  const artPath = "img/icons/yore/yoremoji/";
+  const legacyPath = "img/icons/dotto/";
+  let systemName = "System";
+  const tabs = document.querySelectorAll("[data-status]");
+  const categoryIcons = {
+    "All categories": "👾", "Smileys & Emotion": "😀",
+    "People & Body": "👋", "Animals & Nature": "🐸",
+    "Food & Drink": "🍞", "Travel & Places": "🚀", "Activities": "🎱",
+    "Objects": "📎", "Symbols": "❤️", "Flags": "🚩",
+    "Component": "✨"
+  };
+  const all = "All categories";
+  const pageSize = 60;
+  let inventory = [], matches = [], status = "all", limit = pageSize;
+
+  function artwork(file, size, base = legacyPath) {
+    const image = new Image(size, size);
+    image.alt = "";
+    image.loading = "lazy";
+    image.src = base + file;
+    return image;
+  }
+
+  function yoremojiGlyph(emoji, size) {
+    const span = document.createElement("span");
+    span.className = "yoremoji";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = emoji;
+    if (size) {
+      span.style.width = size + "px";
+      span.style.height = size + "px";
+      span.style.fontSize = (size * 14 / 16) + "px";
+    }
+    return span;
+  }
+
+  function counts(entries) {
+    const drawn = entries.filter(item => item.file).length;
+    return { all: entries.length, drawn, missing: entries.length - drawn };
+  }
+
+  function included(item) {
+    return (item.supported || $("beyond").checked) && (!$("hide-tones").checked || !item.tone);
+  }
+
+  function updateCoverage() {
+    const entries = inventory.filter(included);
+    const total = counts(entries);
+    const percent = 100 * total.drawn / total.all;
+    $("percent").textContent = total.missing === 0 ? "100%" : Math.min(99.9, percent).toFixed(1) + "%";
+    $("fill").style.width = percent + "%";
+    $("totals").innerHTML = ["drawn", "missing", "all"].map(key =>
+      `<span><b>${number(total[key])}</b> ${key === "all" ? "total" : key}</span>`).join("");
+    $("categories").replaceChildren();
+    for (const option of $("category").options) {
+      const group = option.value;
+      const stats = group === all ? total : counts(entries.filter(item => item.group === group));
+      const button = document.createElement("button");
+      button.dataset.group = group;
+      button.title = `${group} · ${stats.drawn} drawn out of ${stats.all}`;
+      button.innerHTML = `<span class="category">${group}<span class="count">${stats.drawn}/${stats.all}</span>
+        <span class="mini"><i style="width:${100 * stats.drawn / stats.all}%"></i></span></span>`;
+      button.prepend(yoremojiGlyph(categoryIcons[group], 24));
+      button.onclick = () => {
+        $("category").value = group;
+        filter();
+        const controls = document.querySelector(".controls");
+        if (controls.getBoundingClientRect().top < 0) controls.scrollIntoView();
+      };
+      $("categories").append(button);
+      option.textContent = `${group} (${stats.drawn}/${stats.all})`;
+    }
+    filter();
+  }
+
+  function filter() {
+    const group = $("category").value;
+    const q = normalize($("query").value.trim());
+    for (const button of $("categories").children) {
+      button.setAttribute("aria-pressed", button.dataset.group === group);
+    }
+    const filtered = inventory.filter(item =>
+      (group === all || group === item.group) &&
+      included(item) &&
+      (!q || item.key === q || item.search.includes(q)));
+    const stats = counts(filtered);
+    for (const button of tabs) {
+      button.setAttribute("aria-pressed", button.dataset.status === status);
+      button.lastElementChild.textContent = number(stats[button.dataset.status]);
+    }
+    matches = filtered.filter(item => status === "all" || item.status === status);
+    limit = pageSize;
+    $("export").disabled = !matches.length;
+    $("empty").hidden = !!matches.length;
+    render(0);
+  }
+
+  function sample(label, content) {
+    const cell = document.createElement("div");
+    cell.className = "sample";
+    if (!content) {
+      content = document.createElement("span");
+      content.className = "absent";
+      content.textContent = "–";
+    }
+    cell.append(content, label);
+    return cell;
+  }
+
+  function render(start) {
+    const visible = matches.slice(start, limit);
+    $("summary").textContent = `Showing ${number(start + visible.length)} of ${number(matches.length)} emoji`;
+    $("more").hidden = matches.length <= limit;
+    if (!start) $("results").replaceChildren();
+    for (const [group, items] of Object.entries(Object.groupBy(visible, item => item.group))) {
+      let section = $("results").lastElementChild;
+      if (section?.firstElementChild.textContent !== group) {
+        section = document.createElement("section");
+        section.innerHTML = '<h2></h2><div class="grid"></div>';
+        section.firstElementChild.textContent = group;
+        $("results").append(section);
+      }
+      const grid = section.lastElementChild;
+      for (const item of items) {
+        const tile = document.createElement("button");
+        tile.className = "tile " + item.status;
+        tile.title = `${item.name} · ${item.status}`;
+        tile.setAttribute("aria-label", tile.title);
+        if ($("compare").checked) {
+          const label = document.createElement("strong");
+          label.textContent = item.name;
+          const symbol = document.createElement("span");
+          symbol.className = "native";
+          symbol.textContent = item.emoji;
+          tile.append(label,
+            sample("Dotto", item.legacy && artwork(item.legacy, 48, legacyPath)),
+            sample(systemName, item.supported && symbol),
+            sample("Yoremoji", item.file && yoremojiGlyph(item.emoji, 48)));
+        } else if (item.file) {
+          tile.append(yoremojiGlyph(item.emoji, 32));
+        } else {
+          const symbol = document.createElement("span");
+          symbol.className = "native";
+          symbol.textContent = item.emoji;
+          tile.append(symbol);
+        }
+        tile.onclick = () => showDetail(item);
+        grid.append(tile);
+      }
+    }
+  }
+
+  let current = 0;
+  function showDetail(item) {
+    current = matches.indexOf(item);
+    $("previous").disabled = current === 0;
+    $("next").disabled = current === matches.length - 1;
+    $("legacy").replaceChildren(item.legacy ? artwork(item.legacy, 96, legacyPath) : "Missing");
+    $("group").textContent = item.group;
+    $("name").textContent = item.name;
+    $("codes").textContent = item.codes;
+    $("native").textContent = item.supported ? item.emoji : "–";
+    $("art").replaceChildren(item.file ? yoremojiGlyph(item.emoji, 96) : "Missing");
+    $("font").hidden = !item.file;
+    $("copy").textContent = "Copy emoji";
+    if (!$("detail").open) $("detail").showModal();
+  }
+
+  $("compare").onchange = () => {
+    $("results").classList.toggle("compare", $("compare").checked);
+    render(0);
+  };
+  $("previous").onclick = () => showDetail(matches[current - 1]);
+  $("next").onclick = () => showDetail(matches[current + 1]);
+  $("detail").onkeydown = event => {
+    if (event.key === "ArrowLeft") $("previous").click();
+    if (event.key === "ArrowRight") $("next").click();
+  };
+  $("export").onclick = () => {
+    const rows = [["Emoji", "Name", "Category", "Code points", "macOS support", "Yoremoji status", "Yoremoji SVG", "Dotto SVG"],
+      ...matches.map(item => [item.emoji, item.name, item.group, item.codes, item.supported ? "yes" : "no", item.status, item.file || "", item.legacy || ""])];
+    const csv = rows.map(row => row.map(value => '"' + value.replaceAll('"', '""') + '"').join(",")).join("\r\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    link.download = "yoremoji-" + status + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  $("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(matches[current].emoji);
+      $("copy").textContent = "Copied!";
+    } catch {
+      $("native").textContent = matches[current].emoji;
+      window.getSelection().selectAllChildren($("native"));
+      $("copy").textContent = "Selected for copying";
+    }
+  };
+  $("about").onclick = () => $("info").showModal();
+  for (const close of document.querySelectorAll(".close")) close.onclick = () => close.closest("dialog").close();
+  for (const tab of tabs) tab.onclick = () => {
+    status = tab.dataset.status;
+    filter();
+  };
+  $("category").onchange = filter;
+  $("query").oninput = filter;
+  $("beyond").onchange = updateCoverage;
+  $("hide-tones").onchange = updateCoverage;
+  $("more").onclick = () => {
+    limit += pageSize;
+    render(limit - pageSize);
+  };
+  $("reset").onclick = () => {
+    $("query").value = "";
+    $("category").value = all;
+    $("hide-tones").checked = false;
+    $("beyond").checked = false;
+    status = "all";
+    updateCoverage();
+  };
+
+  async function load(path) {
+    const response = await fetch(path, { cache: "no-cache" });
+    if (!response.ok) throw new Error(path + " " + response.status);
+    return response.json();
+  }
+
+  try {
+    const [mac, yore, dotto] = await Promise.all([
+      load("data/macos-emoji.json"), load(artPath + "emoji-map.json"), load(legacyPath + "emoji-map.json")
+    ]);
+    try {
+      const apple = await new FontFace("ApplePreview", 'local("Apple Color Emoji")').load();
+      document.fonts.add(apple);
+      systemName = "macOS";
+    } catch { /* Local fonts may be unavailable or blocked by the browser. */ }
+    $("middle").textContent = systemName;
+    const legacy = new Map(Object.entries(dotto).map(([emoji, file]) => [normalize(emoji), file]));
+    const files = new Map(Object.entries(yore).map(([emoji, file]) => [normalize(emoji), file]));
+    const unsupported = new Set(mac.unsupported);
+    $("extra-label").textContent = "Include beyond macOS (+" + unsupported.size + ")";
+    inventory = Object.entries(mac.groups).flatMap(([group, entries]) =>
+      entries.map(([emoji, name]) => {
+        const key = normalize(emoji);
+        const file = files.get(key);
+        const codes = Array.from(emoji, c => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");
+        return { emoji, key, file, supported: !unsupported.has(emoji), legacy: legacy.get(key), codes, group, name, tone: /[🏻-🏿]/u.test(emoji),
+          status: file ? "drawn" : "missing", search: normalize([name, codes, file].join(" ")) };
+      }));
+    $("system").textContent = "macOS " + mac.macOS.replace(/\.0$/, "");
+    $("source").textContent = `On macOS ${mac.macOS}, Core Text rendered ${number(inventory.length - unsupported.size)} of ${number(mac.tested)} standard Unicode Emoji ${mac.unicode} entries with Apple Color Emoji ${mac.fontVersion}. This reference stays the same across devices.`;
+    for (const group of Object.keys(categoryIcons)) {
+      $("category").add(new Option(group, group));
+    }
+    updateCoverage();
+    $("app").hidden = false;
+    $("loading").hidden = true;
+  } catch (error) {
+    console.error(error);
+    $("loading").textContent = "Could not load the emoji lists. Serve the repository with python3 dev-server.py 8000 and open /emoji.html.";
+  }
+</script>
+</html>

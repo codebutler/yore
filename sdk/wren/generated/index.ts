@@ -45,6 +45,7 @@ import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_canonical } from "./std/canonical/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
+import { MODULE as m_std_insets } from "./std/insets/index.ts";
 import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
 import { MODULE as m_std_strings } from "./std/strings/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
@@ -53,6 +54,7 @@ import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
 import { MODULE as m_system_audio } from "./system/audio/index.ts";
 import { MODULE as m_system_awareness_publish } from "./system/awareness-publish/index.ts";
 import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
+import { MODULE as m_system_contacts } from "./system/contacts/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
@@ -124,6 +126,7 @@ export const GENERATED_MODULES = [
   m_std_canonical,
   m_std_color,
   m_std_font,
+  m_std_insets,
   m_std_number_format,
   m_std_strings,
   m_std_time,
@@ -132,6 +135,7 @@ export const GENERATED_MODULES = [
   m_system_audio,
   m_system_awareness_publish,
   m_system_clipboard,
+  m_system_contacts,
   m_system_dialog,
   m_system_files,
   m_system_identity,

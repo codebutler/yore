@@ -1,0 +1,1130 @@
+version: 14
+project:
+  name: Cards
+  description: An address book of the people you know, kept current from YoreNet.
+  keywords:
+    - contacts
+    - address book
+    - cards
+    - people
+    - rolodex
+    - phonebook
+    - addresses
+  defaultTarget: cards
+  icon: contact
+  app:
+    opens:
+      - card
+    verbs:
+      - name: openContact
+        description: Show the card linked to this YoreNet key. Returns the card id, or null when no card is linked to it.
+        args:
+          - name: pubkey
+            type: string
+        returns: string
+      - name: addContact
+        description: Add a card to the address book, linked to a YoreNet key when one is given. Returns the new card id.
+        args:
+          - name: name
+            type: string
+          - name: body
+            type: string
+            optional: true
+          - name: pubkey
+            type: string
+            optional: true
+        returns: string
+      - name: focusCard
+        description: Show the card with this id.
+        args:
+          - name: id
+            type: string
+        returns: void
+    entries:
+      - id: cards
+        label: Cards
+        kind: app
+        category: personal
+        startup: f_cards
+windows:
+  - id: f_cards
+    window:
+      name: CardsWindow
+      text: Cards
+      width: 640
+      height: 420
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 640
+        height: 420
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_split
+        type: SplitView
+        name: split
+        width: 640
+        height: 394
+        tabIndex: 1
+        parent: c_root
+        props:
+          heightSizing: fill
+          position: 180
+          widthSizing: fill
+      - id: c_list
+        type: ListView
+        name: cardList
+        x: 0
+        y: 0
+        width: 180
+        height: 394
+        tabIndex: 2
+        parent: c_split
+        slot: a
+        binds:
+          items: shown
+          selected:
+            formula: picked
+            twoWay: true
+        props:
+          bordered: false
+          empty: No cards. Click Add Card.
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_row
+        type: Box
+        name: cardRow
+        x: 0
+        y: 0
+        width: 180
+        height: 24
+        tabIndex: 3
+        parent: c_list
+        props:
+          flow: row
+          gap: 6
+          items: center
+          padding: "0 8"
+          widthSizing: fill
+      - id: c_rowIcon
+        type: Icon
+        name: rowIcon
+        width: 16
+        height: 16
+        tabIndex: 4
+        parent: c_row
+        binds:
+          foreground: CardsView.dotColor(item, online.value)
+          tooltip: CardsView.dotTip(item, online.value)
+        props:
+          iconName: contact
+      - id: c_rowTitle
+        type: Text
+        name: rowTitle
+        width: 140
+        height: 20
+        tabIndex: 5
+        parent: c_row
+        binds:
+          text: CardsView.label(item)
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: fill
+      - id: c_editor
+        type: Box
+        name: editor
+        x: 0
+        y: 0
+        width: 460
+        height: 394
+        tabIndex: 6
+        parent: c_split
+        slot: b
+        binds:
+          visible: picked.value != null
+        props:
+          flow: column
+          gap: 8
+          heightSizing: fill
+          padding: 14
+          widthSizing: fill
+      - id: c_titleBox
+        type: Input
+        name: titleBox
+        width: 432
+        height: 28
+        tabIndex: 7
+        parent: c_editor
+        handlers:
+          Input: titleTyped
+        binds:
+          value:
+            formula: titleText
+            twoWay: true
+        props:
+          placeholder: Name
+          widthSizing: fill
+      - id: c_keyRow
+        type: Box
+        name: keyRow
+        width: 432
+        height: 28
+        tabIndex: 8
+        parent: c_editor
+        props:
+          flow: row
+          gap: 8
+          items: center
+          widthSizing: fill
+      - id: c_keyCaption
+        type: Text
+        name: keyCaption
+        width: 84
+        height: 22
+        tabIndex: 9
+        parent: c_keyRow
+        props:
+          text: YoreNet key
+          verticalAlignment: middle
+      - id: c_keyBox
+        type: Input
+        name: keyBox
+        width: 340
+        height: 28
+        tabIndex: 10
+        parent: c_keyRow
+        handlers:
+          Input: keyTyped
+        binds:
+          value:
+            formula: keyText
+            twoWay: true
+        props:
+          placeholder: 64 hex digits
+          widthSizing: fill
+      - id: c_keyHint
+        type: Text
+        name: keyHint
+        width: 432
+        height: 20
+        tabIndex: 11
+        parent: c_editor
+        binds:
+          visible: "!CardsView.keyOk(keyText.value)"
+        props:
+          foreground: danger
+          text: A YoreNet key is 64 hex digits. It is kept once it is whole.
+      - id: c_theirs
+        type: Text
+        name: theirCard
+        width: 432
+        height: 60
+        tabIndex: 12
+        parent: c_editor
+        binds:
+          text: CardsView.published(picked.value)
+          visible: CardsView.published(picked.value) != ""
+        props:
+          borderColor: accent
+          heightSizing: hug
+          padding: "6 8"
+          rounded: 3
+          widthSizing: fill
+      - id: c_notes
+        type: TextArea
+        name: notesBox
+        width: 432
+        height: 120
+        tabIndex: 13
+        parent: c_editor
+        handlers:
+          Input: notesTyped
+        binds:
+          value:
+            formula: notesText
+            twoWay: true
+        props:
+          placeholder: Notes…
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_actions
+        type: Box
+        name: actions
+        width: 432
+        height: 28
+        tabIndex: 14
+        parent: c_editor
+        props:
+          flow: row
+          gap: 8
+          widthSizing: fill
+      - id: c_mail
+        type: Button
+        name: mailButton
+        width: 96
+        height: 26
+        tabIndex: 15
+        parent: c_actions
+        handlers:
+          Click: mailClick
+        binds:
+          enabled: CardsView.linked(picked.value)
+        props:
+          text: Send Mail
+      - id: c_chat
+        type: Button
+        name: chatButton
+        width: 96
+        height: 26
+        tabIndex: 16
+        parent: c_actions
+        handlers:
+          Click: chatClick
+        binds:
+          enabled: CardsView.linked(picked.value)
+        props:
+          text: Chat
+      - id: c_dm
+        type: Button
+        name: messageButton
+        width: 96
+        height: 26
+        tabIndex: 17
+        parent: c_actions
+        handlers:
+          Click: messageClick
+        binds:
+          enabled: CardsView.linked(picked.value)
+        props:
+          text: Message
+      - id: c_copy
+        type: Button
+        name: copyButton
+        width: 96
+        height: 26
+        tabIndex: 18
+        parent: c_actions
+        handlers:
+          Click: copyClick
+        binds:
+          enabled: CardsView.linked(picked.value)
+        props:
+          text: Copy Key
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        width: 640
+        height: 26
+        tabIndex: 19
+        parent: c_root
+        props: {}
+      - id: c_count
+        type: Text
+        name: countText
+        width: 300
+        height: 20
+        tabIndex: 20
+        parent: c_status
+        binds:
+          text: CardsView.countText(cards.value.count, online.value.count)
+        props: {}
+    tray:
+      - id: t_cards
+        kind: Signal
+        name: cards
+        type: List(of AddressBookCard)
+        value: "[]"
+      - id: t_roster
+        kind: Signal
+        name: roster
+        type: List(of RosterEntry)
+        value: "[]"
+      - id: t_picked
+        kind: Signal
+        name: picked
+        type: AddressBookCard or Null
+        value: "null"
+      - id: t_title
+        kind: Signal
+        name: titleText
+        type: String
+        value: "\"\""
+      - id: t_key
+        kind: Signal
+        name: keyText
+        type: String
+        value: "\"\""
+      - id: t_notes
+        kind: Signal
+        name: notesText
+        type: String
+        value: "\"\""
+      - id: t_shown
+        kind: Computed
+        name: shown
+        type: List(of AddressBookCard)
+        formula: CardsView.sorted(cards.value)
+      - id: t_online
+        kind: Computed
+        name: online
+        type: List(of String)
+        formula: CardsView.online(roster.value)
+      - id: t_save
+        kind: Timer
+        name: saveTimer
+        props:
+          interval: 400
+          enabled: false
+        handlers:
+          Tick: saveTick
+    commands:
+      - id: m_prev
+        name: previousCard
+        text: Previous Card
+        icon: chevron-left
+        group: Cards
+        shortcut: alt+pageup
+        handler: previousCardRun
+        binds:
+          enabled: CardsView.step(shown.value, picked.value, -1) != null
+      - id: m_next
+        name: nextCard
+        text: Next Card
+        icon: chevron-right
+        group: Cards
+        shortcut: alt+pagedown
+        handler: nextCardRun
+        binds:
+          enabled: CardsView.step(shown.value, picked.value, 1) != null
+      - id: m_add
+        name: addCard
+        text: Add Card
+        icon: plus
+        group: Cards
+        handler: addCardRun
+      - id: m_delete
+        name: deleteCard
+        text: Delete Card
+        icon: minus
+        group: Cards
+        handler: deleteCardRun
+        binds:
+          enabled: picked.value != null
+      - id: m_mine
+        name: myCard
+        text: My Card…
+        icon: user
+        group: Cards
+        handler: myCardRun
+    titleCommands:
+      - myCard
+    toolbar:
+      entries:
+        - previousCard
+        - nextCard
+        - addCard
+        - deleteCard
+    code: |
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Button, Input, PressSample, TextArea, TextControlInputEvent, Window, WindowLoadEvent, WindowUnloadEvent
+      import "std/signal" for Signal
+      import "std/timers" for Timer, TimerTickEvent
+      import "system/contacts" for AddressBookCard, Contacts
+      import "system/presence" for Presence, RosterEntry
+      import "system/scripting/apps" for Apps
+      import "system/clipboard" for Clipboard
+      import "system/dialog" for Dialog
+
+      // The deck is the cards cell, which the address book keeps current
+      // (Contacts.onCardsChange): a linked person who changes their My Card
+      // changes it, and the list, the card's title and Their Card follow.
+      // The editor's fields are cells of their own, so typing is never
+      // overwritten by a change arriving; they are saved a moment after the
+      // typing stops (saveTimer), and before another card is shown.
+      class CardsWindow is Window {
+        _editing as String or Null
+        _dirty as Bool
+        _following as Bool
+        _gone as Bool
+        _stop as Fn or Null
+
+        formLoad(e as WindowLoadEvent) {
+          _editing = null
+          _dirty = false
+          _following = false
+          _gone = false
+          cards.set(Contacts.load())
+          // A change that arrives once the window is unloading (its own
+          // last save's, say) has no deck left to show it.
+          Contacts.onCardsChange {|change|
+            if (!_gone) follow_(change.value)
+          }
+          roster.set(Presence.buddies)
+          Presence.onBuddiesChange {|change|
+            if (!_gone) roster.set(change.value)
+          }
+          if (shown.value.count > 0) picked.set(shown.value[0])
+          // The editor shows the picked card: a new pick saves the one
+          // before it; the same card's changed copy shows its changes
+          // unless the user is typing in it.
+          _stop = Signal.effect {
+            var card = picked.value
+            Signal.untrack { show_(card) }
+          }
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          if (_stop != null) _stop.call()
+          save_()
+          _gone = true
+        }
+
+        // Show a card (Verbs.focusCard, openContact). The card may have been
+        // filed a moment ago (Buzz and Mail file, then ask), before its
+        // change reached the deck: read the address book itself.
+        reveal(id as String) {
+          save_()
+          follow_(Contacts.getAll())
+          var card = CardsView.find(shown.value, id)
+          if (card != null) picked.set(card)
+          this.show()
+          this.activate()
+        }
+
+        titleTyped(e as TextControlInputEvent(of Input)) { touched_() }
+        keyTyped(e as TextControlInputEvent(of Input)) { touched_() }
+        notesTyped(e as TextControlInputEvent(of TextArea)) { touched_() }
+        saveTick(e as TimerTickEvent(of Timer)) { save_() }
+
+        previousCardRun(e as CommandRunEvent) { go_(-1) }
+        nextCardRun(e as CommandRunEvent) { go_(1) }
+
+        addCardRun(e as CommandRunEvent) {
+          save_()
+          var card = Contacts.upsert({"title": ""})
+          // The new card is the one being edited once the deck shows it.
+          _editing = card.id
+          follow_(Contacts.getAll())
+          titleBox.focus()
+        }
+
+        deleteCardRun(e as CommandRunEvent) {
+          var card = picked.value
+          if (card == null) return
+          if (!Dialog.confirm("Delete the card \"%(CardsView.label(card))\"?")) return
+          var next = CardsView.step(shown.value, card, 1)
+          if (next == null) next = CardsView.step(shown.value, card, -1)
+          _dirty = false
+          saveTimer.enabled = false
+          picked.set(next)
+          Contacts.remove(card.id)
+          follow_(Contacts.getAll())
+        }
+
+        myCardRun(e as CommandRunEvent) { Windows.MyCard.showDialog() }
+
+        mailClick(e as PressSample(of Button)) {
+          var card = picked.value
+          if (card == null || card.pubkey == null) return
+          Apps.tell("mail", "compose", {"to": card.pubkey, "toName": CardsView.label(card)})
+        }
+        chatClick(e as PressSample(of Button)) {
+          var card = picked.value
+          if (card == null || card.pubkey == null) return
+          Apps.tell("buzz", "openIm", {"pubkey": card.pubkey})
+        }
+        messageClick(e as PressSample(of Button)) {
+          var card = picked.value
+          if (card == null || card.pubkey == null) return
+          Apps.tell("chirp", "openDm", {"pubkey": card.pubkey})
+        }
+        copyClick(e as PressSample(of Button)) {
+          var card = picked.value
+          if (card == null || card.pubkey == null) return
+          Clipboard.write(card.pubkey)
+        }
+
+        touched_() {
+          _dirty = true
+          saveTimer.enabled = false
+          saveTimer.enabled = true
+        }
+
+        go_(direction as Num) {
+          var next = CardsView.step(shown.value, picked.value, direction)
+          if (next != null) picked.set(next)
+        }
+
+        // The address book changed: the deck follows, and the pick moves to
+        // the picked card's new copy (or lets go when it is gone). While the
+        // deck changes, the list's letting go of the old copy is not a pick.
+        follow_(list as List(of AddressBookCard)) {
+          // Read before the deck changes: the list lets go of a pick whose
+          // item has left it.
+          var id = _editing
+          _following = true
+          cards.set(list)
+          _following = false
+          picked.set(id == null ? null : CardsView.find(shown.value, id))
+        }
+
+        show_(card as AddressBookCard or Null) {
+          if (_following) return
+          var id = card == null ? null : card.id
+          if (id != _editing) {
+            save_()
+            _editing = id
+            fill_(card)
+          } else if (!_dirty) {
+            // A key still being typed is not on the card yet: keep it.
+            var typing = keyText.value
+            fill_(card)
+            if (!CardsView.keyOk(typing)) keyText.set(typing)
+          }
+        }
+
+        fill_(card as AddressBookCard or Null) {
+          titleText.set(card == null ? "" : card.title)
+          keyText.set(card == null || card.pubkey == null ? "" : card.pubkey)
+          notesText.set(card == null ? "" : card.body)
+        }
+
+        // Write the editor's fields to the card being edited. A key that is
+        // not whole yet is left as it was; a card deleted meanwhile is not
+        // brought back.
+        save_() {
+          saveTimer.enabled = false
+          if (!_dirty || _editing == null) return
+          _dirty = false
+          if (CardsView.find(cards.value, _editing) == null) return
+          var update as ContactUpdate = {"id": _editing, "title": titleText.value, "body": notesText.value}
+          var key = Contacts.normalizeKey(keyText.value)
+          if (key == "" || Contacts.isKey(key)) update["pubkey"] = key
+          Contacts.upsert(update)
+        }
+      }
+  - id: f_mine
+    window:
+      name: MyCard
+      text: My Card
+      width: 380
+      height: 372
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: d_intro
+        type: Text
+        name: intro
+        x: 16
+        y: 12
+        width: 348
+        height: 36
+        tabIndex: 0
+        props:
+          text: Anyone on YoreNet can read this while you are online. Leave out what you keep to yourself.
+      - id: d_nameCaption
+        type: Text
+        name: nameCaption
+        x: 16
+        y: 56
+        width: 80
+        height: 26
+        tabIndex: 1
+        props:
+          text: Name
+          verticalAlignment: middle
+      - id: d_name
+        type: Input
+        name: nameBox
+        x: 100
+        y: 56
+        width: 264
+        height: 26
+        tabIndex: 2
+        binds:
+          value:
+            formula: name
+            twoWay: true
+        props:
+          ariaLabel: Name
+          maxLen: 80
+      - id: d_phoneCaption
+        type: Text
+        name: phoneCaption
+        x: 16
+        y: 88
+        width: 80
+        height: 26
+        tabIndex: 3
+        props:
+          text: Phone
+          verticalAlignment: middle
+      - id: d_phone
+        type: Input
+        name: phoneBox
+        x: 100
+        y: 88
+        width: 264
+        height: 26
+        tabIndex: 4
+        binds:
+          value:
+            formula: phone
+            twoWay: true
+        props:
+          ariaLabel: Phone
+          maxLen: 40
+      - id: d_emailCaption
+        type: Text
+        name: emailCaption
+        x: 16
+        y: 120
+        width: 80
+        height: 26
+        tabIndex: 5
+        props:
+          text: Email
+          verticalAlignment: middle
+      - id: d_email
+        type: Input
+        name: emailBox
+        x: 100
+        y: 120
+        width: 264
+        height: 26
+        tabIndex: 6
+        binds:
+          value:
+            formula: email
+            twoWay: true
+        props:
+          ariaLabel: Email
+          maxLen: 120
+      - id: d_webCaption
+        type: Text
+        name: websiteCaption
+        x: 16
+        y: 152
+        width: 80
+        height: 26
+        tabIndex: 7
+        props:
+          text: Website
+          verticalAlignment: middle
+      - id: d_web
+        type: Input
+        name: websiteBox
+        x: 100
+        y: 152
+        width: 264
+        height: 26
+        tabIndex: 8
+        binds:
+          value:
+            formula: website
+            twoWay: true
+        props:
+          ariaLabel: Website
+          maxLen: 200
+      - id: d_addressCaption
+        type: Text
+        name: addressCaption
+        x: 16
+        y: 184
+        width: 80
+        height: 26
+        tabIndex: 9
+        props:
+          text: Address
+          verticalAlignment: middle
+      - id: d_address
+        type: TextArea
+        name: addressBox
+        x: 100
+        y: 184
+        width: 264
+        height: 52
+        tabIndex: 10
+        binds:
+          value:
+            formula: address
+            twoWay: true
+        props:
+          ariaLabel: Address
+          maxLen: 240
+      - id: d_noteCaption
+        type: Text
+        name: noteCaption
+        x: 16
+        y: 244
+        width: 80
+        height: 26
+        tabIndex: 11
+        props:
+          text: Note
+          verticalAlignment: middle
+      - id: d_note
+        type: TextArea
+        name: noteBox
+        x: 100
+        y: 244
+        width: 264
+        height: 72
+        tabIndex: 12
+        binds:
+          value:
+            formula: note
+            twoWay: true
+        props:
+          ariaLabel: Note
+          maxLen: 500
+      - id: d_cancel
+        type: Button
+        name: cancelButton
+        x: 192
+        y: 330
+        width: 80
+        height: 28
+        tabIndex: 13
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+          cancelButton: true
+      - id: d_save
+        type: Button
+        name: saveButton
+        x: 284
+        y: 330
+        width: 80
+        height: 28
+        tabIndex: 14
+        handlers:
+          Click: saveClick
+        props:
+          text: Save
+          defaultButton: true
+    tray:
+      - id: d_tname
+        kind: Signal
+        name: name
+        type: String
+        value: "\"\""
+      - id: d_tphone
+        kind: Signal
+        name: phone
+        type: String
+        value: "\"\""
+      - id: d_temail
+        kind: Signal
+        name: email
+        type: String
+        value: "\"\""
+      - id: d_twebsite
+        kind: Signal
+        name: website
+        type: String
+        value: "\"\""
+      - id: d_taddress
+        kind: Signal
+        name: address
+        type: String
+        value: "\"\""
+      - id: d_tnote
+        kind: Signal
+        name: note
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+      import "system/identity" for Identity
+
+      // The user's own card: what Identity publishes with their presence.
+      class MyCard is Window {
+        formLoad(e as WindowLoadEvent) {
+          var card = Identity.me().card
+          name.set(card.name)
+          phone.set(card.phone)
+          email.set(card.email)
+          website.set(card.website)
+          address.set(card.address)
+          note.set(card.note)
+          nameBox.focus()
+        }
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        saveClick(e as PressSample(of Button)) {
+          Identity.setCard({"name": name.value, "phone": phone.value, "email": email.value,
+            "address": address.value, "website": website.value, "note": note.value})
+          close(null)
+        }
+      }
+modules:
+  - id: m_view
+    name: CardsModel
+    code: |
+      import "std/color" for Color
+      import "std/strings" for Strings
+      import "std/time" for Date
+      import "system/contacts" for AddressBookCard, Contacts
+      import "system/presence" for RosterEntry
+
+      // The verbs' arguments, as the app declares them.
+      record KeyArgs { pubkey as String }
+      record AddArgs { name as String, body as String or Null, pubkey as String or Null }
+      record IdArgs { id as String }
+
+      // What the window shows of the deck, as pure functions of it.
+      class CardsView {
+        static label(card as AddressBookCard) as String { card.title.trim() == "" ? "(unnamed)" : card.title }
+
+        // The deck by title, case aside.
+        static sorted(cards as List(of AddressBookCard)) as List(of AddressBookCard) {
+          var keyed = cards.map {|card| [Strings.downcase(CardsView.label(card)).codePoints.toList, card] }.toList
+          keyed.sort {|a, b| CardsView.before(a[0], b[0]) }
+          return keyed.map {|pair| pair[1] }.toList
+        }
+
+        // Whether one name's code points sort before another's.
+        static before(a as List(of Num), b as List(of Num)) as Bool {
+          var n = a.count < b.count ? a.count : b.count
+          for (i in 0...n) {
+            if (a[i] != b[i]) return a[i] < b[i]
+          }
+          return a.count < b.count
+        }
+
+        static find(cards as List(of AddressBookCard), id as String) as AddressBookCard or Null {
+          for (card in cards) if (card.id == id) return card
+          return null
+        }
+
+        // The card `direction` steps from `card` in `cards`, or null.
+        static step(cards as List(of AddressBookCard), card as AddressBookCard or Null, direction as Num) as AddressBookCard or Null {
+          if (card == null) return null
+          for (i in 0...cards.count) {
+            if (cards[i].id == card.id) {
+              var j = i + direction
+              return j >= 0 && j < cards.count ? cards[j] : null
+            }
+          }
+          return null
+        }
+
+        static linked(card as AddressBookCard or Null) as Bool { card != null && card.pubkey != null }
+
+        // Whether a key being typed may be kept: none, or a whole key.
+        static keyOk(text as String) as Bool {
+          var key = Contacts.normalizeKey(text)
+          return key == "" || Contacts.isKey(key)
+        }
+
+        static online(roster as List(of RosterEntry)) as List(of String) {
+          return roster.where {|entry| entry.status != "offline" }.map {|entry| entry.pubkey }.toList
+        }
+
+        static dotColor(card as AddressBookCard, online as List(of String)) as Color {
+          if (card.pubkey == null) return Color.foreground.withOpacity(0.25)
+          return online.contains(card.pubkey) ? Color.success : Color.accent
+        }
+
+        static dotTip(card as AddressBookCard, online as List(of String)) as String {
+          if (card.pubkey == null) return "Not linked to YoreNet"
+          return online.contains(card.pubkey) ? "Online" : "Linked to YoreNet"
+        }
+
+        // What the person published about themselves, a line a field.
+        static published(card as AddressBookCard or Null) as String {
+          if (card == null) return ""
+          var mine = card.published
+          if (mine == null) return ""
+          var lines = []
+          for (value in [mine.phone, mine.email, mine.website, mine.address, mine.note]) {
+            if (value != "") lines.add(value)
+          }
+          if (lines.count == 0) return ""
+          var when = card.publishedAt == null ? "" : " (updated %(CardsView.day(card.publishedAt)))"
+          return "Their card%(when)\n" + lines.join("\n")
+        }
+
+        static day(ms as Num) as String {
+          var d = Date.fromEpoch(ms)
+          return "%(d.year)-%(CardsView.pad(d.month))-%(CardsView.pad(d.day))"
+        }
+        static pad(n as Num) as String { n < 10 ? "0%(n)" : n.toString }
+
+        static countText(count as Num, online as Num) as String {
+          var cards = count == 1 ? "1 card" : "%(count) cards"
+          return online > 0 ? "%(cards) · %(online) online" : cards
+        }
+      }
+
+      class Verbs {
+        static openContact(args as KeyArgs) as String or Null {
+          Contacts.load()
+          var card = Contacts.findByPubkey(args["pubkey"])
+          if (card == null) return null
+          Windows.CardsWindow.reveal(card.id)
+          return card.id
+        }
+        static addContact(args as AddArgs) as String or Map(of String, Map(of String, String)) {
+          var key = args["pubkey"] == null ? "" : Contacts.normalizeKey(args["pubkey"])
+          if (key != "" && !Contacts.isKey(key)) {
+            return {"$error": {"code": "BAD_ARGS", "message": "A YoreNet key is 64 hex digits."}}
+          }
+          var body = args["body"] == null ? "" : args["body"]
+          var card = Contacts.upsert({"title": args["name"], "body": body, "pubkey": key})
+          return card.id
+        }
+        static focusCard(args as IdArgs) { Windows.CardsWindow.reveal(args["id"]) }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Cards
+
+      An address book of the people you know, one card each.
+
+      ## Browsing
+
+      The list on the left shows every card by name; click one to open it. **Previous Card** and **Next Card** (Alt+Page Up and Alt+Page Down; the arrow keys in the list too) flip through them, and typing a name in the list jumps to it. The dot beside a name is green while that person is on YoreNet.
+
+      ## Editing a card
+
+      **Add Card** makes a new card and **Delete Card** removes the one shown. A card has a name, private notes and a **YoreNet key** (64 hex digits) that links it to the person. Everything you type is saved as you go.
+
+      ## Cards that keep themselves current
+
+      Everyone can publish a **My Card** (in the title's command list): a name, phone, email, website, address and a note. It goes out with your presence, so anyone on YoreNet can read it while you are online; leave out what you would not hand a stranger. When a card is linked to someone's YoreNet key, their published card appears on it and follows their changes whenever you are both online, so a number they change is the one you have. The card's name follows theirs until you give it a name of your own. Your notes are never touched.
+
+      ## Reaching people
+
+      On a linked card, **Send Mail** opens Mail, **Chat** starts a Buzz conversation, **Message** opens a Chirp direct message, and **Copy Key** puts the key on the clipboard.
+
+      ## Scripting
+
+      Scripts can call `Cards.openContact`, `Cards.addContact` and `Cards.focusCard`; see the Scripting Reference.
+tests:
+  - id: t_1
+    name: CardsTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun
+      import "system/identity" for Identity
+
+      var Grace = "c" * 64
+      var Hedy = "d" * 64
+
+      Testie.test("Cards") {|it|
+        it.should("list the deck by name and show the first card") {
+          Fake.contacts.add({"title": "Hedy Lamarr"})
+          Fake.contacts.add({"title": "Ada Lovelace", "body": "Engines"})
+          var form = TestRun.open("CardsWindow")
+          Expect.value(form["cardList[0].rowTitle"].text).toEqual("Ada Lovelace")
+          Expect.value(form["cardList[1].rowTitle"].text).toEqual("Hedy Lamarr")
+          Expect.value(form["titleBox"].value).toEqual("Ada Lovelace")
+          Expect.value(form["notesBox"].value).toEqual("Engines")
+          Expect.value(form["countText"].text).toEqual("2 cards")
+        }
+        it.should("save what is typed after a pause") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          form.type("notesBox", "Analytical Engine")
+          Fake.clock.advance(500)
+          Expect.value(Fake.contacts.cards[0].body).toEqual("Analytical Engine")
+        }
+        it.should("keep a key only once it is whole") {
+          Fake.contacts.add({"title": "Grace"})
+          var form = TestRun.open("CardsWindow")
+          form.type("keyBox", "cccc")
+          Fake.clock.advance(500)
+          Expect.value(form["keyHint"].visible).toEqual(true)
+          Expect.value(Fake.contacts.cards[0].pubkey).toEqual(null)
+          form.type("keyBox", Grace)
+          Fake.clock.advance(500)
+          Expect.value(form["keyHint"].visible).toEqual(false)
+          Expect.value(Fake.contacts.cards[0].pubkey).toEqual(Grace)
+          Expect.value(form["mailButton"].enabled).toEqual(true)
+        }
+        it.should("follow a linked person's My Card, keeping the notes") {
+          Fake.contacts.add({"title": "Grace", "body": "Met at the conference", "pubkey": Grace})
+          var form = TestRun.open("CardsWindow")
+          Expect.value(form["theirCard"].visible).toEqual(false)
+          Fake.contacts.publish(Grace, {"name": "Grace Hopper", "phone": "(202) 555-0144", "email": "",
+            "address": "", "website": "", "note": "COBOL"}, "grace")
+          Expect.value(form["titleBox"].value).toEqual("Grace")
+          Expect.value(form["theirCard"].visible).toEqual(true)
+          Expect.value(form["theirCard"].text.contains("(202) 555-0144")).toEqual(true)
+          Expect.value(form["notesBox"].value).toEqual("Met at the conference")
+          // A card still under their name follows a new one.
+          Fake.contacts.add({"title": "hedy", "pubkey": Hedy})
+          Fake.contacts.publish(Hedy, {"name": "Hedy Lamarr", "phone": "", "email": "", "address": "",
+            "website": "", "note": ""}, "hedy")
+          Expect.value(form["cardList[1].rowTitle"].text).toEqual("Hedy Lamarr")
+        }
+        it.should("add, step through and delete cards") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          form.run("addCard")
+          Expect.value(Fake.contacts.cards.count).toEqual(2)
+          Expect.value(form["titleBox"].value).toEqual("")
+          form.type("titleBox", "Radia Perlman")
+          // Showing another card saves the one being typed in.
+          form.run("nextCard")
+          Expect.value(form["titleBox"].value).toEqual("Ada")
+          Expect.value(Fake.contacts.cards[1].title).toEqual("Radia Perlman")
+          Fake.dialogs.answer("Delete the card", true)
+          form.run("deleteCard")
+          Expect.value(Fake.contacts.cards.count).toEqual(1)
+          Expect.value(form["titleBox"].value).toEqual("Radia Perlman")
+          Expect.value(form["countText"].text).toEqual("1 card")
+        }
+        it.should("publish the user's own card") {
+          var form = TestRun.open("CardsWindow")
+          form.nextDialog("MyCard").type("phoneBox", "555-0100").click("saveButton")
+          form.run("myCard")
+          Expect.value(Identity.me().card.phone).toEqual("555-0100")
+        }
+      }
+
+      Testie.test("Leaving and arriving") {|it|
+        it.should("save what was typed when the window closes before the pause") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          form.type("notesBox", "Bernoulli numbers")
+          form.close()
+          Expect.value(Fake.contacts.cards[0].body).toEqual("Bernoulli numbers")
+        }
+        it.should("show a card another app filed a moment ago") {
+          Fake.contacts.add({"title": "Ada"})
+          var form = TestRun.open("CardsWindow")
+          // Buzz and Mail file a card, then tell Cards to show it.
+          var card = Fake.contacts.add({"title": "Grace Hopper", "pubkey": Grace})
+          TestRun.tell("focusCard", {"id": card.id})
+          Expect.value(form["titleBox"].value).toEqual("Grace Hopper")
+          Expect.value(TestRun.tell("openContact", {"pubkey": Grace})).toEqual(card.id)
+          Expect.value(TestRun.tell("openContact", {"pubkey": Hedy})).toEqual(null)
+        }
+      }
+
+      Testie.test("Verbs") {|it|
+        it.should("add a contact and refuse a broken key") {
+          var id = Verbs.addContact({"name": "Grace", "pubkey": Grace})
+          Expect.value(Fake.contacts.cards[0].id).toEqual(id)
+          Expect.value(Fake.contacts.cards[0].pubkey).toEqual(Grace)
+          var refused = Verbs.addContact({"name": "Nobody", "pubkey": "nope"})
+          Expect.value(refused["$error"]["code"]).toEqual("BAD_ARGS")
+        }
+      }

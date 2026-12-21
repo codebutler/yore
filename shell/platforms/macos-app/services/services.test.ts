@@ -39,6 +39,7 @@ function hostWith(openHttp: (url: string) => void, ffiLibrary?: string): SingleA
     clipboard: null,
     ...(ffiLibrary ? { ffiLibrary } : {}),
     audio: null,
+    platformName: "macos-app",
     provide: () => () => {},
   };
 }

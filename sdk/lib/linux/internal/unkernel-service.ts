@@ -53,11 +53,13 @@ import { deviceMemory, hardwareConcurrency } from "../../../platform/system-info
 import { isTouch } from "../../../system/environment.ts";
 import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
 import {
+  engineRootAname,
   engineRootHostPath,
   isNinePRootEnabled,
   resetLinuxNinePRoot,
   type LinuxNinePResetVfs,
 } from "./ninep-boot-plan.ts";
+import { purgeNinePRootSubtree } from "./ninep-root-profile.ts";
 import { startNinePRootSession, type NinePRootSession } from "./ninep-root-session.ts";
 
 export interface UnkernelNinePRootOptions {
@@ -431,6 +433,13 @@ export function createUnkernelService(
             rootPath: debianRoot,
             deleteHome: false,
           });
+          if (!ninepRootCfg.resetVfs) {
+            await purgeNinePRootSubtree({
+              subPath: engineRootAname("debian"),
+              deleteRoot: false,
+              preserveNames: ["home"],
+            });
+          }
         }
         const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
         ninepRootSession = await startSession({
@@ -665,6 +674,13 @@ export function createUnkernelService(
               rootPath: engineRootHostPath("debian"),
               deleteHome,
             });
+            if (!ninepRootCfg.resetVfs) {
+              await purgeNinePRootSubtree({
+                subPath: engineRootAname("debian"),
+                deleteRoot: deleteHome,
+                preserveNames: deleteHome ? [] : ["home"],
+              });
+            }
             deps.setPendingReset(false);
           } else if (deleteHome) {
             await deps.erase();

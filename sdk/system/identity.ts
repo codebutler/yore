@@ -34,6 +34,13 @@ import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import { isSystemSigningMessage } from "./identity/internal/signing-domain.ts";
 import { identityWorkerTransport } from "./identity/internal/transport.ts";
+import {
+  cleanContactCard,
+  EMPTY_CONTACT_CARD,
+  type ContactCard,
+} from "./identity/internal/contact-card.ts";
+
+export type { ContactCard } from "./identity/internal/contact-card.ts";
 
 const programPrefix = new TextEncoder().encode("yore-program:");
 
@@ -60,10 +67,23 @@ export interface PublicIdentity {
   readonly screenName: string | null;
   /** The profile text ("" when empty). */
   readonly profile: string;
+  /** The user's My Card: what YoreNet tells the people they meet, and what
+   *  their address books keep current. Every field is empty until set. */
+  readonly card: ContactCard;
 }
 
-function card(id: { nostrPubkey: string; screenName: string | null; profile: string }) {
-  return { pubkey: id.nostrPubkey, screenName: id.screenName, profile: id.profile };
+function card(id: {
+  nostrPubkey: string;
+  screenName: string | null;
+  profile: string;
+  card?: ContactCard;
+}): PublicIdentity {
+  return {
+    pubkey: id.nostrPubkey,
+    screenName: id.screenName,
+    profile: id.profile,
+    card: id.card ?? EMPTY_CONTACT_CARD,
+  };
 }
 
 /**
@@ -119,6 +139,28 @@ export async function setProfile(text: string): Promise<void> {
   const remote = identityWorkerTransport();
   if (remote) return remote.setProfile(text);
   await saveIdentityFields({ profile: text });
+}
+
+/**
+ * Changes the user's My Card: the contact card YoreNet tells everyone they meet.
+ *
+ * Each field is trimmed and cut to its limit. Anyone whose address book
+ * holds this user sees the change the next time this user is online (a
+ * minute at most). An empty card is not published.
+ *
+ * @example
+ * ```wren
+ * import "system/identity" for Identity
+ * Identity.setCard({"name": "Ada Lovelace", "phone": "", "email": "ada@example.com",
+ *   "address": "", "website": "", "note": "Analytical Engine consultancy"})
+ * System.print(Identity.me().card.email) //> ada@example.com
+ * ```
+ */
+export async function setCard(card: ContactCard): Promise<void> {
+  const clean = cleanContactCard(card) ?? EMPTY_CONTACT_CARD;
+  const remote = identityWorkerTransport();
+  if (remote) return remote.setCard(clean);
+  await saveIdentityFields({ card: clean });
 }
 
 /** The caller context: a script never supplies its own program. */

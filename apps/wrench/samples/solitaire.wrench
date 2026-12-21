@@ -48,7 +48,7 @@ windows:
           Click: klondikeClick
         props:
           text: Klondike
-          padX: 8
+          padding: "3 8"
       - id: c_freecell
         type: Button
         name: freecellButton
@@ -61,7 +61,7 @@ windows:
           Click: freecellClick
         props:
           text: FreeCell
-          padX: 8
+          padding: "3 8"
       - id: c_spider
         type: Button
         name: spiderButton
@@ -74,7 +74,7 @@ windows:
           Click: spiderClick
         props:
           text: Spider
-          padX: 8
+          padding: "3 8"
       - id: c_pyramid
         type: Button
         name: pyramidButton
@@ -87,7 +87,7 @@ windows:
           Click: pyramidClick
         props:
           text: Pyramid
-          padX: 8
+          padding: "3 8"
       - id: c_difficulty
         type: Button
         name: difficultyButton
@@ -100,7 +100,7 @@ windows:
           Click: difficultyClick
         props:
           text: "1 suit"
-          padX: 8
+          padding: "3 8"
       - id: c_draw
         type: Button
         name: drawButton
@@ -113,7 +113,7 @@ windows:
           Click: drawClick
         props:
           text: Draw 3
-          padX: 8
+          padding: "3 8"
       - id: c_undo
         type: Button
         name: undoButton
@@ -126,7 +126,7 @@ windows:
           Click: undoClick
         props:
           text: Undo
-          padX: 8
+          padding: "3 8"
       - id: c_hint
         type: Button
         name: hintButton
@@ -139,7 +139,7 @@ windows:
           Click: hintClick
         props:
           text: Hint
-          padX: 8
+          padding: "3 8"
       - id: c_new
         type: Button
         name: newButton
@@ -152,7 +152,7 @@ windows:
           Click: newClick
         props:
           text: New
-          padX: 8
+          padding: "3 8"
       - id: c_mute
         type: Button
         name: muteButton
@@ -165,7 +165,7 @@ windows:
           Click: muteClick
         props:
           text: Mute
-          padX: 8
+          padding: "3 8"
       - id: c_stats
         type: Button
         name: statsButton
@@ -178,7 +178,7 @@ windows:
           Click: statsClick
         props:
           text: Stats
-          padX: 8
+          padding: "3 8"
     commands: []
     code: |
       import "gui/pictures" for CanvasPaintEvent

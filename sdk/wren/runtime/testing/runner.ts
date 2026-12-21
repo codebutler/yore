@@ -1,4 +1,5 @@
 import { defined } from "../../invariants.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import { itemAt } from "../../../std/array.ts";
 // The host runner (spec § 2): one worker VM per test file; the project's
 // forms, modules and records compiled into it as library lines (so the test
@@ -1099,6 +1100,12 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         const host = await running();
         if (host === null) return createFormDriver(await boot(form), form, raster);
         return createFormDriver(host, form, raster).open(form);
+      },
+      async tell(verb: string, args: JsonValue): Promise<JsonValue> {
+        const host = (await running()) ?? (await boot());
+        const answer = await host.tell(verb, args);
+        await host.settled();
+        return (answer ?? null) as JsonValue;
       },
     };
     return {

@@ -41,7 +41,7 @@ export function setFauxBoldFace(
   for (const [name, value] of props) style.setProperty(name, value);
 }
 
-// Dotto's pixel emoji, second after each text face (see CORE_FONT_FACES.emoji).
+// Yoremoji's pixel emoji, second after each text face (see CORE_FONT_FACES.emoji).
 const emoji = `'${CORE_FONT_FACES.emoji.family}'`;
 
 /** Native font spelling shared by style lowering and readiness requests. */

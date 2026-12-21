@@ -73,9 +73,11 @@ the goal; Load mostly wires what rows cannot say.
   `bind<Name>` for it (`bindText`, `bindOpacity`, `bindAriaLabel`); a row
   without one fails at run time with `Expected 'String' argument`. Add the
   `bind<Name>` to the widget, not a Load workaround.
-- **Some looks have no designer row yet**: letter spacing, margins, a
-  one-sided border, a button's glyph child. Until they do,
-  Load sets them with a comment that says so (Clock); do not add new ones.
+- **A list cell more than text is still code in a DataTable.** A ListView
+  or Repeater row is a designed template, but a DataTable column's cell is
+  a formula that returns text or a widget, so a cell of several pieces
+  (Disk Usage's indented name with its share bar) builds widgets in code.
+  It waits on a designed cell template for DataTable columns.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
 - **A call that returns raw bytes does not answer early** with blocks that
@@ -93,6 +95,13 @@ the goal; Load mostly wires what rows cannot say.
 - **A Timer the test VM itself makes** is fired through the program host a
   test last opened, not the test: test a Store's save on a program
   (`sdk/wren/runtime/store-persist.test.ts`), not on a Store the test made.
+- **A form's toolbar holds only commands.** A control that belongs in the
+  window's toolbar (Disk Usage's root Select and total) is designed in a
+  stand-in Box, then moved there from Load with `ToolbarItem.new(id,
+  label).content(control)` and `addToolbarItem`, and the stand-in hidden.
+- **A designed SplitView has only its Position row**: no persist key, so
+  the divider is not remembered, and no pane minimums. A designed window
+  has no minimum size either (Disk Usage's native 560×340 is gone).
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).
@@ -175,7 +184,15 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
    `refresh_()`/`update_()` copies state into widgets.
 2. State is in the tray (Signals, Computeds, Stores, Timers); structured
    data is a project Record.
-3. Looks are designer rows (`props`, `states`, `mobile`), not Load code.
+3. Looks are designer rows (`props`, `states`, `mobile`), not Load code:
+   no form code sets a look (padding, margin, colour, font, letter spacing,
+   border, tooltip, icon, size limits…) on a designed control or the form
+   itself. `apps/wap-apps.test.ts` fails on one, with no ledger. A look with
+   no row gets the row: a `rows=` entry on the control's `@wren-control`
+   tag (a per-control row) or `@wren-design` on the setter (every control),
+   never a Load line. Padding and Margin are insets rows (`12 14`, edited
+   in Properties with four fields); a starting value is a row too
+   (Segmented's Selected).
 4. Strict is clean (`wap-apps.test.ts`).
 5. The behaviour is covered by the project's own `tests:`.
 6. Any runtime gap you hit is fixed generically or listed above with an

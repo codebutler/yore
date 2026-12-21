@@ -104,7 +104,6 @@ class IconGridTile extends Widget {
   #retainContent: boolean;
   constructor(
     readonly itemId: string,
-    readonly isSelectable: boolean,
     dimmed: boolean,
     content: Widget,
     actions: IconGridActions,
@@ -406,7 +405,6 @@ export class IconGrid extends Widget {
     const selectable = opts.selectable !== false;
     const tile = new IconGridTile(
       opts.id,
-      selectable,
       opts.dimmed ?? !selectable,
       content,
       {

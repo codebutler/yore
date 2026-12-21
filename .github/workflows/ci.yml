@@ -102,7 +102,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       # Fetch the PR's changed files (including previous names on renames) via
       # the GitHub API before running PR code, so scripts/test-selection.mjs can
       # scope PR unit tests to the reverse dependency graph of changed code.

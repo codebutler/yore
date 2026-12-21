@@ -54,6 +54,11 @@ export interface NinePRootClient {
   configureNixStore(config: NixStoreMaterializerConfig | null): Promise<void>;
   setCachePolicy(cachePolicy: LinuxRootCachePolicy): Promise<void>;
   invalidate(path?: string): Promise<void>;
+  purge(options: {
+    readonly subPath: string;
+    readonly deleteRoot?: boolean;
+    readonly preserveNames?: readonly string[];
+  }): Promise<void>;
   stats(): Promise<{
     server: NinePRootServerStats;
     fs: LinuxRootFsMetrics;
@@ -190,6 +195,16 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
 
     async invalidate(path) {
       const reply = await call({ op: "invalidate", path });
+      if (!reply.ok) throw new Error(reply.error);
+    },
+
+    async purge(purgeOptions) {
+      const reply = await call({
+        op: "purge",
+        subPath: purgeOptions.subPath,
+        deleteRoot: purgeOptions.deleteRoot,
+        preserveNames: purgeOptions.preserveNames,
+      });
       if (!reply.ok) throw new Error(reply.error);
     },
 

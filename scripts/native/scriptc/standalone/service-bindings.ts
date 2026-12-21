@@ -59,6 +59,10 @@ export interface ServiceBinding {
    *  in statically) has no way to load. A ScriptC build leaves it out, so
    *  its graph does not grow by code it could never run. */
   readonly bunOnly?: true;
+  /** Only a macOS build carries it: the binding drives a macOS framework
+   *  the iOS library has no bridge to (PDFKit's). An iOS build leaves it
+   *  out, and what it would bind says it is not available. */
+  readonly macOnly?: true;
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
@@ -108,7 +112,7 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // library (FFI), so only a Bun build has it, in a worker workerHost()
   // starts: an app that reaches the seam needs the workers binding too.
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
-  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true, macOnly: true },
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

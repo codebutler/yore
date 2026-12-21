@@ -8,13 +8,13 @@ import { dispatchUrl } from "../../../../sdk/system/urls.ts";
 import { unavailable } from "../../unavailable.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindLinkOpener: SingleAppBinding = ({ platform }) => {
+const bindLinkOpener: SingleAppBinding = ({ platform, platformName }) => {
   const report = (error: unknown) => {
     console.warn("[macos-app] could not open the link:", error);
   };
   setLinkOpener((href) => {
     if (/^https?:/i.test(href)) {
-      if (!platform.openHttp) unavailable("Opening web pages", "macos-app");
+      if (!platform.openHttp) unavailable("Opening web pages", platformName);
       platform.openHttp(href).catch(report);
     } else dispatchUrl(href).catch(report);
   });

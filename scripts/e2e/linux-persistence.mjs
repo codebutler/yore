@@ -20,7 +20,7 @@ const ARTIFACTS = resolve(process.argv[3] || "linux-persistence-artifacts");
 const HEADED = process.env.HEADED === "1";
 const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
 const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
-const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 180_000);
+const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 600_000);
 const DESKTOP_TIMEOUT = Number(process.env.LINUX_DESKTOP_TIMEOUT_MS || 120_000);
 const SCOPE = process.env.LINUX_ACCEPTANCE_SCOPE || "full";
 const USER = `linux-177-${String(Date.now())}`;
@@ -46,6 +46,9 @@ const bootTimings = [];
 let currentStep = "startup";
 
 await context.addInitScript(() => {
+  // reloadFreshPage() navigates through about:blank (opaque origin), where
+  // accessing window.localStorage throws SecurityError.
+  if (location.origin === "null") return;
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.term.defaults", JSON.stringify({ shell: "linux" }));
   localStorage.setItem("yore.terminal.backend", "xterm");
@@ -168,9 +171,17 @@ async function finishInstallerIfPresent() {
   return true;
 }
 
+/** @returns {Promise<boolean>} */
+async function isNinePRoot() {
+  return page.evaluate(async () =>
+    (await import("/sdk/lib/linux/internal/ninep-boot-plan.ts")).isNinePRootEnabled(),
+  );
+}
+
 /** @param {NixWasmMode} mode @param {string} label @param {{expectInstaller?:boolean}} [options] */
 async function boot(mode, label, { expectInstaller = false } = {}) {
   const startedAt = Date.now();
+  const ninepRoot = await isNinePRoot();
   step(`${label}: boot ${mode.toUpperCase()}`);
   await beginConsole();
   const progressToast = page
@@ -188,10 +199,10 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
     installer === expectInstaller,
     `${label}: installer ${expectInstaller ? "ran" : "was skipped"}`,
   );
-  if (expectInstaller) {
-    // Observe the saving toast continuously so a small preseeded-baseline delta
-    // (which can finish in a single batch and immediately transition to ready)
-    // is still recorded and never hangs waiting for a mid-flight frame.
+  if (expectInstaller && !ninepRoot) {
+    // Legacy state-disk opt-out mode flushes a CBHD journal with advancing byte
+    // progress. Default 9P2000.L root writes directly into YoreFS with no
+    // separate disk-journal save step.
     await page.evaluate(() => {
       const state = {
         sawSaving: false,
@@ -266,14 +277,28 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
     window.__linux177.send("\n");
   });
   try {
-    await page.waitForFunction(() => window.__linux177.text.includes("# "), undefined, {
-      timeout: PROMPT_TIMEOUT,
-    });
+    await page.waitForFunction(
+      () =>
+        window.__linux177.text.includes("# ") || window.__linux177.text.includes("Kernel panic"),
+      undefined,
+      {
+        timeout: PROMPT_TIMEOUT,
+      },
+    );
+    const panicked = await page.evaluate(() => window.__linux177.text.includes("Kernel panic"));
+    if (panicked) throw new Error("guest kernel panic before shell prompt");
   } catch (error) {
     const output = await page.evaluate(() => window.__linux177.text);
     throw new Error(
       `${label}: shell prompt did not appear\nGuest output:\n${output.slice(-16_000)}`,
       { cause: error },
+    );
+  }
+  if (ninepRoot) {
+    await runGuest(
+      "grep -q 'rootfstype=9p' /proc/cmdline && printf 'NINEP-ROOT=ok\\n'",
+      "NINEP-ROOT=ok",
+      60_000,
     );
   }
   await runGuest(
@@ -344,6 +369,39 @@ async function guestGeneration(expected) {
 /** @param {NixWasmMode} mode */
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
+    const plan = await import("/sdk/lib/linux/internal/ninep-boot-plan.ts");
+    const ninepRoot = plan.isNinePRootEnabled();
+    if (ninepRoot) {
+      const profileMod = await import("/sdk/lib/linux/internal/ninep-root-profile.ts");
+      const profile = await profileMod.readNinePRootProfile(selectedMode);
+      const homeText = await profileMod.readNinePRootFileText(
+        selectedMode,
+        `/root/persist-${selectedMode}`,
+      );
+      const otherMode = selectedMode === "nommu" ? "mmu" : "nommu";
+      const otherHomeText = await profileMod.readNinePRootFileText(
+        selectedMode,
+        `/root/persist-${otherMode}`,
+      );
+      const sysText = await profileMod.readNinePRootFileText(
+        selectedMode,
+        `/etc/persist-${selectedMode}-sys`,
+      );
+      return {
+        ninepRoot: true,
+        metadata: null,
+        manifest:
+          profile.generation !== null
+            ? { generation: profile.generation, mode: selectedMode, system: profile.system }
+            : null,
+        diskBytes: 0,
+        seeded: profile.seeded,
+        nixStoreEntries: profile.nixStoreEntries,
+        homePresent: homeText?.trim() === `${selectedMode}-home-survives`,
+        otherHomePresent: otherHomeText !== null,
+        sysPresent: sysText?.trim() === `${selectedMode}-sys-survives`,
+      };
+    }
     const store = await import("/sdk/lib/linux/internal/linux-store.ts");
     const current = await store.loadBootMirror(undefined, selectedMode);
     const metadata = await store.loadLinuxState(undefined, selectedMode);
@@ -351,10 +409,15 @@ async function state(mode) {
     const vfs = await import("/sdk/system/files.ts");
     const home = await vfs.stat(`${store.linuxHomeDir()}/persist-${selectedMode}`);
     return {
+      ninepRoot: false,
       metadata,
       manifest: current?.manifest ?? null,
       diskBytes,
+      seeded: Boolean(metadata?.installed),
+      nixStoreEntries: 0,
       homePresent: Boolean(home),
+      otherHomePresent: false,
+      sysPresent: false,
     };
   }, mode);
 }
@@ -396,9 +459,10 @@ async function confirmAction(method, buttonName) {
 async function proveMode(mode) {
   const upper = mode.toUpperCase();
   await setMode(mode);
+  const ninepRoot = await isNinePRoot();
   await boot(mode, `${mode}-install`, { expectInstaller: true });
   await runGuest(
-    `printf '%s\\n' '${mode}-home-survives' > /root/persist-${mode}; sync; printf 'HOME-WRITTEN-${upper}\\n'`,
+    `printf '%s\\n' '${mode}-home-survives' > /root/persist-${mode} && printf '%s\\n' '${mode}-sys-survives' > /etc/persist-${mode}-sys && sync; printf 'HOME-WRITTEN-${upper}\\n'`,
     `HOME-WRITTEN-${upper}`,
   );
   check((await guestGeneration("1")) === "1", `${upper}: fresh install is generation 1`);
@@ -406,23 +470,32 @@ async function proveMode(mode) {
   // This is intentionally a raw browser navigation/reload, not an awaited Linux
   // shutdown. `pagehide` is the only lifecycle hook available in the user
   // sequence, and the next page must never observe installed metadata without
-  // its disk. Replacing the page after navigating away lets Chromium free the
-  // old renderer's Wasm/SAB memory before the next cold boot.
+  // its disk (or lose direct 9P writes). Replacing the page after navigating
+  // away lets Chromium free the old renderer's Wasm/SAB memory before the next
+  // cold boot.
   await reloadFreshPage();
 
   let durable = await state(mode);
-  check(durable.metadata?.installed, `${upper}: installed state is durable`);
-  check(durable.metadata?.bootMode === mode, `${upper}: state records the correct mode`);
-  check(durable.manifest?.generation === 1, `${upper}: host mirror retained generation 1`);
-  check(durable.manifest?.mode === mode, `${upper}: host mirror is mode-coherent`);
-  check(durable.diskBytes > 0, `${upper}: state-disk journal exists`);
-  check(durable.homePresent, `${upper}: offline home mirror contains sentinel`);
+  if (ninepRoot) {
+    check(durable.seeded, `${upper}: 9P root seed marker is durable in YoreFS`);
+    check(durable.manifest?.generation === 1, `${upper}: 9P profile retained generation 1`);
+    check(durable.nixStoreEntries > 0, `${upper}: lazy /nix/store cache persisted in YoreFS`);
+    check(durable.homePresent, `${upper}: /root sentinel persisted directly in YoreFS`);
+    check(durable.sysPresent, `${upper}: /etc sentinel persisted directly in YoreFS`);
+  } else {
+    check(durable.metadata?.installed, `${upper}: installed state is durable`);
+    check(durable.metadata?.bootMode === mode, `${upper}: state records the correct mode`);
+    check(durable.manifest?.generation === 1, `${upper}: host mirror retained generation 1`);
+    check(durable.manifest?.mode === mode, `${upper}: host mirror is mode-coherent`);
+    check(durable.diskBytes > 0, `${upper}: state-disk journal exists`);
+    check(durable.homePresent, `${upper}: offline home mirror contains sentinel`);
+  }
   await logStorage(`${mode}-after-raw-reload`);
 
   await boot(mode, `${mode}-cold`, { expectInstaller: false });
   check((await guestGeneration("1")) === "1", `${upper}: cold boot restored generation 1`);
   await runGuest(
-    `test "$(cat /root/persist-${mode})" = '${mode}-home-survives'; printf 'HOME-RC=%s\\n' "$?"`,
+    `test "$(cat /root/persist-${mode})" = '${mode}-home-survives' && test "$(cat /etc/persist-${mode}-sys)" = '${mode}-sys-survives'; printf 'HOME-RC=%s\\n' "$?"`,
     "HOME-RC=0",
   );
 
@@ -479,28 +552,54 @@ try {
   await proveMode("mmu");
 
   step("cross-mode isolation");
+  const ninepRoot = await isNinePRoot();
   const [nommu, mmu] = await Promise.all([state("nommu"), state("mmu")]);
-  check(nommu.metadata?.bootMode === "nommu", "NOMMU state remains namespaced");
-  check(mmu.metadata?.bootMode === "mmu", "MMU state remains namespaced");
-  check(
-    nommu.diskBytes > 0 && mmu.diskBytes > 0,
-    "both mode-specific disk journals remain installed",
-  );
-  check(nommu.homePresent && mmu.homePresent, "both modes see their shared-home sentinels");
+  if (ninepRoot) {
+    check(nommu.seeded && mmu.seeded, "both mode-specific 9P roots remain seeded");
+    check(
+      nommu.homePresent && mmu.homePresent && !nommu.otherHomePresent && !mmu.otherHomePresent,
+      "each mode's 9P root keeps its own isolated home sentinel",
+    );
+  } else {
+    check(nommu.metadata?.bootMode === "nommu", "NOMMU state remains namespaced");
+    check(mmu.metadata?.bootMode === "mmu", "MMU state remains namespaced");
+    check(
+      nommu.diskBytes > 0 && mmu.diskBytes > 0,
+      "both mode-specific disk journals remain installed",
+    );
+    check(nommu.homePresent && mmu.homePresent, "both modes see their shared-home sentinels");
+  }
   await logStorage("both-modes-installed");
 
   step("reset and reseed");
   await setMode("nommu");
   await confirmAction("resetLinux", "Reset");
   const [nommuReset, mmuReset] = await Promise.all([state("nommu"), state("mmu")]);
-  check(!nommuReset.metadata && !mmuReset.metadata, "reset removed both installed systems");
-  check(!nommuReset.diskBytes && !mmuReset.diskBytes, "reset removed both disk journals");
-  check(nommuReset.homePresent && mmuReset.homePresent, "reset retained shared home");
+  if (ninepRoot) {
+    check(
+      !nommuReset.seeded && !mmuReset.seeded && !nommuReset.sysPresent && !mmuReset.sysPresent,
+      "reset removed both 9P system roots",
+    );
+    check(
+      nommuReset.nixStoreEntries === 0 && mmuReset.nixStoreEntries === 0,
+      "reset cleared the wasm32-linux /nix/store cache",
+    );
+    check(
+      nommuReset.homePresent && mmuReset.homePresent,
+      "reset retained home sentinels in both 9P roots",
+    );
+  } else {
+    check(!nommuReset.metadata && !mmuReset.metadata, "reset removed both installed systems");
+    check(!nommuReset.diskBytes && !mmuReset.diskBytes, "reset removed both disk journals");
+    check(nommuReset.homePresent && mmuReset.homePresent, "reset retained shared home");
+  }
   await logStorage("after-reset");
   await boot("nommu", "nommu-reseed", { expectInstaller: false });
   check((await guestGeneration("1")) === "1", "reseeded NOMMU starts at generation 1");
   await runGuest(
-    "test -f /root/persist-nommu -a -f /root/persist-mmu; printf 'RESET-HOME-RC=%s\\n' \"$?\"",
+    ninepRoot
+      ? "test -f /root/persist-nommu && test ! -e /etc/persist-nommu-sys && test ! -e /root/persist-mmu; printf 'RESET-HOME-RC=%s\\n' \"$?\""
+      : "test -f /root/persist-nommu -a -f /root/persist-mmu; printf 'RESET-HOME-RC=%s\\n' \"$?\"",
     "RESET-HOME-RC=0",
   );
   await shutdown();

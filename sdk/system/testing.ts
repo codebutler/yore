@@ -53,6 +53,8 @@ import { frameQueries, type FrameQueries } from "./testing/internal/frame.ts";
 import type { MailFolder, MailItem } from "./mail.ts";
 import type { PackageInfo } from "./packages.ts";
 import type { SyncShare } from "./sync.ts";
+import type { AddressBookCard, ContactUpdate } from "./contacts.ts";
+import type { ContactCard } from "./identity.ts";
 
 /** The modifier keys held down for a key press `TestWindow.press` sends. */
 export interface DriverModifiers {
@@ -152,6 +154,23 @@ export class TestRun {
     const cx = currentTest();
     await cx.terminal();
     return terminalFor(cx);
+  }
+
+  /**
+   * Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.
+   *
+   * The verb runs in the running program, so it reaches its windows
+   * (`Windows.X`); a test that calls `Verbs.x(args)` itself runs it in the
+   * test's own VM, where no window has loaded.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) System.print(TestRun.tell("pending", {}))
+   * ```
+   */
+  static async tell(verb: string, args: JsonValue): Promise<JsonValue> {
+    return currentTest().tell(verb, args);
   }
 }
 
@@ -281,6 +300,21 @@ export class TestWindow {
    */
   command(name: string): Command {
     return this.driver.command(name);
+  }
+
+  /**
+   * Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.
+   *
+   * A dialog the handler shows is answered by a `nextDialog` given before.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) TestRun.start().run("addCard")
+   * ```
+   */
+  run(name: string): Promise<void> {
+    return this.driver.run(name);
   }
 
   /**
@@ -1001,6 +1035,7 @@ let makeFakePrinter: (printer: FakeSet["printer"]) => FakePrinter;
 let makeFakeMail: (mail: FakeSet["mail"]) => FakeMail;
 let makeFakeShelf: (shelf: FakeSet["shelf"]) => FakeShelf;
 let makeFakeSharing: (sharing: FakeSet["sharing"]) => FakeSharing;
+let makeFakeContacts: (contacts: FakeSet["contacts"]) => FakeContacts;
 let makeFakeTerminal: (terminal: FakeSet["terminal"]) => FakeTerminal;
 let makeFakeRandom: (random: FakeSet["random"]) => FakeRandom;
 
@@ -1014,6 +1049,7 @@ const printerOf = new WeakMap<TestingContext, FakePrinter>();
 const mailOf = new WeakMap<TestingContext, FakeMail>();
 const shelfOf = new WeakMap<TestingContext, FakeShelf>();
 const sharingOf = new WeakMap<TestingContext, FakeSharing>();
+const contactsOf = new WeakMap<TestingContext, FakeContacts>();
 const terminalOf = new WeakMap<TestingContext, FakeTerminal>();
 
 /** The test's one FakeTerminal (Fake.terminal, TestRun.terminal). */
@@ -1175,6 +1211,19 @@ export class Fake {
    */
   static get sharing(): FakeSharing {
     return oneEach(sharingOf, (fakes) => makeFakeSharing(fakes.sharing));
+  }
+
+  /**
+   * The test's address book: what the program's Contacts reads and changes.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * System.print(Fake.contacts.cards.count) //> 0
+   * ```
+   */
+  static get contacts(): FakeContacts {
+    return oneEach(contactsOf, (fakes) => makeFakeContacts(fakes.contacts));
   }
 
   /**
@@ -2046,6 +2095,86 @@ export class FakeSharing {
    */
   unshareFolder(path: string): Promise<void> {
     return this.sharing.unshareFolder(path);
+  }
+}
+
+/**
+ * A test's address book: arrange its cards, play the people they are linked to, and read what the program changed.
+ *
+ * Each test starts with no cards. `add` files a card before the program
+ * runs; `publish` plays the person a card is linked to changing their My
+ * Card: the card follows (its title too, while it is still their name), the
+ * program's `Contacts.onCardsChange` blocks hear it, and `publish` waits
+ * until they have run. The desktop's real address book is never touched.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * var key = "c" * 64
+ * Fake.contacts.add({"title": "grace", "pubkey": key})
+ * Fake.contacts.publish(key, {"name": "Grace Hopper", "phone": "555-0144", "email": "", "address": "", "website": "", "note": ""}, "grace")
+ * System.print(Fake.contacts.cards[0].title) //> Grace Hopper
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeContacts {
+  static {
+    makeFakeContacts = (contacts) => new FakeContacts(contacts);
+  }
+
+  private readonly contacts: FakeSet["contacts"];
+
+  private constructor(contacts: FakeSet["contacts"]) {
+    this.contacts = contacts;
+  }
+
+  /**
+   * Every card in the address book, in the order they were filed.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * Fake.contacts.add({"title": "Ada"})
+   * System.print(Fake.contacts.cards[0].title) //> Ada
+   * ```
+   */
+  get cards(): AddressBookCard[] {
+    return [...this.contacts.cards()];
+  }
+
+  /**
+   * Files a card (or changes the one `update.id` names) and answers it; aborts when the key is not a YoreNet key.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * var card = Fake.contacts.add({"title": "Ada", "body": "Engines"})
+   * System.print(card.body) //> Engines
+   * ```
+   */
+  add(update: ContactUpdate): AddressBookCard {
+    return this.contacts.add(update);
+  }
+
+  /**
+   * The person behind `pubkey` publishes `card` (their My Card; all empty for none) under `screenName`, and waits until the program has heard it; false when no card is linked to them or nothing changed.
+   *
+   * The card's name is their card's name, else their screen name; its
+   * title follows while it is still their name.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * var key = "d" * 64
+   * var none = {"name": "", "phone": "", "email": "", "address": "", "website": "", "note": ""}
+   * Fake.contacts.add({"title": "", "pubkey": key})
+   * System.print(Fake.contacts.publish(key, none, "hedy")) //> true
+   * System.print(Fake.contacts.cards[0].title) //> hedy
+   * ```
+   */
+  publish(pubkey: string, card: ContactCard, screenName: string): Promise<boolean> {
+    return this.contacts.publish(pubkey, card, screenName);
   }
 }
 

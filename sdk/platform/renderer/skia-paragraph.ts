@@ -14,7 +14,7 @@ import type {
 } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { skiaColor, skiaRect } from "./skia-values.ts";
-import { fauxBold, isBoldWeight } from "../font-assets.ts";
+import { CORE_FONT_FACES, fauxBold, isBoldWeight } from "../font-assets.ts";
 import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
 import { badgeBox, badgeInner, badgeLabelPx } from "./badge-layout.ts";
@@ -25,6 +25,8 @@ import type {
   ThemeColor,
   TypographyState,
 } from "./types.ts";
+
+const emojiClusters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Host-resolved aliases, private to paragraph rendering (not toolkit styles). */
 export type ParagraphTypography = TypographyState & {
@@ -516,6 +518,37 @@ export class SkiaParagraphText {
   /** Adds `text` in the builder's current style, each missing code point in
    * the missing-glyph face so its `.notdef` box shows. Offsets are unchanged. */
   #addText(
+    builder: ParagraphBuilder,
+    text: string,
+    style: TextStyle,
+    missing: ReadonlySet<number> | null,
+  ): void {
+    // A text face can claim the base of an explicit emoji (©️, ®️, ™️)
+    // and ignore VS16. Prefer the colour face for the entire cluster.
+    // Keep the paragraph strut and surrounding text on the original stack.
+    const families = style.fontFamilies;
+    const emoji = CORE_FONT_FACES.emoji.id;
+    if (text.includes("\ufe0f") && families && families.indexOf(emoji) > 0) {
+      let start = 0;
+      const preferred = {
+        ...style,
+        fontFamilies: [emoji, ...families.filter((id) => id !== emoji)],
+      };
+      for (const { segment, index } of emojiClusters.segment(text)) {
+        if (!segment.includes("\ufe0f")) continue;
+        if (index > start) this.#addRun(builder, text.slice(start, index), style, missing);
+        builder.pushStyle(new this.kit.TextStyle(preferred));
+        this.#addRun(builder, segment, preferred, missing);
+        builder.pop();
+        start = index + segment.length;
+      }
+      if (start < text.length) this.#addRun(builder, text.slice(start), style, missing);
+      return;
+    }
+    this.#addRun(builder, text, style, missing);
+  }
+
+  #addRun(
     builder: ParagraphBuilder,
     text: string,
     style: TextStyle,

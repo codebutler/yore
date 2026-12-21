@@ -507,10 +507,8 @@ export function create() {
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
     const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
-    const existing = ab.findByBuddiesPubkey(pubkey);
-    const card =
-      existing ||
-      (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
+    const existing = ab.findByPubkey(pubkey);
+    const card = existing || (await ab.upsert({ title: name || "(unnamed)", pubkey, body: "" }));
     const { Cards } = await import("../../sdk/system/scripting/clients.ts");
     await Cards.focusCard({ id: card.id });
   }

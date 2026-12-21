@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { FakeAudio } from "./FakeAudio.ts";
 import { FakeClipboard } from "./FakeClipboard.ts";
 import { FakeClock } from "./FakeClock.ts";
+import { FakeContacts } from "./FakeContacts.ts";
 import { FakeDialogs } from "./FakeDialogs.ts";
 import { FakeFiles } from "./FakeFiles.ts";
 import { FakeHttp } from "./FakeHttp.ts";
@@ -87,6 +88,14 @@ export const Fake = defineValue("Fake", {
       {
         readOnly: true,
         docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.sharing.computerName) //> Ada\'s Desk\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared]\n```',
+      },
+    ),
+    contacts: prop(
+      t.handle(FakeContacts),
+      "The test's address book: what the program's Contacts reads and changes.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.contacts.cards.count) //> 0\n```',
       },
     ),
     terminal: prop(

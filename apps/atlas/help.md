@@ -42,6 +42,82 @@ Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009
 
 Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
 
+## Global Map national editions (2000–2016)
+
+Choose any country below in Layers for its 1:1,000,000 ISCGM Global Map road network and settlements:
+
+- **Brazil 2007** (IBGE): 53,426 roads at 1:1 million across Brazil and 21,771 named settlements from two point layers. Global Map of Brazil © ISCGM/IBGE.
+- **Argentina 2007** (IGM Argentina): 8,039 classified primary and secondary roads at 1:1 million and 26 named settlement points. Global Map of Argentina © ISCGM / Instituto Geografico Militar de Argentina.
+- **Chile 2008** (IGM Chile): 22,079 classified roads at 1:1 million and 595 named settlement points. Global Map of Chile © International Steering Committee for Global Mapping / Instituto Geografico Militar de Chile.
+- **Colombia 2009** (IGAC): 7,801 unclassified roads at 1:1 million drawn as Other roads, with 1,105 named administrative centres. Global Map of Colombia © ISCGM / IGAC.
+- **India 2007** (Survey of India): 31,684 roads at 1:1 million across India and 15,873 named settlement points. Global Map of India © ISCGM/Survey of India.
+- **Indonesia 2007** (BIG Indonesia): 4,233 roads at 1:1 million across the Indonesian archipelago and 3,041 named settlement points. Global Map of Indonesia ©ISCGM/Indonesia.
+- **South Africa 2007** (NGI): 3,615 classified primary and secondary roads at 1:1 million and 772 named settlement points. Global Map of the Republic of South Africa © ISCGM/State Copyright, Chief Directorate of National Geo-spatial Information.
+- **Malaysia 2007** (JUPEM): 4,467 unclassified roads at 1:1 million drawn as Other roads, with 2,328 named settlements from two point layers. Global Map of Malaysia ©ISCGM/ The Department of Survey and Mapping Malaysia.
+- **Philippines 2009** (NAMRIA): 1,470 classified primary and secondary roads at 1:1 million and 1,411 named settlement points. Global Map of Philippines ©ISCGM/ National Mapping and Resource Information Authority, Philippines.
+- **Algeria 2007** (INCT): 3,988 roads at 1:1 million across Algeria and 864 named settlement points. Global Map of Algeria © ISCGM/The National Institute of Cartography and Remote Sensing, Algeria.
+- **Thailand 2000** (Royal Thai Survey Department): 2,697 classified roads at 1:1 million across Thailand and 28 named settlement points. Global Map of Thailand ©ISCGM/ Royal Thai Survey Department.
+- **Vietnam 2007** (DSM MONRE): 1,457 roads at 1:1 million across Vietnam (from 1:500,000 topographic maps) and 660 named settlement points. Global Map of Vietnam ©ISCGM/ Department of Survey and Mapping, Ministry of Natural Resources and Environment - Vietnam.
+- **Pakistan 2008** (Survey of Pakistan): 8,044 roads at 1:1 million across Pakistan and 550 named settlement points. Global Map of Pakistan © ISCGM/Survey of Pakistan.
+- **Bangladesh 2001** (Survey of Bangladesh): 1,558 primary roads at 1:1 million across Bangladesh and 462 named settlements from two point layers. Global Map of Bangladesh © ISCGM/ Survey of Bangladesh.
+- **Saudi Arabia 2007** (GCS): 2,940 roads at 1:1 million across Saudi Arabia and 1,197 named settlement points. Global Map of The Kingdom of Saudi Arabia © ISCGM/General Commission for Survey (GCS).
+- **Sri Lanka 2000** (Survey Department): 1,295 primary roads at 1:1 million across Sri Lanka and 14 named settlement points. Global Map of Sri Lanka ©ISCGM/ Survey Department, Sri Lanka.
+- **Myanmar 2003** (Survey Department): 2,211 roads at 1:1 million across Myanmar and 269 named settlements from two point layers. Global Map of Myanmar ©ISCGM/ Survey Department, Myanmar.
+- **Nepal 2000** (Survey Department): 381 roads at 1:1 million across Nepal and 1,198 named settlement points. Global Map of Nepal ©ISCGM/ Survey Department, Nepal.
+- **Serbia 2013** (RGA): 1,683 classified roads at 1:1 million across Serbia and 1,105 named settlement points. Global Map of Serbia ©ISCGM/ Republic Geodetic Authority, Serbia.
+- **Uruguay 2007** (SGM): 3,300 roads at 1:1 million across Uruguay (from 1:500,000 digital maps) and 241 named settlement points. Global Map of Uruguay © ISCGM / Servicio Geográfico Militar, Uruguay.
+- **Cuba 2007** (ONHG): 2,003 classified roads at 1:1 million across Cuba (from GEOCUBA 1:250,000 maps) and 345 named settlement points. Global Map of Cuba ©ISCGM / ONHG.
+- **Ethiopia 2008** (EMA): 2,272 roads at 1:1 million across Ethiopia and 1,659 named settlements from two point layers. Global Map of Ethiopia © ISCGM/EMA.
+- **Ghana 2007** (Survey Department): 2,013 classified primary and secondary roads at 1:1 million across Ghana and 938 named settlement points. Global Map of Ghana © ISCGM/Survey Department of Ghana.
+- **Tunisia 2008** (OTC): 4,767 roads at 1:1 million across Tunisia and 704 named settlements from two point layers. Global Map of Tunisia © ISCGM/Office de la Topographie et de la Cartographie, Tunisia.
+- **Sudan 2007** (SNSC): 6,127 roads at 1:1 million across pre-2011 Sudan and 418 named settlement points. Global Map of Sudan © ISCGM/Sudan National Survey Corporation.
+- **Burkina Faso 2003** (ISCGM / IGB Burkina Faso): 1,255 classified primary and secondary roads at 1:1 million across Burkina Faso and 1,595 named settlements from two point layers. Global Map of Burkina Faso © ISCGM/Institut Geographique du Burkina.
+- **Bahrain 2007** (ISCGM / SLRB Bahrain): 545 primary roads at 1:1 million across Bahrain. City labels come from the Atlas base map. Global Map of Bahrain © ISCGM/Survey and Land Registration Bureau, Topography Survey Directorate.
+- **Brunei 2008** (ISCGM / Survey Department, Brunei): 1,233 classified roads at 1:1 million across Brunei and 200 named settlements from two point layers. Global Map of Brunei © ISCGM/Survey Department, Ministry of Development, Brunei.
+- **Bhutan 2008** (ISCGM / NLCS Bhutan): 279 classified roads at 1:1 million across Bhutan. City labels come from the Atlas base map. Global Map of Bhutan © ISCGM/ Royal Government of Bhutan - National Land Commission Secretariat (NLCS).
+- **Botswana 2003** (ISCGM / Surveys and Mapping, Botswana): 285 classified primary and secondary roads at 1:1 million across Botswana and 222 named settlements from two point layers. Global Map of Botswana © ISCGM/Surveys and Mapping, Ministry Lands and Housing, Botswana.
+- **Belize 2008** (ISCGM / Belize): 17,529 roads at 1:1 million across Belize and 287 named settlements from two point layers. Global Map of Belize copyright ISCGM.
+- **DR Congo 2008** (ISCGM / IGC DRC): 6,993 roads at 1:1 million across the Democratic Republic of the Congo and 2,219 named settlement points. Global Map of The Democratic Republic of Congo © ISCGM/Geographic Institute of Congo of DRC.
+- **Congo 2008** (ISCGM / CERGEC): 332 roads at 1:1 million across the Republic of the Congo and 777 named settlements from two point layers. Global Map of Republic of Congo © ISCGM/CERGEC.
+- **Côte d’Ivoire 2016** (ISCGM / CCT BNETD): 7,571 roads at 1:1 million across Côte d’Ivoire and 816 named settlement points. Global Map of Cote d’Ivoire © ISCGM, CCT/BNETD.
+- **Dominica 2007** (ISCGM / Lands and Surveys, Dominica): 2,367 classified roads at 1:1 million across Dominica and 68 named settlements from two point layers. Global Map of Dominica ©ISCGM / Lands and Surveys Division, Dominica.
+- **Guatemala 2007** (ISCGM / IGN Guatemala): 8,037 classified roads at 1:1 million across Guatemala. City labels come from the Atlas base map. Global Map of Guatemala ©ISCGM/ Ing. Alfredo Obiols Gomez, Guatemala.
+- **Guinea-Bissau 2008** (ISCGM / DGGC Guinea-Bissau): 190 classified roads at 1:1 million across Guinea-Bissau and 38 named settlement points. Global Map of Guinea Bissau © ISCGM/Direccao Geral de Geografia c Cadastro.
+- **Hong Kong 2008** (ISCGM / Lands Department, Hong Kong): 206 primary roads at 1:1 million across Hong Kong. City labels come from the Atlas base map. Global Map of Hong Kong, China © ISCGM/ Lands Department, the Government of the Hong Kong SAR.
+- **Honduras 2008** (ISCGM / DGCG Honduras): 476 classified primary and secondary roads at 1:1 million across Honduras and 23,897 named settlement points. Global Map of Honduras © ISCGM/Direccion General de Catastro y Geografia, General Direction for Cadastre and Geography.
+- **Jordan 2006** (ISCGM / RJGC Jordan): 736 classified roads at 1:1 million across Jordan and 239 named settlement points. Global Map of Jordan ©ISCGM/RJGC.
+- **Laos 2000** (ISCGM / NGD Laos): 627 classified primary and secondary roads at 1:1 million across Laos and 293 named settlement points. Global Map of Laos ©ISCGM/ National Geographic Department Prime Minister’s Office, Laos.
+- **Lebanon 2007** (ISCGM / CNRS Lebanon): 1,504 classified primary and secondary roads at 1:1 million across Lebanon and 72 named settlements from two point layers. Global Map of Lebanon © ISCGM/National Council for Scientific Research - Remote Sensing Center.
+- **Saint Lucia 2008** (ISCGM / Survey and Mapping, Saint Lucia): 2,740 roads at 1:1 million across Saint Lucia and 146 named settlement points. Global Map of St Lucia © ISCGM / Survey and Mapping Department, Ministry of Physical Development, St Lucia.
+- **Mali 2012** (ISCGM / IGM Mali): 10,828 roads at 1:1 million across Mali and 5,733 named settlement points. Global Map of Mali © ISCGM/IGM.
+- **Mongolia 2001** (ISCGM / ALAGaC Mongolia): 1,353 classified primary and secondary roads at 1:1 million across Mongolia and 375 named settlement points. Global Map of Mongolia ©ISCGM/ State Administration of Geodesy and Cartography Mongolia.
+- **Mauritius 2009** (ISCGM / Ministry of Housing and Lands, Mauritius): 3,169 roads at 1:1 million across Mauritius. City labels come from the Atlas base map. Global Map of Mauritius © ISCGM/ Ministry of Housing and Lands.
+- **Mozambique 2008** (ISCGM / CENACARTA): 2,114 classified primary and secondary roads at 1:1 million across Mozambique and 418 named settlements from two point layers. Global Map of Mozambique © ISCGM/CENACARTA.
+- **Niger 2007** (ISCGM / IGN Niger): 528 roads at 1:1 million across Niger and 588 named settlements from two point layers. Global Map of Niger © ISCGM/IGN.N.
+- **Nicaragua 2008** (ISCGM / INETER): 5,559 classified primary and secondary roads at 1:1 million across Nicaragua. City labels come from the Atlas base map. Global Map of Nicaragua © ISCGM / INETER.
+- **Oman 2008** (ISCGM / NSA Oman): 1,836 classified roads at 1:1 million across Oman and 359 named settlements from two point layers. Global Map of Oman ©ISCGM/ Head of National Survey Authority, Oman.
+- **Panama 2002** (ISCGM / IGN Tommy Guardia): 1,243 unclassified roads at 1:1 million drawn as Other roads across Panama. City labels come from the Atlas base map. Global Map of Panama © ISCGM / Instituto Geografico Nacional Tommy Guardia.
+- **Papua New Guinea 2008** (ISCGM / National Mapping Bureau, PNG): 61,272 unclassified roads at 1:1 million drawn as Other roads across Papua New Guinea and 22 named settlement points. Global Map of Papua New Guinea © ISCGM/ National Mapping Bureau.
+- **Palestine 2008** (ISCGM / Ministry of Planning, Palestine): 1,768 roads at 1:1 million across Palestine. City labels come from the Atlas base map. Global Map of Palestine © ISCGM / Palestinian National Authority, Ministry of Planning, Geographic Center and Technical Support.
+- **Singapore 2007** (ISCGM / MINDEF Singapore): 1,224 classified roads at 1:1 million across Singapore. Global Map of Singapore ©ISCGM/ MINDEF Public Affairs, Singapore.
+- **Senegal 2008** (ISCGM / DTGC Senegal): 1,711 roads at 1:1 million across Senegal and 625 named settlements from two point layers. Global Map of Senegal © ISCGM/DTGC.
+- **El Salvador 2013** (ISCGM / CNR El Salvador): 277 classified roads at 1:1 million across El Salvador. City labels come from the Atlas base map. Global Map of El Salvador ©ISCGM / Centro Nacional de Registros, El Salvador.
+- **Syria 2008** (ISCGM / GORS Syria): 1,849 classified roads at 1:1 million across Syria and 276 named settlement points. Global Map of Syria ©ISCGM/ GORS.
+- **Eswatini 2004** (ISCGM / Surveyor General, Eswatini): 333 roads at 1:1 million across Eswatini (from 1988 1:250,000 topographic maps) and 315 named settlements from two point layers. Global Map of Swaziland © ISCGM/Surveyor General’s Department.
+- **Togo 2014** (ISCGM / DGC Togo): 1,921 roads at 1:1 million across Togo and 931 named settlement points. Global Map of Togo © ISCGM/Direction General of Cartography - DGC Togo.
+- **Saint Vincent 2008** (ISCGM / Lands and Surveys, St. Vincent): 6,358 roads at 1:1 million across Saint Vincent and the Grenadines and 25 named settlement points. Global Map of St. Vincent and the Grenadines © ISCGM/ Lands and Surveys Department.
+- **Samoa 2004** (ISCGM / MNRE Samoa): 59 classified roads at 1:1 million across Samoa and 40 named settlement points. Global Map of Samoa © ISCGM / The Ministry of Natural Resources and Environment, Samoa.
+- **Kosovo 2011** (ISCGM / Kosovo Cadastral Agency): 316 classified roads at 1:1 million across Kosovo and 70 named settlement points. Global Map of Kosovo ©ISCGM/ Kosovo Cadastral Agency.
+- **Zambia 2012** (ISCGM / Survey Department, Zambia): 2,015 roads at 1:1 million across Zambia and 69 named settlement points. Global Map of Zambia © ISCGM/Survey Department, Zambia.
+- **Saint Helena 2013** (ISCGM / GIS Office, St Helena): 143 unclassified roads drawn as Other roads across Saint Helena (from the 1989 1:10,000 Ordnance Survey map). Global Map of St Helena © ISCGM/The GIS Office, within the Property Division, St Helena.
+- **Zanzibar 2013** (ISCGM / Department of Surveys and Mapping, Zanzibar): 3,901 classified primary and secondary roads across Zanzibar (from the 1985 1:50,000 Basic Map of Zanzibar) and 58 named settlement points. Global Map of Zanzibar © ISCGM/ Department of Surveys and Mapping, Zanzibar.
+
+## Liberia 2007
+
+Choose Liberia in Layers for the UNMIL / UNDP / Government of Liberia 2007 road network. 3,544 classified road and track segments across Liberia (244 paved, 817 primary routes, 2,483 tracks) from UNMIL with 6,310 GeoNames populated places.
+
+UNMIL GIS Unit (attribution required); populated places from GeoNames (CC BY 4.0).
+
 ## Australia 2001 & 2006
 
 Choose Australia in Layers for two national road editions from Geoscience Australia:
@@ -66,11 +142,20 @@ Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, 
 
 University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
 
-## Norway 2006
+## Norway 2006 & 2007
 
-Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data 2006. 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data snapshots:
+
+- **Norway 2006**: 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+- **Norway 2007**: 723,553 road segments at 1:50,000 across 431 municipalities, including 161,934 numbered European, national and county routes and 2,878 named settlements.
 
 © Kartverket, CC BY 4.0.
+
+## Germany 2007
+
+Choose Germany in Layers for BKG’s Digitales Landschaftsmodell 1:250,000 (DLM250 2007). 256,266 operational road segments at 1:250,000 across Germany (20,625 Autobahn, 44,998 Bundesstraße, 65,822 Landesstraße, and 124,821 Kreis- and connecting road segments; 194,318 named) with 12,340 inhabited municipalities.
+
+© GeoBasis-DE / BKG, Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0).
 
 ## Svalbard 2009
 
@@ -140,9 +225,12 @@ Choose Europe in Layers to step through European map years. The Europe 2005 cata
 
 ## Canada street editions
 
-Choose Canada in Layers for the May 2001, June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+Choose Canada in Layers for the 1997, May 2001, June 2005, January 2006 and July 2007 road networks:
 
-Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
+- **Canada 1997**: 534,610 operational road segments at 1:250,000 across 24 NRCan VMap Level 1 libraries (201,438 named) and 23,359 named built-up areas and settlements.
+- **Canada 2001, 2005, 2006 & 2007**: In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+
+Adapted from Natural Resources Canada’s VMap Level 1 and Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 
 ## France road editions
 
@@ -737,9 +825,18 @@ change of map, an edit to the stops or options, or **Stop Playing** stops it.
 It is greyed out until the map is a year's, there is a route and at least two
 editions are installed.
 
-## World c. 1980s
+## Roman Empire c. 150 CE
 
-Select World under Region for the VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers. The backdrop uses the Atlas world base.
+Choose **Roman Empire** in Layers for the ancient Roman road network at its second-century peak. 14,769 named Roman road segments (299,171 km) from Itiner-e and 1,387 ancient cities from Hanson (2016). Directions route on the ancient road network; travel times use modern highway estimates.
+
+Roads from [Itiner-e static version 2024](https://zenodo.org/records/17122148) (de Soto, Pažout, Brughmans et al., *Nature Scientific Data* 2025, CC BY 4.0). Ancient cities from J. W. Hanson (2016), *Cities of the Roman Empire* ([OXREP](https://doi.org/10.5287/bodleian:eqapevAn8), CC BY 4.0).
+
+## World c. 1980s & c. 2005
+
+Select World under Region for global road editions on the Atlas world base:
+
+- **World c. 1980s**: VMap0 edition. Roads and railways from navigation charts revised between 1967 and 1998. Soviet names include Ustinov (1984–87). Roads have no names or numbers.
+- **World c. 2005**: CIESIN / ITOS (SEDAC) gROADS v1. 2,198,706 global road segments compiled from national and regional road datasets spanning roughly 1980–2010 across all six inhabited continents, paired with 34,264 populated places (population 15,000+) from GeoNames. CC BY 4.0.
 
 ## History layers
 

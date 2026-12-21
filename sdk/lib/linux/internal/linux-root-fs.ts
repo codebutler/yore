@@ -264,6 +264,8 @@ interface InodeState {
   posix: LinuxPosixMeta;
   /** Logical byte size (for symlink: UTF-8 byte length of target; for dir: 0). */
   size: number;
+  /** True when a regular file was loaded from a MetaStore row without attrs.size and not yet stat'd in OPFS. */
+  sizeUnknown?: boolean;
   /** Live OPFS mtime observed on disk, for external-edit detection under cache=none. */
   diskModifiedAt: number;
   /** Symlink target when posix.kind === "symlink". */
@@ -496,6 +498,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
       attrs.target = inode.target ?? "";
     } else if (inode.posix.kind === "file") {
       attrs.mime = mimeForName(name);
+      attrs.size = inode.size;
     }
     const content =
       inode.posix.kind === "directory" ||
@@ -618,6 +621,10 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
         posix.kind === "symlink" && typeof row.attrs.target === "string"
           ? row.attrs.target
           : undefined;
+      const hasKnownSize =
+        posix.kind !== "file" ||
+        (treeEntry !== undefined && treeEntry !== null) ||
+        typeof row.attrs.size === "number";
       const size =
         posix.kind === "directory"
           ? 0
@@ -629,6 +636,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
         ino: nextIno++,
         posix: { ...posix, inodeId },
         size,
+        ...(hasKnownSize ? {} : { sizeUnknown: true }),
         diskModifiedAt: treeEntry?.modifiedAt ?? row.modifiedAt,
         ...(target !== undefined ? { target } : {}),
         gen: row.gen,
@@ -755,6 +763,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
 
     const open = openInodes.get(inode.inodeId);
     if (!open?.dirty && inode.posix.kind === "file") {
+      inode.sizeUnknown = false;
       if (
         disk.size !== inode.size ||
         (disk.modifiedAt > 0 && disk.modifiedAt !== inode.diskModifiedAt)
@@ -845,6 +854,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
         await opfsWrite(target, blob);
       }
       inode.size = open.size;
+      inode.sizeUnknown = false;
       inode.gen += 1;
       inode.dataVersion += 1;
       const firstTarget = targets[0];
@@ -1162,6 +1172,17 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
           const inodeId = entryToInode.get(entryId);
           const inode = inodeId ? inodes.get(inodeId) : undefined;
           if (inode) {
+            if (inode.sizeUnknown && !openInodes.get(inode.inodeId)?.dirty) {
+              const gp = guestPathOfInode(inode.inodeId);
+              if (gp !== null) {
+                const disk = await opfsStat(treePathForGuestPath(gp));
+                if (disk && disk.kind === "file") {
+                  inode.size = disk.size;
+                  inode.diskModifiedAt = disk.modifiedAt;
+                }
+                inode.sizeUnknown = false;
+              }
+            }
             cacheHits += 1;
             return statOfInode(inode);
           }
@@ -1191,10 +1212,11 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
       const gp = guestPathOfInode(inodeId);
       if (!open?.dirty && inode.posix.kind === "file" && gp !== null) {
         const mode = resolveCacheMode(gp, cachePolicy);
-        if (mode === "none") {
+        if (mode === "none" || inode.sizeUnknown) {
           cacheMisses += 1;
           const tp = treePathForGuestPath(gp);
           const disk = await opfsStat(tp);
+          inode.sizeUnknown = false;
           if (disk && disk.kind === "file") {
             if (
               disk.size !== inode.size ||
@@ -1283,6 +1305,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
             await opfsWrite(target, resized);
           }
           inode.size = nextSize;
+          inode.sizeUnknown = false;
           inode.gen += 1;
           inode.dataVersion += 1;
           if (first) {
@@ -1374,6 +1397,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
             const ts = timespecFromMs(now());
             inode.posix = { ...inode.posix, mtime: ts, ctime: ts };
             inode.size = 0;
+            inode.sizeUnknown = false;
             inode.dataVersion += 1;
           }
         }
@@ -1528,6 +1552,7 @@ export function createLinuxRootFs(options: LinuxRootFsOptions): LinuxRootFs {
       } else {
         blob = await opfsRead(backingPath);
         inode.size = blob.size;
+        inode.sizeUnknown = false;
         if (open) {
           open.baseBlob = blob;
           open.size = blob.size;

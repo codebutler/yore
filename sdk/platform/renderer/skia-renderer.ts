@@ -1,6 +1,6 @@
 // Browser/Bun composition. Native hosts import the core and supply their layout engine.
 import { SkiaWidgetRenderer as CoreSkiaWidgetRenderer } from "./skia-renderer-core.ts";
-import type { SkiaTree } from "./skia-renderer-core.ts";
+import type { SkiaLayoutProvider, SkiaTree } from "./skia-renderer-core.ts";
 import { wasmYogaEngine } from "./yoga-wasm-engine.ts";
 import {
   consoleSkiaDegradationSink,
@@ -13,12 +13,10 @@ export class SkiaWidgetRenderer extends CoreSkiaWidgetRenderer {
     keyboardDelivery: "direct" | "broker" = "direct",
     fileDragRoots?: () => readonly SkiaTree[],
     degradations: SkiaDegradationSink = consoleSkiaDegradationSink,
+    /** The layout engine: Yoga's wasm on layout workers unless the host
+     *  supplies its own (a native host's Yoga). */
+    layout: SkiaLayoutProvider = { engine: wasmYogaEngine, threaded: true },
   ) {
-    super(
-      { engine: wasmYogaEngine, threaded: true },
-      keyboardDelivery,
-      fileDragRoots,
-      degradations,
-    );
+    super(layout, keyboardDelivery, fileDragRoots, degradations);
   }
 }

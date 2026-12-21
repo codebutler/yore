@@ -6,7 +6,7 @@
 // files, which are built over the real file operations bound here.
 
 import { bindSeam } from "../seams.ts";
-import { unavailable } from "../unavailable.ts";
+import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
 import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
@@ -34,13 +34,6 @@ import {
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
-const missing = (feature: string): never => unavailable(feature, "macos-app");
-/** The same, as the rejection of an answer a caller awaits. */
-const missingLater = (feature: string) =>
-  new Promise<never>(() => {
-    missing(feature);
-  });
-
 /** Binds the macOS app's seams; the returned function releases them. */
 export function bindMacosAppPlatform(
   storage: StorageHost,
@@ -48,6 +41,24 @@ export function bindMacosAppPlatform(
   /** The identity every standalone app shares (./shared-store.ts). */
   identity: IdentityPersistence,
 ): () => void {
+  return bindStandaloneAppPlatform("macos-app", storage, realFiles, identity);
+}
+
+/** Binds a packaged app's seams, the macOS app's and the iOS app's alike
+ *  (the iOS root adds its own after them); an unavailable seam names
+ *  `platform`. The returned function releases them. */
+export function bindStandaloneAppPlatform(
+  platform: StandalonePlatform,
+  storage: StorageHost,
+  realFiles: RealFileOperations,
+  identity: IdentityPersistence,
+): () => void {
+  const missing = (feature: string): never => unavailable(feature, platform);
+  /** The same, as the rejection of an answer a caller awaits. */
+  const missingLater = (feature: string) =>
+    new Promise<never>(() => {
+      missing(feature);
+    });
   const releases: Array<() => void> = [];
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));

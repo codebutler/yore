@@ -47,35 +47,31 @@ const cell_shownRoute = () =>
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Atlas, {
     find: async (a, c) => {
-      const r = await (
-        await appWrenService<Service>("atlas", "find", c.signal)
-      ).find(a.query, c.signal);
+      const r = await (await appWrenService<Service>("atlas", "find", c)).find(a.query, c.signal);
       return [...r];
     },
     route: async (a, c) =>
       await (
-        await appWrenService<Service>("atlas", "route", c.signal)
+        await appWrenService<Service>("atlas", "route", c)
       ).route(
         [...a.stops],
         ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
         c.signal,
       ),
     pins: async (_a, c) => {
-      const r = await (await appWrenService<Service>("atlas", "pins", c.signal)).pins();
+      const r = await (await appWrenService<Service>("atlas", "pins", c)).pins();
       return [...r];
     },
     addPin: async (a, c) =>
-      await (
-        await appWrenService<Service>("atlas", "addPin", c.signal)
-      ).addPin(a.lon, a.lat, a.label),
+      await (await appWrenService<Service>("atlas", "addPin", c)).addPin(a.lon, a.lat, a.label),
     removePin: async (a, c) => {
-      await (await appWrenService<Service>("atlas", "removePin", c.signal)).removePin(a.id);
+      await (await appWrenService<Service>("atlas", "removePin", c)).removePin(a.id);
     },
     edition: async (_a, c) =>
-      await (await appWrenService<Service>("atlas", "edition", c.signal)).edition(),
+      await (await appWrenService<Service>("atlas", "edition", c)).edition(),
     onShownRouteChange: async (a, c) => {
       try {
-        await appAccess("atlas", "shownRoute", c.signal);
+        await appAccess("atlas", "shownRoute", c);
       } catch (error) {
         a.fn.release();
         throw error;
@@ -90,7 +86,7 @@ export const bindings: readonly ServiceBinding[] = [
         if (!live) return;
         const e = { value: nul(next), previous: nul(prev) };
         delivered = delivered
-          .then(() => appStillAllowed("atlas", c.signal))
+          .then(() => appStillAllowed("atlas", c))
           .then(
             (ok) => {
               if (ok && !c.signal.aborted) a.fn({ e });
@@ -116,7 +112,7 @@ export const bindings: readonly ServiceBinding[] = [
     props: {
       shownRoute: {
         get: async (c: Caller) => {
-          await appAccess("atlas", "shownRoute", c.signal);
+          await appAccess("atlas", "shownRoute", c);
           const r = cell_shownRoute().get();
           return nul(r);
         },

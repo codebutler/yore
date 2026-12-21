@@ -29,6 +29,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { Color } from "../std/color.ts";
 import { Font } from "../std/font.ts";
+import { Insets } from "../std/insets.ts";
 import { RecordingRenderer, type WidgetNode } from "./widget-kernel.ts";
 
 const GUI = dirname(new URL(import.meta.url).pathname);
@@ -803,7 +804,10 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Widget.padR": { value: 5 },
   "Widget.padTSafeArea": { value: 4 },
   "Widget.padBSafeArea": { value: 4 },
-  "Widget.margin": { value: 6 },
+  "Widget.margin": { value: new Insets(1, 2, 3, 4) },
+  "Box.borderColor": { value: Color.accent },
+  "Box.borderEdges": { value: "top" },
+  "Widget.padding": { value: new Insets(2, 4, 6, 8) },
   "Widget.marginX": { value: 6 },
   "Widget.marginY": { value: 6 },
   "Widget.mT": { value: 6 },

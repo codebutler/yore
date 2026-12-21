@@ -126,6 +126,44 @@ test("a centred window that would open exactly on another of its app's steps off
   }
 });
 
+test("a centred window maximized before its size arrives stays where maximizing put it", () => {
+  const host = recordingWindowEnvironment(402, 874);
+  try {
+    const win = new Window({ frame: { name: "Calc" } }).child(new Box());
+    host.environment.mount(win);
+    let resize = () => {};
+    const placement: WindowPlacementHost = {
+      mobile: true,
+      current: () => true,
+      size: () => ({ width: 402, height: 778 }),
+      observeSize: (listener) => {
+        resize = () => {
+          listener(402, 778);
+        };
+        return () => {};
+      },
+      microtask: () => {},
+      viewport: () => ({ width: 402, height: 874 }),
+      nextPosition: () => ({ left: 0, top: 0 }),
+      geometryKey: () => null,
+      appWindowPlaces: () => [],
+      isSnapped: () => false,
+      onGeometrySettled: () => () => {},
+      geometry: { load: () => null, save() {} },
+    };
+    placeWindow(win, { ...REQUEST, center: true }, placement);
+    // The phone shell maximizes it under the status bar, then its size lands.
+    frameSystem(win).applyFrameState({ maximized: true });
+    win.setGeometry({ left: 0, top: 62, width: 402, height: 778 });
+    resize();
+    const { left, top } = frameSystem(win).authoredGeometry();
+    win.dispose();
+    expect({ left, top }).toEqual({ left: 0, top: 62 });
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 const REQUEST: NormalWindowPresentationRequest = {
   app: "probe",
   title: "Note",

@@ -1,4 +1,5 @@
 // Existing identity record validation over the desktop's persistence owner.
+import type { ContactCard } from "./contact-card.ts";
 import {
   identityPersistence,
   identityPersistenceRevision,
@@ -10,6 +11,8 @@ export interface IdentityRecord {
   nostrPubkey: string;
   screenName: string | null;
   profile?: string;
+  /** The user's My Card, published to YoreNet (absent: never set). */
+  card?: ContactCard;
   prefs?: Record<string, string | boolean | Record<string, unknown>>;
   createdTs?: number;
 }
@@ -18,6 +21,7 @@ export interface IdentityRecord {
 export interface IdentityPatch {
   screenName?: string | null;
   profile?: string;
+  card?: ContactCard;
   /** Merged key by key onto the stored prefs. */
   prefs?: NonNullable<IdentityRecord["prefs"]>;
 }
@@ -28,6 +32,7 @@ export function applyIdentityPatch(record: IdentityRecord, patch: IdentityPatch)
     ...record,
     ...(patch.screenName !== undefined ? { screenName: patch.screenName } : {}),
     ...(patch.profile !== undefined ? { profile: patch.profile } : {}),
+    ...(patch.card !== undefined ? { card: patch.card } : {}),
     ...(patch.prefs ? { prefs: { ...record.prefs, ...patch.prefs } } : {}),
   };
 }

@@ -11,10 +11,10 @@ import { nativeAudioTasks } from "../../../../sdk/platform/native/audio/tasks.ts
 import { packagedResourceRoot } from "../packaged-resources.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindTasks: SingleAppBinding = ({ audio }) => {
+const bindTasks: SingleAppBinding = ({ audio, platformName }) => {
   if (!audio)
     return bindSeam("bindAudioTasks", () =>
-      bindAudioTasks(() => unavailable("Sound", "macos-app")),
+      bindAudioTasks(() => unavailable("Sound", platformName)),
     );
   const tasks = nativeAudioTasks(audio(), packagedResourceRoot());
   const release = bindSeam("bindAudioTasks", () => bindAudioTasks(tasks.create));

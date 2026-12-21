@@ -58,13 +58,14 @@ windows:
           gap: 8
           heightSizing: fill
           items: center
-          padding: 14
+          padding: 12 14 14
           widthSizing: fill
         mobile:
           gap: 12
           height: 784
           justify: around
-          padding: 16
+          padding: 24 20
+          padBSafeArea: 24
           width: 390
       - id: c_face
         type: AnalogClock
@@ -103,6 +104,8 @@ windows:
         props:
           font: default 22px
           foreground: accent@0.95
+          letterSpacing: 0.05
+          lineHeight: 1.1
           textAlign: center
           widthSizing: fill
         mobile:
@@ -120,6 +123,8 @@ windows:
           text: ClockText.date(now.value)
         props:
           foreground: foreground@0.7
+          letterSpacing: 0.04
+          lineHeight: 1.1
           textAlign: center
           widthSizing: fill
         mobile:
@@ -135,6 +140,10 @@ windows:
         parent: c_body
         props:
           flow: column
+          bordered: true
+          borderColor: accent@0.3
+          borderEdges: top
+          padding: 8 0 0
           widthSizing: fill
         mobile:
           height: 268
@@ -151,6 +160,7 @@ windows:
           foreground: accent@0.9
           items: center
           justify: between
+          margin: 0 0 4
           widthSizing: fill
         mobile:
           height: 42
@@ -165,10 +175,14 @@ windows:
         handlers:
           Click: previousClick
         props:
-          text: "‹"
+          text: ""
+          iconName: chevron-left-2
           tag: previous
-          padX: 0
+          padding: 1 6
+          tooltip: Previous month
+          ariaLabel: Previous month
         mobile:
+          padding: 8 12
           height: 40
           width: 42
       - id: c_monthtitle
@@ -181,6 +195,7 @@ windows:
         binds:
           text: ClockText.monthTitle(year.value, month.value)
         props:
+          letterSpacing: 0.06
           textAlign: center
           widthSizing: fill
         mobile:
@@ -195,10 +210,14 @@ windows:
         handlers:
           Click: nextClick
         props:
-          text: "›"
+          text: ""
+          iconName: chevron-right-2
           tag: next
-          padX: 0
+          padding: 1 6
+          tooltip: Next month
+          ariaLabel: Next month
         mobile:
+          padding: 8 12
           height: 40
           width: 42
       - id: c_calendargrid
@@ -226,11 +245,16 @@ windows:
         props:
           text: S
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday1
         type: Text
@@ -242,11 +266,16 @@ windows:
         props:
           text: M
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday2
         type: Text
@@ -258,11 +287,16 @@ windows:
         props:
           text: T
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday3
         type: Text
@@ -274,11 +308,16 @@ windows:
         props:
           text: W
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday4
         type: Text
@@ -290,11 +329,16 @@ windows:
         props:
           text: T
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday5
         type: Text
@@ -306,11 +350,16 @@ windows:
         props:
           text: F
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_weekday6
         type: Text
@@ -322,11 +371,16 @@ windows:
         props:
           text: S
           group: weekdays
+          font: default 11px
           foreground: accent@0.8
+          letterSpacing: 0.05
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 14px
           height: 30
+          padding: 8 0
           width: 49
       - id: c_day0
         type: Text
@@ -342,10 +396,14 @@ windows:
           visible: "days.value[0][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -367,10 +425,14 @@ windows:
           visible: "days.value[1][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -392,10 +454,14 @@ windows:
           visible: "days.value[2][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -417,10 +483,14 @@ windows:
           visible: "days.value[3][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -442,10 +512,14 @@ windows:
           visible: "days.value[4][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -467,10 +541,14 @@ windows:
           visible: "days.value[5][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -492,10 +570,14 @@ windows:
           visible: "days.value[6][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -517,10 +599,14 @@ windows:
           visible: "days.value[7][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -542,10 +628,14 @@ windows:
           visible: "days.value[8][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -567,10 +657,14 @@ windows:
           visible: "days.value[9][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -592,10 +686,14 @@ windows:
           visible: "days.value[10][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -617,10 +715,14 @@ windows:
           visible: "days.value[11][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -642,10 +744,14 @@ windows:
           visible: "days.value[12][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -667,10 +773,14 @@ windows:
           visible: "days.value[13][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -692,10 +802,14 @@ windows:
           visible: "days.value[14][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -717,10 +831,14 @@ windows:
           visible: "days.value[15][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -742,10 +860,14 @@ windows:
           visible: "days.value[16][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -767,10 +889,14 @@ windows:
           visible: "days.value[17][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -792,10 +918,14 @@ windows:
           visible: "days.value[18][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -817,10 +947,14 @@ windows:
           visible: "days.value[19][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -842,10 +976,14 @@ windows:
           visible: "days.value[20][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -867,10 +1005,14 @@ windows:
           visible: "days.value[21][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -892,10 +1034,14 @@ windows:
           visible: "days.value[22][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -917,10 +1063,14 @@ windows:
           visible: "days.value[23][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -942,10 +1092,14 @@ windows:
           visible: "days.value[24][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -967,10 +1121,14 @@ windows:
           visible: "days.value[25][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -992,10 +1150,14 @@ windows:
           visible: "days.value[26][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1017,10 +1179,14 @@ windows:
           visible: "days.value[27][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1042,10 +1208,14 @@ windows:
           visible: "days.value[28][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1067,10 +1237,14 @@ windows:
           visible: "days.value[29][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1092,10 +1266,14 @@ windows:
           visible: "days.value[30][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1117,10 +1295,14 @@ windows:
           visible: "days.value[31][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1142,10 +1324,14 @@ windows:
           visible: "days.value[32][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1167,10 +1353,14 @@ windows:
           visible: "days.value[33][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1192,10 +1382,14 @@ windows:
           visible: "days.value[34][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1217,10 +1411,14 @@ windows:
           visible: "days.value[35][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1242,10 +1440,14 @@ windows:
           visible: "days.value[36][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1267,10 +1469,14 @@ windows:
           visible: "days.value[37][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1292,10 +1498,14 @@ windows:
           visible: "days.value[38][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1317,10 +1527,14 @@ windows:
           visible: "days.value[39][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1342,10 +1556,14 @@ windows:
           visible: "days.value[40][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1367,10 +1585,14 @@ windows:
           visible: "days.value[41][\"shown\"]"
         props:
           group: days
+          font: default 13px
+          padding: 2 0
           textAlign: center
           widthSizing: fill
         mobile:
+          font: default 16px
           height: 30
+          padding: 8 0
           width: 49
         states:
           selected:
@@ -1414,53 +1636,16 @@ windows:
           Tick: tickerTick
     commands: []
     code: |
-      import "gui/toolkit" for Button, KeySample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
-      import "gui/pictures" for Icon
-      import "std/color" for Color
+      import "gui/toolkit" for Button, KeySample, PressSample, Window, WindowLoadEvent, WindowUnloadEvent
       import "std/time" for Date
       import "std/timers" for TimerTickEvent
-      import "system/screen" for Screen
 
       // now is a cell the ticker Timer sets each second; the digital time, the
       // date, the month title and every day of the calendar are formulas over
-      // it and the shown year and month (the days Computed). Only the handlers
-      // and the looks no designer row has yet (letter spacing, margins, the
-      // calendar's rule, the arrows' glyphs) are code.
+      // it and the shown year and month (the days Computed). Every look is a
+      // designer row; only the handlers are code.
       class ClockForm is Window {
         formLoad(e as WindowLoadEvent) {
-          var mobile = Screen.mobile()
-          this.background = Color.window
-          body.background(Color.window).foreground(Color.foreground.withOpacity(0.9))
-          if (mobile) {
-            body.padT(24).padX(20).padBSafeArea(24)
-          } else {
-            body.padT(12).padX(14).padB(14)
-          }
-          if (mobile) {
-            var diameter = (Screen.width() * 0.66).min(260)
-            face.setDiameter(diameter)
-          }
-          digital.size(mobile ? 32 : 22).foreground(Color.accent.withOpacity(0.95)).letterSpacing(0.05)
-          dateText.size(mobile ? 18 : 14).foreground(Color.foreground.withOpacity(0.7)).letterSpacing(0.04)
-          readout.lineHeight(1.1)
-          previous.text = ""
-          previous.minW(mobile ? 40 : 0).minH(mobile ? 40 : 0).padY(mobile ? 8 : 1).padX(mobile ? 12 : 6).tooltip("Previous month")
-            .ariaLabel("Previous month").child(Icon.new("chevron-left-2"))
-          next.text = ""
-          next.minW(mobile ? 40 : 0).minH(mobile ? 40 : 0).padY(mobile ? 8 : 1).padX(mobile ? 12 : 6).tooltip("Next month")
-            .ariaLabel("Next month").child(Icon.new("chevron-right-2"))
-          header.mB(4).size(14).foreground(Color.accent.withOpacity(0.9)).letterSpacing(0.06)
-          calendar.borderTop(Color.accent.withOpacity(0.3)).padT(8)
-          if (mobile) calendar.maxW(460)
-          calendarGrid.size(13)
-          for (label in this.group("weekdays")) {
-            label.padY(mobile ? 8 : 2).size(mobile ? 14 : 11)
-              .foreground(Color.accent.withOpacity(0.8)).letterSpacing(0.05)
-          }
-          for (cell in this.group("days")) {
-            cell.padY(mobile ? 8 : 2)
-            if (mobile) cell.size(16)
-          }
           this.onShowingChange {|event|
             if (event.showing) resync_()
             ticker.enabled = event.showing
@@ -1706,13 +1891,6 @@ userControls:
           resume()
         }
         controlUnload(e as WindowUnloadEvent) { pause() }
-        setDiameter(diameter as Num) {
-          this.width = diameter
-          this.height = diameter
-          face.width = diameter
-          face.height = diameter
-          face.refresh()
-        }
         pause() {
           tick.enabled = false
         }

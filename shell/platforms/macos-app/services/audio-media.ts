@@ -12,13 +12,13 @@ import { nativeAudioMedia } from "../../../../sdk/platform/native/audio/media.ts
 import { packagedResourceRoot } from "../packaged-resources.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindMedia: SingleAppBinding = ({ audio }) => {
+const bindMedia: SingleAppBinding = ({ audio, platformName }) => {
   const read = nativeAudioAssets(packagedResourceRoot());
   const unbind = bindSeam("bindAudioMedia", () =>
     bindAudioMedia(
       audio
         ? nativeAudioMedia(audio(), { read: (path, signal) => read(path, signal) })
-        : () => unavailable("Sound", "macos-app"),
+        : () => unavailable("Sound", platformName),
     ),
   );
   const end = beginAudioMediaSession();

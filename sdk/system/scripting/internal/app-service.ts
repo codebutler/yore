@@ -12,20 +12,34 @@
 //      adapter opens the topic's cell itself (appAccess alone).
 
 import { YoreError } from "../../../std/errors.ts";
+import { programSpec, type Program } from "../../program/internal/program.ts";
 import { appControlGate } from "./app-control.ts";
 
+/** Who is calling: its lifetime (a "Once" answer lasts as long) and, for a
+ *  Wren program, its Program. A program that ships with the desktop is never
+ *  asked, as with Apps.tell. */
+export interface AppCaller {
+  readonly signal: AbortSignal;
+  readonly program?: Program;
+}
+
+const shipped = (caller: AppCaller): boolean =>
+  caller.program !== undefined && programSpec(caller.program).shipped === true;
+
 /** Steps 1 and 2: the app exists and `caller` may use `member` on it. */
-export async function appAccess(id: string, member: string, caller: AbortSignal): Promise<void> {
+export async function appAccess(id: string, member: string, caller: AppCaller): Promise<void> {
   const registry = await import("../../apps.ts");
   const entry = registry.APPS[id];
   if (!entry) throw new YoreError(`no app "${id}"`, "UNKNOWN_APP");
-  await appControlGate(caller).check(id, member, entry.label || id);
+  if (shipped(caller)) return;
+  await appControlGate(caller.signal).check(id, member, entry.label || id);
 }
 
 /** Whether `caller` may still use the app, without asking: a subscription
  *  checks it before each delivery, so a later Never stops it. */
-export function appStillAllowed(id: string, caller: AbortSignal): Promise<boolean> {
-  return appControlGate(caller).allowed(id);
+export function appStillAllowed(id: string, caller: AppCaller): Promise<boolean> {
+  if (shipped(caller)) return Promise.resolve(true);
+  return appControlGate(caller.signal).allowed(id);
 }
 
 /** The app's `wrenService`, after asking for `caller`'s permission to call
@@ -33,7 +47,7 @@ export function appStillAllowed(id: string, caller: AbortSignal): Promise<boolea
 export async function appWrenService<S extends object>(
   id: string,
   member: string,
-  caller: AbortSignal,
+  caller: AppCaller,
 ): Promise<S> {
   await appAccess(id, member, caller);
   const registry = await import("../../apps.ts");

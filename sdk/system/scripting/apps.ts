@@ -126,7 +126,9 @@ const anyCaller = new AbortController().signal;
 let trustedDispatcher: Promise<Dispatcher> | null = null;
 
 function isUntrustedProgram(program: Program | undefined): boolean {
-  return program !== undefined && !programSpec(program).trusted;
+  if (program === undefined) return false;
+  const spec = programSpec(program);
+  return !spec.trusted && !spec.shipped;
 }
 
 function dispatcher(options?: CallerOptions): Promise<Dispatcher> {

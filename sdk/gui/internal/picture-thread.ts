@@ -10,7 +10,11 @@
 // program's.
 
 import type { DrawingThread, PainterWorkerHost } from "../../platform/drawing/thread.ts";
-import { canSpawnPainterWorkers, spawnPainterWorker } from "./painter-workers.ts";
+import {
+  canSpawnPainterWorkers,
+  onPainterWorkersWithdrawn,
+  spawnPainterWorker,
+} from "./painter-workers.ts";
 
 /** How long the worker outlives its last canvas (a designer re-renders, an
  *  example re-runs: neither should pay to start CanvasKit again). */
@@ -30,7 +34,9 @@ function acquire(): PainterWorkerHost {
 
 function release(): void {
   users = Math.max(0, users - 1);
-  if (users > 0 || lingering !== null) return;
+  // No worker (the desktop withdrew it): nothing to linger for, and a timer
+  // armed now would hold a native session open.
+  if (users > 0 || lingering !== null || host === null) return;
   lingering = setTimeout(() => {
     lingering = null;
     if (users > 0) return;
@@ -38,6 +44,17 @@ function release(): void {
     host = null;
   }, LINGER_MS);
 }
+
+// The desktop is going: end the worker now rather than after its linger. Its
+// timer (and the worker) would otherwise keep a native session's process
+// alive for LINGER_MS after the last window closed.
+onPainterWorkersWithdrawn(() => {
+  if (lingering !== null) clearTimeout(lingering);
+  lingering = null;
+  users = 0;
+  host?.terminate();
+  host = null;
+});
 
 const shared: DrawingThread = {
   attach(transfer, size, appearance, events, options) {

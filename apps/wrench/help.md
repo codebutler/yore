@@ -901,7 +901,7 @@ class Book is Window {
     var blank = {"name": "", "phone": "", "email": ""}
     // Opens Card as a dialog and waits for its answer.
     var contact = Windows.Card.showDialog({"contact": blank, "title": "New Contact"})
-    if (contact != null) Contacts.add(contact)
+    if (contact != null) People.add(contact)
   }
 }
 
@@ -954,7 +954,7 @@ Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 - A name no control, command or member of the form answers (a typo, or a
   control renamed since) is marked with a warning as you type; it fails when
   the line runs.
-- A module's classes (`class Contacts`, with `static` methods) are shared by
+- A module's classes (`class People`, with `static` methods) are shared by
   every form. The whole project compiles together, so any file can use a
   class declared in another.
 - The program ends when no form is loaded any more — closing the last

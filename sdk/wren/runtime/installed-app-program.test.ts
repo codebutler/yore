@@ -83,3 +83,58 @@ test("a carried project runs its carried libraries, under this realm's import ro
     setImportRoots(null);
   }
 });
+
+test("a shipped project is trusted only when every library it runs ships too", async () => {
+  const rootDirectory = await mkdtemp(join(tmpdir(), "yore-shipped-library-"));
+  const plain = serializeProject(blankProject());
+  const source = blankProject();
+  const importing = serializeProject({
+    ...source,
+    forms: source.forms.map((form) => ({
+      ...form,
+      doc: setCode(
+        form.doc,
+        'import "/Home/Documents/Library.wrench" for Library\nclass Window1 is Window {}',
+      ),
+    })),
+  });
+  const bodies: Record<string, string> = { "plain.wap": plain, "importing.wap": importing };
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    bundledWaps: ["Plain", "Importing"].map((name) => ({
+      path: `/Apps/Accessories/${name}.wap`,
+      url: `file:///${name.toLowerCase()}.wap`,
+      icon: "px-wrench",
+      present: () => ({}),
+    })),
+    readBundledBody: (url) => Promise.resolve(bodies[url.slice("file:///".length)] ?? ""),
+  });
+  await vfs.init();
+  const unbind = bindFileSystem(vfs);
+  try {
+    const added = addModule({ ...blankProject(), forms: [] });
+    const library = setModuleCode(added.project, added.id, "class Library {}");
+    await vfs.write("/Home/Documents/Library.wrench", {
+      type: "wrench",
+      body: serializeProject(library),
+    });
+    const load = (name: string, shipped: boolean) =>
+      installedAppProgram(
+        `/Apps/Accessories/${name}.wap`,
+        name,
+        "/Apps/Accessories",
+        undefined,
+        undefined,
+        shipped,
+      )();
+    expect((await load("Plain", true)).shipped).toBe(true);
+    // The user's library is the user's code: the program is not trusted.
+    expect((await load("Importing", true)).shipped).toBeUndefined();
+    expect((await load("Plain", false)).shipped).toBeUndefined();
+  } finally {
+    unbind();
+    await vfs.dispose();
+    await rm(rootDirectory, { recursive: true, force: true });
+  }
+});

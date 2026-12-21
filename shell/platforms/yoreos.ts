@@ -77,6 +77,11 @@ export interface DesktopHostPlatform {
   launchLink(): string | null;
   /** The renderer's own steps while the desktop starts. */
   readonly desktop: DesktopPresentation;
+  /** Whether an app whose manifest names a worker entry runs its program in
+   *  that worker (true when absent). A host whose executable runs only the
+   *  code compiled into it, and carries no app entry a worker could import
+   *  by URL, runs every app's program on the desktop's thread instead. */
+  readonly appWorkers?: boolean;
 }
 
 export interface DesktopRuntimeOptions {
@@ -187,6 +192,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const runtime = createDesktopAppRuntime({
       catalog: {},
       ...(options.missingApp ? { missingApp: options.missingApp } : {}),
+      ...(options.platform.appWorkers === false ? { allowAppWorkers: false } : {}),
       vfs: options.vfs,
       events: {
         processesChanged: () => {

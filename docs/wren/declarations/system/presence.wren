@@ -131,6 +131,9 @@ class RosterEntry {
   // Its title when they chose to show it, or an empty string.
   meetingLabel as String
 
+  // Their My Card, or null when they publish none.
+  card as ContactCard or Null
+
   // When they last announced themselves, in milliseconds since 1970.
   ts as Num
 

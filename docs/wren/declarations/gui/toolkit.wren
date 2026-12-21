@@ -684,11 +684,13 @@ class Widget is WidgetNode {
   // Sets the space between the children, in pixels.
   gap=(value as Num)
 
-  // Sets the padding on all four sides, in pixels (the same as p).
-  padding as Num
+  // Sets the space inside the widget's edges: a number for every side, or
+  // Insets for each side on its own.
+  padding as Insets
 
-  // Sets the padding on all four sides, in pixels (the same as p).
-  padding=(value as Num)
+  // Sets the space inside the widget's edges: a number for every side, or
+  // Insets for each side on its own.
+  padding=(value as Num or Insets)
 
   // Sets the padding on the left and right, in pixels.
   padX as Num
@@ -740,11 +742,13 @@ class Widget is WidgetNode {
   // The padding right of the content, in pixels.
   padR=(value as Num or Null)
 
-  // Sets the margin on all four sides, in pixels (the same as m).
-  margin as Num or Null
+  // Sets the space outside the widget's edges: a number for every side,
+  // Insets for each side on its own, or null for none.
+  margin as Insets
 
-  // Sets the margin on all four sides, in pixels (the same as m).
-  margin=(value as Num or Null)
+  // Sets the space outside the widget's edges: a number for every side,
+  // Insets for each side on its own, or null for none.
+  margin=(value as Num or Insets or Null)
 
   // Sets the margin on the left and right, in pixels.
   marginX as Num or Null
@@ -1031,6 +1035,14 @@ class Widget is WidgetNode {
   // Makes a finger's drags on the widget its own (true), so the platform
   // neither scrolls nor zooms under it, or gives them back (false).
   ownsTouch=(value as Bool)
+
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable as Bool
+
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable=(value as Bool)
 
   // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
   imageRendering as "auto" or "pixelated" or "crisp-edges" or Null
@@ -1712,11 +1724,13 @@ class Widget is WidgetNode {
   // Sets the padding on all four sides, in pixels.
   p(value as Num) as Widget
 
-  // Sets the padding on all four sides, in pixels (the same as p).
-  padding(value as Num) as Widget
+  // Sets the space inside the widget's edges: a number for every side, or
+  // Insets for each side on its own.
+  padding(value as Num or Insets) as Widget
 
-  // The padding, in pixels (the top side's, where the sides differ).
-  getPadding() as Num
+  // The space inside each edge, in pixels: what each side was given, else the
+  // widget's own default.
+  getPadding() as Insets
 
   // Sets the padding on the left and right, in pixels.
   padX(value as Num) as Widget
@@ -1797,15 +1811,16 @@ class Widget is WidgetNode {
   // Sets the margin on all four sides, in pixels.
   m(value as Num) as Widget
 
-  // Sets the margin on all four sides, in pixels (the same as m).
+  // Sets the space outside the widget's edges: a number for every side,
+  // Insets for each side on its own, or null for none.
   margin() as Widget
 
-  // Sets the margin on all four sides, in pixels (the same as m).
-  margin(value as Num) as Widget
+  // Sets the space outside the widget's edges: a number for every side,
+  // Insets for each side on its own, or null for none.
+  margin(value as Num or Insets) as Widget
 
-  // The margin, in pixels (the top side's, where the sides differ), or null
-  // where none was set.
-  getMargin() as Num or Null
+  // The space outside each edge, in pixels (0 on a side given none).
+  getMargin() as Insets
 
   // Sets the margin on the left and right, in pixels.
   marginX() as Widget
@@ -2660,8 +2675,16 @@ class Widget is WidgetNode {
   // reorder item around it.
   noDrag() as Widget
 
-  // Lets the user select and copy the widget's text.
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
   selectable() as Widget
+
+  // Lets the user select and copy the widget's text (false: the text is not
+  // selectable again).
+  selectable(on as Bool) as Widget
+
+  // Whether the user may select and copy the widget's text.
+  isSelectable() as Bool
 
   // Scales the widget's pictures up in sharp pixels.
   pixelated() as Widget
@@ -3172,11 +3195,31 @@ class Box is Widget {
   // something else.
   gridRowSizes=(value as String)
 
-  // Draws a thin border around the box (or, given false, none).
+  // Draws a thin border around the box (or, given false, none): along the
+  // edges `borderEdges` names, in `borderColor`.
   bordered as Bool
 
-  // Draws a thin border around the box (or, given false, none).
+  // Draws a thin border around the box (or, given false, none): along the
+  // edges `borderEdges` names, in `borderColor`.
   bordered=(value as Bool)
+
+  // The colour of a bordered box's border (null: the foreground at half
+  // strength).
+  borderColor as Color or Null
+
+  // The colour of a bordered box's border (null: the foreground at half
+  // strength).
+  borderColor=(value as Color or Null)
+
+  // The edges a bordered box draws its border along: every one ("all"), one
+  // ("top", "bottom", "left", "right"), or a pair ("top-bottom",
+  // "left-right").
+  borderEdges as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"
+
+  // The edges a bordered box draws its border along: every one ("all"), one
+  // ("top", "bottom", "left", "right"), or a pair ("top-bottom",
+  // "left-right").
+  borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")
 
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow(value as "free" or "row" or "column" or "grid") as Box
@@ -3200,14 +3243,35 @@ class Box is Widget {
   // The number of columns a grid box has.
   getGridColumns() as Num
 
-  // Draws a thin border around the box (or, given false, none).
+  // Draws a thin border around the box (or, given false, none): along the
+  // edges `borderEdges` names, in `borderColor`.
   bordered() as Box
 
-  // Draws a thin border around the box (or, given false, none).
+  // Draws a thin border around the box (or, given false, none): along the
+  // edges `borderEdges` names, in `borderColor`.
   bordered(value as Bool) as Box
 
   // Whether the box has a border.
   isBordered() as Bool
+
+  // The colour of a bordered box's border (null: the foreground at half
+  // strength).
+  borderColor() as Box
+
+  // The colour of a bordered box's border (null: the foreground at half
+  // strength).
+  borderColor(value as Color) as Box
+
+  // The border's colour, or null for the foreground at half strength.
+  getBorderColor() as Color or Null
+
+  // The edges a bordered box draws its border along: every one ("all"), one
+  // ("top", "bottom", "left", "right"), or a pair ("top-bottom",
+  // "left-right").
+  borderEdges(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right") as Box
+
+  // The edges a bordered box draws its border along.
+  getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"
 }
 
 // A push button: the user clicks it (or presses Enter or Space on it) to act.

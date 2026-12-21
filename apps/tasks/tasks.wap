@@ -93,7 +93,11 @@ windows:
             Upcoming
             Done
           variant: pill-xs
+          value: All
+          margin: 6 10
         mobile:
+          variant: pill
+          margin: 8 10
           height: 36
           width: 370
       - id: c_tasklist
@@ -130,7 +134,7 @@ windows:
           flow: row
           gap: 14
           items: center
-          padX: 10
+          padding: "0 10"
           widthSizing: fill
         mobile:
           height: 40
@@ -265,7 +269,6 @@ windows:
       import "gui/toolkit" for CheckControlChangeEvent, Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
-      import "std/color" for Color
       import "std/signal" for Signal
       import "std/timers" for TimerTickEvent
       import "system/tray" for Tray
@@ -284,12 +287,6 @@ windows:
 
         formLoad(e as WindowLoadEvent) {
           _store = TaskStore.shared
-          this.background = Color.window
-          // Inset like the status bar's text: the tabs no longer sit in a
-          // toolbar row, whose padding used to hold them off the edge.
-          var mobile = Screen.mobile()
-          filterTabs.variant(mobile ? "pill" : "pill-xs").value("All")
-          filterTabs.marginX(10).marginY(mobile ? 8 : 6)
           _store.start()
           Tray.add({"id": "tasks", "icon": "px-list-box", "label": "Tasks"})
           Tray.onClick("tasks") {|click| this.show() }

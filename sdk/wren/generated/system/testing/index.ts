@@ -20,6 +20,7 @@ import { FakePrinter } from "./FakePrinter.ts";
 import { FakeMail } from "./FakeMail.ts";
 import { FakeShelf } from "./FakeShelf.ts";
 import { FakeSharing } from "./FakeSharing.ts";
+import { FakeContacts } from "./FakeContacts.ts";
 import { FakeTerminal } from "./FakeTerminal.ts";
 import { FakeRandom } from "./FakeRandom.ts";
 import { FrameRect } from "./FrameRect.ts";
@@ -46,6 +47,7 @@ export {
   FakeMail,
   FakeShelf,
   FakeSharing,
+  FakeContacts,
   FakeTerminal,
   FakeRandom,
   FrameRect,
@@ -55,7 +57,7 @@ export {
   FrameSize,
 };
 
-/** `import "system/testing" for TestRun, TestWindow, TestFrame, Snapshot, SnapshotMatch, TestApp, TestDialog, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FakeMail, FakeShelf, FakeSharing, FakeTerminal, FakeRandom, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
+/** `import "system/testing" for TestRun, TestWindow, TestFrame, Snapshot, SnapshotMatch, TestApp, TestDialog, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FakeMail, FakeShelf, FakeSharing, FakeContacts, FakeTerminal, FakeRandom, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
 export const MODULE = {
   path: "system/testing",
   file: "sdk/system/testing.ts",
@@ -78,6 +80,7 @@ export const MODULE = {
     FakeMail,
     FakeShelf,
     FakeSharing,
+    FakeContacts,
     FakeTerminal,
     FakeRandom,
     FrameRect,

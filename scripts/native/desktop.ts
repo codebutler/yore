@@ -17,10 +17,6 @@ import { parseSdlBuildManifest } from "./sdl-build-manifest.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { networkInterfaces } from "node:os";
 import {
-  validateServiceStores,
-  validateServiceRow,
-} from "../../sdk/platform/service-storage-host.ts";
-import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
 } from "../../sdk/platform/native/native-input-decoder.ts";
@@ -39,10 +35,12 @@ import type { SessionAction } from "../../sdk/platform/session.ts";
 import { createNativeTextAccessibility } from "../../sdk/platform/native/text-accessibility.ts";
 import { createNativeAccessibilityTree } from "../../sdk/platform/native/accessibility-tree.ts";
 import { createExternalFileDrop } from "../../sdk/platform/native/external-file-drop.ts";
-import { createRecordStore } from "./record-store.ts";
 import { createNativeStorage } from "./storage.ts";
 export { createNativeStorage } from "./storage.ts";
-import { nativeLocalMedia } from "./local-media.ts";
+export { createNativeIdentity, createNativeServiceStorage } from "./profile-records.ts";
+export { checkoutAssets, decodeDataUrl } from "./checkout-assets.ts";
+import { checkoutAssets } from "./checkout-assets.ts";
+import { createNativeIdentity, createNativeServiceStorage } from "./profile-records.ts";
 import { nativeDiskCapacity } from "./disk-capacity.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -66,17 +64,7 @@ import type { ControlBounds } from "../../sdk/platform/display.ts";
 import type { RawInputSample } from "../../sdk/platform/input.ts";
 import { desktopPointerActionService } from "../../sdk/platform/input.ts";
 import type { createNativeSkia, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
-import { serialize, deserialize } from "node:v8";
-import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
-import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
-import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { resolve, relative, sep, dirname, join } from "node:path";
-import type {
-  ServiceDatabaseName,
-  ServiceStorageHost,
-  ServiceStorageTransaction,
-  ServiceStoreName,
-} from "../../sdk/platform/service-storage-host.ts";
+import { resolve, dirname, join } from "node:path";
 import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
@@ -178,181 +166,6 @@ export function createNativeDesktopLifetime(
           void dispose().catch(() => {});
         }
       }, NATIVE_PUMP_INTERVAL_MS);
-    },
-  };
-}
-
-/** One profile-owned database for service records. The contract keeps the
- * Nostr and YoreWeb policies above this adapter; SQLite only supplies atomic
- * transactions and structured values. */
-export function createNativeServiceStorage(
-  directory: string,
-): ServiceStorageHost & { dispose(): Promise<void> } {
-  const records = createRecordStore<unknown>({
-    path: resolve(directory, "yore-service-storage.sqlite3"),
-    table: "service_records",
-    scope: ["database_name", "store_name"],
-    valueType: "BLOB",
-    name: "Native service storage",
-    transactionName: "Service transaction",
-    encode: serialize,
-    decode(value): unknown {
-      if (!(value instanceof Uint8Array))
-        throw new TypeError("Native serialized record is not binary");
-      return deserialize(value);
-    },
-  });
-  return {
-    transaction<T>(
-      name: ServiceDatabaseName,
-      stores: readonly ServiceStoreName[],
-      mode: "readonly" | "readwrite",
-      operation: (transaction: ServiceStorageTransaction) => Promise<T>,
-    ): Promise<T> {
-      try {
-        validateServiceStores(name, stores);
-      } catch (error) {
-        return promiseFrom(() => {
-          throw error;
-        });
-      }
-      return records.transactionAsync(mode, async (tx) => {
-        function scope(store: ServiceStoreName) {
-          if (!stores.includes(store)) throw new TypeError(`Store ${store} is outside transaction`);
-          return [name, store];
-        }
-        return operation({
-          get(store, key) {
-            return promiseFrom(() => {
-              return tx.get(scope(store), key) ?? null;
-            });
-          },
-          put(store, key, value) {
-            return promiseFrom(() => {
-              validateServiceRow(store, key, value);
-              tx.put(scope(store), key, value);
-            });
-          },
-          delete(store, key) {
-            return promiseFrom(() => {
-              tx.delete(scope(store), key);
-            });
-          },
-          clear(store) {
-            return promiseFrom(() => {
-              tx.clear(scope(store));
-            });
-          },
-          entries(store, prefix) {
-            return promiseFrom(() => {
-              const rows = tx.entries(scope(store));
-              return prefix ? rows.filter(([key]) => key.startsWith(prefix)) : rows;
-            });
-          },
-        });
-      });
-    },
-    dispose: () => records.disposeAsync(),
-  };
-}
-
-/** The bytes of a `data:` URL (RFC 2397): base64 or percent-encoded. */
-export function decodeDataUrl(url: string): Uint8Array {
-  const comma = url.indexOf(",");
-  if (comma < 0) throw new Error("Malformed data: URL");
-  const header = url.slice(5, comma);
-  const payload = url.slice(comma + 1);
-  if (/;base64$/i.test(header)) return new Uint8Array(Buffer.from(payload, "base64"));
-  return new TextEncoder().encode(decodeURIComponent(payload));
-}
-
-export function checkoutAssets(
-  repository: string,
-  request: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> = fetch,
-  profile?: string,
-) {
-  const root = resolve(repository);
-  const localMedia = profile ? nativeLocalMedia(profile) : null;
-  return {
-    async read(path: string, signal?: AbortSignal) {
-      if (signal?.aborted) throw signal.reason;
-      // A data: URL carries its own bytes (an inline SVG icon, a generated
-      // thumbnail): decode it, as a browser would, instead of refusing it.
-      if (path.startsWith("data:")) return decodeDataUrl(path);
-      // A remote image (a catalog's thumbnail) is fetched, as the browser's
-      // <img> would load it. Only http(s); any other scheme is refused below.
-      if (/^https?:\/\//i.test(path)) {
-        const local = await localMedia?.read(path, signal);
-        if (local) return local;
-        const response = await request(path, { signal });
-        if (!response.ok)
-          throw new Error(`Asset fetch failed (${String(response.status)}): ${path}`);
-        return new Uint8Array(await response.arrayBuffer());
-      }
-      // Bundled app icons use import.meta.url, which is a file: URL in the
-      // native Bun host. Resolve it as an absolute file, then apply the same
-      // checkout containment check as checkout-relative assets.
-      const clean = path.startsWith("/") ? path.slice(1) : path;
-      const file = path.startsWith("file:") ? fileURLToPath(path) : resolve(root, clean),
-        relation = relative(root, file);
-      if (
-        relation === ".." ||
-        relation.startsWith(".." + sep) ||
-        (/^\w+:/.test(path) && !path.startsWith("file:"))
-      )
-        throw new Error(`Asset is outside checkout: ${path}`);
-      return new Uint8Array(await readFile(file, { signal }));
-    },
-  };
-}
-
-/** Bun's structured serialization preserves nested identity preferences and byte
- * views. The format is explicit in each row; no JSON coercion of the secret key. */
-export function createNativeIdentity(directory: string): IdentityPersistence & { dispose(): void } {
-  const records = createRecordStore<unknown>({
-    path: resolve(directory, "yore-identity.sqlite3"),
-    table: "records",
-    valueType: "BLOB",
-    encoding: "bun-v8-serialize-v1",
-    name: "Native identity persistence",
-    encode: serialize,
-    decode(value): unknown {
-      if (!(value instanceof Uint8Array))
-        throw new TypeError("Native serialized record is not binary");
-      return deserialize(value);
-    },
-  });
-  function read(key: string): unknown {
-    return records.transaction("readonly", (tx) => tx.get([], key));
-  }
-  function write(key: string, record: unknown): void {
-    records.transaction("readwrite", (tx) => {
-      tx.put([], key, record);
-    });
-  }
-  return {
-    getIdentity() {
-      return promiseFrom(() => {
-        return read("identity") as IdentityRecord | null;
-      });
-    },
-    setIdentity(record) {
-      return promiseFrom(() => {
-        write("identity", record);
-      });
-    },
-    readNeighborIdentity() {
-      return promiseFrom(() => {
-        return read("neighbors") as NetFsIdentity | null;
-      });
-    },
-    writeNeighborIdentity(record) {
-      return promiseFrom(() => {
-        write("neighbors", record);
-      });
-    },
-    dispose: () => {
-      records.dispose();
     },
   };
 }

@@ -145,6 +145,16 @@ export const TextAreaDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "margin",
+      label: "Margin",
+      description:
+        "Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.",
+      kind: "insets",
+      setter: "margin",
+      reader: "getMargin",
+      default: "0",
+    },
+    {
       key: "maxLen",
       label: "MaxLength",
       description: "Sets the most characters the field takes (0: no limit).",

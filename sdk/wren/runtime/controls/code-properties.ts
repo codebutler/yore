@@ -18,6 +18,7 @@ function rowForType(type: string): object | null {
   if (t === "Bool") return { kind: "boolean" };
   if (t === "Color") return { kind: "color", theme: true };
   if (t === "Font") return { kind: "font" };
+  if (t === "Insets") return { kind: "insets" };
   const literals = t.split(/\s+or\s+/).map((part) => /^"([^"\\]*)"$/.exec(part)?.[1]);
   if (literals.length > 1 && literals.every((l) => l !== undefined))
     return {

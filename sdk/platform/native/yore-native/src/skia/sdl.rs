@@ -34,7 +34,9 @@ pub const SDL_HINT_DEFAULT: SDL_HintPriority = 0;
 pub const SDL_HINT_OVERRIDE: SDL_HintPriority = 2;
 pub const SDL_HINT_KEYCODE_OPTIONS: &CStr = c"SDL_KEYCODE_OPTIONS";
 pub const SDL_HINT_MAC_SCROLL_MOMENTUM: &CStr = c"SDL_MAC_SCROLL_MOMENTUM";
+pub const SDL_HINT_TOUCH_MOUSE_EVENTS: &CStr = c"SDL_TOUCH_MOUSE_EVENTS";
 pub const SDL_PROP_WINDOW_COCOA_WINDOW_POINTER: &CStr = c"SDL.window.cocoa.window";
+pub const SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER: &CStr = c"SDL.window.uikit.window";
 
 pub const SDL_WINDOW_HIDDEN: SDL_WindowFlags = 0x0000_0008;
 pub const SDL_WINDOW_BORDERLESS: SDL_WindowFlags = 0x0000_0010;
@@ -97,6 +99,10 @@ pub const SDL_EVENT_GAMEPAD_BUTTON_DOWN: u32 = 0x651;
 pub const SDL_EVENT_GAMEPAD_BUTTON_UP: u32 = 0x652;
 pub const SDL_EVENT_GAMEPAD_ADDED: u32 = 0x653;
 pub const SDL_EVENT_GAMEPAD_REMOVED: u32 = 0x654;
+pub const SDL_EVENT_FINGER_DOWN: u32 = 0x700;
+pub const SDL_EVENT_FINGER_UP: u32 = 0x701;
+pub const SDL_EVENT_FINGER_MOTION: u32 = 0x702;
+pub const SDL_EVENT_FINGER_CANCELED: u32 = 0x703;
 pub const SDL_EVENT_PINCH_BEGIN: u32 = 0x710;
 pub const SDL_EVENT_PINCH_UPDATE: u32 = 0x711;
 pub const SDL_EVENT_PINCH_END: u32 = 0x712;
@@ -269,6 +275,27 @@ pub struct SDL_MouseWheelEvent {
     pub mouse_y: c_float,
 }
 
+pub type SDL_TouchID = u64;
+pub type SDL_FingerID = u64;
+/// `SDL_TouchDeviceType`: a touch screen's fingers are where they touch.
+pub const SDL_TOUCH_DEVICE_DIRECT: c_int = 0;
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct SDL_TouchFingerEvent {
+    pub event_type: u32,
+    pub reserved: u32,
+    pub timestamp: u64,
+    pub touch_id: SDL_TouchID,
+    pub finger_id: SDL_FingerID,
+    pub x: c_float,
+    pub y: c_float,
+    pub dx: c_float,
+    pub dy: c_float,
+    pub pressure: c_float,
+    pub window_id: SDL_WindowID,
+}
+
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct SDL_PinchFingerEvent {
@@ -341,6 +368,7 @@ pub union SDL_Event {
     pub motion: SDL_MouseMotionEvent,
     pub button: SDL_MouseButtonEvent,
     pub wheel: SDL_MouseWheelEvent,
+    pub tfinger: SDL_TouchFingerEvent,
     pub pinch: SDL_PinchFingerEvent,
     pub drop: SDL_DropEvent,
     pub gdevice: SDL_GamepadDeviceEvent,
@@ -357,7 +385,7 @@ pub type SDL_ClipboardDataCallback =
     Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut usize) -> *const c_void>;
 pub type SDL_ClipboardCleanupCallback = Option<unsafe extern "C" fn(*mut c_void)>;
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 unsafe extern "C" {
     pub fn SDL_GetError() -> *const c_char;
     pub fn SDL_free(mem: *mut c_void);
@@ -408,6 +436,7 @@ unsafe extern "C" {
     pub fn SDL_SetWindowSize(window: *mut SDL_Window, w: c_int, h: c_int) -> bool;
     pub fn SDL_GetWindowPosition(window: *mut SDL_Window, x: *mut c_int, y: *mut c_int) -> bool;
     pub fn SDL_SetWindowPosition(window: *mut SDL_Window, x: c_int, y: c_int) -> bool;
+    pub fn SDL_GetWindowTitle(window: *mut SDL_Window) -> *const c_char;
     pub fn SDL_SetWindowTitle(window: *mut SDL_Window, title: *const c_char) -> bool;
     pub fn SDL_SetWindowParent(window: *mut SDL_Window, parent: *mut SDL_Window) -> bool;
     pub fn SDL_SetWindowModal(window: *mut SDL_Window, modal: bool) -> bool;
@@ -432,6 +461,8 @@ unsafe extern "C" {
     pub fn SDL_GetDisplayForWindow(window: *mut SDL_Window) -> SDL_DisplayID;
     pub fn SDL_GetDisplayBounds(display_id: SDL_DisplayID, rect: *mut SDL_Rect) -> bool;
     pub fn SDL_GetDisplayUsableBounds(display_id: SDL_DisplayID, rect: *mut SDL_Rect) -> bool;
+    pub fn SDL_GetWindowSafeArea(window: *mut SDL_Window, rect: *mut SDL_Rect) -> bool;
+    pub fn SDL_GetTouchDeviceType(touch_id: SDL_TouchID) -> c_int;
     pub fn SDL_GetWindowDisplayScale(window: *mut SDL_Window) -> c_float;
     pub fn SDL_GetCurrentDisplayMode(display_id: SDL_DisplayID) -> *const SDL_DisplayMode;
 
@@ -520,7 +551,7 @@ unsafe extern "C" {
     pub fn SDL_ReleaseCameraFrame(camera: *mut SDL_Camera, frame: *mut SDL_Surface);
 }
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub fn sdl_error() -> String {
     unsafe {
         let ptr = SDL_GetError();

@@ -30,6 +30,7 @@ import {
   getSharedSecret,
   utils as secpUtils,
 } from "../../../../vendor/noble-secp/noble-secp.mjs";
+import { cleanContactCard, EMPTY_CONTACT_CARD, type ContactCard } from "./contact-card.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 
 // The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
@@ -46,6 +47,8 @@ export interface Identity {
   nostrPrivKey: Uint8Array<ArrayBuffer>;
   screenName: string | null;
   profile: string;
+  /** The user's My Card (every field empty until they fill it in). */
+  card: ContactCard;
   prefs: Record<string, PrefValue>;
 }
 
@@ -75,6 +78,7 @@ function syncIdentityLifetime(): void {
 function adoptFields(identity: Identity, rec: IdentityRecord): void {
   identity.screenName = rec.screenName;
   identity.profile = rec.profile || "";
+  identity.card = cleanContactCard(rec.card) ?? EMPTY_CONTACT_CARD;
   identity.prefs = { ...(rec.prefs ?? DEFAULT_PREFS) };
 }
 
@@ -137,6 +141,7 @@ function toIdentity(rec: IdentityRecord): Identity {
     nostrPrivKey: priv,
     screenName: rec.screenName,
     profile: rec.profile || "",
+    card: cleanContactCard(rec.card) ?? EMPTY_CONTACT_CARD,
     prefs: rec.prefs ?? { ...DEFAULT_PREFS },
   };
 }
@@ -187,16 +192,18 @@ export async function loadOrCreate() {
   return loadPromise;
 }
 
-/** Saves screen name and/or profile on the identity (the public
- *  setScreenName / setProfile call this). Only these fields are written, so
- *  another app's change to a different field stays. */
+/** Saves screen name, profile and/or My Card on the identity (the public
+ *  setScreenName / setProfile / setCard call this). Only these fields are
+ *  written, so another app's change to a different field stays. */
 export async function saveIdentityFields(fields: {
   screenName?: string;
   profile?: string;
+  card?: ContactCard;
 }): Promise<void> {
   await updateFields({
     ...(fields.screenName !== undefined ? { screenName: fields.screenName } : {}),
     ...(fields.profile !== undefined ? { profile: fields.profile } : {}),
+    ...(fields.card !== undefined ? { card: fields.card } : {}),
   });
 }
 

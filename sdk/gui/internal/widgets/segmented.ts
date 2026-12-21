@@ -329,7 +329,12 @@ export class Segmented<T extends string = string> extends Widget {
     return this.own(effect(() => this.empty(text.get())));
   }
 
-  /** Selects the segment whose value is `value`. */
+  /**
+   * Selects the segment whose value is `value`.
+   *
+   * @wren-design label=Selected row=text
+   * @wren-default ""
+   */
   value(value: T): this {
     this.#current.set(value);
     return this;

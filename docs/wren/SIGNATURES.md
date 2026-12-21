@@ -3698,8 +3698,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `maxH=(_)` (Wren) — `maxH=(value as String or Num or Length or Null)`. Sets the largest height the widget may have.
 - `gap` (Wren) — `gap as Num`. Sets the space between the children, in pixels.
 - `gap=(_)` (Wren) — `gap=(value as Num)`. Sets the space between the children, in pixels.
-- `padding` (Wren) — `padding as Num`. Sets the padding on all four sides, in pixels (the same as p).
-- `padding=(_)` (Wren) — `padding=(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `padding` (Wren) — `padding as Insets`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `padding=(_)` (Wren) — `padding=(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
 - `padX` (Wren) — `padX as Num`. Sets the padding on the left and right, in pixels.
 - `padX=(_)` (Wren) — `padX=(value as Num)`. Sets the padding on the left and right, in pixels.
 - `padY` (Wren) — `padY as Num`. Sets the padding on the top and bottom, in pixels.
@@ -3716,8 +3716,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padL=(_)` (Wren) — `padL=(value as Num or Null)`. The padding left of the content, in pixels.
 - `padR` (Wren) — `padR as Num or Null`. The padding right of the content, in pixels.
 - `padR=(_)` (Wren) — `padR=(value as Num or Null)`. The padding right of the content, in pixels.
-- `margin` (Wren) — `margin as Num or Null`. Sets the margin on all four sides, in pixels (the same as m).
-- `margin=(_)` (Wren) — `margin=(value as Num or Null)`. Sets the margin on all four sides, in pixels (the same as m).
+- `margin` (Wren) — `margin as Insets`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `margin=(_)` (Wren) — `margin=(value as Num or Insets or Null)`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
 - `marginX` (Wren) — `marginX as Num or Null`. Sets the margin on the left and right, in pixels.
 - `marginX=(_)` (Wren) — `marginX=(value as Num or Null)`. Sets the margin on the left and right, in pixels.
 - `marginY` (Wren) — `marginY as Num or Null`. Sets the margin on the top and bottom, in pixels.
@@ -3798,6 +3798,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pointerEvents=(_)` (Wren) — `pointerEvents=(value as "auto" or "none" or Null)`. Whether the widget takes presses ("auto") or lets them through ("none").
 - `ownsTouch` (Wren) — `ownsTouch as Bool or Null`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
 - `ownsTouch=(_)` (Wren) — `ownsTouch=(value as Bool)`. Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
+- `selectable` (Wren) — `selectable as Bool`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `selectable=(_)` (Wren) — `selectable=(value as Bool)`. Lets the user select and copy the widget's text (false: the text is not selectable again).
 - `imageRendering` (Wren) — `imageRendering as "auto" or "pixelated" or "crisp-edges" or Null`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `imageRendering=(_)` (Wren) — `imageRendering=(value as "auto" or "pixelated" or "crisp-edges" or Null)`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `objectFit` (Wren) — `objectFit as "contain" or "cover" or "fill" or "none" or "scale-down" or Null`. How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".
@@ -3977,8 +3979,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getGap()` → `gui/toolkit.Widget.getGap` — `getGap() as Num`. The space between the children, in pixels.
 - `gaps(_,_)` → `gui/toolkit.Widget.gaps` — `gaps(row as Num, column as Num)`. The space between rows and between columns of children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value as Num)`. Sets the padding on all four sides, in pixels.
-- `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
-- `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Num`. The padding, in pixels (the top side's, where the sides differ).
+- `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num or Insets)`. Sets the space inside the widget's edges: a number for every side, or Insets for each side on its own.
+- `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Insets`. The space inside each edge, in pixels: what each side was given, else the widget's own default.
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
 - `getPadX()` → `gui/toolkit.Widget.getPadX` — `getPadX() as Num`. The padding left and right, in pixels (the left side's, where the sides differ).
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value as Num)`. Sets the padding on the top and bottom, in pixels.
@@ -4002,9 +4004,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `padR(_)` → `gui/toolkit.Widget.padR` — `padR(value as Num)`. The padding right of the content, in pixels.
 - `getPadR()` → `gui/toolkit.Widget.getPadR` — `getPadR() as Num or Null`. The padding right of the content this side alone was given, in pixels, or null where the widget's padding decides.
 - `m(_)` → `gui/toolkit.Widget.m` — `m(value as Num)`. Sets the margin on all four sides, in pixels.
-- `margin()` → `gui/toolkit.Widget.margin` — `margin()`. Sets the margin on all four sides, in pixels (the same as m).
-- `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value as Num)`. Sets the margin on all four sides, in pixels (the same as m).
-- `getMargin()` → `gui/toolkit.Widget.getMargin` — `getMargin() as Num or Null`. The margin, in pixels (the top side's, where the sides differ), or null where none was set.
+- `margin()` → `gui/toolkit.Widget.margin` — `margin()`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value as Num or Insets)`. Sets the space outside the widget's edges: a number for every side, Insets for each side on its own, or null for none.
+- `getMargin()` → `gui/toolkit.Widget.getMargin` — `getMargin() as Insets`. The space outside each edge, in pixels (0 on a side given none).
 - `marginX()` → `gui/toolkit.Widget.marginX` — `marginX()`. Sets the margin on the left and right, in pixels.
 - `marginX(_)` → `gui/toolkit.Widget.marginX` — `marginX(value as Num)`. Sets the margin on the left and right, in pixels.
 - `getMarginX()` → `gui/toolkit.Widget.getMarginX` — `getMarginX() as Num or Null`. The margin left and right, in pixels (the left side's), or null where no margin was set.
@@ -4244,7 +4246,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `reorderable(_)` → `gui/toolkit.Widget.reorderable` — `reorderable(options as ReorderableOptions)`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
 - `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id as String)`. Makes this widget one item, with a stable id, of the reorderable strip around it.
 - `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.
-- `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text.
+- `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `selectable(_)` → `gui/toolkit.Widget.selectable` — `selectable(on as Bool)`. Lets the user select and copy the widget's text (false: the text is not selectable again).
+- `isSelectable()` → `gui/toolkit.Widget.isSelectable` — `isSelectable() as Bool`. Whether the user may select and copy the widget's text.
 - `pixelated()` → `gui/toolkit.Widget.pixelated` — `pixelated()`. Scales the widget's pictures up in sharp pixels.
 - `imageRendering()` → `gui/toolkit.Widget.imageRendering` — `imageRendering()`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
 - `imageRendering(_)` → `gui/toolkit.Widget.imageRendering` — `imageRendering(value as "auto" or "pixelated" or "crisp-edges")`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
@@ -4399,17 +4403,26 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
-- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderEdges` (Wren) — `borderEdges as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
+- `borderEdges=(_)` (Wren) — `borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
-- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none).
-- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none).
+- `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
+- `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
+- `borderColor()` → `gui/toolkit.Box.borderColor` — `borderColor()`. The colour of a bordered box's border (null: the foreground at half strength).
+- `borderColor(_)` → `gui/toolkit.Box.borderColor` — `borderColor(value as Color)`. The colour of a bordered box's border (null: the foreground at half strength).
+- `getBorderColor()` → `gui/toolkit.Box.getBorderColor` — `getBorderColor() as Color or Null`. The border's colour, or null for the foreground at half strength.
+- `borderEdges(_)` → `gui/toolkit.Box.borderEdges` — `borderEdges(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
+- `getBorderEdges()` → `gui/toolkit.Box.getBorderEdges` — `getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along.
 
 ## Button (class is Widget, import "gui/toolkit")
 
@@ -7792,6 +7805,25 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline as Bool) as Font`. A copy, underlined or not.
 - `equals(_)` → `std/font.Font.equals` — `equals(other as Font) as Bool`. Whether other has the same face, size and styles (what `==` asks).
 
+## Insets (value, import "std/insets")
+
+Space on four sides, in pixels: top, right, bottom and left.
+
+- `static new(_,_,_,_)` (Wren) — `new(top as Num, right as Num, bottom as Num, left as Num)`. Insets of top, right, bottom and left pixels (each rounded, at least 0).
+- `static all(_)` → `std/insets.Insets.all` — `all(value as Num) as Insets`. The same space on every side.
+- `static symmetric(_,_)` → `std/insets.Insets.symmetric` — `symmetric(vertical as Num, horizontal as Num) as Insets`. Vertical space above and below, horizontal space left and right.
+- `static parse(_)` → `std/insets.Insets.parse` — `parse(text as String) as Insets or Null`. The insets a CSS-style text names (one to four numbers, top first and clockwise), or null when the text is not one.
+- `top` — `top as Num`. The space above, in pixels.
+- `right` — `right as Num`. The space on the right, in pixels.
+- `bottom` — `bottom as Num`. The space below, in pixels.
+- `left` — `left as Num`. The space on the left, in pixels.
+- `toString` → `std/insets.Insets.toString` — `toString as String (read-only)`. The shortest CSS-style text for these sides ("12 14", "6").
+- `withTop(_)` → `std/insets.Insets.withTop` — `withTop(top as Num) as Insets`. A copy with top pixels above.
+- `withRight(_)` → `std/insets.Insets.withRight` — `withRight(right as Num) as Insets`. A copy with right pixels on the right.
+- `withBottom(_)` → `std/insets.Insets.withBottom` — `withBottom(bottom as Num) as Insets`. A copy with bottom pixels below.
+- `withLeft(_)` → `std/insets.Insets.withLeft` — `withLeft(left as Num) as Insets`. A copy with left pixels on the left.
+- `equals(_)` → `std/insets.Insets.equals` — `equals(other as Insets) as Bool`. Whether other has the same four sides (what `==` asks).
+
 ## NumberFormat (service, import "std/number-format")
 
 Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toString has different precision from JavaScript's formatting methods.
@@ -8017,6 +8049,42 @@ Reads and replaces the text on the system clipboard, the one Copy and Paste use 
 - `static writeImage(_)` → `system/clipboard.Clipboard.writeImage` — `writeImage(png as Bytes)`. Replaces the clipboard's contents with a PNG image.
 - `static readImage()` → `system/clipboard.Clipboard.readImage` — `readImage() as Bytes or Null`. A PNG image on the system clipboard, or null when there isn't one.
 
+## Contacts (service, import "system/contacts")
+
+The address book: the people this user keeps cards on, each kept current from YoreNet.
+
+- `static TOPIC_CONTACTS` (Wren) — `TOPIC_CONTACTS = "yore.contacts.cards"`. The bus topic the address book's cards are published on.
+- `static cards` → `system/contacts.Contacts.cards` — `cards as List(of AddressBookCard) (read-only)`. Every card in the address book, kept current: a bus property, so a Wren program hears `onCardsChange` and a worker realm sees main's.
+- `static onCardsChange(_)` → `system/contacts.Contacts.onCardsChange` — `onCardsChange(fn as Fn(CardsChangeEvent))`. Fires each time cards changes, for as long as the program runs.
+- `static load()` → `system/contacts.Contacts.load` — `load() as List(of AddressBookCard)`. Every card, reading the file the first time.
+- `static upsert(_)` → `system/contacts.Contacts.upsert` — `upsert(update as ContactUpdate) as AddressBookCard`. Adds a card, or changes the one `update.id` names.
+- `static remove(_)` → `system/contacts.Contacts.remove` — `remove(cardId as String)`. Removes the card with this id (a card it does not hold is left alone).
+- `static getAll()` → `system/contacts.Contacts.getAll` — `getAll() as List(of AddressBookCard)`. Every card, as last loaded.
+- `static findById(_)` → `system/contacts.Contacts.findById` — `findById(id as String) as AddressBookCard or Null`. The card with this id, or null.
+- `static findByPubkey(_)` → `system/contacts.Contacts.findByPubkey` — `findByPubkey(pubkey as String) as AddressBookCard or Null`. The card linked to this YoreNet key, or null.
+- `static isKey(_)` → `system/contacts.Contacts.isKey` — `isKey(hex as String) as Bool`. Whether `hex` is a YoreNet key: 64 hex digits.
+- `static normalizeKey(_)` → `system/contacts.Contacts.normalizeKey` — `normalizeKey(raw as String) as String`. A YoreNet key as stored: trimmed, lowercased, no spaces.
+
+## AddressBookCard (value, import "system/contacts")
+
+One card in the address book: a person, as this user files them.
+
+- `id` — `id as String`. The card's id, stable for its life.
+- `title` — `title as String`. The name it is filed under.
+- `body` — `body as String`. Private notes about the person (never published).
+- `pubkey` — `pubkey as String or Null`. The person's YoreNet key (64 hex digits), when the card is linked.
+- `published` — `published as ContactCard or Null`. What the person last published about themselves (their My Card, its name their screen name when they gave none), kept current while they are online. Absent until they are first seen.
+- `publishedAt` — `publishedAt as Num or Null`. When `published` last changed, in milliseconds since 1970.
+- `createdAt` — `createdAt as Num or Null`. When the card was made, in milliseconds since 1970.
+- `updatedAt` — `updatedAt as Num or Null`. When the card was last changed, in milliseconds since 1970.
+
+## CardsChangeEvent (value, import "system/contacts")
+
+What a change of Contacts.cards carries.
+
+- `value` — `value as List(of AddressBookCard)`. The new value.
+- `previous` — `previous as List(of AddressBookCard) or Null`. The value before the change.
+
 ## Dialog (service, import "system/dialog")
 
 Asks the user something in a dialog box and returns the answer.
@@ -8099,6 +8167,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
+- `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
 - `static readTexts(_)` → `system/files.Files.readTexts` — `readTexts(paths as List(of String)) as List(of String or Null)`. Reads several files as text at once, in the order given: null where there is no file (or it cannot be read).
 - `static writeText(_,_)` → `system/files.Files.writeText` — `writeText(path as String, text as String) as FileEntry`. Writes text to path as a text file and returns the file's entry.
@@ -8318,6 +8387,7 @@ Who this desktop's user is: the public key that signs what they send, their scre
 - `static current()` → `system/identity.Identity.current` — `current() as IdentityCard or Null`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name as String)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text as String)`. Changes the user's profile text (Buzz's Get Info shows it).
+- `static setCard(_)` → `system/identity.Identity.setCard` — `setCard(card as ContactCard)`. Changes the user's My Card: the contact card YoreNet tells everyone they meet.
 - `static sign(_)` → `system/identity.Identity.sign` — `sign(message as Bytes) as String`. Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr signature.
 - `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey as String, message as Bytes, signature as String) as Bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message` in this caller's context.
 
@@ -8328,6 +8398,18 @@ The public half of the identity: what a script may read.
 - `pubkey` — `pubkey as String`. The public key, 64 hex digits: the stable id others know this user by.
 - `screenName` — `screenName as String or Null`. The screen name, or null before the user has chosen one.
 - `profile` — `profile as String`. The profile text ("" when empty).
+- `card` — `card as ContactCard`. The user's My Card: what YoreNet tells the people they meet, and what their address books keep current. Every field is empty until set.
+
+## ContactCard (value, import "system/identity")
+
+A person's contact card: how to reach them, as they describe themselves.
+
+- `name` — `name as String`. The name they go by.
+- `phone` — `phone as String`. A phone number, as they write it.
+- `email` — `email as String`. An email address.
+- `address` — `address as String`. A postal address, one or more lines.
+- `website` — `website as String`. A web address.
+- `note` — `note as String`. Anything else they want others to know.
 
 ## Mail (service, import "system/mail")
 
@@ -8704,6 +8786,7 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `playingGame` — `playingGame as String`. The game they are playing ("" when none).
 - `meetingUntil` — `meetingUntil as Num`. When their shared meeting ends in real epoch milliseconds, or 0 when none.
 - `meetingLabel` — `meetingLabel as String`. Its title when they chose to show it, or an empty string.
+- `card` — `card as ContactCard or Null`. Their My Card, or null when they publish none.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
 
@@ -9156,6 +9239,7 @@ Starts the project under test and opens its windows.
 - `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
 - `static open(_)` → `system/testing.TestRun.open` — `open(name as String) as TestWindow`. Starts the project with the window named `name` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
+- `static tell(_,_)` → `system/testing.TestRun.tell` — `tell(verb as String, args as Any) as Any`. Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.
 
 ## TestWindow (class, import "system/testing")
 
@@ -9167,6 +9251,7 @@ One window of the running program, as a test reads and drives it.
 - `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
 - `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
 - `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+- `run(_)` → `system/testing.TestWindow.run` — `run(name as String)`. Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.
 - `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
 - `doubleClick(_)` → `system/testing.TestWindow.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
 - `type(_,_)` → `system/testing.TestWindow.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
@@ -9238,6 +9323,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
 - `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
 - `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
+- `static contacts` → `system/testing.Fake.contacts` — `contacts as FakeContacts (read-only)`. The test's address book: what the program's Contacts reads and changes.
 - `static terminal` → `system/testing.Fake.terminal` — `terminal as FakeTerminal (read-only)`. The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
@@ -9327,6 +9413,14 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
 - `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
+
+## FakeContacts (class, import "system/testing")
+
+A test's address book: arrange its cards, play the people they are linked to, and read what the program changed.
+
+- `cards` → `system/testing.FakeContacts.cards` — `cards as List(of AddressBookCard) (read-only)`. Every card in the address book, in the order they were filed.
+- `add(_)` → `system/testing.FakeContacts.add` — `add(update as ContactUpdate) as AddressBookCard`. Files a card (or changes the one `update.id` names) and answers it; aborts when the key is not a YoreNet key.
+- `publish(_,_,_)` → `system/testing.FakeContacts.publish` — `publish(pubkey as String, card as ContactCard, screenName as String) as Bool`. The person behind `pubkey` publishes `card` (their My Card; all empty for none) under `screenName`, and waits until the program has heard it; false when no card is linked to them or nothing changed.
 
 ## FakeTerminal (class, import "system/testing")
 

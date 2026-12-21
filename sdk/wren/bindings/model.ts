@@ -147,7 +147,13 @@ function rowOf(type: WrenType, design: PropDesign): DesignRow {
     case "list":
       return "list";
     case "value":
-      return type.cls?.name === "Font" ? "font" : type.cls?.name === "Color" ? "color" : "text";
+      return type.cls?.name === "Font"
+        ? "font"
+        : type.cls?.name === "Color"
+          ? "color"
+          : type.cls?.name === "Insets"
+            ? "insets"
+            : "text";
     default:
       return "text";
   }

@@ -1,0 +1,1017 @@
+version: 14
+project:
+  name: Disk Usage
+  description: Analyze what's taking up space — folder sizes as a tree and a sunburst chart.
+  keywords:
+    - disk
+    - usage
+    - space
+    - storage
+    - baobab
+    - analyzer
+    - size
+    - du
+    - sunburst
+  defaultTarget: usage
+  icon: chart
+  app:
+    entries:
+      - id: usage
+        label: Disk Usage
+        kind: app
+        category: accessories
+        startup: f_usage
+windows:
+  - id: f_usage
+    window:
+      name: UsageForm
+      text: Disk Usage
+      width: 858
+      height: 466
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_body
+        type: Box
+        name: body
+        x: 0
+        y: 0
+        width: 858
+        height: 466
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_toolbarStandIn
+        type: Box
+        name: toolbarStandIn
+        width: 858
+        height: 30
+        tabIndex: 1
+        parent: c_body
+        props:
+          flow: row
+          gap: 8
+          items: center
+          padding: "0 6"
+          widthSizing: fill
+      - id: c_rootSelect
+        type: Select
+        name: rootSelect
+        width: 120
+        height: 24
+        tabIndex: 2
+        parent: c_toolbarStandIn
+        handlers:
+          Change: rootChanged
+        binds:
+          items: UsageScan.roots
+          selected:
+            formula: rootLabel
+            twoWay: true
+        props:
+          ariaLabel: Scan Root
+      - id: c_totalLabel
+        type: Text
+        name: totalLabel
+        width: 200
+        height: 20
+        tabIndex: 3
+        parent: c_toolbarStandIn
+        binds:
+          text: UsageText.total(tree.value)
+        props:
+          foreground: foreground@0.6
+          nowrap: true
+          verticalAlignment: middle
+          widthSizing: hug
+      - id: c_split
+        type: SplitView
+        name: split
+        width: 858
+        height: 410
+        tabIndex: 4
+        parent: c_body
+        props:
+          heightSizing: fill
+          position: 460
+          widthSizing: fill
+      - id: c_folderTable
+        type: DataTable
+        name: folderTable
+        x: 0
+        y: 0
+        width: 460
+        height: 410
+        tabIndex: 5
+        parent: c_split
+        slot: a
+        handlers:
+          RowDblClick: rowOpened
+        binds:
+          empty: UsageText.emptyNote(scanning.value, scanError.value)
+          items: rows
+          selected:
+            formula: selected
+            twoWay: true
+        specs:
+          columns:
+            source: items
+            columns:
+              - id: name
+                header: Folder
+                cell: UsageView.nameCell(item, expanded)
+                sort: item["name"]
+                width: 222
+                align: left
+                sortable: true
+              - id: size
+                header: Size
+                cell: UsageText.bytes(item["size"])
+                sort: item["size"]
+                width: 76
+                align: right
+                sortable: true
+              - id: items
+                header: Contents
+                cell: UsageText.contents(item)
+                sort: item["items"]
+                width: 78
+                align: right
+                sortable: true
+              - id: modified
+                header: Modified
+                cell: UsageText.age(item["modifiedAt"])
+                sort: "item[\"modifiedAt\"] == null ? 0 : item[\"modifiedAt\"]"
+                width: 84
+                align: right
+                sortable: true
+            rows: []
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_chartPane
+        type: Box
+        name: chartPane
+        x: 0
+        y: 0
+        width: 397
+        height: 410
+        tabIndex: 6
+        parent: c_split
+        slot: b
+        props:
+          flow: column
+          heightSizing: fill
+          padding: 4
+          widthSizing: fill
+      - id: c_chart
+        type: Canvas
+        name: chart
+        width: 389
+        height: 402
+        tabIndex: 7
+        parent: c_chartPane
+        handlers:
+          Click: chartClick
+          MouseMove: chartMouseMove
+          Paint: chartPaint
+        props:
+          ariaLabel: Sunburst chart of folder sizes
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        width: 858
+        height: 26
+        tabIndex: 8
+        parent: c_body
+        props:
+          widthSizing: fill
+      - id: c_status
+        type: Text
+        name: status
+        width: 600
+        height: 20
+        tabIndex: 9
+        parent: c_statusBar
+        binds:
+          text: UsageText.status(scanning.value, scanned.value, hoverText.value, tree.value, selected.value)
+        props:
+          ellipsis: true
+          nowrap: true
+          selectable: true
+          widthSizing: fill
+    tray:
+      - id: t_rootLabel
+        kind: Signal
+        name: rootLabel
+        type: String
+        value: "\"Home Folder\""
+      - id: t_tree
+        kind: Signal
+        name: tree
+        type: UsageNode or Null
+        value: "null"
+      - id: t_scanning
+        kind: Signal
+        name: scanning
+        type: Bool
+        value: "false"
+      - id: t_scanned
+        kind: Signal
+        name: scanned
+        type: Num
+        value: "0"
+      - id: t_scanError
+        kind: Signal
+        name: scanError
+        type: String or Null
+        value: "null"
+      - id: t_expanded
+        kind: Signal
+        name: expanded
+        type: Map(of String, Bool)
+        value: "{}"
+      - id: t_selected
+        kind: Signal
+        name: selected
+        type: UsageNode or Null
+        value: "null"
+      - id: t_hovered
+        kind: Signal
+        name: hovered
+        type: UsageNode or Null
+        value: "null"
+      - id: t_hoverText
+        kind: Signal
+        name: hoverText
+        type: String or Null
+        value: "null"
+      - id: t_rows
+        kind: Computed
+        name: rows
+        type: List(of UsageNode)
+        formula: UsageTree.visible(tree.value, expanded.value)
+      - id: t_focus
+        kind: Computed
+        name: focus
+        type: UsageNode or Null
+        formula: UsageTree.focus(tree.value, selected.value)
+      - id: t_arcs
+        kind: Computed
+        name: arcs
+        type: List(of UsageArc)
+        formula: UsageChart.layout(focus.value)
+    commands:
+      - id: m_rescan
+        name: rescan
+        text: Rescan
+        icon: reload
+        group: Scan
+        shortcut: mod+r
+        handler: rescanRun
+    toolbar:
+      entries:
+        - rootSelect
+        - rescan
+        - flexible-space
+        - totalLabel
+    code: |
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for MouseSample, PressSample, Window, WindowLoadEvent, WindowUnloadEvent
+      import "gui/toolbar-item" for ToolbarItem
+      import "gui/lists" for DataTable, DataTableRowDblClickEvent, Select, SelectChangeEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "std/color" for Color
+      import "std/signal" for Signal
+
+      // The tree is a DataTable over the rows Computed (the scanned tree,
+      // flattened through the expanded cell), its pick the selected cell;
+      // the sunburst is a Canvas painted from the arcs Computed (the
+      // selected folder's subtree as rings), and the status and the total
+      // are formulas over the same cells. The scan walks the folders here,
+      // in the program's own thread, each listing a call the desktop answers.
+      class UsageForm is Window {
+        _generation as Num
+        _chartWidth as Num
+        _chartHeight as Num
+        _stopRepaint as Fn or Null
+
+        formLoad(e as WindowLoadEvent) {
+          _generation = 0
+          _chartWidth = 1
+          _chartHeight = 1
+          // A form's toolbar holds its commands; the scan root and the total
+          // are controls, offered to it as toolbar items under the names its
+          // arrangement gives them. Their designed row only stands in for
+          // the toolbar in the designer.
+          this.addToolbarItem(ToolbarItem.new("rootSelect", "Scan Root").content(rootSelect))
+          this.addToolbarItem(ToolbarItem.new("totalLabel", "Total").content(totalLabel))
+          toolbarStandIn.visible = false
+          // A designed command keeps one shortcut: F5 rescans too.
+          var rescanCommand = this.command("rescan")
+          if (rescanCommand != null) rescanCommand.shortcut("mod+r", "f5")
+          // The chart is painted again whenever what it shows changes.
+          _stopRepaint = Signal.effect {
+            arcs.value
+            hovered.value
+            selected.value
+            Signal.untrack { chart.refresh() }
+          }
+          chart.onHoverChange {|event|
+            if (!event.hovered) {
+              hovered.set(null)
+              hoverText.set(null)
+            }
+          }
+          // The first time the window shows (or shows again with nothing
+          // scanned), it scans.
+          this.onShowingChange {|event|
+            if (event.showing && tree.value == null && !scanning.value) rescan_()
+          }
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          _generation = _generation + 1
+          if (_stopRepaint != null) _stopRepaint.call()
+          _stopRepaint = null
+        }
+
+        rescanRun(e as CommandRunEvent) { rescan_() }
+        rootChanged(e as SelectChangeEvent(of Select)) { rescan_() }
+
+        // Double-clicking a folder's row opens or closes it.
+        rowOpened(e as DataTableRowDblClickEvent(of DataTable)) {
+          var node = selected.value
+          if (node != null && UsageTree.expandable(node)) {
+            expanded.set(UsageTree.toggled(expanded.value, node["path"]))
+          }
+        }
+
+        chartPaint(e as CanvasPaintEvent(of Canvas)) {
+          var p = e.painter
+          _chartWidth = p.width
+          _chartHeight = p.height
+          UsageChart.paint(p, focus.value, arcs.value, hovered.value, selected.value)
+        }
+
+        chartMouseMove(e as MouseSample(of Canvas)) {
+          if (UsageChart.onHub(_chartWidth, _chartHeight, e.x, e.y)) {
+            hover_(null, "Click to focus the parent folder")
+            return
+          }
+          var arc = UsageChart.hit(arcs.value, _chartWidth, _chartHeight, e.x, e.y)
+          if (arc == null) {
+            hover_(null, null)
+          } else {
+            hover_(arc["node"], UsageText.hover(arc["node"], focus.value))
+          }
+        }
+
+        // A click on a segment selects (and reveals) it; on the hub, it
+        // steps back up to the focused folder's parent.
+        chartClick(e as PressSample(of Canvas)) {
+          var x = e.clientX - e.bounds.left
+          var y = e.clientY - e.bounds.top
+          var root = tree.value
+          if (root == null) return
+          if (UsageChart.onHub(_chartWidth, _chartHeight, x, y)) {
+            var shown = focus.value
+            if (shown == null || shown["path"] == root["path"]) return
+            var parent = UsageTree.parentOf(shown, root)
+            selected.set(parent == null || parent["path"] == root["path"] ? null : parent)
+            return
+          }
+          var arc = UsageChart.hit(arcs.value, _chartWidth, _chartHeight, x, y)
+          if (arc == null) return
+          expanded.set(UsageTree.revealing(expanded.value, arc["node"], root))
+          selected.set(arc["node"])
+        }
+
+        hover_(node as UsageNode or Null, text as String or Null) {
+          if (hovered.value != node) hovered.set(node)
+          if (hoverText.value != text) hoverText.set(text)
+        }
+
+        // A newer scan supersedes one still walking: the old walk stops at
+        // its next folder and its tree is never shown.
+        rescan_() {
+          expanded.set({})
+          selected.set(null)
+          hover_(null, null)
+          _generation = _generation + 1
+          var generation = _generation
+          scanning.set(true)
+          scanned.set(0)
+          scanError.set(null)
+          var scan = UsageScan.new(rootLabel.value, Fn.new {|count|
+            if (generation == _generation) scanned.set(count)
+          }, Fn.new { generation == _generation })
+          var result as UsageNode or Null = null
+          var walk = Fiber.new { result = scan.run() }
+          walk.try()
+          if (generation != _generation) return
+          if (walk.error != null) {
+            scanError.set(walk.error.toString)
+          } else if (result != null) {
+            scanned.set(scan.folders)
+            tree.set(result)
+          }
+          scanning.set(false)
+        }
+      }
+modules:
+  - id: m_usage
+    name: UsageModel
+    code: |
+      import "gui/drawing" for Gradient, Paint, Painter, Path
+      import "gui/pictures" for Icon
+      import "gui/toolkit" for Box, Text
+      import "std/color" for Color
+      import "std/font" for Font
+      import "std/signal" for Signal
+      import "std/time" for Date
+      import "system/files" for Files, FileEntry
+
+      // A scanned file or folder. size is cumulative (its own bytes and all
+      // its descendants'), items counts every entry under a folder (0 for a
+      // file), children are sorted by size, largest first; depth is its
+      // depth below the scanned root, share its part of its parent's size.
+      record UsageNode { path as String, name as String, isFolder as Bool, size as Num, items as Num, modifiedAt as Num or Null, children as List(of UsageNode), depth as Num, share as Num }
+      // One segment of the sunburst: the node it stands for, its ring
+      // (1 is the innermost, around the hub), its start and end angle
+      // (radians, 0 at twelve o'clock, clockwise), its colour and how dense
+      // its halftone is.
+      record UsageArc { node as UsageNode, ring as Num, a0 as Num, a1 as Num, color as Color, density as Num }
+
+      // The words: sizes, ages and the status line.
+      class UsageText {
+        static bytes(n as Num) as String {
+          if (n == 0) return "0 B"
+          if (n < 1024) return "%(n) B"
+          if (n < 1024 * 1024) return "%(fixed(n / 1024, 1)) KB"
+          if (n < 1024 * 1024 * 1024) return "%(fixed(n / (1024 * 1024), 1)) MB"
+          return "%(fixed(n / (1024 * 1024 * 1024), 2)) GB"
+        }
+        // x with exactly `digits` decimals.
+        static fixed(x as Num, digits as Num) as String {
+          var scale = 10.pow(digits)
+          var r = (x * scale).round
+          var whole = (r / scale).floor
+          var part = (r - whole * scale).toString
+          while (part.count < digits) part = "0" + part
+          return "%(whole).%(part)"
+        }
+        // Baobab's relative age: Today, Yesterday, N days, else the date.
+        static age(at as Num or Null) as String { age(at, Date.now().epoch) }
+        static age(at as Num or Null, now as Num) as String {
+          if (at == null || at == 0) return "—"
+          var days = ((now - at) / 86400000).floor
+          if (days <= 0) return "Today"
+          if (days == 1) return "Yesterday"
+          if (days < 60) return "%(days) days"
+          var d = Date.fromEpoch(at)
+          return "%(d.month)/%(d.day)/%(d.year)"
+        }
+        static contents(node as UsageNode) as String { node["isFolder"] ? "%(node["items"]) items" : "—" }
+        static total(tree as UsageNode or Null) as String {
+          return tree == null ? "" : "%(bytes(tree["size"])) · %(tree["items"]) items"
+        }
+        static summary(node as UsageNode) as String {
+          return "%(node["path"]) — %(bytes(node["size"]))" + (node["isFolder"] ? " · %(node["items"]) items" : "")
+        }
+        static hover(node as UsageNode, focus as UsageNode or Null) as String {
+          var share = focus != null && focus["size"] > 0 ? (node["size"] / focus["size"] * 100).round : 0
+          return "%(node["path"]) — %(bytes(node["size"])) (%(share)\%)"
+        }
+        static status(scanning as Bool, scanned as Num, hover as String or Null, tree as UsageNode or Null, selected as UsageNode or Null) as String {
+          if (scanning) return "Scanning… %(scanned) folders"
+          if (hover != null) return hover
+          if (tree == null) return "Ready"
+          if (selected != null) return summary(selected)
+          return "%(tree["name"]): %(bytes(tree["size"])) · %(tree["items"]) items"
+        }
+        static emptyNote(scanning as Bool, error as String or Null) as String {
+          if (error != null) return "Scan failed: %(error)"
+          return scanning ? "Scanning…" : "No data — press Rescan."
+        }
+      }
+
+      // The tree: which rows show, and finding nodes by path.
+      class UsageTree {
+        static expandable(node as UsageNode) as Bool { node["children"].count > 0 }
+        // The root, then — depth first — the children of every open folder.
+        static visible(tree as UsageNode or Null, expanded as Map(of String, Bool)) as List(of UsageNode) {
+          var out = []
+          if (tree != null) visit_(tree, expanded, out)
+          return out
+        }
+        static visit_(node as UsageNode, expanded as Map(of String, Bool), out as List(of UsageNode)) {
+          out.add(node)
+          if (!expanded.containsKey(node["path"])) return
+          for (child in node["children"]) visit_(child, expanded, out)
+        }
+        static toggled(expanded as Map(of String, Bool), path as String) as Map(of String, Bool) {
+          var next = copy_(expanded)
+          if (next.containsKey(path)) {
+            next.remove(path)
+          } else {
+            next[path] = true
+          }
+          return next
+        }
+        // The expanded set with every folder above node open, so its row shows.
+        static revealing(expanded as Map(of String, Bool), node as UsageNode, root as UsageNode) as Map(of String, Bool) {
+          var next = copy_(expanded)
+          for (path in ancestors(node["path"], root["path"])) next[path] = true
+          return next
+        }
+        static copy_(expanded as Map(of String, Bool)) as Map(of String, Bool) {
+          var next = {}
+          for (entry in expanded) next[entry.key] = entry.value
+          return next
+        }
+        // The node at path within node's subtree, or null.
+        static find(node as UsageNode, path as String) as UsageNode or Null {
+          if (node["path"] == path) return node
+          for (child in node["children"]) {
+            var at = child["path"]
+            if (path == at || path.startsWith(at + "/")) return find(child, path)
+          }
+          return null
+        }
+        // Every folder path above path, down from rootPath (path itself left out).
+        static ancestors(path as String, rootPath as String) as List(of String) {
+          var out = []
+          var p = path
+          while (p.count > rootPath.count) {
+            var cut = lastSlash_(p)
+            p = cut <= 0 ? "/" : p[0...cut]
+            if (p.count < rootPath.count) break
+            out.insert(0, p)
+          }
+          return out
+        }
+        static lastSlash_(path as String) as Num {
+          var at = path.count - 1
+          while (at >= 0 && path[at] != "/") at = at - 1
+          return at
+        }
+        static parentOf(node as UsageNode, root as UsageNode) as UsageNode or Null {
+          var above = ancestors(node["path"], root["path"])
+          return above.count == 0 ? root : find(root, above[-1])
+        }
+        // The folder the sunburst shows: the selected folder, a selected
+        // file's folder, or the whole scan.
+        static focus(tree as UsageNode or Null, selected as UsageNode or Null) as UsageNode or Null {
+          if (tree == null) return null
+          if (selected == null) return tree
+          var node = find(tree, selected["path"])
+          if (node == null) return tree
+          if (!node["isFolder"]) node = parentOf(node, tree)
+          return node == null ? tree : node
+        }
+        // Sorted largest first; equal sizes keep the listing's order.
+        static bySize(nodes as List(of UsageNode)) as List(of UsageNode) {
+          var keyed = []
+          for (i in 0...nodes.count) keyed.add([nodes[i]["size"], i, nodes[i]])
+          keyed.sort {|a, b| a[0] > b[0] || (a[0] == b[0] && a[1] < b[1]) }
+          return keyed.map {|k| k[2] }.toList
+        }
+      }
+
+      // The tree's Folder cell: indent, the open/close chevron, the share
+      // of the parent folder as a bar behind its percentage, and the name.
+      class UsageView {
+        static nameCell(node as UsageNode, expanded as Signal(of Map(of String, Bool))) as Box {
+          var open = expanded.value.containsKey(node["path"])
+          var cell = Box.new().flexRow().gap(5).minW(0).padL(node["depth"] * 14)
+          var twisty = Box.new().flexNone().inlineFlex().justify("center").w(14).h(14)
+          if (UsageTree.expandable(node)) {
+            twisty.child(Icon.new(open ? "chevron-down" : "chevron-right").w(12).h(12))
+            twisty.cursor("pointer").ariaLabel(open ? "Collapse" : "Expand")
+            twisty.onClick {|e| expanded.set(UsageTree.toggled(expanded.value, node["path"])) }
+          }
+          cell.child(twisty)
+          if (node["depth"] > 0) {
+            var pill = Box.new().relative().flexNone().w(38).h(15).background(Color.foreground.withOpacity(0.08))
+            pill.child(Box.new().absolute().left(0).top(0).bottom(0).w((node["share"] * 38).round).background(Color.accent.withOpacity(0.35)))
+            pill.child(Text.new("%((node["share"] * 100).round) \%").relative().size(12).align("center").lineHeight("15px").tabularNums())
+            cell.child(pill)
+          }
+          cell.child(Icon.new(node["isFolder"] ? "folder" : "file").w(13).h(13).flexNone())
+          cell.child(Text.new(node["name"] == "" ? node["path"] : node["name"]).style("inline").nowrap().ellipsis())
+          return cell
+        }
+      }
+
+      // Walks a folder tree into UsageNodes.
+      class UsageScan {
+        static roots { ["Home Folder", "Entire System"] }
+        // /Neighbors is never scanned: listing it asks every peer, and can
+        // hang offline. A scan of / leaves it out too.
+        static pathOf(label as String) as String { label == "Entire System" ? "/" : Files.folder("home") }
+
+        // How many files whose bytes live elsewhere (seeded songs and games)
+        // one scan counts by asking for their size; past that they count 0.
+        static maxResolves { 400 }
+        static maxDepth { 24 }
+
+        _label as String
+        _progress as Fn
+        _current as Fn
+        _folders as Num
+        _resolves as Num
+
+        construct new(label as String, progress as Fn, current as Fn) {
+          _label = label
+          _progress = progress
+          _current = current
+          _folders = 0
+          _resolves = 0
+        }
+
+        folders as Num { _folders }
+
+        // The tree, or null when a newer scan took over meanwhile.
+        run() as UsageNode or Null {
+          var rootPath = UsageScan.pathOf(_label)
+          var tree = walk_(rootPath, _label, 0)
+          if (tree == null) return null
+          var stat = null
+          var read = Fiber.new { stat = Files.stat(rootPath) }
+          read.try()
+          if (stat != null) tree["modifiedAt"] = stat.modifiedAt
+          return _current.call() ? tree : null
+        }
+
+        walk_(path as String, name as String, depth as Num) as UsageNode or Null {
+          var entries = []
+          // An unreadable folder counts as empty rather than failing the scan.
+          var listing = Fiber.new { entries = Files.list(path) }
+          listing.try()
+          if (!_current.call()) return null
+          _folders = _folders + 1
+          if (_folders % 20 == 0) _progress.call(_folders)
+          var children = []
+          var size = 0
+          var items = 0
+          for (e in entries) {
+            // An alias points at content elsewhere: following it would count
+            // it twice, or loop.
+            if (e.type == "alias" || e.path == "/Neighbors") continue
+            if (e.type == "folder" && depth < UsageScan.maxDepth) {
+              var child = walk_(e.path, e.name, depth + 1)
+              if (child == null) return null
+              if (child["modifiedAt"] == null) child["modifiedAt"] = e.modifiedAt
+              children.add(child)
+              size = size + child["size"]
+              items = items + child["items"] + 1
+            } else {
+              var bytes = sizeOf_(e)
+              children.add({"path": e.path, "name": e.name, "isFolder": false, "size": bytes,
+                "items": 0, "modifiedAt": e.modifiedAt, "children": [], "depth": depth + 1, "share": 0})
+              size = size + bytes
+              items = items + 1
+            }
+          }
+          for (child in children) child["share"] = size > 0 ? child["size"] / size : 0
+          var node = {"path": path, "name": name, "isFolder": true, "size": size, "items": items,
+            "modifiedAt": null, "children": UsageTree.bySize(children), "depth": depth, "share": 1}
+          return node
+        }
+
+        // A file's bytes: its listed size, a note's text, or — for a file
+        // whose bytes are an asset elsewhere — what the desktop counts.
+        sizeOf_(e as FileEntry) as Num {
+          if (e.size is Num) return e.size
+          if (e.body is String) return e.body.count
+          if (!(e.file is String) || _resolves >= UsageScan.maxResolves) return 0
+          _resolves = _resolves + 1
+          var bytes = 0
+          var count = Fiber.new { bytes = Files.size(e.path) }
+          count.try()
+          return bytes
+        }
+      }
+
+      // The sunburst: its rings laid out, hit tested and painted.
+      class UsageChart {
+        static maxDepth { 5 }
+        // Halftone coverage per ring: dense near the hub, airier outward.
+        static density(ring as Num) as Num { (0.85 - (ring - 1) * 0.14).max(0.3) }
+
+        // The focus folder's subtree as rings: its children make ring 1,
+        // theirs ring 2, and so on. Slivers too thin to see are left out.
+        static layout(focus as UsageNode or Null) as List(of UsageArc) {
+          var arcs = []
+          if (focus != null) layout_(focus, 1, 0, Num.pi * 2, arcs)
+          return arcs
+        }
+        static layout_(node as UsageNode, ring as Num, a0 as Num, a1 as Num, arcs as List(of UsageArc)) {
+          if (ring > maxDepth || node["size"] <= 0) return
+          var at = a0
+          var span = a1 - a0
+          for (child in node["children"]) {
+            var sweep = child["size"] / node["size"] * span
+            var c0 = at
+            var c1 = at + sweep
+            at = c1
+            if (sweep < 0.005) continue
+            arcs.add({"node": child, "ring": ring, "a0": c0, "a1": c1, "color": color(c0, c1), "density": density(ring)})
+            if (child["children"].count > 0) layout_(child, ring + 1, c0, c1, arcs)
+          }
+        }
+
+        // Baobab's rainbow: a segment's hue follows its middle angle; its
+        // tone is the theme's, lighter in dark mode.
+        static color(a0 as Num, a1 as Num) as Color {
+          var hue = ((a0 + a1) / 2 / (Num.pi * 2) * 360).round % 360
+          return Color.adaptive(hsl_(hue, 0.42), hsl_(hue, 0.62))
+        }
+        static hsl_(hue as Num, lightness as Num) as String {
+          var chroma = (1 - (2 * lightness - 1).abs) * 0.62
+          var sector = hue / 60
+          var second = chroma * (1 - (sector % 2 - 1).abs)
+          var rgb = sector < 1 ? [chroma, second, 0] :
+            sector < 2 ? [second, chroma, 0] :
+            sector < 3 ? [0, chroma, second] :
+            sector < 4 ? [0, second, chroma] :
+            sector < 5 ? [second, 0, chroma] : [chroma, 0, second]
+          var m = lightness - chroma / 2
+          return "#" + rgb.map {|c| hex_(((c + m) * 255).round) }.join()
+        }
+        static hex_(n as Num) as String {
+          var digits = "0123456789abcdef"
+          return digits[(n / 16).floor] + digits[n % 16]
+        }
+
+        // Where the rings sit in a w × h box: [cx, cy, hub radius, ring width].
+        static geom(w as Num, h as Num) as List(of Num) {
+          var r = (w.min(h) / 2 - 8).max(10)
+          var r0 = (r * 0.22).max(24)
+          return [w / 2, h / 2, r0, (r - r0) / maxDepth]
+        }
+        static onHub(w as Num, h as Num, x as Num, y as Num) as Bool {
+          var g = geom(w, h)
+          return ((x - g[0]).pow(2) + (y - g[1]).pow(2)).sqrt <= g[2]
+        }
+        // The segment under x, y, or null over a gap, the hub or outside.
+        static hit(arcs as List(of UsageArc), w as Num, h as Num, x as Num, y as Num) as UsageArc or Null {
+          var g = geom(w, h)
+          var dx = x - g[0]
+          var dy = y - g[1]
+          var r = (dx * dx + dy * dy).sqrt
+          if (r <= g[2]) return null
+          var ring = ((r - g[2]) / g[3]).floor + 1
+          if (ring > maxDepth) return null
+          var angle = dx.atan(-dy)
+          if (angle < 0) angle = angle + Num.pi * 2
+          for (arc in arcs) {
+            if (arc["ring"] == ring && angle >= arc["a0"] && angle < arc["a1"]) return arc
+          }
+          return null
+        }
+
+        static under(path as String, folder as String) as Bool { path == folder || path.startsWith(folder + "/") }
+
+        // Each segment a halftone of its colour over the gap colour, faded
+        // while another is hovered, and outlined (heavier when selected);
+        // the hub names the focused folder and its size.
+        static paint(p as Painter, focus as UsageNode or Null, arcs as List(of UsageArc), hovered as UsageNode or Null, selected as UsageNode or Null) {
+          p.clear()
+          if (focus == null) return
+          var g = geom(p.width, p.height)
+          var gap = Color.adaptive("#ffffff", "#1c1c1c")
+          var selectedInk = Color.adaptive("#000000", "#ffffff")
+          for (arc in arcs) {
+            var path = arc["node"]["path"]
+            var lit = hovered != null && under(path, hovered["path"])
+            var picked = selected != null && selected["path"] != focus["path"] && under(path, selected["path"])
+            var rIn = g[2] + (arc["ring"] - 1) * g[3]
+            var shape = sector_(g[0], g[1], rIn, rIn + g[3] - 1, arc["a0"], arc["a1"])
+            p.drawPath(shape, Paint.new().shader(Gradient.halftone(arc["color"], arc["density"], gap))
+              .alpha(hovered != null && !lit ? 0.45 : 1))
+            p.drawPath(shape, Paint.new().stroke(picked ? 1.5 : 1).color(picked ? selectedInk : gap))
+          }
+          p.drawCircle(g[0], g[1], g[2] - 2, Paint.new().color(Color.adaptive("#f4f4f4", "#2a2a2a")))
+          p.drawCircle(g[0], g[1], g[2] - 2, Paint.new().stroke(1).color(Color.adaptive("#c8c8c8", "#555555")))
+          var ink = Paint.new().color(Color.adaptive("#222222", "#eeeeee"))
+          var name = focus["name"] == "" ? focus["path"] : focus["name"]
+          if (name.count > 18) name = name.take(17).join() + "…"
+          centred_(p, name, g[0], g[1] - 3, ink, Font.new("", 14))
+          centred_(p, UsageText.bytes(focus["size"]), g[0], g[1] + 12, ink, Font.new("", 13))
+        }
+        static centred_(p as Painter, text as String, x as Num, y as Num, ink as Paint, font as Font) {
+          p.drawText(text, x - p.measureText(text, font) / 2, y, ink, font)
+        }
+
+        // A point r out from the centre at angle a (0 at twelve o'clock, clockwise).
+        static at_(cx as Num, cy as Num, r as Num, a as Num) as List(of Num) { [cx + r * a.sin, cy - r * a.cos] }
+        // A circular arc from the path's current point (at a0) to a1, as
+        // exact conics of at most a quarter turn each.
+        static arcTo_(path as Path, cx as Num, cy as Num, r as Num, a0 as Num, a1 as Num) {
+          var pieces = ((a1 - a0).abs / (Num.pi / 2)).ceil.max(1)
+          var step = (a1 - a0) / pieces
+          for (i in 0...pieces) {
+            var from = a0 + i * step
+            var w = (step / 2).cos
+            var q = at_(cx, cy, r / w, from + step / 2)
+            var end = at_(cx, cy, r, from + step)
+            path.conicTo(q[0], q[1], end[0], end[1], w)
+          }
+        }
+        // The ring sector between radii rIn and rOut, angles a0 to a1.
+        static sector_(cx as Num, cy as Num, rIn as Num, rOut as Num, a0 as Num, a1 as Num) as Path {
+          var path = Path.new()
+          var start = at_(cx, cy, rOut, a0)
+          path.moveTo(start[0], start[1])
+          arcTo_(path, cx, cy, rOut, a0, a1)
+          var inner = at_(cx, cy, rIn, a1)
+          path.lineTo(inner[0], inner[1])
+          arcTo_(path, cx, cy, rIn, a1, a0)
+          path.close()
+          return path
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Disk Usage
+
+      Disk Usage analyzes where your storage goes. It scans a folder tree and
+      shows every folder's cumulative size two ways: a sortable tree table on the
+      left and a sunburst chart on the right.
+
+      ## Scanning
+
+      Pick a scan root in the toolbar — **Home Folder** (everything you can
+      write) or **Entire System** — and press the reload button (or
+      **Ctrl/⌘+R**, or **F5**) to rescan. The statusbar counts folders while a
+      scan runs.
+
+      `/Neighbors` is never scanned: listing it would contact every online peer.
+
+      ## The tree
+
+      Each row shows the folder's share of its parent (the percentage pill), its
+      cumulative size, how many items it contains, and when it was last modified.
+      Click the chevron (or double-click the row) to expand a folder. Clicking a
+      row selects it — the sunburst re-centers on the selected folder.
+
+      ## The sunburst
+
+      The hub is the current folder; each ring outward is one level deeper, and a
+      segment's angle is proportional to its size. Hover a segment to read its
+      path and size in the statusbar. Click a segment to select and reveal it in
+      the tree; click the hub to step back up to the parent folder.
+tests:
+  - id: t_1
+    name: UsageTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun
+      import "system/files" for Files
+
+      class Fixture {
+        // A path in the home folder (the scan's Home Folder root).
+        static home(name as String) as String { Files.folder("home") + "/" + name }
+        static leaf(path as String, size as Num) as UsageNode {
+          return {"path": path, "name": path.split("/")[-1], "isFolder": false, "size": size,
+            "items": 0, "modifiedAt": null, "children": [], "depth": 1, "share": 0}
+        }
+        static folder(path as String, children as List(of UsageNode)) as UsageNode {
+          var size = 0
+          var items = 0
+          for (c in children) {
+            size = size + c["size"]
+            items = items + c["items"] + 1
+          }
+          return {"path": path, "name": path.split("/")[-1], "isFolder": true, "size": size,
+            "items": items, "modifiedAt": null, "children": children, "depth": 0, "share": 1}
+        }
+        // /r holds the folder a (with x, 30 bytes) and the file b (10 bytes).
+        static tree as UsageNode {
+          return folder("/r", [folder("/r/a", [leaf("/r/a/x", 30)]), leaf("/r/b", 10)])
+        }
+      }
+
+      Testie.test("Sizes and ages") {|it|
+        it.should("read byte counts the way a person does") {
+          Expect.value(UsageText.bytes(0)).toEqual("0 B")
+          Expect.value(UsageText.bytes(512)).toEqual("512 B")
+          Expect.value(UsageText.bytes(1536)).toEqual("1.5 KB")
+          Expect.value(UsageText.bytes(1024 * 1024)).toEqual("1.0 MB")
+          Expect.value(UsageText.bytes(3 * 1024 * 1024 * 1024)).toEqual("3.00 GB")
+        }
+        it.should("say how long ago, Baobab style") {
+          var now = 1700000000000
+          Expect.value(UsageText.age(null, now)).toEqual("—")
+          Expect.value(UsageText.age(now - 1000, now)).toEqual("Today")
+          Expect.value(UsageText.age(now - 86400000, now)).toEqual("Yesterday")
+          Expect.value(UsageText.age(now - 5 * 86400000, now)).toEqual("5 days")
+        }
+      }
+
+      Testie.test("The tree") {|it|
+        it.should("show the root, then the children of each open folder") {
+          var root = Fixture.tree
+          var paths = Fn.new {|open| UsageTree.visible(root, open).map {|n| n["path"] }.toList }
+          Expect.value(paths.call({})).toEqual(["/r"])
+          Expect.value(paths.call({"/r": true})).toEqual(["/r", "/r/a", "/r/b"])
+          Expect.value(paths.call({"/r": true, "/r/a": true})).toEqual(["/r", "/r/a", "/r/a/x", "/r/b"])
+        }
+        it.should("open every folder above a node to reveal it") {
+          var root = Fixture.tree
+          var x = UsageTree.find(root, "/r/a/x")
+          Expect.value(UsageTree.ancestors("/r/a/x", "/r")).toEqual(["/r", "/r/a"])
+          Expect.value(UsageTree.visible(root, UsageTree.revealing({}, x, root)).contains(x)).toEqual(true)
+        }
+        it.should("find nodes by path, and focus a file's folder") {
+          var root = Fixture.tree
+          var a = root["children"][0]
+          var x = a["children"][0]
+          Expect.value(UsageTree.find(root, "/r/zzz")).toEqual(null)
+          Expect.value(UsageTree.focus(root, x)).toEqual(a)
+          Expect.value(UsageTree.focus(root, null)).toEqual(root)
+          Expect.value(UsageTree.parentOf(a, root)).toEqual(root)
+        }
+        it.should("sort largest first, keeping the order of equal sizes") {
+          var sorted = UsageTree.bySize([Fixture.leaf("/p", 1), Fixture.leaf("/q", 5), Fixture.leaf("/s", 1)])
+          Expect.value(sorted.map {|n| n["path"] }.toList).toEqual(["/q", "/p", "/s"])
+        }
+      }
+
+      Testie.test("The sunburst") {|it|
+        it.should("sweep each child in proportion to its size") {
+          var arcs = UsageChart.layout(Fixture.folder("/r", [Fixture.leaf("/r/big", 75), Fixture.leaf("/r/small", 25)]))
+          Expect.value(arcs.count).toEqual(2)
+          Expect.value(arcs[0]["ring"]).toEqual(1)
+          Expect.value(arcs[0]["a1"]).toEqual(Num.pi * 1.5)
+          Expect.value(arcs[1]["a0"]).toEqual(Num.pi * 1.5)
+        }
+        it.should("find the segment under a point, and the hub") {
+          var arcs = UsageChart.layout(Fixture.folder("/r", [Fixture.leaf("/r/big", 75), Fixture.leaf("/r/small", 25)]))
+          var g = UsageChart.geom(200, 200)
+          // Inside ring 1 at three o'clock (the big arc) and at nine (the small).
+          var r = g[2] + g[3] / 2
+          Expect.value(UsageChart.hit(arcs, 200, 200, 100 + r, 100)).toEqual(arcs[0])
+          Expect.value(UsageChart.hit(arcs, 200, 200, 100 - r, 99)).toEqual(arcs[1])
+          Expect.value(UsageChart.onHub(200, 200, 100, 100)).toEqual(true)
+          Expect.value(UsageChart.hit(arcs, 200, 200, 100, 100)).toEqual(null)
+        }
+        it.should("draw a segment per arc and name the focused folder in the hub") {
+          Files.mkdir(Fixture.home("Docs"))
+          Fake.files.write(Fixture.home("Docs/a.txt"), "hello")
+          Fake.files.write(Fixture.home("b.txt"), "hi")
+          var form = TestRun.open("UsageForm")
+          var frame = form.paint("chart")
+          // Two rings' segments (Docs, b.txt, a.txt), each filled and outlined.
+          Expect.value(frame.paths).toEqual(6)
+          Expect.value(frame.texts.map {|t| t.text }.toList).toEqual(["Home Folder", "7 B"])
+        }
+      }
+
+      Testie.test("The scan") {|it|
+        it.should("total the folders under the root, largest first") {
+          Files.mkdir(Fixture.home("Docs"))
+          Fake.files.write(Fixture.home("Docs/a.txt"), "hello")
+          Fake.files.write(Fixture.home("Docs/b.txt"), "hi")
+          Fake.files.write(Fixture.home("notes.txt"), "1234567890")
+          var tree = UsageScan.new("Home Folder", Fn.new {|n| }, Fn.new { true }).run()
+          Expect.value(tree["size"]).toEqual(17)
+          Expect.value(tree["items"]).toEqual(4)
+          Expect.value(tree["children"].map {|n| n["name"] }.toList).toEqual(["notes.txt", "Docs"])
+          var docs = tree["children"][1]
+          Expect.value(docs["items"]).toEqual(2)
+          Expect.value(docs["share"]).toEqual(7 / 17)
+        }
+        it.should("stop when a newer scan takes over") {
+          Files.mkdir(Fixture.home("Docs"))
+          Expect.value(UsageScan.new("Home Folder", Fn.new {|n| }, Fn.new { false }).run()).toEqual(null)
+        }
+      }
+
+      Testie.test("The window") {|it|
+        it.should("scan when it opens, and show the total") {
+          Files.mkdir(Fixture.home("Docs"))
+          Fake.files.write(Fixture.home("Docs/a.txt"), "hello")
+          var form = TestRun.open("UsageForm")
+          Expect.value(form.command("rescan").isEnabled()).toEqual(true)
+          Expect.value(form["status"].text).toEqual("Home Folder: 5 B · 2 items")
+        }
+        it.should("rescan, counting what changed since") {
+          var form = TestRun.open("UsageForm")
+          Expect.value(form["status"].text).toEqual("Home Folder: 0 B · 0 items")
+          Fake.files.write(Fixture.home("new.txt"), "abc")
+          var rescan = form.command("rescan")
+          Expect.value(rescan.getShortcuts()).toEqual(["mod+r", "f5"])
+          rescan.run()
+          form.advance(1)
+          Expect.value(form["status"].text).toEqual("Home Folder: 3 B · 1 items")
+        }
+      }

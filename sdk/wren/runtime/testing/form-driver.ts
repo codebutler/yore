@@ -262,6 +262,14 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     name: formName,
     lookup: (name) => host.widget(idOf(name)),
     command: (name) => commandOf(target.window, formName, name),
+    async run(name) {
+      const command = commandOf(target.window, formName, name);
+      if (!command.isEnabled()) throw new Error(`${formName}'s command ${name} is disabled`);
+      await act(`run ${name}`, () => {
+        command.run();
+        return host.settled();
+      });
+    },
     isShown: () => current() && target.window.isVisible(),
     async click(name) {
       const id = reachable(name);
@@ -417,6 +425,15 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       throw new Error(NO_NAMED_CONTROLS);
     },
     command: (name) => commandOf(window, window.getTitle(), name),
+    async run(name) {
+      const command = commandOf(window, window.getTitle(), name);
+      if (!command.isEnabled())
+        throw new Error(`${window.getTitle()}'s command ${name} is disabled`);
+      await actOn(host, `run ${name}`, () => {
+        command.run();
+        return host.settled();
+      });
+    },
     isShown: () => host.windowOpen(index),
     click: refuse,
     doubleClick: refuse,

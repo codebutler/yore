@@ -82,6 +82,7 @@ function hostWith(audio: SingleAppHost["audio"]): SingleAppHost {
     platform: testHostPlatform({ isApple: true }).platform,
     clipboard: null,
     audio,
+    platformName: "macos-app",
     provide: () => () => {},
   };
 }

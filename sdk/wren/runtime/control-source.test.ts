@@ -123,6 +123,28 @@ describe("the emitted source", () => {
     expect(source).not.toContain("Host.");
   });
 
+  test("a container's clip comes before its own rows, so a Box that scrolls scrolls", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Box", {
+      rect: { x: 10, y: 20, width: 200, height: 100 },
+      id: "c_box",
+    }).doc;
+    doc = setProp(doc, "c_box", "scrolling", "vertical");
+    const source = buildClassSource({
+      name: "Window1",
+      kind: "form",
+      controls: doc.controls,
+      frame: { width: 400, height: 300 },
+      backColor: null,
+    });
+    const line = requireFixture(
+      source.split("\n").find((l) => l.includes('controlId(("%(form.fid_)/" + "c_box")')),
+    );
+    expect(line.indexOf('.overflow("hidden")')).toBeLessThan(
+      line.indexOf('.scrolling("vertical")'),
+    );
+  });
+
   test("a list that picks by its own default washes its template row as a stored Selectable does", () => {
     // A ListView picks with no Selectable row; a Repeater only when told.
     // The row box's hover wash follows the control's own value (Telnet and

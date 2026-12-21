@@ -583,14 +583,20 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
 - `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the address.
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
+- `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
@@ -3841,7 +3847,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `weight` (Wren) — `weight as "normal" or "bold" or "medium" or Num or Null`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `weight=(_)` (Wren) — `weight=(value as "normal" or "bold" or "medium" or Num or Null or Signal(of "normal" or "bold" or "medium" or Num or Null) or Computed(of "normal" or "bold" or "medium" or Num or Null) or (Fn() as "normal" or "bold" or "medium" or Num or Null))`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `font` (Wren) — `font as Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
-- `font=(_)` (Wren) — `font=(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `font=(_)` (Wren) — `font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign as "left" or "center" or "right" or "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `letterSpacing` (Wren) — `letterSpacing as String or Num or Null`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
@@ -4234,6 +4240,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `bindFont(_)` (Wren) — `bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font))`. `font()` that follows a signal (a title bold while it is unread, say).
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() as Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
 - `classicMono()` → `gui/toolkit.Widget.classicMono` — `classicMono()`. Sets the text in the classic monospace face.
 - `serif()` → `gui/toolkit.Widget.serif` — `serif()`. Sets the text in the serif face.
@@ -4699,13 +4706,22 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 
 - `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
 - `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
+- `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
+- `placeholder` (Wren) — `placeholder as String`. The hint shown while it is empty (and its accessible name).
+- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. The hint shown while it is empty (and its accessible name).
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Turns the browser's spell checking on or off.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Turns the browser's spell checking on or off.
+- `borderColor()` → `gui/toolkit.SearchField.borderColor` — `borderColor()`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `borderColor(_)` → `gui/toolkit.SearchField.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).
+- `getBorderColor()` → `gui/toolkit.SearchField.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
 - `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.
+- `placeholder(_)` → `gui/toolkit.SearchField.placeholder` — `placeholder(text as String)`. The hint shown while it is empty (and its accessible name).
+- `getPlaceholder()` → `gui/toolkit.SearchField.getPlaceholder` — `getPlaceholder() as String`. The hint shown while it is empty.
 - `spellcheck()` → `gui/toolkit.SearchField.spellcheck` — `spellcheck()`. Turns the browser's spell checking on or off.
 - `spellcheck(_)` → `gui/toolkit.SearchField.spellcheck` — `spellcheck(value as Bool)`. Turns the browser's spell checking on or off.
 - `isSpellcheck()` → `gui/toolkit.SearchField.isSpellcheck` — `isSpellcheck() as Bool or Null`. Whether the browser checks the spelling, or null where the box never said.
@@ -7635,6 +7651,7 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
 - `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+- `static news` → `net/testing.FakeNet.news` — `news as FakeNews (read-only)`. The test's YoreNews: other desktops publishing feeds, for the program's `YoreNews` reader.
 
 ## FakeSockets (class, import "net/testing")
 
@@ -7702,6 +7719,23 @@ The YoreLink of a test: join the program's sessions as someone else, or host one
 - `host(_)` → `net/testing.FakeSessions.host` — `host(screenName as String) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `host(_,_)` → `net/testing.FakeSessions.host` — `host(screenName as String, options as FakeHostOptions) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
+
+## FakeNews (class, import "net/testing")
+
+The YoreNews of a test: bring in other desktops, each with a feed of its own.
+
+- `peer(_)` → `net/testing.FakeNews.peer` — `peer(name as String) as FakeNewsPeer`. Another desktop, whose user is called `name`, joins YoreNews; the call waits until the program has heard it.
+
+## FakeNewsPeer (class, import "net/testing")
+
+Another desktop on the test's YoreNews: publish to its feed, and read what reached it.
+
+- `name` → `net/testing.FakeNewsPeer.name` — `name as String (read-only)`. Their screen name.
+- `pubkey` → `net/testing.FakeNewsPeer.pubkey` — `pubkey as String (read-only)`. Their key: the id of their feed, what the program follows.
+- `joined` → `net/testing.FakeNewsPeer.joined` — `joined as Bool (read-only)`. Whether they are still on YoreNews.
+- `post(_,_)` → `net/testing.FakeNewsPeer.post` — `post(title as String, body as String) as String`. Publishes a post to their feed and waits until the program has handled it; returns the post's id.
+- `received()` → `net/testing.FakeNewsPeer.received` — `received() as List(of String)`. The titles of the posts this desktop has from others (the program's among them), newest first.
+- `leave()` → `net/testing.FakeNewsPeer.leave` — `leave()`. Leaves YoreNews, and waits until the program has heard it.
 
 ## FakeRoomMessage (value, import "net/testing")
 
@@ -7821,6 +7855,107 @@ A shared list or text changed.
 What a Session's MembersChange event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## YoreNews (service, import "net/yorenews")
+
+YoreNews: read the feeds the user follows — people on YoreNet and RSS feeds — and publish to the user's own.
+
+- `static open()` → `net/yorenews.YoreNews.open` — `open() as NewsReader`. Opens the desktop's YoreNews reader: the feeds the user follows, their posts, and the user's own feed.
+
+## NewsReader (class, import "net/yorenews")
+
+The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS feeds), their posts and read marks, and the user's own feed.
+
+- `summary()` → `net/yorenews.NewsReader.summary` — `summary() as NewsSummary`. What the feeds list shows: each followed feed with its unread count, the people to discover, and the totals.
+- `headlines(_,_)` → `net/yorenews.NewsReader.headlines` — `headlines(feed as String, query as String) as List(of NewsHeadline)`. The posts in `feed` whose title or text has every word of `query` in it, newest first.
+- `unreadIn(_)` → `net/yorenews.NewsReader.unreadIn` — `unreadIn(feed as String) as List(of String)`. The ids of the posts in `feed` not yet marked read.
+- `article(_)` → `net/yorenews.NewsReader.article` — `article(id as String) as NewsArticle or Null`. The post `id` ready to read (a styled document, or a sandboxed page for HTML), or null when it is not known.
+- `preview(_,_)` → `net/yorenews.NewsReader.preview` — `preview(title as String, body as String) as NewsArticle`. A draft post as it will read once published: its body is Markdown.
+- `followProblem(_)` → `net/yorenews.NewsReader.followProblem` — `followProblem(target as String) as String or Null`. Why `target` cannot be followed ("That's your own feed."), or null when it can: a person's key, a Beacon follow link, or an RSS URL.
+- `follow(_)` → `net/yorenews.NewsReader.follow` — `follow(target as String) as String`. Follows a person (by key or follow link) or an RSS feed (by URL), returning the feed's id.
+- `unfollow(_)` → `net/yorenews.NewsReader.unfollow` — `unfollow(id as String)`. Stops following the feed `id`.
+- `isFollowing(_)` → `net/yorenews.NewsReader.isFollowing` — `isFollowing(id as String) as Bool`. Whether the user follows the feed `id`.
+- `markRead(_,_)` → `net/yorenews.NewsReader.markRead` — `markRead(id as String, read as Bool)`. Marks the post `id` read, or unread again.
+- `markFeedRead(_)` → `net/yorenews.NewsReader.markFeedRead` — `markFeedRead(feed as String)`. Marks every post in `feed` read.
+- `publish(_,_)` → `net/yorenews.NewsReader.publish` — `publish(title as String, body as String) as String`. Publishes a post to the user's own feed, signed as the user, and returns its id.
+- `deletePost(_)` → `net/yorenews.NewsReader.deletePost` — `deletePost(id as String)`. Deletes one of the user's own posts from this desktop (followers who received it keep their copy).
+- `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
+- `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
+- `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
+- `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
+- `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
+
+## NewsSummary (value, import "net/yorenews")
+
+What the feeds list shows, and the totals the status bar says.
+
+- `allUnread` — `allUnread as Num`. Unread posts in "all": yours and every feed followed.
+- `publicUnread` — `publicUnread as Num`. Unread posts in "public": every post seen on YoreNet.
+- `totalUnread` — `totalUnread as Num`. Unread posts in the feeds followed (the tray's attention).
+- `feeds` — `feeds as List(of NewsFeed)`. The feeds followed, in the order they were followed.
+- `discover` — `discover as List(of NewsPeer)`. People to discover: seen on YoreNet, not followed; online first.
+- `online` — `online as Num`. How many people are reachable in the YoreNews room now.
+- `network` — `network as String`. YoreNet's state: "offline", "connecting" or "online".
+- `loading` — `loading as List(of String)`. The names of the RSS feeds loading now.
+- `loadingIds` — `loadingIds as List(of String)`. The ids of the RSS feeds loading now.
+
+## NewsHeadline (value, import "net/yorenews")
+
+One post in a list of headlines (its body is read with `article`).
+
+- `id` — `id as String`. The post's id.
+- `title` — `title as String`. Its title ("(untitled)" when it has none).
+- `byline` — `byline as String`. Who posted it and when: "Ada · 5m", or an RSS item's day.
+- `mine` — `mine as Bool`. Whether the user posted it.
+
+## NewsArticle (value, import "net/yorenews")
+
+A post ready to read.
+
+- `id` — `id as String`. The post's id ("" for a preview).
+- `feed` — `feed as String`. Its feed's id.
+- `title` — `title as String`. Its title.
+- `byline` — `byline as String`. Who posted it and when, in full.
+- `mine` — `mine as Bool`. Whether the user posted it.
+- `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
+- `read` — `read as Bool`. Whether it is marked read.
+- `link` — `link as String or Null`. An RSS item's own link, or null.
+- `document` — `document as StyledDocument`. The post as a styled document (empty when it is shown as a page, `html`).
+- `html` — `html as String`. The post as a complete HTML page to show sandboxed (scripts never run), or "" when it is a document.
+
+## NewsLinkTarget (value, import "net/yorenews")
+
+What a `beacon:` link names.
+
+- `post` — `post as String or Null`. The post to show, or null.
+- `feed` — `feed as String or Null`. The feed to show, or null.
+
+## NewsChange (value, import "net/yorenews")
+
+What changed in a reader.
+
+- `posts` — `posts as Bool`. Posts came, went or changed (headlines are worth reading again).
+- `read` — `read as Bool`. Read marks changed.
+- `feeds` — `feeds as Bool`. The feeds followed, the people online, YoreNet or what is loading changed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## NewsFeed (value, import "net/yorenews")
+
+A feed the user follows, as the feeds list shows it.
+
+- `id` — `id as String`. The feed's id: a person's 64-hex key, or an RSS feed's URL.
+- `kind` — `kind as "peer" or "rss"`. "peer" for a person on YoreNet, "rss" for an RSS or Atom feed.
+- `title` — `title as String`. Its name: the person's screen name, the feed's title, or its id.
+- `unread` — `unread as Num`. How many of its posts are not marked read.
+
+## NewsPeer (value, import "net/yorenews")
+
+Someone who has posted on YoreNet, or is online now, and whom the user does not follow.
+
+- `pubkey` — `pubkey as String`. Their 64-hex key: the feed's id.
+- `name` — `name as String`. Their screen name, or the start of their key.
+- `online` — `online as Bool`. Whether they are online now.
 
 ## Canonical (service, import "std/canonical")
 
@@ -9138,7 +9273,7 @@ A program's own permissions: what the user has said it may (or may not) do as th
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news" or "yorelink".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

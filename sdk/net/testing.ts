@@ -38,6 +38,7 @@ import {
   currentNetTest,
   type NetChatMember,
   type NetFakeSet,
+  type NetNewsPeer,
   type NetRoomPeer,
   type NetSocketServer,
 } from "./testing/internal/host.ts";
@@ -85,11 +86,14 @@ let makeFakeChatMember: (member: NetChatMember) => FakeChatMember;
 let makeFakeSessions: (sessions: NetFakeSet["sessions"]) => FakeSessions;
 let makeFakeSockets: (sockets: NetFakeSet["sockets"]) => FakeSockets;
 let makeFakeSocketServer: (server: NetSocketServer) => FakeSocketServer;
+let makeFakeNews: (news: NetFakeSet["news"]) => FakeNews;
+let makeFakeNewsPeer: (peer: NetNewsPeer) => FakeNewsPeer;
 
 const roomsOf = new WeakMap<TestingContext, FakeRooms>();
 const chatOf = new WeakMap<TestingContext, FakeChat>();
 const sessionsOf = new WeakMap<TestingContext, FakeSessions>();
 const socketsOf = new WeakMap<TestingContext, FakeSockets>();
+const newsOf = new WeakMap<TestingContext, FakeNews>();
 
 /**
  * The fake YoreNet the program under test is on: arrange who else is there, and act as them.
@@ -158,6 +162,20 @@ export class FakeNet {
    */
   static get sockets(): FakeSockets {
     return oneEach(socketsOf, (net) => makeFakeSockets(net.sockets));
+  }
+
+  /**
+   * The test's YoreNews: other desktops publishing feeds, for the program's `YoreNews` reader.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.news.peer("Grace")
+   * System.print(grace.name) //> Grace
+   * ```
+   */
+  static get news(): FakeNews {
+    return oneEach(newsOf, (net) => makeFakeNews(net.news));
   }
 }
 
@@ -799,5 +817,161 @@ export class FakeSessions {
    */
   sync(): Promise<void> {
     return this.sessions.sync();
+  }
+}
+
+/**
+ * The YoreNews of a test: bring in other desktops, each with a feed of its own.
+ *
+ * The program's `YoreNews.open()` is a reader of its own in a room the
+ * test's desktops join. Each desktop signs its posts with a key of its
+ * own, as a real one does, and the program's posts reach them. The
+ * program's RSS feeds load through `Fake.http`; the Development Blog,
+ * which every reader follows from the start, is
+ * `https://yore.test/blog/feed.xml`. Each test starts with an empty room
+ * and nothing stored.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * import "net/yorenews" for YoreNews
+ * var news = YoreNews.open()
+ * var grace = FakeNet.news.peer("Grace")
+ * news.follow(grace.pubkey)
+ * grace.post("Hello", "From Grace.")
+ * System.print(news.headlines(grace.pubkey, "")[0].title) //> Hello
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeNews {
+  static {
+    makeFakeNews = (news) => new FakeNews(news);
+  }
+
+  private readonly news: NetFakeSet["news"];
+
+  private constructor(news: NetFakeSet["news"]) {
+    this.news = news;
+  }
+
+  /**
+   * Another desktop, whose user is called `name`, joins YoreNews; the call waits until the program has heard it.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.news.peer("Grace").joined) //> true
+   * ```
+   */
+  async peer(name: string): Promise<FakeNewsPeer> {
+    return makeFakeNewsPeer(await this.news.peer(name));
+  }
+}
+
+/**
+ * Another desktop on the test's YoreNews: publish to its feed, and read what reached it.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var grace = FakeNet.news.peer("Grace")
+ * grace.post("Hello", "From Grace.")
+ * System.print(grace.received()) //> []
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeNewsPeer {
+  static {
+    makeFakeNewsPeer = (peer) => new FakeNewsPeer(peer);
+  }
+
+  private readonly peer: NetNewsPeer;
+
+  private constructor(peer: NetNewsPeer) {
+    this.peer = peer;
+  }
+
+  /**
+   * Their screen name.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.news.peer("Grace").name) //> Grace
+   * ```
+   */
+  get name(): string {
+    return this.peer.name;
+  }
+
+  /**
+   * Their key: the id of their feed, what the program follows.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.news.peer("Grace").pubkey.count) //> 64
+   * ```
+   */
+  get pubkey(): string {
+    return this.peer.pubkey;
+  }
+
+  /**
+   * Whether they are still on YoreNews.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.news.peer("Grace")
+   * grace.leave()
+   * System.print(grace.joined) //> false
+   * ```
+   */
+  get joined(): boolean {
+    return this.peer.joined;
+  }
+
+  /**
+   * Publishes a post to their feed and waits until the program has handled it; returns the post's id.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var id = FakeNet.news.peer("Grace").post("Hello", "From Grace.")
+   * System.print(id.count > 0) //> true
+   * ```
+   */
+  post(title: string, body: string): Promise<string> {
+    return this.peer.post(title, body);
+  }
+
+  /**
+   * The titles of the posts this desktop has from others (the program's among them), newest first.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.news.peer("Grace").received()) //> []
+   * ```
+   */
+  async received(): Promise<string[]> {
+    return [...(await this.peer.received())];
+  }
+
+  /**
+   * Leaves YoreNews, and waits until the program has heard it.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.news.peer("Grace")
+   * grace.leave()
+   * ```
+   */
+  leave(): Promise<void> {
+    return this.peer.leave();
   }
 }

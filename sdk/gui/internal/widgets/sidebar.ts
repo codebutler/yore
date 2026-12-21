@@ -277,7 +277,11 @@ export class Sidebar extends Widget {
     return this;
   }
 
-  /** Runs when a row is right-clicked, with its id and where. */
+  /**
+   * Runs when a row is right-clicked, with its id and where.
+   *
+   * @wren-design
+   */
   onItemContextMenu(callback: (context: SidebarItemContext) => void): this {
     this.#contextCallbacks.add(callback);
     return this;

@@ -1,18 +1,15 @@
-// Beacon's RSS / Atom backend — parse an RSS 2.0 or Atom 1.0 document into
-// the reader's BeaconEvent shape. Pure string in / data out, no DOMParser
-// (bun-testable headless); fetching lives in `fetchRssFeed` at the bottom,
-// with the base-URL resolver injected so the parse path stays pure.
+// RSS 2.0 and Atom 1.0, parsed: a feed document in, its title and items
+// out. Pure string in / data out, no DOMParser, so it loads headless under
+// `bun test`. YoreNews fetches feeds with it (sdk/net/yorenews), resolving
+// relative addresses through the resolver `absolutizeItemHtml` is given.
 //
-// A subscribed feed is identified by its URL — that URL plays the role a
-// peer's pubkey plays for P2P feeds (it's the event `author`, the sidebar
-// value, and the subscription id). Items map: guid/id→id, title→title,
-// inline content:encoded/content/description/summary→body (HTML), or Atom
-// `<content src>` (RFC 4287 §4.1.3.2) which fetchRssFeed dereferences.
-// pubDate/published→ts.
+// A feed is identified by its URL: that URL is each item's `author`. Items
+// map guid/id→id, title→title, inline content:encoded/content/description/
+// summary→body (HTML), or Atom `<content src>` (RFC 4287 §4.1.3.2), which
+// the fetcher dereferences; pubDate/published→ts.
 
-import { escapeHtml } from "../../../sdk/lib/markdown.ts";
-import { parseFrontmatter } from "../../../sdk/lib/blog/posts.ts";
-import { itemAt } from "../../../sdk/std/array.ts";
+import { escapeHtml } from "./markdown.ts";
+import { itemAt } from "../std/array.ts";
 
 export interface RssRelatedLink {
   href: string;
@@ -179,12 +176,6 @@ export function entryMetaMarkdown(item: RssItem): string {
   return [meta.join(" · "), tags].filter(Boolean).join("\n\n");
 }
 
-function looksLikeMarkdown(type: string, src: string): boolean {
-  const t = type.toLowerCase();
-  if (t.includes("markdown")) return true;
-  return /\.md($|[?#])/i.test(src);
-}
-
 /**
  * Parse an RSS 2.0 or Atom 1.0 document. Tolerant: missing fields degrade
  * (no pubDate → ts 0, no guid → link/title fallback); a document with no
@@ -264,69 +255,4 @@ export function absolutizeItemHtml(html: unknown, resolve: (rel: string) => stri
       }
     },
   );
-}
-
-function resolveUrl(rel: string, base: URL): string {
-  return new URL(rel, base).href;
-}
-
-function absolutizeIfRelative(url: string | undefined, base: URL): string | undefined {
-  if (!url) return url;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return url;
-  return resolveUrl(url, base);
-}
-
-async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
-  const src = item.contentSrc;
-  if (!src) return;
-  try {
-    const srcUrl = resolveUrl(src, base);
-    const res = await fetch(srcUrl, { cache: "no-cache" });
-    if (!res.ok) return;
-    const raw = await res.text();
-    if (looksLikeMarkdown(item.contentType || "", src)) {
-      const { body } = parseFrontmatter(raw);
-      const bodyMd = /^\s*#\s/.test(body)
-        ? body
-        : item.title && item.title !== "(untitled)"
-          ? `# ${item.title}\n\n${body}`
-          : body;
-      item.body = [entryMetaMarkdown(item), bodyMd].filter(Boolean).join("\n\n");
-      item.format = "md";
-      item.baseUrl = srcUrl;
-    } else {
-      item.body = raw;
-    }
-  } catch {
-    // Leave the summary in place — one missing body must not fail the feed.
-  }
-}
-
-/** The site's root (where blog/ and apps/ sit), from this module's address. */
-const SITE_ROOT = new URL("../../../", import.meta.url);
-
-/**
- * Fetch + parse one RSS/Atom feed, dereference Atom `<content src>`, and
- * absolutize item HTML. Returns the channel title and BeaconEvent-shaped
- * items. Throws on network/HTTP failure of the feed itself — a missing
- * out-of-line body degrades to the entry's summary.
- */
-export async function fetchRssFeed(url: string): Promise<RssFeed> {
-  // A relative feed (the built-in dev blog, "blog/feed.xml") is the site's
-  // own: resolve it against the site root this module is served from, not
-  // the page. The native desktop has no page, and its fetch refused it.
-  const base = new URL(url, SITE_ROOT);
-  const res = await fetch(base, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`HTTP ${String(res.status)} loading ${url}`);
-  const feed = parseRssFeed(await res.text(), url);
-  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
-  const resolve = (rel: string) => resolveUrl(rel, base);
-  for (const item of feed.items) {
-    if (item.format === "html") item.body = absolutizeItemHtml(item.body, resolve);
-    item.link = absolutizeIfRelative(item.link, base);
-    if (item.related) {
-      for (const rel of item.related) rel.href = absolutizeIfRelative(rel.href, base) || rel.href;
-    }
-  }
-  return feed;
 }

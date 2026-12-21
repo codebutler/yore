@@ -946,7 +946,7 @@ class Widget is WidgetNode {
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
-  font=(value as String or Font)
+  font=(value as String or Font or Signal(of String or Font) or Computed(of String or Font) or (Fn() as String or Font))
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign as "left" or "center" or "right" or "justify"
@@ -2395,6 +2395,9 @@ class Widget is WidgetNode {
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
   font(value as String or Font) as Widget
+
+  // `font()` that follows a signal (a title bold while it is unread, say).
+  bindFont(signal as Signal(of Font) or Computed(of Font) or (Fn() as Font)) as Widget
 
   // The font, as a `Font` value (the default face at 14 pixels where none was
   // set).
@@ -3922,17 +3925,42 @@ class SearchField is Widget {
   // `magnifier: false` leaves its magnifier out.
   construct new(opts as SearchFieldOptions)
 
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor as Color or Null
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor=(value as Color or Null)
+
   // Sets the text (without reporting it).
   value as String
 
   // Sets the text (without reporting it).
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // The hint shown while it is empty (and its accessible name).
+  placeholder as String
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder=(value as String)
+
   // Turns the browser's spell checking on or off.
   spellcheck as Bool or Null
 
   // Turns the browser's spell checking on or off.
   spellcheck=(value as Bool or Null)
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor() as SearchField
+
+  // The colour of a one-pixel frame around the box (null: no frame), for a
+  // box that stands on a bar of its own colour (a toolbar).
+  borderColor(value as Color) as SearchField
+
+  // The frame colour chosen with `borderColor`, or null.
+  getBorderColor() as Color or Null
 
   // Sets the text (without reporting it).
   value(text as String) as SearchField
@@ -3943,6 +3971,12 @@ class SearchField is Widget {
   // Follows a signal of the text (see `value`). Pair it with `onInput` to
   // keep the signal following the user.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SearchField
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder(text as String) as SearchField
+
+  // The hint shown while it is empty.
+  getPlaceholder() as String
 
   // Turns the browser's spell checking on or off.
   spellcheck() as SearchField

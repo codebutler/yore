@@ -862,6 +862,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   // --- VALUES: Window, Form and the gui/toolkit controls ---
   "Box.flow": { value: "row" },
   "Text.borderColor": { value: Color.accent },
+  "SearchField.borderColor": { value: Color.accent },
   "Text.format": { value: "markdown" },
   "Button.look": { value: "icon" },
   "Button.menu": { value: new (await import("./toolkit.ts")).Menu() },

@@ -42,7 +42,7 @@ export type BoxScrolling = "both" | "horizontal" | "vertical" | "none";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,scrolling:Scrolling,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
  * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container

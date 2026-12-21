@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { makeEvent, verifyEvent, eventId, canonicalize, EVENT_KINDS } from "./protocol.ts";
-import { generateKeypair, signBytes } from "../../../sdk/system/identity/internal/keys.ts";
-import { bytesToHex } from "../../../sdk/std/hex.ts";
+import { generateKeypair, signBytes } from "../../../system/identity/internal/keys.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 // The event encoder before the shared std module; keep its output as a wire fixture.
 function oldCanonicalJSON(value: unknown): string {

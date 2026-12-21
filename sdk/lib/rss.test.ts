@@ -1,14 +1,7 @@
-import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
 import { describe, expect, test } from "bun:test";
-import {
-  absolutizeItemHtml,
-  entryMetaMarkdown,
-  fetchRssFeed,
-  looksLikeFeedUrl,
-  parseRssFeed,
-} from "./rss.ts";
-import type { BlogPostMeta } from "../../../sdk/lib/blog/posts.ts";
-import { buildBlogFeedXml } from "../../../sdk/lib/blog/feed.ts";
+import { absolutizeItemHtml, entryMetaMarkdown, looksLikeFeedUrl, parseRssFeed } from "./rss.ts";
+import type { BlogPostMeta } from "./blog/posts.ts";
+import { buildBlogFeedXml } from "./blog/feed.ts";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -134,37 +127,6 @@ describe("entryMetaMarkdown", () => {
     expect(html).toContain("[Pull request](<https://github.com/codebutler/pc/pull/1>)");
     expect(html).toContain("\n\nwasm");
     expect(html).not.toContain("style=");
-  });
-});
-
-describe("fetchRssFeed", () => {
-  test("dereferences Atom content@src as Markdown with its resource base", async () => {
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = ((input: RequestInfo | URL) => {
-      return fixturePromise(() => {
-        const u = input instanceof Request ? input.url : String(input);
-        if (u.includes("feed.xml")) return new Response(ATOM, { status: 200 });
-        if (u.includes("2026-08-01-example.md")) {
-          return new Response("---\ntitle: Example\n---\n\nHello **world**\n", { status: 200 });
-        }
-        return new Response("missing", { status: 404 });
-      });
-    }) as typeof fetch;
-    try {
-      const feed = await fetchRssFeed("blog/feed.xml");
-      const item = feed.items[0];
-      expect(item.body).toContain("Hello **world**");
-      expect(item.format).toBe("md");
-      // A relative feed resolves against the site root this module is served
-      // from (file:// here), never a page that a host may not have.
-      expect(item.baseUrl).toBe(
-        new URL("../../../blog/2026-08-01-example.md", new URL("./rss.ts", import.meta.url)).href,
-      );
-      expect(item.body).toContain("Pull request");
-      expect(item.body).toContain("# Example & sons");
-    } finally {
-      globalThis.fetch = origFetch;
-    }
   });
 });
 

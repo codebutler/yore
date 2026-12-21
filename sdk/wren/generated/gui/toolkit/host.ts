@@ -2127,10 +2127,21 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
     props: { ...base.props },
     methods: {
       ...base.methods,
+      borderColor: (a, _c) => {
+        o.borderColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBorderColor: (_a, _c) => {
+        const r = o.getBorderColor();
+        return nul(r);
+      },
       value: (a, _c) => {
         o.value(a.text);
       },
       getValue: (_a, _c) => o.getValue(),
+      placeholder: (a, _c) => {
+        o.placeholder(a.text);
+      },
+      getPlaceholder: (_a, _c) => o.getPlaceholder(),
       spellcheck: (a, _c) => {
         o.spellcheck(nul(a.value));
       },

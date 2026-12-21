@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
@@ -31,6 +32,11 @@ export const SearchField = defineClass("SearchField", {
     ),
   },
   props: {
+    borderColor: prop(
+      t.optional(t.value(Color)),
+      "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
+    ),
     value: prop(t.string, "Sets the text (without reporting it).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
@@ -39,11 +45,26 @@ export const SearchField = defineClass("SearchField", {
       bind: "bindValue",
       reads: t.string,
     }),
+    placeholder: prop(t.string, "The hint shown while it is empty (and its accessible name).", {
+      wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+      reads: t.string,
+    }),
     spellcheck: prop(t.optional(t.bool), "Turns the browser's spell checking on or off.", {
       wren: { get: "return this.isSpellcheck()", set: "this.spellcheck(value)" },
     }),
   },
   methods: {
+    borderColor: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "The colour of a one-pixel frame around the box (null: no frame), for a box that stands on a bar of its own colour (a toolbar).",
+      { fluent: true, nowait: true },
+    ),
+    getBorderColor: method(
+      {},
+      t.optional(t.value(Color)),
+      "The frame colour chosen with `borderColor`, or null.",
+    ),
     value: method({ text: t.string }, t.void, "Sets the text (without reporting it).", {
       fluent: true,
       nowait: true,
@@ -58,6 +79,13 @@ export const SearchField = defineClass("SearchField", {
         fluent: true,
       },
     ),
+    placeholder: method(
+      { text: t.string },
+      t.void,
+      "The hint shown while it is empty (and its accessible name).",
+      { fluent: true, nowait: true },
+    ),
+    getPlaceholder: method({}, t.string, "The hint shown while it is empty."),
     spellcheck: method(
       { value: t.optional(t.bool) },
       t.void,

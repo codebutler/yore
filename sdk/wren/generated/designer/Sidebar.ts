@@ -287,6 +287,11 @@ export const SidebarDesign: DesignerControl = {
       sample: "SidebarChangeEvent",
     },
     {
+      name: "ItemContextMenu",
+      description: "Runs when a row is right-clicked, with its id and where.",
+      sample: "SidebarItemContext",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

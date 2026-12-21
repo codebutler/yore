@@ -11,7 +11,6 @@ interface MailApp {
     subject?: string;
     body?: string;
     draftId?: string;
-    kind?: string;
   }): Promise<void>;
 }
 
@@ -23,7 +22,6 @@ export const verbs = {
       subject: z.string().optional(),
       body: z.string().optional(),
       draftId: z.string().optional(),
-      kind: z.string().optional(),
     }),
     z.void(),
     async (args) => {

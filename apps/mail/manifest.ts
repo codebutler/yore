@@ -25,7 +25,6 @@ export const manifest = {
         subject: { type: "string", optional: true },
         body: { type: "string", optional: true },
         draftId: { type: "string", optional: true },
-        kind: { type: "string", optional: true },
       },
     },
   },

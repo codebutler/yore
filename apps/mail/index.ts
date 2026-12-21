@@ -359,7 +359,7 @@ export function create(context: AppFactoryContext) {
     sent: boolean;
     discarded: boolean;
     rosterUnsub: (() => void) | null;
-    /** The letter's program kind (openCompose's `kind`, or the reopened draft's). */
+    /** The letter's program kind: the reopened draft's, as the service vouches for it. */
     kind: string | null;
   }
   const composeWindows = new Map<string, ComposeEntry>();
@@ -375,14 +375,11 @@ export function create(context: AppFactoryContext) {
       subject?: string;
       body?: string;
       draftId?: string;
-      /** What the letter is, for the program that will read it (Atlas's
-       *  "atlas-directions"): kept with the draft and sent with the letter. */
-      kind?: string;
     } = {},
   ): Promise<void> {
     await loadIdentity();
     if (isRetiring()) return;
-    const { to, toName, subject, body, draftId, kind } = optsIn;
+    const { to, toName, subject, body, draftId } = optsIn;
     if (draftId) {
       for (const entry of composeWindows.values()) {
         if (entry.draftId === draftId) {
@@ -436,7 +433,7 @@ export function create(context: AppFactoryContext) {
       sent: false,
       discarded: false,
       rosterUnsub: null,
-      kind: kind || null,
+      kind: null,
     };
     composeWindows.set(sessionId, entry);
     entryRef = entry;
@@ -607,7 +604,8 @@ export function create(context: AppFactoryContext) {
     const env = (await readMessage(draftId))?.envelope;
     if (!env) return;
     entry.msgId = env.msgId || entry.msgId;
-    entry.kind = env.kind || entry.kind;
+    // Only the kind the mail service vouches for (it saved the draft with it).
+    entry.kind = env.kind;
     entry.cview.handle.setSubject(env.subject || "");
     entry.cview.handle.setBody(env.body || "");
     if (env.to) {

@@ -117,6 +117,8 @@ windows:
         tabIndex: 3
         parent: c_dock
         slot: center
+        binds:
+          backLabel: folder.value
         props:
           heightSizing: fill
           orientation: vertical

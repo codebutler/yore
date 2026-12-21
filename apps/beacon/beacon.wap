@@ -115,6 +115,7 @@ windows:
         parent: c_dock
         slot: center
         binds:
+          backLabel: BeaconView.feedName(summary.value, feed.value)
           phonePane: "composing.value || article.value != null ? \"second\" : \"first\""
         props:
           heightSizing: fill

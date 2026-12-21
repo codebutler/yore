@@ -96,8 +96,8 @@ function cloneableVnetStatus(status: ReturnType<typeof VirtualNetwork.getStatus>
     yore6: {
       enabled: status.yore6.enabled,
       activeConnections: status.yore6.activeConnections,
-      bindings: status.yore6.bindings.map(({ appId, identity, port, protocol, dnsZone }) => ({
-        appId,
+      bindings: status.yore6.bindings.map(({ owner, identity, port, protocol, dnsZone }) => ({
+        owner,
         identity,
         port,
         protocol,

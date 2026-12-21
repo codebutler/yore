@@ -221,6 +221,10 @@ export function widgetControlType(
   const keyedVia = design.slots
     .map((s) => s.via)
     .find((via): via is Extract<typeof via, { kind: "keyed" }> => via.kind === "keyed");
+  /** How its columns take designed cells (`@wren-cells`), if they do. */
+  const cellsVia = design.slots
+    .map((s) => s.via)
+    .find((via): via is Extract<typeof via, { kind: "cells" }> => via.kind === "cells");
   const rows = new Map<string, DesignRow>(design.rows.map((row) => [row.key, row]));
   const metadata = controlMetadata(design);
   const { props, defaultProps } = metadata;
@@ -287,6 +291,33 @@ export function widgetControlType(
       );
     const values: Record<string, PropValue> = {};
     const methods = widget as unknown as Record<string, ((...a: unknown[]) => unknown) | undefined>;
+    // In a designer, the cells the widget asks for (its shown rows' template
+    // columns), by row key and column, and what fills them (designCells).
+    const cells = new Map<string, Map<string, Widget>>();
+    let sketchKeys: readonly string[] = [];
+    let fillCell: ((column: string, index: number, cell: Widget) => void) | null = null;
+    if (mode === "design" && cellsVia) {
+      type CellRequest = { readonly key: string; readonly column: string; readonly cell: Widget };
+      defined(methods[cellsVia.needed], `required the @wren-cells hook ${cellsVia.needed}`).call(
+        widget,
+        (e: CellRequest) => {
+          let row = cells.get(e.key);
+          if (!row) cells.set(e.key, (row = new Map()));
+          row.set(e.column, e.cell);
+          fillCell?.(e.column, sketchKeys.indexOf(e.key), e.cell);
+        },
+      );
+      defined(
+        methods[cellsVia.released],
+        `required the @wren-cells hook ${cellsVia.released}`,
+      ).call(widget, (e: CellRequest) => {
+        cells.get(e.key)?.delete(e.column);
+        // What the designer put in it is the designer's (the template's
+        // slot box outlives any one row): the cell goes alone.
+        e.cell.replaceChildren([]);
+        e.cell.dispose();
+      });
+    }
     const read = (row: DesignRow): PropValue =>
       stored(defined(methods[row.reader], "methods[row.reader] must exist").call(widget));
     /** A widget member that is not a Properties row (a list's selectedIndex):
@@ -401,11 +432,22 @@ export function widgetControlType(
                   );
               }
               const sketch = sketchRows(design, specs, itemsBound);
+              sketchKeys = (sketch ?? []).map((r) => String(r.id));
               if (design.rowValues && sketch)
                 defined(
                   methods[design.rowValues.setter],
                   "required methods[design.rowValues.setter]",
                 ).call(widget, sketch);
+            },
+          }
+        : {}),
+      ...(mode === "design" && cellsVia
+        ? {
+            designCells: (fill: ((column: string, index: number, cell: Widget) => void) | null) => {
+              fillCell = fill;
+              if (fill)
+                for (const [key, row] of cells)
+                  for (const [column, cell] of row) fill(column, sketchKeys.indexOf(key), cell);
             },
           }
         : {}),
@@ -438,6 +480,15 @@ export function widgetControlType(
     return (name: string): Widget | null => {
       const known = made.get(name);
       if (known) return known;
+      if (cellsVia) {
+        if (name === "") return null;
+        // A template column's cell (`@wren-cells`): a box the designer puts
+        // in the column's first sketched cell (designCells), as wide as the
+        // column; its height is the template's.
+        const cell = containerWidget().relative().widthSizing("fill").minW(0);
+        made.set(name, cell);
+        return cell;
+      }
       const named = design.slots.find((s) => s.name === name && s.via.kind !== "keyed");
       if (named?.via.kind === "constructor") {
         const field = members[named.via.param];

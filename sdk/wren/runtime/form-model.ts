@@ -70,6 +70,7 @@ import {
 } from "./controls/registry.ts";
 import { CONTAINER_DESIGN, CONTROL_METADATA } from "./controls/catalog.ts";
 import { defaultSpecs, type ControlSpecs } from "./spec-model.ts";
+import { cellTemplatesOf, templateColumns } from "./repeater-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
@@ -724,6 +725,8 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
   const parents = parentMap(controls);
   const container = parent === null ? undefined : controls.find((c) => c.id === parent);
   if (container && flowOfControl(container)) return;
+  // A cell template was drawn against its column's cell, not the table.
+  if (container && cellTemplatesOf(container.type)) return;
   controls.forEach((c, i) => {
     if ((parents.get(c.id) ?? null) !== parent) return;
     const min = controlShape(c.type).minSize;
@@ -1211,12 +1214,21 @@ export function bindOf(control: ControlSpec, key: string): BindSpec | null {
 /** Replace one of a control's structured design properties (`@wren-spec`)
  *  as one immutable form edit; a key its type does not declare is left alone. */
 export function setSpec(doc: WindowDoc, id: string, key: string, value: DesignJson): WindowDoc {
-  return mapControl(doc, id, (control) =>
+  const next = mapControl(doc, id, (control) =>
     control.specs?.[key] !== undefined &&
     JSON.stringify(control.specs[key]) !== JSON.stringify(value)
       ? { ...control, specs: { ...control.specs, [key]: value } }
       : control,
   );
+  // A designed cell whose column went (or stopped being designed) goes
+  // with it, in the same change: its controls would be built nowhere.
+  const control = next === doc ? undefined : controlById(next, id);
+  if (!control || !cellTemplatesOf(control.type)) return next;
+  const columns = new Set(templateColumns(control));
+  const gone = next.controls
+    .filter((c) => c.parent === id && (c.slot === undefined || !columns.has(c.slot)))
+    .map((c) => c.id);
+  return gone.length ? deleteControls(next, gone) : next;
 }
 
 /** Bind a control's row to a formula (its stored value goes back to the

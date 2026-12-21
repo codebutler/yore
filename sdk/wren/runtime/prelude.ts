@@ -123,7 +123,10 @@ import {
   repeaterItemType,
   templateMap,
   rowsRunAcross,
+  templateColumns,
+  templateKey,
   templateOf,
+  templateUnits,
 } from "./repeater-model.ts";
 import {
   TRAY_KINDS_ALL,
@@ -179,6 +182,8 @@ function controlSpecOf(c: PreludeControl, index: number): ControlSpec {
     ...(c.slot !== undefined ? { slot: c.slot } : {}),
     props: c.props ?? {},
     ...(c.states ? { states: c.states } : {}),
+    // A table's template columns are in its specs (cellControls).
+    ...(c.specs ? { specs: c.specs } : {}),
   };
 }
 
@@ -263,7 +268,7 @@ function containerSlotsSource(): string {
           `      c.${via.member}(${s.name}Box)`,
         );
         named.push(`${wrenString(s.name)}: ${s.name}Box`);
-      } else {
+      } else if (via.kind === "keyed") {
         const args: string[] = [];
         args[via.keyIndex] = "name";
         args[via.widgetIndex] = "box";
@@ -273,7 +278,7 @@ function containerSlotsSource(): string {
     return [
       `    if (c.type.name == ${wrenString(d.widget)}) {`,
       ...made,
-      `      return [c, {${named.join(", ")}}, ${keyed}, ${wrenLiteral(d.slots.filter((x) => x.via.kind !== "keyed").map((x) => x.name))}]`,
+      `      return [c, {${named.join(", ")}}, ${keyed}, ${wrenLiteral(d.slots.filter((x) => x.via.kind === "constructor" || x.via.kind === "setter").map((x) => x.name))}]`,
       "    }",
     ].join("\n");
   });
@@ -504,6 +509,16 @@ export interface BootDesigned {
     readonly selectedFormula: string | null;
     readonly render: string;
   };
+  /** Its columns' cell templates (`@wren-cells`): each column's cells are
+   *  built per item through `member` by the template's builder (keyed by
+   *  `key`, as a Repeater's row is by its id), the template controls'
+   *  bound rows run per cell. */
+  readonly cells?: readonly {
+    readonly member: string;
+    readonly column: string;
+    readonly key: string;
+    readonly rows: readonly BootBinding[];
+  }[];
 }
 
 /** A form's controls with specs or value rows (not template controls). */
@@ -512,6 +527,7 @@ export function formDesigned(
   lookup: DesignLookup = builtinDesign,
 ): BootDesigned[] {
   const under = templateMap(controls);
+  const units = templateUnits(controls);
   return controls.flatMap((c) => {
     if (under.has(c.id)) return [];
     const design = lookup(c.type);
@@ -533,8 +549,33 @@ export function formDesigned(
             render,
           }
         : undefined;
+    // Its template columns' cells, built per item of those rows.
+    const via = design.slots.map((s) => s.via).find((v) => v.kind === "cells");
+    const cells =
+      rows && via
+        ? templateColumns(c).map((column) => {
+            const key = templateKey(c.id, column);
+            return {
+              member: via.member,
+              column,
+              key,
+              rows: bindingsOf(
+                controls.filter((t) => units.get(t.id)?.key === key),
+                (t) => t.name,
+              ).map((b) => ({ ...b, label: `${c.name}.${b.label}` })),
+            };
+          })
+        : [];
     if (!specs.length && !rows) return [];
-    return [{ id: c.id, name: c.name, specs, ...(rows ? { rows } : {}) }];
+    return [
+      {
+        id: c.id,
+        name: c.name,
+        specs,
+        ...(rows ? { rows } : {}),
+        ...(cells.length ? { cells } : {}),
+      },
+    ];
   });
 }
 
@@ -1818,10 +1859,16 @@ function bindingLine(target: string, b: BootBinding): string {
 /** A designed control's lines in `bindings_()`: each spec handed to its
  *  method, then its value rows following its Items, and its Selected cell
  *  linked to the picked row (as a template container's is). */
-function designedLines(d: BootDesigned): string[] {
+function designedLines(d: BootDesigned, unitName: string): string[] {
   const target = `this.${d.name}`;
   return [
     ...d.specs.map((s) => `      ${target}.${s.member}(${wrenLiteral(s.value)})`),
+    // Its template columns' cells, before the rows come (a cell asked for
+    // before its column has a builder stays empty).
+    ...(d.cells ?? []).map(
+      (cell) =>
+        `      ${target}.${cell.member}(${wrenString(cell.column)}) {|item, index| ${buildClassName(unitName)}.${rowBuilderName(cell.key)}(this, item, index) }`,
+    ),
     ...(d.rows
       ? [
           `      ${target}.${d.rows.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${d.rows.itemsFormula} }, ${wrenString(`${d.name}.Items`)}, ${wrenString(d.id)}) }) ${d.rows.render}`,
@@ -1863,9 +1910,9 @@ function controlWires(
   row?: { rid: string; key: string },
 ): string[] {
   const under = templateMap(form.controls ?? []);
+  const units = templateUnits(form.controls ?? []);
   return (form.controls ?? []).flatMap((c) => {
-    const rid = under.get(c.id);
-    if (row ? rid !== row.rid : rid !== undefined) return [];
+    if (row ? units.get(c.id)?.key !== row.rid : under.has(c.id)) return [];
     const target = row ? `row[${wrenString(c.name)}]` : `this.${c.name}`;
     return Object.entries(c.handlers ?? {}).map(([event, method]) => {
       const builtin = builtinControlType(c.type);
@@ -2065,9 +2112,12 @@ function boundRowsLines(
 ): string[] {
   return [
     `  rowWire_(id, row, item, ${ROW_AT}) {`,
-    ...(unit.repeaters ?? []).flatMap((r) => [
-      `    if (id == ${wrenString(r.id)}) {`,
-      ...controlWires(unit, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
+    ...[
+      ...(unit.repeaters ?? []).map((r) => r.id),
+      ...(unit.designed ?? []).flatMap((d) => (d.cells ?? []).map((cell) => cell.key)),
+    ].flatMap((rid) => [
+      `    if (id == ${wrenString(rid)}) {`,
+      ...controlWires(unit, { rid, key: "item" }).map((line) => `      ${line}`),
       "    }",
     ]),
     "  }",
@@ -2100,7 +2150,7 @@ function boundRowsLines(
     "  bindings_() {",
     "    WrenchBind_.start_(this, Fn.new {",
     ...(unit.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
-    ...(unit.designed ?? []).flatMap(designedLines),
+    ...(unit.designed ?? []).flatMap((d) => designedLines(d, unit.name)),
     // Each template container (F16 § 6): its rows follow its Items (the
     // host builds a template copy per item and this class runs rowBindings_
     // on it; with no template, a widget's own default row, when it declares
@@ -2130,7 +2180,12 @@ function boundRowsLines(
     // The formulas read `item`/`index` as names: one that reads `index`
     // reads the cell, so it follows the row.
     `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_AT}) {`,
-    ...(unit.repeaters ?? []).flatMap((r) => [
+    ...[
+      ...(unit.repeaters ?? []),
+      ...(unit.designed ?? []).flatMap((d) =>
+        (d.cells ?? []).map((cell) => ({ id: cell.key, rows: cell.rows })),
+      ),
+    ].flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
       ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, rowFormula(b))}`),
       "    }",

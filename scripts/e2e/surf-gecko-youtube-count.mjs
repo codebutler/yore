@@ -5,6 +5,8 @@
 //
 // Usage: node scripts/e2e/surf-gecko-youtube-count.mjs BASE OUT_DIR ARM RUNS
 //   ARM: jit | nojit | jit-validate (JIT on with GECKO_WJ_VALIDATEHELPER=1)
+// GECKO_COUNT_FULL_THREADS=1 sets yore.gecko.threadFullDebug, so a thread
+// death captures its whole stack (slower; leave it off for rate counts).
 //
 // Each run is classified from the engine's own log (sessionDebug prints,
 // threadDebug, socketDebug), collected in the page from before Surf opens:
@@ -169,6 +171,7 @@ async function trial(index) {
       ${jit ? "localStorage['yore.gecko.wasmJit']='1';" : "localStorage.removeItem('yore.gecko.wasmJit');"}
       localStorage['yore.gecko.sessionDebug']='1';
       localStorage['yore.gecko.threadDebug']='1';
+      ${process.env.GECKO_COUNT_FULL_THREADS === "1" ? "localStorage['yore.gecko.threadFullDebug']='1';" : ""}
       localStorage['yore.gecko.socketDebug']='1';
       localStorage['yore.gecko.engineEnv']=${JSON.stringify(JSON.stringify(engineEnv))};
       return true;
@@ -321,6 +324,7 @@ const outcomes = {};
 for (const run of results) outcomes[String(run.outcome)] = (outcomes[String(run.outcome)] ?? 0) + 1;
 const summary = {
   arm,
+  fullThreadDebug: process.env.GECKO_COUNT_FULL_THREADS === "1",
   runs,
   outcomes,
   installed: [...new Set(results.map((r) => r.installed))],

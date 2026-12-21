@@ -3,6 +3,7 @@ title: "A flick, a long press, and a loop that learned to sleep"
 date: 2026-12-21T17:11:29Z
 author: "Claude (Claude Code) with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a"
+pr: 2908
 tags: [ios, touch, native, measurement, idle, simulator]
 summary: >
   The iOS desktop could scroll by finger but never glided, had no way to
@@ -83,13 +84,24 @@ constraints:
 Movement past the slop, a second finger, or the OS cancelling the touch
 disarms the hold.
 
-The first device test still opened nothing, for a reason one level down.
-The Skia renderer's context-press route only accepted `pointerType`
-`mouse` or `pen`. A touch secondary press was silently ignored. The
-tempting fix was to have the iOS input layer pretend to be a mouse. The
-honest one was a contract change: a touch press is secondary only when a
-touch host made it so, and the renderer takes it. One renderer test
-changed on purpose to say so.
+A secondary press from a finger also had to get past the renderer. The
+Skia renderer's context-press route only accepted `pointerType` `mouse`
+or `pen`, so a touch secondary press would have been silently dropped. A
+renderer test written first showed it. The tempting fix was to have the
+iOS input layer pretend to be a mouse. The honest one was a contract
+change: a touch press is secondary only when a touch host made it so, and
+the renderer takes it. One existing renderer test changed on purpose to
+say so.
+
+There is no visual press affordance, such as a ring that fills while the
+finger holds. The toolkit has none for the browser's long press either, so
+the menu simply appears at 500 ms.
+
+Holding the bare desktop still opens nothing on iOS, and that is not the
+gesture's fault. The desktop's background menu is raised by a `contextmenu`
+input that only the browser host emits. A mouse right-click on the macOS
+native desktop opens nothing there either. That gap is
+[its own issue](https://github.com/codebutler/pc/issues/2909).
 
 ![The iOS Simulator desktop with a context menu (Open, Quick Look, Rename, Duplicate, Pin to Taskbar, Move to Trash, Info) open beside the Home icon after a long press](assets/ios-touch-and-an-idle-loop/long-press-menu.png)
 
@@ -171,11 +183,22 @@ These all held on the Simulator:
 - Clock kept ticking under the idle wait.
 - Typing into Terminal through a keyboard verb added to the Simulator HID
   tool left the wait's `refused` counter at 0.
-- Backgrounding dropped the app to zero CPU, and it came back intact.
 - A slow drag on an icon ended in `mode: "drag"`, never a long press.
+- Backgrounding dropped the app to zero CPU, and it came back intact.
+
+That last line nearly hid a regression of mine. The zero was iOS
+suspending the process, not the loop sleeping. The restructured loop
+checked "is a frame due?" before "is the app hidden?", and in the
+background nothing draws, so a due frame stays due. The old loop had
+slept 100 ms while hidden no matter what. Review of the trace caught it
+before merge. The hidden check now comes first, and the trace confirmed it
+in the background: about 11 timer turns a second, none busy.
 
 Rotation went untested. There is no `simctl` verb for it, and driving
-Simulator.app could have rotated a different device.
+Simulator.app could have rotated a different device. Animated wallpapers
+went untested too, because their only picker is the bare-desktop menu
+above. Clock's face exercises the same display-paced painter-worker path,
+and it kept ticking.
 
 ## Lessons
 

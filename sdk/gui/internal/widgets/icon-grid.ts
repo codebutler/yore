@@ -1,5 +1,6 @@
 // Semantic IconGrid widget (#950).
 
+import { pressOpens } from "../press-opens.ts";
 import { requiredValue } from "../invariant.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Style } from "../style.ts";
@@ -769,7 +770,7 @@ export class IconGrid extends Widget {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.opts.selectable !== false) this.#applySelection(new Set([id]), true);
-    if (event.clickCount > 1 || event.pointerType === "touch")
+    if (pressOpens(event))
       for (const callback of this.#openCallbacks.values()) callback(id);
     return { type: "consume" };
   }

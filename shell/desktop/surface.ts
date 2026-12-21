@@ -36,6 +36,7 @@ import {
 import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
 import { lightInkForPicture } from "./contrast.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { pressOpens } from "../../sdk/gui/internal/press-opens.ts";
 export type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 
 /** `desktopFolder` is the folder the desktop shows (`folder("desktop")`): a
@@ -392,14 +393,13 @@ export function desktopIconSurface(
         .children([glyph, label]);
       // Interactive wallpapers keep clear of the icons.
       tile.own(publishDesktopObstacle("icon", tile));
+      // One press handler opens it, so a touch double-tap (whose second tap
+      // is also a double-click) cannot open it twice.
       tile.onClick((event) => {
         select(model.id);
-        if (event.pointerType === "touch") ownIconCompletion(model.onOpen());
-        return { type: "stop-propagation" };
-      });
-      tile.onDoubleClick(() => {
+        if (!pressOpens(event)) return { type: "stop-propagation" };
         ownIconCompletion(model.onOpen());
-        return { type: "prevent-default" };
+        return { type: "consume" };
       });
       tile.onRightClick((event) => {
         select(model.id);

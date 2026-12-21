@@ -298,7 +298,7 @@ export class WebView extends Widget {
 
   /** A page scrolls inside the view, so Fill sets no floor at its width
    *  (a browser's iframe would otherwise hold it at 300 pixels). */
-  protected override scrollsOwnContent(): boolean {
+  protected override fillsWithoutContentFloor(): boolean {
     return true;
   }
 

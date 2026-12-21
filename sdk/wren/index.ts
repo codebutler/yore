@@ -417,7 +417,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           ).createWorkerVM(
             host,
             bootstrap,
-            cleanup,
+            (error) => {
+              cleanup();
+              if (error) opts.onDeath?.(error);
+            },
             debug && {
               offset: bootstrapLines,
               ...(debug.stopOnErrors ? { stopOnErrors: true } : {}),

@@ -56,8 +56,8 @@ windows:
     window:
       name: MailWindow
       text: Mail
-      width: 720
-      height: 440
+      width: 718
+      height: 388
       handlers:
         Load: formLoad
         Unload: formUnload
@@ -67,8 +67,8 @@ windows:
         name: root
         x: 0
         y: 0
-        width: 720
-        height: 440
+        width: 718
+        height: 388
         tabIndex: 0
         props:
           flow: column
@@ -77,8 +77,8 @@ windows:
       - id: c_split
         type: SplitView
         name: split
-        width: 720
-        height: 414
+        width: 718
+        height: 362
         tabIndex: 1
         parent: c_root
         props:
@@ -172,7 +172,7 @@ windows:
         slot: b
         props:
           flow: column
-          gap: 4
+          gap: 2
           heightSizing: fill
           padding: 10
           widthSizing: fill
@@ -190,13 +190,14 @@ windows:
           heightSizing: fill
           text: Select a message to preview.
           textAlign: center
-          verticalAlignment: middle
+          verticalAlignment: top
+          padding: 24 8
           widthSizing: fill
       - id: c_fromRow
         type: Box
         name: fromRow
         width: 560
-        height: 22
+        height: 18
         tabIndex: 7
         parent: c_reader
         binds:
@@ -217,6 +218,7 @@ windows:
           font: default bold
           foreground: foreground@0.7
           text: "From:"
+          widthSizing: hug
       - id: c_from
         type: Button
         name: fromButton
@@ -232,12 +234,13 @@ windows:
           foreground: accent
           look: ghost
           padding: 0
+          widthSizing: hug
           tooltip: Save the sender to the Address Book, or open their card
       - id: c_toRow
         type: Box
         name: toRow
         width: 560
-        height: 22
+        height: 18
         tabIndex: 10
         parent: c_reader
         binds:
@@ -258,6 +261,7 @@ windows:
           font: default bold
           foreground: foreground@0.7
           text: "To:"
+          widthSizing: hug
       - id: c_to
         type: Text
         name: toText
@@ -275,7 +279,7 @@ windows:
         type: Box
         name: subjectRow
         width: 560
-        height: 22
+        height: 18
         tabIndex: 13
         parent: c_reader
         binds:
@@ -296,6 +300,7 @@ windows:
           font: default bold
           foreground: foreground@0.7
           text: "Subject:"
+          widthSizing: hug
       - id: c_subject
         type: Text
         name: subjectText
@@ -343,8 +348,9 @@ windows:
         tabIndex: 18
         parent: c_reader
         binds:
-          visible: picked.value != null && picked.value.envelope.kind == null
+          visible: picked.value != null
         props:
+          flow: column
           heightSizing: fill
           scrolling: vertical
           widthSizing: fill
@@ -357,6 +363,7 @@ windows:
         parent: c_bodyPane
         binds:
           text: "picked.value == null ? \"\" : picked.value.envelope.body"
+          visible: picked.value != null && picked.value.envelope.kind == null
         props:
           heightSizing: hug
           selectable: true
@@ -367,16 +374,16 @@ windows:
         width: 560
         height: 100
         tabIndex: 20
-        parent: c_reader
+        parent: c_bodyPane
         binds:
           visible: picked.value != null && picked.value.envelope.kind != null
         props:
-          heightSizing: fill
+          heightSizing: hug
           widthSizing: fill
       - id: c_status
         type: StatusBar
         name: statusBar
-        width: 720
+        width: 718
         height: 26
         tabIndex: 21
         parent: c_root
@@ -392,6 +399,8 @@ windows:
         props:
           foreground: foreground@0.6
           text: "Your address:"
+          padding: 0 6 0 0
+          widthSizing: hug
       - id: c_address
         type: Text
         name: addressText
@@ -418,9 +427,11 @@ windows:
         handlers:
           Click: copyClick
         props:
+          text: ""
           iconName: copy
           look: tool
           tooltip: Copy full pubkey
+          ariaLabel: Copy full pubkey
     tray:
       - id: t_folder
         kind: Signal

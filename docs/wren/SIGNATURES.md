@@ -3628,6 +3628,53 @@ A badge's label: what it shows inside its icon, what it reads as aloud, and its 
 - `spoken` — `spoken as String`. What the badge reads as aloud.
 - `labelColor` — `labelColor as ThemeColor or Null`. The label's colour; the range's foreground when absent.
 
+## Table (class is Widget, import "gui/table")
+
+Tables of rows and cells: `Table` and the parts it makes (`TableHead`, `TableBody`, `TableRow`, `TableCell`, `TableHeaderCell`).
+
+- `static new()` (Wren) — `new()`. Makes an empty table.
+- `head()` → `gui/table.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
+- `body()` → `gui/table.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
+- `fixedLayout()` → `gui/table.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
+
+## TableBody (class is Widget, import "gui/table")
+
+The body rows of a table: made by its table (`Table.body()`).
+
+- `row()` → `gui/table.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableCell (class is Widget, import "gui/table")
+
+One cell of a table row: made by its row (`cell()`).
+
+- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
+- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
+- `columnSpan()` → `gui/table.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
+- `columnSpan(_)` → `gui/table.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
+- `getColumnSpan()` → `gui/table.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
+
+## TableHead (class is Widget, import "gui/table")
+
+The header rows of a table: made by its table (`Table.head()`).
+
+- `row()` → `gui/table.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableHeaderCell (class is Widget, import "gui/table")
+
+A header cell, the caption of a column (or row): made by its row (`headerCell()`).
+
+- `dataHeader()` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+- `dataHeader(_)` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+
+## TableRow (class is Widget, import "gui/table")
+
+One row of a table: made by its head or body (`row()`).
+
+- `cell()` → `gui/table.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `cell(_)` → `gui/table.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `headerCell()` → `gui/table.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+- `headerCell(_)` → `gui/table.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+
 ## ToolbarItem (class, import "gui/toolbar-item")
 
 A widget an app offers for its window's toolbar beside its commands: a search field, a zoom picker, anything that is not one button.
@@ -4764,53 +4811,6 @@ A tab control: a strip of tabs over the pages they show, one widget.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.
-
-## Table (class is Widget, import "gui/toolkit")
-
-A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.
-
-- `static new()` (Wren) — `new()`. Makes an empty table.
-- `head()` → `gui/toolkit.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
-- `body()` → `gui/toolkit.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
-- `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
-
-## TableBody (class is Widget, import "gui/toolkit")
-
-The body rows of a table: made by its table (`Table.body()`).
-
-- `row()` → `gui/toolkit.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableCell (class is Widget, import "gui/toolkit")
-
-One cell of a table row: made by its row (`cell()`).
-
-- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
-- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
-- `columnSpan()` → `gui/toolkit.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
-- `columnSpan(_)` → `gui/toolkit.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
-- `getColumnSpan()` → `gui/toolkit.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
-
-## TableHead (class is Widget, import "gui/toolkit")
-
-The header rows of a table: made by its table (`Table.head()`).
-
-- `row()` → `gui/toolkit.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableHeaderCell (class is Widget, import "gui/toolkit")
-
-A header cell, the caption of a column (or row): made by its row (`headerCell()`).
-
-- `dataHeader()` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-- `dataHeader(_)` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-
-## TableRow (class is Widget, import "gui/toolkit")
-
-One row of a table: made by its head or body (`row()`).
-
-- `cell()` → `gui/toolkit.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `cell(_)` → `gui/toolkit.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `headerCell()` → `gui/toolkit.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
-- `headerCell(_)` → `gui/toolkit.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
 
 ## TextArea (class is TextControl, import "gui/toolkit")
 

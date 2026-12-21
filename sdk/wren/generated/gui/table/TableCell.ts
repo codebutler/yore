@@ -3,11 +3,11 @@
 
 import { defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const TableCell = defineClass("TableCell", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.TableCell",
+  module: "gui/table",
+  wire: "gui/table.TableCell",
   description: "One cell of a table row: made by its row (`cell()`).",
   docs: "",
   extends: Widget,

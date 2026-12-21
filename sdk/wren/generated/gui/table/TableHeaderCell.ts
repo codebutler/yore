@@ -3,11 +3,11 @@
 
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const TableHeaderCell = defineClass("TableHeaderCell", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.TableHeaderCell",
+  module: "gui/table",
+  wire: "gui/table.TableHeaderCell",
   description: "A header cell, the caption of a column (or row): made by its row (`headerCell()`).",
   docs: "",
   extends: Widget,

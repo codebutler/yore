@@ -23,6 +23,7 @@ import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
+import { MODULE as m_gui_table } from "./gui/table/index.ts";
 import { MODULE as m_gui_toolbar_item } from "./gui/toolbar-item/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
@@ -106,6 +107,7 @@ export const GENERATED_MODULES = [
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
+  m_gui_table,
   m_gui_toolbar_item,
   m_gui_toolkit,
   m_gui_tools,

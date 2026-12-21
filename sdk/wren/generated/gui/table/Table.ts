@@ -5,14 +5,14 @@ import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TableBody } from "./TableBody.ts";
 import { TableHead } from "./TableHead.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Table = defineClass("Table", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Table",
+  module: "gui/table",
+  wire: "gui/table.Table",
   description:
-    "A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.",
-  docs: '```wren\nimport "gui/toolkit" for Table\nvar t = Table.new()\nvar head = t.head().row()\nhead.headerCell("Name")\nhead.headerCell("Age")\nvar row = t.body().row()\nrow.cell("Ada")\nrow.cell("36")\n```',
+    "Tables of rows and cells: `Table` and the parts it makes (`TableHead`, `TableBody`, `TableRow`, `TableCell`, `TableHeaderCell`).",
+  docs: 'They are widgets like any other (`gui/toolkit`\'s `Widget` is their base);\nthis module only groups them. A table of records the user sorts and\npicks from is `gui/lists`\'s `DataTable`.\n\n```wren\nimport "gui/table" for Table\nvar t = Table.new()\nt.body().row().cell("Ada")\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty table.", { host: true }) },
   methods: {

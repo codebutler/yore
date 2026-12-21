@@ -4,11 +4,11 @@
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TableRow } from "./TableRow.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const TableHead = defineClass("TableHead", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.TableHead",
+  module: "gui/table",
+  wire: "gui/table.TableHead",
   description: "The header rows of a table: made by its table (`Table.head()`).",
   docs: "",
   extends: Widget,

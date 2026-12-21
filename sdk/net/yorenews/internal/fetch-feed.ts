@@ -28,12 +28,32 @@ function absolutizeIfRelative(url: string | undefined, base: URL): string | unde
   return resolveUrl(url, base);
 }
 
-async function fillOutOfLineContent(item: RssItem, base: URL): Promise<void> {
+/** What a feed loader answers: the part of a fetch Response the reader reads. */
+export interface FeedReply {
+  readonly ok: boolean;
+  readonly status: number;
+  text(): Promise<string>;
+}
+
+/** Loads one address (the feed, or an entry's out-of-line body). */
+export type FeedLoader = (url: string) => Promise<FeedReply>;
+
+/** Where a feed is loaded from: the web, and the site's root by default. */
+export interface FeedSource {
+  /** Loads an address; `fetch` without the cache by default. */
+  readonly load?: FeedLoader;
+  /** The site's root a relative feed resolves against (this module's site by default). */
+  readonly root?: string;
+}
+
+const webLoad: FeedLoader = (url) => fetch(url, { cache: "no-cache" });
+
+async function fillOutOfLineContent(item: RssItem, base: URL, load: FeedLoader): Promise<void> {
   const src = item.contentSrc;
   if (!src) return;
   try {
     const srcUrl = resolveUrl(src, base);
-    const res = await fetch(srcUrl, { cache: "no-cache" });
+    const res = await load(srcUrl);
     if (!res.ok) return;
     const raw = await res.text();
     if (looksLikeMarkdown(item.contentType || "", src)) {
@@ -63,15 +83,16 @@ const SITE_ROOT = new URL("../../../../", import.meta.url);
  * items. Throws on network/HTTP failure of the feed itself — a missing
  * out-of-line body degrades to the entry's summary.
  */
-export async function fetchRssFeed(url: string): Promise<RssFeed> {
+export async function fetchRssFeed(url: string, source: FeedSource = {}): Promise<RssFeed> {
+  const load = source.load ?? webLoad;
   // A relative feed (the built-in dev blog, "blog/feed.xml") is the site's
   // own: resolve it against the site root this module is served from, not
   // the page. The native desktop has no page, and its fetch refused it.
-  const base = new URL(url, SITE_ROOT);
-  const res = await fetch(base, { cache: "no-cache" });
+  const base = new URL(url, source.root ?? SITE_ROOT);
+  const res = await load(base.href);
   if (!res.ok) throw new Error(`HTTP ${String(res.status)} loading ${url}`);
   const feed = parseRssFeed(await res.text(), url);
-  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base)));
+  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base, load)));
   const resolve = (rel: string) => resolveUrl(rel, base);
   for (const item of feed.items) {
     if (item.format === "html") item.body = absolutizeItemHtml(item.body, resolve);

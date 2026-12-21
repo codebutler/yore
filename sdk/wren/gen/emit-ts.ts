@@ -965,7 +965,9 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (t.k === "void") return expr;
   if (!t.optional) return inner(expr);
-  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") {
+  // A value or record holding handles is converted when present, like a handle.
+  const converts = (t.k === "value" || t.k === "record") && carriesHandle(t, cx);
+  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes" && !converts) {
     cx.helpers.add("nul");
     return `nul(${expr})`;
   }

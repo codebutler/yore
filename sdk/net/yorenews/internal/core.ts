@@ -98,6 +98,8 @@ interface RosterPeer {
 export interface NewsCore {
   start(): Promise<void>;
   stop(): void;
+  /** Whether background work, or a change not yet announced, is under way. */
+  busy(): boolean;
   onChange(handler: (change: NewsChange) => void): () => void;
   summary(): NewsSummary;
   headlines(feed: string, query: string): NewsHeadline[];
@@ -259,10 +261,17 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     return maybeBackfill(rosterList(), subSet(), posts(), backfilled, backfillFrom);
   }
 
+  /** Background steps still running (a post arriving, a backfill, a feed loading). */
+  let running = 0;
   function background(step: Promise<unknown>, what: string): void {
-    step.catch((error: unknown) => {
-      deps.warn(`[yorenews] ${what} failed`, error);
-    });
+    running++;
+    step
+      .catch((error: unknown) => {
+        deps.warn(`[yorenews] ${what} failed`, error);
+      })
+      .finally(() => {
+        running--;
+      });
   }
 
   function wire(joined: NewsRoom): void {
@@ -458,6 +467,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     start() {
       return (starting ??= start());
     },
+    busy: () => running > 0 || queued !== null,
     stop() {
       stopped = true;
       room?.leave();
@@ -560,7 +570,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
         return text;
       }
       const pubkey = parseFollowTarget(text);
-      if (!pubkey) throw new Error("That doesn't look like a feed pubkey, follow link, or RSS URL.");
+      if (!pubkey)
+        throw new Error("That doesn't look like a feed pubkey, follow link, or RSS URL.");
       if (pubkey === me.pubkey) throw new Error("That's your own feed.");
       await followPeer(pubkey);
       return pubkey;

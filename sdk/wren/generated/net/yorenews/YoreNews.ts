@@ -10,7 +10,7 @@ export const YoreNews = defineService("YoreNews", {
   wire: "net/yorenews.YoreNews",
   description:
     "YoreNews: read the feeds the user follows — people on YoreNet and RSS feeds — and publish to the user's own.",
-  docs: 'A YoreNet feed is a person: their posts are signed with their key, sent\nto followers online, and caught up from them when they reconnect. An RSS\nor Atom feed is a URL that is loaded over the web. The desktop\'s own\nDevelopment Blog is followed from the start. Every post, read mark and\nfollowed feed is kept on this desktop, so the reader works offline. The\nfirst time a program opens YoreNews, the user is asked whether it may\nread and post news as them.\n\n```wren\nimport "net/yorenews" for YoreNews\nvar news = YoreNews.open()\nnews.onChange {|e| if (e.posts) System.print("new posts") }\nSystem.print(news.summary().feeds.count >= 0) //> true\nnews.close()\n```',
+  docs: 'A YoreNet feed is a person: their posts are signed with their key, sent\nto followers online, and caught up from them when they reconnect. An RSS\nor Atom feed is a URL that is loaded over the web. The desktop\'s own\nDevelopment Blog is followed from the start. Every post, read mark and\nfollowed feed is kept on this desktop, so the reader works offline. The\nfirst time a program opens YoreNews, the user is asked whether it may\nread and post news as them.\n\n```wren\nimport "net/yorenews" for YoreNews\nvar news = YoreNews.open()\nnews.onChange {|e|\n  if (e.posts) System.print("new posts")\n}\nSystem.print(news.summary().feeds.count >= 0) //> true\nnews.close()\n```',
   methods: {
     open: method(
       {},

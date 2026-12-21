@@ -21,7 +21,9 @@
  * ```wren
  * import "net/yorenews" for YoreNews
  * var news = YoreNews.open()
- * news.onChange {|e| if (e.posts) System.print("new posts") }
+ * news.onChange {|e|
+ *   if (e.posts) System.print("new posts")
+ * }
  * System.print(news.summary().feeds.count >= 0) //> true
  * news.close()
  * ```

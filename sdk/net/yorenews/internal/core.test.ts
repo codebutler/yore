@@ -183,7 +183,9 @@ describe("two desktops in one room", () => {
     await settle();
     expect(reader.headlines("public", "").map((h) => h.title)).toEqual(["From native"]);
     expect(reader.article(post.id)?.followable).toBe(true);
-    expect(reader.postLink(post.id)).toContain(encodeURIComponent(`beacon:post?k=${author.pubkey}`));
+    expect(reader.postLink(post.id)).toContain(
+      encodeURIComponent(`beacon:post?k=${author.pubkey}`),
+    );
     reader.stop();
   });
 

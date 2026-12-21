@@ -31,7 +31,8 @@ export const membersNewsReader = (o: M.NewsReader): ClassImpl<typeof D.NewsReade
       },
       article: (a, _c) => {
         const r = o.article(a.id);
-        return nul(r);
+        return ((value) =>
+          value == null ? null : ((value == null ? value : out_NewsArticle(value)) as never))(r);
       },
       preview: (a, _c) => {
         const r = o.preview(a.title, a.body);

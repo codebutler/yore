@@ -29,6 +29,7 @@ import type { CodeEditorSelection as U_CodeEditorSelection } from "../../../../p
 import type { CodeEditorSelectionRange as U_CodeEditorSelectionRange } from "../../../../platform/renderer/code-editor-contract.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { ListItem as U_ListItem } from "../../../../gui/styled-document.ts";
+import type { RichTextSelection as U_RichTextSelection } from "../../../../platform/renderer/rich-text-contract.ts";
 import type { StyledDocument as U_StyledDocument } from "../../../../gui/styled-document.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
@@ -513,7 +514,10 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       length: (_a, _c) => o.length(),
       selection: (_a, _c) => {
         const r = o.selection();
-        return nul(r);
+        return ((value) =>
+          value == null ? null : ((value == null ? value : out_RichTextSelection(value)) as never))(
+          r,
+        );
       },
       select: (a, _c) => {
         o.select(compact(a.selection));
@@ -628,7 +632,12 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         o.onContextMenu((p0) => {
           fire({
             e: {
-              selection: nul(p0.selection),
+              selection: ((value) =>
+                value == null
+                  ? null
+                  : ((value == null ? value : out_RichTextSelection(value)) as never))(
+                p0.selection,
+              ),
               selectedText: p0.selectedText,
               link: nul(p0.link),
               embed: nul(p0.embed),
@@ -1162,6 +1171,12 @@ function out_CodeEditorSelectionRange(v: unknown): unknown {
 function out_ListItem(v: unknown): unknown {
   const r = v as U_ListItem;
   return { ...r, blocks: r.blocks.map((x) => out_Block(x)) };
+}
+function out_RichTextSelection(v: unknown): unknown {
+  const r = v as U_RichTextSelection & {
+    source?: Parameters<typeof wrapRichTextEditor.wrap>[0] | null;
+  };
+  return { ...r, source: r.source == null ? r.source : wrapRichTextEditor.wrap(r.source) };
 }
 function out_StyledDocument(v: unknown): unknown {
   const r = v as U_StyledDocument;

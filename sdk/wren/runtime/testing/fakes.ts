@@ -44,6 +44,7 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import { createTestContacts } from "../test-contacts.ts";
+import { createTestNews, type TestNews } from "../test-news.ts";
 import {
   cleanContactCard,
   EMPTY_CONTACT_CARD,
@@ -293,6 +294,8 @@ export interface FakeHubs {
   readonly sessions: TestSessionHub;
   readonly shelf: TestShelf;
   readonly sharing: TestSharing;
+  /** YoreNews: the program's reader and the desktops FakeNet.news brings in. */
+  readonly news: TestNews;
 }
 
 /** What `Fake.*` in a Wren test reads (FakeSet), and what the runner and
@@ -376,6 +379,13 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
   const contacts = own(undefined, () => createTestContacts(() => nowMs));
+  const news = own(undefined, () =>
+    createTestNews({
+      screenName: card.screenName,
+      now: () => nowMs,
+      http: (url) => http.reply(url),
+    }),
+  );
   /** Deliver everything the room, chat and session hubs have set off: true
    *  when something was. */
   const drainNetwork = async () =>
@@ -827,6 +837,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     ...shelf.bindings,
     sharing.binding,
     contacts.binding,
+    news.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {
       me: () => card,
@@ -881,6 +892,39 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     if (born !== generation) throw new Error(`${what} belongs to a test that has ended.`);
   };
   const net: NetFakeSet = {
+    news: {
+      async peer(name) {
+        const born = generation;
+        const label = `FakeNewsPeer "${name}"`;
+        const peer = await news.peer(name);
+        await news.settle();
+        await quiesce("FakeNet.news.peer");
+        return {
+          name: peer.name,
+          pubkey: peer.pubkey,
+          get joined() {
+            return born === generation && peer.joined;
+          },
+          async post(title, body) {
+            alive(born, label);
+            const id = await peer.publish(title, body);
+            await news.settle();
+            await quiesce("FakeNewsPeer.post");
+            return id;
+          },
+          async received() {
+            alive(born, label);
+            return (await peer.received()).map((h) => h.title);
+          },
+          async leave() {
+            alive(born, label);
+            peer.leave();
+            await news.settle();
+            await quiesce("FakeNewsPeer.leave");
+          },
+        };
+      },
+    },
     sockets: {
       listen(port) {
         const born = generation;
@@ -1056,7 +1100,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     timers,
-    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing },
+    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing, news },
     drainNetwork,
     networkDeliveries,
     mail: {

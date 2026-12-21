@@ -7573,6 +7573,7 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static chat` → `net/testing.FakeNet.chat` — `chat as FakeChat (read-only)`. The test's chat: other people in the program's `Chat` rooms, and what was said there.
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
 - `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
+- `static news` → `net/testing.FakeNet.news` — `news as FakeNews (read-only)`. The test's YoreNews: other desktops publishing feeds, for the program's `YoreNews` reader.
 
 ## FakeSockets (class, import "net/testing")
 
@@ -7640,6 +7641,23 @@ The YoreLink of a test: join the program's sessions as someone else, or host one
 - `host(_)` → `net/testing.FakeSessions.host` — `host(screenName as String) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `host(_,_)` → `net/testing.FakeSessions.host` — `host(screenName as String, options as FakeHostOptions) as Session`. Hosts a session as someone named `screenName`, for the program to join with its invite.
 - `sync()` → `net/testing.FakeSessions.sync` — `sync()`. Waits until the edits the test made on its sessions have reached the program, and the program's `onChange` blocks have run.
+
+## FakeNews (class, import "net/testing")
+
+The YoreNews of a test: bring in other desktops, each with a feed of its own.
+
+- `peer(_)` → `net/testing.FakeNews.peer` — `peer(name as String) as FakeNewsPeer`. Another desktop, whose user is called `name`, joins YoreNews; the call waits until the program has heard it.
+
+## FakeNewsPeer (class, import "net/testing")
+
+Another desktop on the test's YoreNews: publish to its feed, and read what reached it.
+
+- `name` → `net/testing.FakeNewsPeer.name` — `name as String (read-only)`. Their screen name.
+- `pubkey` → `net/testing.FakeNewsPeer.pubkey` — `pubkey as String (read-only)`. Their key: the id of their feed, what the program follows.
+- `joined` → `net/testing.FakeNewsPeer.joined` — `joined as Bool (read-only)`. Whether they are still on YoreNews.
+- `post(_,_)` → `net/testing.FakeNewsPeer.post` — `post(title as String, body as String) as String`. Publishes a post to their feed and waits until the program has handled it; returns the post's id.
+- `received()` → `net/testing.FakeNewsPeer.received` — `received() as List(of String)`. The titles of the posts this desktop has from others (the program's among them), newest first.
+- `leave()` → `net/testing.FakeNewsPeer.leave` — `leave()`. Leaves YoreNews, and waits until the program has heard it.
 
 ## FakeRoomMessage (value, import "net/testing")
 

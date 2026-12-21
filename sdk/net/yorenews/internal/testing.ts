@@ -45,10 +45,17 @@ export function testNewsRoom() {
     joined: boolean;
   }
   const members: Member[] = [];
+  let inFlight = 0;
   const later = (fn: () => void) => {
-    queueMicrotask(fn);
+    inFlight++;
+    queueMicrotask(() => {
+      inFlight--;
+      fn();
+    });
   };
   return {
+    /** Whether a message, join or leave is still on its way. */
+    pending: () => inFlight > 0,
     /** `peerId` joins: the members already in the room hear it. */
     member(peerId: string): TestNewsRoomMember {
       const me: Member = { peerId, channels: new Map(), joins: [], leaves: [], joined: true };

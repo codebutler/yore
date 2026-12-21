@@ -70,6 +70,9 @@ function harness(options: { shielded?: () => boolean } = {}) {
       },
     },
     admission: { current: () => true },
+    // A clock that never moves: no long press or fling fires mid-test.
+    clock: { now: () => 0, frame: () => () => {}, delay: () => () => {} },
+    reducedMotion: () => true,
     background: () => true,
     capture() {},
     text() {},

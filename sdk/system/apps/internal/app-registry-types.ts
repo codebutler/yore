@@ -156,7 +156,7 @@ export interface CreatableFile extends AppCreateSpec {
 }
 
 export interface AppCredit {
-  /** Project or library name (e.g. "Chocolate Doom", "PDF.js", "Ruffle"). */
+  /** Project or library name (e.g. "Chocolate Doom", "PDFium", "Ruffle"). */
   readonly name: string;
   /** Optional version or release string (e.g. "2.9.1", "5.7.284"). */
   readonly version?: string;

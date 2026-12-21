@@ -4,7 +4,7 @@
 // pixels (drawn off this thread) and its text runs. The pixels go into a
 // canvas through an ImageBitmap; the runs become a layer of transparent text
 // over it, which the browser selects and copies; Find's ranges are boxes
-// drawn under that text from the same runs (pdf-text-geometry.ts), so where a
+// painted into a canvas between the two from the same runs (pdf-text-geometry.ts), so where a
 // match is marked, and where the current one is reported, is what Skia says.
 // Which pages are drawn, when, how they are laid out, zoom, fit and Find are
 // the shared viewer's (sdk/gui PdfPages and app-owned previews).
@@ -17,6 +17,7 @@ import {
   type PdfPageState,
 } from "../pdf-page-contract.ts";
 import { boxBounds, rangeBoxes, type TextBox } from "../pdf-text-geometry.ts";
+import { onThemeChange } from "./terminal-theme.ts";
 
 /** The canvas backing scale is capped to bound memory. */
 const MAX_DPR = 2;
@@ -25,11 +26,14 @@ const MAX_DPR = 2;
  *  the width PDFium measured, so its glyphs land near the page's. */
 const TEXT_FONT = "sans-serif";
 
-// Selection colours the text layer's spans cannot carry inline. Adopted
-// once per root (a window body's shadow root) by the first page that lays
-// its text out there.
+// Selection colours the text layer's spans cannot carry inline, and its
+// line breaks made selectable (the base sheet makes chrome unselectable, and
+// a break a selection skips copies two lines as one). Adopted once per root
+// (a window body's shadow root) by the first page that lays its text out
+// there.
 const TEXT_LAYER_CSS = `
 .yore-pdf-text ::selection { background: rgb(var(--c-accent) / 0.3); }
+.yore-pdf-text br { user-select: text; -webkit-user-select: text; }
 .yore-pdf-text br::selection { background: transparent; }
 `;
 
@@ -119,14 +123,41 @@ function textLayer(doc: Document, runs: readonly PdfTextRun[], scale: number): H
   return layer;
 }
 
-function markBox(doc: Document, box: TextBox, current: boolean): HTMLElement {
-  const mark = doc.createElement("div");
-  mark.style.cssText =
-    `position:absolute;left:${String(box.left)}px;top:${String(box.top)}px;` +
-    `width:${String(box.width)}px;height:${String(box.height)}px;` +
-    `transform-origin:0 0;transform:rotate(${String(box.angle)}rad);border-radius:2px;` +
-    `pointer-events:none;background-color:rgb(var(--c-accent) / ${current ? "0.65" : "0.35"});`;
-  return mark;
+/** Paints Find's `boxes` (page CSS pixels) into `canvas`, a layer over the
+ *  page as large as it. The marks are pixels, not elements: the desktop
+ *  compositor draws a window's canvases over the rest of its content
+ *  (`paintDescendantCanvases`), so an element mark between the page canvas
+ *  and the text layer would be covered by the page; a second canvas after
+ *  it is drawn after it. The accent is read when the marks are painted, and
+ *  they are painted again when the theme or accent changes. */
+function paintMarks(
+  canvas: HTMLCanvasElement,
+  boxes: readonly { box: TextBox; current: boolean }[],
+  width: number,
+  height: number,
+  ratio: number,
+): void {
+  const pixelWidth = Math.max(1, Math.round(width * ratio));
+  const pixelHeight = Math.max(1, Math.round(height * ratio));
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  canvas.style.width = `${String(width)}px`;
+  canvas.style.height = `${String(height)}px`;
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  if (!boxes.length) return;
+  const accent = getComputedStyle(canvas).getPropertyValue("--c-accent").trim() || "0 0 0";
+  for (const { box, current } of boxes) {
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.translate(box.left, box.top);
+    g.rotate(box.angle);
+    g.fillStyle = `rgb(${accent} / ${current ? "0.65" : "0.35"})`;
+    g.beginPath();
+    g.roundRect(0, 0, box.width, box.height, 2);
+    g.fill();
+  }
 }
 
 /** A `pdf-page` realized in `host` (its element, sized by layout). */
@@ -139,14 +170,16 @@ export function createPdfPageSurface(
   let state: PdfPageState = PDF_PAGE_DEFAULT;
   let token = 0;
   let runs: readonly PdfTextRun[] | null = null;
-  const marks = doc.createElement("div");
-  marks.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:1;";
+  const marks = doc.createElement("canvas");
+  marks.style.cssText =
+    "display:block;position:absolute;left:0;top:0;pointer-events:none;z-index:1;";
+  // The page's size in CSS pixels and the backing ratio, for the marks.
+  let size = { width: 0, height: 0, ratio: 1 };
   let disposed = false;
 
   function clear(): void {
     token++;
     runs = null;
-    marks.replaceChildren();
     host.replaceChildren();
   }
 
@@ -155,7 +188,7 @@ export function createPdfPageSurface(
     // but its text and marks no longer fit.
     const own = ++token;
     runs = null;
-    marks.replaceChildren();
+    marks.remove();
     const { document: id, page, scale, text } = state;
     if (id === null) {
       host.replaceChildren();
@@ -176,6 +209,7 @@ export function createPdfPageSurface(
         return;
       }
       adoptTextLayerCss(host);
+      size = { width: pixels.width / ratio, height: pixels.height / ratio, ratio };
       host.replaceChildren(canvas, marks, textLayer(doc, pageRuns, scale));
       runs = pageRuns;
       applyHighlights();
@@ -185,16 +219,17 @@ export function createPdfPageSurface(
   }
 
   function applyHighlights(): void {
-    marks.replaceChildren();
     const pageRuns = runs;
     if (!pageRuns) return;
     const { highlights, current, scale } = state;
     let currentBoxes: TextBox[] = [];
+    const painted: { box: TextBox; current: boolean }[] = [];
     highlights.forEach((range, index) => {
       const boxes = rangeBoxes(pageRuns, range, scale);
       if (index === current) currentBoxes = boxes;
-      for (const box of boxes) marks.append(markBox(doc, box, index === current));
+      for (const box of boxes) painted.push({ box, current: index === current });
     });
+    paintMarks(marks, painted, size.width, size.height, size.ratio);
     if (!currentBoxes.length) return;
     const bounds = currentBoxes.map(boxBounds);
     const top = Math.min(...bounds.map((b) => b.top));
@@ -223,6 +258,9 @@ export function createPdfPageSurface(
       applyHighlights();
   }
 
+  // Pixels do not follow the accent variable as an element's colour would.
+  const unwatchTheme = onThemeChange(applyHighlights);
+
   update(initial);
 
   return {
@@ -230,6 +268,7 @@ export function createPdfPageSurface(
     dispose() {
       if (disposed) return;
       clear();
+      unwatchTheme();
       disposed = true;
     },
   };

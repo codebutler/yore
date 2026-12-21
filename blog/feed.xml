@@ -40,6 +40,21 @@
     <content type="text/markdown" src="2026-12-20-disk-usage-as-a-project.md"/>
   </entry>
   <entry>
+    <title>Making Yore genuinely usable on a phone</title>
+    <id>2026-12-17-making-yore-mobile-friendly</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-17-making-yore-mobile-friendly.md"/>
+    <published>2026-12-18T00:18:55Z</published>
+    <updated>2026-12-18T00:18:55Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="mobile"/>
+    <category term="ui"/>
+    <category term="toolkit"/>
+    <category term="shell"/>
+    <category term="apps"/>
+    <summary>Yore already had a phone flag, a top taskbar, and maximized windows, yet real 390×844 sessions exposed zero-pixel center panes, invisible Quick Launch pins, ghost-clicking long-presses, and missing virtual-keyboard plumbing. A three-wave audit, parallel build, and integration pass fixed the system from viewport meta to individual apps without touching desktop layout.</summary>
+    <content type="text/markdown" src="2026-12-17-making-yore-mobile-friendly.md"/>
+  </entry>
+  <entry>
     <title>Scoping PR unit tests by reverse import graph</title>
     <id>2026-12-14-scoping-ci-tests-by-import-graph</id>
     <link rel="alternate" type="text/markdown" href="2026-12-14-scoping-ci-tests-by-import-graph.md"/>

@@ -304,7 +304,12 @@ if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2);
   if (command === "snapshot" && args[0]) {
     writeFileSync(args[0], JSON.stringify(snapshotTemplateSources(), null, 2) + "\n");
-  } else if (command === "seal" && args[0] && args[1] && (args[2] === "sim" || args[2] === "device")) {
+  } else if (
+    command === "seal" &&
+    args[0] &&
+    args[1] &&
+    (args[2] === "sim" || args[2] === "device")
+  ) {
     const snapshot = snapshotSchema.parse(JSON.parse(readFileSync(args[0], "utf8")));
     const stamp = sealTemplate(snapshot, resolve(args[1]), args[2]);
     console.log(

@@ -5203,6 +5203,8 @@ pub unsafe extern "C" fn ys_host_text_input(
         // a restart re-adds the keyboard's text field.
         if !unsafe { SDL_TextInputActive(win) } || host.text_input_traits.get() != enabled {
             start_text_input(win, enabled)?;
+            #[cfg(target_os = "ios")]
+            set_smart_text_traits(win, enabled & 2 != 0);
             host.text_input_traits.set(enabled);
         }
         Ok(1)
@@ -5250,6 +5252,51 @@ fn start_text_input(win: *mut SDL_Window, word: c_int) -> Result<(), String> {
     match error {
         None => Ok(()),
         Some(error) => Err(error),
+    }
+}
+
+/// UIKit's smart quotes, smart dashes and smart insert/delete on SDL's
+/// keyboard text field, which SDL's text input properties do not cover:
+/// off for verbatim text (a typed `"` stays `"`, `--` stays `--`), the
+/// system's default otherwise. SDL adds the field to its root view
+/// controller's view; the keyboard reads the traits again on
+/// `reloadInputViews`.
+#[cfg(target_os = "ios")]
+fn set_smart_text_traits(win: *mut SDL_Window, verbatim: bool) {
+    // UITextSmart*Type: 0 default, 1 no.
+    let value: isize = if verbatim { 1 } else { 0 };
+    unsafe {
+        let props = SDL_GetWindowProperties(win);
+        let window = SDL_GetPointerProperty(
+            props,
+            SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER.as_ptr(),
+            ptr::null_mut(),
+        ) as *mut AnyObject;
+        if window.is_null() {
+            return;
+        }
+        let controller: *mut AnyObject = msg_send![window, rootViewController];
+        if controller.is_null() {
+            return;
+        }
+        let view: *mut AnyObject = msg_send![controller, view];
+        if view.is_null() {
+            return;
+        }
+        let subviews: *mut AnyObject = msg_send![view, subviews];
+        let count: usize = msg_send![subviews, count];
+        let field_class = class!(UITextField);
+        for index in 0..count {
+            let child: *mut AnyObject = msg_send![subviews, objectAtIndex: index];
+            let is_field: Bool = msg_send![child, isKindOfClass: field_class];
+            if !is_field.as_bool() {
+                continue;
+            }
+            let _: () = msg_send![child, setSmartQuotesType: value];
+            let _: () = msg_send![child, setSmartDashesType: value];
+            let _: () = msg_send![child, setSmartInsertDeleteType: value];
+            let _: () = msg_send![child, reloadInputViews];
+        }
     }
 }
 

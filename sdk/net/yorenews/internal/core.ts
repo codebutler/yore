@@ -442,6 +442,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     me = await deps.identity();
     for (const id of await deps.storage.readIds()) readIds.add(id);
     for (const post of await deps.storage.seen(HYDRATE_LIMIT)) known.set(post.id, post);
+    // Your own posts always load, however many newer ones the cache holds.
+    for (const post of await deps.storage.mine(0)) known.set(post.id, post);
     try {
       await seedBlog();
     } catch (error) {

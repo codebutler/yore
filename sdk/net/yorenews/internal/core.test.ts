@@ -115,6 +115,28 @@ describe("a reader on its own", () => {
     expect(core.headlines("mine", "")).toEqual([]);
     core.stop();
   });
+  test("loads the user's own posts on start, however many newer posts the cache holds", async () => {
+    // A desktop clock set in the past made a new post older than the 500
+    // newest cached ones, and it vanished from My Feed on the next launch.
+    const me = testPerson();
+    const storage = memoryStorage();
+    const first = createNewsCore(testNewsDeps({ person: me, storage, now: () => 1_000 }));
+    await first.start();
+    const id = await first.publish("Old clock", "Posted in 1970.");
+    first.stop();
+    await storage.putSeen(
+      Array.from({ length: 600 }, (_, i) => ({
+        id: `rss:x#${String(i)}`,
+        author: BLOG_FEED_URL,
+        ts: 2_000 + i,
+        title: String(i),
+      })),
+    );
+    const again = createNewsCore(testNewsDeps({ person: me, storage }));
+    await again.start();
+    expect(again.headlines("mine", "").map((h) => h.id)).toEqual([id]);
+    again.stop();
+  });
 });
 
 describe("two desktops in one room", () => {

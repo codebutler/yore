@@ -38,9 +38,13 @@ const { synthesizeAppClasses } = await import("./dictionary.ts");
 
 let releaseRuntime: (() => void) | null = null;
 
+// The dispatcher keeps an app's scripting module once loaded, so what
+// Mail's stub composes is kept here, across runtimes.
+const composed: unknown[] = [];
+
 function mountStubRuntime() {
   const received: unknown[] = [];
-  const composed: unknown[] = [];
+  composed.length = 0;
   const APPS: Record<string, AppManifest> = {
     ping: {
       label: "Ping",
@@ -55,15 +59,28 @@ function mountStubRuntime() {
         },
       },
     } as unknown as AppManifest,
+    // Mail as a made app declares it.
     mail: {
       label: "Mail",
       kind: "app",
       category: "internet",
       module: () => Promise.resolve({}),
-      scripting: () => import("../../../apps/mail/scripting.ts"),
+      // A made app's scripting module: one function per verb (madeAppVerbs).
+      scripting: () =>
+        Promise.resolve({
+          compose: (args: unknown) => {
+            composed.push(args);
+            return Promise.resolve(null);
+          },
+        }),
       verbs: {
         compose: {
           description: "Open a compose window.",
+          args: {
+            to: { type: "string", optional: true },
+            subject: { type: "string", optional: true },
+            draftId: { type: "string", optional: true },
+          },
           raises: false,
         },
       },
@@ -74,15 +91,7 @@ function mountStubRuntime() {
     openApp: () => Promise.resolve(),
     quitApp: () => Promise.resolve(),
     killApp: () => {},
-    loadAppModule: (id: string) => {
-      if (id === "mail") {
-        return Promise.resolve({
-          openCompose: (args: unknown) => {
-            composed.push(args);
-            return Promise.resolve();
-          },
-        });
-      }
+    loadAppModule: (_id: string) => {
       return Promise.resolve({
         echo: (args: { value: string }) => {
           received.push(args);
@@ -160,8 +169,8 @@ test("an untrusted script Program denied by appControlGate fails with Permission
 
 test("generated typed clients dispatch through tell() with schema validation", async () => {
   const { composed } = mountStubRuntime();
-  await Mail.compose({ to: "alice", subject: "Hello", kind: "atlas-directions" });
-  expect(composed).toEqual([{ to: "alice", subject: "Hello", kind: "atlas-directions" }]);
+  await Mail.compose({ to: "alice", subject: "Hello" });
+  expect(composed).toEqual([{ to: "alice", subject: "Hello" }]);
   expect(gateCalls).toEqual([]);
 });
 

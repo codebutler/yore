@@ -1,7 +1,7 @@
 // Retained Sidebar widget (#950).
 
 import { Style } from "../style.ts";
-import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Badge } from "./badge.ts";
 import { BorrowedContentBox } from "./borrowed-content-box.ts";
@@ -175,13 +175,35 @@ export class Sidebar extends Widget {
     this.#none.set(groups.every((group) => !group.items.length && !group.extra));
   }
 
-  /** Replaces the rows with these groups (the picked row stays picked by its id). */
-  groups(groups: readonly SidebarGroup[]): this {
-    this.#build(groups);
+  /**
+   * Replaces the groups of rows (their counts and badges included; null:
+   * none); the picked row stays picked when its id is still there.
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Sidebar
+   * var rail = Sidebar.new()
+   * rail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])
+   * System.print(rail.getGroups()[0].items[0].badgeCount) //> 3
+   * ```
+   *
+   * @wren-design label=Groups row=formula
+   */
+  groups(groups: readonly SidebarGroup[] | null): this {
+    // Drawn untracked: a binding's effect calls this, and must follow only
+    // the groups it was given.
+    untrack(() => {
+      this.#build(groups ?? []);
+    });
     return this;
   }
 
-  /** Follows a signal of the groups of rows (see `groups`). */
+  /** The groups of rows, as last given. */
+  getGroups(): readonly SidebarGroup[] {
+    return this.#groups;
+  }
+
+  /** `groups()` that follows a signal (counts that change, a list of feeds). */
   bindGroups(groups: ReadSignal<readonly SidebarGroup[]>): this {
     return this.own(effect(() => this.groups(groups.get())));
   }
@@ -225,7 +247,11 @@ export class Sidebar extends Widget {
     return this.own(effect(() => this.empty(text.get())));
   }
 
-  /** Picks the row whose id is `value` (null: none). */
+  /**
+   * Picks the row whose id is `value` (null: none).
+   *
+   * @wren-design label=Value
+   */
   value(value: string | null): this {
     this.#current.set(value);
     return this;

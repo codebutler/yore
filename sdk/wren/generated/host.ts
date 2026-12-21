@@ -21,6 +21,7 @@ import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
 import { bindings as m_gui_status } from "./gui/status/host.ts";
 import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
+import { bindings as m_gui_table } from "./gui/table/host.ts";
 import { bindings as m_gui_toolbar_item } from "./gui/toolbar-item/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
@@ -58,6 +59,7 @@ import { bindings as m_system_packages } from "./system/packages/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
 import { bindings as m_system_presence } from "./system/presence/host.ts";
 import { bindings as m_system_program } from "./system/program/host.ts";
+import { bindings as m_system_proof_inspector } from "./system/proof-inspector/host.ts";
 import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_screensaver } from "./system/screensaver/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
@@ -90,6 +92,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_status,
   ...m_gui_styled_document,
   ...m_gui_styled_text,
+  ...m_gui_table,
   ...m_gui_toolbar_item,
   ...m_gui_toolkit,
   ...m_gui_tools,
@@ -127,6 +130,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_prefs,
   ...m_system_presence,
   ...m_system_program,
+  ...m_system_proof_inspector,
   ...m_system_screen,
   ...m_system_screensaver,
   ...m_system_scripting_apps,

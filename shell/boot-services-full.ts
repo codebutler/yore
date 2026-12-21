@@ -96,8 +96,8 @@ function cloneableVnetStatus(status: ReturnType<typeof VirtualNetwork.getStatus>
     yore6: {
       enabled: status.yore6.enabled,
       activeConnections: status.yore6.activeConnections,
-      bindings: status.yore6.bindings.map(({ appId, identity, port, protocol, dnsZone }) => ({
-        appId,
+      bindings: status.yore6.bindings.map(({ owner, identity, port, protocol, dnsZone }) => ({
+        owner,
         identity,
         port,
         protocol,
@@ -462,6 +462,14 @@ function createWorkerDesktopServices(): DesktopBootService {
           "mail.markRead": async (id) => {
             const mail = await ensureMail();
             return mail.markRead(id as string);
+          },
+          "mail.moveToTrash": async (id) => {
+            const mail = await ensureMail();
+            return mail.moveToTrash(id as string);
+          },
+          "mail.remove": async (id) => {
+            const mail = await ensureMail();
+            return mail.remove(id as string);
           },
           "mail.saveDraft": async (draft, id) => {
             const mail = await ensureMail();

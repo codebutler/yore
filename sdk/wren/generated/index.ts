@@ -23,6 +23,7 @@ import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
+import { MODULE as m_gui_table } from "./gui/table/index.ts";
 import { MODULE as m_gui_toolbar_item } from "./gui/toolbar-item/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
@@ -69,6 +70,7 @@ import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_proof } from "./system/proof/index.ts";
+import { MODULE as m_system_proof_inspector } from "./system/proof-inspector/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
@@ -105,6 +107,7 @@ export const GENERATED_MODULES = [
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
+  m_gui_table,
   m_gui_toolbar_item,
   m_gui_toolkit,
   m_gui_tools,
@@ -151,6 +154,7 @@ export const GENERATED_MODULES = [
   m_system_presence,
   m_system_program,
   m_system_proof,
+  m_system_proof_inspector,
   m_system_screen,
   m_system_screensaver,
   m_system_scripting_apps,

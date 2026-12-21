@@ -18,6 +18,8 @@ export interface MailWorkerTransport {
   read(id: string): Promise<MailItem | null>;
   proofFor(id: string): Promise<SignedProof | null>;
   markRead(id: string): Promise<void>;
+  moveToTrash(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
   saveDraft(draft: MailDraft, id?: string): Promise<string>;
   send(letter: MailDraft, options?: SendOptions): Promise<SentMail>;
   connect(): Promise<void>;

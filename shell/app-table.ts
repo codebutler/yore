@@ -31,7 +31,6 @@ import { manifest as scribeManifest } from "../apps/scribe/manifest.ts";
 import { manifest as pageManifest } from "../apps/page/manifest.ts";
 import { manifest as sheetManifest } from "../apps/sheet/manifest.ts";
 import { manifest as slideManifest } from "../apps/slide/manifest.ts";
-import { manifest as mailManifest } from "../apps/mail/manifest.ts";
 import { manifest as brushManifest } from "../apps/brush/manifest.ts";
 import { manifest as burstManifest } from "../apps/burst/manifest.ts";
 import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
@@ -106,7 +105,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   page: pageManifest,
   sheet: sheetManifest,
   slide: slideManifest,
-  mail: mailManifest,
   brush: brushManifest,
   burst: burstManifest,
   wrench: wrenchManifest,

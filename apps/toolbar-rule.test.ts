@@ -103,11 +103,6 @@ const ALLOWED: Array<{ file: string; tooltip: string; why: string }> = [
     why: "requested Buzz layout: Preferences replaces Sign Off in the footer; Sign Out moves to status",
   },
   {
-    file: "mail/view.ts",
-    tooltip: "Copy full pubkey",
-    why: "statusbar affordance that copies your own address, not an Edit ▸ Copy",
-  },
-  {
     file: "settings-yorenet/server-view.ts",
     tooltip: "History",
     why: "a per-row button in the Live KV table showing that key's stored values",

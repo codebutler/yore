@@ -354,6 +354,28 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
   };
 };
 export const wrapCodeEditor = handleClass(D.CodeEditor, M.CodeEditor, membersCodeEditor);
+export const membersPreview = (o: M.Preview): ClassImpl<typeof D.Preview> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      letter: (a, _c) => {
+        o.letter(nul(a.id));
+      },
+      getLetter: (_a, _c) => {
+        const r = o.getLetter();
+        return nul(r);
+      },
+      fallback: (a, _c) => {
+        o.fallback(a.text);
+      },
+      getFallback: (_a, _c) => o.getFallback(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapPreview = handleClass(D.Preview, M.Preview, membersPreview);
 export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
   const base = membersWidget(o);
   return {
@@ -1184,6 +1206,7 @@ function out_StyledDocument(v: unknown): unknown {
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.CodeEditor, { new: (_a, _c) => wrapCodeEditor.wrap(new M.CodeEditor()) }),
+  constructorsOf(D.Preview, { new: (_a, _c) => wrapPreview.wrap(new M.Preview()) }),
   constructorsOf(D.Console, {
     new: (a, _c) =>
       wrapConsole.wrap(

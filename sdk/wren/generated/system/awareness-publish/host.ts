@@ -11,5 +11,8 @@ export const bindings: readonly ServiceBinding[] = [
     setTasksDueToday: (a, _c) => {
       M.setTasksDueToday(a.count);
     },
+    setMailUnread: (a, _c) => {
+      M.setMailUnread(a.count);
+    },
   }),
 ];

@@ -5,11 +5,11 @@ import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TableCell } from "./TableCell.ts";
 import { TableHeaderCell } from "./TableHeaderCell.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const TableRow = defineClass("TableRow", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.TableRow",
+  module: "gui/table",
+  wire: "gui/table.TableRow",
   description: "One row of a table: made by its head or body (`row()`).",
   docs: "",
   extends: Widget,

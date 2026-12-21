@@ -87,7 +87,7 @@ interface VnetWanStatus {
 }
 /** One yore6 port binding from getStatus().yore6 (thunk omitted). */
 interface VnetYore6Binding {
-  appId: string;
+  owner: string;
   identity: string;
   port: number;
   protocol: string;

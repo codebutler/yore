@@ -76,6 +76,7 @@ import { unavailable } from "../unavailable.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
+import type { RawInputSample } from "../../../sdk/platform/input.ts";
 import { createIosInput } from "./input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
@@ -132,6 +133,10 @@ export interface IosSurfaceSession {
   /** The OS asked the app to quit: settles once the session has handled it. */
   requestQuit(): Promise<unknown>;
   dispose(): Promise<void>;
+  /** Whether the input just reported was taken by what it woke (the
+   *  desktop's screensaver and its dismiss guard): it is then not routed on.
+   *  A session with no takeover leaves it out. */
+  inputShielded?(): boolean;
 }
 
 /** What the surface gives the session it starts. */
@@ -152,6 +157,9 @@ export interface IosSurfaceHost {
     readonly hidden: () => boolean;
     readonly onChange: (callback: (hidden: boolean) => void) => () => void;
   };
+  /** Hears every touch, pointer, wheel and key before it is routed, for
+   *  the session's input observers (sdk/platform/input.ts). */
+  readonly onInput: (callback: (sample: RawInputSample) => void) => () => void;
 }
 
 export type IosSessionStarter = (host: IosSurfaceHost) => Promise<IosSurfaceSession>;
@@ -218,6 +226,7 @@ export function presentIosPackage(
       preferences: host.preferences,
       onSuspend: host.onSuspend,
       visibility: host.visibility,
+      input: host.onInput,
     });
     return {
       windows: session.windows,
@@ -471,6 +480,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
   let hidden = status.hidden;
   const visibilityListeners = new Set<(hidden: boolean) => void>();
   const suspendListeners = new Set<() => void>();
+  const inputListeners = new Set<(sample: RawInputSample) => void>();
   let focused = status.focused;
   let textInputAsked = "";
   const releases: Array<() => void> = [];
@@ -498,6 +508,12 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
             visibilityListeners.delete(callback);
           };
         },
+      },
+      onInput(callback) {
+        inputListeners.add(callback);
+        return () => {
+          inputListeners.delete(callback);
+        };
       },
     });
     const session = owner;
@@ -538,6 +554,12 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       capture(value) {
         peer.capture(value);
       },
+      observe(sample) {
+        for (const listener of Array.from(inputListeners))
+          if (inputListeners.has(listener)) listener(sample);
+      },
+      shielded: () => session.inputShielded?.() ?? false,
+      editing: () => host.renderer.editingTarget(),
       text(value) {
         if (focused) host.renderer.textInput(value);
       },

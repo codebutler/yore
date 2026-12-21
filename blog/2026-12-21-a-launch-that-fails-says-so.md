@@ -48,7 +48,9 @@ doesn't know about dialogs, and the dialog doesn't know about launchers.
 A few launchers skip `openApp` and call `loadAppModule` directly, because they
 need the module's own methods: Open With needs `openFile`, URLs need `openUrl`,
 and file actions call whatever the action names. Those three use the same
-reporter around their load. `dispatchUrl` was also calling `mod.show()`
+reporter around their load, as do the two other handoffs behind a click: a
+taskbar pin (on desktop and the new mobile grid) and a file dropped on a
+droplet. `dispatchUrl` was also calling `mod.show()`
 without awaiting it, so a failing show rejected into nothing even after the
 fix. It now goes through `openApp`.
 
@@ -101,9 +103,10 @@ whether the protocol change caused it, I swapped the three origin/main files
 into the worktree with a loop over `$F`. That shell was zsh, and zsh doesn't
 word-split an unquoted variable. The backup `cp` copied nothing, and the
 following `git show HEAD:… >` wrote over my uncommitted edits. The edits were
-recovered from the session transcript and applied again. The test does fail
-on the original files too, with the host's load average near 190: it is a
-timing test on a saturated machine, not a regression. The real lesson is to
+recovered from the session transcript and applied again. The test failed
+the same way with the protocol change taken out, after passing on the same
+code earlier, while the host's load average sat near 190. So it is a timing
+test on a saturated machine, not this change. The real lesson is to
 commit work in progress before any experiment that writes over files, however
 short the experiment.
 
@@ -117,7 +120,12 @@ short the experiment.
   desktop shows its toast. Aliases are a different failure with their own
   wording.
 - Wren's `Apps.open` and the terminal's `open` show their own errors as well
-  as the new alert, since the program asked and the user should see it.
+  as the new alert, since the program asked and the user should see it. The
+  `scripting.ts` adapters, mail previews and the installer still call
+  `loadAppModule` directly and hand the error back to their caller.
+- When a macOS standalone app's own first launch fails, the alert is raised,
+  but the session then ends and the process exits, so it is probably never
+  seen. Keeping the process up for the alert is a follow-up.
 
 ## Lessons
 

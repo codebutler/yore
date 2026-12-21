@@ -479,10 +479,16 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
           if (readDisposed() || readRetired()) return;
           const resolved = fresh?.resolved;
           if (!resolved) return;
-          if (resolved.appId && appsById[resolved.appId]) {
-            const mod = await loadAppModule(resolved.appId);
-            if (readDisposed() || readRetired()) return;
-            await mod.show?.();
+          const appId = resolved.appId;
+          if (appId && appsById[appId]) {
+            try {
+              const mod = await loadAppModule(appId);
+              if (readDisposed() || readRetired()) return;
+              await mod.show?.();
+            } catch (error) {
+              reportLaunchFailure({ id: appId, label: appsById[appId].label || appId }, error);
+              throw error;
+            }
           } else {
             await openEntry(resolved.entry as OpenableEntry);
           }

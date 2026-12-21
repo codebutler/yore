@@ -411,6 +411,33 @@ test("a pinned app that cannot load or show gets the launch alert", async () => 
   }
 });
 
+test("a mobile pin tile whose app cannot load gets the launch alert", async () => {
+  const f = await fixture({
+    isMobile: () => true,
+    loadAppModule: () => Promise.reject(new Error("Cannot find module")),
+  });
+  try {
+    await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
+    const taskbarHost = f.open();
+    const mobileGrid = requiredFixtureValue(
+      createMobileQuickLaunchGridFor(taskbarHost, () => {}),
+      "mobile Quick Launch grid builds from the taskbar Quick Launch host",
+    );
+    const menuSurface = new Surface().child(mobileGrid).open(f.environment);
+    await settle(() => nodes(mobileGrid).some((node) => node.state.semantics.label === "Calc"));
+    const tile = requiredFixtureValue(
+      nodes(mobileGrid).find((node) => node.state.semantics.label === "Calc"),
+      "Calc mobile pin tile rendered",
+    );
+    f.press(tile);
+    await settle(() => f.errors.length > 1);
+    expect(f.errors).toEqual(["launch:calc", "Open pin"]);
+    menuSurface.dispose();
+  } finally {
+    await f.close();
+  }
+});
+
 test("failed non-app activation reaches the explicit error surface dependency", async () => {
   const f = await fixture({
     openEntry: () => {

@@ -123,9 +123,10 @@ on the Simulator so far was one of them.
 The build now reads that field as well: any `wrenBootstrapUrl` property
 whose value constructs a `new URL(…)` is a definition and is carried; one
 that only forwards a value (`options.wrenBootstrapUrl ?? …`) is left alone.
-That made 26 entries. Wrench then opened on the Simulator, and its log line
-`imported …/apps/wrench/index.ts` comes after the bootstrap's `await`, so
-the bootstrap had loaded first.
+That made 26 entries. Wrench then opened on the Simulator from its app
+worker (`imported …/apps/wrench/index.ts`), with no "not compiled" line in
+the log. Nothing logs the bootstrap load itself, so that part rests on the
+test that the iOS graph carries it.
 
 ## On the Simulator
 
@@ -148,10 +149,12 @@ Two things turned up that this change does not fix:
   agent hit it too). On this branch Atlas runs in its app worker, the same
   error is caught there and logged as `[painter-worker] …`, and the map
   still draws. The painter-worker gap is still open.
-- **Clock, Viewer and Disk Usage fail to launch once Amp or Glyphs is open**,
-  on both builds, with nothing on screen and nothing in the log. Clock opens
-  when it is the first app. It looks like the same painter-worker gap, but
-  that is unproven. The first footprint runs missed it, because the tap
+- **Clock, Viewer and Disk Usage fail to launch once Amp is open**, with
+  nothing on screen and nothing in the log. On this branch, with only Amp
+  open, all three fail (Viewer's app worker starts, but no window appears);
+  on origin/main Clock fails after Amp. Clock opens when it is the first app.
+  Amp draws its visualizer in a painter worker, so it looks like the same
+  painter-worker gap, but that is unproven. The first footprint runs missed it, because the tap
   script read a missing Clock as "opened". Reading every step's screenshot
   caught it, and the measured set changed to apps that open together on
   both builds.

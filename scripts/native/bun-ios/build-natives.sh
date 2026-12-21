@@ -12,7 +12,7 @@
 #
 # usage: build-natives.sh --target sim|device --out <dir>
 #            --skia <checkout> --sdl-source <SDL3 source> --yoga-source <Yoga source>
-#            --bun <bun-ios checkout> --bun-build <its build dir>
+#            --bun <bun-ios checkout> --bun-build <its build dir> [--prebuilt-skia] [--prebuilt-sdl]
 #   --skia         a Skia checkout prepared by scripts/native/build-skia-dependencies.mjs (pinned
 #                  commit, patches applied, dependencies synced); out/Ios-<target> is built in it.
 #   --sdl-source   SDL3 3.4.16's source.
@@ -21,6 +21,9 @@
 #   --bun, --bun-build  the codebutler/bun `bun-ios` checkout and the directory its
 #                  `--profile=ios-simulator|ios` build ran in (docs/superpowers/specs/
 #                  2026-12-17-bun-ios-phase1.md).
+#   --prebuilt-skia  link the archives already in <skia>/out/Ios-<target> and write nothing into the
+#                  checkout (no gn gen, no ninja): a relink that leaves a shared Skia build untouched.
+#   --prebuilt-sdl   link the SDL3 already installed in <out>/sdl instead of configuring and building it.
 # Writes <out>/template (stripped, ad-hoc signed), template.profile and template.linker-map
 # (symbolize crashes with the map).
 # Needs Xcode, cmake, ninja, cargo with the aarch64-apple-ios(-sim) targets, and llvm-nm/llvm-strip
@@ -29,8 +32,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 target="" out="" skia="" sdl_source="" yoga_source="" bun_src="" bun_build=""
+prebuilt_skia=false prebuilt_sdl=false
 while (($#)); do
   case "$1" in
+    --prebuilt-skia) prebuilt_skia=true; shift; continue ;;
+    --prebuilt-sdl) prebuilt_sdl=true; shift; continue ;;
     --target) target="$2" ;;
     --out) out="$2" ;;
     --skia) skia="$2" ;;
@@ -63,6 +69,10 @@ step "entry"
 "${cc[@]}" -O2 -c "$here/entry.c" -o "$out/entry.o"
 rm -f "$out/libyore-entry.a" && ar rcs "$out/libyore-entry.a" "$out/entry.o"
 
+if $prebuilt_sdl; then
+  step "SDL3 (prebuilt, $out/sdl)"
+  [[ -f "$out/sdl/lib/libSDL3.a" ]] || { echo "--prebuilt-sdl: no $out/sdl/lib/libSDL3.a" >&2; exit 1; }
+else
 step "SDL3"
 cmake -S "$sdl_source" -B "$out/sdl-build" -G Ninja -DCMAKE_SYSTEM_NAME=iOS \
   -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
@@ -70,9 +80,14 @@ cmake -S "$sdl_source" -B "$out/sdl-build" -G Ninja -DCMAKE_SYSTEM_NAME=iOS \
   -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE >/dev/null
 cmake --build "$out/sdl-build" --parallel "$jobs" >/dev/null
 cmake --install "$out/sdl-build" >/dev/null
+fi
 
-step "Skia (out/Ios-$target)"
 gn_out="out/Ios-$target"
+if $prebuilt_skia; then
+  step "Skia (prebuilt, out/Ios-$target)"
+  compgen -G "$skia/$gn_out/*.a" >/dev/null || { echo "--prebuilt-skia: no archives in $skia/$gn_out" >&2; exit 1; }
+else
+step "Skia (out/Ios-$target)"
 mkdir -p "$skia/$gn_out"
 {
   sed 's/^target_os = "mac"/target_os = "ios"/' "$repo/vendor/skia/native.gn"
@@ -85,6 +100,7 @@ grep -q '^target_os = "ios"' "$skia/$gn_out/args.gn" || { echo "native.gn has no
 read -r -a skia_targets < <(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["targets"]))' \
   "$repo/vendor/skia/manifest.json")
 ninja -C "$skia/$gn_out" -j "$jobs" "${skia_targets[@]}" >/dev/null
+fi
 
 step "libyore-skia.a"
 native="$repo/sdk/platform/native/skia"

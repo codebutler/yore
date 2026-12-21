@@ -460,7 +460,11 @@ export class Canvas extends Widget {
     if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
     if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
     this.#claim("worker");
-    this.backing(width, height);
+    // Not a fixed backing: a drawing is as big as the canvas, at the display's
+    // density, and follows it (the painter resizes its target). Recorded as
+    // the canvas's backing it became the canvas's intrinsic size, so on a 2x
+    // display a canvas without a fixed size laid out twice as big as its
+    // place and its picture drew zoomed in (Disk Usage's chart on iPad).
     this.#workerTransfer = "transferring";
     try {
       const result = this.#write({ type: "begin-drawing", width, height });

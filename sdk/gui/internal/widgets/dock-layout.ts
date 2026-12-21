@@ -125,6 +125,12 @@ function assertDockLayoutSize(value: DockLayoutValue): void {
   structuralLimit("DockLayout floating panels", value.floating.length, 64);
 }
 
+/** `localStorage["yore.dock.phoneDebug"]="1"` traces the phone layout: the
+ *  lists wired to open the center, picks, and pane moves (`[dock-phone]`). */
+const phoneDbg = (...values: unknown[]) => {
+  flagLog("yore.dock.phoneDebug", "dock-phone", ...values);
+};
+
 /** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
   /** The panel's id, as the arrangement names it. */
@@ -749,6 +755,15 @@ export class DockLayout extends Widget {
     entry.spec = { ...entry.spec, ...spec };
     this.#reconcile();
     this.#syncPanelCommand(spec.id);
+    // A phone's panels screen was built with the old header: build it again.
+    const phone = this.#phone;
+    if (phone && this.#renderedPhone && phone.key.split("\u0000").includes(spec.id)) {
+      phone.key = "";
+      this.#renderPhone(
+        untrack(() => this.value()),
+        false,
+      );
+    }
     return this;
   }
 
@@ -866,9 +881,10 @@ export class DockLayout extends Widget {
     if (!entry) throw new Error(`no dock panel "${id}"`);
     for (const old of entry.host.childNodes) old.dispose();
     entry.host.replaceChildren([widget]);
-    wirePicks(entry.host, this.#pickWired, () => {
+    const wired = wirePicks(entry.host, this.#pickWired, () => {
       this.#phoneToCenter();
     });
+    phoneDbg("content", id, wired, "new lists");
     return this;
   }
 
@@ -1545,6 +1561,14 @@ export class DockLayout extends Widget {
     return this.environment?.services.geometry.read().width ?? 0;
   }
 
+  /** A dock arranges its panels in whatever room it is given (its splits
+   *  and panels resize), so Fill sets no floor at its content's minimum. A
+   *  floor let a wide center push the layout past a phone's width, out of
+   *  the phone layout and back again. */
+  protected override fillsWithoutContentFloor(): boolean {
+    return true;
+  }
+
   /** The phone layout when narrower than a phone (the same rule SplitView
    *  keeps, so a layout and the splits in it agree); never while a designer
    *  presents the layout. */
@@ -1552,6 +1576,7 @@ export class DockLayout extends Widget {
     const narrow =
       !this.#isDesignContent() && phoneLayoutAt(this.#hostWidth, () => this.#screenWidth());
     if (narrow === untrack(() => this.#compact.get())) return;
+    phoneDbg("compact", narrow, "width", this.#hostWidth, "design", this.#isDesignContent());
     this.#closeFlyout({ animate: false });
     this.#compact.set(narrow);
   }
@@ -1630,6 +1655,7 @@ export class DockLayout extends Widget {
       this.#renderPhone(value, entering);
       return;
     }
+    phoneDbg("render desktop");
     const previous = this.#shells;
     const next = new Map<DockTree, Shell>();
     // Two phases, because the DOM renderer can only move an element with its
@@ -1715,6 +1741,7 @@ export class DockLayout extends Widget {
   // is wide again. Content moves between the two, never rebuilt.
 
   #renderPhone(value: DockLayoutValue, entering: boolean): void {
+    phoneDbg("render", entering ? "entering" : "update");
     const panels = phonePanels(value).filter((id) => this.#panels.has(id));
     const phone = this.#phone ?? this.#buildPhone();
     const key = panels.join("\u0000");
@@ -1783,6 +1810,7 @@ export class DockLayout extends Widget {
   }
 
   #phoneActivate(frame: DockPanelFrame, panel: string): void {
+    phoneDbg("activate", panel);
     const entry = this.#entry(panel);
     frame.setActivePanel(panel);
     if (entry) frame.setItemTools(panel, entry.tools ?? []);
@@ -1793,6 +1821,7 @@ export class DockLayout extends Widget {
 
   /** `show(id)` on a phone: the panels screen, with `id` in front. */
   #phoneShow(id: string): void {
+    phoneDbg("show", id);
     const phone = this.#phone;
     if (!phone) return;
     if (phone.frame && phone.frame.activePanel() !== id) this.#phoneActivate(phone.frame, id);
@@ -1801,16 +1830,19 @@ export class DockLayout extends Widget {
 
   /** A pick in a panel's list, tree or sidebar opens it in the center. */
   #phoneToCenter(): void {
-    if (!untrack(() => this.#compact.get())) return;
+    const compact = untrack(() => this.#compact.get());
+    phoneDbg("pick", compact ? "to center" : "not a phone");
+    if (!compact) return;
     this.#phone?.split._setCompactPane("b");
   }
 
   #wirePanelPicks(): void {
     for (const entry of this.#panels.values()) {
       if (!entry.built) continue;
-      wirePicks(entry.host, this.#pickWired, () => {
+      const wired = wirePicks(entry.host, this.#pickWired, () => {
         this.#phoneToCenter();
       });
+      phoneDbg("wire", entry.spec.id, wired, "new lists");
     }
   }
 

@@ -54,6 +54,7 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { Button } from "./button.ts";
 import { Sidebar } from "./sidebar.ts";
+import { Text } from "./text.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, menuOpening, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
@@ -2680,6 +2681,15 @@ test("a phone shows the open panels as one screen, then the center, without chan
     dock.show("layers");
     expect(dock.getPhonePane()).toBe("panels");
     expect(requiredFixtureValue(frames(dock)[0], "phone frame").activePanel()).toBe("layers");
+    expect(within(layers, dock)).toBe(true);
+
+    // A panel configured after the phone screen was built shows its new header.
+    dock.configurePanel({ id: "layers", title: "Stack" });
+    const phoneFrame = requiredFixtureValue(frames(dock)[0], "phone frame");
+    expect(phoneFrame.activePanel()).toBe("layers");
+    expect(
+      findAll(phoneFrame, (node) => node instanceof Text && node.getText() === "Stack").length,
+    ).toBeGreaterThan(0);
     expect(within(layers, dock)).toBe(true);
 
     // Wide again: the desktop arrangement, content intact.

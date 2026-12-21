@@ -42,13 +42,16 @@ function findSelectionWidgets(
  * phone, a pick goes to what it opens. `wired` keeps a control from being
  * wired twice when its tree is scanned again.
  */
-export function wirePicks(root: WidgetNode, wired: WeakSet<WidgetNode>, pick: () => void): void {
+export function wirePicks(root: WidgetNode, wired: WeakSet<WidgetNode>, pick: () => void): number {
+  let count = 0;
   for (const control of findSelectionWidgets(root)) {
     if (wired.has(control)) continue;
     wired.add(control);
+    count++;
     if (control instanceof ListView || control instanceof Sidebar) control.onChange(pick);
     else control.onSelect(pick);
   }
+  return count;
 }
 
 // On narrow viewports (`compactBelowPx`, default 520px), defaults to single-pane

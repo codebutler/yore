@@ -1784,6 +1784,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
       },
       getGridRowSizes: (_a, _c) => o.getGridRowSizes(),
       getGridColumns: (_a, _c) => o.getGridColumns(),
+      scrolling: (a, _c) => {
+        o.scrolling(a.value);
+      },
+      getScrolling: (_a, _c) => o.getScrolling(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));
       },
@@ -2919,6 +2923,10 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
     },
     methods: {
       ...base.methods,
+      orientation: (a, _c) => {
+        o.orientation(a.value);
+      },
+      getOrientation: (_a, _c) => o.getOrientation(),
       showA: (a, _c) => {
         o.showA(opt(a.on));
       },

@@ -17,7 +17,7 @@
 // provider (worker or main).
 import type { Box, Widget } from "../../gui/toolkit.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
-import { loadAppModule } from "../apps.ts";
+import { APPS, loadAppModule } from "../apps.ts";
 import {
   mailPreviewWorkerTransport,
   mainWorkerPreviewProvider,
@@ -89,4 +89,29 @@ export async function ensureMailPreviewOwner(ownerId: string): Promise<void> {
   }
   const instance = await loadAppModule(ownerId);
   await instance.registerMailPreviews?.();
+}
+
+/** The app whose manifest declares it draws letters of `kind` (`mailKinds`). */
+function ownerOfKind(kind: string): string | null {
+  for (const [id, manifest] of Object.entries(APPS)) if (manifest.mailKinds?.includes(kind)) return id;
+  return null;
+}
+
+/**
+ * The desktop's `previews` host service (a toolkit `Preview` widget's
+ * views): mount the registered preview for a letter of `kind`; when none is
+ * registered yet, load the app that declares the kind in its `mailKinds` and
+ * try again. Resolves to the disposer, or null when no app draws the kind.
+ */
+export async function mountPreviewForKind(
+  host: Box,
+  kind: string,
+  envelope: unknown,
+): Promise<(() => void) | null> {
+  const first = await mountPreview(host, kind, envelope);
+  if (first) return first;
+  const owner = ownerOfKind(kind);
+  if (!owner) return null;
+  await ensureMailPreviewOwner(owner);
+  return mountPreview(host, kind, envelope);
 }

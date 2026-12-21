@@ -19,6 +19,9 @@ export type BoxBorderEdges =
 /** How a box lays its children out. */
 export type BoxFlow = "free" | "row" | "column" | "grid";
 
+/** Which ways a box scrolls content that does not fit. */
+export type BoxScrolling = "both" | "horizontal" | "vertical" | "none";
+
 /**
  * A container for other widgets. Its `flow` lays them out: `free` (the
  * default — they sit where they are placed, as blocks), `row` (left to
@@ -54,6 +57,7 @@ export class Box extends Widget {
   #bordered = false;
   #borderColor: Color | null = null;
   #borderEdges: BoxBorderEdges = "all";
+  #scrolling: BoxScrolling = "none";
   #borderDrawn = false;
 
   /** Makes an empty box. */
@@ -132,6 +136,32 @@ export class Box extends Widget {
   /** The number of columns a grid box has. */
   getGridColumns(): number {
     return this.#columns;
+  }
+
+  /**
+   * Scrolls the box's content when it does not fit: up and down
+   * ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all
+   * ("none", the default: the content spills out).
+   *
+   * @wren-design
+   * @wren-default none
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * var pane = Box.new().scrolling("vertical")
+   * System.print(pane.getScrolling()) //> vertical
+   * ```
+   */
+  scrolling(value: BoxScrolling): this {
+    this.#scrolling = value;
+    const y = value === "vertical" || value === "both";
+    const x = value === "horizontal" || value === "both";
+    return this.layout({ overflowX: x ? "auto" : undefined, overflowY: y ? "auto" : undefined });
+  }
+
+  /** Which ways the box scrolls content that does not fit. */
+  getScrolling(): BoxScrolling {
+    return this.#scrolling;
   }
 
   /**

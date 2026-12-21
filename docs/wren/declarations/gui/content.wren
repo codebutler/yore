@@ -692,6 +692,50 @@ class CodeEditor is Widget {
   onDataTipLink(fn as Fn(CodeEditorSelection))
 }
 
+// A view of a value that the program owning its kind draws: a Calendar
+// invite's card in a letter, with its Accept and Decline buttons, or Atlas's
+// directions.
+class Preview is Widget {
+  // An empty preview.
+  construct new()
+
+  // Shows the view the program owning `content.kind` draws for
+  // `content.value` (null: nothing). Content equal to what it shows already
+  // changes nothing.
+  preview as PreviewContent or Null
+
+  // Shows the view the program owning `content.kind` draws for
+  // `content.value` (null: nothing). Content equal to what it shows already
+  // changes nothing.
+  preview=(value as PreviewContent or Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent))
+
+  // The text shown while the view is on its way, and when no program draws
+  // the kind.
+  fallback as String
+
+  // The text shown while the view is on its way, and when no program draws
+  // the kind.
+  fallback=(value as String)
+
+  // Shows the view the program owning `content.kind` draws for
+  // `content.value` (null: nothing). Content equal to what it shows already
+  // changes nothing.
+  preview(content as PreviewContent) as Preview
+
+  // What it shows, as last given.
+  getPreview() as PreviewContent or Null
+
+  // `preview()` that follows a signal (the letter picked in a list).
+  bindPreview(signal as Signal(of PreviewContent) or Computed(of PreviewContent) or (Fn() as PreviewContent)) as Preview
+
+  // The text shown while the view is on its way, and when no program draws
+  // the kind.
+  fallback(text as String) as Preview
+
+  // The text shown while there is no view.
+  getFallback() as String
+}
+
 // An output transcript and an optional command line. Evaluation, continuation
 // parsing, and persistence belong to the caller. The command line is a code
 // editor, so Tab indents (and accepts an open completion), as in any.
@@ -1806,6 +1850,16 @@ class CodeEditorBounds {
 
   // The bottom edge.
   bottom as Num
+}
+
+// What a Preview shows: a value, and the kind that says which program draws
+// it.
+class PreviewContent {
+  // The kind of the value (a letter's `kind`: "calendar-invite").
+  kind as String
+
+  // The value the owning program draws (a letter's fields).
+  value as Any
 }
 
 // A line the user entered at the prompt.

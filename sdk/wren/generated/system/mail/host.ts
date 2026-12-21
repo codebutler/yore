@@ -42,6 +42,12 @@ export const bindings: readonly ServiceBinding[] = [
     markRead: async (a, _c) => {
       await M.markRead(a.id);
     },
+    moveToTrash: async (a, _c) => {
+      await M.moveToTrash(a.id);
+    },
+    remove: async (a, _c) => {
+      await M.remove(a.id);
+    },
     saveDraft: async (a, _c) => await M.saveDraft(((r) => ({ ...compact(r) }))(a.draft), opt(a.id)),
     send: async (a, c) =>
       await M.send(((r) => ({ ...compact(r) }))(a.letter), {

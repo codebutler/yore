@@ -47,7 +47,15 @@ export const SplitView = defineClass("SplitView", {
   props: {
     paneA: prop(t.handle(Widget), "The first pane (left, or top).", { readOnly: true }),
     paneB: prop(t.handle(Widget), "The second pane (right, or bottom).", { readOnly: true }),
-    divider: prop(t.handle(Box), "The draggable divider between them.", { readOnly: true }),
+    orientation: prop(
+      t.enum(["horizontal", "vertical"]),
+      'Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.',
+      {
+        wren: { get: "return this.getOrientation()", set: "this.orientation(value)" },
+        reads: t.enum(["horizontal", "vertical"]),
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+      },
+    ),
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
       wren: { get: "return this.isShowA()", set: "this.showA(value)" },
       bind: "bindShowA",
@@ -66,8 +74,24 @@ export const SplitView = defineClass("SplitView", {
         reads: t.optional(t.num),
       },
     ),
+    divider: prop(t.handle(Box), "The draggable divider between the panes.", { readOnly: true }),
   },
   methods: {
+    orientation: method(
+      { value: t.enum(["horizontal", "vertical"]) },
+      t.void,
+      'Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+      },
+    ),
+    getOrientation: method(
+      {},
+      t.enum(["horizontal", "vertical"]),
+      'How the panes are laid out: "horizontal" (side by side) or "vertical".',
+    ),
     showA: method(
       { on: t.optional(t.bool) },
       t.void,

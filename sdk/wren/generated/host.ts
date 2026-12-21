@@ -57,6 +57,7 @@ import { bindings as m_system_packages } from "./system/packages/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
 import { bindings as m_system_presence } from "./system/presence/host.ts";
 import { bindings as m_system_program } from "./system/program/host.ts";
+import { bindings as m_system_proof_inspector } from "./system/proof-inspector/host.ts";
 import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_screensaver } from "./system/screensaver/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
@@ -125,6 +126,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_prefs,
   ...m_system_presence,
   ...m_system_program,
+  ...m_system_proof_inspector,
   ...m_system_screen,
   ...m_system_screensaver,
   ...m_system_scripting_apps,

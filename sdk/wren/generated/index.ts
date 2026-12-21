@@ -68,6 +68,7 @@ import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_proof } from "./system/proof/index.ts";
+import { MODULE as m_system_proof_inspector } from "./system/proof-inspector/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
@@ -149,6 +150,7 @@ export const GENERATED_MODULES = [
   m_system_presence,
   m_system_program,
   m_system_proof,
+  m_system_proof_inspector,
   m_system_screen,
   m_system_screensaver,
   m_system_scripting_apps,

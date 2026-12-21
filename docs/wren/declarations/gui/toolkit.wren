@@ -3187,6 +3187,16 @@ class Box is Widget {
   // something else.
   gridRowSizes=(value as String)
 
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling as "both" or "horizontal" or "vertical" or "none"
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling=(value as "both" or "horizontal" or "vertical" or "none")
+
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
   bordered as Bool
@@ -3234,6 +3244,14 @@ class Box is Widget {
 
   // The number of columns a grid box has.
   getGridColumns() as Num
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling(value as "both" or "horizontal" or "vertical" or "none") as Box
+
+  // Which ways the box scrolls content that does not fit.
+  getScrolling() as "both" or "horizontal" or "vertical" or "none"
 
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
@@ -5234,8 +5252,15 @@ class SplitView is Widget {
   // The second pane (right, or bottom).
   paneB as Widget // read-only
 
-  // The draggable divider between them.
-  divider as Box // read-only
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation as "horizontal" or "vertical"
+
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation=(value as "horizontal" or "vertical")
 
   // Shows or hides pane A (the divider hides with it).
   showA as Bool
@@ -5256,6 +5281,17 @@ class SplitView is Widget {
   // Puts the divider: the fixed pane's size in pixels, or in a ratio split
   // pane A's share of the width (0 to 1). Dragging the divider moves it too.
   position=(value as Num)
+
+  // The draggable divider between the panes.
+  divider as Box // read-only
+
+  // Lays the panes out side by side ("horizontal", the first on the left) or
+  // one above the other ("vertical", the first on top). The fixed pane keeps
+  // its size along the new direction.
+  orientation(value as "horizontal" or "vertical") as SplitView
+
+  // How the panes are laid out: "horizontal" (side by side) or "vertical".
+  getOrientation() as "horizontal" or "vertical"
 
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView

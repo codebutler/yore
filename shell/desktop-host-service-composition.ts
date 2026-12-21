@@ -48,6 +48,12 @@ export function composeDesktopHostServices(
       pdf: () => boundPdfEngine(),
     },
     widgetState: storageWidgetState,
+    // A Preview's views: the mail service's registry of letter cards
+    // (Calendar's invites, Atlas's directions), loaded with the first one.
+    previews: {
+      mount: async (slot, kind, value) =>
+        (await import("../sdk/system/mail/previews.ts")).mountPreviewForKind(slot, kind, value),
+    },
   };
   return services;
 }

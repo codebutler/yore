@@ -1,7 +1,7 @@
 // Retained Sidebar widget (#950).
 
 import { Style } from "../style.ts";
-import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Badge } from "./badge.ts";
 import { BorrowedContentBox } from "./borrowed-content-box.ts";
@@ -173,6 +173,37 @@ export class Sidebar extends Widget {
     });
     this.#sections.forEach((section, index) => this.insert(section, index));
     this.#none.set(groups.every((group) => !group.items.length && !group.extra));
+  }
+
+  /**
+   * Replaces the groups of rows (their counts and badges included); the
+   * picked row stays picked when its id is still there.
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for Sidebar
+   * var rail = Sidebar.new()
+   * rail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])
+   * System.print(rail.getGroups()[0]["items"][0]["badgeCount"]) //> 3
+   * ```
+   */
+  groups(groups: readonly SidebarGroup[]): this {
+    // Drawn untracked: a binding's effect calls this, and must follow only
+    // the groups it was given.
+    untrack(() => {
+      this.#build(groups);
+    });
+    return this;
+  }
+
+  /** The groups of rows, as last given. */
+  getGroups(): readonly SidebarGroup[] {
+    return this.#groups;
+  }
+
+  /** `groups()` that follows a signal (counts that change, a list of feeds). */
+  bindGroups(groups: ReadSignal<readonly SidebarGroup[]>): this {
+    return this.own(effect(() => this.groups(groups.get())));
   }
 
   /**

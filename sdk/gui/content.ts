@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Editors, documents and media: `CodeEditor`, `RichTextEditor`, `Console`, `MarkdownView`, `WebView`, `PdfPages`, `AudioPlayer`, `VideoPlayer`… — the Toolbox's Content group.
+ * Editors, documents and media: `CodeEditor`, `RichTextEditor`, `Console`, `MarkdownView`, `WebView`, `PdfPages`, `AudioPlayer`, `VideoPlayer`, `Preview`… — the Toolbox's Content group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
@@ -23,6 +23,7 @@
  * @wren-service
  */
 export { CodeEditor } from "./internal/widgets/code-editor.ts";
+export { Preview, type PreviewContent } from "./internal/widgets/preview.ts";
 export {
   Console,
   type ConsoleEntry,

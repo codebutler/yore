@@ -1105,6 +1105,11 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
       folder: (name: string) => context.vfs.folder(name as FolderName),
     }),
+    // A Preview's views cross to main like Mail's own (mail/previews.ts).
+    previews: Object.freeze({
+      mount: async (slot: Box, kind: string, value: JsonValue) =>
+        (await import("../../../mail/previews.ts")).mountPreviewForKind(slot, kind, value),
+    }),
     ...(pdf
       ? {
           sessions: Object.freeze({

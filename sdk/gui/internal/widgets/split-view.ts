@@ -76,13 +76,11 @@ export class SplitView extends Widget {
   readonly paneA: Widget;
   /** The second pane (right, or bottom). */
   readonly paneB: Widget;
-  /** The draggable divider between them. */
-  readonly divider: Box;
 
   readonly #mode: "px" | "ratio";
-  readonly #axis: "x" | "y";
+  #axis: "x" | "y";
   readonly #opts: SplitViewOptions;
-  readonly #separator: SplitDivider;
+  #separator: SplitDivider;
   readonly #shownA: Signal<boolean> = signal(true);
   readonly #shownB: Signal<boolean> = signal(true);
   #dragStartSize = 0;
@@ -112,31 +110,7 @@ export class SplitView extends Widget {
     if (this.#axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
 
-    this.#separator = createSplitDivider({
-      axis: this.#axis,
-      dividerPx: opts.dividerPx,
-      color: opts.dividerColor ?? accentColor(0.3),
-      hoverColor: opts.dividerHoverColor ?? accentColor(0.6),
-      onDragStart: () => {
-        this.#dragStartSize = this.#axisSize(this.#mode === "px" ? this.#fixedPane() : this.paneA);
-        this.#cancelPx = this.#currentPx;
-        this.#cancelRatio = this.#currentRatio;
-      },
-      onDragMove: (delta) => {
-        this.#onDividerDrag(delta);
-      },
-      onDragCancel: () => {
-        if (this.#mode === "px") this.#applyPx(this.#cancelPx ?? this.#dragStartSize);
-        else this.#applyRatio(this.#cancelRatio);
-      },
-      onKey: (key, big) => {
-        this.#onDividerKey(key, big);
-      },
-      onCommit: () => {
-        this.#persistCurrent();
-      },
-    });
-    this.divider = this.#separator.handle;
+    this.#separator = this.#makeSeparator();
 
     if (this.#mode === "ratio") {
       widgetKernel(paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
@@ -170,6 +144,79 @@ export class SplitView extends Widget {
         else this.#clearRatio();
       }),
     );
+  }
+
+  /** The draggable divider between the panes. */
+  get divider(): Box {
+    return this.#separator.handle;
+  }
+
+  #makeSeparator(): SplitDivider {
+    return createSplitDivider({
+      axis: this.#axis,
+      dividerPx: this.#opts.dividerPx,
+      color: this.#opts.dividerColor ?? accentColor(0.3),
+      hoverColor: this.#opts.dividerHoverColor ?? accentColor(0.6),
+      onDragStart: () => {
+        this.#dragStartSize = this.#axisSize(this.#mode === "px" ? this.#fixedPane() : this.paneA);
+        this.#cancelPx = this.#currentPx;
+        this.#cancelRatio = this.#currentRatio;
+      },
+      onDragMove: (delta) => {
+        this.#onDividerDrag(delta);
+      },
+      onDragCancel: () => {
+        if (this.#mode === "px") this.#applyPx(this.#cancelPx ?? this.#dragStartSize);
+        else this.#applyRatio(this.#cancelRatio);
+      },
+      onKey: (key, big) => {
+        this.#onDividerKey(key, big);
+      },
+      onCommit: () => {
+        this.#persistCurrent();
+      },
+    });
+  }
+
+  /**
+   * Lays the panes out side by side ("horizontal", the first on the left)
+   * or one above the other ("vertical", the first on top). The fixed pane
+   * keeps its size along the new direction.
+   *
+   * @wren-design label=Orientation
+   * @wren-default horizontal
+   * @example
+   * ```wren
+   * import "gui/toolkit" for SplitView
+   * var split = SplitView.new()
+   * split.orientation("vertical")
+   * System.print(split.getOrientation()) //> vertical
+   * ```
+   */
+  orientation(value: "horizontal" | "vertical"): this {
+    const axis = value === "vertical" ? "y" : "x";
+    if (axis === this.#axis) return this;
+    // The fixed pane's size along the old direction goes; the new one gets it.
+    widgetKernel(this.#mode === "px" ? this.#fixedPane() : this.paneA).layout(
+      this.#axis === "x" ? { width: undefined } : { height: undefined },
+    );
+    const old = this.#separator.handle;
+    this.#axis = axis;
+    if (axis === "x") this.flexRow().items("stretch");
+    else this.flexCol().items("stretch");
+    this.#separator = this.#makeSeparator();
+    this.divider.hidden(!(this.#shownA.get() && this.#shownB.get()));
+    if (old.parent === this) this.remove(old);
+    old.dispose();
+    this.insert(this.divider, 1);
+    if (this.#mode === "px") this.#applyPx(this.#currentPx);
+    else this.#applyRatio(this.#currentRatio);
+    return this;
+  }
+
+  /** How the panes are laid out: "horizontal" (side by side) or "vertical". */
+  getOrientation(): "horizontal" | "vertical" {
+    return this.#axis === "y" ? "vertical" : "horizontal";
   }
 
   /** Shows or hides pane A (the divider hides with it). */

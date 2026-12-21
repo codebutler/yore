@@ -147,6 +147,26 @@ export const SplitViewDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "orientation",
+      label: "Orientation",
+      description:
+        'Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.',
+      kind: "enum",
+      options: [
+        {
+          value: "horizontal",
+          label: "Horizontal",
+        },
+        {
+          value: "vertical",
+          label: "Vertical",
+        },
+      ],
+      setter: "orientation",
+      reader: "getOrientation",
+      default: "horizontal",
+    },
+    {
       key: "position",
       label: "Split Position",
       description:

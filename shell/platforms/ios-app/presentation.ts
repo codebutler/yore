@@ -316,6 +316,12 @@ interface WakeReason {
   reason: "schedule" | "input" | null;
 }
 
+/** What woke the loop, read after the sleep: a function call, so the reset
+ *  before the sleep does not narrow it (the wake callbacks set it). */
+function wokenBy(woken: WakeReason): "schedule" | "input" | "timer" {
+  return woken.reason ?? "timer";
+}
+
 /** The native idle wait, or null (said why) when the runtime has none. */
 function installIdleWait(
   native: NativeSkia,
@@ -646,7 +652,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       woken.reason = null;
       const slept = performance.now();
       await wake.sleep(hidden ? idleMs * 4 : Math.min(idleMs, due ?? idleMs));
-      loopTrace?.slept(performance.now() - slept, woken.reason ?? "timer");
+      loopTrace?.slept(performance.now() - slept, wokenBy(woken));
     }
     if (quit)
       await session.requestQuit().catch((error: unknown) => {

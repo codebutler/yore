@@ -125,7 +125,12 @@ export function flingStep(
   velocity: Velocity,
   elapsedMs: number,
   deceleration = FLING_DECELERATION,
-): { readonly dx: number; readonly dy: number; readonly velocity: Velocity; readonly done: boolean } {
+): {
+  readonly dx: number;
+  readonly dy: number;
+  readonly velocity: Velocity;
+  readonly done: boolean;
+} {
   const ms = Math.min(Math.max(0, elapsedMs), FLING_MAX_STEP_MS);
   const kept = deceleration ** ms;
   // ∫₀ᵗ v·rˢ ds = v·(rᵗ − 1)/ln r

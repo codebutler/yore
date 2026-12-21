@@ -1355,9 +1355,7 @@ test("only a secondary mouse, pen or touch down emits pointer-derived context in
       for (const button of [0, 1, 2, 5]) {
         const before = contexts;
         app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerType, button });
-        expect(contexts - before).toBe(
-          button === 2 && pointerType !== "unknown" ? 1 : 0,
-        );
+        expect(contexts - before).toBe(button === 2 && pointerType !== "unknown" ? 1 : 0);
         const afterDown = contexts;
         app.renderer.pointer(app.tree, { type: "move", x: 6, y: 5, pointerType, button });
         app.renderer.pointer(app.tree, { type: "cancel", x: 6, y: 5, pointerType, button });

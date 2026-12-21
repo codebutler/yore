@@ -391,7 +391,11 @@ describe("long press", () => {
     const clock = new ManualUiScheduler();
     const { sink, log } = recorder(false);
     const touch = createTouchGestures(sink, {
-      clock: { now: () => real, frame: (fn) => clock.frame(fn), delay: (ms, fn) => clock.delay(ms, fn) },
+      clock: {
+        now: () => real,
+        frame: (fn) => clock.frame(fn),
+        delay: (ms, fn) => clock.delay(ms, fn),
+      },
     });
     touch.touch(at("down", 1, 1));
     real = 100;

@@ -1,4 +1,4 @@
-import { fixturePromise } from "../../../sdk/std/testing/promise.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { test, expect } from "bun:test";
 import {
   parseFollowTarget,
@@ -11,7 +11,7 @@ import {
   refreshAll,
   searchEvents,
   isPeerFeedId,
-} from "./feed-store.ts";
+} from "./feeds.ts";
 
 const ME = "a".repeat(64);
 const ALICE = "b".repeat(64);

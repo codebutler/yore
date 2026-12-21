@@ -1784,6 +1784,13 @@ class Sidebar is Widget {
   // Picks the row whose id is `value` (null: none).
   value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
+  // Replaces the rows with these groups (the picked row stays picked by its
+  // id).
+  groups(groups as List(of SidebarGroup)) as Sidebar
+
+  // Follows a signal of the groups of rows (see `groups`).
+  bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup))) as Sidebar
+
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels(labels as List(of String)) as Sidebar
 

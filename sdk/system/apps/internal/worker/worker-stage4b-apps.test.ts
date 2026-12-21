@@ -1,4 +1,4 @@
-// End-to-end real-Worker tests for Stage 4b desktop apps (`omnia`, `beacon`,
+// End-to-end real-Worker tests for Stage 4b desktop apps (`omnia`,
 // `mail`, `calendar`, and `settings-sync` Folder Sync v2) and their
 // host-service proxies (#2703).
 
@@ -20,7 +20,7 @@ import {
 } from "../../../../platform/service-storage-host.ts";
 import { property as busProperty } from "../../../bus.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
-import { trayIcons, iconById } from "../../../tray/internal/model.ts";
+import { iconById } from "../../../tray/internal/model.ts";
 import { remove as removeTray } from "../../../tray.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import type { AppRuntime } from "../app-runtime.ts";
@@ -31,7 +31,6 @@ import { spawnAppWorker, type AppWorkerOptions } from "./app-worker-client.ts";
 import {
   registerDesktopWorkerServiceHandlers,
   registerDesktopWorkerStateBridge,
-  type DesktopWorkerStateEmitter,
 } from "./worker-service-handlers.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { required } from "../../../../std/testing/required.ts";
@@ -44,7 +43,6 @@ import type { MailItem, MailPeer } from "../../../mail.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 
 const OMNIA_ENTRY = new URL("../../../../../apps/omnia/index.ts", import.meta.url).href;
-const BEACON_ENTRY = new URL("../../../../../apps/beacon/index.ts", import.meta.url).href;
 const MAIL_ENTRY = new URL("../../../../../apps/mail/index.ts", import.meta.url).href;
 const CALENDAR_ENTRY = new URL("../../../../../apps/calendar/index.ts", import.meta.url).href;
 const SETTINGS_SYNC_ENTRY = new URL("../../../../../apps/settings-sync/index.ts", import.meta.url)
@@ -563,176 +561,6 @@ test("apps/omnia preserves CancelError, loads a VFS corpus disc, and handles ope
     await handle.terminate();
     unregisterDesktop();
     desktop.dispose();
-    unbindStorage();
-  }
-}, 60_000);
-
-test("apps/beacon proxies ServiceStorageHost, tray, identity, rooms, and clipboard in a real worker", async () => {
-  const unbindStorage = bindTestStorage(new Map());
-  const unbindServiceStorage = makeMemoryServiceStorage();
-  const copied: string[] = [];
-  const unbindClipboard = bindClipboardHost({
-    readText: () => Promise.resolve(null),
-    readRich: () => Promise.resolve(null),
-    writeText: (text) => {
-      copied.push(text);
-      return Promise.resolve(true);
-    },
-    writeTextOrThrow: (text) => {
-      copied.push(text);
-      return Promise.resolve();
-    },
-    writeRich: () => Promise.resolve(true),
-    readImage: () => Promise.resolve(null),
-    writeImage: () => Promise.resolve(true),
-    readData: () => Promise.resolve(null),
-    writeData: () => Promise.resolve(true),
-  });
-  const unbindDialog = setDialogWorkerTransport({
-    alert: () => Promise.resolve(),
-    confirm: () => Promise.resolve(true),
-    message: () => Promise.resolve("OK"),
-    prompt: () => Promise.resolve(null),
-    openFile: () => Promise.resolve(null),
-    openFiles: () => Promise.resolve(null),
-    openFolder: () => Promise.resolve(null),
-    saveFile: () => Promise.resolve(null),
-  });
-  const unbindAppRuntime = bindAppRuntime({
-    registerTrayIcon: () => () => {},
-    unregisterTrayIcon: () => {},
-  } as unknown as AppRuntime);
-  const vfs = new MemoryVfs();
-  const desktop = createTestDesktop("beacon", vfs);
-  const myPubkey = "a".repeat(64);
-  const toggles: string[] = [];
-  const activityNotes: string[] = [];
-  const roomEvents: string[] = [];
-  let roomEmitter: DesktopWorkerStateEmitter | null = null;
-  const unregisterDesktop = registerDesktopWorkerServiceHandlers({
-    "identity.me": () => ({ pubkey: myPubkey, screenName: "Ada", profile: "" }),
-    "identity.sign": () => "b".repeat(128),
-    "yorenet.noteActivity": (dir) => {
-      activityNotes.push(typeof dir === "string" ? dir : "");
-    },
-  });
-  const unregisterBridge = registerDesktopWorkerStateBridge({
-    readInitState: () => ({
-      yorenetRelayCount: 1,
-      remoteDesktop: { availability: "offline", remoteControlActive: false, sessions: [] },
-      identity: { pubkey: myPubkey, screenName: "Ada", profile: "" },
-    }),
-    attachWorker(emitter) {
-      roomEmitter = emitter;
-      return {
-        refreshBeforeShow() {},
-        refreshYorenetRelayCount() {},
-        setWebRequestLogSubscribed() {},
-        handleService(name, args) {
-          if (name === "rooms.join") {
-            roomEvents.push(`join:${String(args[1])}`);
-            return Promise.resolve({ peerId: "self-peer", peers: [] });
-          }
-          if (name === "rooms.openChannel") {
-            roomEvents.push(`channel:${String(args[1])}`);
-            return Promise.resolve();
-          }
-          if (name === "rooms.send") {
-            roomEvents.push(`send:${String(args[1])}`);
-            return Promise.resolve();
-          }
-          if (name === "rooms.leave") {
-            roomEvents.push("leave");
-            return Promise.resolve();
-          }
-          return undefined;
-        },
-        dispose() {},
-      };
-    },
-  });
-  // Seed the system bus with online network state so Beacon starts its P2P room.
-  busProperty("yore.network.state", "online").set("online");
-
-  const handle = spawnAppWorker({
-    app: "beacon",
-    entry: BEACON_ENTRY,
-    context: desktop.context,
-    current: () => true,
-    apps: {
-      quitApp: () => fixturePromise(),
-      killApp: () => {},
-      openApp: () => fixturePromise(),
-      toggleAppVisibility: (id) => {
-        toggles.push(id);
-        return fixturePromise();
-      },
-      isAppWindowVisible: () => true,
-    },
-    onDeath: (error) => {
-      throw error;
-    },
-  });
-  try {
-    await handle.ready;
-    const instance = required(handle.module.create?.(desktop.context), "omnia instance");
-    await instance.show();
-    await until(() => desktop.windows.length === 1, 10_000, "beacon window mounted");
-    const win = required(desktop.windows[0], "beacon window");
-    await until(
-      () => textOf(win).includes("Beacon") || textOf(win).includes("My Feed"),
-      10_000,
-      "beacon rendered",
-    );
-    // Tray icon registered on main and clicking it toggles visibility via RPC.
-    await until(() => iconById("beacon") !== null, 10_000, "beacon tray icon added");
-    const trayIcon = required(iconById("beacon"), "beacon tray icon");
-    await until(
-      () => typeof trayIcon.handlers.get().click === "function",
-      10_000,
-      "beacon tray click handler",
-    );
-    trayIcon.handlers.get().click?.({
-      source: 1 as never,
-      x: 0,
-      y: 0,
-      button: 0,
-      clickCount: 1,
-      left: 0,
-      top: 0,
-      right: 16,
-      bottom: 16,
-      width: 16,
-      height: 16,
-      alt: false,
-      ctrl: false,
-      meta: false,
-      shift: false,
-    });
-    await until(() => toggles.includes("beacon"), 10_000, "tray click invoked toggleAppVisibility");
-
-    // Rooms proxy joined the yore-beacon room and announced hello.
-    await until(
-      () => roomEvents.includes("join:yore-beacon") && roomEvents.includes("send:hello"),
-      10_000,
-      "beacon joined yore-beacon room",
-    );
-    expect(roomEmitter).not.toBeNull();
-    await instance.onQuit?.();
-    await until(() => iconById("beacon") === null, 10_000, "beacon tray icon removed on quit");
-    expect(trayIcons.get().some((i) => i.id === "beacon")).toBe(false);
-    expect(activityNotes.length).toBeGreaterThanOrEqual(0);
-    expect(copied.length).toBe(0);
-  } finally {
-    removeTray("beacon");
-    unbindAppRuntime();
-    await handle.terminate();
-    unregisterBridge();
-    unregisterDesktop();
-    desktop.dispose();
-    unbindDialog();
-    unbindClipboard();
-    unbindServiceStorage();
     unbindStorage();
   }
 }, 60_000);

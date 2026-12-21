@@ -109,7 +109,6 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 
 | Path | Purpose and isolation |
 | --- | --- |
-| `apps/beacon/service/rss.ts` | RSS article metadata markup inside isolated reader content |
 | `apps/omnia/sections.ts` | Dictionary article markup passed to HtmlView |
 | `apps/omnia/store.ts` | Encyclopedia contents document passed to HtmlView |
 | `apps/omnia/content.ts` | Encyclopedia document styling passed to isolated HtmlView content |

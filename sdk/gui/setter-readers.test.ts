@@ -434,6 +434,8 @@ const EXCLUDED: Record<string, string> = {
     "the raw control state (a public override of the kernel's control); the slider settings are value, min, max, step and the rest",
   "Progress.fraction": "another spelling of value, as a fraction of the range (read with getValue)",
   "Slider.vertical": "shorthand for orientation (read with getOrientation)",
+  "Sidebar.groups":
+    "the groups are given whole, as records; a reader would make them a value class, which a Wren Map literal does not fit (bindGroups follows a signal of them)",
 };
 
 /**
@@ -857,6 +859,8 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   // --- VALUES: Window, Form and the gui/toolkit controls ---
   "Box.flow": { value: "row" },
   "Text.borderColor": { value: Color.accent },
+  "SearchField.borderColor": { value: Color.accent },
+  "Box.scrolling": { value: "vertical" },
   "Text.format": { value: "markdown" },
   "Button.look": { value: "icon" },
   "Button.menu": { value: new (await import("./toolkit.ts")).Menu() },

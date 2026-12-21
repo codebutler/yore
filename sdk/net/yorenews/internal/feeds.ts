@@ -1,17 +1,13 @@
-// apps/beacon/service/feed-store.ts
-// Beacon's feed data model — DOM-free filtering/counting/discovery over the
-// reader's known-events cache, plus the backfill orchestration that keeps a
-// followed feed's timeline caught up. Extracted out of apps/beacon/view.ts
-// (issue #438 W3 "views are UI-only" cleanup): view.ts still owns the mutable
-// `knownEvents` Map/`backfilled` Set (they're wired tightly to the network
-// callbacks + dataTick bump), but every question asked of that cache — "what
-// shows in feed X", "who's discoverable", "how many are unread", "who needs
-// backfilling" — is pure/injectable here, so it's bun-testable headless (no
-// IndexedDB/DOM/network at import time).
+// YoreNews's feed model: pure filtering, counting, discovery and backfill
+// over the reader's known posts (reader.ts owns the posts; every question
+// asked of them — what shows in feed X, who is discoverable, how many are
+// unread, who needs a backfill — is answered here). No storage, DOM or
+// network, so it is bun-testable headless.
 //
-// Every function takes its event list as a plain iterable (view.ts passes
-// `knownEvents.values()`) rather than reaching into a store of its own — this
-// module has no persistent state and no import-time side effects.
+// Every function takes its posts as a plain iterable rather than reaching
+// into a store of its own.
+
+import type { StoredPost } from "./store.ts";
 
 // A feed pubkey/link pasted into "Follow a feed…" or carried by a
 // beacon:follow?k=/beacon:post?k= URL. Returns the lowercased 64-hex pubkey,
@@ -28,19 +24,6 @@ export function parseFollowTarget(raw: unknown) {
   return null;
 }
 
-export type BeaconEvent = {
-  id: string;
-  author: string;
-  ts: number;
-  title?: string;
-  body: string;
-  /** "html" for RSS-backend items (prerendered); absent/"md" for P2P posts. */
-  format?: "md" | "html";
-  /** Base address for relative Markdown resources. */
-  baseUrl?: string;
-  /** RSS item link, when the feed carried one. */
-  link?: string;
-};
 type RosterEntry = { pubkey: string };
 
 // A P2P feed id is a 64-hex pubkey; anything else (an RSS feed URL) belongs
@@ -53,7 +36,7 @@ export function isPeerFeedId(id: unknown) {
 // Filter+sort a feed's timeline (newest first). `feed` is one of
 // 'all' | 'mine' | 'public' | '<author pubkey>'.
 export function eventsForFeed(
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   feed: string,
   myPubkey: string,
   subSet: Set<string>,
@@ -79,7 +62,7 @@ export function eventsForFeed(
 // tie-break sort — view-owned (roster screen name > sub title > short
 // pubkey), so it's injected rather than duplicated here.
 export function discoveredFeeds(
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   myPubkey: string,
   roster: Iterable<RosterEntry>,
   nameFor: (pubkey: string) => string,
@@ -107,7 +90,7 @@ export function discoveredFeeds(
 // case-insensitive). Empty query passes everything through. All known
 // events already live in memory (SEEN_CAP-bounded), so a per-keystroke
 // linear scan is fine — no inverted index needed.
-export function searchEvents(events: readonly BeaconEvent[], query: unknown): BeaconEvent[] {
+export function searchEvents(events: readonly StoredPost[], query: unknown): StoredPost[] {
   const searchQuery: unknown = query || "";
   const terms = String(searchQuery).toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [...events];
@@ -125,7 +108,7 @@ function stripHtml(s: string) {
 }
 
 export function unreadCountFor(
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   feed: string,
   myPubkey: string,
   subSet: Set<string>,
@@ -135,7 +118,7 @@ export function unreadCountFor(
 }
 
 export function totalUnread(
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   myPubkey: string,
   subSet: Set<string>,
   readIds: Set<string>,
@@ -148,7 +131,7 @@ export function totalUnread(
   return n;
 }
 
-export function lastTsForAuthor(events: Iterable<BeaconEvent>, pubkey: string) {
+export function lastTsForAuthor(events: Iterable<StoredPost>, pubkey: string) {
   let max = 0;
   for (const e of events) if (e.author === pubkey && e.ts > max) max = e.ts;
   return max;
@@ -158,12 +141,12 @@ export function lastTsForAuthor(events: Iterable<BeaconEvent>, pubkey: string) {
 // this session. `backfilled` is a Set the caller owns and this mutates in
 // place (mirrors the view's original module-local Set — a peer is only
 // caught up once per connection, not on every roster tick). `backfillFrom`
-// is the network call (service/net.ts `backfillFrom`), injected so this
+// is the network call (the reader's `backfillFrom`), injected so this
 // stays testable without a live Trystero room.
 export async function maybeBackfill(
   roster: RosterEntry[],
   subSet: Set<string>,
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   backfilled: Set<string>,
   backfillFrom: (pubkey: string, sinceTs: number) => Promise<unknown>,
 ) {
@@ -181,7 +164,7 @@ export async function maybeBackfill(
 export async function refreshAll(
   roster: RosterEntry[],
   subSet: Set<string>,
-  events: Iterable<BeaconEvent>,
+  events: Iterable<StoredPost>,
   backfillFrom: (pubkey: string, sinceTs: number) => Promise<unknown>,
 ) {
   let total = 0;

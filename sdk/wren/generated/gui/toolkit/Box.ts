@@ -105,6 +105,14 @@ export const Box = defineClass("Box", {
         reads: t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]),
       },
     ),
+    scrolling: prop(
+      t.enum(["both", "horizontal", "vertical", "none"]),
+      'Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".',
+      {
+        wren: { get: "return this.getScrolling()", set: "this.scrolling(value)" },
+        reads: t.enum(["both", "horizontal", "vertical", "none"]),
+      },
+    ),
   },
   methods: {
     flow: method(
@@ -164,6 +172,17 @@ export const Box = defineClass("Box", {
       {},
       t.enum(["all", "top", "bottom", "left", "right", "top-bottom", "left-right"]),
       "The edges a bordered box draws its border along.",
+    ),
+    scrolling: method(
+      { value: t.enum(["both", "horizontal", "vertical", "none"]) },
+      t.void,
+      'Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".',
+      { fluent: true, nowait: true },
+    ),
+    getScrolling: method(
+      {},
+      t.enum(["both", "horizontal", "vertical", "none"]),
+      "Which ways the box scrolls content that does not fit.",
     ),
   },
 });

@@ -175,6 +175,17 @@ export class Sidebar extends Widget {
     this.#none.set(groups.every((group) => !group.items.length && !group.extra));
   }
 
+  /** Replaces the rows with these groups (the picked row stays picked by its id). */
+  groups(groups: readonly SidebarGroup[]): this {
+    this.#build(groups);
+    return this;
+  }
+
+  /** Follows a signal of the groups of rows (see `groups`). */
+  bindGroups(groups: ReadSignal<readonly SidebarGroup[]>): this {
+    return this.own(effect(() => this.groups(groups.get())));
+  }
+
   /**
    * Replaces the rows with one per label, in one group (its id is the
    * label).
@@ -240,7 +251,11 @@ export class Sidebar extends Widget {
     return this;
   }
 
-  /** Runs when a row is right-clicked, with its id and where. */
+  /**
+   * Runs when a row is right-clicked, with its id and where.
+   *
+   * @wren-design
+   */
   onItemContextMenu(callback: (context: SidebarItemContext) => void): this {
     this.#contextCallbacks.add(callback);
     return this;

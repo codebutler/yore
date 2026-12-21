@@ -917,6 +917,23 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      groups: (a, _c) => {
+        o.groups(
+          a.groups.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              items: r.items.map((x) =>
+                ((r) => ({
+                  ...compact(r),
+                  label: typeof r.label === "object" ? wrapWidget.unwrap(r.label) : r.label,
+                  trailing: r.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
+                }))(x),
+              ),
+              extra: r.extra == null ? undefined : wrapWidget.unwrap(r.extra),
+            }))(x),
+          ),
+        );
+      },
       itemLabels: (a, _c) => {
         o.itemLabels([...a.labels]);
       },

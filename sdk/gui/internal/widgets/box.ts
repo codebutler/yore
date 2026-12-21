@@ -19,6 +19,9 @@ export type BoxBorderEdges =
 /** How a box lays its children out. */
 export type BoxFlow = "free" | "row" | "column" | "grid";
 
+/** Which ways a box scrolls content that does not fit. */
+export type BoxScrolling = "both" | "horizontal" | "vertical" | "none";
+
 /**
  * A container for other widgets. Its `flow` lays them out: `free` (the
  * default — they sit where they are placed, as blocks), `row` (left to
@@ -39,7 +42,7 @@ export type BoxFlow = "free" | "row" | "column" | "grid";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,scrolling:Scrolling,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
  * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container
@@ -180,6 +183,32 @@ export class Box extends Widget {
   /** The edges a bordered box draws its border along. */
   getBorderEdges(): BoxBorderEdges {
     return this.#borderEdges;
+  }
+
+  /**
+   * Which ways the box scrolls its content when it does not fit: not at
+   * all ("none", the default), "vertical", "horizontal" or "both".
+   *
+   * @wren-design
+   * @wren-default none
+   */
+  scrolling(value: BoxScrolling): this {
+    // A box that does not scroll keeps whatever overflow it had (a form's
+    // container clips); one that scrolls one way clips the other.
+    if (value === "none") return this.layout({ overflowX: undefined, overflowY: undefined });
+    const along = (on: boolean) => (on ? "auto" : "hidden");
+    return this.layout({
+      overflowX: along(value === "horizontal" || value === "both"),
+      overflowY: along(value === "vertical" || value === "both"),
+    });
+  }
+
+  /** Which ways the box scrolls content that does not fit. */
+  getScrolling(): BoxScrolling {
+    const { overflowX, overflowY } = this.state.layout;
+    const x = overflowX === "auto" || overflowX === "scroll";
+    const y = overflowY === "auto" || overflowY === "scroll";
+    return x && y ? "both" : y ? "vertical" : x ? "horizontal" : "none";
   }
 
   /** The border the three rows call for, every edge cleared first. */

@@ -18,7 +18,7 @@ class Security {
 // One thing the user has answered for this program.
 class ProgramGrant {
   // What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms",
-  // "nostr-settings", "chat" or "yorelink".
+  // "nostr-settings", "chat", "news" or "yorelink".
   action as String
 
   // What it lets the program do, as the prompt said it ("send mail as you").

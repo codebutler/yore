@@ -217,6 +217,12 @@ export class MarkdownView extends Widget {
     if (document) this.document(document);
   }
 
+  /** A document reflows to the width it is given, so Fill sets no floor at
+   *  its widest picture or code line (the minW(0) above, kept under Fill). */
+  protected override fillsWithoutContentFloor(axis: "width" | "height"): boolean {
+    return axis === "width";
+  }
+
   /** Window top-level blocks in an owning scroll viewport. The scroller must
    * wrap this view and be the only vertical scroller between them. Pass null
    * to detach; a detached view returns to full document layout.

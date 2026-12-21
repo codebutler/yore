@@ -1153,6 +1153,14 @@ class WebView is Widget {
   // runs the page with the desktop's own permissions.
   sandbox=(value as WebViewSandbox)
 
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered as Bool
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered=(value as Bool)
+
   // Shows the page at an address (null: nothing).
   source() as WebView
 
@@ -1171,6 +1179,10 @@ class WebView is Widget {
   // Shows HTML text; desktopChrome asks the host to style its embedded page.
   document(value as String, options as WebViewDocumentOptions) as WebView
 
+  // Follows a signal with the HTML text shown (see `document`); give the view
+  // its sandbox first.
+  bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as WebView
+
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
   // runs the page with the desktop's own permissions.
@@ -1179,6 +1191,17 @@ class WebView is Widget {
   // What the page may do, or null where the view was never sandboxed (the
   // desktop's own permissions).
   getSandbox() as WebViewSandbox or Null
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered() as WebView
+
+  // Draws the frame around the page (true, the default) or none, for a page
+  // that sits flush in its pane.
+  bordered(value as Bool) as WebView
+
+  // Whether the page has a frame around it.
+  isBordered() as Bool
 
   // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
   // document.

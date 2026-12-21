@@ -960,6 +960,9 @@ function fakeDesktop() {
         // A virtual network whose connections loop back to this desktop: the
         // fakes' own, so FakeNet.sockets serves what the examples connect to.
         exampleContext.fakes.sockets.binding,
+        // YoreNews over a room of its own: the fakes' own, so FakeNet.news
+        // brings desktops into the room the examples' reader is in.
+        exampleContext.fakes.hubs.news.binding,
         mailbox.binding,
         createTestNostr(card.pubkey),
         createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),

@@ -13904,12 +13904,16 @@ export class SkiaWidgetRenderer
     // Browser secondary contextmenu follows pointerdown (even when that
     // event prevented its default), and honors capture acquired by it. Keep
     // this separate from primary activation and dispatch through the same
-    // context-press kernel route as the DOM renderer.
+    // context-press kernel route as the DOM renderer. A touch press is
+    // secondary only when a touch host made it so (a long press,
+    // touch-gestures.ts): a finger has no second button of its own.
     if (
       sample.type === "down" &&
       sample.button === 2 &&
       !sample.suppressContextMenu &&
-      (sample.pointerType === "mouse" || sample.pointerType === "pen") &&
+      (sample.pointerType === "mouse" ||
+        sample.pointerType === "pen" ||
+        sample.pointerType === "touch") &&
       this.#current(tree) &&
       tree.pointerPresentation === observation &&
       tree.pointerLifetimes.get(id) === lifetime &&

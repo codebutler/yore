@@ -46,6 +46,8 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     ["Inbox", "Outbox", "Sent", "Drafts"].map((f) => [f, []]),
   );
   const watches = new Set<ChangeFire>();
+  /** The addresses a program remembered (Mail.addPeer), after the user's own. */
+  const known: { pubkey: string; screenName: string; lastSeen: number }[] = [];
   const letter = (fields: Fields): MailItem => {
     seq += 1;
     return {
@@ -105,6 +107,14 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
       if (hit && m && m.envelope.readAt == null)
         hit.items[hit.at] = { ...m, envelope: { ...m.envelope, readAt: 1 } };
     },
+    moveToTrash: ({ id }) => {
+      const hit = find(id);
+      if (hit) hit.items.splice(hit.at, 1);
+    },
+    remove: ({ id }) => {
+      const hit = find(id);
+      if (hit) hit.items.splice(hit.at, 1);
+    },
     saveDraft: ({ draft, id }) => {
       const hit = id ? find(id) : null;
       if (hit) {
@@ -131,8 +141,16 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
       return { id: m.id, msgId: m.envelope.msgId };
     },
     connect: () => {},
-    peers: () => [{ pubkey: me.pubkey, screenName: me.screenName, lastSeen: 0 }],
-    addPeer: ({ pubkey, screenName }) => ({ pubkey, screenName: screenName ?? "", lastSeen: 0 }),
+    peers: () => [{ pubkey: me.pubkey, screenName: me.screenName, lastSeen: 0 }, ...known],
+    addPeer: ({ pubkey, screenName }) => {
+      // As the real one: an address already known keeps its entry.
+      const hit = pubkey === me.pubkey ? null : known.find((p) => p.pubkey === pubkey);
+      if (pubkey === me.pubkey) return { pubkey, screenName: me.screenName, lastSeen: 0 };
+      if (hit) return { ...hit };
+      const entry = { pubkey, screenName: screenName ?? "", lastSeen: 0 };
+      known.push(entry);
+      return { ...entry };
+    },
     watch: ({ fn }) => {
       let active = true;
       const fire: ChangeFire = (change) => {
@@ -152,6 +170,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
   });
   const reset = () => {
     seq = 0;
+    known.length = 0;
     for (const items of folders.values()) items.length = 0;
     watches.clear();
   };

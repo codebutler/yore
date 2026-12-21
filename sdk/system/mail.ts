@@ -67,6 +67,7 @@ import {
   type StoredEnvelope,
 } from "./mail/internal/mail-model.ts";
 import { mailWorkerTransport } from "./mail/internal/transport.ts";
+import { moveToTrash as vfsMoveToTrash, pathFor, removeById } from "./files.ts";
 
 export {
   forwardBody,
@@ -198,6 +199,29 @@ export async function markRead(id: string): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.markRead(id);
   await storeMarkRead(id);
+}
+
+/**
+ * Moves the message `id` to the Trash, where the user can still restore it.
+ *
+ * A message already gone is no error.
+ */
+export async function moveToTrash(id: string): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.moveToTrash(id);
+  const path = await pathFor(id);
+  if (path) await vfsMoveToTrash(path);
+}
+
+/**
+ * Deletes the message `id` for good (a draft thrown away).
+ *
+ * A message already gone is no error.
+ */
+export async function remove(id: string): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.remove(id);
+  if (await pathFor(id)) await removeById(id);
 }
 
 /**

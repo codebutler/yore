@@ -463,6 +463,14 @@ function createWorkerDesktopServices(): DesktopBootService {
             const mail = await ensureMail();
             return mail.markRead(id as string);
           },
+          "mail.moveToTrash": async (id) => {
+            const mail = await ensureMail();
+            return mail.moveToTrash(id as string);
+          },
+          "mail.remove": async (id) => {
+            const mail = await ensureMail();
+            return mail.remove(id as string);
+          },
           "mail.saveDraft": async (draft, id) => {
             const mail = await ensureMail();
             return mail.saveDraft(draft as Mail.MailDraft, typeof id === "string" ? id : undefined);

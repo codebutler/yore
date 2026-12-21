@@ -20,7 +20,7 @@
  * import "system/appearance" for Appearance
  * Appearance.setAccent("green")
  * System.print(Appearance.accentId()) //> green
- * System.print(Appearance.accentSwatches().count) //> 8
+ * System.print(Appearance.accentSwatches().count) //> 9
  * ```
  *
  * @example

@@ -129,7 +129,7 @@ export function desktopIconSurface(
         width: 88,
         height: 64,
       },
-      appearance.palette.button.rgb,
+      appearance.palette.desktop.rgb,
       appearance.palette.foreground.rgb,
     );
   }

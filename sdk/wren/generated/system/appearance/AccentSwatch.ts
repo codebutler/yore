@@ -10,7 +10,7 @@ export const AccentSwatch = defineValue("AccentSwatch", {
   description: "One accent colour the desktop offers.",
   docs: "",
   fields: {
-    id: t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"]),
+    id: t.enum(["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray", "lagoon"]),
     label: t.string,
     color: t.string,
   },

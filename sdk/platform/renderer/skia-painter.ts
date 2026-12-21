@@ -31,6 +31,9 @@ import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
   GLYPH_DEFAULTS,
   glyphIconLayers,
+  lagoonFolder,
+  lagoonFolderInset,
+  LAGOON_SHARED_BADGE,
   glyphMetrics,
   glyphRaster,
   glyphBadge,
@@ -321,7 +324,14 @@ export class SkiaPainter {
     readonly invalidateIcons: () => void = () => {},
     readonly iconHost: ConstructorParameters<typeof SkiaIcons>[3] = {},
   ) {
-    this.#icons = new SkiaIcons(kit, readIcon, invalidateIcons, iconHost, rasterScale);
+    this.#icons = new SkiaIcons(
+      kit,
+      readIcon,
+      invalidateIcons,
+      iconHost,
+      rasterScale,
+      () => this.#themePalette().iconSet === "lagoon",
+    );
   }
 
   /** The grip marks every realized `window-resize` part carries — the DOM
@@ -1655,9 +1665,12 @@ export class SkiaPainter {
           if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
+            const folder =
+              this.#themePalette().iconSet === "lagoon" ? lagoonFolder(glyph) : undefined;
             const boundFilters = glyphFilterBoundsSupported(canvas);
             for (const layer of glyphIconLayers(glyph, content)) {
-              if (layer.role === "overlay") continue;
+              if (layer.role === "overlay" || (layer.role === "inside" && folder?.integrated))
+                continue;
               const color =
                 layer.role === "base" && glyph.inheritForeground
                   ? foreground
@@ -1690,7 +1703,15 @@ export class SkiaPainter {
                     : undefined,
                 );
                 try {
-                  this.#icons.draw(canvas, layer.icon, layer.rect, color);
+                  if (folder && layer.role === "base")
+                    this.#icons.drawAsset(canvas, folder.asset, layer.rect, color, false, true);
+                  else
+                    this.#icons.draw(
+                      canvas,
+                      layer.icon,
+                      folder ? lagoonFolderInset(metrics.icon, layer.rect) : layer.rect,
+                      color,
+                    );
                 } finally {
                   canvas.restore();
                 }
@@ -1878,7 +1899,16 @@ export class SkiaPainter {
               }
             }
             const badge = glyphBadge(glyph, content);
-            if (badge) {
+            if (badge?.kind === "shared" && this.#themePalette().iconSet === "lagoon") {
+              this.#icons.drawAsset(
+                canvas,
+                LAGOON_SHARED_BADGE,
+                badge.box,
+                foreground,
+                false,
+                true,
+              );
+            } else if (badge) {
               const paint = getPaint();
               paint.setAntiAlias(fillAntiAliased(style));
               paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));

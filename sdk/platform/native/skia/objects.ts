@@ -2862,39 +2862,7 @@ export function createNativeSkiaFromBindings(
       },
       installLoopWait(wake) {
         assertApp();
-        if (!bindings.loopWake) throw new Error("this runtime cannot install the native idle wait");
-        const callback = bindings.loopWake(wake);
-        if (callback.install() !== 1) {
-          callback.close();
-          throw error();
-        }
-        let closed = false;
-        return {
-          stats() {
-            const count = status(s.ys_loop_stats(vsyncValues, vsyncValues));
-            const value = (index: number) =>
-              index < count ? requiredNumberAt(vsyncValues, index, "Skia native loop stats") : 0;
-            return {
-              waits: value(0),
-              descriptor: value(1),
-              timeout: value(2),
-              input: value(3),
-              sleptThrough: value(4),
-              asleepMs: value(5),
-              refused: value(6),
-              pending: value(7),
-              installed: value(8) !== 0,
-              ticks: value(9),
-              tickWakes: value(10),
-            };
-          },
-          close() {
-            if (closed) return;
-            closed = true;
-            status(s.ys_loop_uninstall() === 1 ? 1 : -1);
-            callback.close();
-          },
-        };
+        return installIdleWait(wake);
       },
       status() {
         assertApp();
@@ -3011,11 +2979,57 @@ export function createNativeSkiaFromBindings(
       throw new Error("File panel reported malformed paths");
     return paths;
   }
+  /** The native idle wait on the main thread (`ys_loop_install`): for an
+   *  app (`NativeSkiaApp.installLoopWait`) or a lone window's host (the iOS
+   *  app's one full-screen window), whose input wakes it alike. */
+  function installIdleWait(wake: () => void): NativeLoopWait {
+    if (!bindings.loopWake) throw new Error("this runtime cannot install the native idle wait");
+    const callback = bindings.loopWake(wake);
+    if (callback.install() !== 1) {
+      callback.close();
+      throw error();
+    }
+    const values = new Float64Array(16);
+    let closed = false;
+    return {
+      stats() {
+        const count = status(s.ys_loop_stats(values, values));
+        const value = (index: number) =>
+          index < count ? requiredNumberAt(values, index, "Skia native loop stats") : 0;
+        return {
+          waits: value(0),
+          descriptor: value(1),
+          timeout: value(2),
+          input: value(3),
+          sleptThrough: value(4),
+          asleepMs: value(5),
+          refused: value(6),
+          pending: value(7),
+          installed: value(8) !== 0,
+          ticks: value(9),
+          tickWakes: value(10),
+        };
+      },
+      close() {
+        if (closed) return;
+        closed = true;
+        status(s.ys_loop_uninstall() === 1 ? 1 : -1);
+        callback.close();
+      },
+    };
+  }
   return {
     kit,
     effects,
     createWindow,
     createApp,
+    /** The native idle wait for a lone window (`createWindow`): see
+     *  `NativeSkiaApp.installLoopWait`. Throws, saying why, when the runtime
+     *  has no idle-wait hook. */
+    installLoopWait(wake: () => void): NativeLoopWait {
+      live();
+      return installIdleWait(wake);
+    },
     /** The host handle of one of this owner's windows: what a file panel
      *  takes to open as a sheet on it (`openFilePanel`'s `host`). */
     windowHandle(window: NativeSkiaWindow): number {

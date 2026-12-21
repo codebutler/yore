@@ -2,7 +2,7 @@
 // desktop's input router like the Bun desktop's (scripts/native/desktop.ts).
 // A finger on the screen (app event 39) goes through the touch gestures
 // (sdk/platform/touch-gestures.ts): a tap is a primary press, a swipe
-// scrolls. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
+// scrolls, a flick flings and a long press is a secondary press. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
 // text input arrive as on the Mac.
 //
 // Each event is reported to the desktop's input observers (`observe`, bound
@@ -27,7 +27,11 @@ import {
   mapSdlShortcutKey,
   nativeShortcutModifiers,
 } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
-import { createTouchGestures, type TouchPoint } from "../../../sdk/platform/touch-gestures.ts";
+import {
+  createTouchGestures,
+  type TouchClock,
+  type TouchPoint,
+} from "../../../sdk/platform/touch-gestures.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
 
 /** The SDL app event a finger reports (metal.rs): [2..3] window points,
@@ -45,6 +49,10 @@ function debug(...values: unknown[]) {
 export interface IosInputHost {
   readonly router: Pick<DesktopInputRouter, "pointer" | "wheel" | "key" | "cancelPointer">;
   readonly admission: DesktopInputAdmission;
+  /** The desktop's frames and timers, for a fling and a long press. */
+  readonly clock: TouchClock;
+  /** Whether the user asked for less motion (no fling). */
+  reducedMotion(): boolean;
   /** Whether a point is the bare desktop (a press there deactivates windows). */
   background(x: number, y: number): boolean;
   /** Holds or lets go of the pointer stream (SDL's mouse capture). */
@@ -113,13 +121,17 @@ export function createIosInput(host: IosInputHost): IosInput {
         router.cancelPointer(id);
       },
     },
-    DEBUG
-      ? {
-          debug: (...values) => {
-            debug("gesture", ...values);
-          },
-        }
-      : {},
+    {
+      clock: host.clock,
+      reducedMotion: () => host.reducedMotion(),
+      ...(DEBUG
+        ? {
+            debug: (...values: unknown[]) => {
+              debug("gesture", ...values);
+            },
+          }
+        : {}),
+    },
   );
 
   function mouse(kind: number, value: (index: number) => number) {

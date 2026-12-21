@@ -118,7 +118,9 @@ So #2203 stands at 2 of 84 JIT-on loads, both on November's diagnostic disc.
 If both hits had to land in those 25 runs by chance, the odds are about 9%.
 That is suggestive, not damning. YouTube's bundle has also changed in the
 seven weeks since (it is `ytmainappweb` now, not `kevlar_base`), so the code
-that triggered it may simply not be served any more. The issue stays open.
+that triggered it may simply not be served any more. With nothing left to
+chase, #2203 was closed as not reproduced; the counter stays in the tree in
+case it comes back.
 
 Run 18 found something else. About six seconds after the watch title, the
 app pthread died with `memory access out of bounds`:

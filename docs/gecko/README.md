@@ -184,7 +184,7 @@ Promotion is Eric's step (`gecko-promote.yml` with this image hash, the
 current `56cd1239…` and the validation link).
 
 The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
-- #2203: YouTube's watch app sometimes throws `insertBefore` on a non-Node and
+- #2203 (closed 2026-12-21, not reproduced): YouTube's watch app sometimes throws `insertBefore` on a non-Node and
   never finishes building. It happened in 2 of 61 JIT-on loads across two discs
   and 0 of 32 JIT-off. That is too few to say it needs the JIT. A recount on
   `runtime-2` (2026-12-20, below) found 0 in 23 JIT-on and 0 in 11 JIT-off

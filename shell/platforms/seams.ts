@@ -387,7 +387,7 @@ export const SEAMS = [
   {
     seam: "bindInputObservers",
     module: "sdk/platform/input.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "platform" },
     adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP],
     unbound: PROBED,
   },

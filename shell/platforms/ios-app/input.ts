@@ -1,5 +1,8 @@
 // The iOS app's input: the native window's events, routed through the
 // desktop's input router like the Bun desktop's (scripts/native/desktop.ts).
+// Each pointer sample is also observed first, as the Bun desktop observes
+// it, so a program watching the whole desktop's pointer (an emulator
+// following a drag past its window) sees touches and the trackpad alike.
 // A finger on the screen (app event 39) goes through the touch gestures
 // (sdk/platform/touch-gestures.ts): a tap is a primary press, a swipe
 // scrolls. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
@@ -10,7 +13,11 @@
 
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
-import type { DesktopInputAdmission } from "../../../sdk/platform/desktop-input-routing.ts";
+import type {
+  DesktopInputAdmission,
+  DesktopPointerSample as RoutedPointer,
+} from "../../../sdk/platform/desktop-input-routing.ts";
+import type { RawInputSample } from "../../../sdk/platform/input.ts";
 import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
@@ -49,6 +56,9 @@ export interface IosInputHost {
       | { type: "preedit"; text: string; start: number; length: number },
   ): void;
   focus(focused: boolean): void;
+  /** Hears each pointer sample before the router does (the desktop's input
+   *  observers). */
+  observe?(input: RawInputSample): void;
 }
 
 export interface IosInput {
@@ -60,8 +70,42 @@ export interface IosInput {
   cancel(): void;
 }
 
+/** A routed pointer sample as the desktop's input observers hear it. */
+export function observedPointer(
+  sample: RoutedPointer,
+  background: (x: number, y: number) => boolean,
+): RawInputSample {
+  const modifiers = sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false };
+  return {
+    type: "pointer",
+    movementX: sample.movementX ?? 0,
+    movementY: sample.movementY ?? 0,
+    sample: {
+      phase: sample.type,
+      button: sample.type === "move" ? -1 : (sample.button ?? 0),
+      buttons: sample.buttons ?? 0,
+      pointerId: sample.pointerId ?? 1,
+      pointerType: sample.pointerType ?? "unknown",
+      detail: 0,
+      x: sample.x,
+      y: sample.y,
+      overChrome: !background(sample.x, sample.y),
+      shift: modifiers.shift,
+      ctrl: modifiers.ctrl,
+      alt: modifiers.alt,
+      meta: modifiers.meta,
+    },
+  };
+}
+
 export function createIosInput(host: IosInputHost): IosInput {
   const { router, admission } = host;
+  const observe = (sample: RoutedPointer) => {
+    if (!host.observe) return;
+    const input = observedPointer(sample, (x, y) => host.background(x, y));
+    host.observe(input);
+    if (input.type === "pointer") host.observe({ ...input, type: "mouse-pointer" });
+  };
   let buttons = 0;
   /** Whether SDL holds the mouse stream for us: only a capture that was
    *  taken is let go (SDL on iOS has none, and refuses both). */
@@ -74,6 +118,7 @@ export function createIosInput(host: IosInputHost): IosInput {
   const gestures = createTouchGestures(
     {
       pointer(sample) {
+        observe(sample);
         const taken = router.pointer(
           sample.type === "down"
             ? { ...sample, background: host.background(sample.x, sample.y) }
@@ -140,6 +185,7 @@ export function createIosInput(host: IosInputHost): IosInput {
       deltaY: kind === 2 ? value(7) : 0,
       sampleCount: 1,
     });
+    observe(pointer);
     router.pointer(
       kind === 3 ? { ...pointer, background: host.background(value(2), value(3)) } : pointer,
       admission,

@@ -43,6 +43,11 @@ import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
+import {
+  bindInputObservers,
+  desktopPointerActionService,
+  type RawInputSample,
+} from "../../../sdk/platform/input.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
@@ -62,6 +67,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { unavailable } from "../unavailable.ts";
+import { bindSeam } from "../seams.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
@@ -331,6 +337,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         assets: run.assets,
         scheduler,
         keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+        pointerAction: desktopPointerActionService(),
         fonts: {
           ready(roles) {
             return promiseFrom(() => {
@@ -453,7 +460,28 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       router.dispose();
     });
     const admission = { current: () => !restart.signal.aborted && !session.signal.aborted };
+    // The desktop's input observers, fed by the input below: what a
+    // program's desktop pointer actions hear (pointerAction above).
+    const inputObservers = new Set<(input: RawInputSample) => void>();
+    releases.push(
+      bindSeam("bindInputObservers", () =>
+        bindInputObservers({
+          onInput(callback) {
+            inputObservers.add(callback);
+            return () => {
+              inputObservers.delete(callback);
+            };
+          },
+          // No admitted pointer-lock/exclusive-input surface here yet.
+          isAppInputCaptured: () => false,
+        }),
+      ),
+    );
     const input = createIosInput({
+      observe(sample) {
+        for (const callback of Array.from(inputObservers))
+          if (inputObservers.has(callback)) callback(sample);
+      },
       router,
       admission,
       background: (x, y) => skiaDesktopBackgroundAt(host, x, y),

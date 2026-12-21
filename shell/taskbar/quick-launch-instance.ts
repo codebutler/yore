@@ -37,6 +37,8 @@ export interface QuickLaunchDependencies {
   isNarrowViewport: () => boolean;
   onNarrowViewportChange: (callback: (matches: boolean) => void) => Dispose;
   onError: (action: string, error: unknown) => void;
+  /** Shows a pinned app that could not open (launch-alert.ts). */
+  reportLaunchFailure: (app: { id: string; label: string }, error: unknown) => void;
 }
 import {
   Box,
@@ -87,6 +89,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     isNarrowViewport,
     onNarrowViewportChange,
     onError,
+    reportLaunchFailure,
   } = dependencies;
   const {
     list: vfsList,
@@ -332,10 +335,18 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
           if (!current()) return;
           const resolved = fresh?.resolved;
           if (!resolved) return;
-          if (resolved.appId && appsById[resolved.appId]) {
-            const mod = await loadAppModule(resolved.appId);
-            if (!current()) return;
-            await mod.show?.();
+          const appId = resolved.appId;
+          if (appId && appsById[appId]) {
+            // Loaded here, not through openApp, so disposal can drop the
+            // show; a failure still gets the launch alert (launch-failure.ts).
+            try {
+              const mod = await loadAppModule(appId);
+              if (!current()) return;
+              await mod.show?.();
+            } catch (error) {
+              reportLaunchFailure({ id: appId, label: appsById[appId].label || appId }, error);
+              throw error;
+            }
           } else {
             await openEntry(resolved.entry as OpenableEntry);
           }

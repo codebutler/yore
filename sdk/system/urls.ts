@@ -34,7 +34,8 @@ import { propertyAt } from "../std/record.ts";
 // that isn't running yet still receives the URL on its first launch.
 
 import { portableLinkBase } from "../platform/portable-link-base.ts";
-import { APPS, loadAppModule, startApp } from "./apps.ts";
+import { APPS, loadAppModule, openApp, startApp } from "./apps.ts";
+import { reportLaunchFailure } from "./apps/internal/launch-alert.ts";
 import { alertDialog } from "./dialog.ts";
 import { urlsWorkerTransport } from "./urls/internal/transport.ts";
 
@@ -127,17 +128,27 @@ export async function dispatchUrl(raw: string) {
     void alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
     return false;
   }
-  const mod = await loadAppModule(appId);
-  if (typeof mod.openUrl === "function") {
-    await mod.openUrl(parsed.url || raw, parsed);
-    return true;
+  const entry = propertyAt(APPS, appId);
+  // A link is fired and forgotten (a click, the boot's invite link), so the
+  // app that could not start or take the URL says so here; the rejection
+  // still tells a caller that awaits it.
+  let mod;
+  try {
+    mod = await loadAppModule(appId);
+    if (typeof mod.openUrl === "function") {
+      await mod.openUrl(parsed.url || raw, parsed);
+      return true;
+    }
+  } catch (error) {
+    reportLaunchFailure({ id: appId, label: entry?.label || appId }, error);
+    throw error;
   }
   // Default: launch the app. Apps that need to consume the payload
   // export openUrl explicitly; this covers the "just open the app"
-  // case so every registry entry participates for free.
-  const entry = propertyAt(APPS, appId);
+  // case so every registry entry participates for free. A launch reports
+  // its own failure.
   if (entry?.kind === "app" && typeof mod.show === "function") {
-    mod.show();
+    await openApp(appId);
     return true;
   }
   if (entry && VISUAL_KINDS.has(entry.kind)) {

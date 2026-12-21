@@ -44,6 +44,7 @@ import {
   TOPIC_SERVICES_CHANGED,
 } from "../../../sdk/system/apps/internal/app-runtime-events.ts";
 import { createDesktopAppRuntime } from "../../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { reportLaunchFailure } from "../../../sdk/system/apps/internal/launch-alert.ts";
 import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
@@ -349,6 +350,8 @@ export async function createSingleAppRuntime(
           void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
             title: `${label} Quit`,
           }),
+        // A launch that fails says so, whichever launcher dropped it.
+        launchFailed: reportLaunchFailure,
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

@@ -62,6 +62,7 @@ async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
     isNarrowViewport: () => false,
     onNarrowViewportChange: () => () => {},
     onError: (action) => errors.push(action),
+    reportLaunchFailure: (app) => errors.push(`launch:${app.id}`),
     ...overrides,
   };
   const owner = createQuickLaunchInstance(dependencies);
@@ -382,6 +383,30 @@ test("subscription cleanup failure still retires views and cancels pending frame
     expect(view.childNodes).toEqual([]);
   } finally {
     await f.close();
+  }
+});
+
+test("a pinned app that cannot load or show gets the launch alert", async () => {
+  for (const app of [
+    () => Promise.reject(new Error("Cannot find module")),
+    () =>
+      fixturePromise(() => ({
+        show: () => {
+          throw new Error("no window host");
+        },
+      })),
+  ]) {
+    const f = await fixture({ loadAppModule: app });
+    try {
+      await f.owner.pinToQuickLaunch({ name: "Calc", target: appPath });
+      f.open();
+      await settle(() => !!f.findPin("Calc"));
+      f.press(f.pin("Calc"));
+      await settle(() => f.errors.length > 1);
+      expect(f.errors).toEqual(["launch:calc", "Open pin"]);
+    } finally {
+      await f.close();
+    }
   }
 });
 

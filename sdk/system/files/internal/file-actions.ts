@@ -20,6 +20,7 @@
 // ("Open With ▸"), but for arbitrary verbs rather than open-handlers.
 
 import { APPS, loadAppModule } from "../../apps.ts";
+import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
 import { appFileActions } from "./file-handlers.ts";
 
 // One offered action, flattened across every contributing app. `appId`
@@ -67,7 +68,14 @@ export async function runFileAction(
   actionId: string,
   entry: ActionEntry,
 ): Promise<unknown> {
-  const mod = await loadAppModule(appId);
+  let mod;
+  try {
+    mod = await loadAppModule(appId);
+  } catch (error) {
+    // The menu drops the click's promise: the app that could not start says so.
+    reportLaunchFailure({ id: appId, label: APPS[appId]?.label || appId }, error);
+    throw error;
+  }
   if (typeof mod.runFileAction !== "function") {
     console.warn(`[file-actions] ${appId} declares actions but has no runFileAction hook`);
     return;

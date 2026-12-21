@@ -117,7 +117,7 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
 import { VectorCanvasSurface } from "./vector-canvas-surface.ts";
-import { createPdfPageSurface, type PdfPageSurface } from "../../vendors/pdfjs.ts";
+import { createPdfPageSurface, type PdfPageSurface } from "./pdf-page-surface.ts";
 import { PDF_PAGE_DEFAULT } from "../pdf-page-contract.ts";
 import { keyContextFromPath } from "../../browser-key-input.ts";
 import { localKeysAttribute } from "../../local-keys.ts";

@@ -1,7 +1,7 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 // Where a PDF page's text is, from its runs (PdfEngine.textRuns): the boxes a
 // range of the page's text covers and the text offset nearest a point. Pure;
-// a renderer that does not lay pdf.js's text out itself (Skia) marks Find's
+// a renderer that does not lay the text out itself (Skia) marks Find's
 // ranges and selects text with it. A run's character edges come from the
 // engine; without them its characters share its width equally.
 

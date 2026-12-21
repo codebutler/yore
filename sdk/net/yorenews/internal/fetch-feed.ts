@@ -55,11 +55,21 @@ function sameSite(src: URL, base: URL, root: URL): boolean {
 export interface FeedReply {
   readonly ok: boolean;
   readonly status: number;
+  /** The address the reply finally came from, when the loader knows it
+   *  (a fetch Response's `url` after redirects). */
+  readonly url?: string;
   text(): Promise<string>;
 }
 
+/** How one address is loaded. */
+export interface FeedLoadOptions {
+  /** Refuse a redirect (an entry's body: it must stay on the feed's site,
+   *  and a redirect could leave it). */
+  readonly noRedirects?: boolean;
+}
+
 /** Loads one address (the feed, or an entry's out-of-line body). */
-export type FeedLoader = (url: string) => Promise<FeedReply>;
+export type FeedLoader = (url: string, options?: FeedLoadOptions) => Promise<FeedReply>;
 
 /** Where a feed is loaded from: the web, and the site's root by default. */
 export interface FeedSource {
@@ -69,7 +79,8 @@ export interface FeedSource {
   readonly root?: string;
 }
 
-const webLoad: FeedLoader = (url) => fetch(url, { cache: "no-cache" });
+const webLoad: FeedLoader = (url, options) =>
+  fetch(url, { cache: "no-cache", ...(options?.noRedirects ? { redirect: "error" } : {}) });
 
 async function fillOutOfLineContent(
   item: RssItem,
@@ -82,8 +93,11 @@ async function fillOutOfLineContent(
   try {
     const srcUrl = resolveUrl(src, base);
     if (!sameSite(new URL(srcUrl), base, root)) return;
-    const res = await load(srcUrl);
+    // No redirects: a same-site address must not bounce the read elsewhere.
+    // A loader that followed one anyway is checked by where it ended.
+    const res = await load(srcUrl, { noRedirects: true });
     if (!res.ok) return;
+    if (res.url && !sameSite(new URL(res.url), base, root)) return;
     const raw = await res.text();
     if (looksLikeMarkdown(item.contentType || "", src)) {
       const { body } = parseFrontmatter(raw);

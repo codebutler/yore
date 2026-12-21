@@ -106,3 +106,39 @@ describe("fetchRssFeed out-of-line bodies stay on the feed's own site", () => {
     });
   }
 });
+
+describe("fetchRssFeed out-of-line bodies do not follow redirects off the site", () => {
+  const FEED = `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+  <entry><title>E</title><id>e</id><summary>Summary only.</summary>
+    <content type="text/html" src="posts/a.html"/></entry>
+</feed>`;
+
+  test("a body is asked for with redirects refused", async () => {
+    const options: unknown[] = [];
+    await fetchRssFeed("https://news.example/feed.xml", {
+      load: (url, opts) => {
+        if (url !== "https://news.example/feed.xml") options.push(opts);
+        return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(FEED) });
+      },
+    });
+    expect(options).toEqual([{ noRedirects: true }]);
+  });
+
+  test("a body that ended up on another site is not shown", async () => {
+    const feed = await fetchRssFeed("https://news.example/feed.xml", {
+      load: (url) =>
+        Promise.resolve(
+          url === "https://news.example/feed.xml"
+            ? { ok: true, status: 200, text: () => Promise.resolve(FEED) }
+            : {
+                ok: true,
+                status: 200,
+                url: "http://127.0.0.1:8080/admin",
+                text: () => Promise.resolve("SECRET"),
+              },
+        ),
+    });
+    expect(feed.items[0].body).not.toContain("SECRET");
+  });
+});

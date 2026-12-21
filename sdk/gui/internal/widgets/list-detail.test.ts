@@ -87,7 +87,7 @@ test("nested phone drills show one back bar: the innermost goes back first", () 
     // Starts on the second pane (the list), under the outer "Folders" bar.
     expect(outer.getPhonePane()).toBe("second");
     expect(outerBar.isHidden()).toBe(false);
-    expect((outerBar.childNodes[0] as Button).getText()).toBe("Folders");
+    expect((outerBar.childNodes[0] as Button).getAriaLabel()).toBe("Folders");
     expect(innerBar.isHidden()).toBe(true);
 
     // Drilling into the reader hands the bar to the inner split.

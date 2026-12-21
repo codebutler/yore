@@ -5318,7 +5318,7 @@ class SplitView is Widget {
 
   // The text of the back bar over the second pane when a phone shows one pane
   // at a time (the "drill" layout).
-  backLabel=(value as String)
+  backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Which pane a phone shows when it shows one at a time (the "drill"
   // layout): "first", or "second" under its back bar. The user moves between
@@ -5379,6 +5379,9 @@ class SplitView is Widget {
 
   // The back bar's text on a phone.
   getBackLabel() as String
+
+  // `backLabel()` that follows a signal (the folder a list shows).
+  bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SplitView
 
   // Which pane a phone shows when it shows one at a time (the "drill"
   // layout): "first", or "second" under its back bar. The user moves between

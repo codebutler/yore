@@ -74,6 +74,7 @@ export const SplitView = defineClass("SplitView", {
       'The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).',
       {
         wren: { get: "return this.getBackLabel()", set: "this.backLabel(value)" },
+        bind: "bindBackLabel",
         reads: t.string,
       },
     ),
@@ -144,6 +145,15 @@ export const SplitView = defineClass("SplitView", {
       { fluent: true, nowait: true },
     ),
     getBackLabel: method({}, t.string, "The back bar's text on a phone."),
+    bindBackLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`backLabel()` that follows a signal (the folder a list shows).",
+      {
+        wren: 'Signal.bind_(this, "backLabel", signal) {|v| this.backLabel(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     phonePane: method(
       { pane: t.enum(["first", "second"]) },
       t.void,

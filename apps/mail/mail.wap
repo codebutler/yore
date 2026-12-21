@@ -75,14 +75,17 @@ windows:
           heightSizing: fill
           widthSizing: fill
       - id: c_split
-        type: SplitView
+        type: ListDetail
         name: split
         width: 718
         height: 362
         tabIndex: 1
         parent: c_root
+        binds:
+          backLabel: folder.value
         props:
           heightSizing: fill
+          phonePane: second
           position: 140
           widthSizing: fill
       - id: c_folders
@@ -94,12 +97,17 @@ windows:
         height: 414
         tabIndex: 2
         parent: c_split
-        slot: a
+        slot: list
+        binds:
+          groups: groups
+          value:
+            formula: folder
+            twoWay: true
         props:
           heightSizing: fill
           widthSizing: fill
       - id: c_right
-        type: SplitView
+        type: ListDetail
         name: listOverReader
         x: 0
         y: 0
@@ -107,7 +115,7 @@ windows:
         height: 414
         tabIndex: 3
         parent: c_split
-        slot: b
+        slot: detail
         props:
           heightSizing: fill
           orientation: vertical
@@ -122,7 +130,7 @@ windows:
         height: 200
         tabIndex: 4
         parent: c_right
-        slot: a
+        slot: list
         handlers:
           KeyDown: listKeyDown
         binds:
@@ -160,6 +168,96 @@ windows:
         props:
           heightSizing: fill
           widthSizing: fill
+        mobile:
+          visible: false
+      - id: c_phoneList
+        type: ListView
+        name: phoneList
+        x: 0
+        y: 0
+        width: 580
+        height: 200
+        tabIndex: 25
+        parent: c_right
+        slot: list
+        handlers:
+          KeyDown: listKeyDown
+        binds:
+          items: messages
+          selected:
+            formula: picked
+            twoWay: true
+        props:
+          bordered: false
+          empty: No messages.
+          heightSizing: fill
+          visible: false
+          widthSizing: fill
+        mobile:
+          visible: true
+      - id: c_phoneRow
+        type: Box
+        name: phoneRow
+        width: 580
+        height: 56
+        tabIndex: 26
+        parent: c_phoneList
+        props:
+          flow: column
+          gap: 3
+          padding: 10 12
+          widthSizing: fill
+      - id: c_phoneTop
+        type: Box
+        name: phoneTop
+        width: 556
+        height: 18
+        tabIndex: 27
+        parent: c_phoneRow
+        props:
+          flow: row
+          gap: 8
+          items: center
+          widthSizing: fill
+      - id: c_phoneFrom
+        type: Text
+        name: phoneFrom
+        width: 400
+        height: 18
+        tabIndex: 28
+        parent: c_phoneTop
+        binds:
+          text: MailView.fromText(item, folder.value)
+        props:
+          ellipsis: true
+          font: default bold 15px
+          widthSizing: fill
+      - id: c_phoneWhen
+        type: Text
+        name: phoneWhen
+        width: 80
+        height: 18
+        tabIndex: 29
+        parent: c_phoneTop
+        binds:
+          text: MailView.relTime(item.envelope.sentAt, now.value)
+        props:
+          font: default 12px
+          foreground: foreground@0.55
+          widthSizing: hug
+      - id: c_phoneSubject
+        type: Text
+        name: phoneSubject
+        width: 556
+        height: 18
+        tabIndex: 30
+        parent: c_phoneRow
+        binds:
+          text: MailView.subjectText(item, folder.value)
+        props:
+          ellipsis: true
+          foreground: foreground@0.8
+          widthSizing: fill
       - id: c_reader
         type: Box
         name: reader
@@ -169,7 +267,7 @@ windows:
         height: 210
         tabIndex: 5
         parent: c_right
-        slot: b
+        slot: detail
         props:
           flow: column
           gap: 2
@@ -376,6 +474,7 @@ windows:
         tabIndex: 20
         parent: c_bodyPane
         binds:
+          letter: cardLetter
           visible: picked.value != null && picked.value.envelope.kind != null
         props:
           heightSizing: hug
@@ -571,11 +670,6 @@ windows:
           _gone = false
           me.set(Identity.me().pubkey)
           now.set(Time.now())
-          // The rail's groups and pick are values the designer has no row
-          // for: they are wired here.
-          folderRail.bindGroups(groups)
-          folderRail.linkValue(folder)
-          letterCard.bindLetter(cardLetter)
           Tray.add({"id": "mail", "icon": "px-mail", "label": "Mail"})
           Tray.onClick("mail") {|click| toggle_() }
           _stopTray = Signal.effect {

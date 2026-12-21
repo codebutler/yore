@@ -8,6 +8,8 @@ import { effect, signal, untrack, type ReadSignal, type Signal } from "../../../
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
+import { Icon } from "./icon.ts";
+import { Text } from "./text.ts";
 import {
   Widget,
   percent,
@@ -155,6 +157,8 @@ export class SplitView extends Widget {
   #compactChrome: {
     readonly bar: Box;
     readonly toggle: Button;
+    readonly glyph: Icon;
+    readonly caption: Text;
     readonly backdrop: Box;
     readonly backing: Box;
   } | null = null;
@@ -368,13 +372,20 @@ export class SplitView extends Widget {
    */
   backLabel(text: string): this {
     this.#backLabelSet = text;
-    if (untrack(() => this.#compact.get())) this.#applyCompactState();
+    untrack(() => {
+      if (this.#compact.get()) this.#applyCompactState();
+    });
     return this;
   }
 
   /** The back bar's text on a phone. */
   getBackLabel(): string {
     return this.#backLabelSet ?? this.#opts.backLabel ?? "Back";
+  }
+
+  /** `backLabel()` that follows a signal (the folder a list shows). */
+  bindBackLabel(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.backLabel(text.get())));
   }
 
   /**
@@ -751,7 +762,6 @@ export class SplitView extends Widget {
       .padX(10)
       .padY(4)
       .gap(6)
-      .iconSize(14)
       .border(accentColor(0.32))
       .rounded(3)
       .onClick(() => {
@@ -762,6 +772,10 @@ export class SplitView extends Widget {
         }
         return { type: "consume" };
       });
+    // The glyph before the words (a button's own text would follow its glyph).
+    const glyph = new Icon("chevron-left").w(14).h(14).flexNone();
+    const caption = new Text("").style("inline");
+    toggle.children([glyph, caption]);
     const bar = new Box()
       .flexRow()
       .flexNone()
@@ -798,8 +812,18 @@ export class SplitView extends Widget {
     this.insert(bar, 0);
     this.child(backdrop);
     this.child(backing);
-    this.#compactChrome = { bar, toggle, backdrop, backing };
+    this.#compactChrome = { bar, toggle, glyph, caption, backdrop, backing };
     return this.#compactChrome;
+  }
+
+  #setToggle(
+    chrome: { readonly toggle: Button; readonly glyph: Icon; readonly caption: Text },
+    icon: string,
+    label: string,
+  ): void {
+    chrome.glyph.name(icon);
+    chrome.caption.text(label);
+    chrome.toggle.ariaLabel(label);
   }
 
   #applyCompactState(): void {
@@ -867,7 +891,7 @@ export class SplitView extends Widget {
       // this one's second pane shows its own, and goes back first.
       chrome.bar.justify("start").hidden(!onDetail || this.#drilledInside(this.paneB));
       const backLabel = this.getBackLabel();
-      chrome.toggle.iconName("chevron-left").text(backLabel).ariaLabel(backLabel);
+      this.#setToggle(chrome, "chevron-left", backLabel);
       widgetKernel(this.paneA).layout(fillPane);
       widgetKernel(this.paneB).layout(fillPane);
       this.paneA.hidden(onDetail);
@@ -884,9 +908,9 @@ export class SplitView extends Widget {
 
     chrome.bar.justify(rightSide ? "end" : "start").hidden(false);
     if (open) {
-      chrome.toggle.iconName("close").text(`Close ${label}`).ariaLabel(`Close ${label}`);
+      this.#setToggle(chrome, "close", `Close ${label}`);
     } else {
-      chrome.toggle.iconName("sidebar").text(label).ariaLabel(label);
+      this.#setToggle(chrome, "sidebar", label);
     }
 
     widgetKernel(primary).layout(fillPane);

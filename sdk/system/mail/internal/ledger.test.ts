@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
-import { draftKind, filedLetter, forgetLetter, recordDraftKind, recordLetter } from "./ledger.ts";
+import {
+  draftKind,
+  filedLetter,
+  forgetDraftKind,
+  forgetLetter,
+  recordDraftKind,
+  recordLetter,
+} from "./ledger.ts";
 
 const map = new Map<string, string>();
 const local: KeyValueStorage = {
@@ -32,10 +39,13 @@ test("the service remembers the letters it filed, and forgets removed ones", () 
   expect(filedLetter("ledger-1")).toBe(null);
 });
 
-test("a draft's kind is the one the service saved it with", () => {
+test("a draft's kind is the one the service saved it with, with its digest", () => {
   expect(draftKind("ledger-d")).toBe(null);
-  recordDraftKind("ledger-d", "atlas-directions");
-  expect(draftKind("ledger-d")).toBe("atlas-directions");
+  recordDraftKind("ledger-d", "atlas-directions", "d1");
+  expect(draftKind("ledger-d")).toEqual({ kind: "atlas-directions", digest: "d1" });
   recordDraftKind("ledger-d", null);
+  expect(draftKind("ledger-d")).toBe(null);
+  recordDraftKind("ledger-d", "atlas-directions", "d2");
+  forgetDraftKind("ledger-d");
   expect(draftKind("ledger-d")).toBe(null);
 });

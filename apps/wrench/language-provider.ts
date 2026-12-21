@@ -318,7 +318,6 @@ function userControlClass(): LangClass {
 function paramClass(type: ParamType): Type | undefined {
   const name = {
     string: "String",
-    mailKind: "String",
     int: "Num",
     num: "Num",
     bool: "Bool",

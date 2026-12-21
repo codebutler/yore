@@ -64,39 +64,54 @@ export function filedLetter(id: string): LedgerEntry | null {
   return readAll()[id] ?? null;
 }
 
-// A draft's kind, as the service saved it after checking who asked
-// (`saveDraft`, kinds.ts). A draft is an unsigned file a program could
-// write itself, kind and all, and Mail sends what a draft says: so an
-// unsigned letter's kind is reported only when the service saved that kind
-// for that id.
+// A draft's kind, as the service saved it (`saveDraft`), with a digest of
+// the letter it saved. A draft is an unsigned file a program could write
+// itself, kind and all, and Mail sends what a draft says: so an unsigned
+// letter's kind is reported only while the file still holds exactly what
+// the service saved under that kind (mail.ts `item`). The entry goes when
+// the draft does (removed, trashed, sent) or is saved without a kind.
 const DRAFT_KINDS = "yore.mail.draftKinds";
 
-function readDraftKinds(): Record<string, string> {
+/** A draft's kind as the service saved it, and the digest of that letter. */
+export interface DraftKind {
+  readonly kind: string;
+  readonly digest: string;
+}
+
+function readDraftKinds(): Record<string, DraftKind> {
   const raw = readLocalStorage(DRAFT_KINDS);
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
-      ),
-    );
+    const out: Record<string, DraftKind> = {};
+    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!value || typeof value !== "object") continue;
+      const { kind, digest } = value as { kind?: unknown; digest?: unknown };
+      if (typeof kind === "string" && typeof digest === "string") out[id] = { kind, digest };
+    }
+    return out;
   } catch {
     return {};
   }
 }
 
-/** Remember the kind the service saved draft `id` with (null: none). */
-export function recordDraftKind(id: string, kind: string | null): void {
+/** Remember that the service saved draft `id` with `kind` (null: none), its
+ *  letter digesting to `digest`. */
+export function recordDraftKind(id: string, kind: string | null, digest = ""): void {
   const all = readDraftKinds();
   if (kind === null && !(id in all)) return;
   const next = Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
-  if (kind !== null) next[id] = kind;
+  if (kind !== null) next[id] = { kind, digest };
   writeLocalStorage(DRAFT_KINDS, JSON.stringify(next));
 }
 
-/** The kind the service saved draft `id` with, or null. */
-export function draftKind(id: string): string | null {
+/** Forget draft `id`'s kind (the draft is gone, or no longer a draft). */
+export function forgetDraftKind(id: string): void {
+  recordDraftKind(id, null);
+}
+
+/** The kind the service saved draft `id` with, and its digest, or null. */
+export function draftKind(id: string): DraftKind | null {
   return readDraftKinds()[id] ?? null;
 }

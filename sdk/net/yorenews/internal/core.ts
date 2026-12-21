@@ -168,6 +168,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
   let me: NewsIdentity = { pubkey: "", screenName: "" };
   let room: NewsRoom | null = null;
   let stopped = false;
+  const isStopped = () => stopped;
   let starting: Promise<void> | null = null;
   let offNetwork: (() => void) | null = null;
   let queued: { posts: boolean; read: boolean; feeds: boolean } | null = null;
@@ -180,7 +181,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
         const change = queued;
         queued = null;
         if (!change || stopped) return;
-        for (const handler of [...handlers]) handler(change);
+        // A handler may stop listening while the change is announced.
+        for (const handler of Array.from(handlers)) handler(change);
       });
     }
     if (what.posts) queued.posts = true;
@@ -305,7 +307,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const waiting = pending.get(reqId);
       if (!waiting) return;
       deps.noteActivity();
-      const events = Array.isArray(resp?.events) ? resp.events : [];
+      const listed = resp?.events;
+      const events: readonly JsonValue[] = Array.isArray(listed) ? listed : [];
       background(
         (async () => {
           for (const event of events) if (await ingest(event)) waiting.count++;
@@ -359,7 +362,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       changed({ feeds: true });
       try {
         const fetched = await deps.fetchFeed(feed.id);
-        if (stopped) break;
+        // Read again: stop() may have run while the feed loaded.
+        if (isStopped()) break;
         // The channel's title names a feed that has none yet.
         if (fetched.title && !feed.title) await subscribe(feed.id, fetched.title, "rss");
         const fresh: StoredPost[] = [];
@@ -416,7 +420,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
   // ---- articles ---------------------------------------------------------
 
   function render(
-    base: Omit<NewsArticle, "markdown" | "html">,
+    base: Omit<NewsArticle, "document" | "html">,
     body: string,
     format: string | undefined,
     baseUrl: string | undefined,
@@ -424,12 +428,12 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     // Authored HTML (and Markdown carrying HTML) is shown in a sandboxed
     // page; plain Markdown is a styled document.
     const needsHtml = format === "html" || markdownContainsHtml(body);
-    if (!needsHtml) return { ...base, markdown: markdownDocument(body, baseUrl), html: null };
+    if (!needsHtml) return { ...base, document: markdownDocument(body, baseUrl), html: "" };
     const raw = format === "html" ? body : mdToHtml(body);
     const resolved = baseUrl
       ? absolutizeItemHtml(raw, (relative) => new URL(relative, baseUrl).href)
       : raw;
-    return { ...base, markdown: null, html: wrapMarkdownHtml(resolved, ARTICLE_CSS) };
+    return { ...base, document: { blocks: [] }, html: wrapMarkdownHtml(resolved, ARTICLE_CSS) };
   }
 
   // ---- the core ---------------------------------------------------------

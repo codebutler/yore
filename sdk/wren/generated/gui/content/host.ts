@@ -514,10 +514,7 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       length: (_a, _c) => o.length(),
       selection: (_a, _c) => {
         const r = o.selection();
-        return ((value) =>
-          value == null ? null : ((value == null ? value : out_RichTextSelection(value)) as never))(
-          r,
-        );
+        return nul(r == null ? r : out_RichTextSelection(r)) as never;
       },
       select: (a, _c) => {
         o.select(compact(a.selection));
@@ -632,12 +629,9 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         o.onContextMenu((p0) => {
           fire({
             e: {
-              selection: ((value) =>
-                value == null
-                  ? null
-                  : ((value == null ? value : out_RichTextSelection(value)) as never))(
-                p0.selection,
-              ),
+              selection: nul(
+                p0.selection == null ? p0.selection : out_RichTextSelection(p0.selection),
+              ) as never,
               selectedText: p0.selectedText,
               link: nul(p0.link),
               embed: nul(p0.embed),

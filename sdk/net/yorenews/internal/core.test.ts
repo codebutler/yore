@@ -47,10 +47,10 @@ describe("a reader on its own", () => {
     expect(core.headlines(BLOG_FEED_URL, "world").map((h) => h.title)).toEqual(["One"]);
     expect(core.headlines("all", "")[0]?.byline).toBe("Development Blog · 2026-08-02");
     const one = core.article("rss:blog/feed.xml#one");
-    expect(one?.markdown).not.toBeNull();
-    expect(one?.html).toBeNull();
+    expect(one?.document.blocks.length).toBeGreaterThan(0);
+    expect(one?.html).toBe("");
     const two = core.article("rss:blog/feed.xml#two");
-    expect(two?.markdown).toBeNull();
+    expect(two?.document.blocks).toEqual([]);
     expect(two?.html).toContain("<p>Two");
     expect(core.postLink("rss:blog/feed.xml#two")).toBe("https://example.test/two");
     core.stop();
@@ -108,7 +108,7 @@ describe("a reader on its own", () => {
     expect(core.headlines("mine", "")).toEqual([
       { id, title: "Hello", byline: "Ada · 0s", mine: true },
     ]);
-    expect(core.article(id)?.markdown).not.toBeNull();
+    expect(core.article(id)?.document.blocks.length).toBeGreaterThan(0);
     expect(core.preview("", "<b>bold</b>").html).toContain("<b>bold</b>");
     expect(core.preview("Draft", "plain").title).toBe("Draft");
     await core.deletePost(id);

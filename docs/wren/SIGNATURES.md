@@ -2431,8 +2431,6 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
-- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the rows with these groups (the picked row stays picked by its id).
-- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Replaces the rows with these groups (the picked row stays picked by its id).
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
@@ -2440,7 +2438,6 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
 - `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the rows with these groups (the picked row stays picked by its id).
-- `getGroups()` → `gui/lists.Sidebar.getGroups` — `getGroups() as List(of SidebarGroup)`. The groups of rows shown.
 - `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Follows a signal of the groups of rows (see `groups`).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
@@ -2629,14 +2626,6 @@ The rows that exist now: from `start` up to (not including) `end`.
 - `start` — `start as Num`. The first row's index.
 - `end` — `end as Num`. One past the last row's index.
 
-## SidebarGroup (value, import "gui/lists")
-
-A titled group of sidebar rows, with a widget after them if one is given.
-
-- `header` — `header as String or Null`. The group's small caption.
-- `items` — `items as List(of SidebarItemSpec)`. The group's rows.
-- `extra` — `extra as Widget or Null`. A widget after the rows, such as an empty-state hint.
-
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -2655,21 +2644,6 @@ One entry in a column.
 - `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
 - `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
 - `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
-
-## SidebarItemSpec (value, import "gui/lists")
-
-One row of a sidebar: the value it selects, its label, and what sits beside it.
-
-- `id` — `id as String`. What picking the row makes the sidebar's value.
-- `label` — `label as String or Widget`. The row's text, or a widget to show instead.
-- `count` — `count as Num or Null`. A dim count at the row's end.
-- `badgeCount` — `badgeCount as Num or Null`. An accent count badge, built when its row is realized.
-- `leadingDot` — `leadingDot as Bool or Null`. An online/status dot before the label, built when its row is realized.
-- `leadingDotTooltip` — `leadingDotTooltip as String or Null`. The leading dot's tooltip, if any.
-- `trailingIcon` — `trailingIcon as String or Null`. An icon after the label, built when its row is realized.
-- `trailing` — `trailing as Widget or Null`. A widget at the row's end, such as a badge.
-- `disabled` — `disabled as Bool or Null`. A placeholder row that cannot be picked.
-- `stacked` — `stacked as Bool or Null`. Stack the label and what follows it top to bottom (name over host).
 
 ## ColumnBrowserColumnPressEvent (value, import "gui/lists")
 
@@ -4438,6 +4412,8 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a bordered box's border (null: the foreground at half strength).
 - `borderEdges` (Wren) — `borderEdges as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `borderEdges=(_)` (Wren) — `borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
+- `scrolling` (Wren) — `scrolling as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
+- `scrolling=(_)` (Wren) — `scrolling=(value as "both" or "horizontal" or "vertical" or "none")`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
@@ -4452,6 +4428,8 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `getBorderColor()` → `gui/toolkit.Box.getBorderColor` — `getBorderColor() as Color or Null`. The border's colour, or null for the foreground at half strength.
 - `borderEdges(_)` → `gui/toolkit.Box.borderEdges` — `borderEdges(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `getBorderEdges()` → `gui/toolkit.Box.getBorderEdges` — `getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along.
+- `scrolling(_)` → `gui/toolkit.Box.scrolling` — `scrolling(value as "both" or "horizontal" or "vertical" or "none")`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
+- `getScrolling()` → `gui/toolkit.Box.getScrolling` — `getScrolling() as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls content that does not fit.
 
 ## Button (class is Widget, import "gui/toolkit")
 
@@ -7843,8 +7821,8 @@ A post ready to read.
 - `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
 - `read` — `read as Bool`. Whether it is marked read.
 - `link` — `link as String or Null`. An RSS item's own link, or null.
-- `markdown` — `markdown as StyledDocument or Null`. The post as a styled document, or null when it is shown as a page (`html`).
-- `html` — `html as String or Null`. The post as a complete HTML page to show sandboxed (scripts never run), or null when it is a document.
+- `document` — `document as StyledDocument`. The post as a styled document (empty when it is shown as a page, `html`).
+- `html` — `html as String`. The post as a complete HTML page to show sandboxed (scripts never run), or "" when it is a document.
 
 ## NewsLinkTarget (value, import "net/yorenews")
 

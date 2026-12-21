@@ -19,8 +19,8 @@ export const NewsArticle = defineValue("NewsArticle", {
     followable: t.bool,
     read: t.bool,
     link: t.optional(t.string),
-    markdown: t.optional(t.value(StyledDocument)),
-    html: t.optional(t.string),
+    document: t.value(StyledDocument),
+    html: t.string,
   },
   fieldDocs: {
     id: 'The post\'s id ("" for a preview).',
@@ -31,7 +31,7 @@ export const NewsArticle = defineValue("NewsArticle", {
     followable: "Whether it is a person's post the user does not follow yet.",
     read: "Whether it is marked read.",
     link: "An RSS item's own link, or null.",
-    markdown: "The post as a styled document, or null when it is shown as a page (`html`).",
-    html: "The post as a complete HTML page to show sandboxed (scripts never run), or null when it is a document.",
+    document: "The post as a styled document (empty when it is shown as a page, `html`).",
+    html: 'The post as a complete HTML page to show sandboxed (scripts never run), or "" when it is a document.',
   },
 });

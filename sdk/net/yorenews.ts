@@ -132,10 +132,10 @@ export interface NewsArticle {
   readonly read: boolean;
   /** An RSS item's own link, or null. */
   readonly link: string | null;
-  /** The post as a styled document, or null when it is shown as a page (`html`). */
-  readonly markdown: StyledDocument | null;
-  /** The post as a complete HTML page to show sandboxed (scripts never run), or null when it is a document. */
-  readonly html: string | null;
+  /** The post as a styled document (empty when it is shown as a page, `html`). */
+  readonly document: StyledDocument;
+  /** The post as a complete HTML page to show sandboxed (scripts never run), or "" when it is a document. */
+  readonly html: string;
 }
 
 /** What a `beacon:` link names. */

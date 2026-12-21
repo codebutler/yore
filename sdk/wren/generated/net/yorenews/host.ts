@@ -31,8 +31,7 @@ export const membersNewsReader = (o: M.NewsReader): ClassImpl<typeof D.NewsReade
       },
       article: (a, _c) => {
         const r = o.article(a.id);
-        return ((value) =>
-          value == null ? null : ((value == null ? value : out_NewsArticle(value)) as never))(r);
+        return nul(r == null ? r : out_NewsArticle(r)) as never;
       },
       preview: (a, _c) => {
         const r = o.preview(a.title, a.body);
@@ -93,7 +92,7 @@ function out_ListItem(v: unknown): unknown {
 }
 function out_NewsArticle(v: unknown): unknown {
   const r = v as U_NewsArticle;
-  return { ...r, markdown: r.markdown == null ? r.markdown : out_StyledDocument(r.markdown) };
+  return { ...r, document: out_StyledDocument(r.document) };
 }
 function out_StyledDocument(v: unknown): unknown {
   const r = v as U_StyledDocument;

@@ -171,31 +171,45 @@ export function memoryStorage(): NewsStorage {
   );
   const store = (name: Store) => stores.get(name) ?? new Map<string, unknown>();
   let feedsText: string | null = null;
+  const done = (): Promise<void> => Promise.resolve();
+  const get = <T>(s: Store, key: string): Promise<T | null> =>
+    Promise.resolve((store(s).get(key) as T | undefined) ?? null);
+  const put = (s: Store, key: string, value: unknown): Promise<void> => {
+    store(s).set(key, structuredClone(value));
+    return done();
+  };
+  const remove = (s: Store, key: string): Promise<void> => {
+    store(s).delete(key);
+    return done();
+  };
+  const entries = <T>(s: Store, prefix?: string): Promise<Array<[string, T]>> =>
+    Promise.resolve(
+      [...store(s).entries()]
+        .filter(([k]) => !prefix || k.startsWith(prefix))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) as Array<[string, T]>,
+    );
   const db: ProgramDatabase<Store> = {
-    async transaction(_stores, _mode, operation) {
-      return operation({
-        get: async <T>(s: Store, key: string) => (store(s).get(key) as T | undefined) ?? null,
-        put: async (s, key, value) => void store(s).set(key, structuredClone(value)),
-        delete: async (s, key) => void store(s).delete(key),
-        clear: async (s) => void store(s).clear(),
-        entries: async <T>(s: Store, prefix?: string) =>
-          [...store(s).entries()]
-            .filter(([k]) => !prefix || k.startsWith(prefix))
-            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) as Array<[string, T]>,
-      });
-    },
-    get: async <T>(s: Store, key: string) => (store(s).get(key) as T | undefined) ?? null,
-    put: async (s, key, value) => void store(s).set(key, structuredClone(value)),
-    delete: async (s, key) => void store(s).delete(key),
-    entries: async <T>(s: Store, prefix?: string) =>
-      [...store(s).entries()].filter(([k]) => !prefix || k.startsWith(prefix)) as Array<
-        [string, T]
-      >,
+    transaction: (_stores, _mode, operation) =>
+      operation({
+        get,
+        put,
+        delete: remove,
+        clear: (s) => {
+          store(s).clear();
+          return done();
+        },
+        entries,
+      }),
+    get,
+    put,
+    delete: remove,
+    entries,
   };
   return databaseStorage(db, {
-    read: async () => feedsText,
-    write: async (text) => {
+    read: () => Promise.resolve(feedsText),
+    write: (text) => {
       feedsText = text;
+      return done();
     },
   });
 }

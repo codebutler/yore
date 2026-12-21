@@ -154,13 +154,12 @@ class NewsArticle {
   // An RSS item's own link, or null.
   link as String or Null
 
-  // The post as a styled document, or null when it is shown as a page
-  // (`html`).
-  markdown as StyledDocument or Null
+  // The post as a styled document (empty when it is shown as a page, `html`).
+  document as StyledDocument
 
   // The post as a complete HTML page to show sandboxed (scripts never run),
-  // or null when it is a document.
-  html as String or Null
+  // or "" when it is a document.
+  html as String
 }
 
 // What a `beacon:` link names.

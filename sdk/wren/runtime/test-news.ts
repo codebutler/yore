@@ -16,12 +16,7 @@ import type { NewsHeadline } from "../../net/yorenews.ts";
 import { createNewsCore, type NewsCore } from "../../net/yorenews/internal/core.ts";
 import { fetchRssFeed, type FeedReply } from "../../net/yorenews/internal/fetch-feed.ts";
 import { readerFor } from "../../net/yorenews/internal/reader.ts";
-import {
-  testNewsDeps,
-  testNewsRoom,
-  testPerson,
-  type TestNewsRoomMember,
-} from "../../net/yorenews/internal/testing.ts";
+import { testNewsDeps, testNewsRoom, testPerson } from "../../net/yorenews/internal/testing.ts";
 
 /** Where a relative feed resolves in a test (the Development Blog is `blog/feed.xml`). */
 export const TEST_SITE_ROOT = "https://yore.test/";
@@ -56,6 +51,9 @@ export interface TestNews {
   /** Resolves once nothing is on its way in the room and no desktop is
    *  busy (a post being checked, a backfill, a feed loading). */
   settle(): Promise<void>;
+  /** Settles when something is under way: true when something was (the
+   *  test runner's network drain, beside the room hubs'). */
+  drain(): Promise<boolean>;
   /** Stops every desktop and empties the room and storage (between tests). */
   reset(): void;
 }
@@ -86,7 +84,7 @@ export function createTestNews(options: TestNewsOptions): TestNews {
   let room = testNewsRoom();
   let me = testPerson();
   let program: NewsCore | null = null;
-  let peers: { core: NewsCore; member: TestNewsRoomMember }[] = [];
+  let peers: NewsCore[] = [];
 
   const load = (url: string): Promise<FeedReply> => {
     const http = options.http;
@@ -105,12 +103,12 @@ export function createTestNews(options: TestNewsOptions): TestNews {
 
   const programCore = (): NewsCore => {
     if (program) return program;
-    const member = room.member("me");
     program = createNewsCore({
       ...testNewsDeps({
         person: me,
         screenName: options.screenName,
-        join: () => Promise.resolve(member),
+        // A desktop joins once its core has wired the room, as on YoreNet.
+        join: () => Promise.resolve(room.member("me")),
         feeds: (url) => fetchRssFeed(url, { load, root: TEST_SITE_ROOT }),
         now: options.now,
       }),
@@ -128,9 +126,10 @@ export function createTestNews(options: TestNewsOptions): TestNews {
     },
   });
 
+  const busy = () => room.pending() || !!program?.busy() || peers.some((p) => p.busy());
   const settle = async () => {
     for (let i = 0; i < SETTLE_TURNS; i++) {
-      if (!room.pending() && !program?.busy() && !peers.some((p) => p.core.busy())) return;
+      if (!busy()) return;
       await turn();
     }
     throw new Error("YoreNews did not settle: its desktops are still busy");
@@ -140,19 +139,23 @@ export function createTestNews(options: TestNewsOptions): TestNews {
     binding,
     me: () => me.pubkey,
     settle,
+    async drain() {
+      if (!busy()) return false;
+      await settle();
+      return true;
+    },
     async peer(name) {
       const person = testPerson();
-      const member = room.member(name);
       const core = createNewsCore({
         ...testNewsDeps({
           person,
           screenName: name,
-          join: () => Promise.resolve(member),
+          join: () => Promise.resolve(room.member(name)),
           now: options.now,
         }),
         wait,
       });
-      peers.push({ core, member });
+      peers.push(core);
       await core.start();
       let joined = true;
       return {
@@ -175,7 +178,7 @@ export function createTestNews(options: TestNewsOptions): TestNews {
     reset() {
       program?.stop();
       program = null;
-      for (const peer of peers) peer.core.stop();
+      for (const peer of peers) peer.stop();
       peers = [];
       room = testNewsRoom();
       me = testPerson();

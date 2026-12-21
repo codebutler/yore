@@ -388,8 +388,12 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   );
   /** Deliver everything the room, chat and session hubs have set off: true
    *  when something was. */
-  const drainNetwork = async () =>
-    (await Promise.all([network.drain(), chat.drain(), sessions.drain()])).some(Boolean);
+  const drainNetwork = async () => {
+    const delivered = (
+      await Promise.all([network.drain(), chat.drain(), sessions.drain(), news.drain()])
+    ).some(Boolean);
+    return delivered;
+  };
   const networkDeliveries = () => network.deliveries() + chat.deliveries() + sessions.deliveries();
   /** Which test the handles FakeNet hands out belong to (reset moves it on). */
   let generation = 0;

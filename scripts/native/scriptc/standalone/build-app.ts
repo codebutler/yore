@@ -843,6 +843,33 @@ function launcherWorkers(wren: boolean): string[] {
   ];
 }
 
+/** The lines that name every WebAssembly module staged under `resources`
+ *  to Bun's ahead-of-time compiler, from an entry in `entryDir`.
+ *
+ *  An executable compiled ahead of time (iOS, which forbids a JIT) runs
+ *  WebAssembly through JavaScriptCore's interpreter unless the module's
+ *  code is in the executable's image, where Bun puts the OMG code of every
+ *  `.wasm` its program names by a relative path. The run time finds that
+ *  code by the module's bytes, whichever path read them and whichever
+ *  worker compiled them, so naming the staged files once from the entry is
+ *  enough, and the bytes stay in the resources rather than the image.
+ *  Measured on the iPad Simulator: fib(27) 0.7 ms from the image against
+ *  19 ms interpreted. */
+export function webAssemblyImageLines(entryDir: string, resources: string): string[] {
+  const files = readdirSync(resources, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".wasm"))
+    .map((path) => {
+      const named = relative(entryDir, join(resources, path));
+      return named.startsWith(".") ? named : `./${named}`;
+    })
+    .sort();
+  if (!files.length) return [];
+  return [
+    `const __yoreImageWebAssembly = ${JSON.stringify(files)};`,
+    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.imageWebAssembly"), __yoreImageWebAssembly)) throw new TypeError("Cannot record the image WebAssembly");',
+  ];
+}
+
 /** Compiles `entry` with Bun into the executable `out`; its modules read
  *  their resources from the bundle's `Contents/Resources/app`. The workers
  *  written beside it (`named`, started by those names) are entry points
@@ -859,6 +886,9 @@ export async function compileWithBun(
   /** The Bun runtime the executable is made from, when not this Bun (the
    *  iOS template, scripts/native/bun-ios/). */
   template?: string,
+  /** The staged resources: compiled ahead of time, every WebAssembly
+   *  module there is compiled into the image (webAssemblyImageLines). */
+  resources?: string,
 ) {
   if (
     aot &&
@@ -870,6 +900,10 @@ export async function compileWithBun(
       `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
     );
   const source = dirname(entry);
+  if (aot && resources) {
+    const lines = webAssemblyImageLines(source, resources);
+    if (lines.length) writeFileSync(entry, [...lines, readFileSync(entry, "utf8")].join("\n"));
+  }
   const workers = [...named, ...moduleWorkers.values()];
   const build = await Bun.build({
     entrypoints: [entry, ...workers.map((name) => join(source, name))],
@@ -983,7 +1017,15 @@ async function buildIosApp(
     "ios",
   );
   const executable = join(resolve(destination), id);
-  await compileWithBun(entry, launcherWorkers(wren), executable, true, workers, ios.template);
+  await compileWithBun(
+    entry,
+    launcherWorkers(wren),
+    executable,
+    true,
+    workers,
+    ios.template,
+    resources,
+  );
   await bundleIosApp({
     manifest: bundleManifest(id),
     executable,

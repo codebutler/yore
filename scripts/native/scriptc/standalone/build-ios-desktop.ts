@@ -189,6 +189,7 @@ export async function buildIosDesktop(args: readonly string[]) {
     true,
     workers,
     options.template,
+    resources,
   );
   console.log(
     `[ios-desktop] compiled ahead of time in ${((performance.now() - started) / 1000).toFixed(1)} s`,

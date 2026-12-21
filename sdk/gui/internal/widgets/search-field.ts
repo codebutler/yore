@@ -98,7 +98,7 @@ export class SearchField extends Widget {
    */
   borderColor(value: Color | null): this {
     this.#borderColor = value;
-    return value ? this.border(value) : this.noBorder();
+    return value ? this.border(value) : this.paint({ border: undefined });
   }
 
   /** The frame colour chosen with `borderColor`, or null. */

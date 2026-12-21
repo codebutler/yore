@@ -315,3 +315,19 @@ test("desktopLayerRect respects working-area insets and taskbar dock edges", asy
   );
   expect(pin).toContain("desktopLayerRect(vw, vh, desktopWorkArea(), _taskbarDock)");
 });
+
+// #2888: a window wrapped before the screen host existed kept its host inside
+// `#content`, which the screen composite does not paint as a window host.
+// Installing the screen host re-wraps every window in `#content`, and a wrap
+// of an already-hosted window lifts that host to the screen host.
+test("installing the screen host lifts hosts made before it to the screen host", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const wrap = source.slice(
+    source.indexOf("export function wrapWindow("),
+    source.indexOf("const parent = win.parentNode;"),
+  );
+  expect(wrap).toContain("if (_screenHost && existing.parentElement !== _screenHost) {");
+  expect(wrap).toContain("_screenHost.appendChild(existing);");
+  const install = source.slice(source.indexOf("export function installDesktopHost("));
+  expect(install).toContain('for (const win of content.querySelectorAll(".yore-window")) {');
+});

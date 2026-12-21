@@ -1,9 +1,12 @@
 // A packaged app's icon: its manifest glyph (`px-*`) on a Yore app-icon tile,
 // drawn by the Skia renderer's own icon painter (the glyph is the one the
-// app's windows show), at every size a macOS .icns holds, then packed by
-// `iconutil`.
+// app's windows show). macOS gets every size a .icns holds, packed by
+// `iconutil`: a rounded tile inset on transparency, macOS's icon grid. iOS
+// gets one opaque, full-bleed 1024 square (iOS rounds the corners itself and
+// shows transparency as black), compiled by `actool` into the bundle's
+// Assets.car with the loose PNGs and Info.plist keys it derives from it.
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,9 +83,20 @@ function svgRasterizer(library: string) {
   };
 }
 
-/** Renders `icon` (a manifest `px-*` name) to `out` (an `.icns` file);
- *  `library` is the bundle's Skia library, which draws an SVG glyph. */
-export async function renderAppIcon(icon: string, out: string, library: string): Promise<void> {
+/** How the tile under the glyph is drawn: macOS's rounded body inset on
+ *  transparency, or iOS's opaque square to the edges. */
+export type IconTile = "macos" | "ios";
+
+/** Draws `icon` (a manifest `px-*` name) on a `tile` at each of `sizes`,
+ *  calling `write` with each size's PNG; `library` is a native Skia library
+ *  of the build host's, which draws an SVG glyph. */
+async function drawAppIcon(
+  icon: string,
+  library: string,
+  tile: IconTile,
+  sizes: readonly number[],
+  write: (size: number, png: Uint8Array) => Promise<void>,
+): Promise<void> {
   const asset = iconAsset(icon);
   if (!asset) throw new Error("Unknown app icon: " + icon);
   const kit = (await init({
@@ -94,33 +108,34 @@ export async function renderAppIcon(icon: string, out: string, library: string):
   const icons = new SkiaIcons(kit, read, undefined, {
     rasterizeSvg: asset.endsWith(".svg") ? svgRasterizer(library) : undefined,
   });
-  const iconset = await mkdtemp(join(tmpdir(), "yore-iconset-"));
   try {
     await icons.load(asset);
-    const folder = join(iconset, "AppIcon.iconset");
-    execFileSync("/bin/mkdir", ["-p", folder]);
-    for (const [size, names] of SIZES) {
+    for (const size of sizes) {
       const surface = kit.MakeSurface(size, size);
       if (!surface) throw new Error("Could not allocate an icon surface");
       try {
         const canvas = surface.getCanvas();
         canvas.clear(kit.TRANSPARENT);
-        // macOS's icon grid: an 824-unit body centred on 1024, its corners
-        // rounded at 185.
-        const unit = size / 1024;
-        const inset = 100 * unit;
-        const body = kit.LTRBRect(inset, inset, size - inset, size - inset);
-        const rounded = kit.RRectXY(body, 185 * unit, 185 * unit);
         const paint = new kit.Paint();
         try {
           paint.setAntiAlias(true);
           paint.setStyle(kit.PaintStyle.Fill);
           paint.setColor(kit.Color(...palette.window.rgb, 1));
-          canvas.drawRRect(rounded, paint);
-          paint.setStyle(kit.PaintStyle.Stroke);
-          paint.setStrokeWidth(Math.max(1, 12 * unit));
-          paint.setColor(kit.Color(...palette.foreground.rgb, 0.35));
-          canvas.drawRRect(rounded, paint);
+          if (tile === "ios") {
+            canvas.drawRect(kit.LTRBRect(0, 0, size, size), paint);
+          } else {
+            // macOS's icon grid: an 824-unit body centred on 1024, its
+            // corners rounded at 185.
+            const unit = size / 1024;
+            const inset = 100 * unit;
+            const body = kit.LTRBRect(inset, inset, size - inset, size - inset);
+            const rounded = kit.RRectXY(body, 185 * unit, 185 * unit);
+            canvas.drawRRect(rounded, paint);
+            paint.setStyle(kit.PaintStyle.Stroke);
+            paint.setStrokeWidth(Math.max(1, 12 * unit));
+            paint.setColor(kit.Color(...palette.foreground.rgb, 0.35));
+            canvas.drawRRect(rounded, paint);
+          }
         } finally {
           paint.delete();
         }
@@ -137,7 +152,7 @@ export async function renderAppIcon(icon: string, out: string, library: string):
         try {
           const png = image.encodeToBytes();
           if (!png) throw new Error("Could not encode the icon");
-          for (const name of names) await writeFile(join(folder, name), png);
+          await write(size, png);
         } finally {
           image.delete();
         }
@@ -145,9 +160,109 @@ export async function renderAppIcon(icon: string, out: string, library: string):
         surface.dispose();
       }
     }
-    execFileSync("/usr/bin/iconutil", ["-c", "icns", folder, "-o", resolve(out)]);
   } finally {
     icons.dispose();
+  }
+}
+
+/** Renders `icon` (a manifest `px-*` name) to `out` (an `.icns` file);
+ *  `library` is the bundle's Skia library, which draws an SVG glyph. */
+export async function renderAppIcon(icon: string, out: string, library: string): Promise<void> {
+  const iconset = await mkdtemp(join(tmpdir(), "yore-iconset-"));
+  try {
+    const folder = join(iconset, "AppIcon.iconset");
+    await mkdir(folder, { recursive: true });
+    const names = new Map(SIZES);
+    await drawAppIcon(icon, library, "macos", [...names.keys()], async (size, png) => {
+      for (const name of names.get(size) ?? []) await writeFile(join(folder, name), png);
+    });
+    execFileSync("/usr/bin/iconutil", ["-c", "icns", folder, "-o", resolve(out)]);
+  } finally {
     await rm(iconset, { recursive: true, force: true });
+  }
+}
+
+/** The one size an iOS app icon is drawn at; `actool` makes the rest. */
+export const IOS_ICON_SIZE = 1024;
+
+/** Writes `icon`'s iOS app icon set to `catalog` (a new `.xcassets`
+ *  folder): `AppIcon.appiconset` holding one opaque, full-bleed
+ *  {@link IOS_ICON_SIZE} PNG for every iPhone and iPad size. */
+export async function writeIosIconCatalog(
+  icon: string,
+  catalog: string,
+  library: string,
+): Promise<void> {
+  const set = join(catalog, "AppIcon.appiconset");
+  await mkdir(set, { recursive: true });
+  const info = { author: "xcode", version: 1 };
+  await writeFile(join(catalog, "Contents.json"), JSON.stringify({ info }));
+  const filename = `AppIcon-${String(IOS_ICON_SIZE)}.png`;
+  await writeFile(
+    join(set, "Contents.json"),
+    JSON.stringify({
+      images: [
+        {
+          filename,
+          idiom: "universal",
+          platform: "ios",
+          size: `${String(IOS_ICON_SIZE)}x${String(IOS_ICON_SIZE)}`,
+        },
+      ],
+      info,
+    }),
+  );
+  await drawAppIcon(icon, library, "ios", [IOS_ICON_SIZE], (_, png) =>
+    writeFile(join(set, filename), png),
+  );
+}
+
+/** Compiles `icon`'s iOS app icon into `app` (an iOS bundle being made):
+ *  `actool` writes its Assets.car and the loose PNGs older SpringBoards
+ *  read, and its partial Info.plist (CFBundleIcons, CFBundleIcons~ipad) is
+ *  merged into the bundle's. `target` picks the platform actool compiles
+ *  for. Runs before the bundle is signed. */
+export async function compileIosAppIcon(
+  icon: string,
+  app: string,
+  library: string,
+  options: { readonly target: "simulator" | "device"; readonly minimumOs: string },
+): Promise<void> {
+  const work = await mkdtemp(join(tmpdir(), "yore-ios-icon-"));
+  try {
+    const catalog = join(work, "Assets.xcassets");
+    await writeIosIconCatalog(icon, catalog, library);
+    const partial = join(work, "partial.plist");
+    const output = execFileSync(
+      "xcrun",
+      [
+        "actool",
+        "--compile",
+        resolve(app),
+        "--platform",
+        options.target === "simulator" ? "iphonesimulator" : "iphoneos",
+        "--minimum-deployment-target",
+        options.minimumOs,
+        "--app-icon",
+        "AppIcon",
+        "--output-partial-info-plist",
+        partial,
+        "--target-device",
+        "iphone",
+        "--target-device",
+        "ipad",
+        "--errors",
+        "--warnings",
+        "--output-format",
+        "human-readable-text",
+        catalog,
+      ],
+      { encoding: "utf8", timeout: 120_000 },
+    );
+    // actool reports problems on stdout and still exits 0.
+    if (/: (error|warning):/.test(output)) throw new Error("actool: " + output.trim());
+    execFileSync("/usr/libexec/PlistBuddy", ["-c", `Merge ${partial}`, join(app, "Info.plist")]);
+  } finally {
+    await rm(work, { recursive: true, force: true });
   }
 }

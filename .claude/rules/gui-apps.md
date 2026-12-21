@@ -194,7 +194,9 @@ unwound into stores — the audit that closed it is the reference for what
 **Every user-invocable action is a `Command`** (`sdk/gui/commands.ts`, `import
 "gui/commands" for Command` in Wren), declared ONCE: `new Command(id, label)`
 with `.icon()`, `.group()`, `.tooltip()`, `.shortcut(chord, ...more)` (several
-chords are fine), `.bindEnabled()`/`.bindChecked()`, `.submenu(children | Menu)`
+chords are fine), `.bindEnabled()`/`.bindChecked()`, `.bindVisible()` (a hidden
+command is in no toolbar, menu, palette page or search, and its keys do not
+run it), `.submenu(children | Menu)`
 and `.onRun(e => e.command)`. A window owns its set — `window.addCommand(cmd)`,
 `removeCommand`, `commands()`, `command(id)` — and a keymap over it matched while
 the key bubbles, so a focused editor or guest that consumed a key keeps it.
@@ -474,7 +476,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer, Beacon and Atlas place it there.
+toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer, Beacon, Mail and Atlas place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -854,8 +856,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
-  (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
-  plain list/reader `SplitView`), Help (Contents/Index/Search) and Atlas
+  (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, around a
+  list/reader `ListDetail`), Mail (Folders, around a list-over-reader
+  `ListDetail`), Help (Contents/Index/Search) and Atlas
   (Find/Directions/Pins/Layers/Itinerary/Overview around the map), and
   nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
@@ -901,6 +904,25 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
   Locals / Call Stack group). In a split that holds the center, a non-center
   child's size is PIXELS (`[1, 200]`), not a weight.
+  **On a phone** (narrower than `PHONE_BELOW_PX`, 520px, the rule SplitView
+  keeps) every DockLayout drills, with no app code: the open panels (docked,
+  auto-hidden and floating alike) become ONE screen of tabs before the
+  center, on SplitView's drill layout and its bars — a forward bar to the
+  center, a back bar to the panels. A pick in a panel's list, tree or
+  sidebar goes to the center (`wirePicks`, shared with ListDetail), and
+  `show(id)` brings the panels screen with that panel in front. The
+  arrangement is untouched and nothing is persisted; widening again puts
+  the desktop arrangement back with the same live content. Pushpins, strips
+  and floats do not exist there. What an app may say is designer rows:
+  Phone Pane (`panels` by default, `center` to start on the work area —
+  Mail), Back Label (default the active panel's title) and Center Label
+  (default the window's title). A ListDetail in the center drills inside
+  it, one back bar at a time; its Phone Commands row puts commands (Mail's
+  Reply and Delete) in the reader's back bar, and its Phone Pane binds
+  (Beacon moves to the reader for New Post and an opened link). A dock has
+  no content floor under Fill (`fillsWithoutContentFloor`): a wide center
+  once pushed it past a phone's width and back.
+  `localStorage["yore.dock.phoneDebug"]="1"` traces it (`[dock-phone]`).
   **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
   pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
   `unpin(id)` from code); the strip tab slides it out on hover (after a pause,

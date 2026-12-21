@@ -1523,7 +1523,7 @@ modules:
           return "Inbox"
         }
 
-        static groups(unread as Num, queued as Num) as List {
+        static groups(unread as Num, queued as Num) as List(of SidebarGroup) {
           return [{"items": [
             {"id": "Inbox", "label": "Inbox", "badgeCount": unread},
             {"id": "Outbox", "label": "Outbox", "badgeCount": queued},

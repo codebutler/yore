@@ -110,17 +110,21 @@ test("Window context menu receives secondary coordinates and owns native-default
   }
 });
 
-test("primary, middle, touch and detached window input do not deliver frame context menus", () => {
+test("primary, middle, plain touch and detached window input do not deliver frame context menus", () => {
   const f = fixture();
   let calls = 0;
   try {
     windowSystem(f.root).onFrameContextMenu(() => calls++);
     f.pointer({ button: 0, buttons: 1 });
     f.pointer({ button: 1, buttons: 4 });
-    f.pointer({ pointerType: "touch" });
+    // A finger touching down is a primary press: no menu.
+    f.pointer({ pointerType: "touch", button: 0, buttons: 1 });
     expect(calls).toBe(0);
-    f.pointer({ pointerType: "pen" });
+    // A touch host's secondary press (a long press, touch-gestures.ts) is one.
+    f.pointer({ pointerType: "touch" });
     expect(calls).toBe(1);
+    f.pointer({ pointerType: "pen" });
+    expect(calls).toBe(2);
     f.mounted.dispose();
     expect(f.tree.contextMenuListeners.size).toBe(0);
   } finally {

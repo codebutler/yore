@@ -67,6 +67,8 @@ windows:
         handlers:
           Input: searchTyped
         props:
+          background: input
+          borderColor: foreground@0.25
           placeholder: Search posts…
       - id: c_dock
         type: DockLayout

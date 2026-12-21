@@ -341,6 +341,16 @@ async function boot(msg: BootMessage) {
       self.postMessage({ type: "scrap-put", text });
     },
     pcGetScrapText: () => scrapText,
+    // The runtime starts main() once its run dependencies (the pthread
+    // pool loading, the IDBFS restore, the appearance seed, the servicers
+    // handshake) reach zero: a boot that stops short stops here.
+    ...(msg.bootDebug
+      ? {
+          monitorRunDependencies: (left: number) => {
+            bootStage(`run dependencies left: ${String(left)}`);
+          },
+        }
+      : {}),
     // Guest OS exited itself (Browser File ▸ Quit → ExitToShell). The patched
     // glue calls Module.onExit on any exit; the boot-time PROXY_TO_PTHREAD
     // stub exit fires DURING the factory call, before `booted` — filter it.

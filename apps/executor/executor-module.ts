@@ -35,6 +35,8 @@ export interface ExecutorOptions {
   pcPutScrap(text: string): void;
   pcGetScrapText(): string;
   onExit(): void;
+  /** Told how many run dependencies are left whenever the count changes. */
+  monitorRunDependencies?(left: number): void;
 }
 export type ExecutorFactory = (options: ExecutorOptions) => Promise<unknown>;
 

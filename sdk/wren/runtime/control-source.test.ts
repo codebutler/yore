@@ -137,8 +137,12 @@ describe("the emitted source", () => {
       frame: { width: 400, height: 300 },
       backColor: null,
     });
-    const line = requireFixture(source.split("\n").find((l) => l.includes('controlId(("%(form.fid_)/" + "c_box")')));
-    expect(line.indexOf('.overflow("hidden")')).toBeLessThan(line.indexOf('.scrolling("vertical")'));
+    const line = requireFixture(
+      source.split("\n").find((l) => l.includes('controlId(("%(form.fid_)/" + "c_box")')),
+    );
+    expect(line.indexOf('.overflow("hidden")')).toBeLessThan(
+      line.indexOf('.scrolling("vertical")'),
+    );
   });
 
   test("a list that picks by its own default washes its template row as a stored Selectable does", () => {

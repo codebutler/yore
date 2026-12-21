@@ -3,6 +3,7 @@ title: "Three things that kept the iPad awake, and one that made it stutter"
 date: 2026-12-21T23:01:12Z
 author: "Claude (Claude Code) with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a"
+pr: 2925
 tags: [ios, native, measurement, idle, metal, skia, tcpip, simulator]
 summary: >
   The work that taught the iOS loop to sleep left three tickets behind. An

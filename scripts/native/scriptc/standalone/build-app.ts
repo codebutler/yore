@@ -617,6 +617,29 @@ export function audioGraphWorkerEntry(tasks: readonly string[], root = repositor
   ];
 }
 
+/** The program the desktop starts an app's own worker with
+ *  (sdk/system/apps/internal/app-runtime.ts, via the `app` worker factory). */
+export const APP_WORKER = "sdk/system/apps/internal/worker/app-worker.ts";
+
+/** The packaged app worker's entry lines (after the roots prelude): the app
+ *  worker, with every app entry in `entries` (repo-relative, from the
+ *  manifests' `worker` fields, app-worker-entries.ts) compiled into the same
+ *  bundle, so an app's program shares the worker's toolkit and bound seams,
+ *  and loaded when an app starts (bun-app-worker.ts). */
+export function appWorkerEntry(entries: readonly string[], root = repository): string[] {
+  return [
+    "import { servePackagedAppEntries } from " +
+      JSON.stringify(fileURLToPath(new URL("./bun-app-worker.ts", import.meta.url))) +
+      ";",
+    `import ${JSON.stringify(join(root, APP_WORKER))};`,
+    "servePackagedAppEntries({",
+    ...entries.map(
+      (entry) => `  ${JSON.stringify(entry)}: () => import(${JSON.stringify(join(root, entry))}),`,
+    ),
+    "});",
+  ];
+}
+
 /** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
  *  `<source>/svg-raster-worker.mjs`: one file the executable carries as an
  *  entry point (bun-launcher.ts starts it by that name). */

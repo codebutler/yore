@@ -1245,6 +1245,47 @@ test("secondary context press follows down before up through the shared context 
   }
 });
 
+test("a touch host's secondary press (a long press) takes the shared context route", () => {
+  const app = fixture();
+  const order: string[] = [];
+  try {
+    widgetKernel(app.child).onPressEvent(() => {
+      order.push("press");
+    });
+    app.child.onRightClick((event) => {
+      order.push("context");
+      expect(event.x).toBe(5);
+      expect(event.y).toBe(6);
+    });
+    app.root.flush();
+    const result = app.renderer.pointer(app.tree, {
+      type: "down",
+      x: 5,
+      y: 6,
+      pointerId: 70,
+      button: 2,
+      buttons: 2,
+      pointerType: "touch",
+    });
+    expect(order).toEqual(["context"]);
+    expect(result.nativeDefault).toBe("suppress");
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 5,
+      y: 6,
+      pointerId: 70,
+      button: 2,
+      buttons: 0,
+      pointerType: "touch",
+    });
+    // A secondary press never activates the primary.
+    expect(order).toEqual(["context"]);
+    expect(app.tree.pointerLifetimes.has(70)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("context-only geometric leaves own secondary intent without primary activation", () => {
   const app = fixture();
   const seen: string[] = [];
@@ -1300,7 +1341,9 @@ test("secondary context uses capture acquired during down even when down is cons
   }
 });
 
-test("only secondary mouse or pen down emits pointer-derived context intent", () => {
+// A touch secondary is a touch host's long press (touch-gestures.ts): a
+// finger reports no second button of its own.
+test("only a secondary mouse, pen or touch down emits pointer-derived context intent", () => {
   const app = fixture();
   let contexts = 0;
   try {
@@ -1313,7 +1356,7 @@ test("only secondary mouse or pen down emits pointer-derived context intent", ()
         const before = contexts;
         app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerType, button });
         expect(contexts - before).toBe(
-          button === 2 && (pointerType === "mouse" || pointerType === "pen") ? 1 : 0,
+          button === 2 && pointerType !== "unknown" ? 1 : 0,
         );
         const afterDown = contexts;
         app.renderer.pointer(app.tree, { type: "move", x: 6, y: 5, pointerType, button });

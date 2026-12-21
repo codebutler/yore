@@ -3,6 +3,7 @@ import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.t
 import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { debugFlag } from "../../../platform/perf-debug.ts";
 
 /** How far a window that would cover another of its app's steps off it. */
 const CASCADE_STEP = 30;
@@ -33,6 +34,115 @@ export function cascadePosition(index: number): { left: number; top: number } {
 }
 
 type Geometry = { left: number; top: number; width: number; height: number };
+
+/** The part of the screen windows open in: the viewport less the taskbar,
+ *  a phone's status bar and any other strut (`workingArea()`). */
+export interface PlacementWorkArea {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A frame's smallest size when nothing else says: the resize grip's own
+ *  floor in both renderers (`window-frame-renderer.ts`, the Skia resize). */
+const FRAME_MIN_WIDTH = 220;
+const FRAME_MIN_HEIGHT = 60;
+
+/**
+ * What to do with an opening window so it is on the screen, whatever the
+ * host (a 1040-point Atlas on an 834-point iPad, or a 720-point Terminal
+ * cascaded to x 240 there):
+ *
+ * - "fits": nothing; it is no bigger than the work area and lies inside it.
+ *   Placement on a screen it fits is unchanged.
+ * - "move": it is no bigger than the work area but hangs past an edge, so
+ *   it slides back inside on that axis, keeping its size. A window that
+ *   can neither shrink nor maximize (fixed-size, bigger than the area) also
+ *   moves: it starts at the work area's edge on each axis that is too big,
+ *   so its titlebar and top-left are on the screen and the rest hangs off.
+ * - "resize": each axis that is too big takes the work area's size and
+ *   starts at its edge; an axis that fits keeps its size, slid inside.
+ * - "maximize": the window cannot be made small enough (its minimum is
+ *   bigger than the work area) but can be maximized, which fills the work
+ *   area at whatever size that is.
+ *
+ * Without `left`/`top` only the size is judged.
+ */
+export type WindowFit =
+  | { readonly kind: "fits" }
+  | { readonly kind: "resize"; readonly geometry: Partial<Geometry> }
+  | { readonly kind: "maximize" }
+  | { readonly kind: "move"; readonly geometry: { left?: number; top?: number } };
+
+/** Where a span that fits in the area starts once it is inside it, or
+ *  undefined when it already is. */
+function slideInside(
+  start: number | undefined,
+  size: number,
+  areaStart: number,
+  areaSize: number,
+): number | undefined {
+  if (start === undefined) return undefined;
+  if (start + size > areaStart + areaSize) return areaStart + areaSize - size;
+  if (start < areaStart) return areaStart;
+  return undefined;
+}
+
+export function fitWindowToWorkArea(
+  frame: {
+    readonly width: number;
+    readonly height: number;
+    readonly left?: number;
+    readonly top?: number;
+  },
+  area: PlacementWorkArea,
+  limits: {
+    readonly minWidth: number;
+    readonly minHeight: number;
+    readonly resizable: boolean;
+    readonly maximizable: boolean;
+  },
+): WindowFit {
+  // No screen measured yet (a headless host before its first geometry):
+  // nothing to fit against.
+  if (!(area.width > 0 && area.height > 0)) return { kind: "fits" };
+  const wide = frame.width > area.width;
+  const tall = frame.height > area.height;
+  const left = wide ? undefined : slideInside(frame.left, frame.width, area.left, area.width);
+  const top = tall ? undefined : slideInside(frame.top, frame.height, area.top, area.height);
+  const slid = {
+    ...(left === undefined ? {} : { left }),
+    ...(top === undefined ? {} : { top }),
+  };
+  if (!wide && !tall)
+    return left === undefined && top === undefined
+      ? { kind: "fits" }
+      : { kind: "move", geometry: slid };
+  const shrinks =
+    limits.resizable &&
+    (!wide || limits.minWidth <= area.width) &&
+    (!tall || limits.minHeight <= area.height);
+  if (shrinks)
+    return {
+      kind: "resize",
+      geometry: {
+        ...slid,
+        ...(wide ? { left: area.left, width: area.width } : {}),
+        ...(tall ? { top: area.top, height: area.height } : {}),
+      },
+    };
+  if (limits.maximizable) return { kind: "maximize" };
+  return {
+    kind: "move",
+    geometry: {
+      ...slid,
+      ...(wide ? { left: area.left } : {}),
+      ...(tall ? { top: area.top } : {}),
+    },
+  };
+}
+
 export interface WindowPlacementHost {
   readonly mobile: boolean;
   current(): boolean;
@@ -40,6 +150,12 @@ export interface WindowPlacementHost {
   observeSize(listener: (width: number, height: number) => void): () => void;
   microtask(callback: () => void): void;
   viewport(): { width: number; height: number };
+  /** Where windows open: the viewport less the desktop's struts. */
+  workArea(): PlacementWorkArea;
+  /** Maximizes the window (a window that cannot shrink to the work area). */
+  maximize(): void;
+  /** The user starts to move or resize the window. */
+  onGestureStart(listener: () => void): () => void;
   nextPosition(): { left: number; top: number };
   geometryKey(): string | null;
   /** Where the top-left corners of the app's other showing windows are. */
@@ -139,6 +255,14 @@ export function placeWindow(
   // there before the window first reveals.
   if (request.position) appWindow.setGeometry(request.position);
   const placed = windowSystem(appWindow).authoredGeometry();
+  // Where the window system itself put the window (cascade or centre), if
+  // it did: only a place it chose is slid back on screen while opening, never
+  // one the program gave or the user left last time.
+  const chosen: PlaceChoice = { place: null };
+  const choose = () => {
+    const frame = appWindow.frame();
+    chosen.place = { left: frame.left, top: frame.top };
+  };
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
     if (request.defaultRightInset !== undefined && !host.mobile) {
@@ -149,6 +273,7 @@ export function placeWindow(
         top: seed.top,
       });
     } else appWindow.setGeometry(seed);
+    choose();
     if (request.center) {
       const stop = host.observeSize((width, height) => {
         if (!width || !height || !host.current()) return;
@@ -172,9 +297,84 @@ export function placeWindow(
           top += CASCADE_STEP;
         }
         appWindow.setGeometry({ left, top });
+        choose();
         stop();
       });
       appWindow.own(stop);
     }
   }
+  fitOnOpen(appWindow, request, host, chosen);
+}
+
+/** The place the window system chose for an opening window, or null. */
+interface PlaceChoice {
+  place: { left: number; top: number } | null;
+}
+
+/**
+ * Keeps an opening window on the screen (`fitWindowToWorkArea`). Its size
+ * comes from several places that land at different moments — the manifest's
+ * frame, a remembered size, a content size measured after layout, the
+ * default fallback — so every size it reports while opening is fitted, after
+ * the centring above has placed it. Opening ends when the user first moves
+ * or resizes it; after that the window is the user's to size. (Not at a
+ * settled geometry: a renderer settles every programmatic placement too.)
+ */
+function fitOnOpen(
+  appWindow: Window,
+  request: NormalWindowPresentationRequest,
+  host: WindowPlacementHost,
+  chosen: PlaceChoice,
+): void {
+  if (host.mobile) return;
+  let opening = true;
+  const fit = (width: number, height: number) => {
+    if (!opening || !width || !height || !host.current()) return;
+    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
+    const area = host.workArea();
+    const place = appWindow.frame();
+    const at = chosen.place;
+    const systemPlaced =
+      at !== null && Math.abs(at.left - place.left) < 0.5 && Math.abs(at.top - place.top) < 0.5;
+    const decision = fitWindowToWorkArea(
+      systemPlaced ? { width, height, left: place.left, top: place.top } : { width, height },
+      area,
+      {
+        minWidth: request.minWidth ?? FRAME_MIN_WIDTH,
+        minHeight: request.minHeight ?? FRAME_MIN_HEIGHT,
+        resizable: !request.noResize,
+        maximizable: appWindow.canMaximize(),
+      },
+    );
+    // `localStorage["yore.windows.fitDebug"]="1"`: every size an opening
+    // window reports, the work area it is fitted to and what was decided.
+    if (debugFlag("yore.windows.fitDebug"))
+      console.log(
+        `[window-fit] "${appWindow.label()}"`,
+        JSON.stringify({
+          frame: { left: place.left, top: place.top, width, height },
+          systemPlaced,
+          area,
+          decision,
+        }),
+      );
+    if (decision.kind === "resize" || decision.kind === "move") {
+      appWindow.setGeometry(decision.geometry);
+      if (systemPlaced) {
+        const frame = appWindow.frame();
+        chosen.place = { left: frame.left, top: frame.top };
+      }
+    } else if (decision.kind === "maximize") host.maximize();
+  };
+  const stopSize = host.observeSize(fit);
+  const stopGesture = host.onGestureStart(() => {
+    opening = false;
+    stopSize();
+  });
+  appWindow.own(() => {
+    stopSize();
+    stopGesture();
+  });
+  const size = host.size();
+  fit(size.width, size.height);
 }

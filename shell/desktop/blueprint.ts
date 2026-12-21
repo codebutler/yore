@@ -1,4 +1,4 @@
-// The desktop's blueprint: the button-coloured background and its 10px cell
+// The desktop's blueprint: the background and its 10px cell
 // grid, drawn even with no wallpaper. It is the shell's own background, under
 // every desktop visual (a wallpaper mounts after it at the same z, so it
 // draws over it; a see-through made wallpaper shows it). It used to be the
@@ -15,7 +15,7 @@
 //
 // A desktop picture (Settings ▸ Appearance, `Appearance.desktopPicture`)
 // replaces the lines: one Image the size of the desktop, fitted as the user
-// chose, over the same button colour (which shows in a "fit" picture's
+// chose, over the same background (which shows in a "fit" picture's
 // margins). A picture with a dark-mode file swaps to it when the colour
 // scheme does. A picture that cannot load falls back to the lines, and so
 // does one whose file is deleted; a renamed or moved /Home picture is followed.
@@ -59,15 +59,7 @@ export const IMAGE_FIT: Readonly<Record<DesktopPictureFit, "cover" | "contain" |
 
 /** Mounts the blueprint behind everything; dispose takes it down. */
 export function createDesktopBackground(environment: UiEnvironment): { dispose(): void } {
-  const root = new Box()
-    .controlId("grid")
-    .fixed()
-    .left(0)
-    .top(0)
-    .z(0)
-    .noPointer()
-    .clip()
-    .background(Color.button);
+  const root = new Box().controlId("grid").fixed().left(0).top(0).z(0).noPointer().clip();
   let lines: Box[] = [];
   let spec: DesktopPicture | null = null;
   const currentPicture = () => spec;
@@ -160,7 +152,11 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
 
   function paint() {
     const { width, height } = environment.services.geometry.read();
-    root.w(width).h(height);
+    const { palette, colorScheme } = environment.services.preferences.read();
+    root
+      .w(width)
+      .h(height)
+      .background(Color.rgb(...palette.desktop.rgb));
     if (shown && !failed.has(shown.path)) {
       // Re-asking for the file's URL keeps a /Home picture's object URL
       // alive (the VFS revokes one left unasked for 5 minutes); for the same
@@ -171,7 +167,7 @@ export function createDesktopBackground(environment: UiEnvironment): { dispose()
       root.replaceChildren([shown.image]);
       return;
     }
-    const dark = environment.services.preferences.read().colorScheme === "dark";
+    const dark = colorScheme === "dark";
     const line = Color.accent.withOpacity((dark ? LINE_ALPHA.dark : LINE_ALPHA.light) / 2);
     const { xs, ys } = blueprintLines(width, height);
     const old = lines;

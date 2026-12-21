@@ -37,6 +37,17 @@ pub const SDL_HINT_MAC_SCROLL_MOMENTUM: &CStr = c"SDL_MAC_SCROLL_MOMENTUM";
 pub const SDL_HINT_TOUCH_MOUSE_EVENTS: &CStr = c"SDL_TOUCH_MOUSE_EVENTS";
 pub const SDL_PROP_WINDOW_COCOA_WINDOW_POINTER: &CStr = c"SDL.window.cocoa.window";
 pub const SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER: &CStr = c"SDL.window.uikit.window";
+pub const SDL_PROP_TEXTINPUT_TYPE_NUMBER: &CStr = c"SDL.textinput.type";
+pub const SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER: &CStr = c"SDL.textinput.capitalization";
+pub const SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN: &CStr = c"SDL.textinput.autocorrect";
+/// `SDL_TextInputType` values (SDL_keyboard.h).
+pub const SDL_TEXTINPUT_TYPE_TEXT: i64 = 0;
+pub const SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN: i64 = 4;
+/// `SDL_Capitalization` values (SDL_keyboard.h).
+pub const SDL_CAPITALIZE_NONE: i64 = 0;
+pub const SDL_CAPITALIZE_SENTENCES: i64 = 1;
+pub const SDL_CAPITALIZE_WORDS: i64 = 2;
+pub const SDL_CAPITALIZE_LETTERS: i64 = 3;
 
 pub const SDL_WINDOW_HIDDEN: SDL_WindowFlags = 0x0000_0008;
 pub const SDL_WINDOW_BORDERLESS: SDL_WindowFlags = 0x0000_0010;
@@ -484,6 +495,18 @@ unsafe extern "C" {
     ) -> SDL_Keycode;
 
     pub fn SDL_StartTextInput(window: *mut SDL_Window) -> bool;
+    pub fn SDL_StartTextInputWithProperties(
+        window: *mut SDL_Window,
+        props: SDL_PropertiesID,
+    ) -> bool;
+    pub fn SDL_CreateProperties() -> SDL_PropertiesID;
+    pub fn SDL_DestroyProperties(props: SDL_PropertiesID);
+    pub fn SDL_SetNumberProperty(props: SDL_PropertiesID, name: *const c_char, value: i64) -> bool;
+    pub fn SDL_SetBooleanProperty(
+        props: SDL_PropertiesID,
+        name: *const c_char,
+        value: bool,
+    ) -> bool;
     pub fn SDL_StopTextInput(window: *mut SDL_Window) -> bool;
     pub fn SDL_TextInputActive(window: *mut SDL_Window) -> bool;
     pub fn SDL_SetTextInputArea(

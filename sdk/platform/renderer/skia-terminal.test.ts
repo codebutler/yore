@@ -1,4 +1,5 @@
 import { required as requireFixture } from "../../std/testing/required.ts";
+import { VERBATIM_TEXT_ENTRY } from "./text-entry.ts";
 import { bindWorkerHost } from "../worker-host.ts";
 import { nativeWorkerHost } from "../native/worker-host.ts";
 let releaseWorkers: (() => Promise<void>) | undefined;
@@ -192,7 +193,11 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     renderer.pointer(tree, { type: "down", x: 2 * port.session.cellWidth, y: 2, button: 0 });
     renderer.pointer(tree, { type: "up", x: 7 * port.session.cellWidth, y: 2, button: 0 });
     expect(tree.pointerLifetimes.size).toBe(0);
-    expect(renderer.editingTarget()).toMatchObject({ composing: false, multiline: true });
+    expect(renderer.editingTarget()).toMatchObject({
+      composing: false,
+      multiline: true,
+      textEntry: VERBATIM_TEXT_ENTRY,
+    });
     const cancelledStart = data.length;
     renderer.textInput({ type: "preedit", text: "にほ", start: 0, length: 2 });
     expect(renderer.editingTarget()).toMatchObject({ composing: true, multiline: true });

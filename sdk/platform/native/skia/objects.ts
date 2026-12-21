@@ -1,4 +1,9 @@
 import { richCssColor } from "../../renderer/rich-css-color.ts";
+import {
+  packTextEntry,
+  PROSE_TEXT_ENTRY,
+  type TextEntryTraits,
+} from "../../renderer/text-entry.ts";
 import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
@@ -627,9 +632,13 @@ export interface NativeSkiaWindow {
     refreshRate?: number;
     safeArea?: NativeScreenRect;
   };
+  /** Shows (or hides) the OS text input — on iOS, the on-screen keyboard —
+   *  near `rect`. `textEntry` is how its keyboard treats what is typed
+   *  (`text-entry.ts`); absent, prose. */
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
     active?: boolean,
+    textEntry?: TextEntryTraits,
   ): void;
   textInputActive(): boolean;
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
@@ -2460,10 +2469,10 @@ export function createNativeSkiaFromBindings(
           ...(safeArea.width > 0 && safeArea.height > 0 ? { safeArea } : {}),
         };
       },
-      textInput(rect, active = rect !== null) {
+      textInput(rect, active = rect !== null, textEntry = PROSE_TEXT_ENTRY) {
         assertWindow();
         const values = new Float64Array(rect ? [rect.left, rect.top, rect.width, rect.height] : []);
-        status(s.ys_host_text_input(h, active ? 1 : 0, values, values));
+        status(s.ys_host_text_input(h, active ? packTextEntry(textEntry) : 0, values, values));
       },
       textInputActive() {
         assertWindow();

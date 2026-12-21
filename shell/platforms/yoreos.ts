@@ -27,6 +27,7 @@ import { createDesktopWindowMounts } from "../../sdk/system/windows/internal/bro
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { reportLaunchFailure } from "../../sdk/system/apps/internal/launch-alert.ts";
 import { createDesktopUiDisposer } from "../desktop-ui-disposal.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geom-store.ts";
@@ -77,11 +78,6 @@ export interface DesktopHostPlatform {
   launchLink(): string | null;
   /** The renderer's own steps while the desktop starts. */
   readonly desktop: DesktopPresentation;
-  /** Whether an app whose manifest names a worker entry runs its program in
-   *  that worker (true when absent). A host whose executable runs only the
-   *  code compiled into it, and carries no app entry a worker could import
-   *  by URL, runs every app's program on the desktop's thread instead. */
-  readonly appWorkers?: boolean;
 }
 
 export interface DesktopRuntimeOptions {
@@ -192,7 +188,6 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     const runtime = createDesktopAppRuntime({
       catalog: {},
       ...(options.missingApp ? { missingApp: options.missingApp } : {}),
-      ...(options.platform.appWorkers === false ? { allowAppWorkers: false } : {}),
       vfs: options.vfs,
       events: {
         processesChanged: () => {
@@ -206,6 +201,8 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
           void alertDialog(`${label} quit unexpectedly.\n\n${error.message}`, {
             title: `${label} Quit`,
           }),
+        // A launch that fails says so, whichever launcher dropped it.
+        launchFailed: reportLaunchFailure,
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

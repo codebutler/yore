@@ -12,6 +12,7 @@ import {
   setCanvasTextInputArea,
 } from "../../gui/canvas-surface.ts";
 import { themePalette } from "../theme-palette.ts";
+import { PROSE_TEXT_ENTRY } from "./text-entry.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
@@ -292,7 +293,12 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
   try {
     root.flush();
     canvas.focus();
-    expect(renderer.editingTarget()).toEqual({ composing: false, caret: null, multiline: false });
+    expect(renderer.editingTarget()).toEqual({
+      composing: false,
+      caret: null,
+      multiline: false,
+      textEntry: PROSE_TEXT_ENTRY,
+    });
     expect(textInputCalls.at(-1)).toEqual({ rect: null, active: true });
 
     // Forward Gecko's CSS-logical caret rect (offset by root (30, 40) + padding (10, 10)).
@@ -305,6 +311,7 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
       composing: true,
       caret: { left: 65, top: 85, right: 79, bottom: 105, width: 14, height: 20 },
       multiline: false,
+      textEntry: PROSE_TEXT_ENTRY,
     });
     expect(textInputCalls.at(-1)).toEqual({
       rect: { left: 65, top: 85, width: 14, height: 20 },
@@ -318,7 +325,12 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
       caret: null,
     });
     expect(textInputCalls.at(-1)).toEqual({ rect: null, active: false });
-    expect(renderer.editingTarget()).toEqual({ composing: false, caret: null, multiline: false });
+    expect(renderer.editingTarget()).toEqual({
+      composing: false,
+      caret: null,
+      multiline: false,
+      textEntry: PROSE_TEXT_ENTRY,
+    });
   } finally {
     mounted.unmount();
     root.dispose();

@@ -87,6 +87,9 @@ function launch(
       settled.push(listener);
       return () => {};
     },
+    workArea: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    maximize: () => {},
+    onGestureStart: () => () => {},
     geometry: {
       load: (key) => saved.get(key) ?? null,
       save: (key, value) => saved.set(key, value),
@@ -100,6 +103,8 @@ function launch(
     contentWidth: sizing.contentWidth ?? null,
     contentHeight: sizing.contentHeight ?? null,
     noResize: false,
+    minWidth: null,
+    minHeight: null,
     exactInitialSize: false,
     aspectBody: false,
     center: false,

@@ -282,8 +282,13 @@ export type WorkerMessage =
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
-      /** Optional `YoreError.code` preserved across worker RPCs. */
+      /** Optional error `code` (a `YoreError`'s, a `CancelError`'s `CANCELLED`)
+       *  preserved across worker RPCs. */
       readonly errorCode?: string;
+      /** The error's `name` when it is not a plain `Error` (`AbortError`). */
+      readonly errorName?: string;
+      /** The worker-side stack, kept on main's error for the log. */
+      readonly errorStack?: string;
     }
   /** A service call that runs on main (vfs, apps, dialog…). */
   | {

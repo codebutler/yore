@@ -618,7 +618,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .borderBottom(accentColor(0.2))
         .cursor("pointer")
         .hover(new Style().background(accentColor(0.12)))
-        .child(new Icon("grid-2x2").w(18).h(18).flexNone())
+        .child(new Icon("show-desktop").w(18).h(18).flexNone())
         .child(new Text("Show desktop").style("inline"))
         .onClick(() => {
           toggleShowDesktop();

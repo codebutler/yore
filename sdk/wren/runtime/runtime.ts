@@ -200,6 +200,10 @@ export interface RunOutput {
    *  (clickable in Output). */
   readonly unit?: string;
   readonly line?: number;
+  /** The error that ended the run with no Run-time error sheet (the VM's
+   *  thread died, a host-initiated interpret failed): a made app, which has
+   *  no Output, shows it, so the end is never silent. */
+  readonly stopped?: true;
 }
 
 /** An editor mark: a line of one form's or module's code. */
@@ -1094,7 +1098,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function guard(step: () => Promise<void>): void {
     void step().catch((error: unknown) => {
       if (over()) return;
-      cb.output({ kind: "error", text: `The run stopped: ${String(error)}` });
+      cb.output({ kind: "error", text: `The run stopped: ${String(error)}`, stopped: true });
       end();
     });
   }
@@ -1609,6 +1613,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     try {
       const created = await session.open(prepared, {
         thread: "worker",
+        // The VM's thread died under the program (#2894: a drawing host
+        // refused its canvas). An idle program hears of it from nothing
+        // else, and would otherwise stay "running" with no window.
+        onDeath: (error) => {
+          if (over()) return;
+          cb.output({
+            kind: "error",
+            text: `The program stopped: ${error.message}`,
+            stopped: true,
+          });
+          end();
+        },
         // The project's run-time type checks: an IDE run only, never a made app.
         ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),

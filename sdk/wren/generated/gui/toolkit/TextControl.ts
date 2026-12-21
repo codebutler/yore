@@ -46,6 +46,11 @@ export const TextControl = defineClass("TextControl", {
       'Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".',
       { wren: { get: "return this.getAutocapitalize()", set: "this.autocapitalize(value)" } },
     ),
+    autocorrect: prop(
+      t.optional(t.bool),
+      "Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.",
+      { wren: { get: "return this.getAutocorrect()", set: "this.autocorrect(value)" } },
+    ),
     spellcheck: prop(t.optional(t.bool), "Sets whether misspelled words are underlined.", {
       wren: { get: "return this.isSpellcheck()", set: "this.spellcheck(value)" },
     }),
@@ -112,6 +117,17 @@ export const TextControl = defineClass("TextControl", {
       {},
       t.optional(t.enum(["none", "sentences", "words", "characters"])),
       "What an on-screen keyboard capitalizes, or null where the field never said.",
+    ),
+    autocorrect: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.",
+      { fluent: true, nowait: true },
+    ),
+    getAutocorrect: method(
+      {},
+      t.optional(t.bool),
+      "Whether an on-screen keyboard may replace words, or null where the field never said.",
     ),
     spellcheck: method(
       { value: t.optional(t.bool) },

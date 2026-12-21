@@ -17,6 +17,7 @@ import { WORKER_FRAME_PORTS } from "../../../../std/worker-frame-protocol.ts";
 import { bindRemoteDrawingClaimer } from "../../../../gui/internal/remote-canvas-targets.ts";
 import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
+import { loadAppEntry } from "./app-entry-loader.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -1402,15 +1403,25 @@ function resolveAbortArgs(args: readonly unknown[]): {
   };
 }
 
+// A failure crosses to main as its parts, so main rebuilds an error that
+// still tells a cancel (`code: "CANCELLED"`, an `AbortError`) from a failure
+// and shows the user its message, not its stack (launch-failure.ts).
 function postRpcError(to: number, error: unknown): void {
   const message = String((error as { message?: unknown } | null | undefined)?.message ?? error);
-  const errorCode: string | undefined =
-    error instanceof YoreError && typeof error.code === "string" ? error.code : undefined;
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const errorCode: string | undefined = typeof code === "string" ? code : undefined;
+  const errorName =
+    error instanceof Error && error.name !== "Error" && error.name !== "YoreError"
+      ? error.name
+      : undefined;
+  const errorStack = error instanceof Error ? error.stack : undefined;
   post({
     kind: "reply",
     to,
     error: message,
     ...(errorCode !== undefined ? { errorCode } : {}),
+    ...(errorName !== undefined ? { errorName } : {}),
+    ...(errorStack !== undefined ? { errorStack } : {}),
   });
 }
 
@@ -1482,7 +1493,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   }
   releaseAppWorkers = bindAppWorkers(createWorker);
   if (message.environment.wrenBootstrapUrl) {
-    const wrenBoot = (await import(/* @vite-ignore */ message.environment.wrenBootstrapUrl)) as {
+    const wrenBoot = (await loadAppEntry(message.environment.wrenBootstrapUrl)) as {
       bootstrap?: (createWorker: (url: string | URL) => Worker) => () => void | Promise<void>;
     };
     if (typeof wrenBoot.bootstrap === "function") {
@@ -1490,7 +1501,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
     }
   }
   const started = performance.now();
-  const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
+  const module = (await loadAppEntry(message.entry)) as AppModule;
   // Install the mirrored DesktopArea AFTER importing the app module so it
   // supersedes any module-load registration (such as windows/internal/index.ts,
   // whose local workingArea() is 0×0 in an isolated worker).
@@ -1536,11 +1547,7 @@ function handleMessage(message: MainMessage): void {
       void handleInit(message)
         .catch((error: unknown) => releaseServicesAfterFailure(error))
         .catch((error: unknown) => {
-          post({
-            kind: "reply",
-            to: message.seq,
-            error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
-          });
+          postRpcError(message.seq, error);
         });
       return;
     case "frame-mailbox":

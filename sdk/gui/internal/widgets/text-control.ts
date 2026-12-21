@@ -262,6 +262,18 @@ export class TextControl extends Widget {
     return this.state.control.autocapitalize ?? null;
   }
 
+  /** Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off
+   * where text must arrive exactly as typed: a command, a path, an address, code. A password
+   * field never autocorrects. */
+  autocorrect(value: boolean | null): this {
+    return this.control({ autocorrect: value ?? undefined });
+  }
+
+  /** Whether an on-screen keyboard may replace words, or null where the field never said. */
+  getAutocorrect(): boolean | null {
+    return this.state.control.autocorrect ?? null;
+  }
+
   /** Sets whether misspelled words are underlined. */
   spellcheck(value: boolean | null): this {
     return this.control({ spellcheck: value ?? undefined });

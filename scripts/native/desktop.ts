@@ -512,8 +512,8 @@ export async function createNativeRenderer(options: {
         writeClipboard: (text) => window.writeClipboardText(text),
         readClipboardHtml: () => window.readClipboardHtml(),
         writeClipboardRich: (text, html) => window.writeClipboardRich(text, html),
-        textInput: (rect, active) => {
-          window.textInput(rect, active);
+        textInput: (rect, active, textEntry) => {
+          window.textInput(rect, active, textEntry);
         },
       },
       // Print shows the macOS print panel as a sheet on the desktop window.
@@ -1528,7 +1528,11 @@ export async function startNativeDesktop(options: {
         });
       previous = status;
       const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
-      renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
+      renderer.window.textInput(
+        editingTarget?.caret ?? null,
+        editingTarget !== null,
+        editingTarget?.textEntry,
+      );
       renderer.accessibility.update(inputFocused);
       renderer.accessibilityTree.update();
       for (const { values: v, text } of renderer.window.events()) {

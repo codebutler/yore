@@ -4532,6 +4532,8 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `autocomplete=(_)` (Wren) — `autocomplete=(value as "on" or "off" or Null)`. Sets whether the browser may offer earlier entries: "on" or "off".
 - `autocapitalize` (Wren) — `autocapitalize as "none" or "sentences" or "words" or "characters" or Null`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `autocapitalize=(_)` (Wren) — `autocapitalize=(value as "none" or "sentences" or "words" or "characters" or Null)`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
+- `autocorrect` (Wren) — `autocorrect as Bool or Null`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `autocorrect=(_)` (Wren) — `autocorrect=(value as Bool or Null)`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Sets whether misspelled words are underlined.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Sets whether misspelled words are underlined.
 - `readOnly` (Wren) — `readOnly as Bool`. Makes the text read-only (or, given false, editable again).
@@ -4551,6 +4553,9 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `autocapitalize()` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize()`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `autocapitalize(_)` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize(value as "none" or "sentences" or "words" or "characters")`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `getAutocapitalize()` → `gui/toolkit.TextControl.getAutocapitalize` — `getAutocapitalize() as "none" or "sentences" or "words" or "characters" or Null`. What an on-screen keyboard capitalizes, or null where the field never said.
+- `autocorrect()` → `gui/toolkit.TextControl.autocorrect` — `autocorrect()`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `autocorrect(_)` → `gui/toolkit.TextControl.autocorrect` — `autocorrect(value as Bool)`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `getAutocorrect()` → `gui/toolkit.TextControl.getAutocorrect` — `getAutocorrect() as Bool or Null`. Whether an on-screen keyboard may replace words, or null where the field never said.
 - `spellcheck()` → `gui/toolkit.TextControl.spellcheck` — `spellcheck()`. Sets whether misspelled words are underlined.
 - `spellcheck(_)` → `gui/toolkit.TextControl.spellcheck` — `spellcheck(value as Bool)`. Sets whether misspelled words are underlined.
 - `isSpellcheck()` → `gui/toolkit.TextControl.isSpellcheck` — `isSpellcheck() as Bool or Null`. Whether misspelled words are underlined, or null where the field never said.
@@ -7931,8 +7936,8 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setCloseEffect(_)` → `system/appearance.Appearance.setCloseEffect` — `setCloseEffect(style as "fade" or "burn" or "dust" or "wipe") as "fade" or "burn" or "dust" or "wipe"`. Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.
 - `static setOpenEffect(_)` → `system/appearance.Appearance.setOpenEffect` — `setOpenEffect(style as "fade" or "interlace") as "fade" or "interlace"`. Chooses the window opening effect (remembered); an unknown one becomes fade.
 - `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name as "wobbly" or "genie" or "uiSounds", on as Bool) as Bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
-- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. The desktop's accent colour, by id ("blue", "green"…).
-- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
+- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. The desktop's accent colour, by id ("blue", "green"…).
+- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id as String) as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
 - `static textCaretStyle()` → `system/appearance.Appearance.textCaretStyle` — `textCaretStyle() as "block" or "bar" or "underline"`. The insertion caret in text fields and editors. Defaults to a block.
 - `static setTextCaretStyle(_)` → `system/appearance.Appearance.setTextCaretStyle` — `setTextCaretStyle(style as "block" or "bar" or "underline")`. Change the insertion caret everywhere and remember the choice.
 - `static colorSchemeChoice()` → `system/appearance.Appearance.colorSchemeChoice` — `colorSchemeChoice() as "automatic" or "light" or "dark"`. Automatic follows the host's light/dark preference.
@@ -7959,7 +7964,7 @@ A picture that ships with the desktop, under `/System/Pictures`.
 
 One accent colour the desktop offers.
 
-- `id` — `id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray"`. Its id, what `setAccent` takes.
+- `id` — `id as "blue" or "purple" or "pink" or "red" or "orange" or "yellow" or "green" or "gray" or "lagoon"`. Its id, what `setAccent` takes.
 - `label` — `label as String`. Its name, as the Appearance panel shows it.
 - `color` — `color as String`. Its picker colour as `#rrggbb` (the live theme derives its own shades from the id).
 

@@ -656,6 +656,9 @@ export interface ControlState {
   readonly maxLength?: number;
   readonly autocomplete?: "on" | "off";
   readonly autocapitalize?: "none" | "sentences" | "words" | "characters";
+  /** Whether a keyboard may replace words it thinks are misspelled
+   *  (`text-entry.ts`). Absent: the host's default, which corrects prose. */
+  readonly autocorrect?: boolean;
   readonly spellcheck?: boolean;
   readonly inputMode?: "numeric";
   readonly rows?: number;

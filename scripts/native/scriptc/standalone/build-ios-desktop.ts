@@ -9,7 +9,9 @@
 // The desktop is packaged as a packaged app is (build-app.ts): the painter
 // programs, audio tasks and module workers its code starts are read from its
 // import graph and compiled in, and the resources its code names by URL are
-// staged. The desktop also reads the checkout's content folders at run time
+// staged. The app entries its manifests name (`worker`) are compiled into the
+// app worker's bundle (app-worker-entries.ts), so worker apps run in their
+// own workers here too. The desktop also reads the checkout's content folders at run time
 // (the static volumes, wallpapers, documents, help, Wren sources), so the
 // tracked files under the same roots the macOS packaged desktop carries
 // (package-compiled-desktop.mjs) are staged whole, less the TypeScript an
@@ -20,6 +22,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repository } from "./build.ts";
 import {
+  APP_WORKER,
+  appWorkerEntry,
   AUDIO_GRAPH_WORKER,
   audioGraphWorkerEntry,
   bundleBunModuleWorkers,
@@ -36,6 +40,7 @@ import { bundleIosApp, type IosTarget } from "./ios-bundle.ts";
 import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
+import { appWorkerEntries } from "./app-worker-entries.ts";
 
 /** The desktop's launcher, the executable's main entry. */
 const LAUNCHER = "scripts/native/scriptc/standalone/bun-ios-desktop.ts";
@@ -121,12 +126,19 @@ export async function buildIosDesktop(args: readonly string[]) {
   const graph = DESKTOP;
   const painters = painterWorkerModules(graph);
   const tasks = audioTaskModules(graph);
+  const apps = appWorkerEntries(graph);
   const packaged = packagedWorkers(graph, [...painters, ...tasks]);
   const workers: ReadonlyMap<string, string> = new Map(
     packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
   );
+  // Every app whose manifest names a worker entry runs its program in the
+  // app worker, so that worker must be compiled in to carry them.
+  if (apps.length && !workers.has(APP_WORKER))
+    throw new Error(
+      `${String(apps.length)} apps name a worker entry, but the desktop starts no ${APP_WORKER}`,
+    );
   console.log(
-    `[ios-desktop] ${String(painters.length)} painter programs, ${String(tasks.length)} audio tasks, ${String(workers.size)} module workers`,
+    `[ios-desktop] ${String(painters.length)} painter programs, ${String(tasks.length)} audio tasks, ${String(workers.size)} module workers, ${String(apps.length)} app worker entries`,
   );
   const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repository, encoding: "utf8" })
     .split("\0")
@@ -144,7 +156,10 @@ export async function buildIosDesktop(args: readonly string[]) {
     source,
     workers,
     repository,
-    new Map([[AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)]]),
+    new Map([
+      [AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)],
+      [APP_WORKER, appWorkerEntry(apps)],
+    ]),
     "ios",
   );
   await bundleBunWrenWorker(

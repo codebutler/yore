@@ -17,15 +17,11 @@ import { readLocalStorage } from "../storage.ts";
 import type { PainterWorkerRequest } from "./painter-worker-protocol.ts";
 import type { DrawingSurfaceEvents, DrawingThread, PainterWorkerHost } from "./thread.ts";
 import type { PixelsSpec } from "./surfaces.ts";
-import { kitModule } from "./kit-module.ts";
+import { ATTACH_DEBUG } from "./kit-module.ts";
+import { flagLog } from "../perf-debug.ts";
 
 /** The site's root URL: CanvasKit and the fonts load from under it. */
 const SITE_ROOT = new URL("../../../", import.meta.url).href;
-/** The page's compiled CanvasKit for an attach, once it has one. */
-const withKit = () => {
-  const module = kitModule(SITE_ROOT);
-  return module ? { kitModule: module } : {};
-};
 const FRAME_DEBUG = "yore.wrench.frameDebug";
 
 export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
@@ -106,18 +102,30 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
     attach(transfer, size, appearance, events, options) {
       const surface = ++nextSurface;
       surfaces.set(surface, events);
-      if (!dead)
-        postDrawingTarget(worker, transfer, {
-          type: "surface",
-          op: "attach",
-          surface,
-          size,
-          appearance,
-          root: SITE_ROOT,
-          ...withKit(),
-          trace: readLocalStorage(FRAME_DEBUG) === "1",
-          ...(options?.software ? { software: true } : {}),
-        });
+      flagLog(ATTACH_DEBUG, "canvas-attach", "painter attach", {
+        surface,
+        dead,
+        target: transfer.type,
+      });
+      if (!dead) {
+        try {
+          postDrawingTarget(worker, transfer, {
+            type: "surface",
+            op: "attach",
+            surface,
+            size,
+            appearance,
+            root: SITE_ROOT,
+            trace: readLocalStorage(FRAME_DEBUG) === "1",
+            ...(options?.software ? { software: true } : {}),
+          });
+        } catch (error) {
+          // A host that refuses the surface ends the worker like a crash:
+          // every canvas stops waiting, and the app hears why (onError).
+          // Thrown from here it once took down the whole iOS desktop (#2894).
+          stopped(error instanceof Error ? error.message : String(error));
+        }
+      }
       return surface;
     },
     resize: (surface, size) => {

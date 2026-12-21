@@ -62,7 +62,7 @@ test("the host reader loads the actual corpus, emoji mapping and attribution", a
     "img/icons/noun-project/attribution.json",
     "img/icons/yore/yoremoji/emoji-map.json",
   ]);
-  expect(joinPairs(data, ALL_SET_ID)).toHaveLength(6050);
+  expect(joinPairs(data, ALL_SET_ID)).toHaveLength(6148);
   expect(data.nounAttribution["cat.svg"]?.creator).toBe("Lisa Krymova");
   expect(Object.keys(data.yoremojiFileToEmoji).length).toBeGreaterThan(100);
 });

@@ -22,6 +22,8 @@ import type { EditingSessionId } from "./editing-session-contract.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
 import { createShadowNode, ShadowTree } from "./shadow-tree.ts";
+import { screenlessEnvironment } from "./sandbox-environment.ts";
+import { run } from "../styled-text.ts";
 import {
   answerSyncValueRead,
   createSyncRectRead,
@@ -69,6 +71,8 @@ interface Harness {
   lastMainSeq(): number;
   dispose(): void;
   readonly log: string[];
+  /** Links main's environment opened by default (`inEnvironment` only). */
+  readonly links: string[];
   readonly batches: WorkerPatch[][];
   readonly intents: WorkerChromeIntent[];
   readonly chrome: WindowChromeMirror[];
@@ -97,15 +101,21 @@ function harness(
   ackEvents = true,
   hostServices?: UiHostServices,
   remote: Window = new Window({ frame }),
+  /** Mount main's window in a UI environment (whose link opener records
+   *  into `links`) rather than straight on a renderer. */
+  inEnvironment = false,
 ): Harness {
   const log: string[] = [];
   const batches: WorkerPatch[][] = [];
   const intents: WorkerChromeIntent[] = [];
   const chrome: WindowChromeMirror[] = [];
   const channel = new MessageChannel();
-  const renderer = new RecordingRenderer();
+  const screenless = inEnvironment ? screenlessEnvironment() : null;
+  const renderer = screenless?.renderer ?? new RecordingRenderer();
+  const links = screenless?.links ?? [];
   const real = new Window({ frame });
-  widgetKernel(real).mount(renderer, "desktop");
+  if (screenless) screenless.environment.mount(real);
+  else widgetKernel(real).mount(renderer, "desktop");
   windowSystem(real).reveal(false);
   let mainSeq = 0;
   let workerSeq = 0;
@@ -316,6 +326,7 @@ function harness(
     shadow,
     remote,
     root,
+    links,
     log,
     batches,
     intents,
@@ -346,6 +357,7 @@ function harness(
     dispose: () => {
       root.dispose();
       real.dispose();
+      screenless?.environment.dispose();
       channel.port1.close();
       channel.port2.close();
     },
@@ -566,6 +578,39 @@ test("the shadow of Calc's view is the tree a direct mount builds, and a relayed
   );
   expect(last.some((p) => p.type === "content" && p.changes.text === "7")).toBe(true);
   direct.dispose();
+  h.dispose();
+});
+
+// A link the worker program handles (Help's MarkdownView.onLink) is the
+// worker's alone: main's default opener must not also dispatch it (#2906:
+// Help navigated AND main opened help:… through the URL registry). A link
+// nothing in the worker handles still opens through main's default, once.
+test("a worker-handled link never reaches main's default opener; an unhandled one opens once", async () => {
+  const handled: string[] = [];
+  const inside = new Text(run("index").link("help://index"));
+  const outside = new Text(run("site").link("https://example.com/"));
+  const h = harness(
+    CALC_FRAME_OPTIONS,
+    true,
+    undefined,
+    new Window({ frame: CALC_FRAME_OPTIONS }),
+    true,
+  );
+  h.remote.children([
+    new Box().onLink((href) => handled.push(href)).children([inside]),
+    new Box().children([outside]),
+  ]);
+  await h.settle();
+
+  h.emit({ type: "link", id: h.shadowOf(inside.id).id, href: "help://index" });
+  await h.settle();
+  expect(handled).toEqual(["help://index"]);
+  expect(h.links).toEqual([]);
+
+  h.emit({ type: "link", id: h.shadowOf(outside.id).id, href: "https://example.com/" });
+  await h.settle();
+  expect(handled).toEqual(["help://index"]);
+  expect(h.links).toEqual(["https://example.com/"]);
   h.dispose();
 });
 

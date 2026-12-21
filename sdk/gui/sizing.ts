@@ -129,7 +129,11 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
         out.grow = value.mode === "fill" ? (value.share ?? 1) : 1;
         out.shrink = 1;
         out.basis = px(0);
-        out[axis] = AUTO;
+        // A Fill that shrinks (cut with an ellipsis, or scrolling) adds
+        // nothing to its container's content minimum either: a zero size
+        // (the basis decides its laid-out size) keeps a long line from
+        // pushing the controls after it out of a bar.
+        out[axis] = context.shrinks?.[axis] && value.min === undefined ? px(0) : AUTO;
         out[min] = value.min !== undefined ? px(value.min) : fillFloor;
       } else {
         out.grow = 0;

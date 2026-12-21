@@ -62,8 +62,11 @@ build of this branch's head (`id-build8`): `r15-boot`, `r15-start`,
   emulator's worker draws its own canvas), and skips a frame while two are in
   flight rather than throwing "presentation backpressure" out of the frame
   loop, which had crashed the desktop as soon as Wine drew.
-- **`appWorkers: false`.** A host may run every app program on
-  the desktop thread (below).
+- **App worker entries compiled in.** Every app's `worker` entry is
+  bundled into the desktop's app worker, so worker apps run in their own
+  workers on iOS as on the other hosts (below). (This first shipped as an
+  `appWorkers: false` switch that ran them on the desktop thread; that
+  workaround is gone.)
 - **The iOS desktop package**: `desktop-ios.ts`,
   `bun-ios-desktop.ts`, `build-ios-desktop.ts`, the desktop's Wren worker
   entry, the module-worker prelude for programs started from object URLs, and
@@ -95,11 +98,19 @@ Since #1973 an app whose manifest names a `worker` entry runs its program in
 `sdk/system/apps/internal/worker/app-worker.ts`, which does
 `import(message.entry)` of `…/Yore.app/app/apps/<id>/index.ts`. That is
 code from disk, so it fails as above, and Glyphs (and every other worker app)
-never opened. The macOS standalone root already sets `allowAppWorkers:
-false`; the iOS desktop now does the same through `DesktopHostPlatform
-.appWorkers`. A/B: with `localStorage["yore.apps.workerApps"]="0"` Glyphs
-opened before the change was made; with the change it opens from the Start
-menu.
+never opened. The first fix ran every app program on the desktop thread
+(`DesktopHostPlatform.appWorkers: false`). It was replaced: the iOS build
+(`build-ios-desktop.ts`) reads every manifest's `worker` entry, and the Wren
+bindings bootstrap a `workerWren` app (Scribe, Slide, Wrench) starts with,
+from the desktop's own module graph (`app-worker-entries.ts`) and compiles them into
+the app worker's bundle, keyed by repository path. Inside the worker,
+`servePackagedAppEntries` (`bun-app-worker.ts`) binds the app worker's entry
+loader (`app-entry-loader.ts`) to that table, so `import(message.entry)` is
+a lookup, not a disk load. A `worker` entry the build cannot read fails the
+build, naming the manifest line; an entry that is somehow not carried
+rejects the launch with "The app entry … is not compiled into this app".
+The macOS standalone keeps `allowAppWorkers: false` on purpose: a packaged
+app already runs alone in its own process.
 
 **Finding (pre-existing, every host):** that failure was silent. The import
 rejected, the worker tore down and posted its error, and the Start menu's

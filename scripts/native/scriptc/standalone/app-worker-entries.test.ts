@@ -183,8 +183,11 @@ test("the bundled app worker runs an app from its bundle and refuses one it does
     const absent = new URL("sdk/system/apps/internal/worker/app-worker.fixture.ts", root).href;
     const missing = spawn("missing", absent);
     try {
+      // The worker's error crosses as its stack: the message leads it.
       await rejects(missing.ready, {
-        message: `The app entry ${absent} is not compiled into this app`,
+        message: new RegExp(
+          `^Error: The app entry ${RegExp.escape(absent)} is not compiled into this app\n`,
+        ),
       });
     } finally {
       await missing.terminate();

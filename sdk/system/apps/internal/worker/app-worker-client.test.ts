@@ -365,6 +365,9 @@ test("Tips opens from its startup URL with dispatchUrl's parsed params", async (
     onDeath: (error) => void deaths.push(error),
   });
   try {
+    // The registry hands the module back only once the worker has created
+    // its instance (app-runtime.ts spawnWorkerModule).
+    await handle.ready;
     const instance = requiredFixtureProperty(
       handle.module,
       "create",
@@ -1097,6 +1100,48 @@ test("app retirement preserves operation and cleanup failures without an unhandl
   expect(host.removed).toBe(2);
   expect(host.disposals).toBe(1);
   expect(host.handle.terminate()).toBe(closing);
+});
+
+// dispatchUrl and the file openers ask `typeof mod.openUrl === "function"`
+// to choose between handing the app the URL and just launching it. A worker
+// app's proxy must answer as its real instance would (#2906: Help has no
+// openUrl, so a help: link failed with "app instance has no openUrl").
+test("the proxy offers openUrl and openFile only when the worker's instance has them", async () => {
+  const without = controlledAppWorker();
+  without.message({ kind: "created", seq: 1, to: 1, methods: ["show", "hide"] });
+  await without.handle.ready;
+  const bare = requiredFixtureProperty(
+    without.handle.module,
+    "create",
+    "Missing fixture capability",
+  ).create(without.desktop.context);
+  expect("openUrl" in bare).toBe(false);
+  expect("openFile" in bare).toBe(false);
+  const closingBare = without.handle.terminate();
+  without.closed();
+  await closingBare;
+
+  const withBoth = controlledAppWorker();
+  withBoth.message({ kind: "created", seq: 1, to: 1, methods: ["show", "openUrl", "openFile"] });
+  await withBoth.handle.ready;
+  const full = requiredFixtureProperty(
+    withBoth.handle.module,
+    "create",
+    "Missing fixture capability",
+  ).create(withBoth.desktop.context);
+  expect(typeof full.openUrl).toBe("function");
+  expect(typeof full.openFile).toBe("function");
+  // openUrl still crosses a URL as its href.
+  const opening = full.openUrl?.(new URL("help://welcome"), { scheme: "help" });
+  void Promise.resolve(opening).catch(() => undefined);
+  await Promise.resolve();
+  await Promise.resolve();
+  const request = withBoth.posts.find((message) => message.kind === "rpc");
+  expect(request?.kind === "rpc" && request.method).toBe("openUrl");
+  expect(request?.kind === "rpc" && request.args[0]).toEqual({ __yoreUrl: "help://welcome" });
+  const closingFull = withBoth.handle.terminate();
+  withBoth.closed();
+  await closingFull;
 });
 
 test("app onQuit finishes its ordered RPC before explicit worker retirement", async () => {

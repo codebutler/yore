@@ -43,6 +43,7 @@ import { appControlGate } from "./internal/app-control.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { provideAppWindows } from "./internal/app-windows.ts";
 import { scriptingTellTransport } from "./internal/tell-transport.ts";
+import { checkVerbMailKinds } from "./internal/verb-kinds.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal.
  *  A Wren script's binding supplies an untrusted `program` and is asked before
@@ -129,6 +130,24 @@ function isUntrustedProgram(program: Program | undefined): boolean {
   if (program === undefined) return false;
   const spec = programSpec(program);
   return !spec.trusted && !spec.shipped;
+}
+
+/** A program's `mailKind` arguments must be kinds its own app declares,
+ *  shipped programs included (internal/verb-kinds.ts). */
+async function checkMailKinds(
+  id: string,
+  verb: string,
+  args: JsonValue | undefined,
+  program: Program | undefined,
+): Promise<void> {
+  if (program === undefined) return;
+  const { APPS } = await import("../apps.ts");
+  checkVerbMailKinds(
+    APPS[id]?.verbs?.[verb],
+    args,
+    programSpec(program),
+    (app) => APPS[app]?.mailKinds ?? [],
+  );
 }
 
 function dispatcher(options?: CallerOptions): Promise<Dispatcher> {
@@ -281,6 +300,7 @@ export async function tell(
   options: TellOptions = {},
 ): Promise<JsonValue> {
   const wireOpts = wireTellOptions(options);
+  await checkMailKinds(id, verb, args, options.program);
   const remote = scriptingTellTransport();
   if (remote && !isUntrustedProgram(options.program)) {
     return json(await remote(id, verb, args ?? null, wireOpts));
@@ -325,6 +345,7 @@ export async function tellBin(
 ): Promise<Uint8Array> {
   const wireOpts = wireTellOptions(options);
   const d = await dispatcher(options);
+  await checkMailKinds(id, verb, args, options.program);
   return await d.tellBin(id, verb, args ?? null, bytes ?? null, wireOpts);
 }
 
@@ -364,6 +385,7 @@ export async function tellBytes(
 ): Promise<JsonValue> {
   const wireOpts = wireTellOptions(options);
   const d = await dispatcher(options);
+  await checkMailKinds(id, verb, args, options.program);
   return json(await d.tellBytes(id, verb, bytes, args ?? null, wireOpts));
 }
 

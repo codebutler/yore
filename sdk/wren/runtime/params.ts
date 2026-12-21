@@ -3,8 +3,21 @@
 // text form is Project Properties' `text: string, n: int`.
 
 /** The value types a verb's arguments, answer and an event's payload use
- *  (the scripting dictionary's words). */
-export const PARAM_TYPES = ["string", "int", "num", "bool", "list", "record", "any"] as const;
+ *  (the scripting dictionary's words). A `mailKind` is a String naming a
+ *  letter's kind (the card its recipient's Mail draws with another app's
+ *  renderer): as a verb argument, the desktop takes it only from a caller
+ *  whose app declares that kind (scripting/internal/verb-kinds.ts), so a
+ *  program cannot have the app send another app's kind on its own trust. */
+export const PARAM_TYPES = [
+  "string",
+  "int",
+  "num",
+  "bool",
+  "list",
+  "record",
+  "any",
+  "mailKind",
+] as const;
 export type ParamType = (typeof PARAM_TYPES)[number];
 
 /** One named value a verb takes or an event carries. */

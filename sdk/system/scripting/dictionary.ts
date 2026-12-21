@@ -187,6 +187,7 @@ export function typeMatches(spec: TypeSpec, value: unknown): boolean {
     case "text":
       return true;
     case "string":
+    case "mailKind":
     case "path":
     case "color":
       return typeof value === "string";

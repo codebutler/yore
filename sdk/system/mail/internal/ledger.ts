@@ -63,3 +63,40 @@ export function forgetLetter(id: string): void {
 export function filedLetter(id: string): LedgerEntry | null {
   return readAll()[id] ?? null;
 }
+
+// A draft's kind, as the service saved it after checking who asked
+// (`saveDraft`, kinds.ts). A draft is an unsigned file a program could
+// write itself, kind and all, and Mail sends what a draft says: so an
+// unsigned letter's kind is reported only when the service saved that kind
+// for that id.
+const DRAFT_KINDS = "yore.mail.draftKinds";
+
+function readDraftKinds(): Record<string, string> {
+  const raw = readLocalStorage(DRAFT_KINDS);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/** Remember the kind the service saved draft `id` with (null: none). */
+export function recordDraftKind(id: string, kind: string | null): void {
+  const all = readDraftKinds();
+  if (kind === null && !(id in all)) return;
+  const next = Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+  if (kind !== null) next[id] = kind;
+  writeLocalStorage(DRAFT_KINDS, JSON.stringify(next));
+}
+
+/** The kind the service saved draft `id` with, or null. */
+export function draftKind(id: string): string | null {
+  return readDraftKinds()[id] ?? null;
+}

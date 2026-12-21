@@ -67,7 +67,7 @@ import {
   type StoredEnvelope,
 } from "./mail/internal/mail-model.ts";
 import { mailWorkerTransport } from "./mail/internal/transport.ts";
-import { forgetLetter, recordLetter } from "./mail/internal/ledger.ts";
+import { draftKind, forgetLetter, recordDraftKind, recordLetter } from "./mail/internal/ledger.ts";
 import { checkLetterKind } from "./mail/internal/kinds.ts";
 import { moveToTrash as vfsMoveToTrash, pathFor, removeById } from "./files.ts";
 
@@ -105,6 +105,13 @@ export interface SendOptions {
   readonly draftId?: string;
   /** The program asking. A Wren program's call supplies its own; the
    *  desktop's own code passes none and is not asked about. */
+  readonly program?: Program;
+}
+
+/** How `saveDraft` is asked. */
+export interface DraftOptions {
+  /** The program asking: a kind on its draft must be one its app declares.
+   *  A Wren program's call supplies its own; the desktop's own code passes none. */
   readonly program?: Program;
 }
 
@@ -158,7 +165,12 @@ function ready(): Promise<void> {
 }
 
 function item(id: string, envelope: StoredEnvelope): MailItem {
-  return { id, envelope: publicEnvelope(envelope) };
+  const letter = publicEnvelope(envelope);
+  // An unsigned letter (a draft) is a file a program could have written,
+  // kind and all: its kind is the one the service saved it with, or none.
+  if (!envelope.proof && letter.kind !== null && draftKind(id) !== letter.kind)
+    return { id, envelope: { ...letter, kind: null } };
+  return { id, envelope: letter };
 }
 
 /**
@@ -225,6 +237,7 @@ export async function remove(id: string): Promise<void> {
   if (remote) return remote.remove(id);
   if (await pathFor(id)) await removeById(id);
   forgetLetter(id);
+  recordDraftKind(id, null);
 }
 
 /**
@@ -237,9 +250,17 @@ export async function remove(id: string): Promise<void> {
  * System.print(Mail.read(id).envelope.subject) //> Lunch?
  * ```
  */
-export async function saveDraft(draft: MailDraft, id?: string): Promise<string> {
+export async function saveDraft(
+  draft: MailDraft,
+  id?: string,
+  options: DraftOptions = {},
+): Promise<string> {
   const remote = mailWorkerTransport();
-  if (remote) return remote.saveDraft(draft, id);
+  if (remote && !options.program) return remote.saveDraft(draft, id);
+  if (draft.kind && options.program) {
+    const { APPS } = await import("./apps.ts");
+    checkLetterKind(options.program, draft.kind, (app) => APPS[app]?.mailKinds ?? []);
+  }
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -254,8 +275,10 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
     sentAt: Date.now(),
     ...(draft.kind ? { kind: draft.kind } : {}),
   };
-  if (id && (await updateEnvelope(id, envelope))) return id;
-  return (await writeMessage("Drafts", envelope)).id;
+  const saved =
+    id && (await updateEnvelope(id, envelope)) ? id : (await writeMessage("Drafts", envelope)).id;
+  recordDraftKind(saved, draft.kind || null);
+  return saved;
 }
 
 /**

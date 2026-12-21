@@ -120,6 +120,7 @@ function readManifestTypeSpec(expr) {
 function manifestSpecToTs(spec, isReturn) {
   switch (spec.type) {
     case "string":
+    case "mailKind":
     case "path":
     case "color":
     case "text":

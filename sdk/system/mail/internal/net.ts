@@ -1,3 +1,4 @@
+import { recordLetter } from "./ledger.ts";
 import { ensureOnline } from "../../yorenet.ts";
 import { getTrystero, SELF, type InstrumentedRoom } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
@@ -255,6 +256,9 @@ async function handleMail(payload: unknown, peerId: string) {
   }
   const stored = { ...envelope, receivedAt: Date.now(), readAt: undefined };
   const { id } = await writeMessage("Inbox", stored);
+  // Opened for this desktop and its proof checked (openLetterAsMe): the
+  // service filed it, so its card may be drawn (previews.ts).
+  if (envelope.proof) recordLetter(id, "received", envelope.proof.signature);
   inboxLetters.set(letterKey, stored);
   if (envelope.fromName) {
     knownPeers.set(envelope.from, { screenName: envelope.fromName, lastSeen: Date.now() });

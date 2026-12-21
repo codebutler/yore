@@ -67,6 +67,8 @@ import {
   type StoredEnvelope,
 } from "./mail/internal/mail-model.ts";
 import { mailWorkerTransport } from "./mail/internal/transport.ts";
+import { forgetLetter, recordLetter } from "./mail/internal/ledger.ts";
+import { checkLetterKind } from "./mail/internal/kinds.ts";
 import { moveToTrash as vfsMoveToTrash, pathFor, removeById } from "./files.ts";
 
 export {
@@ -222,6 +224,7 @@ export async function remove(id: string): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.remove(id);
   if (await pathFor(id)) await removeById(id);
+  forgetLetter(id);
 }
 
 /**
@@ -279,6 +282,10 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   const msgId = letter.msgId || mintMsgId();
   if (msgId.length > 128) throw new Error("Mail.send: `msgId` must be at most 128 characters.");
   await checkProgramMay(options.program, "mail");
+  if (letter.kind && options.program) {
+    const { APPS } = await import("./apps.ts");
+    checkLetterKind(options.program, letter.kind, (app) => APPS[app]?.mailKinds ?? []);
+  }
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -304,6 +311,8 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   } else {
     id = (await writeMessage("Outbox", envelope)).id;
   }
+  // Filed by the service as the user's own: its card may be drawn.
+  recordLetter(id, "sent", envelope.proof.signature);
   busEmit(TOPIC_OUTBOX);
   void connect()
     .then(() => retryAllPending())

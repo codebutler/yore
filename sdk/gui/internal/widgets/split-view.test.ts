@@ -102,7 +102,7 @@ test("orientation stacks the panes, the fixed pane keeping its size along the ne
   expect(widgetKernel(split.paneA).state.layout.height).toEqual({ unit: "px", value: 200 });
   // A hidden pane hides the new divider too.
   split.showB(false);
-  expect(widgetKernel(split.divider).state.layout.hidden ?? split.divider.isHidden?.()).toBeTruthy();
+  expect(split.divider.isHidden()).toBe(true);
   split.orientation("horizontal");
   expect(widgetKernel(split.paneA).state.layout.width).toEqual({ unit: "px", value: 200 });
 });

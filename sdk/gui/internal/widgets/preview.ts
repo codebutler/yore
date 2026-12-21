@@ -160,11 +160,7 @@ export class Preview extends Widget {
     );
   }
 
-  async #mount(
-    services: UiHostServices,
-    letter: string,
-    generation: number,
-  ): Promise<void> {
+  async #mount(services: UiHostServices, letter: string, generation: number): Promise<void> {
     const host = services.previews;
     if (!host) {
       flagLog(DEBUG, "gui-preview", "host has no previews", letter);

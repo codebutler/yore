@@ -12,7 +12,6 @@ import { Box } from "./box.ts";
 import { Preview } from "./preview.ts";
 import { Text } from "./text.ts";
 
-
 /** What the preview shows as text, its view's included. */
 function shown(preview: Preview): string {
   const texts: string[] = [];
@@ -32,7 +31,12 @@ function mounted(previews?: PreviewHost) {
   });
   const preview = new Preview();
   preview.mount(host.renderer, "root", host.environment);
-  return { preview, dispose: () => host.environment.dispose() };
+  return {
+    preview,
+    dispose: () => {
+      host.environment.dispose();
+    },
+  };
 }
 
 /** A previews service with a card for letter `id` only, recording what it is asked. */

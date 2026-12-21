@@ -288,8 +288,8 @@ function fitOnOpen(
     // window reports, the work area it is fitted to and what was decided.
     if (debugFlag("yore.windows.fitDebug"))
       console.log(
-        `[window-fit] "${appWindow.label()}" ${width}x${height} in ` +
-          `${area.left},${area.top} ${area.width}x${area.height} -> ${JSON.stringify(decision)}`,
+        `[window-fit] "${appWindow.label()}"`,
+        JSON.stringify({ size: { width, height }, area, decision }),
       );
     if (decision.kind === "resize" || decision.kind === "move")
       appWindow.setGeometry(decision.geometry);

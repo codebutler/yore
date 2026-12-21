@@ -403,8 +403,8 @@ export function desktopIconSurface(
         // desktop icon, and whether it opened the icon.
         if (debugFlag("yore.desktop.openDebug"))
           console.log(
-            `[desktop-open] ${model.id} ${event.pointerType ?? "?"} ` +
-              `count=${event.clickCount} opens=${opens}`,
+            `[desktop-open] ${model.id}`,
+            JSON.stringify({ pointerType: event.pointerType, clickCount: event.clickCount, opens }),
           );
         if (!opens) return { type: "stop-propagation" };
         ownIconCompletion(model.onOpen());

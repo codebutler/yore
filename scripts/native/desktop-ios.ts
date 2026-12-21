@@ -75,6 +75,8 @@ import { nativeAudioAssets } from "../../sdk/platform/native/audio/assets.ts";
 import { bindRuntimeBundles } from "../../sdk/platform/vendors/runtime-bundle.ts";
 import { restoreAudioPreferences } from "../../sdk/system/audio/internal/volume.ts";
 import { bindLifecycleHost } from "../../sdk/platform/lifecycle.ts";
+import { bindInputObservers } from "../../sdk/platform/input.ts";
+import { isInputShielded } from "../../shell/screensaver-runner.ts";
 import { bindNetworkHost } from "../../sdk/platform/network-host.ts";
 import { createNativeNetwork } from "../../sdk/platform/native/network.ts";
 import { bindFontsReady } from "../../sdk/platform/fonts.ts";
@@ -307,6 +309,15 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
               onVisibilityChange: (callback) => surface.visibility.onChange(callback),
             }),
           );
+          // The touches, pointer, wheel and keys, for the idle timer, awareness
+          // and the screensaver (#2914), as the Bun desktop reports SDL's.
+          releases.push(
+            bindInputObservers({
+              onInput: surface.onInput,
+              // No app surface takes the input for itself on iOS yet.
+              isAppInputCaptured: () => false,
+            }),
+          );
           releases.push(
             bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])),
           );
@@ -365,6 +376,8 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
               }),
             // The desktop itself is the session's window.
             hasWindow: () => true,
+            // The tap that wakes the screensaver is not the desktop's.
+            inputShielded: isInputShielded,
             requestQuit: () => {
               ended.abort();
               return Promise.resolve();

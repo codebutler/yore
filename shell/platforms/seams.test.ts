@@ -209,6 +209,8 @@ for (const { platform, name } of STANDALONE_ROOTS)
         environment,
         platform: testHostPlatform({ isApple: true }).platform,
         onSuspend: () => () => {},
+        // The iOS presentation reports its window's input (presentIosPackage).
+        ...(platform === "ios-app" ? { input: () => () => {} } : {}),
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
         // As the Bun build gives them: with its native library (which the
         // PDF engine would load with the first PDF; none opens here).

@@ -111,7 +111,9 @@ export class ListDetail extends SplitView {
       if (control instanceof ListView) control.onChange(drill);
       else control.onSelect(drill);
     }
-    if (!controls.length && !this.#wired.has(list)) {
+    // A press inside the list drills too: picking the row already picked
+    // changes nothing, and a designed form places its list after this runs.
+    if (!this.#wired.has(list)) {
       this.#wired.add(list);
       widgetKernel(list).onPressEvent((event) => {
         if (event.button === 0 && event.id !== list.id) drill();

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const TableDesign: DesignerControl = {
   widget: "Table",
-  module: "gui/toolkit",
+  module: "gui/table",
   file: "sdk/gui/internal/widgets/table.ts",
   category: "Tables",
   icon: "numbered-list",

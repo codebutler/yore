@@ -1098,8 +1098,10 @@ modules:
         }
 
         // The sidebar's rows: the three views, the feeds followed, and the
-        // people seen on YoreNet who are not followed yet.
-        static groups(s as NewsSummary or Null) as List(of SidebarGroup) {
+        // people seen on YoreNet who are not followed yet. Map literals of
+        // SidebarGroup's fields, so a bare List (SidebarGroup is a value
+        // class, which a Map literal does not fit).
+        static groups(s as NewsSummary or Null) as List {
           if (s == null) return []
           var top = [
             BeaconView.row("all", "All Items", s.allUnread),
@@ -1115,12 +1117,12 @@ modules:
           return groups
         }
 
-        static row(id as String, label as String, unread as Num) as SidebarItemSpec {
+        static row(id as String, label as String, unread as Num) as Map {
           if (unread > 0) return {"id": id, "label": label, "badgeCount": unread}
           return {"id": id, "label": label}
         }
 
-        static person(p as NewsPeer) as SidebarItemSpec {
+        static person(p as NewsPeer) as Map {
           if (p.online) {
             return {"id": BeaconView.DISCOVER + p.pubkey, "label": p.name, "leadingDot": true,
               "leadingDotTooltip": "online now", "trailingIcon": "plus"}

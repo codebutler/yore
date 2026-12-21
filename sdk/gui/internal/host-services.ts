@@ -15,6 +15,7 @@ import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
 import type { ExternalDropFile } from "../../platform/renderer/file-transfer-contract.ts";
+import type { Box } from "./widgets/box.ts";
 import type { Window } from "./widgets/window.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
 import type { DockFloatHost } from "./dock-float-host.ts";
@@ -97,6 +98,17 @@ export interface SessionHost {
   pdf(): PdfEngine | null;
 }
 
+/** The cards other programs draw for letters of a kind they own (a Calendar
+ *  invite): what a `Preview` shows. */
+export interface PreviewHost {
+  /** Read the letter with mailbox id `letter` from the mailbox itself, and
+   *  put the card the program owning its kind draws for it into `slot` (its
+   *  only child), loading that program first if it must. Resolves to what
+   *  takes the card down again; null when the letter is not in the mailbox,
+   *  its signed proof does not verify, or no program draws its kind. */
+  mount(slot: Box, letter: string): Promise<(() => void) | null>;
+}
+
 /** Where widgets keep state across sessions (a split's width, a dock's
  *  arrangement), as strings under keys the widgets choose. */
 export interface WidgetStateStore {
@@ -114,6 +126,7 @@ export interface UiHostServices {
   readonly externalFiles?: ExternalFileHost;
   readonly sessions?: SessionHost;
   readonly widgetState?: WidgetStateStore;
+  readonly previews?: PreviewHost;
 }
 
 /** The services attached to `environment`; none (an empty set) before they are. */

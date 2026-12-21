@@ -390,7 +390,7 @@ export function scopeSource(scope: ControlScope): string[] {
     const tail = [
       // A container clips what is placed in it; a template container places
       // nothing (its template is its rows' pattern) and scrolls its own rows.
-      // First, so a row of the control's own that scrolls it wins.
+      // The clip comes first, so a container's own rows that scroll it win.
       ...(shape.container && !holdsTemplate(spec.type) ? ['.overflow("hidden")'] : []),
       ...calls,
       ...group,

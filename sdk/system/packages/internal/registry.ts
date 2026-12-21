@@ -197,10 +197,10 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "gecko.iso",
     // Pair the disc with the shipped module glue. The legacy Gecko channel
     // serves older desktops and used a different disc layout.
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko-runtime/2.iso",
-    bytes: 60882944,
-    sha256: "feecf07b150dad088d047cd00fb1046b616a65b2f3a4262ad33a586a67fe04ba",
-    version: "runtime-2",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko-runtime/3.iso",
+    bytes: 60948480,
+    sha256: "035c9a3a74eee2d83ccf5ebaa66b65ef1dc832fc19dc9399c9abfb9805d78fc9",
+    version: "runtime-3",
     volumeName: "GECKO",
     icon: "px-frame",
   },

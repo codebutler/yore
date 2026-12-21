@@ -1802,14 +1802,6 @@ export function spawnAppWorker(
       }),
     hide: () => void createdPromise.then(() => rpc("hide")),
     isVisible: () => options.apps.isAppWindowVisible(app),
-    openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
-    openUrl: (url, params) =>
-      createdPromise.then(() =>
-        rpc("openUrl", [
-          url instanceof URL ? { __yoreUrl: url.href } : url,
-          cloneableUrlParams(params),
-        ]),
-      ),
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
@@ -1832,6 +1824,17 @@ export function spawnAppWorker(
   // and `wrenService` methods become RPCs once the worker reports them;
   // `ready` settles after that, so a load that awaits it finds them.
   const ready = createdPromise.then(({ methods, wrenServiceMethods }) => {
+    // Optional entry points exist only when the worker's instance has them:
+    // a caller asks `typeof mod.openUrl === "function"` to choose between
+    // handing the app a URL and just launching it (dispatchUrl), as it does
+    // for an app on main (#2906).
+    if (methods.includes("openFile")) instance.openFile = (entry) => rpc("openFile", [entry]);
+    if (methods.includes("openUrl"))
+      instance.openUrl = (url, params) =>
+        rpc("openUrl", [
+          url instanceof URL ? { __yoreUrl: url.href } : url,
+          cloneableUrlParams(params),
+        ]);
     for (const method of methods) {
       if (method in instance) continue;
       (instance as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>

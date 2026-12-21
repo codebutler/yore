@@ -184,14 +184,7 @@ export const Filer = {
 export const Mail = {
   /** Open a new compose window, optionally pre-filled. */
   async compose(
-    args?: {
-      to?: string;
-      toName?: string;
-      subject?: string;
-      body?: string;
-      draftId?: string;
-      kind?: string;
-    },
+    args?: { to?: string; toName?: string; subject?: string; body?: string; draftId?: string },
     options?: TellOptions,
   ): Promise<void> {
     await tell("mail", "compose", (args ?? {}) as JsonValue, options);

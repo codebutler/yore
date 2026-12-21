@@ -49,6 +49,8 @@ export async function startPageJourney(
     readonly profile?: string;
     readonly trace?: (record: NativeTrace) => void;
     readonly disableNetworkAutoConnect?: boolean;
+    /** Stored preferences to set before boot (`yore-muted: "1"`). */
+    readonly preferences?: Readonly<Record<string, string>>;
   } = {},
 ) {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
@@ -58,6 +60,8 @@ export async function startPageJourney(
   storage.local.set("yore.saver.disabled", "1");
   storage.local.set("yore.welcome.disabled", "1");
   if (options.disableNetworkAutoConnect) storage.local.set("yore.yorenet.autoConnect", "0");
+  for (const [key, value] of Object.entries(options.preferences ?? {}))
+    storage.local.set(key, value);
   storage.dispose();
   const desktop = await startNativeDesktop({
     library,

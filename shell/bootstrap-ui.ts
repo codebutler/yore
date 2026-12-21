@@ -35,7 +35,9 @@ async function bootstrapBrowserUi() {
       root: host.windowRoot(browserWindowComposition),
     });
     cleanups.push(owner.dispose);
-    const router = new DesktopInputRouter(host.input.source, owner.windows, host.keyboard.ingress);
+    const router = new DesktopInputRouter(host.input.source, owner.windows, host.keyboard.ingress, {
+      contextMenu: "host-event",
+    });
     cleanups.push(() => {
       router.dispose();
     });

@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
+import { SidebarGroup } from "./SidebarGroup.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -51,31 +52,9 @@ export const Sidebar = defineClass("Sidebar", {
     ),
   },
   props: {
-    itemLabels: prop(
-      t.list(t.string),
-      "Replaces the rows with one per label, in one group (its id is the label).",
-      {
-        wren: { get: "return this.getItemLabels()", set: "this.itemLabels(value)" },
-        reads: t.list(t.string),
-      },
-    ),
-    empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
-      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
-      bind: "bindEmpty",
-      reads: t.string,
-    }),
-    value: prop(t.optional(t.string), "Picks the row whose id is `value` (null: none).", {
-      wren: {
-        get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
-        set: "this.value(value)",
-      },
-      bind: "bindValue",
-    }),
-  },
-  methods: {
-    groups: method(
-      {
-        groups: t.list(
+    groups: prop(
+      t.optional(
+        t.list(
           t.record(
             {
               header: t.optional(t.string),
@@ -101,11 +80,77 @@ export const Sidebar = defineClass("Sidebar", {
             "SidebarGroup",
           ),
         ),
+      ),
+      "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
+      {
+        wren: { get: "return this.getGroups()", set: "this.groups(value)" },
+        bind: "bindGroups",
+        reads: t.list(t.value(SidebarGroup)),
+        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0].items[0].badgeCount) //> 3\n```',
+      },
+    ),
+    itemLabels: prop(
+      t.list(t.string),
+      "Replaces the rows with one per label, in one group (its id is the label).",
+      {
+        wren: { get: "return this.getItemLabels()", set: "this.itemLabels(value)" },
+        reads: t.list(t.string),
+      },
+    ),
+    empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+      bind: "bindEmpty",
+      reads: t.string,
+    }),
+    value: prop(t.optional(t.string), "Picks the row whose id is `value` (null: none).", {
+      wren: {
+        get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
+        set: "this.value(value)",
+      },
+      bind: "bindValue",
+    }),
+  },
+  methods: {
+    groups: method(
+      {
+        groups: t.optional(
+          t.list(
+            t.record(
+              {
+                header: t.optional(t.string),
+                items: t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      label: t.oneOf(t.string, t.handle(Widget)),
+                      count: t.optional(t.num),
+                      badgeCount: t.optional(t.num),
+                      leadingDot: t.optional(t.bool),
+                      leadingDotTooltip: t.optional(t.string),
+                      trailingIcon: t.optional(t.string),
+                      trailing: t.optional(t.handle(Widget)),
+                      disabled: t.optional(t.bool),
+                      stacked: t.optional(t.bool),
+                    },
+                    "SidebarItemSpec",
+                  ),
+                ),
+                extra: t.optional(t.handle(Widget)),
+              },
+              "SidebarGroup",
+            ),
+          ),
+        ),
       },
       t.void,
-      "Replaces the rows with these groups (the picked row stays picked by its id).",
-      { fluent: true, nowait: true },
+      "Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/lists" for Sidebar\nvar rail = Sidebar.new()\nrail.groups([{"items": [{"id": "inbox", "label": "Inbox", "badgeCount": 3}]}])\nSystem.print(rail.getGroups()[0].items[0].badgeCount) //> 3\n```',
+      },
     ),
+    getGroups: method({}, t.list(t.value(SidebarGroup)), "The groups of rows, as last given."),
     bindGroups: method(
       {
         signal: t.follows(
@@ -138,7 +183,7 @@ export const Sidebar = defineClass("Sidebar", {
         ),
       },
       t.void,
-      "Follows a signal of the groups of rows (see `groups`).",
+      "`groups()` that follows a signal (counts that change, a list of feeds).",
       {
         wren: 'Signal.bind_(this, "groups", signal) {|v| this.groups(v) }\nreturn this',
         fluent: true,

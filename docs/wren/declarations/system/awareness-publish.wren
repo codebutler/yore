@@ -7,4 +7,7 @@
 class Awareness {
   // The number of unfinished tasks due today or earlier.
   static setTasksDueToday(count as Num)
+
+  // The number of unread letters in the Inbox.
+  static setMailUnread(count as Num)
 }

@@ -692,6 +692,50 @@ class CodeEditor is Widget {
   onDataTipLink(fn as Fn(CodeEditorSelection))
 }
 
+// The card the program owning a letter's kind draws for it: a Calendar invite
+// with its Accept and Decline buttons, or Atlas's directions.
+class Preview is Widget {
+  // An empty preview.
+  construct new()
+
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter as String or Null
+
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
+  fallback as String
+
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
+  fallback=(value as String)
+
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter() as Preview
+
+  // Shows the card for the letter with mailbox id `id` (null: nothing). The
+  // same id again changes nothing.
+  letter(id as String) as Preview
+
+  // The mailbox id of the letter it shows, as last given.
+  getLetter() as String or Null
+
+  // `letter()` that follows a signal (the letter picked in a list).
+  bindLetter(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Preview
+
+  // The text shown while the card is on its way, and when there is no card
+  // for the letter.
+  fallback(text as String) as Preview
+
+  // The text shown while there is no card.
+  getFallback() as String
+}
+
 // An output transcript and an optional command line. Evaluation, continuation
 // parsing, and persistence belong to the caller. The command line is a code
 // editor, so Tab indents (and accepts an open completion), as in any.

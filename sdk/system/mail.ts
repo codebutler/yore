@@ -67,6 +67,21 @@ import {
   type StoredEnvelope,
 } from "./mail/internal/mail-model.ts";
 import { mailWorkerTransport } from "./mail/internal/transport.ts";
+import {
+  draftKind,
+  filedLetter,
+  forgetDraftKind,
+  forgetLetter,
+  recordDraftKind,
+  recordLetter,
+} from "./mail/internal/ledger.ts";
+import {
+  checkLetterKind,
+  draftDigest,
+  type KindSources,
+  vouchedKind,
+} from "./mail/internal/kinds.ts";
+import { moveToTrash as vfsMoveToTrash, pathFor, removeById } from "./files.ts";
 
 export {
   forwardBody,
@@ -102,6 +117,13 @@ export interface SendOptions {
   readonly draftId?: string;
   /** The program asking. A Wren program's call supplies its own; the
    *  desktop's own code passes none and is not asked about. */
+  readonly program?: Program;
+}
+
+/** How `saveDraft` is asked. */
+export interface DraftOptions {
+  /** The program asking: a kind on its draft must be one its app declares.
+   *  A Wren program's call supplies its own; the desktop's own code passes none. */
   readonly program?: Program;
 }
 
@@ -154,8 +176,18 @@ function ready(): Promise<void> {
   }));
 }
 
-function item(id: string, envelope: StoredEnvelope): MailItem {
-  return { id, envelope: publicEnvelope(envelope) };
+// The sources a letter's kind is vouched from (kinds.ts `vouchedKind`).
+const kindSources: KindSources = {
+  filed: filedLetter,
+  draft: draftKind,
+  verify: verifyMailProof,
+};
+
+async function item(id: string, envelope: StoredEnvelope): Promise<MailItem> {
+  const letter = publicEnvelope(envelope);
+  if (letter.kind === null) return { id, envelope: letter };
+  const kind = await vouchedKind(id, envelope, kindSources);
+  return { id, envelope: kind === letter.kind ? letter : { ...letter, kind: null } };
 }
 
 /**
@@ -171,7 +203,7 @@ export async function list(folder: MailFolder): Promise<MailItem[]> {
   const remote = mailWorkerTransport();
   if (remote) return remote.list(folder);
   await ready();
-  return (await listFolder(folder)).map((m) => item(m.id, m.envelope));
+  return Promise.all((await listFolder(folder)).map((m) => item(m.id, m.envelope)));
 }
 
 /** The message with mailbox id `id`, or null when there is none. */
@@ -180,7 +212,7 @@ export async function read(id: string): Promise<MailItem | null> {
   if (remote) return remote.read(id);
   await ready();
   const envelope = await readEnvelope(id).catch(() => null);
-  return envelope?.msgId ? item(id, envelope) : null;
+  return envelope?.msgId ? await item(id, envelope) : null;
 }
 
 /** The signed proof stored with a letter, if it has one. Drafts and the
@@ -201,6 +233,32 @@ export async function markRead(id: string): Promise<void> {
 }
 
 /**
+ * Moves the message `id` to the Trash, where the user can still restore it.
+ *
+ * A message already gone is no error.
+ */
+export async function moveToTrash(id: string): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.moveToTrash(id);
+  const path = await pathFor(id);
+  if (path) await vfsMoveToTrash(path);
+  forgetDraftKind(id);
+}
+
+/**
+ * Deletes the message `id` for good (a draft thrown away).
+ *
+ * A message already gone is no error.
+ */
+export async function remove(id: string): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.remove(id);
+  if (await pathFor(id)) await removeById(id);
+  forgetLetter(id);
+  forgetDraftKind(id);
+}
+
+/**
  * Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
  *
  * @example
@@ -210,9 +268,17 @@ export async function markRead(id: string): Promise<void> {
  * System.print(Mail.read(id).envelope.subject) //> Lunch?
  * ```
  */
-export async function saveDraft(draft: MailDraft, id?: string): Promise<string> {
+export async function saveDraft(
+  draft: MailDraft,
+  id?: string,
+  options: DraftOptions = {},
+): Promise<string> {
   const remote = mailWorkerTransport();
-  if (remote) return remote.saveDraft(draft, id);
+  if (remote && !options.program) return remote.saveDraft(draft, id);
+  if (draft.kind && options.program) {
+    const { APPS } = await import("./apps.ts");
+    checkLetterKind(options.program, draft.kind, (app) => APPS[app]?.mailKinds ?? []);
+  }
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -227,8 +293,10 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
     sentAt: Date.now(),
     ...(draft.kind ? { kind: draft.kind } : {}),
   };
-  if (id && (await updateEnvelope(id, envelope))) return id;
-  return (await writeMessage("Drafts", envelope)).id;
+  const saved =
+    id && (await updateEnvelope(id, envelope)) ? id : (await writeMessage("Drafts", envelope)).id;
+  recordDraftKind(saved, draft.kind || null, draft.kind ? await draftDigest(envelope) : "");
+  return saved;
 }
 
 /**
@@ -255,6 +323,10 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   const msgId = letter.msgId || mintMsgId();
   if (msgId.length > 128) throw new Error("Mail.send: `msgId` must be at most 128 characters.");
   await checkProgramMay(options.program, "mail");
+  if (letter.kind && options.program) {
+    const { APPS } = await import("./apps.ts");
+    checkLetterKind(options.program, letter.kind, (app) => APPS[app]?.mailKinds ?? []);
+  }
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -277,9 +349,12 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   if (options.draftId && (await updateEnvelope(options.draftId, envelope))) {
     await moveMessage(options.draftId, "Outbox");
     id = options.draftId;
+    forgetDraftKind(id);
   } else {
     id = (await writeMessage("Outbox", envelope)).id;
   }
+  // Filed by the service as the user's own: its card may be drawn.
+  recordLetter(id, "sent", envelope.proof.signature);
   busEmit(TOPIC_OUTBOX);
   void connect()
     .then(() => retryAllPending())
@@ -368,11 +443,20 @@ export class MailWatch {
     };
     this.#offs = [
       busOn(TOPIC_RECEIVED, (p: { id?: string; envelope?: StoredEnvelope } | null | undefined) => {
-        tell({
-          kind: "received",
-          item: p?.id && p.envelope ? item(p.id, p.envelope) : null,
-          msgId: null,
-        });
+        const id = p?.id;
+        const envelope = p?.envelope;
+        if (!id || !envelope) {
+          tell({ kind: "received", item: null, msgId: null });
+          return;
+        }
+        void item(id, envelope).then(
+          (letter) => {
+            tell({ kind: "received", item: letter, msgId: null });
+          },
+          (e: unknown) => {
+            console.error("[mail] reading an arrived letter:", e);
+          },
+        );
       }),
       busOn(TOPIC_SENT, (p: { msgId?: string } | null | undefined) => {
         tell({ kind: "sent", item: null, msgId: p?.msgId ?? null });

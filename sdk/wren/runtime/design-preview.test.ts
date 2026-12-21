@@ -468,25 +468,19 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     }
   });
 
-  test("Mail.proofFor and Chat.curatedRooms (real members of partial fakes) are refused", async () => {
-    const proof = spyOnReal("Mail", "proofFor");
+  test("Chat.curatedRooms (a real member of a partial fake) is refused", async () => {
+    const rooms = spyOnReal("Chat", "curatedRooms");
     try {
-      const mail = await previewBoundValues(
-        moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
+      const chat = await previewBoundValues(
+        moduleCalling('import "net/chat" for Chat', "Chat.curatedRooms()"),
         "Window1",
         {},
       );
-      expect(mail.error).toBe("Mail.proofFor is not available in a design preview");
-      expect(proof.calls).toEqual([]);
+      expect(chat.error).toBe("Chat.curatedRooms is not available in a design preview");
+      expect(rooms.calls).toEqual([]);
     } finally {
-      proof.restore();
+      rooms.restore();
     }
-    const chat = await previewBoundValues(
-      moduleCalling('import "net/chat" for Chat', "Chat.curatedRooms()"),
-      "Window1",
-      {},
-    );
-    expect(chat.error).toBe("Chat.curatedRooms is not available in a design preview");
   });
 
   test("the vetted pure helpers a partial fake keeps still work", async () => {
@@ -506,16 +500,16 @@ class Data { static greeting { Mail.replySubject("hello") + "|" + Nostr.normaliz
   });
 
   test("without the option (the Tests panel) a partial fake still reaches its real members", async () => {
-    const proof = spyOnReal("Mail", "proofFor");
+    const rooms = spyOnReal("Chat", "curatedRooms");
     try {
       const host = await startProgramHost(
-        moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
+        moduleCalling('import "net/chat" for Chat', "Chat.curatedRooms()"),
         { startup: { form: "Window1" } },
       );
       await host.dispose();
-      expect(proof.calls.length).toBe(1);
+      expect(rooms.calls.length).toBe(1);
     } finally {
-      proof.restore();
+      rooms.restore();
     }
   });
 
@@ -695,7 +689,6 @@ describe("the preview's stand-ins", () => {
         "fromText",
         "isMailPubkey",
         "newMsgId",
-        "proofFor",
         "relTime",
         "replyBody",
         "replySubject",

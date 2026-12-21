@@ -424,7 +424,7 @@ export const BoxDesign: DesignerControl = {
       key: "scrolling",
       label: "Scrolling",
       description:
-        'Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".',
+        'Scrolls the box\'s content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).',
       kind: "enum",
       options: [
         {

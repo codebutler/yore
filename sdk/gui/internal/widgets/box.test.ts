@@ -60,3 +60,13 @@ test("flow leaves row tracks set with gridRows alone until Row Sizes is given", 
   expect(widgetKernel(direct).state.layout.rowTracks).toHaveLength(2);
   expect(widgetKernel(direct.flow("row")).state.layout.rowTracks).toBeUndefined();
 });
+
+test("scrolling writes only the axes it changes, so a clip stays on the other", () => {
+  const box = new Box().overflow("hidden").scrolling("vertical");
+  expect(widgetKernel(box).state.layout).toMatchObject({ overflowX: "hidden", overflowY: "auto" });
+  box.scrolling("both");
+  expect(widgetKernel(box).state.layout).toMatchObject({ overflowX: "auto", overflowY: "auto" });
+  box.scrolling("none");
+  expect(widgetKernel(box).state.layout.overflowY).toBeUndefined();
+  expect(box.getScrolling()).toBe("none");
+});

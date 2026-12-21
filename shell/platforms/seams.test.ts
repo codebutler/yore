@@ -212,14 +212,8 @@ for (const { platform, name } of STANDALONE_ROOTS)
         // The iOS presentation reports its window's input (presentIosPackage).
         ...(platform === "ios-app" ? { input: () => () => {} } : {}),
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-        // As the Bun build gives them: with its native library (which the
-        // PDF engine would load with the first PDF; none opens here).
-        // The iOS build leaves out the macOS-only rows (PDFKit).
-        bindings: (
-          await loadBindings(
-            SERVICE_BINDINGS.filter((row) => platform === "macos-app" || !row.macOnly),
-          )
-        ).map(
+        // As the Bun build gives them: with its native library.
+        bindings: (await loadBindings(SERVICE_BINDINGS)).map(
           (bind): SingleAppBinding =>
             (host) =>
               bind({ ...host, ffiLibrary: join(profile, "libyore-skia.dylib") }),

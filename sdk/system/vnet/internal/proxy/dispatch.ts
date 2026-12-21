@@ -22,7 +22,7 @@ export function yore6ActiveConnections(): number {
 /** Dispatch one connection accepted by the generic lwIP service listener. */
 export function dispatchProxyConnection(
   socket: TcpConn,
-  binding: { appId: string; identity: string; port: number; protocol: string; dnsZone?: string },
+  binding: { owner: string; identity: string; port: number; protocol: string; dnsZone?: string },
 ): void {
   const destAddr = socket.local?.address ?? "";
   if (isYore6Address(destAddr)) {
@@ -34,7 +34,7 @@ export function dispatchProxyConnection(
     }
   }
 
-  dbg("accept", destAddr || "gateway", "port", binding.port, "app", binding.appId);
+  dbg("accept", destAddr || "gateway", "port", binding.port, "owner", binding.owner);
   activeConns++;
 
   void (async () => {
@@ -70,7 +70,7 @@ export function dispatchProxyConnection(
         socket: appSocket,
       };
 
-      const mod = await loadProxy(binding.appId);
+      const mod = await loadProxy(binding.owner);
       await mod.handleConnection(proxyConn);
     } catch (err) {
       if (err instanceof TlsAlertError) {

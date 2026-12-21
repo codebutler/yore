@@ -44,7 +44,6 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   burst: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   wrench: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   calendar: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
-  cards: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   internals: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   terminal: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   linux: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

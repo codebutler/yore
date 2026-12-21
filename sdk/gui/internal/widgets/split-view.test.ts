@@ -433,6 +433,9 @@ test("horizontal SplitView enters compact drawer mode below compactBelowPx witho
   expect(split.paneB.isHidden()).toBe(false);
   expect(split.divider.isHidden()).toBe(true);
   expect(split.isShowA()).toBe(true);
+  // The shown pane positions what is placed in it (not the split, whose top
+  // is the compact bar).
+  expect(widgetKernel(split.paneB).state.layout.position).toBe("relative");
   expect(values.size).toBe(0);
 
   // Opening the drawer overlays paneA without mutating storage.

@@ -733,7 +733,10 @@ export class SplitView extends Widget {
       width: undefined,
       height: undefined,
       minWidth: px(0),
-      position: undefined,
+      // A shown pane still holds what is placed in it: absolutely placed
+      // children (a designed form's controls) are laid out in the pane, not
+      // under the compact bar in the split around it.
+      position: "relative",
       top: undefined,
       bottom: undefined,
       left: undefined,

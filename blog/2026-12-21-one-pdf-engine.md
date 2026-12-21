@@ -14,10 +14,11 @@ summary: >
 The task started small: Viewer couldn't open a PDF on iOS. The macOS native
 desktop read PDFs through PDFKit, over a Rust bridge in `yore-native`, and that
 bridge was marked `macOnly`. The obvious fix was to drop the flag and link
-PDFKit on iOS too.
+PDFKit on iOS too, and the first pass did exactly that: a local work-in-progress
+branch with the bridge built for the Simulator.
 
-Eric ruled that out before it was built. He wanted one engine on every host,
-not a second copy of a platform bridge. The browser already had a different
+It never shipped. Eric changed direction to one engine on every host instead of
+a second copy of a platform bridge. The browser already had a different
 engine, Mozilla's pdf.js, so Viewer was really three programs that happened to
 share a UI. PDFKit reports a text run per word; pdf.js reports one per text
 item. Each engine had its own password behaviour and its own outline quirks.
@@ -102,7 +103,8 @@ HTML is printed with headless Chrome using
 subsections `h2` reproduces the original tree exactly. The locked fixture
 (`test-fixtures/pdf/locked-welcome.pdf`, RC4-128, password "secret") was
 re-encrypted from the new file by a few lines of Swift calling PDFKit's
-`write(to:withOptions:)`. That is the last thing PDFKit does in this branch.
+`write(to:withOptions:)`. That was PDFKit's last job reading a PDF here; it
+stays linked only for printing.
 
 ## What it costs
 
@@ -133,7 +135,10 @@ PDFium still extracts the text, so Find works on it.
 ## iOS, interpreted
 
 On the iPad Simulator Viewer now opens the welcome document. Thumbnails,
-Contents, Find highlights and the password prompt all work.
+Contents and Find highlights work, and a locked file asks for its password.
+Answering it wrong, then right, was checked on the browser and the Mac: iOS
+text input in Yore currently types each character twice, an unrelated bug that
+makes a password impossible to enter there.
 
 ![Viewer on the iPad Simulator, Find marking both aardvarks](./assets/one-pdf-engine/ipad-find.png)
 
@@ -141,8 +146,10 @@ It is slow on heavy pages. iOS forbids JIT, so the iOS build compiles
 WebAssembly ahead of time into the app image, but only for modules it knows
 about. Without a pending commit from the iOS emulator work, PDFium isn't one
 of them, and it runs in JavaScriptCore's wasm interpreter. A text page at
-1.9× takes 85–165 ms, which is fine. The photo page takes 3.8–4.0 s and the
-scan 2.65 s, which is not.
+1.9× takes 85–165 ms, which is fine. The photo page takes 3.5–4.0 s per
+raster and the scan 2.65 s, which is not. Worse, a relayout right after opening
+queues a second raster at a slightly different scale, so the photo's final
+frame arrives after about 7 s.
 
 That commit compiles every staged `.wasm` into the image. I tried it on the
 whole desktop build, and the build peaked at 54 GB of RSS on a 34 GB machine

@@ -49,3 +49,60 @@ describe("fetchRssFeed", () => {
     }
   });
 });
+
+describe("fetchRssFeed out-of-line bodies stay on the feed's own site", () => {
+  const feedWith = (src: string, link = "post.html") => `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>
+  <entry><title>E</title><id>e</id><link rel="alternate" href="${link}"/>
+    <summary>Summary only.</summary><content type="text/html" src="${src}"/></entry>
+</feed>`;
+
+  async function load(feedUrl: string, src: string, link?: string) {
+    const asked: string[] = [];
+    const feed = await fetchRssFeed(feedUrl, {
+      load: (url) => {
+        asked.push(url);
+        return Promise.resolve(
+          url === feedUrl
+            ? { ok: true, status: 200, text: () => Promise.resolve(feedWith(src, link)) }
+            : { ok: true, status: 200, text: () => Promise.resolve("SECRET") },
+        );
+      },
+    });
+    return { item: feed.items[0], asked };
+  }
+
+  test("a body on the feed's origin is read", async () => {
+    const { item, asked } = await load("https://news.example/feed.xml", "posts/a.html");
+    expect(asked).toContain("https://news.example/posts/a.html");
+    expect(item.body).toBe("SECRET");
+  });
+
+  for (const src of [
+    "file:///etc/passwd",
+    "http://127.0.0.1:8080/admin",
+    "https://other.example/a.html",
+    "data:text/html,SECRET",
+  ]) {
+    test(`a body at ${src} is never fetched`, async () => {
+      const { item, asked } = await load("https://news.example/feed.xml", src);
+      expect(asked).toEqual(["https://news.example/feed.xml"]);
+      expect(item.body).not.toContain("SECRET");
+    });
+  }
+
+  test("a site-relative feed reads bodies under the site root, not elsewhere on disk", async () => {
+    const root = new URL("../../../../", import.meta.url).href;
+    const inside = await load(`${root}blog/feed.xml`, "a.md");
+    expect(inside.asked).toContain(`${root}blog/a.md`);
+    const outside = await load(`${root}blog/feed.xml`, "file:///etc/passwd");
+    expect(outside.asked).toEqual([`${root}blog/feed.xml`]);
+  });
+
+  for (const link of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x"]) {
+    test(`an item link ${link} is dropped`, async () => {
+      const { item } = await load("https://news.example/feed.xml", "posts/a.html", link);
+      expect(item.link).toBeUndefined();
+    });
+  }
+});

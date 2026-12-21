@@ -137,9 +137,8 @@ PDFium still extracts the text, so Find works on it.
 
 On the iPad Simulator Viewer now opens the welcome document. Thumbnails,
 Contents and Find highlights work, and a locked file asks for its password.
-Answering it wrong, then right, was checked on the browser and the Mac: iOS
-text input in Yore currently types each character twice, an unrelated bug that
-makes a password impossible to enter there.
+Answering it wrong, then right, was checked on the browser and the Mac; on the
+iPad I only saw the prompt and cancelled it.
 
 ![Viewer on the iPad Simulator, Find marking both aardvarks](./assets/one-pdf-engine/ipad-find.png)
 

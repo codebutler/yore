@@ -780,6 +780,8 @@ const WIDGET_SAMPLES = ["Box", "Button", "Input", "Checkbox", "Select", "Text"];
 /** Representative non-default values, where the parameter type alone does not say. */
 const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown }> = {
   "Widget.editOperations": { value: ["copy", "select-all"] },
+  "SplitView.mobileBehavior": { value: "stack" },
+  "ListDetail.mobileBehavior": { value: "stack" },
   "Widget.role": { value: "list" },
   "Widget.checkedState": { value: true },
   "Widget.floatSide": { value: "left" },

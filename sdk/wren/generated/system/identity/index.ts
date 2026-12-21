@@ -4,11 +4,12 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Identity } from "./Identity.ts";
 import { IdentityCard } from "./IdentityCard.ts";
-export { Identity, IdentityCard };
+import { ContactCard } from "./ContactCard.ts";
+export { Identity, IdentityCard, ContactCard };
 
-/** `import "system/identity" for Identity, IdentityCard` */
+/** `import "system/identity" for Identity, IdentityCard, ContactCard` */
 export const MODULE = {
   path: "system/identity",
   file: "sdk/system/identity.ts",
-  descriptors: [Identity, IdentityCard] as readonly AnyDesc[],
+  descriptors: [Identity, IdentityCard, ContactCard] as readonly AnyDesc[],
 } as const;

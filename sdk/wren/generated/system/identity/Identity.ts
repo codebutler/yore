@@ -33,6 +33,26 @@ export const Identity = defineService("Identity", {
       t.void,
       "Changes the user's profile text (Buzz's Get Info shows it).",
     ),
+    setCard: method(
+      {
+        card: t.record(
+          {
+            name: t.string,
+            phone: t.string,
+            email: t.string,
+            address: t.string,
+            website: t.string,
+            note: t.string,
+          },
+          "ContactCard",
+        ),
+      },
+      t.void,
+      "Changes the user's My Card: the contact card YoreNet tells everyone they meet.",
+      {
+        docs: 'Each field is trimmed and cut to its limit. Anyone whose address book\nholds this user sees the change the next time this user is online (a\nminute at most). An empty card is not published.\n\n```wren\nimport "system/identity" for Identity\nIdentity.setCard({"name": "Ada Lovelace", "phone": "", "email": "ada@example.com",\n  "address": "", "website": "", "note": "Analytical Engine consultancy"})\nSystem.print(Identity.me().card.email) //> ada@example.com\n```',
+      },
+    ),
     sign: method(
       { message: t.bytes },
       t.string,

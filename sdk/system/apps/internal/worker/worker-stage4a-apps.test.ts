@@ -11,7 +11,6 @@ import { themePalette } from "../../../../platform/theme-palette.ts";
 import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
-import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { providePainterWorkers } from "../../../../gui/internal/painter-workers.ts";
 import { bindMeshHost } from "../../../../gui/internal/mesh-host.ts";
 import {
@@ -29,15 +28,11 @@ import type {
 } from "../../../../platform/drawing/thread.ts";
 import type { MeshScene } from "../../../../platform/renderer/mesh-contract.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
-import { emit as busEmit, property as busProperty } from "../../../bus.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
-import type { AddressBookCard } from "../../../contacts/internal/model.ts";
-import type { RosterEntry } from "../../../presence/internal/roster.ts";
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { WorkerAppMeta } from "../../../../gui/internal/app-worker-protocol.ts";
 import { spawnAppWorker, type AppWorkerOptions } from "./app-worker-client.ts";
-import { registerDesktopWorkerServiceHandlers } from "./worker-service-handlers.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { required } from "../../../../std/testing/required.ts";
 import {
@@ -47,7 +42,6 @@ import {
 } from "../../../files/internal/vfs-folders.ts";
 
 const PAINTER_ENTRY = new URL("./painter-app.fixture.ts", import.meta.url).href;
-const CARDS_ENTRY = new URL("../../../../../apps/cards/index.ts", import.meta.url).href;
 const HELP_ENTRY = new URL("../../../../../apps/help/index.ts", import.meta.url).href;
 const VIEWER_ENTRY = new URL("../../../../../apps/viewer/index.ts", import.meta.url).href;
 
@@ -506,141 +500,6 @@ test("a worker app's painter worker attaches, paints, follows the theme live, an
     providePainterWorkers(null);
     await handle.terminate();
     desktop.dispose();
-    unbindStorage();
-  }
-});
-
-// ── 2. Cards (`apps/cards`) ──────────────────────────────────────────────
-
-test("apps/cards proxies contacts, live presence buddies, clipboard copy, and scripting RPCs", async () => {
-  const unbindStorage = bindTestStorage(new Map());
-  const clipboardWrites: string[] = [];
-  const unbindClipboard = bindClipboardHost({
-    readText: () => Promise.resolve(null),
-    readRich: () => Promise.resolve(null),
-    writeText: (text) => {
-      clipboardWrites.push(text);
-      return Promise.resolve(true);
-    },
-    writeTextOrThrow: (text) => {
-      clipboardWrites.push(text);
-      return Promise.resolve();
-    },
-    readImage: () => Promise.resolve(null),
-    writeImage: () => Promise.resolve(false),
-  });
-
-  const ALICE_PK = "a".repeat(64);
-  let storedCards: AddressBookCard[] = [
-    {
-      id: "card-alice",
-      title: "Alice",
-      body: "Protocol engineer",
-      buddiesPubkey: ALICE_PK,
-    },
-  ];
-  const unbindDesktop = registerDesktopWorkerServiceHandlers({
-    "contacts.load": () => Promise.resolve(storedCards.map((c) => ({ ...c }))),
-    "contacts.save": (cards) => {
-      storedCards = (cards as AddressBookCard[]).map((c) => ({ ...c }));
-      busEmit("yore.address-book.changed", undefined);
-      return Promise.resolve();
-    },
-    "contacts.upsert": (card) => {
-      const next = {
-        id: "card-upserted",
-        title: "",
-        body: "",
-        ...(card as Partial<AddressBookCard>),
-      };
-      storedCards.push(next);
-      return Promise.resolve(next);
-    },
-    "contacts.remove": (id) => {
-      storedCards = storedCards.filter((c) => c.id !== id);
-      return Promise.resolve();
-    },
-  });
-
-  const buddies = busProperty<RosterEntry[]>("yore.presence.buddies", []);
-  buddies.set([]);
-
-  const desktop = createTestDesktop("cards");
-  const handle = spawnAppWorker(makeWorkerOptions("cards", CARDS_ENTRY, desktop));
-  try {
-    await handle.ready;
-    const app = handle.module.create(desktop.context) as unknown as {
-      show(): Promise<void>;
-      addContact(args: { name: string; body?: string; buddiesPubkey?: string }): Promise<string>;
-      openContact(args: { pubkey: string }): Promise<string | null>;
-    };
-    await app.show();
-
-    await until(
-      () => {
-        const win = desktop.windows[0];
-        return !!win && textOf(win).includes("Alice");
-      },
-      3000,
-      "cards Alice loaded",
-    );
-
-    const win = required(desktop.windows[0], "cards window");
-    // Copy Buzz pubkey should route through sdk/system/clipboard.ts → main clipboard host.
-    const copyBuzzBtn = required(
-      find(win, (n) => n.kind === "button" && textOf(n) === "Copy Buzz"),
-      "Copy Buzz button",
-    );
-    desktop.pressWidget(copyBuzzBtn);
-    await until(() => clipboardWrites.includes(ALICE_PK), 3000, "clipboard write ALICE_PK");
-    expect(clipboardWrites).toContain(ALICE_PK);
-
-    // Push live presence update over the bridged bus; Alice's badge light should flip to success token.
-    buddies.set([
-      {
-        pubkey: ALICE_PK,
-        ecdhPubkey: ALICE_PK,
-        screenName: "Alice",
-        status: "available",
-        awayMsg: "",
-        profile: "",
-        rooms: [],
-        nowPlaying: "",
-        playingGame: "",
-        meetingUntil: 0,
-        meetingLabel: "",
-        ts: Date.now(),
-        peerId: "peer-alice",
-      },
-    ]);
-    busEmit("yore.buzz.presence.changed", undefined);
-    await until(
-      () =>
-        find(win, (n) => {
-          const bg = widgetKernel(n).state.paint.background as { token?: string } | undefined;
-          return bg?.token === "success";
-        }) !== null,
-      3000,
-      "online badge success color",
-    );
-
-    // Scripting RPCs (`addContact`, `openContact`) run across the worker boundary and persist via contacts.save.
-    const BOB_PK = "b".repeat(64);
-    const bobId = await app.addContact({
-      name: "Bob",
-      body: "Systems",
-      buddiesPubkey: BOB_PK,
-    });
-    expect(typeof bobId).toBe("string");
-    await until(() => storedCards.some((c) => c.title === "Bob"), 3000, "Bob saved");
-    const foundId = await app.openContact({ pubkey: BOB_PK });
-    expect(foundId).toBe(bobId);
-  } finally {
-    buddies.set([]);
-    await handle.terminate();
-    desktop.dispose();
-    unbindDesktop();
-    unbindClipboard();
     unbindStorage();
   }
 });

@@ -309,7 +309,7 @@ export function create(context: AppFactoryContext) {
     const fromName = selectedEnv?.fromName || "";
     const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
-    const existing = ab.findByMailPubkey(pubkey);
+    const existing = ab.findByPubkey(pubkey);
     if (existing) {
       await Cards.focusCard({ id: existing.id });
       return;
@@ -321,7 +321,7 @@ export function create(context: AppFactoryContext) {
     );
     if (name == null) return;
     const title = name || fromName || "(unnamed)";
-    const card = await ab.upsert({ title, mailPubkey: pubkey });
+    const card = await ab.upsert({ title, pubkey });
     await Cards.focusCard({ id: card.id });
   }
 
@@ -502,9 +502,9 @@ export function create(context: AppFactoryContext) {
     await ab.load();
     const bookEntries = ab
       .getAll()
-      .filter((c): c is AddressBookCard & { mailPubkey: string } => !!c.mailPubkey)
+      .filter((c): c is AddressBookCard & { pubkey: string } => !!c.pubkey)
       .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-    const bookKeys = new Set(bookEntries.map((c) => c.mailPubkey.toLowerCase()));
+    const bookKeys = new Set(bookEntries.map((c) => c.pubkey));
     const peers = getKnownPeers()
       .filter((p) => !bookKeys.has((p.pubkey || "").toLowerCase()))
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
@@ -515,8 +515,8 @@ export function create(context: AppFactoryContext) {
       for (const c of bookEntries) {
         const name = c.title || "(unnamed)";
         items.push(
-          new Menu(`${name} · ${c.mailPubkey.slice(0, 12)}…`).onClick(() => {
-            setRecipient(entry, c.mailPubkey, name);
+          new Menu(`${name} · ${c.pubkey.slice(0, 12)}…`).onClick(() => {
+            setRecipient(entry, c.pubkey, name);
           }),
         );
       }
@@ -564,9 +564,9 @@ export function create(context: AppFactoryContext) {
       try {
         const ab = await import("../../sdk/system/contacts.ts");
         await ab.load();
-        const existing = ab.findByMailPubkey(hex);
+        const existing = ab.findByPubkey(hex);
         if (existing) await ab.upsert({ id: existing.id, title: name });
-        else await ab.upsert({ title: name, mailPubkey: hex });
+        else await ab.upsert({ title: name, pubkey: hex });
       } catch (e) {
         console.warn("[mail] save to address book:", e);
       }

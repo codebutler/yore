@@ -14,6 +14,7 @@
 // (see sdk/system/identity.ts). Peer invites use NIP-44 v2 over the same secp
 // key; private rooms keep password-derived AES-GCM.
 
+import { isContactCard, type ContactCard } from "../../identity/internal/contact-card.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { identityWorkerTransport } from "../../identity/internal/transport.ts";
 type MessageBody = {
@@ -107,6 +108,10 @@ export interface PresencePayload {
   playingGame: string;
   meetingUntil?: number;
   meetingLabel?: string;
+  /** Their My Card, in every hello that is not invisible; an empty card
+   *  means they cleared it, and none means no news (older peers send none
+   *  and ignore it: the signature covers whatever fields the hello has). */
+  card?: ContactCard;
   ts: number;
   /** Trystero sender id, signed so another peer cannot replay this presence. */
   peerId: string;
@@ -172,7 +177,8 @@ export async function checkLobbyPresence(
     typeof inner.nowPlaying !== "string" ||
     typeof inner.playingGame !== "string" ||
     typeof inner.ts !== "number" ||
-    !Number.isFinite(inner.ts)
+    !Number.isFinite(inner.ts) ||
+    (inner.card !== undefined && !isContactCard(inner.card))
   )
     return rejected("shape", pubkey, "presence");
   if (inner.ts < now - LOBBY_PRESENCE_MAX_AGE_MS)

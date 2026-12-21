@@ -3,11 +3,11 @@
 // main remains the single canonical address-book cache across Cards, Buzz, and Mail.
 
 import type { AddressBookCard } from "./model.ts";
+import type { ContactUpdate } from "./book.ts";
 
 export interface ContactsWorkerTransport {
   load(): Promise<AddressBookCard[]>;
-  save(cards: AddressBookCard[]): Promise<void>;
-  upsert(card: Partial<AddressBookCard>): Promise<AddressBookCard>;
+  upsert(update: ContactUpdate): Promise<AddressBookCard>;
   remove(cardId: string): Promise<void>;
 }
 

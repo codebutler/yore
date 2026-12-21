@@ -32,6 +32,11 @@ class TestRun {
   // ends, and answers its terminal; in one test, the same running program
   // again.
   static terminal() as FakeTerminal
+
+  // Tells the project `verb` with `args`, as another program's `Apps.tell`
+  // would, and answers what its `Verbs` class answered; starts the project
+  // first when it is not running.
+  static tell(verb as String, args as Any) as Any
 }
 
 // One window of the running program, as a test reads and drives it.
@@ -55,6 +60,11 @@ class TestWindow {
   // The form's command `name`: whether it is enabled or checked, and its
   // label and icon, as the form has them now.
   command(name as String) as Command
+
+  // Runs the form's command `name` as the palette, its key or a toolbar
+  // button does, and waits until its handler has run; aborts when it is
+  // disabled.
+  run(name as String)
 
   // Clicks the named control.
   click(name as String)
@@ -215,6 +225,9 @@ class Fake {
   // What the test's desktop shares with its neighbors: what the program's
   // Sharing reads and changes.
   static sharing as FakeSharing // read-only
+
+  // The test's address book: what the program's Contacts reads and changes.
+  static contacts as FakeContacts // read-only
 
   // The test's terminal: the arguments a terminal program starts with, the
   // lines typed into it, and what it wrote.
@@ -385,6 +398,22 @@ class FakeSharing {
   // Stops sharing the folder at path, and waits until the program has heard
   // it.
   unshareFolder(path as String)
+}
+
+// A test's address book: arrange its cards, play the people they are linked
+// to, and read what the program changed.
+class FakeContacts {
+  // Every card in the address book, in the order they were filed.
+  cards as List(of AddressBookCard) // read-only
+
+  // Files a card (or changes the one `update.id` names) and answers it;
+  // aborts when the key is not a YoreNet key.
+  add(update as ContactUpdate) as AddressBookCard
+
+  // The person behind `pubkey` publishes `card` (their My Card; all empty for
+  // none) under `screenName`, and waits until the program has heard it; false
+  // when no card is linked to them or nothing changed.
+  publish(pubkey as String, card as ContactCard, screenName as String) as Bool
 }
 
 // The terminal of a test: the arguments a terminal program starts with, the

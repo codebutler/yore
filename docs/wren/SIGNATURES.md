@@ -8017,6 +8017,42 @@ Reads and replaces the text on the system clipboard, the one Copy and Paste use 
 - `static writeImage(_)` → `system/clipboard.Clipboard.writeImage` — `writeImage(png as Bytes)`. Replaces the clipboard's contents with a PNG image.
 - `static readImage()` → `system/clipboard.Clipboard.readImage` — `readImage() as Bytes or Null`. A PNG image on the system clipboard, or null when there isn't one.
 
+## Contacts (service, import "system/contacts")
+
+The address book: the people this user keeps cards on, each kept current from YoreNet.
+
+- `static TOPIC_CONTACTS` (Wren) — `TOPIC_CONTACTS = "yore.contacts.cards"`. The bus topic the address book's cards are published on.
+- `static cards` → `system/contacts.Contacts.cards` — `cards as List(of AddressBookCard) (read-only)`. Every card in the address book, kept current: a bus property, so a Wren program hears `onCardsChange` and a worker realm sees main's.
+- `static onCardsChange(_)` → `system/contacts.Contacts.onCardsChange` — `onCardsChange(fn as Fn(CardsChangeEvent))`. Fires each time cards changes, for as long as the program runs.
+- `static load()` → `system/contacts.Contacts.load` — `load() as List(of AddressBookCard)`. Every card, reading the file the first time.
+- `static upsert(_)` → `system/contacts.Contacts.upsert` — `upsert(update as ContactUpdate) as AddressBookCard`. Adds a card, or changes the one `update.id` names.
+- `static remove(_)` → `system/contacts.Contacts.remove` — `remove(cardId as String)`. Removes the card with this id (a card it does not hold is left alone).
+- `static getAll()` → `system/contacts.Contacts.getAll` — `getAll() as List(of AddressBookCard)`. Every card, as last loaded.
+- `static findById(_)` → `system/contacts.Contacts.findById` — `findById(id as String) as AddressBookCard or Null`. The card with this id, or null.
+- `static findByPubkey(_)` → `system/contacts.Contacts.findByPubkey` — `findByPubkey(pubkey as String) as AddressBookCard or Null`. The card linked to this YoreNet key, or null.
+- `static isKey(_)` → `system/contacts.Contacts.isKey` — `isKey(hex as String) as Bool`. Whether `hex` is a YoreNet key: 64 hex digits.
+- `static normalizeKey(_)` → `system/contacts.Contacts.normalizeKey` — `normalizeKey(raw as String) as String`. A YoreNet key as stored: trimmed, lowercased, no spaces.
+
+## AddressBookCard (value, import "system/contacts")
+
+One card in the address book: a person, as this user files them.
+
+- `id` — `id as String`. The card's id, stable for its life.
+- `title` — `title as String`. The name it is filed under.
+- `body` — `body as String`. Private notes about the person (never published).
+- `pubkey` — `pubkey as String or Null`. The person's YoreNet key (64 hex digits), when the card is linked.
+- `published` — `published as ContactCard or Null`. What the person last published about themselves (their My Card, its name their screen name when they gave none), kept current while they are online. Absent until they are first seen.
+- `publishedAt` — `publishedAt as Num or Null`. When `published` last changed, in milliseconds since 1970.
+- `createdAt` — `createdAt as Num or Null`. When the card was made, in milliseconds since 1970.
+- `updatedAt` — `updatedAt as Num or Null`. When the card was last changed, in milliseconds since 1970.
+
+## CardsChangeEvent (value, import "system/contacts")
+
+What a change of Contacts.cards carries.
+
+- `value` — `value as List(of AddressBookCard)`. The new value.
+- `previous` — `previous as List(of AddressBookCard) or Null`. The value before the change.
+
 ## Dialog (service, import "system/dialog")
 
 Asks the user something in a dialog box and returns the answer.
@@ -8319,6 +8355,7 @@ Who this desktop's user is: the public key that signs what they send, their scre
 - `static current()` → `system/identity.Identity.current` — `current() as IdentityCard or Null`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name as String)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text as String)`. Changes the user's profile text (Buzz's Get Info shows it).
+- `static setCard(_)` → `system/identity.Identity.setCard` — `setCard(card as ContactCard)`. Changes the user's My Card: the contact card YoreNet tells everyone they meet.
 - `static sign(_)` → `system/identity.Identity.sign` — `sign(message as Bytes) as String`. Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr signature.
 - `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey as String, message as Bytes, signature as String) as Bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message` in this caller's context.
 
@@ -8329,6 +8366,18 @@ The public half of the identity: what a script may read.
 - `pubkey` — `pubkey as String`. The public key, 64 hex digits: the stable id others know this user by.
 - `screenName` — `screenName as String or Null`. The screen name, or null before the user has chosen one.
 - `profile` — `profile as String`. The profile text ("" when empty).
+- `card` — `card as ContactCard`. The user's My Card: what YoreNet tells the people they meet, and what their address books keep current. Every field is empty until set.
+
+## ContactCard (value, import "system/identity")
+
+A person's contact card: how to reach them, as they describe themselves.
+
+- `name` — `name as String`. The name they go by.
+- `phone` — `phone as String`. A phone number, as they write it.
+- `email` — `email as String`. An email address.
+- `address` — `address as String`. A postal address, one or more lines.
+- `website` — `website as String`. A web address.
+- `note` — `note as String`. Anything else they want others to know.
 
 ## Mail (service, import "system/mail")
 
@@ -8705,6 +8754,7 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `playingGame` — `playingGame as String`. The game they are playing ("" when none).
 - `meetingUntil` — `meetingUntil as Num`. When their shared meeting ends in real epoch milliseconds, or 0 when none.
 - `meetingLabel` — `meetingLabel as String`. Its title when they chose to show it, or an empty string.
+- `card` — `card as ContactCard or Null`. Their My Card, or null when they publish none.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
 
@@ -9157,6 +9207,7 @@ Starts the project under test and opens its windows.
 - `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
 - `static open(_)` → `system/testing.TestRun.open` — `open(name as String) as TestWindow`. Starts the project with the window named `name` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
+- `static tell(_,_)` → `system/testing.TestRun.tell` — `tell(verb as String, args as Any) as Any`. Tells the project `verb` with `args`, as another program's `Apps.tell` would, and answers what its `Verbs` class answered; starts the project first when it is not running.
 
 ## TestWindow (class, import "system/testing")
 
@@ -9168,6 +9219,7 @@ One window of the running program, as a test reads and drives it.
 - `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
 - `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
 - `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+- `run(_)` → `system/testing.TestWindow.run` — `run(name as String)`. Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.
 - `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
 - `doubleClick(_)` → `system/testing.TestWindow.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
 - `type(_,_)` → `system/testing.TestWindow.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
@@ -9239,6 +9291,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static mail` → `system/testing.Fake.mail` — `mail as FakeMail (read-only)`. The test's mailbox: letters to deliver to the program, and what it sent.
 - `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
 - `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
+- `static contacts` → `system/testing.Fake.contacts` — `contacts as FakeContacts (read-only)`. The test's address book: what the program's Contacts reads and changes.
 - `static terminal` → `system/testing.Fake.terminal` — `terminal as FakeTerminal (read-only)`. The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
@@ -9328,6 +9381,14 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 - `setFileSharing(_)` → `system/testing.FakeSharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off, and waits until the program has heard it.
 - `shareFolder(_)` → `system/testing.FakeSharing.shareFolder` — `shareFolder(path as String)`. Shares the folder at path (sharing it again changes nothing), and waits until the program has heard it; aborts for a folder that cannot be shared (the Trash, the Desktop, the programs' data folders).
 - `unshareFolder(_)` → `system/testing.FakeSharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder at path, and waits until the program has heard it.
+
+## FakeContacts (class, import "system/testing")
+
+A test's address book: arrange its cards, play the people they are linked to, and read what the program changed.
+
+- `cards` → `system/testing.FakeContacts.cards` — `cards as List(of AddressBookCard) (read-only)`. Every card in the address book, in the order they were filed.
+- `add(_)` → `system/testing.FakeContacts.add` — `add(update as ContactUpdate) as AddressBookCard`. Files a card (or changes the one `update.id` names) and answers it; aborts when the key is not a YoreNet key.
+- `publish(_,_,_)` → `system/testing.FakeContacts.publish` — `publish(pubkey as String, card as ContactCard, screenName as String) as Bool`. The person behind `pubkey` publishes `card` (their My Card; all empty for none) under `screenName`, and waits until the program has heard it; false when no card is linked to them or nothing changed.
 
 ## FakeTerminal (class, import "system/testing")
 

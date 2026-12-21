@@ -64,6 +64,7 @@ module("shell/appletalk-trigger.ts", { initAppleTalkTrigger: install("appletalk-
 module("shell/smb-trigger.ts", { initSmbTrigger: install("smb-trigger") });
 module("shell/system-defaults.ts", { seedSystemDefaults: async () => {} });
 module("shell/awareness.ts", { installAwareness: install("awareness") });
+module("sdk/system/contacts/internal/follow.ts", { followPresence: install("contacts-follow") });
 let networkEnabled = true;
 module("sdk/platform/storage.ts", { readLocalStorage: () => networkEnabled ? null : "0" });
 module("sdk/platform/files.ts", { canPickHostDirectory: () => true });

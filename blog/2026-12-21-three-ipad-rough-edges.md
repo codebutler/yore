@@ -123,19 +123,41 @@ integer, so the traits are packed into it: bit 0 means enabled, and the
 higher bits carry the traits. A prose field packs to exactly `1`, and an
 older library that tests `enabled != 0` keeps working.
 
-## What is still open
+## On the Simulator
 
-Every check above ran in the browser, on both renderers, and the Rust
-compiles for the iOS Simulator target. The Simulator run itself is waiting
-on a rebuilt iOS toolchain, and its screenshots go on the pull request:
-Filer and Atlas fitting the iPad, `ls` and `echo "a--b"` arriving unchanged,
-and one open per double-tap in the log.
+The iOS check came last, once a shared rebuild of the iOS toolchain
+landed, with the Rust change relinked into my own copy of the template and
+the desktop muted. Most of it went as planned. Filer opened 834 wide, with
+its grip on the screen. The press log showed one open per double-tap, a
+touch press with a count of 1 and then one with a count of 2, and no
+synthesized mouse press behind them. And `ls` ran as `ls`. In the same
+build, the Sign On field still got capitals and suggestions, which is the
+control that shows the keyboard is still being asked to help in prose.
+
+Terminal caught something new. It is 720 wide, which fits an 834-point
+screen, so the fit left it alone. But the cascade had put it at x 240, and
+240 + 720 is 960. The size test passed while a fifth of the window hung
+off the right edge. So the fit now judges position as well as size. A
+window no bigger than the work area that hangs past an edge slides back
+inside, and a window shrunk on one axis is slid on the other. Terminal
+opened at x 114. One native window-host test had to change with it, since
+that test resized a window past the screen during opening and expected it
+to stay there.
+
+The smart-punctuation fix showed up too: `echo "a--b"` printed `a--b`,
+with straight quotes the shell could parse.
+
+Atlas crashed the Simulator desktop: "Native painter workers require a
+command-stream drawing target". A build of `origin/main` crashed the same
+way, so it is not this change. It is reported, not fixed here.
 
 ## Lessons
 
 - **A double handler is a double action.** When a gesture can satisfy two
   listeners, decide in one place which press acts and give both widgets
   that rule.
+- **"It fits" is two questions.** A window can be small enough and still
+  be off the screen. Check the size and the place.
 - **"Settled" is not "the user did it".** If a renderer reports programmatic
   geometry the same way as a drag, end an automatic adjustment on the
   gesture's start.

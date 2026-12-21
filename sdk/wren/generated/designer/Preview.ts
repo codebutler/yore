@@ -167,6 +167,11 @@ export const PreviewDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Click",
+      description: "The user clicked the widget (or pressed Enter or Space on it).",
+      sample: "PressSample",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",
@@ -189,11 +194,6 @@ export const PreviewDesign: DesignerControl = {
       description:
         "A drag of the widget ended: e.dropped says whether something took it, e.target what.",
       sample: "DragEndSample",
-    },
-    {
-      name: "Click",
-      description: "The user clicked the widget (or pressed Enter or Space on it).",
-      sample: "PressSample",
     },
     {
       name: "DoubleClick",

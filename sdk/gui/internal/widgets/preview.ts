@@ -38,7 +38,7 @@ const DEBUG = "yore.gui.previewDebug";
  * System.print(card.getLetter()) //> 1234
  * ```
  *
- * @wren-control icon=card-text size=240x120 min=40x20
+ * @wren-control icon=card-text size=240x120 min=40x20 event=Click
  * @wren-category Content
  */
 export class Preview extends Widget {

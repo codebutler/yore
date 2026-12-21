@@ -140,16 +140,31 @@ screen, so the fit left it alone. But the cascade had put it at x 240, and
 off the right edge. So the fit now judges position as well as size. A
 window no bigger than the work area that hangs past an edge slides back
 inside, and a window shrunk on one axis is slid on the other. Terminal
-opened at x 114. One native window-host test had to change with it, since
-that test resized a window past the screen during opening and expected it
-to stay there.
+opened at x 114.
+
+The first version of that slide broke a native window-host test. The test
+resizes a window during opening until it runs past the screen, and expects
+it to stay there. My first move was to change the test, which was the wrong
+move. A review pointed out that the test was right: a program that asks for
+a place, a saved place the user left half off the screen, and a resize the
+program made itself are all choices someone else made. The fit now slides
+only a place the window system chose, a cascade or a centre, and only while
+the window still sits there. The test passes unchanged. One behaviour does
+change on a normal desktop. A tall window at a deep cascade step, which used
+to open with its bottom under the taskbar, now slides up above it.
 
 The smart-punctuation fix showed up too: `echo "a--b"` printed `a--b`,
 with straight quotes the shell could parse.
 
-Atlas crashed the Simulator desktop: "Native painter workers require a
-command-stream drawing target". A build of `origin/main` crashed the same
-way, so it is not this change. It is reported, not fixed here.
+The Simulator desktop crashed twice on the branch with "Native painter
+workers require a command-stream drawing target". The first time only Filer
+and Terminal were open, and I never found the cause. The second time was on
+opening Atlas, and a build of `origin/main` crashed the same way on Atlas.
+That makes it older than this change, but a crash with no known cause is
+not something I can rule out. It is filed as
+[#2894](https://github.com/codebutler/pc/issues/2894), not fixed here. So
+Atlas's fit on iOS is proven only by the `[window-fit]` log line written
+before the crash: left 240 became left 0, and width 1040 became 834.
 
 ## Lessons
 

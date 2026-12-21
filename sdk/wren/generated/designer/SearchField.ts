@@ -128,6 +128,15 @@ export const SearchFieldDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "placeholder",
+      label: "Placeholder",
+      description: "The hint shown while it is empty (and its accessible name).",
+      kind: "text",
+      setter: "placeholder",
+      reader: "getPlaceholder",
+      default: "Find",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

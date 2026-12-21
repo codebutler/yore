@@ -39,6 +39,10 @@ export const SearchField = defineClass("SearchField", {
       bind: "bindValue",
       reads: t.string,
     }),
+    placeholder: prop(t.string, "The hint shown while it is empty (and its accessible name).", {
+      wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+      reads: t.string,
+    }),
     spellcheck: prop(t.optional(t.bool), "Turns the browser's spell checking on or off.", {
       wren: { get: "return this.isSpellcheck()", set: "this.spellcheck(value)" },
     }),
@@ -58,6 +62,13 @@ export const SearchField = defineClass("SearchField", {
         fluent: true,
       },
     ),
+    placeholder: method(
+      { text: t.string },
+      t.void,
+      "The hint shown while it is empty (and its accessible name).",
+      { fluent: true, nowait: true },
+    ),
+    getPlaceholder: method({}, t.string, "The hint shown while it is empty."),
     spellcheck: method(
       { value: t.optional(t.bool) },
       t.void,

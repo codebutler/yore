@@ -66,6 +66,15 @@ export const WebView = defineClass("WebView", {
       "Shows HTML text; desktopChrome asks the host to style its embedded page.",
       { fluent: true, nowait: true },
     ),
+    bindDocument: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.",
+      {
+        wren: 'Signal.bind_(this, "document", signal) {|v| this.document(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     sandbox: method(
       {
         permits: t.record(

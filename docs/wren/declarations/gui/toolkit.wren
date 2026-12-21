@@ -3874,6 +3874,12 @@ class SearchField is Widget {
   // Sets the text (without reporting it).
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // The hint shown while it is empty (and its accessible name).
+  placeholder as String
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder=(value as String)
+
   // Turns the browser's spell checking on or off.
   spellcheck as Bool or Null
 
@@ -3889,6 +3895,12 @@ class SearchField is Widget {
   // Follows a signal of the text (see `value`). Pair it with `onInput` to
   // keep the signal following the user.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SearchField
+
+  // The hint shown while it is empty (and its accessible name).
+  placeholder(text as String) as SearchField
+
+  // The hint shown while it is empty.
+  getPlaceholder() as String
 
   // Turns the browser's spell checking on or off.
   spellcheck() as SearchField

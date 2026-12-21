@@ -116,6 +116,22 @@ export class SearchField extends Widget {
     return this;
   }
 
+  /**
+   * The hint shown while it is empty (and its accessible name).
+   *
+   * @wren-design
+   * @wren-default "Find"
+   */
+  placeholder(text: string): this {
+    this.#input.placeholder(text).ariaLabel(text);
+    return this;
+  }
+
+  /** The hint shown while it is empty. */
+  getPlaceholder(): string {
+    return this.#input.getPlaceholder();
+  }
+
   /** Turns the browser's spell checking on or off. */
   spellcheck(value: boolean | null): this {
     this.#input.spellcheck(value);

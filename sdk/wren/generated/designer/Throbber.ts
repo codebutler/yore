@@ -118,6 +118,15 @@ export const ThrobberDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "loading",
+      label: "Loading",
+      description: "Marks it busy (loading) or idle.",
+      kind: "boolean",
+      setter: "loading",
+      reader: "isLoading",
+      default: false,
+    },
+    {
       key: "margin",
       label: "Margin",
       description:

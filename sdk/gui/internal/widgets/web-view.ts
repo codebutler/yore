@@ -260,6 +260,11 @@ export class WebView extends Widget {
     return this;
   }
 
+  /** Follows a signal with the HTML text shown (see `document`); give the view its sandbox first. */
+  bindDocument(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.document(value.get())));
+  }
+
   /**
    * Sandboxes the page: it may do only what `permits` allows (`{}` allows
    * nothing — no scripts, a unique origin, no forms). A view never

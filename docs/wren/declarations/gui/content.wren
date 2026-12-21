@@ -1171,6 +1171,10 @@ class WebView is Widget {
   // Shows HTML text; desktopChrome asks the host to style its embedded page.
   document(value as String, options as WebViewDocumentOptions) as WebView
 
+  // Follows a signal with the HTML text shown (see `document`); give the view
+  // its sandbox first.
+  bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as WebView
+
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
   // runs the page with the desktop's own permissions.

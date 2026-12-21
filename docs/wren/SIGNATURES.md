@@ -573,6 +573,7 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the address.
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
+- `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
@@ -2430,12 +2431,17 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
+- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the rows with these groups (the picked row stays picked by its id).
+- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Replaces the rows with these groups (the picked row stays picked by its id).
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
+- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the rows with these groups (the picked row stays picked by its id).
+- `getGroups()` → `gui/lists.Sidebar.getGroups` — `getGroups() as List(of SidebarGroup)`. The groups of rows shown.
+- `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Follows a signal of the groups of rows (see `groups`).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
 - `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
@@ -2623,6 +2629,14 @@ The rows that exist now: from `start` up to (not including) `end`.
 - `start` — `start as Num`. The first row's index.
 - `end` — `end as Num`. One past the last row's index.
 
+## SidebarGroup (value, import "gui/lists")
+
+A titled group of sidebar rows, with a widget after them if one is given.
+
+- `header` — `header as String or Null`. The group's small caption.
+- `items` — `items as List(of SidebarItemSpec)`. The group's rows.
+- `extra` — `extra as Widget or Null`. A widget after the rows, such as an empty-state hint.
+
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -2641,6 +2655,21 @@ One entry in a column.
 - `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
 - `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
 - `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## SidebarItemSpec (value, import "gui/lists")
+
+One row of a sidebar: the value it selects, its label, and what sits beside it.
+
+- `id` — `id as String`. What picking the row makes the sidebar's value.
+- `label` — `label as String or Widget`. The row's text, or a widget to show instead.
+- `count` — `count as Num or Null`. A dim count at the row's end.
+- `badgeCount` — `badgeCount as Num or Null`. An accent count badge, built when its row is realized.
+- `leadingDot` — `leadingDot as Bool or Null`. An online/status dot before the label, built when its row is realized.
+- `leadingDotTooltip` — `leadingDotTooltip as String or Null`. The leading dot's tooltip, if any.
+- `trailingIcon` — `trailingIcon as String or Null`. An icon after the label, built when its row is realized.
+- `trailing` — `trailing as Widget or Null`. A widget at the row's end, such as a badge.
+- `disabled` — `disabled as Bool or Null`. A placeholder row that cannot be picked.
+- `stacked` — `stacked as Bool or Null`. Stack the label and what follows it top to bottom (name over host).
 
 ## ColumnBrowserColumnPressEvent (value, import "gui/lists")
 
@@ -4623,11 +4652,15 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find"), and `magnifier: false` leaves its magnifier out.
 - `value` (Wren) — `value as String`. Sets the text (without reporting it).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text (without reporting it).
+- `placeholder` (Wren) — `placeholder as String`. The hint shown while it is empty (and its accessible name).
+- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. The hint shown while it is empty (and its accessible name).
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Turns the browser's spell checking on or off.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Turns the browser's spell checking on or off.
 - `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
 - `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.
+- `placeholder(_)` → `gui/toolkit.SearchField.placeholder` — `placeholder(text as String)`. The hint shown while it is empty (and its accessible name).
+- `getPlaceholder()` → `gui/toolkit.SearchField.getPlaceholder` — `getPlaceholder() as String`. The hint shown while it is empty.
 - `spellcheck()` → `gui/toolkit.SearchField.spellcheck` — `spellcheck()`. Turns the browser's spell checking on or off.
 - `spellcheck(_)` → `gui/toolkit.SearchField.spellcheck` — `spellcheck(value as Bool)`. Turns the browser's spell checking on or off.
 - `isSpellcheck()` → `gui/toolkit.SearchField.isSpellcheck` — `isSpellcheck() as Bool or Null`. Whether the browser checks the spelling, or null where the box never said.

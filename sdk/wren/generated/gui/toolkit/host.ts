@@ -2120,6 +2120,10 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
         o.value(a.text);
       },
       getValue: (_a, _c) => o.getValue(),
+      placeholder: (a, _c) => {
+        o.placeholder(a.text);
+      },
+      getPlaceholder: (_a, _c) => o.getPlaceholder(),
       spellcheck: (a, _c) => {
         o.spellcheck(nul(a.value));
       },

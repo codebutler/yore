@@ -208,6 +208,7 @@ import { trayKind, trayRowWith } from "../../sdk/wren/runtime/tray-model.ts";
 import {
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
+  cellTemplatesOf,
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import {
   parseSpecFormulaKey,
@@ -1048,7 +1049,11 @@ export function createWrenchStore(
       const parent = parents.get(control.id) ?? undefined;
       // Whether it takes dropped controls is the registry's to say: a
       // UserControl does only when it has slots (F15.6).
-      const container = types().type(control.type).container === true;
+      // A control whose columns take designed cells takes drops only in
+      // those cells (their slots, which the surface makes containers of its
+      // own): dropped anywhere else on it, a control lands on the form.
+      const container =
+        types().type(control.type).container === true && !cellTemplatesOf(control.type);
       // A Toolbar lays its controls out itself: the designer gives its
       // widget as the slot they flow in (view.ts), not a flow box of its own.
       const flow = designFlowOf(control);

@@ -379,6 +379,16 @@ class Signal(of T) {
     Rows_.of(widget).followValues_(source, render, put)
     return widget
   }
+  // A table's cells of one column (`table.cells("name") {|item, i| … }` on a
+  // widget whose rows are values and that asks for cells: onCellNeeded,
+  // onCellReleased): the widget each item's cell shows, built when the
+  // table asks for the cell (its row is shown) and disposed with its scope
+  // when the table gives the cell back. Keyed by the rows valueRows_ keeps,
+  // so give it before the rows come.
+  static cells_(widget, column, render) {
+    Rows_.of(widget).followCells_(column, render)
+    return widget
+  }
   // The live index of the row `render` is building now (a Signal of its
   // place, kept up to date while the row lives): read during render.
   static rowIndex_ { Rows_.building }
@@ -800,16 +810,7 @@ class Rows_ {
       _wired = true
       widget.onRowNeeded {|e| build_(e.key, e.row) }
       widget.onRowReleased {|e|
-        var entries = _rows[e.key]
-        if (entries != null) {
-          for (i in 0...entries.count) {
-            if (Object.same(entries[i][0], e.row)) {
-              entries.removeAt(i)[1].call()
-              break
-            }
-          }
-          if (entries.isEmpty) _rows.remove(e.key)
-        }
+        release_(e.key, e.row)
         e.row.dispose()
       }
     }
@@ -915,6 +916,10 @@ class Rows_ {
       stop.call()
       _stopFollow = null
       Rows_.live_ = Rows_.live_ - 1
+      // The cells built for the rows go with them (cells_).
+      for (key in _rows.keys.toList) {
+        for (entry in _rows.remove(key)) entry[1].call()
+      }
       _items = []
       _keys = []
       _byKey = {}
@@ -922,11 +927,40 @@ class Rows_ {
       _byHash = {}
     }
   }
+  // A row's built content goes (its row was given back): its scope ends.
+  release_(key, row) {
+    var entries = _rows[key]
+    if (entries == null) return
+    for (i in 0...entries.count) {
+      if (Object.same(entries[i][0], row)) {
+        entries.removeAt(i)[1].call()
+        break
+      }
+    }
+    if (entries.isEmpty) _rows.remove(key)
+  }
+  // A column's cells (cells_): its render, and the table's hooks wired once.
+  followCells_(column, render) {
+    if (_cellRenders == null) _cellRenders = {}
+    _cellRenders[column] = render
+    if (_cellsWired) return
+    _cellsWired = true
+    _widget.onCellNeeded {|e|
+      var renders = _cellRenders
+      build_(e.key, e.cell, renders == null ? null : renders[e.column])
+    }
+    _widget.onCellReleased {|e|
+      release_(e.key, e.cell)
+      e.cell.dispose()
+    }
+  }
   // A row's content is built in a scope of its own (a root), with render
   // called on the caller's fiber: an error in it is reported at its line.
-  build_(key, row) {
+  build_(key, row) { build_(key, row, _render) }
+  // The same with a render of its own (a table's cell, cells_): `row` is
+  // the box the widget goes in, kept with the rows' by key.
+  build_(key, row, render) {
     Rows_.settle_()
-    var render = _render
     if (render == null) return
     var item = _byKey[key]
     if (item == null && !_byKey.containsKey(key)) return

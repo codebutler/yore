@@ -46,12 +46,13 @@ export function tableForRecord(
         align: kept?.align ?? "left",
         sortable: kept?.sortable ?? true,
         ...(field.type === "Num" ? { valueType: "number" as const } : {}),
+        ...(kept?.template ? { template: true } : {}),
       };
     }),
   };
 }
 
-interface ColumnDraft {
+export interface ColumnDraft {
   readonly id: string;
   header: string;
   cell: string;
@@ -60,9 +61,12 @@ interface ColumnDraft {
   align: "left" | "center" | "right";
   sortable: boolean;
   valueType: "text" | "number";
+  /** Its cells are designed (controls placed in the column's cell on the
+   *  form), not a Cell formula's text. */
+  template: boolean;
 }
 
-interface RowDraft {
+export interface RowDraft {
   readonly id: string;
   readonly cells: Record<string, string>;
 }
@@ -88,6 +92,7 @@ export async function editDataTable(
       sort: c.sort ?? "",
       width: String(c.width),
       valueType: c.valueType ?? "text",
+      template: c.template === true,
     })),
   );
   const rows = signal<RowDraft[]>(
@@ -107,8 +112,8 @@ export async function editDataTable(
     else if (list.some((c) => !c.header.trim())) error = "Every column needs a header.";
     else if (list.some((c) => !Number.isFinite(Number(c.width)) || Number(c.width) < 24))
       error = "Column widths must be at least 24 pixels.";
-    else if (source.get() === "items" && list.some((c) => !c.cell.trim()))
-      error = "Every column needs a Cell formula for an Items source.";
+    else if (source.get() === "items" && list.some((c) => !c.template && !c.cell.trim()))
+      error = "Every column needs a Cell formula or a designed cell for an Items source.";
     else if (
       source.get() === "static" &&
       list.some(
@@ -200,6 +205,15 @@ export async function editDataTable(
             new Checkbox("Sort", column.sortable).onChange((value) => {
               column.sortable = value;
             }),
+            // A designed cell: its controls are placed in the column's first
+            // cell on the form (Items only: the cells are built per item).
+            new Checkbox("Designed cell", column.template)
+              .tooltip("Place controls in this column's cell on the form; each item gets a copy")
+              .bindVisible(computed(() => source.get() === "items"))
+              .onChange((value) => {
+                column.template = value;
+                validate();
+              }),
             new Button("↑").ariaLabel(`Move ${column.header} column up`).onClick(() => {
               columns.set(reorder(columns.get(), column, -1));
             }),
@@ -295,6 +309,7 @@ export async function editDataTable(
               align: "left",
               sortable: true,
               valueType: "text",
+              template: false,
             },
           ]);
           validate();
@@ -327,7 +342,19 @@ export async function editDataTable(
   });
   validate();
   if ((await dialog.result()) !== true) return null;
-  const resultColumns: DataTableDesignColumn[] = columns.get().map((c) => ({
+  return designFromDrafts(source.get(), persistKey, columns.get(), rows.get());
+}
+
+/** The table layout the editor's drafts make: trimmed text, numbers where a
+ *  column holds them, and a designed cell only for an Items source (static
+ *  rows have no item for a template to show). */
+export function designFromDrafts(
+  source: DataTableDesign["source"],
+  persistKey: string,
+  columns: readonly ColumnDraft[],
+  rows: readonly RowDraft[],
+): DataTableDesign {
+  const resultColumns: DataTableDesignColumn[] = columns.map((c) => ({
     id: c.id,
     header: c.header.trim(),
     ...(c.cell.trim() ? { cell: c.cell.trim() } : {}),
@@ -336,8 +363,9 @@ export async function editDataTable(
     align: c.align,
     sortable: c.sortable,
     ...(c.valueType === "number" ? { valueType: "number" as const } : {}),
+    ...(c.template && source === "items" ? { template: true } : {}),
   }));
-  const resultRows: DataTableDesignRow[] = rows.get().map((row) => ({
+  const resultRows: DataTableDesignRow[] = rows.map((row) => ({
     id: row.id,
     cells: Object.fromEntries(
       resultColumns.map((column) => {
@@ -347,7 +375,7 @@ export async function editDataTable(
     ),
   }));
   return {
-    source: source.get(),
+    source,
     ...(persistKey.trim() ? { persistKey: persistKey.trim() } : {}),
     columns: resultColumns,
     rows: resultRows,

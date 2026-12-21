@@ -18,6 +18,7 @@ export const DataTableColumn = defineValue("DataTableColumn", {
     minWidth: t.optional(t.num),
     maxWidth: t.optional(t.num),
     align: t.optional(t.enum(["left", "right", "center"])),
+    requested: t.optional(t.bool),
   },
   fieldDocs: {
     id: "The column's id (what persisted order, widths and sorting remember).",
@@ -28,5 +29,7 @@ export const DataTableColumn = defineValue("DataTableColumn", {
     minWidth: "The least width a drag leaves it.",
     maxWidth: "The greatest width a drag gives it.",
     align: 'How its cells\' content aligns ("left" by default).',
+    requested:
+      "The program fills the column's cells on request: the table asks for the cell of each row it shows through `onCellNeeded` and gives it back through `onCellReleased` (a row's own `cells` entry for the column is not shown, though it still sorts by its `sortKeys`).",
   },
 });

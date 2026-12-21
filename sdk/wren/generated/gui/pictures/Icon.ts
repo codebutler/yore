@@ -65,7 +65,11 @@ export const Icon = defineClass("Icon", {
     iconName: prop(
       t.string,
       "The named icon in either look (setting it replaces a composite picture).",
-      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" }, reads: t.string },
+      {
+        wren: { get: "return this.getIconName()", set: "this.iconName(value)" },
+        bind: "bindIconName",
+        reads: t.string,
+      },
     ),
     look: prop(
       t.enum(["symbol", "picture"]),
@@ -119,6 +123,15 @@ export const Icon = defineClass("Icon", {
       t.void,
       "The named icon in either look (setting it replaces a composite picture).",
       { fluent: true, nowait: true },
+    ),
+    bindIconName: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`iconName()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "iconName", signal) {|v| this.iconName(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getIconName: method(
       {},

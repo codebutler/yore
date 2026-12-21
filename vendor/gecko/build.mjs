@@ -10,9 +10,9 @@ import { createHash } from "node:crypto";
 import { writeDisc } from "../../scripts/lib/write-disc.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const wrapperRef = "632f3f5d2f4306d87e14c33a7e5cd0f87c1178ea";
-const release = "surf-gecko-candidate-9c32d59";
-const archiveHash = "dd7c69a001bea434e896c13f702c7e65bf34ca8d61aff7c7b1b48de1588d1d64";
+const wrapperRef = "fecb0c99c1b02b16c9a8c4f5573cc4134c9bab6e";
+const release = "surf-gecko-candidate-fecb0c9";
+const archiveHash = "6435b2f835748529d179bfab894070f739ea4f62ae20240480694e46fa374ddd";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const scratch = mkdtempSync(join(tmpdir(), "yore-gecko-module-"));
 const checkout = process.argv[2] || join(scratch, "source");

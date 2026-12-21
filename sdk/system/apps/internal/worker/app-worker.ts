@@ -1403,15 +1403,25 @@ function resolveAbortArgs(args: readonly unknown[]): {
   };
 }
 
+// A failure crosses to main as its parts, so main rebuilds an error that
+// still tells a cancel (`code: "CANCELLED"`, an `AbortError`) from a failure
+// and shows the user its message, not its stack (launch-failure.ts).
 function postRpcError(to: number, error: unknown): void {
   const message = String((error as { message?: unknown } | null | undefined)?.message ?? error);
-  const errorCode: string | undefined =
-    error instanceof YoreError && typeof error.code === "string" ? error.code : undefined;
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const errorCode: string | undefined = typeof code === "string" ? code : undefined;
+  const errorName =
+    error instanceof Error && error.name !== "Error" && error.name !== "YoreError"
+      ? error.name
+      : undefined;
+  const errorStack = error instanceof Error ? error.stack : undefined;
   post({
     kind: "reply",
     to,
     error: message,
     ...(errorCode !== undefined ? { errorCode } : {}),
+    ...(errorName !== undefined ? { errorName } : {}),
+    ...(errorStack !== undefined ? { errorStack } : {}),
   });
 }
 
@@ -1537,11 +1547,7 @@ function handleMessage(message: MainMessage): void {
       void handleInit(message)
         .catch((error: unknown) => releaseServicesAfterFailure(error))
         .catch((error: unknown) => {
-          post({
-            kind: "reply",
-            to: message.seq,
-            error: String((error as { stack?: unknown } | null | undefined)?.stack ?? error),
-          });
+          postRpcError(message.seq, error);
         });
       return;
     case "frame-mailbox":

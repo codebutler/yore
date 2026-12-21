@@ -28,6 +28,7 @@ import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
+import { launchFailureReported } from "../../../sdk/system/apps/internal/launch-failure.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
 /** What the app was launched to open: `localStorage["yore.native.openDebug"]
@@ -257,6 +258,8 @@ function runOpenRequests(pkg: AppPackage) {
     },
     (error: unknown, request: OpenRequest) => {
       console.error("[macos-app] open failed", request, error);
+      // An app that could not start has shown its launch alert already.
+      if (launchFailureReported(error)) return;
       notify(
         `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
       );

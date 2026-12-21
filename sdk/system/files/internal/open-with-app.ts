@@ -7,6 +7,8 @@
 import { propertyAt } from "../../../std/record.ts";
 import { APPS, loadAppModule } from "../../apps.ts";
 import { type DialogParent, alertDialog } from "../../dialog.ts";
+import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
+import { isLaunchCancellation, launchFailureReported } from "../../apps/internal/launch-failure.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -59,7 +61,14 @@ export async function openWithApp(
     );
     return;
   }
-  const mod = await loadAppModule(appId);
+  let mod;
+  try {
+    mod = await loadAppModule(appId);
+  } catch (error) {
+    // The app itself could not start: the launch alert says which and why.
+    reportLaunchFailure({ id: appId, label: app.label || appId }, error);
+    return;
+  }
   if (typeof mod.openFile !== "function") {
     showOpenError(
       `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
@@ -75,7 +84,8 @@ export async function openWithApp(
     // show here): say so like the two refusals above, rather than letting the
     // rejection reach the crash screen. A cancelled install is the user's own
     // choice, not a failure.
-    if (error && typeof error === "object" && "code" in error && error.code === "CANCELLED") return;
+    // A launch the app made itself that failed was shown already.
+    if (isLaunchCancellation(error) || launchFailureReported(error)) return;
     const reason = error instanceof Error ? error.message : String(error);
     showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
   }

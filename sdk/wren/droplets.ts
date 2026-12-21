@@ -60,6 +60,7 @@ import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { notRespondingSheet } from "./not-responding.ts";
+import { reportLaunchFailure } from "../system/apps/internal/launch-alert.ts";
 import { YoreError } from "../std/errors.ts";
 import {
   dropletStem,
@@ -537,8 +538,15 @@ export async function openPathsWithDroplet(
   const id =
     dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]) ||
     inodeRegisteredAs(tileEntry.id);
-  if (!id || !propertyAt(APPS, id)) return;
-  const mod = await loadAppModule(id);
+  const app = id ? propertyAt(APPS, id) : undefined;
+  if (!id || !app) return;
+  let mod: Awaited<ReturnType<typeof loadAppModule>>;
+  try {
+    mod = await loadAppModule(id);
+  } catch (error) {
+    reportLaunchFailure({ id, label: app.label || id }, error);
+    throw error;
+  }
   for (const p of paths) {
     const s = await vfsStat(p).catch(() => null);
     if (s) {

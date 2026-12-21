@@ -29,6 +29,7 @@ const SWATCHES: Readonly<Record<AccentId, Omit<AccentSwatch, "id">>> = {
   orange: { label: "Orange", rgb: [220, 125, 40] },
   yellow: { label: "Yellow", rgb: [220, 185, 40] },
   green: { label: "Green", rgb: [45, 155, 80] },
+  lagoon: { label: "Lagoon", rgb: [91, 131, 232] },
   gray: { label: "Gray", rgb: [125, 130, 140] },
 };
 

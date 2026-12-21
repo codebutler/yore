@@ -61,6 +61,9 @@ EXACT_KEEP = frozenset(
         "research/emoji.html",
         # Yoremoji inventory/map (emoji glyphs render from fonts/Yoremoji.ttf, not SVGs).
         "img/icons/yore/yoremoji/emoji-map.json",
+        # Dotto emoji inventory/map and license (glyphs render from fonts/DottoEmoji.ttf, not SVGs).
+        "img/icons/dotto/emoji-map.json",
+        "img/icons/dotto/LICENSE",
         # Curated developer docs fetched at runtime by apps/help/store.ts (DEV_DOCS).
         "docs/cross-app-scripting.md",
         "docs/buzz-scripting.md",
@@ -93,6 +96,7 @@ KEEP_PREFIXES = (
 # Non-web / offline build / native-desktop-only subtrees inside PUBLIC_TOP.
 EXCLUDED_PREFIXES = (
     "data/omnia/",  # Offline source texts used to build the Omnia CD-ROM ISO
+    "img/icons/dotto/",  # Source SVGs compiled into fonts/DottoEmoji.ttf (emoji-map.json and LICENSE are in EXACT_KEEP)
     "img/icons/yore/yoremoji/",  # Source SVGs compiled into fonts/Yoremoji.ttf (emoji-map.json is in EXACT_KEEP)
     "sdk/platform/native/yore-native/",  # Rust/C++ crate for compiled macOS/iOS app
     "sdk/wren/gen/",  # Offline Wren bindings generator

@@ -7,7 +7,7 @@ import type {
   SkiaPath as Path,
   SkiaSvgDocument,
 } from "./skia-api.ts";
-import { iconAsset, LUMINANCE_ICONS } from "./icon-assets.ts";
+import { iconAsset, lagoonTintMask, lagoonIconAsset, LUMINANCE_ICONS } from "./icon-assets.ts";
 import { decodeIconCommands, paintIconCommands } from "./icon-commands.mjs";
 import { SkiaMasks } from "./skia-masks.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
@@ -47,6 +47,7 @@ export class SkiaIcons {
      *  grid, as the DOM's icon canvases snap to `devicePixelRatio`; snapping
      *  to whole canvas units instead leaves uneven strokes at 2x. */
     private readonly rasterScale: () => number = () => 1,
+    private readonly lagoon: () => boolean = () => false,
   ) {
     this.#masks = new SkiaMasks<string>(
       kit,
@@ -198,6 +199,13 @@ export class SkiaIcons {
   }
   draw(canvas: Canvas, name: string, rect: Rect, color: RgbColor): void {
     if (this.#disposed) throw new Error("Icon painter is disposed");
+    const sprite = this.lagoon() ? lagoonIconAsset(name) : undefined;
+    if (sprite) {
+      this.drawAsset(canvas, sprite, rect, color, false, true);
+      const tint = lagoonTintMask(name);
+      if (tint) this.drawAsset(canvas, tint, rect, color);
+      return;
+    }
     const asset = iconAsset(name);
     if (!asset) {
       if (!this.#unknown.has(name)) {
@@ -209,7 +217,14 @@ export class SkiaIcons {
     this.drawAsset(canvas, asset, rect, color, LUMINANCE_ICONS.has(name.replace(/^px-/, "")));
   }
 
-  drawAsset(canvas: Canvas, asset: string, rect: Rect, color: RgbColor, luminance = false): void {
+  drawAsset(
+    canvas: Canvas,
+    asset: string,
+    rect: Rect,
+    color: RgbColor,
+    luminance = false,
+    fullColor = false,
+  ): void {
     if (this.#disposed) throw new Error("Icon painter is disposed");
     if (!luminance && asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
       if (!this.#masks.has(asset) && !this.#failed.has(asset)) {
@@ -235,11 +250,17 @@ export class SkiaIcons {
     let paint: Paint | null = null;
     let saved = false;
     try {
-      tint = kit.ColorFilter.MakeBlend(kit.Color(...color.rgb, color.opacity), kit.BlendMode.SrcIn);
-      luma = luminance ? kit.ColorFilter.MakeLuma() : null;
-      filter = luma ? kit.ColorFilter.MakeCompose(tint, luma) : tint;
       layer = new kit.Paint();
-      layer.setColorFilter(filter);
+      if (fullColor) layer.setAlphaf(color.opacity);
+      else {
+        tint = kit.ColorFilter.MakeBlend(
+          kit.Color(...color.rgb, color.opacity),
+          kit.BlendMode.SrcIn,
+        );
+        luma = luminance ? kit.ColorFilter.MakeLuma() : null;
+        filter = luma ? kit.ColorFilter.MakeCompose(tint, luma) : tint;
+        layer.setColorFilter(filter);
+      }
       paint = new kit.Paint();
       canvas.save();
       saved = true;
@@ -257,7 +278,7 @@ export class SkiaIcons {
             artwork.image,
             kit.LTRBRect(0, 0, artwork.image.width(), artwork.image.height()),
             kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
-            kit.FilterMode.Linear,
+            fullColor ? kit.FilterMode.Nearest : kit.FilterMode.Linear,
             kit.MipmapMode.None,
             paint,
           );

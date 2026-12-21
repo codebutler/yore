@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { ColorFilter, Paint, Path } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { ICON_ASSETS } from "./icon-assets.ts";
+import { ICON_ASSETS, lagoonIconAsset } from "./icon-assets.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { SkiaMasks } from "./skia-masks.ts";
 
@@ -187,6 +187,43 @@ test("filters and layer paint are released when layer setup fails", async () => 
     paintPrototype.setColorFilter = originalSetColorFilter;
     paintPrototype.delete = originalPaintDelete;
     filterPrototype.delete = originalFilterDelete;
+    icons.dispose();
+    surface.dispose();
+  }
+});
+
+test("Lagoon sprites keep their source colors and follow live accent changes", async () => {
+  let lagoon = true;
+  const icons = new SkiaIcons(kit, readIcon, undefined, { rasterizeSvg }, undefined, () => lagoon);
+  const surface = requireFixture(kit.MakeSurface(48, 48), "expected a sprite surface");
+  try {
+    for (const name of Object.keys(ICON_ASSETS)) {
+      const sprite = lagoonIconAsset(name);
+      if (sprite) await icons.load(sprite);
+    }
+    await preload(icons, "github");
+    const sample = () => {
+      const canvas = surface.getCanvas();
+      canvas.clear(kit.TRANSPARENT);
+      icons.draw(canvas, "px-github", ICON_RECT, RED);
+      return Array.from(
+        requireFixture(
+          canvas.readPixels(4, 4, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "expected a sprite pixel",
+        ),
+      );
+    };
+    // The fixture decodes a white pixel for both SVGs. Only the mask takes RED.
+    expect(sample()).toEqual([255, 255, 255, 255]);
+    lagoon = false;
+    expect(sample()).toEqual([255, 0, 0, 255]);
+  } finally {
     icons.dispose();
     surface.dispose();
   }

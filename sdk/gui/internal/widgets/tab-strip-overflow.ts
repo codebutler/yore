@@ -14,8 +14,15 @@
 // only once they are at their minimum width and still do not fit.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { initializeMobileShell } from "../../../platform/mobile.ts";
 import type { MenuItem } from "../menu-engine.ts";
-import { hiddenTabs, tabOverflow, type TabOverflowResult } from "../tab-overflow.ts";
+import {
+  hiddenTabs,
+  shouldScrollTabStrip,
+  tabOverflow,
+  type TabOverflowResult,
+} from "../tab-overflow.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import { toolButtonRows, Button } from "./button.ts";
 import type { Widget } from "./widget.ts";
 
@@ -52,6 +59,9 @@ export interface TabStripOverflowOptions {
   readonly selected: () => number;
   /** Selects a tab — the strip's own path, so its change callbacks run. */
   readonly activate: (index: number) => void;
+  /** Prefer horizontal touch scrolling (keeping full tab labels) over hiding
+   *  tabs behind `»` when the strip is narrow (e.g. connected property sheets). */
+  readonly scrollOnNarrow?: boolean;
 }
 
 export class TabStripOverflow {
@@ -61,6 +71,8 @@ export class TabStripOverflow {
   #first = 0;
   #measuring = false;
   #disposed = false;
+  #scrollMode = false;
+  #tabsNoShrink = false;
 
   constructor(opts: TabStripOverflowOptions) {
     this.#opts = opts;
@@ -74,6 +86,7 @@ export class TabStripOverflow {
    *  these tabs out (a Segmented that changed its look). */
   dispose(): void {
     this.#disposed = true;
+    this.#setScrollMode(false);
     this.#button?.dispose();
     this.#button = null;
   }
@@ -83,10 +96,51 @@ export class TabStripOverflow {
     return this.#button;
   }
 
+  /** Whether horizontal scroll mode is currently active on the strip. */
+  get scrolling(): boolean {
+    return this.#scrollMode;
+  }
+
   /** Reflow when this tab's size changes (a live title, a badge, a font that
    *  finished loading). */
   watch(tab: Widget): void {
     tab.onResize(() => {});
+  }
+
+  #setScrollMode(active: boolean): void {
+    if (this.#scrollMode === active) return;
+    this.#scrollMode = active;
+    const kernel = widgetKernel(this.#opts.strip);
+    if (active) {
+      kernel.layout({ overflowX: "auto" });
+      kernel.paint({ scrollbar: "none" });
+    } else {
+      kernel.layout({ overflowX: undefined });
+      kernel.paint({ scrollbar: undefined });
+    }
+  }
+
+  #setTabsNoShrink(tabs: readonly OverflowTab[], on: boolean): void {
+    if (!on && !this.#tabsNoShrink) return;
+    const changed = this.#tabsNoShrink !== on;
+    this.#tabsNoShrink = on;
+    for (const tab of tabs) {
+      widgetKernel(tab.widget).layout({ shrink: on ? 0 : undefined });
+    }
+    if (changed && this.#opts.strip.lifecycle === "mounted") {
+      this.#opts.strip.flush();
+    }
+  }
+
+  #revealSelected(tabs: readonly OverflowTab[]): void {
+    const idx = this.#opts.selected();
+    const target = idx >= 0 ? tabs[idx]?.widget : undefined;
+    if (!target || target.lifecycle !== "mounted") return;
+    try {
+      target.scrollIntoView("nearest");
+    } catch {
+      // renderer without scroll-into-view support
+    }
   }
 
   /** Measure the tabs and show the run that fits. Synchronous, so a caller
@@ -99,7 +153,36 @@ export class TabStripOverflow {
     try {
       for (const tab of tabs) tab.widget.hidden(false);
       this.#button?.hidden(true);
-      if (!tabs.length) return;
+      if (!tabs.length) {
+        this.#setScrollMode(false);
+        return;
+      }
+      const host = strip.measure();
+      const preferScroll = shouldScrollTabStrip(
+        host.width,
+        initializeMobileShell(),
+        Boolean(this.#opts.scrollOnNarrow),
+      );
+      if (preferScroll) {
+        this.#setTabsNoShrink(tabs, true);
+        const rects = tabs.map((tab) => tab.widget.measure());
+        const firstRect = requiredAt(rects, 0, "Measured tab rectangle");
+        const gap =
+          rects.length > 1
+            ? Math.max(0, requiredAt(rects, 1, "Measured tab rectangle").left - firstRect.right)
+            : 0;
+        const total =
+          rects.reduce((sum, rect) => sum + rect.width, 0) + gap * Math.max(0, rects.length - 1);
+        const needsScroll = total > host.width + 0.5;
+        this.#setScrollMode(needsScroll);
+        this.#first = 0;
+        if (needsScroll) this.#revealSelected(tabs);
+        dbg(strip.id, why, { mode: "scroll", needsScroll, width: host.width, total });
+        return;
+      }
+
+      this.#setScrollMode(false);
+      this.#setTabsNoShrink(tabs, false);
       // Measure from the start: a strip the focus scrolled would shift the
       // first tab off its inset. Best effort: a renderer that cannot scroll
       // this node still measures it.
@@ -108,7 +191,6 @@ export class TabStripOverflow {
       } catch {
         // not a scroll container
       }
-      const host = strip.measure();
       const rects = tabs.map((tab) => tab.widget.measure());
       const firstRect = requiredAt(rects, 0, "Measured tab rectangle");
       const inset = Math.max(0, firstRect.left - host.left);
@@ -152,6 +234,7 @@ export class TabStripOverflow {
       // tab and no » button.
       for (const tab of tabs) tab.widget.hidden(false);
       this.#button?.hidden(true);
+      this.#setScrollMode(false);
     } finally {
       this.#measuring = false;
     }

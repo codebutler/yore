@@ -30,6 +30,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import type { PageEntry } from "./driver.ts";
 
 interface FindState {
@@ -77,16 +78,24 @@ export function closeFind(entry: PageEntry): void {
 // border, letter-spacing) still comes from the adopted base sheet, so only the
 // declarations the app sheet actually contributed are restated here.
 
-const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
-
-const panelButton = (label?: string) =>
-  (label === undefined ? new Button() : new Button().text(label))
-    .minW(0)
-    .h(22)
-    .padX(8)
+const fieldStyle = (i: Input, mobile: boolean) =>
+  i
+    .grow()
+    .minW(80)
+    .h(mobile ? 36 : 22)
+    .padX(mobile ? 8 : 6)
     .padY(0)
     .codeFont()
-    .size(12)
+    .size(mobile ? 14 : 12);
+
+const panelButton = (mobile: boolean, label?: string) =>
+  (label === undefined ? new Button() : new Button().text(label))
+    .minW(mobile && label === undefined ? 36 : 0)
+    .h(mobile ? 36 : 22)
+    .padX(mobile ? 10 : 8)
+    .padY(0)
+    .codeFont()
+    .size(mobile ? 13 : 12)
     .border(accent(0.35))
     .background(bgButton())
     .foreground(fg(0.85))
@@ -94,6 +103,7 @@ const panelButton = (label?: string) =>
     .hover(new Style().background(accent(0.1)));
 
 function mountPanel(entry: PageEntry): FindState {
+  const mobile = isMobile();
   const hidden = signal(true);
   const caseSensitive = signal(false);
 
@@ -103,31 +113,36 @@ function mountPanel(entry: PageEntry): FindState {
   const search = new SearchField({ placeholder: "Find" })
     .grow()
     .minW(80)
-    .h(22)
-    .padX(6)
+    .h(mobile ? 36 : 22)
+    .padX(mobile ? 8 : 6)
     .padY(0)
     .gap(4)
     .codeFont()
-    .size(12)
+    .size(mobile ? 14 : 12)
     .border(accent(0.4))
     .background(bgInput());
-  const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
+  const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"), mobile);
   const count = new Text()
     .text("0/0")
     .minW(44)
     .align("right")
     .codeFont()
-    .size(11)
+    .size(mobile ? 12 : 11)
     .foreground(fg(0.6));
 
-  const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
-  const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
-  const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
-  const replOne = panelButton("Replace");
-  const replAll = panelButton("Replace all");
-  const caseToggle = new Checkbox("Match case").codeFont().size(11).foreground(fg(0.7));
+  const prevBtn = panelButton(mobile)
+    .tooltip("Previous (Shift+Enter)")
+    .child(new Icon("chevron-up"));
+  const nextBtn = panelButton(mobile).tooltip("Next (Enter)").child(new Icon("chevron-down"));
+  const closeBtn = panelButton(mobile).tooltip("Close (Esc)").child(new Icon("cancel"));
+  const replOne = panelButton(mobile, "Replace");
+  const replAll = panelButton(mobile, "Replace all");
+  const caseToggle = new Checkbox("Match case")
+    .codeFont()
+    .size(mobile ? 12 : 11)
+    .foreground(fg(0.7));
 
-  const row = () => new Box().flexRow().items("center").gap(4);
+  const row = () => new Box().flexRow().flexWrap("wrap").items("center").gap(4);
   const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);
   const row2 = row().children([replace, replOne, replAll, caseToggle]);
 

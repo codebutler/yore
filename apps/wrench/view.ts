@@ -294,6 +294,7 @@ import {
 } from "./connect.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { LangClass, LangMember } from "../../sdk/wren/language/types.ts";
 
@@ -534,6 +535,11 @@ const WRENCH_DEFAULT_LAYOUT = [
       [160, 1, 260],
     ),
   ),
+);
+
+const WRENCH_MOBILE_LAYOUT = ["toolbox", "outline", "explorer", "properties"].reduce(
+  (layout, panel) => closePanel(layout, panel),
+  WRENCH_DEFAULT_LAYOUT,
 );
 
 /** How long the project must be still before every file's problems are
@@ -5485,7 +5491,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
   });
 
-  const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
+  const mobileDock = isMobile();
+  const dock = new DockLayout({
+    persistKey: mobileDock ? "wrench.dock.mobile" : "wrench.dock",
+    defaultLayout: mobileDock ? WRENCH_MOBILE_LAYOUT : WRENCH_DEFAULT_LAYOUT,
+  })
     .panel({
       id: "toolbox",
       title: "Toolbox",

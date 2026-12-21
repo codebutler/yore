@@ -64,6 +64,7 @@ export class TabStripFill<T extends string> {
       activate: (index) => {
         this.#activate(index);
       },
+      scrollOnNarrow: variant === "connected" || variant === "connected-bottom",
     });
     // Synchronous, so a key that selects a tab past the edge can focus it.
     this.#own(

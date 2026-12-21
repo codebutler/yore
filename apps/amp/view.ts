@@ -22,6 +22,7 @@ import {
   Text,
   Button,
 } from "../../sdk/gui/toolkit.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
 
@@ -57,6 +58,7 @@ export function buildControlsView(window: Window, opts: ControlsOpts): ViewHandl
 
 function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const { store, driver, cb } = opts;
+  const mobile = isMobile();
 
   // ── display grid ──────────────────────────────────────────────────────────
   const timeCur = new Text()
@@ -124,7 +126,17 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: Button): Button =>
-    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).background(bgWindow());
+    mobile
+      ? b
+          .size(12)
+          .letterSpacing(0.04)
+          .padX(7)
+          .padY(5)
+          .minW(34)
+          .minH(30)
+          .lineHeight(1)
+          .background(bgWindow())
+      : b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).background(bgWindow());
 
   const muteBtn = miniBtn(new Button().look("tool"))
     .tooltip("Mute")
@@ -134,7 +146,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onClick(() => cb.onToggleMute());
 
   const volSlider = new Slider({ min: 0, max: 100 })
-    .w(100)
+    .w(mobile ? 76 : 100)
     .tooltip("Volume")
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
     .onInput((v) => {
@@ -177,18 +189,20 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // Icon child, NOT ToolButton.icon(): the `icon` attribute mode maps to the
   // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
+  const transportBtnSize = mobile ? 38 : 32;
+  const applyTransportTouch = (b: Button): Button =>
+    mobile ? b.minW(transportBtnSize).minH(36).padX(6).padY(6) : b.minW(transportBtnSize);
   const iconBtn = (icon: string, tip: string, onClick: () => unknown): Button =>
-    new Button().look("tool").child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
+    applyTransportTouch(
+      new Button().look("tool").child(new Icon(icon)).tooltip(tip).onClick(onClick),
+    );
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
   );
   const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
-  const shuffleBtn = new Button()
-    .look("tool")
-    .child(new Icon("shuffle"))
-    .minW(32)
+  const shuffleBtn = applyTransportTouch(new Button().look("tool").child(new Icon("shuffle")))
     .bindPressed(store.shuffle)
     .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
@@ -198,19 +212,13 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .size(9)
     .foreground(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
-  const repeatBtn = new Button()
-    .look("tool")
-    .child(new Icon("repeat"))
-    .minW(32)
+  const repeatBtn = applyTransportTouch(new Button().look("tool").child(new Icon("repeat")))
     .child(repeatOne)
     .bindPressed(computed(() => store.repeatMode.get() !== "off"))
     .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
-  const catBtn = new Button()
-    .look("tool")
-    .child(new Icon("cat-pixel"))
-    .minW(32)
+  const catBtn = applyTransportTouch(new Button().look("tool").child(new Icon("cat-pixel")))
     .tooltip("Cat Mode")
     .bindPressed(store.isCatMode)
     .bindEnabled(computed(() => !store.audioMode.get()))
@@ -219,13 +227,13 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const transport = new Box()
     .flexRow()
     .items("center")
-    .gap(4)
+    .gap(mobile ? 3 : 4)
     .child(iconBtn("prev", "Previous", () => cb.onPrev()))
     .child(playBtn)
     .child(pauseBtn)
     .child(iconBtn("stop", "Stop", () => cb.onStop()))
     .child(iconBtn("next", "Next", () => cb.onNext()))
-    .child(new Box().w(10))
+    .child(new Box().w(mobile ? 4 : 10))
     .child(iconBtn("eject", "Open File…", () => cb.onEject()))
     .child(new Spacer())
     .child(shuffleBtn)

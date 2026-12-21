@@ -48,8 +48,9 @@ type HitResult =
 
 function pointerId(sample: DesktopPointerSample): number {
   const id = sample.pointerId ?? 1;
-  if (!Number.isSafeInteger(id) || id < 0)
-    throw new Error("Desktop pointer id must be a non-negative safe integer");
+  // WebIDL PointerEvent.pointerId is a signed 32-bit `long`; WebKit/iOS Safari
+  // assigns negative touch pointer IDs in practice.
+  if (!Number.isSafeInteger(id)) throw new Error("Desktop pointer id must be a safe integer");
   return id;
 }
 
@@ -279,8 +280,7 @@ export class DesktopInputRouter {
   /** Physical capture loss for one pointer. No hit test or fabricated sample. */
   cancelPointer(id: number): void {
     this.#assertLive();
-    if (!Number.isSafeInteger(id) || id < 0)
-      throw new Error("Desktop pointer id must be a non-negative safe integer");
+    if (!Number.isSafeInteger(id)) throw new Error("Desktop pointer id must be a safe integer");
     this.#pointerOperations.delete(id);
     const roots: DesktopInputRootReceipt[] = [];
     const route = this.#pointerRoutes.get(id);

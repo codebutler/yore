@@ -45,6 +45,9 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
@@ -186,6 +189,7 @@ function buildEnginePromise() {
     import("../../sdk/system/windows/toolkit-app.ts"),
   ]).then(([tk]) => ({
     Box: tk.Box,
+    Button: tk.Button,
     Image: tk.Image,
     Icon: tk.Icon,
     WebView: tk.WebView,
@@ -206,25 +210,27 @@ function buildEnginePromise() {
 
 function buildShell(tk: Engine): Promise<Shell> {
   return promiseFrom(() => {
-    const { Box, Icon, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
+    const { Box, Button, Icon, Overlay, accent, fg, bgWindow, rgb, viewportWidth } = tk;
+    const mobile = isMobile();
+    const environment = desktopEnvironment();
 
     const surface = new Overlay()
       .backdrop(0.18, 0.45)
       .controlId("yore-quick-look")
-      .z(800)
+      .z(Z_LAYERS.taskbar + 100)
       .flexCol()
       .items("center")
       .justify("center")
       .onBackdropPress(() => {
         closeQuickLook();
       })
-      .open(desktopEnvironment());
+      .open(environment);
 
     const panel = new Box()
       .flexCol()
       .background(bgWindow())
       .foreground(fg())
-      .w(viewportWidth(80))
+      .w(viewportWidth(mobile ? 94 : 80))
       .maxW(720)
       .maxH("78vh")
       .border(accent(), 2)
@@ -232,6 +238,17 @@ function buildShell(tk: Engine): Promise<Shell> {
         { color: rgb(0, 0, 0, 0.25), offsetX: 0, offsetY: 24, blur: 64, spread: 0 },
         { color: accent(0.18), offsetX: 8, offsetY: 8, blur: 0, spread: 0 },
       ]);
+
+    if (mobile) {
+      const syncMobileBounds = () => {
+        const wa = workingArea();
+        const waH = Math.max(200, wa.bottom - wa.top - 24);
+        surface.padT(wa.top + 8).padBSafeArea(8);
+        panel.maxH(waH);
+      };
+      syncMobileBounds();
+      surface.own(environment.services.geometry.subscribe(syncMobileBounds));
+    }
 
     // Structural rules come from .yore-glyph in base.css — only size vars are
     // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
@@ -251,13 +268,35 @@ function buildShell(tk: Engine): Promise<Shell> {
 
     const header = new Box()
       .flexRow()
+      .items("center")
       .gap(10)
       .padX(12)
-      .padY(10)
+      .padY(mobile ? 6 : 10)
       .flexNone()
       .borderBottom(accent(0.4))
       .background(accent(0.08));
     header.children([glyphBox, titleWrap]);
+    if (mobile) {
+      const closeBtn = new Button()
+        .type("button")
+        .controlId("yore-quick-look-close")
+        .flexNone()
+        .minW(44)
+        .minH(44)
+        .w(44)
+        .h(44)
+        .p(0)
+        .inlineFlex()
+        .items("center")
+        .justify("center")
+        .ariaLabel("Close Quick Look")
+        .child(new Icon("close").w(18).h(18))
+        .onClick((event) => {
+          event.consume();
+          closeQuickLook();
+        });
+      header.padR(6).child(closeBtn);
+    }
 
     // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
     // zero basis): the panel has no fixed height (only a max-height cap), so

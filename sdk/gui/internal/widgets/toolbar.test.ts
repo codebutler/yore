@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
+import { Segmented } from "./segmented.ts";
 import { Select } from "./select.ts";
 import { Spacer } from "./spacer.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
@@ -195,24 +196,81 @@ test("an overflow row runs its button; an app's own visibility still rules", asy
   await actionCompletion;
 });
 
-test("overflow stops at a child with no menu form", () => {
+test("buttons overflow past non-overflowable controls and fall back to horizontal scroll when still too wide", async () => {
   const renderer = new RowRenderer();
   const select = new Select();
   const a = new Button().look("tool").icon("a").tooltip("a");
-  const toolbar = new Toolbar().children([
-    a,
-    new Button().look("tool").icon("b").tooltip("b"),
-    select,
-  ]);
+  const b = new Button().look("tool").icon("b").tooltip("b");
+  const toolbar = new Toolbar().children([a, b, select]);
   renderer.toolbar = toolbar;
   renderer.width = 40;
   widgetKernel(toolbar).mount(renderer, "root");
   renderer.emit({ type: "resize", id: toolbar.id, width: 40, height: 30 });
-  // The select is last and cannot become a row: nothing overflows.
-  expect(toolbar.childNodes.slice(0, 3)).toEqual([a, toolbar.childNodes[1], select]);
+  // Both buttons overflow past the trailing select into the » menu; the select stays on the bar.
+  const visible = (toolbar.childNodes as Widget[]).filter((n) => !n.isHidden());
+  expect(visible[0]).toBe(select);
   const more = toolbar.childNodes.at(-1) as Button;
   expect(widgetKernel(more).state.semantics.label).toBe("More");
+  expect(more.isHidden()).toBe(false);
+  const rows = await sourceRows(
+    requiredFixtureValue(
+      toolButtonMenuRow(more).items,
+      "buttons overflow past non-overflowable controls requires toolButtonMenuRow(more).items",
+    ),
+  );
+  expect(rows.map((row) => row.label)).toEqual(["a", "b"]);
+  // Select + » still exceed 40px, so horizontal scroll fallback engages rather than clipping.
+  expect(widgetKernel(toolbar).state.layout.overflowX).toBe("auto");
+
+  // Widening clears the scroll fallback and brings buttons back.
+  renderer.width = 200;
+  renderer.emit({ type: "resize", id: toolbar.id, width: 200, height: 30 });
   expect(more.isHidden()).toBe(true);
+  expect(widgetKernel(toolbar).state.layout.overflowX).toBeUndefined();
+});
+
+test("Segmented controls serialize into radio items in the » overflow menu", async () => {
+  const renderer = new RowRenderer();
+  const view = signal<"list" | "icons" | "columns">("list");
+  const seg = new Segmented(
+    [
+      { value: "list", icon: "bulletlist", label: "List view" },
+      { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
+    ],
+    { variant: "icons" },
+  )
+    .bindValue(view)
+    .onChange((v) => {
+      view.set(v);
+    });
+  const field = new Select();
+  const toolbar = new Toolbar().children([field, seg]);
+  renderer.toolbar = toolbar;
+  renderer.width = 50;
+  widgetKernel(toolbar).mount(renderer, "root");
+  renderer.emit({ type: "resize", id: toolbar.id, width: 50, height: 30 });
+  const more = toolbar.childNodes.at(-1) as Button;
+  expect(more.isHidden()).toBe(false);
+  const rows = await sourceRows(
+    requiredFixtureValue(
+      toolButtonMenuRow(more).items,
+      "Segmented overflow requires toolButtonMenuRow(more).items",
+    ),
+  );
+  expect(rows.map((r) => ({ label: r.label, indicator: r.indicator, current: r.current }))).toEqual(
+    [
+      { label: "List view", indicator: "radio", current: true },
+      { label: "Icon view", indicator: "radio", current: false },
+      { label: "Column view", indicator: "radio", current: false },
+    ],
+  );
+  await requiredProperty(
+    requiredFixtureValue(rows[2], "Segmented overflow requires third row"),
+    "action",
+    "Segmented overflow requires action",
+  ).action();
+  expect(view.get()).toBe("columns");
 });
 
 test("a field after the last spacer stays pinned; the buttons before it overflow", async () => {

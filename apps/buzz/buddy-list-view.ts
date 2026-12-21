@@ -21,6 +21,7 @@ import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile, isTouch } from "../../sdk/system/environment.ts";
 import { STATUS_LABEL, meetingText } from "./buzz-model.ts";
 import { now } from "../../sdk/std/time.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
@@ -343,12 +344,13 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .child(new Text().style("inline").text(meeting)),
       );
 
+    const touch = isTouch();
     const row = new Box()
       .flexRow()
       .items("center")
       .gap(6)
       .padX(8)
-      .padY(2)
+      .padY(touch ? 6 : 2)
       .size(14)
       .foreground(fg(greyed ? 0.6 : 0.85))
       .cursor("pointer")
@@ -358,6 +360,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .child(avatar(target.pubkey, 16))
       .child(new Badge().dot(7).background(DOT_BG[dotBucket] ?? null))
       .child(textCol);
+    if (touch) row.minH(42);
     if (greyed) row.opacity(0.65);
 
     // Warn badge (async decay level).
@@ -378,39 +381,90 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
         .bindText(computed(() => String(warn.get()) + "%"))
         .bindVisible(computed(() => warn.get() > 0)),
     );
+    if (touch) {
+      row.child(
+        new Button()
+          .look("ghost")
+          .minW(34)
+          .h(34)
+          .padX(4)
+          .flexNone()
+          .ariaLabel(`Actions for ${target.screenName || target.pubkey}`)
+          .tooltip("More actions")
+          .child(new Icon("more-horizontal").w(16).h(16))
+          .onClick((e) => {
+            e.consume();
+            selected.set(target.pubkey);
+            return runBuddyAction(() =>
+              cb.onBuddyContext(target, { x: e.bounds.left, y: e.bounds.bottom }),
+            );
+          }),
+      );
+    }
 
     row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
     row.onRightClick((e) => {
       return runBuddyAction(() => cb.onBuddyContext(target, { x: e.x, y: e.y }));
     });
-    row.onClick(() => {
+    row.onClick((e) => {
       selected.set(target.pubkey);
+      if ((e.pointerType === "touch" || isMobile()) && e.clickCount === 1) {
+        return runBuddyAction(() => cb.onOpenIm(target.pubkey));
+      }
+      return undefined;
     });
     return row;
   }
 
   function roomRow(item: RoomListItem): Box {
+    const touch = isTouch();
     const row = new Box()
       .flexRow()
       .items("center")
       .gap(6)
       .padX(8)
-      .padY(2)
+      .padY(touch ? 6 : 2)
       .size(14)
       .foreground(fg(0.85))
       .cursor("pointer")
       .hover(new Style().background(accent(0.1)))
       .child(new Icon(item.isPrivate ? "lock" : "hash").foreground(accent(0.8)).w(14))
-      .child(new Text().style("inline").text(item.label))
+      .child(new Text().style("inline").grow().minW(0).ellipsis().text(item.label))
       .child(
         new Text()
           .style("inline")
+          .flexNone()
           .size(11)
           .foreground(fg(0.5))
           .text(item.count ? "(" + String(item.count) + ")" : ""),
       );
+    if (touch) {
+      row.minH(42).child(
+        new Button()
+          .look("ghost")
+          .minW(34)
+          .h(34)
+          .padX(4)
+          .flexNone()
+          .ariaLabel(`Actions for ${item.label}`)
+          .tooltip("Room actions")
+          .child(new Icon("more-horizontal").w(16).h(16))
+          .onClick((e) => {
+            e.consume();
+            return runBuddyAction(() =>
+              cb.onRoomContext(item.slug, { x: e.bounds.left, y: e.bounds.bottom }),
+            );
+          }),
+      );
+    }
     row.onDoubleClick(() => cb.onOpenRoom(item.slug));
     row.onRightClick((e) => runBuddyAction(() => cb.onRoomContext(item.slug, { x: e.x, y: e.y })));
+    row.onClick((e) => {
+      if ((e.pointerType === "touch" || isMobile()) && e.clickCount === 1) {
+        return runBuddyAction(() => cb.onOpenRoom(item.slug));
+      }
+      return undefined;
+    });
     return row;
   }
 

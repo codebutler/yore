@@ -97,6 +97,9 @@ const LOOK_MEMBERS = [
   "opacity",
   "tooltip",
   "ariaLabel",
+  "backing",
+  "pixelated",
+  "imageRendering",
   "variant",
   "look",
   "iconName",
@@ -110,10 +113,10 @@ const LOOK_MEMBERS = [
 
 describe("shipped .wap apps keep their looks in the designer", () => {
   for (const path of WAPS) {
-    test(`${path.split("/").slice(-2).join("/")}: no form code sets a look on a designed control`, () => {
+    test(`${path.split("/").slice(-2).join("/")}: no form or UserControl code sets a look on a designed control`, () => {
       const project = load(path);
       const found: string[] = [];
-      for (const form of project.forms) {
+      for (const form of [...project.forms, ...project.userControls]) {
         const receivers = ["this", ...form.doc.controls.map((c) => c.name)];
         const look = new RegExp(
           `\\b(${receivers.join("|")})\\.(${LOOK_MEMBERS.join("|")})\\s*(\\(|=(?!=))`,
@@ -135,7 +138,7 @@ describe("shipped .wap apps store only what Properties shows", () => {
     test(`${path.split("/").slice(-2).join("/")}: every stored value is a row of its control`, () => {
       const project = load(path);
       const found: string[] = [];
-      for (const form of project.forms)
+      for (const form of [...project.forms, ...project.userControls])
         for (const control of form.doc.controls) {
           if (!BUILTIN_CONTROLS.has(control.type)) continue;
           const rows = new Set(BUILTIN_CONTROLS.type(control.type).props.map((row) => row.key));

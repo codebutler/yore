@@ -62,6 +62,7 @@ interface Selection {
 }
 
 const TILE_SIZE = 32;
+const TILE_SIZE_MOBILE = 44;
 const TILE_GAP = 4;
 const TILE_BACKGROUND = accent(0.03);
 const TILE_BORDER = transparent();
@@ -382,8 +383,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
   }
 
+  const tileSize =
+    (environmentOf(cx.window).services.pointer?.coarse?.() ?? false) ? TILE_SIZE_MOBILE : TILE_SIZE;
   const grid = new TileGrid()
-    .tileSize(TILE_SIZE, TILE_SIZE)
+    .tileSize(tileSize, tileSize)
     .tileGap(TILE_GAP)
     .tileInset(8)
     .overscan(200);

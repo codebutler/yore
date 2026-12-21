@@ -23,6 +23,7 @@ import { itemAt } from "../../../std/array.ts";
 // reads/writes; we do not patch CSSOM.
 
 import { Z_LAYERS } from "../../z-bands.ts";
+import { desktopWorkArea, type DesktopRect } from "../../desktop-area.ts";
 import { syncWindowDisplay } from "./window-display.ts";
 import { syncHostedWindowFilter } from "./window-host-filter.ts";
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
@@ -2063,6 +2064,35 @@ export function disposeWindowHost(win: HTMLElement | null | undefined) {
   if (host) tearDownHost(host);
 }
 
+/** Resolve `.yore-desktop`'s pinned rectangle inside the screen host so desktop
+ *  icons respect working-area insets (such as the top mobile taskbar) instead
+ *  of sitting at `top: 0`. */
+export function desktopLayerRect(
+  vw: number,
+  vh: number,
+  workArea: DesktopRect | null,
+  dock: { readonly edge: "top" | "bottom" | "left" | "right"; readonly thickness: number } | null,
+): DesktopRect {
+  if (workArea && workArea.width > 0 && workArea.height > 0) {
+    const left = Math.max(0, Math.min(vw, workArea.left));
+    const top = Math.max(0, Math.min(vh, workArea.top));
+    return {
+      left,
+      top,
+      width: Math.max(1, Math.min(vw - left, workArea.width)),
+      height: Math.max(1, Math.min(vh - top, workArea.height)),
+    };
+  }
+  if (dock && dock.thickness > 0) {
+    const t = dock.thickness;
+    if (dock.edge === "top") return { left: 0, top: t, width: vw, height: Math.max(1, vh - t) };
+    if (dock.edge === "bottom") return { left: 0, top: 0, width: vw, height: Math.max(1, vh - t) };
+    if (dock.edge === "left") return { left: t, top: 0, width: Math.max(1, vw - t), height: vh };
+    return { left: 0, top: 0, width: Math.max(1, vw - t), height: vh };
+  }
+  return { left: 0, top: 0, width: vw, height: vh };
+}
+
 /**
  * `position:fixed` / `inset:0` layers collapse or mis-anchor inside a
  * layoutsubtree canvas (the canvas is the containing block). Pin full-bleed
@@ -2084,11 +2114,14 @@ function pinDesktopLayers(host: HostCanvas) {
   }
   const desktop = host.querySelector<HTMLElement>(".yore-desktop");
   if (desktop) {
+    const rect = desktopLayerRect(vw, vh, desktopWorkArea(), _taskbarDock);
     desktop.style.position = "absolute";
-    desktop.style.left = "0";
-    desktop.style.top = "0";
-    desktop.style.width = `${String(vw)}px`;
-    desktop.style.height = `${String(vh)}px`;
+    desktop.style.left = `${String(rect.left)}px`;
+    desktop.style.top = `${String(rect.top)}px`;
+    desktop.style.right = "auto";
+    desktop.style.bottom = "auto";
+    desktop.style.width = `${String(rect.width)}px`;
+    desktop.style.height = `${String(rect.height)}px`;
   }
   applyTaskbarHostFrame();
 }
@@ -2141,6 +2174,7 @@ export function installDesktopHost(): HostCanvas | null {
   syncBackingStore(host, window.innerWidth || 1, window.innerHeight || 1);
   syncSize();
   window.addEventListener("resize", syncSize);
+  window.visualViewport?.addEventListener("resize", syncSize);
 
   host.onpaint = (ev) => {
     if (screenPaintIsOffDesktopOnly(ev)) return;
@@ -2171,7 +2205,8 @@ export function setHostedTaskbarDock(
 ): void {
   if (!Number.isFinite(thickness) || thickness < 1) return;
   _taskbarDock = { edge, thickness };
-  applyTaskbarHostFrame();
+  if (_screenHost?.isConnected) pinDesktopLayers(_screenHost);
+  else applyTaskbarHostFrame();
 }
 
 /** The docked taskbar's box in the current viewport. */

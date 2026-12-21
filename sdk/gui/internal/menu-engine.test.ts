@@ -598,3 +598,150 @@ test("a third-level submenu continues left when its parent flipped left near the
     host.environment.dispose();
   }
 });
+
+test("touch drags scroll menus without activating on press, while taps activate on release", async () => {
+  const host = recordingEnvironment(390, false);
+  const chosen: string[] = [];
+  try {
+    openMenu(
+      {
+        x: 20,
+        y: 20,
+        items: [
+          { label: "First", action: () => chosen.push("first") },
+          { label: "Second", action: () => chosen.push("second") },
+        ],
+      },
+      host.environment,
+    );
+    await settleMenu();
+    host.scheduler.flush();
+    const scene = new RetainedScene(
+      requireFixture(host.renderer.mounts[0], "expected root menu mount").root,
+    );
+    for (const batch of host.renderer.batches) scene.apply(batch);
+    const findRow = (label: string) => {
+      const ids: string[] = [];
+      scene.walk((node) => {
+        if (node.state.content.text === label) ids.push(node.id);
+      });
+      for (let at: string | null = ids.at(-1) ?? null; at !== null; at = scene.get(at).parent) {
+        const node = scene.get(at);
+        if (node.state.semantics.role === "menuitem") return node;
+      }
+      throw new Error(`no row for ${label}`);
+    };
+    const bounds = { left: 0, top: 0, right: 160, bottom: 44, width: 160, height: 44 };
+    const touchEvent = (
+      id: string,
+      phase: "down" | "move" | "up",
+      clientY: number,
+      pointerId = 7,
+    ) => ({
+      type: "pointer" as const,
+      id,
+      phase,
+      pointerId,
+      pointerType: "touch" as const,
+      primary: true,
+      button: 0,
+      buttons: phase === "up" ? 0 : 1,
+      clientX: 40,
+      clientY,
+      movementX: 0,
+      movementY: 0,
+      pressure: phase === "up" ? 0 : 1,
+      bounds,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+    const firstRow = findRow("First");
+    // Touch press + vertical scroll drag (>= 8px) must NOT activate.
+    host.renderer.emit(touchEvent(firstRow.id, "down", 100));
+    expect(chosen).toEqual([]);
+    host.renderer.emit(touchEvent(firstRow.id, "move", 120));
+    host.renderer.emit(touchEvent(firstRow.id, "up", 120));
+    expect(chosen).toEqual([]);
+
+    // Clean touch tap (< 8px movement) activates on release.
+    host.renderer.emit(touchEvent(firstRow.id, "down", 100, 8));
+    expect(chosen).toEqual([]);
+    host.renderer.emit(touchEvent(firstRow.id, "up", 103, 8));
+    expect(chosen).toEqual(["first"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("narrow menus drill down submenus in-place with a sticky back header and Esc/Left back nav", async () => {
+  const host = recordingEnvironment(390, false);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) =>
+    request.type === "measure-layout" ? rect(0, 0, 180, 120) : command(tree, request);
+  const chosen: string[] = [];
+  try {
+    openMenu(
+      {
+        x: 20,
+        y: 20,
+        items: [
+          {
+            label: "Sort By",
+            items: [
+              { label: "Name", action: () => chosen.push("name") },
+              { label: "Date", action: () => chosen.push("date") },
+            ],
+          },
+          { label: "Refresh", shortcut: "Ctrl+R", action: () => chosen.push("refresh") },
+        ],
+      },
+      host.environment,
+    );
+    await settleMenu();
+    host.scheduler.flush();
+    // Width clamped to viewport minus gutters (390 - 16 = 374).
+    expect(host.renderer.mounts.length).toBe(1);
+    const collectTexts = () => {
+      const scene = new RetainedScene(
+        requireFixture(host.renderer.mounts[0], "expected root mount").root,
+      );
+      for (const batch of host.renderer.batches) scene.apply(batch);
+      const texts: string[] = [];
+      scene.walk((node) => {
+        if (typeof node.state.content.text === "string" && node.state.content.text)
+          texts.push(node.state.content.text);
+      });
+      return texts;
+    };
+    expect(collectTexts()).toContain("Sort By");
+    expect(collectTexts()).toContain("Refresh");
+
+    // ArrowRight drills into submenu inside the SAME single surface (no second mount).
+    host.keyboard.dispatch(arrowRight);
+    await settleMenu();
+    host.scheduler.flush();
+    expect(host.renderer.mounts.length).toBe(1);
+    const subTexts = collectTexts();
+    expect(subTexts).toContain("◂");
+    expect(subTexts).toContain("Sort By");
+    expect(subTexts).toContain("Name");
+    expect(subTexts).toContain("Date");
+    expect(subTexts).not.toContain("Refresh");
+
+    // Escape returns to parent menu instead of dismissing the whole menu.
+    host.keyboard.dispatch({ ...arrowRight, key: "Escape", code: "Escape" });
+    await settleMenu();
+    host.scheduler.flush();
+    expect(collectTexts()).toContain("Refresh");
+    expect(collectTexts()).not.toContain("Name");
+
+    // Drill in again and pick the first submenu item ("Name") with Enter.
+    host.keyboard.dispatch(arrowRight);
+    await settleMenu();
+    host.keyboard.dispatch({ ...arrowRight, key: "Enter", code: "Enter" });
+    await settleMenu();
+    expect(chosen).toEqual(["name"]);
+  } finally {
+    host.environment.dispose();
+  }
+});

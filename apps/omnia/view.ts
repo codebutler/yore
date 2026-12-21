@@ -22,9 +22,9 @@ import {
   Sidebar,
   SplitView,
   type SidebarGroup,
-  autoLength,
   fr,
   px,
+  accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
@@ -87,6 +87,8 @@ function omniaView(cx: ViewCx): {
   // the reader shows the Home landing or a section entry.
   let active: Section = encyclopedia;
   const modeSig = signal<"home" | "section">("home");
+  const mobileReading = signal(false);
+  const mobileHeaderTitle = signal("Section");
   const railValue = signal("home");
   const selectedId = signal<string | null>(null);
   const activeLetter = signal("A"); // which letter the browse list is showing
@@ -128,6 +130,7 @@ function omniaView(cx: ViewCx): {
       host.clearEntry();
       content.showEmpty();
     }
+    if (MOBILE) mobileReading.set(false);
     void renderList();
   });
 
@@ -188,8 +191,8 @@ function omniaView(cx: ViewCx): {
     .items("stretch") // classic default (no align-items on the strip)
     .flexWrap("wrap")
     .flexNone()
-    .gap(1)
-    .p(4)
+    .gap(MOBILE ? 3 : 1)
+    .p(MOBILE ? 6 : 4)
     .borderBottom(fg(0.15));
   for (const L of LETTERS) {
     letters.child(
@@ -197,10 +200,11 @@ function omniaView(cx: ViewCx): {
         .look("ghost")
         .text(L)
         .growAuto()
-        .minW(18)
-        .padY(1)
-        .padX(0)
-        .size(13)
+        .minW(MOBILE ? 30 : 18)
+        .minH(MOBILE ? 30 : 0)
+        .padY(MOBILE ? 4 : 1)
+        .padX(MOBILE ? 4 : 0)
+        .size(MOBILE ? 14 : 13)
         .lineHeight(1.2)
         .noBorder()
         .background(transparent())
@@ -225,16 +229,22 @@ function omniaView(cx: ViewCx): {
   // washes, accent(0.25) instead of accent(0.2) for selected) — converging
   // onto ListRow is the fix, not something to preserve.
   const keyOf = (entry: Entry) => entry.id ?? entry.word ?? entry.label;
+  const rowHeight = MOBILE ? 36 : 26;
   const vlist = new ListView<string>()
     .noBorder()
-    .virtual({ estimateSize: 26 })
+    .virtual({ estimateSize: rowHeight })
     .bindValue(computed(() => selectedId.get()))
     .onChange((key) => {
       const entry = items.get().find((candidate) => keyOf(candidate) === key);
       if (entry) void openEntry(entry);
     })
     .onRowNeeded(({ index, row }) => {
-      row.rule().h(26).boxBorder().lineHeight(px(17)).ellipsis();
+      row
+        .rule()
+        .h(rowHeight)
+        .boxBorder()
+        .lineHeight(px(rowHeight - 9))
+        .ellipsis();
       row.child(new Text(items.get()[index]?.label ?? "").style("inline").ellipsis());
     })
     .bindRows(
@@ -290,15 +300,86 @@ function omniaView(cx: ViewCx): {
   const isHome = computed(() => modeSig.get() === "home");
   let main: Widget;
   if (MOBILE) {
-    // The 3 panes always stack in a single column regardless of Home/section
-    // (the classic app's mobile layout behaved the same — one 1fr column for
-    // both states), so there's nothing to toggle here.
+    // Mobile drill-down:
+    //  • Home: compact horizontal section strip + Home splash (listCol hidden).
+    //  • Section list: compact section strip + full-height listCol.
+    //  • Article reader: `‹ Back` header + full-height content.pane.
+    const showList = computed(() => modeSig.get() === "section" && !mobileReading.get());
+    const showContent = computed(() => modeSig.get() === "home" || mobileReading.get());
+    const showSectionStrip = computed(() => !mobileReading.get());
+
+    const sectionItems: Array<{ id: string; label: string }> = [
+      { id: "home", label: "Home" },
+      ...SECTIONS.map((s) => ({ id: s.key, label: s.label })),
+    ];
+    const sectionStrip = new Box()
+      .flexRow()
+      .flexNone()
+      .items("center")
+      .gap(4)
+      .padX(6)
+      .padY(5)
+      .scrollX()
+      .borderBottom(fg(0.15))
+      .bindVisible(showSectionStrip)
+      .children(
+        sectionItems.map((sec) =>
+          new Button(sec.label)
+            .look("ghost")
+            .flexNone()
+            .h(34)
+            .padX(10)
+            .rounded(4)
+            .size(13)
+            .border(fg(0.14))
+            .bindBackground(computed(() => (railValue.get() === sec.id ? accent() : transparent())))
+            .bindForeground(computed(() => (railValue.get() === sec.id ? bgWindow() : fg(0.85))))
+            .onClick(() => {
+              railValue.set(sec.id);
+              void selectSection(sec.id);
+            }),
+        ),
+      );
+
+    const readerBackBar = new Box()
+      .flexRow()
+      .flexNone()
+      .items("center")
+      .gap(6)
+      .padX(6)
+      .padY(4)
+      .borderBottom(fg(0.15))
+      .bindVisible(mobileReading)
+      .children([
+        new Button("‹ Back")
+          .look("ghost")
+          .flexNone()
+          .h(34)
+          .padX(10)
+          .size(13)
+          .ariaLabel("Back to list")
+          .onClick(() => {
+            mobileReading.set(false);
+          }),
+        new Text()
+          .grow()
+          .minW(0)
+          .size(13)
+          .foreground(fg(0.7))
+          .ellipsis()
+          .bindText(mobileHeaderTitle),
+      ]);
+
+    listCol.grow().minW(0).minH(0).noBorder().bindVisible(showList);
+    content.pane.grow().minW(0).minH(0).bindVisible(showContent);
+
     main = new Box()
+      .flexCol()
       .grow()
+      .minW(0)
       .minH(0)
-      .gridTracks([fr(1)])
-      .gridRows([autoLength(), autoLength(), fr(1)])
-      .child(sidebar)
+      .child(sectionStrip)
+      .child(readerBackBar)
       .child(listCol)
       .child(content.pane);
   } else {
@@ -373,6 +454,10 @@ function omniaView(cx: ViewCx): {
   async function openEntry(entry: Entry): Promise<void> {
     modeSig.set("section");
     selectedId.set(entry.id ?? entry.word ?? null);
+    if (MOBILE) {
+      mobileHeaderTitle.set(entry.label || active.label);
+      mobileReading.set(true);
+    }
     const token = ++reqToken;
     const { title, html } = await active.loadEntry(entry);
     if (token !== reqToken) return; // superseded
@@ -456,6 +541,7 @@ function omniaView(cx: ViewCx): {
   }
 
   async function selectSection(key: string): Promise<void> {
+    if (MOBILE) mobileReading.set(false);
     if (key === "home") {
       selectedId.set(null);
       setQuery("");
@@ -485,6 +571,7 @@ function omniaView(cx: ViewCx): {
 
   async function renderHome(): Promise<void> {
     modeSig.set("home");
+    if (MOBILE) mobileReading.set(false);
     railValue.set("home");
     ++reqToken;
     host.clearEntry();

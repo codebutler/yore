@@ -1,5 +1,6 @@
 // Semantic defaults shared by renderer implementations. DOM projects these
 // values into its recipe stylesheet; raster renderers resolve the same values.
+import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
 import { focusRingOutline } from "./focus-ring.ts";
 import type {
   FocusRingPlacement,
@@ -620,8 +621,8 @@ const FIELD_BORDER = {
 /** A disabled text field: dimmed, and the not-allowed cursor. */
 const FIELD_DISABLED = { opacity: 0.55, cursor: "not-allowed" } as const satisfies PaintState;
 
-/** Phone mode (the browser shell's mobile layout): editable fields and
- * standard dialog buttons sized for a fingertip. */
+/** Phone mode (the browser shell's mobile layout): standard interactive
+ *  controls sized for a fingertip. Both DOM and Skia consume these values. */
 export const MOBILE_CONTROL_DEFAULTS = {
   field: {
     layout: {
@@ -638,7 +639,217 @@ export const MOBILE_CONTROL_DEFAULTS = {
     },
     paint: { typography: { size: 16 } },
   },
+  button: {
+    layout: {
+      padding: { top: 8, right: 16, bottom: 8, left: 16 },
+      minHeight: { unit: "px", value: 40 },
+    },
+    paint: {},
+  },
+  toolButton: {
+    layout: {
+      padding: { top: 6, right: 10, bottom: 6, left: 10 },
+      minWidth: { unit: "px", value: 36 },
+      minHeight: { unit: "px", value: 36 },
+    },
+    paint: {},
+  },
+  select: {
+    layout: {
+      padding: { top: 10, right: 26, bottom: 10, left: 12 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: { typography: { size: 16 } },
+  },
+  tab: {
+    layout: {
+      padding: { top: 8, right: 14, bottom: 8, left: 14 },
+      minHeight: { unit: "px", value: 38 },
+    },
+    paint: {},
+  },
+  segmentedItem: {
+    layout: {
+      padding: { top: 8, right: 14, bottom: 8, left: 14 },
+      minHeight: { unit: "px", value: 38 },
+    },
+    paint: {},
+  },
+  checkControl: {
+    layout: {
+      minHeight: { unit: "px", value: CHECK_CONTROL_DEFAULTS.mobile.rowMinHeight },
+      gap: CHECK_CONTROL_DEFAULTS.mobile.gap,
+    },
+    paint: {},
+  },
+  listRow: {
+    layout: {
+      padding: { top: 10, right: 12, bottom: 10, left: 12 },
+      minHeight: { unit: "px", value: 44 },
+    },
+    paint: {},
+  },
 } as const satisfies Record<string, { layout: LayoutState; paint: PaintState }>;
+
+function hasAuthoredPadding(layout: LayoutState): boolean {
+  return (
+    layout.padding !== undefined ||
+    layout.paddingTop !== undefined ||
+    layout.paddingRight !== undefined ||
+    layout.paddingBottom !== undefined ||
+    layout.paddingLeft !== undefined
+  );
+}
+
+function hasAuthoredVerticalPadding(layout: LayoutState): boolean {
+  return (
+    layout.padding !== undefined ||
+    layout.paddingTop !== undefined ||
+    layout.paddingBottom !== undefined
+  );
+}
+
+/** Apply phone touch-target defaults after recipe resolution. Authored values
+ *  always keep precedence, including explicit dimensions, padding, or typography. */
+export function phoneControlStyle(
+  kind: WidgetKind,
+  resolved: { layout: LayoutState; paint: PaintState },
+  authored: { layout: LayoutState; paint: PaintState },
+  options?: { readonly compoundCheckControl?: boolean },
+): { layout: LayoutState; paint: PaintState } {
+  if (kind === "text-field" || kind === "text-area") {
+    return phoneTextControlStyle(kind, resolved, authored);
+  }
+  if ((kind === "checkbox" || kind === "radio") && options?.compoundCheckControl) {
+    const check = MOBILE_CONTROL_DEFAULTS.checkControl;
+    const minHeight =
+      authored.layout.minHeight !== undefined || authored.layout.height !== undefined
+        ? resolved.layout.minHeight
+        : check.layout.minHeight;
+    const gap =
+      authored.layout.gap === undefined || authored.layout.gap === CHECK_CONTROL_DEFAULTS.gap
+        ? check.layout.gap
+        : resolved.layout.gap;
+    return {
+      layout: {
+        ...resolved.layout,
+        align: authored.layout.align ?? "center",
+        minHeight,
+        gap,
+      },
+      paint: resolved.paint,
+    };
+  }
+  const recipe = authored.paint.recipe ?? resolved.paint.recipe;
+  if (!recipe) return resolved;
+
+  const hasExplicitHeight =
+    authored.layout.minHeight !== undefined || authored.layout.height !== undefined;
+  const hasExplicitWidth =
+    authored.layout.minWidth !== undefined || authored.layout.width !== undefined;
+
+  if (recipe === "button" || recipe === "tint-button" || recipe === "ghost-button") {
+    const button = MOBILE_CONTROL_DEFAULTS.button;
+    return {
+      layout: {
+        ...resolved.layout,
+        padding: hasAuthoredPadding(authored.layout)
+          ? resolved.layout.padding
+          : button.layout.padding,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : button.layout.minHeight,
+      },
+      paint: resolved.paint,
+    };
+  }
+  if (recipe === "tool-button") {
+    const tool = MOBILE_CONTROL_DEFAULTS.toolButton;
+    return {
+      layout: {
+        ...resolved.layout,
+        padding: hasAuthoredPadding(authored.layout)
+          ? resolved.layout.padding
+          : tool.layout.padding,
+        minWidth: hasExplicitWidth ? resolved.layout.minWidth : tool.layout.minWidth,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : tool.layout.minHeight,
+      },
+      paint: resolved.paint,
+    };
+  }
+  if (recipe === "select") {
+    const select = MOBILE_CONTROL_DEFAULTS.select;
+    return {
+      layout: {
+        ...resolved.layout,
+        // Select's constructor authors `padR(3)` for its trailing caret icon, so
+        // preserve explicit vertical/left padding while letting phone padding
+        // lift unauthored sides.
+        padding: hasAuthoredVerticalPadding(authored.layout)
+          ? resolved.layout.padding
+          : select.layout.padding,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : select.layout.minHeight,
+      },
+      paint: {
+        ...resolved.paint,
+        typography: {
+          ...resolved.paint.typography,
+          size: authored.paint.typography?.size ?? select.paint.typography.size,
+        },
+      },
+    };
+  }
+  if (
+    recipe === "tab" ||
+    recipe === "tab-subtle" ||
+    recipe === "tab-connected" ||
+    recipe === "tab-connected-bottom"
+  ) {
+    const tab = MOBILE_CONTROL_DEFAULTS.tab;
+    const connected = recipe === "tab-connected" || recipe === "tab-connected-bottom";
+    return {
+      layout: {
+        ...resolved.layout,
+        // Connected tabs encode a +2px selected overhang via semanticSelectedLayout
+        // padding; keep that geometry intact and lift via minHeight.
+        padding:
+          connected || hasAuthoredPadding(authored.layout)
+            ? resolved.layout.padding
+            : tab.layout.padding,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : tab.layout.minHeight,
+      },
+      paint: resolved.paint,
+    };
+  }
+  if (recipe === "segmented-item" || recipe === "segmented-pill-item") {
+    const seg = MOBILE_CONTROL_DEFAULTS.segmentedItem;
+    const pill = recipe === "segmented-pill-item";
+    return {
+      layout: {
+        ...resolved.layout,
+        padding:
+          pill || hasAuthoredPadding(authored.layout)
+            ? resolved.layout.padding
+            : seg.layout.padding,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : seg.layout.minHeight,
+      },
+      paint: resolved.paint,
+    };
+  }
+  if (recipe === "list-row") {
+    const row = MOBILE_CONTROL_DEFAULTS.listRow;
+    // Plain rows (ListViewRow.plain()) explicitly zero paddingTop/Bottom to
+    // hug transcript lines; leave them compact.
+    if (authored.layout.paddingTop === 0 && authored.layout.paddingBottom === 0) return resolved;
+    return {
+      layout: {
+        ...resolved.layout,
+        padding: hasAuthoredPadding(authored.layout) ? resolved.layout.padding : row.layout.padding,
+        minHeight: hasExplicitHeight ? resolved.layout.minHeight : row.layout.minHeight,
+      },
+      paint: resolved.paint,
+    };
+  }
+  return resolved;
+}
 
 /** Apply phone field defaults after recipe resolution. Authored values keep
  * precedence, including a caller's explicit typography or padding. */

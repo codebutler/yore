@@ -24,6 +24,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
@@ -37,6 +38,8 @@ export interface CalendarViewOpts {
   onSelectView: (name: ViewName) => void;
   onToday: () => unknown;
   onNewEvent: () => unknown;
+  onPrev?: () => unknown;
+  onNext?: () => unknown;
   onFilterChange: (active: Set<string>) => void;
   onNewCalendar: () => unknown;
   onShareCalendar: (id: string) => unknown;
@@ -66,7 +69,9 @@ interface CalendarViewControls {
 }
 
 function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewControls {
-  const viewSig = signal<ViewName>("month");
+  const mobile = isMobile();
+  const viewSig = signal<ViewName>(mobile ? "day" : "month");
+  const railOpen = signal(false);
   const calendarSig = signal<CalendarFolder[]>([]);
   const hiddenSig = signal<ReadonlySet<string>>(new Set());
   const syncingSig = signal<ReadonlySet<string>>(new Set());
@@ -84,14 +89,20 @@ function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewContr
       viewSig.set(value);
     })
     .onChange((value) => {
+      if (mobile) railOpen.set(false);
       opts.onSelectView(value);
     })
-    // Fixed width so the four pill segments render equal (they `.grow()`),
-    // and a hair of left margin so the strip isn't flush against the frame.
-    .w(300)
-    .flexNone()
+    .minW(236)
     .mL(2);
-  const title = new Text().style("inline").weight(700).size(16).foreground(fg(0.9)).align("center");
+  if (!mobile) tabs.flexNone();
+  const title = new Text()
+    .style("inline")
+    .weight(700)
+    .size(mobile ? 15 : 16)
+    .foreground(fg(0.9))
+    .align("center")
+    .nowrap()
+    .ellipsis();
   // ── commands ─────────────────────────────────────────────────────────────
   const selectView = (name: ViewName) => {
     viewSig.set(name);
@@ -168,16 +179,20 @@ function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewContr
     "calendar.availability",
   ]);
   window.addToolbarItem(new ToolbarItem("calendar.view", "View").icon("calendar").content(tabs));
-  window.addToolbarItem(new ToolbarItem("calendar.title", "Period").content(title));
+  if (!mobile) {
+    window.addToolbarItem(new ToolbarItem("calendar.title", "Period").content(title));
+  }
   window.toolbar(
-    [
-      "calendar.view",
-      "flexible-space",
-      "calendar.title",
-      "flexible-space",
-      "calendar.today",
-      "calendar.new-event",
-    ],
+    mobile
+      ? ["calendar.view", "flexible-space", "calendar.today", "calendar.new-event"]
+      : [
+          "calendar.view",
+          "flexible-space",
+          "calendar.title",
+          "flexible-space",
+          "calendar.today",
+          "calendar.new-event",
+        ],
     { id: "main" },
   );
 
@@ -321,17 +336,69 @@ function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewContr
     .minH(0)
     .scroll();
 
-  const split = new SplitView(leftRail, viewHost, {
-    mode: "px",
-    axis: "x",
-    persistKey: "calendar.rail.w",
-    defaultPx: 200,
-    min: 150,
-    max: 360,
-  });
-
   const root = window;
-  root.flexCol().fill().background(bgWindow()).foreground(fg()).child(split);
+  if (mobile) {
+    const railToggle = new Button()
+      .look("ghost")
+      .minW(36)
+      .h(36)
+      .padX(6)
+      .flexNone()
+      .ariaLabel("Toggle calendars sidebar")
+      .tooltip("Calendars")
+      .child(new Icon("menu"))
+      .onClick(() => {
+        railOpen.set(!railOpen.get());
+      });
+    const prevBtn = new Button()
+      .look("ghost")
+      .minW(36)
+      .h(36)
+      .padX(6)
+      .flexNone()
+      .ariaLabel("Previous period")
+      .tooltip("Previous")
+      .child(new Icon("chevron-left"))
+      .onClick(() => opts.onPrev?.());
+    const nextBtn = new Button()
+      .look("ghost")
+      .minW(36)
+      .h(36)
+      .padX(6)
+      .flexNone()
+      .ariaLabel("Next period")
+      .tooltip("Next")
+      .child(new Icon("chevron-right"))
+      .onClick(() => opts.onNext?.());
+    const periodBar = new Box()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .padX(6)
+      .padY(4)
+      .flexNone()
+      .background(accent(0.05))
+      .borderBottom(accent(0.2))
+      .children([railToggle, prevBtn, title.grow().minW(0), nextBtn]);
+    const mobileRail = leftRail.grow().minW(0).bindVisible(railOpen);
+    const mobileGrid = viewHost.bindVisible(computed(() => !railOpen.get()));
+    root
+      .flexCol()
+      .fill()
+      .background(bgWindow())
+      .foreground(fg())
+      .children([periodBar, mobileRail, mobileGrid]);
+  } else {
+    const split = new SplitView(leftRail, viewHost, {
+      mode: "px",
+      axis: "x",
+      persistKey: "calendar.rail.w",
+      defaultPx: 200,
+      min: 150,
+      max: 360,
+    });
+    root.flexCol().fill().background(bgWindow()).foreground(fg()).child(split);
+  }
 
   return {
     root,

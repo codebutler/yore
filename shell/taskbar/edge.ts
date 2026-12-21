@@ -17,6 +17,12 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
+import { flagLog } from "../../sdk/platform/perf-debug.ts";
+
+/** `localStorage["yore.taskbar.strutDebug"]="1"` traces the taskbar's strut:
+ *  each size the window system reads and each laid-out size the bar reports
+ *  (`[taskbar-strut]`). */
+const STRUT_DEBUG = "yore.taskbar.strutDebug";
 
 interface TaskbarBounds {
   rect(): { readonly width: number; readonly height: number };
@@ -71,9 +77,14 @@ export function applyEdge(edge: string, { persist = true } = {}): void {
     // 0 automatically. Vertical edges reserve the bar's width; horizontal
     // edges reserve its height.
     size: () => {
-      if (!bar || !barLaidOut) return 0;
+      if (!bar || !barLaidOut) {
+        flagLog(STRUT_DEBUG, "taskbar-strut", "size", next, 0, bar ? "not laid out" : "no bar");
+        return 0;
+      }
       const rect = bar.rect();
-      return isVertical(next) ? rect.width : rect.height;
+      const size = isVertical(next) ? rect.width : rect.height;
+      flagLog(STRUT_DEBUG, "taskbar-strut", "size", next, size, rect.width, rect.height);
+      return size;
     },
   });
 
@@ -93,8 +104,12 @@ export function initEdge(taskbar: TaskbarBounds): Dispose {
   // it, and the window system keeps windows in the new area.
   taskbar.onOwnResize(() => {
     if (bar !== taskbar || ownerToken !== token) return;
+    flagLog(STRUT_DEBUG, "taskbar-strut", "bar resized", taskbar.rect());
     barLaidOut = true;
     strutsChanged();
+    // The work area changed shape, as on a re-dock: floaters and the
+    // desktop's icons re-anchor to it.
+    emit(TOPIC_EDGE, edgeState.get());
   });
   // Mobile is pinned to the top; desktop restores the saved edge.
   // (storage.get's defaultValue param is typed `null`-only, so apply the

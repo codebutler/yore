@@ -7,7 +7,8 @@ import {
   createDesktopWindowSystem,
 } from "../../sdk/system/windows/internal/desktop-window-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { initEdge } from "./edge.ts";
+import { on } from "../../sdk/system/bus.ts";
+import { initEdge, TOPIC_EDGE } from "./edge.ts";
 
 function memory(): KeyValueStorage {
   const values = new Map<string, string>();
@@ -40,6 +41,8 @@ test("the taskbar strut reserves nothing until the bar is laid out, then follows
     scrollY: () => 0,
     subscribe: () => () => {},
   });
+  const edges: unknown[] = [];
+  const stopEdges = on(TOPIC_EDGE, (edge: unknown) => void edges.push(edge));
   let rect = { width: 800, height: 600 };
   const resized: Array<() => void> = [];
   const dispose = initEdge({
@@ -50,14 +53,18 @@ test("the taskbar strut reserves nothing until the bar is laid out, then follows
   });
   try {
     expect(workingArea().height).toBe(600);
+    edges.length = 0;
     rect = { width: 800, height: 28 };
     for (const handler of resized) handler();
     expect(workingArea()).toMatchObject({ top: 0, bottom: 572, height: 572 });
+    // The desktop's icons and the floaters re-anchor to the new work area.
+    expect(edges).toEqual(["bottom"]);
     rect = { width: 800, height: 40 };
     for (const handler of resized) handler();
     expect(workingArea().height).toBe(560);
   } finally {
     dispose();
+    stopEdges();
   }
   expect(workingArea().height).toBe(600);
   stopViewport();

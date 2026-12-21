@@ -1916,7 +1916,20 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   // in place looks right but clicks fall through to the dim.
   if (win.closest(".yore-modal-host")) return null;
   const existing = windowHostOf(win);
-  if (existing) return existing;
+  if (existing) {
+    // A window mounted before the screen host existed was wrapped where it
+    // stood, inside `#content`. installDesktopHost moves `#content` under
+    // the screen host, but the screen composite paints its OWN window-host
+    // children: a host left nested there never paints and is not hit-tested
+    // (#2888: Filer opened during boot sat in the taskbar, invisible). Lift
+    // it to the screen host like a host born there.
+    if (_screenHost && existing.parentElement !== _screenHost) {
+      _screenHost.appendChild(existing);
+      requestHostPaint(existing);
+      requestHostPaint(_screenHost);
+    }
+    return existing;
+  }
 
   // Hosts can adopt a frame that was created before the screen canvas. Give
   // it the same flat, opaque raster setup as a frame born under hosts; its

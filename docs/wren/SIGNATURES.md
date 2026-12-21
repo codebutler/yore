@@ -4508,6 +4508,8 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `autocomplete=(_)` (Wren) — `autocomplete=(value as "on" or "off" or Null)`. Sets whether the browser may offer earlier entries: "on" or "off".
 - `autocapitalize` (Wren) — `autocapitalize as "none" or "sentences" or "words" or "characters" or Null`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `autocapitalize=(_)` (Wren) — `autocapitalize=(value as "none" or "sentences" or "words" or "characters" or Null)`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
+- `autocorrect` (Wren) — `autocorrect as Bool or Null`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `autocorrect=(_)` (Wren) — `autocorrect=(value as Bool or Null)`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
 - `spellcheck` (Wren) — `spellcheck as Bool or Null`. Sets whether misspelled words are underlined.
 - `spellcheck=(_)` (Wren) — `spellcheck=(value as Bool or Null)`. Sets whether misspelled words are underlined.
 - `readOnly` (Wren) — `readOnly as Bool`. Makes the text read-only (or, given false, editable again).
@@ -4527,6 +4529,9 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `autocapitalize()` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize()`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `autocapitalize(_)` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize(value as "none" or "sentences" or "words" or "characters")`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `getAutocapitalize()` → `gui/toolkit.TextControl.getAutocapitalize` — `getAutocapitalize() as "none" or "sentences" or "words" or "characters" or Null`. What an on-screen keyboard capitalizes, or null where the field never said.
+- `autocorrect()` → `gui/toolkit.TextControl.autocorrect` — `autocorrect()`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `autocorrect(_)` → `gui/toolkit.TextControl.autocorrect` — `autocorrect(value as Bool)`. Sets whether an on-screen keyboard may replace words it thinks are misspelled. Turn it off where text must arrive exactly as typed: a command, a path, an address, code. A password field never autocorrects.
+- `getAutocorrect()` → `gui/toolkit.TextControl.getAutocorrect` — `getAutocorrect() as Bool or Null`. Whether an on-screen keyboard may replace words, or null where the field never said.
 - `spellcheck()` → `gui/toolkit.TextControl.spellcheck` — `spellcheck()`. Sets whether misspelled words are underlined.
 - `spellcheck(_)` → `gui/toolkit.TextControl.spellcheck` — `spellcheck(value as Bool)`. Sets whether misspelled words are underlined.
 - `isSpellcheck()` → `gui/toolkit.TextControl.isSpellcheck` — `isSpellcheck() as Bool or Null`. Whether misspelled words are underlined, or null where the field never said.

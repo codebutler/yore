@@ -2094,6 +2094,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("autocomplete" in changes && input) input.autocomplete = changes.autocomplete ?? "";
   if ("autocapitalize" in changes && input)
     setAttribute(input, "autocapitalize", changes.autocapitalize);
+  // Safari's own attribute: "off" stops an on-screen keyboard correcting
+  // words. Absent writes nothing, so a prose field keeps the browser's default.
+  if ("autocorrect" in changes && input)
+    setAttribute(
+      input,
+      "autocorrect",
+      changes.autocorrect === undefined ? undefined : changes.autocorrect ? "on" : "off",
+    );
   if ("spellcheck" in changes && input) input.spellcheck = changes.spellcheck ?? true;
   if ("inputMode" in changes && input) input.inputMode = changes.inputMode ?? "";
   if ("rows" in changes && element instanceof HTMLTextAreaElement) element.rows = changes.rows ?? 2;

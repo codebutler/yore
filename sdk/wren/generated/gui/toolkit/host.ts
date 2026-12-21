@@ -1934,6 +1934,13 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
         const r = o.getAutocapitalize();
         return nul(r);
       },
+      autocorrect: (a, _c) => {
+        o.autocorrect(nul(a.value));
+      },
+      getAutocorrect: (_a, _c) => {
+        const r = o.getAutocorrect();
+        return nul(r);
+      },
       spellcheck: (a, _c) => {
         o.spellcheck(nul(a.value));
       },

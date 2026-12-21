@@ -1,4 +1,10 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
+import {
+  PROSE_TEXT_ENTRY,
+  textEntryForControl,
+  VERBATIM_TEXT_ENTRY,
+  type TextEntryTraits,
+} from "./text-entry.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
 import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
@@ -913,7 +919,8 @@ export interface SkiaTarget {
      *  writes later answers with a promise of whether it took them. */
     writeClipboardRich?(text: string, html: string): boolean | Promise<boolean>;
     emptyRichSelection?(): void;
-    textInput(rect: Rect | null, active?: boolean): void;
+    /** `textEntry` is how the keyboard treats what is typed there. */
+    textInput(rect: Rect | null, active?: boolean, textEntry?: TextEntryTraits): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
@@ -1495,6 +1502,18 @@ export class SkiaTree {
       this.scene.has(id) &&
       ["code-editor", "text-field", "text-area"].includes(this.scene.get(id).kind)
     );
+  }
+
+  /** How the host's keyboard treats what is typed into `id`
+   *  (`text-entry.ts`): verbatim in a code editor or a terminal, a field's
+   *  declared traits, prose anywhere else (rich text, a text canvas). */
+  textEntry(id: WidgetId): TextEntryTraits {
+    if (!this.scene.has(id)) return PROSE_TEXT_ENTRY;
+    const node = this.scene.get(id);
+    if (node.kind === "code-editor" || this.isTerminal(id)) return VERBATIM_TEXT_ENTRY;
+    if (node.kind === "text-field" || node.kind === "text-area")
+      return textEntryForControl(node.state.control);
+    return PROSE_TEXT_ENTRY;
   }
 
   /** A drawn code editor or terminal: it scrolls its document itself, and
@@ -6621,6 +6640,7 @@ export class SkiaTree {
               this.isRichText(pending.id) ||
               this.isTerminal(pending.id) ||
               this.canvasTextInputActive(pending.id)),
+          this.textEntry(pending.id),
         );
       }
     }
@@ -10346,6 +10366,7 @@ export class SkiaWidgetRenderer
             tree.isRichText(id) ||
             tree.isTerminal(id) ||
             tree.canvasTextInputActive(id)),
+        id !== null ? tree.textEntry(id) : undefined,
       );
       if (id !== null && tree.scene.get(id).kind === "code-editor")
         tree.events({ type: "code-editor-focus", id });
@@ -10378,6 +10399,7 @@ export class SkiaWidgetRenderer
           tree.isRichText(id) ||
           tree.isTerminal(id) ||
           tree.canvasTextInputActive(id),
+        tree.textEntry(id),
       );
       tree.inputs.observeFocus({ id, focused: true });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
@@ -10736,6 +10758,7 @@ export class SkiaWidgetRenderer
             tree.editingHost?.textInput(
               tree.layout.has(command.id) ? tree.canvasCaret(command.id) : null,
               tree.canvasTextInputActive(command.id),
+              tree.textEntry(command.id),
             );
           }
           return { type: "none" };
@@ -14203,14 +14226,24 @@ export class SkiaWidgetRenderer
   }
   /** The focused editor, if any. `multiline` is whether a plain Enter types
    * a new line there (a text area, a code editor's document, rich text) —
-   * what the DOM derives from a focused textarea or contenteditable. */
-  editingTarget(): { composing: boolean; caret: Rect | null; multiline: boolean } | null {
+   * what the DOM derives from a focused textarea or contenteditable.
+   * `textEntry` is how the host's keyboard treats what is typed there: a
+   * field's declared traits, verbatim in a code editor or a terminal, prose
+   * in rich text. */
+  editingTarget(): {
+    composing: boolean;
+    caret: Rect | null;
+    multiline: boolean;
+    textEntry: TextEntryTraits;
+  } | null {
     const target = this.#focusedEditor();
     if (target) {
+      const node = target.tree.scene.get(target.id);
       return {
         composing: target.editor.composing,
         caret: target.tree.editorCaret(target.id),
-        multiline: target.tree.scene.get(target.id).kind !== "text-field",
+        multiline: node.kind !== "text-field",
+        textEntry: target.tree.textEntry(target.id),
       };
     }
     const terminal = this.#focusedTerminal();
@@ -14219,6 +14252,7 @@ export class SkiaWidgetRenderer
         composing: terminal.port.composing,
         multiline: true,
         caret: terminal.tree.editorFrame(terminal.id, terminal.port.caret),
+        textEntry: terminal.tree.textEntry(terminal.id),
       };
     const rich = this.#focusedRichText();
     if (rich)
@@ -14226,6 +14260,7 @@ export class SkiaWidgetRenderer
         composing: rich.port.composing,
         caret: rich.tree.richCaret(rich.id),
         multiline: true,
+        textEntry: PROSE_TEXT_ENTRY,
       };
     const canvas = this.#focusedTextCanvas();
     if (canvas) {
@@ -14234,6 +14269,7 @@ export class SkiaWidgetRenderer
         composing: area?.composing ?? false,
         caret: canvas.tree.canvasCaret(canvas.id),
         multiline: false,
+        textEntry: PROSE_TEXT_ENTRY,
       };
     }
     return null;

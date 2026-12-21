@@ -550,6 +550,7 @@ export class AddressField extends Widget {
         // The field box around it wears the ring.
         .focusStyle(new Style().focusRing("none"))
         .spellcheck(false)
+        .autocorrect(false)
         .autocapitalize("none")
         .autocomplete("off")
         .ariaLabel(this.#label)

@@ -99,7 +99,10 @@ export class TerminalSurface {
     );
     this.#canvas.style.display = "block";
     this.#input.setAttribute("aria-label", "Terminal input");
+    // Verbatim (text-entry.ts): an on-screen keyboard must not correct or
+    // capitalize what is typed into a shell.
     this.#input.autocapitalize = "off";
+    this.#input.setAttribute("autocorrect", "off");
     this.#input.spellcheck = false;
     this.#input.style.cssText =
       "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;resize:none;padding:0;border:0";

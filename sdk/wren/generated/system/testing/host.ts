@@ -129,6 +129,9 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
         const r = await o.open(a.name);
         return wrapTestWindow.wrap(r);
       },
+      openUrl: async (a, _c) => {
+        await o.openUrl(a.url);
+      },
     },
     events: {},
   };

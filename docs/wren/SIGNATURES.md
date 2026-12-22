@@ -9568,6 +9568,7 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 The running program a form belongs to.
 
 - `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
+- `openUrl(_)` → `system/testing.TestApp.openUrl` — `openUrl(url as String)`. Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.
 
 ## TestDialog (class, import "system/testing")
 

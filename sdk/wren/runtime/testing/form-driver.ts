@@ -143,6 +143,19 @@ export function frameData(frame: PaintedFrame, raster: Rasterizer): FrameData {
 
 /** Run one step of an action and settle what it queued; a nonzero result
  *  is the program's own runtime error, named by what the test did. */
+/** A URL handed to the running program (`Program.onUrl`): `<scheme>:<rest>`. */
+function openUrlOn(host: ProgramHost, url: string): Promise<void> {
+  const colon = url.indexOf(":");
+  if (colon <= 0) throw new Error(`${url} is not a URL: it needs a scheme, as in "notes:new"`);
+  const intent = {
+    kind: "url",
+    url,
+    scheme: url.slice(0, colon).toLowerCase(),
+    rest: url.slice(colon + 1),
+  } as const;
+  return actOn(host, `open ${url}`, () => host.deliver(intent));
+}
+
 async function actOn(host: ProgramHost, what: string, step: () => Promise<number>): Promise<void> {
   const before = host.vm.errors().length;
   // Settled either way: what a failing handler queued lands before the
@@ -385,6 +398,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       await act(`open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    openUrl: (url) => openUrlOn(host, url),
     dialogStep: (form, step) => {
       queueDialogStep(host, form, step);
     },
@@ -483,6 +497,7 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       await actOn(host, `open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    openUrl: (url) => openUrlOn(host, url),
     dialogStep: (form, step) => {
       queueDialogStep(host, form, step);
     },

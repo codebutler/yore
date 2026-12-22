@@ -1038,8 +1038,11 @@ windows:
         open_(id as String) {
           composing.set(false)
           pickedId.set(id)
-          // A new post opens at its top.
+          // A new post opens at its top, and a phone shows it however it was
+          // opened: a link that arrives while the reader holds another post
+          // changes nothing the Phone Pane row follows.
           articleScroll.scrollTo(0, 0)
+          split.phonePane("second")
           var copy = BeaconView.find(headlines.value, id)
           if (copy != null && picked.value != copy) picked.set(copy)
           if (_news != null) _news.markRead(id, true)
@@ -1355,5 +1358,29 @@ tests:
           form.click("publishButton")
           form.run("copyPostLink")
           Expect.value(Fake.clipboard.read().contains("post")).toEqual(true)
+        }
+        it.should("show a post opened by a link on a phone, even when the reader showed one") {
+          var form = TestRun.open("BeaconWindow")
+          form.run("compose")
+          form.type("postTitle", "First")
+          form.click("publishButton")
+          form.run("copyPostLink")
+          // The shared link wraps the beacon: URL the desktop hands the app.
+          var shared = Fake.clipboard.read()
+          var first = shared[(shared.indexOf("#link=") + 6)..-1]
+          first = first.replace("\%3A", ":").replace("\%3F", "?").replace("\%3D", "=").replace("\%26", "&")
+          form.run("compose")
+          form.type("postTitle", "Second")
+          form.click("publishButton")
+          Expect.value(form["articleTitle"].text).toEqual("Second")
+          // Back to the list (a phone's back bar), then the link arrives.
+          form["split"].phonePane = "first"
+          form.app.openUrl(first)
+          Expect.value(form["articleTitle"].text).toEqual("First")
+          Expect.value(form["split"].phonePane).toEqual("second")
+          // The same post again: still shown.
+          form["split"].phonePane = "first"
+          form.app.openUrl(first)
+          Expect.value(form["split"].phonePane).toEqual("second")
         }
       }

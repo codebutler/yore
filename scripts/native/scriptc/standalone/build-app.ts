@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   symlinkSync,
 } from "node:fs";
@@ -30,7 +31,12 @@ import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
-import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
+import {
+  folderContents,
+  moduleWorkerEntryName,
+  packagedWorkers,
+  type PackagedWorkers,
+} from "./module-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -221,19 +227,48 @@ export async function writeAppPackage(
         "",
       ].join("\n"),
     );
-    const creditAssets = [
-      ...new Set((manifest.credits ?? []).flatMap((credit) => credit.licenseFiles ?? [])),
+    const carried = [manifest, ...companions.map((companion) => APP_TABLE[companion])];
+    const assets = [
+      ...new Set([
+        ...carried.flatMap((each) =>
+          (each?.credits ?? []).flatMap((credit) => credit.licenseFiles ?? []),
+        ),
+        ...carried.flatMap((each) => declaredContent(each?.content ?? [])),
+      ]),
     ].sort();
     return {
       id,
       kind: "manifest",
-      assets: creditAssets,
+      assets,
       bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
     };
   }
   const wap = findWap(id, waps);
   if (wap) return writeWapPackage(id, destination, wap);
   throw new Error("Unknown packaged app: " + id);
+}
+
+/** The repository files a manifest's `content` declares: each file, and
+ *  every file under each folder (`/`). A declared path that does not exist
+ *  fails the build rather than ship an app that fails where it reads it. */
+export function declaredContent(content: readonly string[], root = repository): string[] {
+  const files: string[] = [];
+  for (const path of content) {
+    const folder = path.endsWith("/");
+    const bare = folder ? path.slice(0, -1) : path;
+    const at = resolve(root, bare);
+    if (relative(root, at).startsWith("..") || !bare)
+      throw new Error(`Declared content escapes the repository: ${path}`);
+    if (!existsSync(at)) throw new Error(`Declared content does not exist: ${path}`);
+    const isFolder = statSync(at).isDirectory();
+    if (isFolder !== folder)
+      throw new Error(
+        `Declared content ${path} is a ${isFolder ? "folder: end it with /" : "file: drop the /"}`,
+      );
+    if (folder) files.push(...folderContents(bare, root).files);
+    else files.push(bare);
+  }
+  return files;
 }
 
 /** Shared UI assets every standalone app carries: core font faces, icons
@@ -713,6 +748,38 @@ export function scriptcRefusal(
     : null;
 }
 
+/** What a Bun build of `selected` runs and carries, read from all the app
+ *  code its executable holds (the package and the service bindings it
+ *  reaches): its painter programs, audio tasks, module workers, and the
+ *  files staged beside it (`assets`, repo-relative): the shared UI assets,
+ *  the package's own (credits, declared content, the Wren stdlib), and what
+ *  its code names by URL. */
+export async function packageContents(selected: WrittenPackage) {
+  const graph = [
+    ...selected.bindingEntries,
+    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
+  ];
+  // The painter worker's programs: every app has one at least (the
+  // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
+  // names).
+  const painters = painterWorkerModules(graph);
+  // The audio tasks the app starts (audio-tasks.ts), compiled into its
+  // audio graph worker.
+  const tasks = audioTaskModules(graph);
+  // The module workers the app, its painter programs and its audio tasks
+  // start, each an entry of its own, and the data files they all name.
+  const packaged = packagedWorkers(graph, [...painters, ...tasks]);
+  const assets = [
+    ...new Set([
+      ...sharedUiAssets(),
+      ...selected.assets,
+      ...packaged.files,
+      ...packaged.folders.flatMap((folder) => folder.files),
+    ]),
+  ].sort();
+  return { graph, painters, tasks, packaged, assets };
+}
+
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
 async function writeSource(
@@ -752,22 +819,7 @@ async function writeSource(
   const resources = join(resolve(destination), "resources");
   rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
-  // What the app's code starts and names, read from all the app code its
-  // executable carries: the package and the service bindings it reaches.
-  const graph = [
-    ...selected.bindingEntries,
-    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
-  ];
-  // The painter worker's programs: every app has one at least (the
-  // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
-  // names).
-  const painters = painterWorkerModules(graph);
-  // The audio tasks the app starts (audio-tasks.ts), compiled into its
-  // audio graph worker.
-  const tasks = audioTaskModules(graph);
-  // The module workers the app, its painter programs and its audio tasks
-  // start, each an entry of its own, and the data files they all name.
-  const packaged = packagedWorkers(graph, [...painters, ...tasks]);
+  const { painters, tasks, packaged, assets } = await packageContents(selected);
   let workers: ReadonlyMap<string, string> = new Map();
   if (bun) {
     workers = new Map(
@@ -784,12 +836,7 @@ async function writeSource(
       console.log(
         `[build-app] staging ${folder.path}/: ${String(folder.files.length)} files, ${(folder.bytes / 1048576).toFixed(1)} MB`,
       );
-    stageBundleAssets(repository, resources, [
-      ...sharedUiAssets(),
-      ...selected.assets,
-      ...packaged.files,
-      ...packaged.folders.flatMap((folder) => folder.files),
-    ]);
+    stageBundleAssets(repository, resources, assets);
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers, layout);
     await bundleBunModuleWorkers(

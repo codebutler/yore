@@ -19,6 +19,11 @@ import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { sheetIsReachableOn } from "../../../system/windows/internal/sheet-reachability.ts";
 import { windowAnimationState } from "../../../system/windows/internal/window-state.ts";
+import {
+  closeWindowPresentation,
+  hasWindowPresentation,
+} from "../../../system/windows/internal/window-presentation-state.ts";
+import { windowDeparture } from "../../../system/windows/internal/window-departures.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
@@ -400,12 +405,22 @@ export const waylandWindowHost: WaylandWindowHost = {
   },
   close: (frame) => {
     const win = windowOf(frame);
-    const retirement = environmentOf(win).retirement;
+    const { retirement } = environmentOf(win);
+    // A sheet goes back under its titlebar.
+    if (hasWindowPresentation(win)) {
+      retirement.own(
+        closeWindowPresentation(win).catch(() => {
+          win.dispose();
+        }),
+      );
+      return;
+    }
     retirement.own(
       closeWindow(win).then((closed) => {
         // Refused in the middle of a minimize or a restore. Its program is
         // gone: nothing would ask again.
-        if (!closed && win.lifecycle !== "disposed") win.dispose();
+        if (closed || win.lifecycle !== "mounted") return;
+        if (!windowSystem(win).frameState().closed && !windowDeparture(win)) win.dispose();
       }),
     );
   },

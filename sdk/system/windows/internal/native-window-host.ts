@@ -41,6 +41,7 @@ import { frameHitRegions, frameResizes } from "../../../gui/internal/window-fram
 import type { DesktopRootHost } from "./semantic-window-mounts.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type {
+  SheetMotion,
   WindowPresentationPeer,
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
@@ -534,6 +535,13 @@ export function createNativeWindowHost(
     }
   }
 
+  /** A sheet's parent slides to make room for it. Where the window system
+   *  moves the windows, it does that: here nothing would show for as long. */
+  async function slide(motion: SheetMotion): Promise<void> {
+    if (osFrameGestures) motion.step(1);
+    else await motion.slide();
+  }
+
   function isSheet(record: WindowRecord): boolean {
     return !!record.parent?.sheets.has(record);
   }
@@ -600,10 +608,10 @@ export function createNativeWindowHost(
           .h(rect.height);
       },
       async appear(motion) {
-        if (motion) await motion.slide();
+        if (motion) await slide(motion);
       },
       async dismiss(hide, motion) {
-        if (motion) await motion.slide();
+        if (motion) await slide(motion);
         const receipt = hide();
         return !!receipt?.current() && !receipt.visible;
       },

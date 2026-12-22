@@ -1,4 +1,5 @@
 import type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
+import { normalizeSafeArea, sameSafeArea } from "../viewport.ts";
 export type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
 import { registerWindowPreviews } from "./window-preview.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
@@ -225,7 +226,12 @@ interface InputRootRecord {
 
 function validateGeometry(candidate: SkiaDesktopGeometry): SkiaDesktopGeometry {
   const surfacePixels = Object.freeze({ ...candidate.surfacePixels });
-  const geometry = Object.freeze({ ...candidate.geometry });
+  const geometry = Object.freeze({
+    ...candidate.geometry,
+    ...(candidate.geometry.safeArea
+      ? { safeArea: normalizeSafeArea(candidate.geometry.safeArea) }
+      : {}),
+  });
   if (
     !Number.isSafeInteger(surfacePixels.width) ||
     surfacePixels.width <= 0 ||
@@ -779,7 +785,7 @@ export async function createSkiaDesktopEnvironment(
           containingHeight: geometry.height,
           fontSize: 14,
           characterWidth: 7,
-          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+          safeArea: normalizeSafeArea(geometry.safeArea),
         },
       };
     },
@@ -1196,12 +1202,15 @@ export async function createSkiaDesktopEnvironment(
         next.geometry.width === previous.geometry.width &&
         next.geometry.height === previous.geometry.height &&
         next.geometry.scale === previous.geometry.scale &&
+        sameSafeArea(next.geometry.safeArea, previous.geometry.safeArea) &&
         next.surfacePixels.width === previous.surfacePixels.width &&
         next.surfacePixels.height === previous.surfacePixels.height
       )
         return;
       presentationGeometry = next;
-      // The drawable's size or scale changed: the next frame is full.
+      // The drawable's size, scale or safe area changed (a rotation can move
+      // the safe area alone): the next frame is full, and the listeners hear
+      // it, so the desktop's working area and its chrome follow.
       requestFullFrame();
       const errors: unknown[] = [];
       publishingGeometry = true;

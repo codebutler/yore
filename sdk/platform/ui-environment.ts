@@ -6,6 +6,7 @@ import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 import { AsyncRetirement } from "./async-retirement.ts";
 import type { TextCaretStyle } from "./renderer/text-caret.ts";
+import type { SafeAreaInsets } from "./viewport.ts";
 
 export interface UiScheduler {
   now(): number;
@@ -32,7 +33,14 @@ export interface UiEnvironmentServices {
   /** Host can edit and select text in ordinary toolkit input controls. */
   readonly textInput?: boolean;
   readonly geometry: {
-    read(this: void): { readonly width: number; readonly height: number; readonly scale: number };
+    read(this: void): {
+      readonly width: number;
+      readonly height: number;
+      readonly scale: number;
+      /** The host's safe area (`viewport.ts`'s `SafeAreaInsets`); absent
+       *  for none. A change is heard through `subscribe`. */
+      readonly safeArea?: SafeAreaInsets;
+    };
     subscribe(this: void, listener: () => void): Dispose;
     /** Where the floating root `root` (a menu, a popover, a tooltip) may
      *  lie, in its own coordinates, when that is not the viewport at (0, 0);

@@ -85,7 +85,6 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     if (taskbarOwnsFrame()) root.absolute();
     else root.fixed();
     root.size(mobile ? 18 : 15);
-    if (mobile) root.padTSafeArea();
     root.own(
       effect(() => {
         const upright = vertical.get();
@@ -94,7 +93,34 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
           placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
+        // The bar reaches the screen's edge and pads itself into the host's
+        // safe area there (iOS's status bar and home indicator, a notch), so
+        // its face runs under them and its controls stay clear; the strut
+        // (edge.ts) leaves out what the safe area already reserves. A frame
+        // the renderer places is its own thickness and keeps no safe area.
+        const edge = mobile ? "top" : taskbarEdge.get();
+        // Which of the bar's sides pad into the safe area: the docked one,
+        // and the two the bar runs along (a mobile bar's spacers do those).
+        const safe = (side: "top" | "right" | "bottom" | "left"): 0 | undefined => {
+          if (hosted) return undefined;
+          if (side === edge) return 0;
+          if (mobile) return undefined;
+          const along = upright
+            ? side === "top" || side === "bottom"
+            : side === "left" || side === "right";
+          return along ? 0 : undefined;
+        };
+        const thick = (base: number) =>
+          hosted || mobile
+            ? px(base)
+            : calculatedLength(px(base), "add", environmentLength(`safe-area-inset-${edge}`));
         widgetKernel(root)
+          .layout({
+            paddingTopSafeArea: safe("top"),
+            paddingRightSafeArea: safe("right"),
+            paddingBottomSafeArea: safe("bottom"),
+            paddingLeftSafeArea: safe("left"),
+          })
           .layout({
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
@@ -103,7 +129,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
             bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
             left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
           })
-          .w(hosted ? percent(100) : upright ? 132 : percent(100))
+          .w(hosted ? percent(100) : upright ? thick(132) : percent(100))
           .h(
             hosted
               ? percent(100)
@@ -115,7 +141,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
                   )
                 : upright
                   ? percent(100)
-                  : 28,
+                  : thick(28),
           )
           .borderTop(
             atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),

@@ -44,7 +44,27 @@ export function firstDeliveredRelay(
   });
 }
 
-type Socket = Pick<WebSocket, "addEventListener" | "close" | "send" | "readyState">;
+type Socket = Pick<WebSocket, "addEventListener" | "close" | "send" | "readyState"> & {
+  /** Drops the connection at once. Bun's sockets have it; a browser's do not. */
+  terminate?(): void;
+};
+
+const CLOSE_TIMEOUT_MS = 3000;
+
+/** Closes a probe's socket. A relay may never answer the close. A browser gives
+ *  up on it, but elsewhere the open socket keeps the process running after the
+ *  desktop has quit, so where sockets can be terminated, terminate it. */
+function closeSocket(socket: Socket | undefined): void {
+  if (!socket) return;
+  socket.close();
+  if (socket.readyState === 3 || !socket.terminate) return;
+  const timer = setTimeout(() => {
+    socket.terminate?.();
+  }, CLOSE_TIMEOUT_MS);
+  socket.addEventListener("close", () => {
+    clearTimeout(timer);
+  });
+}
 
 /** Tests Nostr EVENT delivery through a subscription, not socket OPEN. */
 export async function probeRelayDelivery(
@@ -81,8 +101,8 @@ export async function probeRelayDelivery(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        subscriber?.close();
-        publisher?.close();
+        closeSocket(subscriber);
+        closeSocket(publisher);
         resolve({ result, ms: Date.now() - start, ...(reason ? { reason } : {}) });
       };
       timer = setTimeout(() => {
@@ -152,8 +172,8 @@ export async function probeRelayDelivery(
       });
     });
   } catch {
-    subscriber?.close();
-    publisher?.close();
+    closeSocket(subscriber);
+    closeSocket(publisher);
     return { result: "error", ms: Date.now() - start };
   }
 }

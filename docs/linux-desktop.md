@@ -1,0 +1,94 @@
+# Yore as a Linux desktop
+
+Yore is a desktop environment on Linux: a Wayland compositor and the login
+session around it, with every app a program of its own. It is another
+platform (`.claude/rules/platform-layering.md` § Platforms), not another
+Yore: the shell, the toolkit and the apps are the ones of the browser desktop.
+Not to be confused with the Linux app, which runs a guest Linux in a window.
+
+## What runs
+
+| Process | What it is | Code |
+|---|---|---|
+| `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
+| `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
+| `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
+| `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
+| `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
+
+All of them run one shared Bun with one copy of the native libraries in
+`/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
+Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
+(PipeWire) and `libyore-media.so` (FFmpeg) are opened when first needed.
+
+## What is real
+
+There is no Yore filesystem here. `/Home` is the user's home folder, the
+Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. Settings that
+every program reads are in `~/.config/yore`. The Terminal is the user's own
+shell on a PTY. Sound, screens, network, Bluetooth, power, drives and printing
+go to the system's own services over D-Bus, spoken by our own TypeScript
+(`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do
+yet is left out of the package with its reason (`NOT_ON_LINUX`,
+`scripts/native/linux/build-apps.ts`), never shipped to pretend.
+
+**Frames.** A Yore app draws its own frame; the desktop draws the same frame,
+from the same code, around any program that lets it (`xdg-decoration`). Which
+is decided by what the program says over the protocol and by its buffer, never
+by its name. The desktop draws every shadow a program does not draw itself.
+A drag of an app's own titlebar becomes the desktop's window drag, so snapping,
+wobble and docked groups are the same for both.
+
+**Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
+desktop's own service (raise, lock, savers, window groups). It asks who is
+calling by process, never by a name it was given. Scripting between apps
+(`Apps.tell`) goes peer to peer between the apps' own services.
+
+## Try it
+
+A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):
+
+```sh
+scripts/native/linux/base-image.sh        # once: Arch Linux ARM, signature checked
+scripts/native/linux/build-image.sh       # the guest's disk
+scripts/native/linux/run-vm.sh            # a window; --headless for vm-ctl.py
+scripts/native/linux/vm-ssh.sh            # a shell in it (yore / yore)
+```
+
+`dev-loop.sh [--ffi] [--desktop] [<app> …]` rebuilds in the container and
+installs into the running guest.
+
+On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
+screen.
+
+## Build
+
+Everything is built in a container (`Containerfile`), nothing in the guest:
+
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media`: the
+   native libraries, from sources fetched at pinned commits.
+2. `package-linux-desktop.mjs --out <root>`: the apps, the desktop, the session
+   files, in the tree the package holds. It refuses a tree with a part missing.
+
+## Check
+
+`scripts/native/linux/check-desktop.sh` builds, packages and runs the desktop
+with no screen, in a headless Weston (`scripts/e2e/linux-desktop.ts`), and holds
+that the two frames are the same to the pixel, that a killed app takes nothing
+with it, that what is typed is in the real file, and that no partial frame
+differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
+demand.
+
+Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
+`YORE_FRAME_DEBUG=1` logs frames, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
+partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+
+## Not there yet
+
+- Video in Yore's own player (there is no decoder bound; it says so), the apps
+  in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
+- `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
+- A panel torn out of a docked group misses the edge it had hidden.
+- Windows of guest programs (Wine, Executor) are placed by the desktop, not
+  relative to one another.

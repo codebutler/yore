@@ -248,6 +248,10 @@ Pinned to Node 22:
   has none and builds at the row's `dpMeters`.
 
 No pin needed (no ambient-node step):
+- `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
+  screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
+  pool. It needs Docker on the runner, which nothing else here does; it has
+  not run in CI yet.
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
   `pull_request_target`, push to `main`/`wrench-integration`,
   `workflow_dispatch`; the catalog commit is skipped at job level),

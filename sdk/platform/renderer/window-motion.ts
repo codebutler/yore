@@ -40,9 +40,11 @@ export const WINDOW_PACED_MORPH_MS = 320;
 /** How far one step may take it: as far as the time since the last, and by
  *  half of what a slow program takes beyond this. */
 export const PACED_STEP_MS = 40;
+/** The longest step: a picture that comes late is not caught up with. */
+const PACED_LEAP_MS = 60;
 
 export const windowPacedStep = (since: number): number =>
-  since <= PACED_STEP_MS ? since : Math.max(PACED_STEP_MS, since / 2);
+  since <= PACED_STEP_MS ? since : Math.min(PACED_LEAP_MS, Math.max(PACED_STEP_MS, since / 2));
 
 /** Invert the curve's time axis, matching the browser transition. */
 export function windowMorphProgress(progress: number): number {

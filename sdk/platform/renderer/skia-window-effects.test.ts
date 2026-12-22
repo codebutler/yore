@@ -16,6 +16,7 @@ import {
 } from "./output-damage.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
+import { WINDOW_PACED_MORPH_MS, windowMoveProgress, windowPacedStep } from "./window-motion.ts";
 import { SkiaText } from "./skia-text.ts";
 import { themePalette } from "../theme-palette.ts";
 
@@ -292,9 +293,15 @@ test("a paced window's animation goes on until its last picture is there", () =>
     // Its time is over, and it is still as large as its picture.
     expect({ running: effects.animating, ended }).toEqual({ running: true, ended: 0 });
     expect(view.tree.effectGeometry).toMatchObject({ width: 100, height: 100 });
+    // Its pictures come again: it goes the rest of its way, at its own pace.
     drawn = null;
     clock.now = 5016;
     paint();
+    expect(effects.animating).toBe(true);
+    while (effects.animating && clock.now < 5500) {
+      clock.now += 16;
+      paint();
+    }
     expect({ running: effects.animating, ended }).toEqual({ running: false, ended: 1 });
     expect(view.tree.effectGeometry).toBeNull();
   } finally {
@@ -359,6 +366,22 @@ test("a paced window's animation takes no leap while its program draws", () => {
     effects.dispose();
     view.dispose();
   }
+});
+
+test("a picture that comes late is not caught up with in one step", () => {
+  expect([16, 40, 60, 100].map(windowPacedStep)).toEqual([16, 40, 40, 50]);
+  // A third of a second late, it still goes on no further than the longest
+  // step: a fifth of the way there.
+  expect(windowPacedStep(300)).toBe(60);
+  expect(windowPacedStep(5000)).toBe(60);
+  let leap = 0;
+  for (let at = 0; at <= WINDOW_PACED_MORPH_MS; at += 5)
+    leap = Math.max(
+      leap,
+      windowMoveProgress(Math.min(1, (at + windowPacedStep(300)) / WINDOW_PACED_MORPH_MS)) -
+        windowMoveProgress(at / WINDOW_PACED_MORPH_MS),
+    );
+  expect(leap).toBeLessThan(0.4);
 });
 
 test("an animation that turns back goes on from where the window is", async () => {

@@ -175,6 +175,17 @@ desktop did. I had tested with the keyboard shortcut, which the desktop answers,
 and never with the button, which the app does. An app now stays as large as its
 window until it is told otherwise.
 
+What was left was a hitch, one picture in three or four a quarter of a second
+late. I looked for the slow layout that had to be behind it, and the profile had
+nothing in it: 250 ms, no samples, again and again. The app was asleep. A thread
+of ours watches the Wayland socket and wakes the app when something arrives. SDL
+has a thread too, for the cursor, and it reads the same socket. When it won the
+race it filed the desktop's message for the app, the socket was empty again
+before our thread had looked, and nobody woke anybody until a safety timer did.
+In a test with a second reader the old thread missed 262 of 400 messages.
+Libwayland has had the answer all along: whoever wants to know what arrives must
+say so before anyone may read.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in

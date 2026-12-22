@@ -326,26 +326,6 @@ impl LinuxApp {
         unsafe { libc::poll(&mut socket, 1, 0) > 0 && socket.revents & libc::POLLHUP != 0 }
     }
 
-    /// A swap reads the connection too, for Mesa's own events, and queues
-    /// what it finds for the app. The socket is empty then, so nothing would
-    /// say so until the next thing arrives.
-    fn wake_for_queued(&self) {
-        let Ok(display) = self.wayland_display() else {
-            return;
-        };
-        // Refused exactly while events are queued.
-        if unsafe { wl_display_prepare_read(display) } == 0 {
-            unsafe { wl_display_cancel_read(display) };
-        } else if let Some(wake) = &*self.wake.borrow() {
-            wake.now();
-        }
-    }
-
-    /// The Wayland connection's descriptor.
-    fn connection(&self) -> Result<RawFd, String> {
-        Ok(unsafe { wl_display_get_fd(self.wayland_display()?) })
-    }
-
     fn wayland_display(&self) -> Result<*mut c_void, String> {
         let display = unsafe {
             SDL_GetPointerProperty(
@@ -360,15 +340,18 @@ impl LinuxApp {
 
     /// What input arrives on: the session's connection, and the desktop's own
     /// clients'.
-    fn watched(&self) -> Result<Vec<RawFd>, String> {
-        let own = if self.owns_display {
-            display::descriptor()
+    fn watched(&self) -> Result<(Vec<RawFd>, Option<*mut c_void>), String> {
+        let (own, display) = if self.owns_display {
+            (display::descriptor(), None)
         } else {
-            self.connection().ok()
+            (None, self.wayland_display().ok())
         };
-        let watched: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
-        require(!watched.is_empty(), "nothing to wait on: not a Wayland session")?;
-        Ok(watched)
+        let fds: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
+        require(
+            !fds.is_empty() || display.is_some(),
+            "nothing to wait on: not a Wayland session",
+        )?;
+        Ok((fds, display))
     }
 
     fn translate(&self, e: &SDL_Event) -> Result<Option<Event>, String> {
@@ -1677,9 +1660,6 @@ pub unsafe extern "C" fn ys_frame_present(
             },
             _ => unsafe { SDL_GL_SwapWindow(window) },
         };
-        if host.app.wayland {
-            host.app.wake_for_queued();
-        }
         if !swapped {
             st.skipped += 1;
             return Ok(2);
@@ -2335,8 +2315,6 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
     fn wl_display_get_error(display: *mut c_void) -> c_int;
-    fn wl_display_prepare_read(display: *mut c_void) -> c_int;
-    fn wl_display_cancel_read(display: *mut c_void);
 }
 
 // client-drag.cc
@@ -2372,7 +2350,8 @@ pub extern "C" fn ys_loop_install(wake: Option<Wake>) -> c_int {
         let wake = wake.ok_or("no wake to call")?;
         let app = live_app()?;
         require(app.wake.borrow().is_none(), "the idle wait is installed")?;
-        let watch = FdWake::start(app.watched()?, wake)?;
+        let (fds, display) = app.watched()?;
+        let watch = FdWake::start(fds, display, wake)?;
         *app.wake.borrow_mut() = Some(watch);
         Ok(1)
     })

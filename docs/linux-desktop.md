@@ -56,6 +56,12 @@ program that shows its contents apart from its window (Firefox, a desynchronized
 subsurface) can still have the two a frame or more apart: the window fits, and
 what is in it is cut off or short until its next picture.
 
+An idle app sleeps until its connection has something to read (`wake.rs`). SDL's
+cursor thread and Mesa read the same connection, so the thread that watches it is
+a Wayland reader too (`wl_display_prepare_read`): one that only polled the socket
+missed what another thread had taken off it, and the app slept on for a quarter
+of a second.
+
 A Yore app never sizes itself for a maximize or its way back: its frame stays as
 large as its window until the desktop gives that another size
 (`native-window-host.ts`, `osFrameGestures`). `YORE_RESIZE_DEBUG=1` logs every

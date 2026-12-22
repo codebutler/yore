@@ -11,8 +11,8 @@
 //! nothing is read while it has not heard of it.
 
 use std::ffi::{c_int, c_void};
-use std::ptr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::ptr;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 

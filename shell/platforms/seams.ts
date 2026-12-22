@@ -387,8 +387,11 @@ export const SEAMS = [
   {
     seam: "bindInputObservers",
     module: "sdk/platform/input.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
-    adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP],
+    // The iOS app reports its touches, pointer, wheel and keys
+    // (ios-app/input.ts) through the packaged session (macos-app/session.ts)
+    // and the iOS desktop.
+    owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "platform" },
+    adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {

@@ -12,6 +12,7 @@ import type { FileSystemHost } from "../../../sdk/system/files/internal/files-bi
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
+import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
@@ -49,6 +50,10 @@ export interface PackagedSessionOptions {
     hidden(): boolean;
     onChange(callback: (hidden: boolean) => void): () => void;
   };
+  /** Hears the window's every touch, pointer, wheel and key, for the input
+   *  observers (the iOS app's); absent where the host does not report it,
+   *  which leaves the observers unbound. */
+  readonly input?: (callback: (sample: RawInputSample) => void) => () => void;
 }
 
 /** The seams every packaged native app is given: Copy Link's web address. */
@@ -102,6 +107,17 @@ export async function startPackagedSession(
         }),
       ),
     );
+    const input = options.input;
+    if (input)
+      cleanup.push(
+        bindSeam("bindInputObservers", () =>
+          bindInputObservers({
+            onInput: input,
+            // No app surface takes the input for itself on this host yet.
+            isAppInputCaptured: () => false,
+          }),
+        ),
+      );
     cleanup.push(bindSeam("bindPreferences", () => bindPreferences(options.preferences)));
     // "The fonts are ready" is the window environment's answer: the native
     // host loaded its faces before the first window, so it resolves at once,

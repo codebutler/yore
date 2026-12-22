@@ -37,7 +37,9 @@ use crate::skia::bridge::*;
 
 use self::egl::Egl;
 use self::input::{Asked, Input};
-use self::layout::{Choice, Choices, MAX_SCALE, MIN_SCALE, Place, arrange, default_scale, extent};
+use self::layout::{
+    Choice, Choices, MAX_SCALE, MIN_SCALE, Place, arrange, default_scale, extent, named_scale,
+};
 use self::screen::{Cursor, Monitor, Screen, refresh};
 use super::gl::Output;
 use super::host::{Event, now_ms};
@@ -452,6 +454,9 @@ impl State {
             }
         }
 
+        let named = std::fs::read_to_string("/proc/cmdline")
+            .ok()
+            .and_then(|line| named_scale(&line));
         let places = arrange(
             &lit.iter()
                 .map(|((_, monitor, mode, choice), _)| {
@@ -460,7 +465,7 @@ impl State {
                         .scale
                         .filter(|scale| scale.is_finite())
                         .map_or_else(
-                            || default_scale(pixels, monitor.millimetres),
+                            || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
                             |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
                         );
                     (pixels, scale, choice.x.zip(choice.y))

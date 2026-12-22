@@ -49,6 +49,19 @@ pub fn default_scale(pixels: (u32, u32), millimetres: Option<(u32, u32)>) -> f64
         .map_or(1.0, |(_, scale)| scale)
 }
 
+/// The scale the kernel command line names (`yore.scale=2`), for a computer
+/// whose screens misstate their size: a virtual machine's says it is 100 dpi
+/// however dense the display that shows it.
+pub fn named_scale(command_line: &str) -> Option<f64> {
+    command_line
+        .split_ascii_whitespace()
+        .filter_map(|word| word.strip_prefix("yore.scale="))
+        .next_back()?
+        .parse()
+        .ok()
+        .filter(|scale| (MIN_SCALE..=MAX_SCALE).contains(scale))
+}
+
 /// The least a desktop needs across its shorter side: with less, bigger text
 /// costs more than it gives.
 const ROOM: f64 = 600.0;
@@ -162,5 +175,14 @@ mod tests {
         assert_eq!(default_scale((640, 400), Some((64, 40))), 1.0);
         assert_eq!(default_scale((1280, 800), Some((150, 94))), 1.0);
         assert_eq!(default_scale((1600, 1000), Some((170, 106))), 1.5);
+    }
+
+    #[test]
+    fn the_command_line_names_a_scale() {
+        assert_eq!(named_scale("root=/dev/vda yore.scale=2 quiet\n"), Some(2.0));
+        assert_eq!(named_scale("yore.scale=1 yore.scale=1.5"), Some(1.5));
+        for none in ["", "quiet", "yore.scale=", "yore.scale=big", "yore.scale=NaN", "yore.scale=9"] {
+            assert_eq!(named_scale(none), None, "{none}");
+        }
     }
 }

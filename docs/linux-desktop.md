@@ -81,6 +81,13 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 `YORE_LINUX_SSH_PORT=2224` points `vm-ssh.sh` at it. The guest's driver there is
 Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs.
 
+The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
+browser too. A screen's scale comes from the density it reports, or from the
+user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
+so `yore.scale=2` on the kernel command line names the scale there:
+`build-utm.sh` does, and `SCALE=2 run-vm.sh` does (four times the drawing, on the
+processor).
+
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.
 

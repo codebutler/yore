@@ -6,7 +6,9 @@
 # (https://mac.getutm.app). Then:
 #   open "<the machine>"      and press the play button
 #   ssh -p 2224 yore@127.0.0.1 (password: yore); $YORE_UTM_SSH_PORT, another
-# The desktop is WIDTH x HEIGHT (1440 x 900), which the window scales.
+# The desktop is WIDTH x HEIGHT (1440 x 900), drawn with SCALE (2) pixels to each
+# of its own, as a Retina display has; the window shows them one to one. SCALE=1
+# asks a quarter as much of the GPU and blurs the text on such a display.
 set -euo pipefail
 vm="${YORE_LINUX_VM:-$HOME/Library/Caches/Yore Native/linux/vm}"
 out="${1:-$(dirname "$vm")/Yore.utm}"
@@ -23,7 +25,8 @@ OUT="$made/config.plist" python3 - <<'PY'
 import os, plistlib, random, uuid
 
 env = os.environ.get
-size = f'{env("WIDTH", "1440")}x{env("HEIGHT", "900")}'
+scale = int(env("SCALE", "2"))
+size = f'{int(env("WIDTH", "1440")) * scale}x{int(env("HEIGHT", "900")) * scale}'
 
 def drive(name, kind, interface):
     return {"Identifier": str(uuid.uuid4()).upper(), "ImageName": name, "ImageType": kind,
@@ -43,12 +46,12 @@ config = {
              "PS2Controller": False,
              "AdditionalArguments": [
                  '-append "root=/dev/vda rw console=ttyAMA0 console=tty0 vt.default_utf8=1 '
-                 f'quiet loglevel=3 video=Virtual-1:{size}"']},
+                 f'quiet loglevel=3 video=Virtual-1:{size} yore.scale={scale}"']},
     "Input": {"UsbBusSupport": "3.0", "UsbSharing": False, "MaximumUsbShare": 3},
     "Sharing": {"DirectoryShareMode": "None", "DirectoryShareReadOnly": False,
                 "ClipboardSharing": False},
     "Display": [{"Hardware": "virtio-gpu-gl-pci", "DynamicResolution": False,
-                 "NativeResolution": False, "UpscalingFilter": "Linear",
+                 "NativeResolution": scale > 1, "UpscalingFilter": "Linear",
                  "DownscalingFilter": "Linear"}],
     "Drive": [drive("root.img", "Disk", "VirtIO"), drive("Image", "LinuxKernel", "None"),
               drive("yore-initramfs.img", "LinuxInitrd", "None")],

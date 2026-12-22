@@ -4,10 +4,9 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{SocketAddr, UnixListener};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -32,6 +31,8 @@ pub struct X11 {
     lock: PathBuf,
     socket: PathBuf,
     listeners: Vec<UnixListener>,
+    /// The abstract name, held so that no other program takes it.
+    _held: OwnedFd,
     /// What tells of a first program, while nothing speaks for them.
     waiting: Vec<RegistrationToken>,
     wayland: String,
@@ -76,21 +77,60 @@ fn take_lock(path: &Path) -> std::io::Result<bool> {
     Ok(false)
 }
 
-fn listen(number: u32) -> std::io::Result<(PathBuf, Vec<UnixListener>)> {
+fn listen(number: u32) -> std::io::Result<(PathBuf, Vec<UnixListener>, OwnedFd)> {
     if !Path::new(FOLDER).exists() {
         fs::create_dir(FOLDER)?;
         fs::set_permissions(FOLDER, fs::Permissions::from_mode(0o1777))?;
+    }
+    // Another user's folder, or one where anybody replaces a socket, is no
+    // place for ours.
+    let folder = fs::symlink_metadata(FOLDER)?;
+    let ours = folder.uid() == 0 || folder.uid() == unsafe { libc::getuid() };
+    if !folder.is_dir() || !ours || folder.mode() & 0o022 != 0 && folder.mode() & 0o1000 == 0 {
+        return Err(std::io::Error::other(format!(
+            "{FOLDER} is not safe to use"
+        )));
     }
     let path = Path::new(FOLDER).join(format!("X{number}"));
     if path.exists() {
         fs::remove_file(&path)?;
     }
-    let name = path.to_string_lossy().into_owned();
-    let listeners = vec![
-        UnixListener::bind_addr(&SocketAddr::from_abstract_name(name.as_bytes())?)?,
-        UnixListener::bind(&path)?,
-    ];
-    Ok((path, listeners))
+    let listener = UnixListener::bind(&path)?;
+    // For the user alone, whoever else can see the folder.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+    let held = hold_abstract(path.to_string_lossy().as_bytes())?;
+    Ok((path, vec![listener], held))
+}
+
+/// Takes the display's abstract name and answers nobody there. Programs then
+/// use the socket in the folder, which a sandbox does not show; the abstract
+/// one would be open to a sandboxed program that shares the network, or be
+/// taken by one to pose as the display.
+fn hold_abstract(name: &[u8]) -> std::io::Result<OwnedFd> {
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    // The first byte stays 0: it is what makes the name abstract.
+    for (to, from) in address.sun_path[1..].iter_mut().zip(name) {
+        *to = *from as libc::c_char;
+    }
+    let length = std::mem::offset_of!(libc::sockaddr_un, sun_path) + 1 + name.len();
+    let socket = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+    if socket < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // Safety: it was just made, and is nobody else's.
+    let socket = unsafe { OwnedFd::from_raw_fd(socket) };
+    let bound = unsafe {
+        libc::bind(
+            socket.as_raw_fd(),
+            (&raw const address).cast(),
+            length as libc::socklen_t,
+        )
+    };
+    if bound != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(socket)
 }
 
 impl X11 {
@@ -119,19 +159,21 @@ impl X11 {
                 }
             }
             match listen(number) {
-                Ok((socket, listeners)) => {
+                Ok((socket, listeners, held)) => {
                     return Some(Self {
                         number,
                         lock,
                         socket,
                         listeners,
+                        _held: held,
                         waiting: Vec::new(),
                         wayland: wayland.to_string(),
                         ended,
                     });
                 }
                 // Another server's socket, that made no lock.
-                Err(_) => {
+                Err(error) => {
+                    eprintln!("[wayland] no X11 display {number}: {error}");
                     let _ = fs::remove_file(&lock);
                 }
             }

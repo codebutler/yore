@@ -605,7 +605,8 @@ impl State {
             (-origin.x, -origin.y),
             WindowSurfaceType::ALL,
         )
-        .map(|(surface, at)| (surface, at.to_f64()));
+        .map(|(surface, at)| (surface, at.to_f64()))
+        .filter(|_| !self.drag.forged);
         let event = MotionEvent {
             location,
             serial: SERIAL_COUNTER.next_serial(),

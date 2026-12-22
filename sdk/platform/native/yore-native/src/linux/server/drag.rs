@@ -2,9 +2,10 @@
 //! programs settle it among themselves; the desktop is told of the drag so
 //! the pointer reaches whatever is under it, and may take or give files.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use smithay::input::Seat;
@@ -12,16 +13,16 @@ use smithay::input::pointer::GrabStartData;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::calloop::{Interest, Mode as Trigger, PostAction, RegistrationToken};
-use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_data_device_manager::DndAction;
 use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client as WaylandClient, Resource};
 use smithay::utils::SERIAL_COUNTER;
 use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, ServerDndGrabHandler, SourceMetadata, start_dnd, with_source_metadata,
 };
 
-use super::{Kind, Role, State};
+use super::{Kind, Role, State, unsandboxed};
 
 const FILES: &str = "text/uri-list";
 /// Says the files come from Yore, whose apps move what they are given
@@ -36,6 +37,11 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[derive(Default)]
 pub struct Drag {
     source: Option<WlDataSource>,
+    /// Yore's own, and not only said to be.
+    own: bool,
+    /// Said to be Yore's by another program: it reaches nobody, since what
+    /// takes Yore's files moves them.
+    pub(super) forged: bool,
     icon: Option<u32>,
     /// What ends the wait for its files, let go on the desktop.
     asked: Option<RegistrationToken>,
@@ -51,6 +57,22 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
 }
 
 impl State {
+    /// Whether a client is one of the desktop's own apps: it runs the program
+    /// the desktop itself runs, outside any sandbox.
+    fn is_yore(&self, client: &WaylandClient) -> bool {
+        // An upgrade under a running program marks its old file so.
+        let program = |path: std::io::Result<PathBuf>| {
+            let path = path.ok()?.to_str()?.to_owned();
+            Some(path.strip_suffix(" (deleted)").unwrap_or(&path).to_owned())
+        };
+        let own = program(std::env::current_exe());
+        own.is_some()
+            && unsandboxed(client)
+            && client
+                .get_credentials(&self.display)
+                .is_ok_and(|who| own == program(fs::read_link(format!("/proc/{}/exe", who.pid))))
+    }
+
     fn end_drag(&mut self, taken: bool) {
         let drag = std::mem::take(&mut self.drag);
         if let Some(icon) = drag.icon {
@@ -93,15 +115,18 @@ impl State {
     /// throw away what it was about to give.
     pub(super) fn drop_here(&mut self) -> Result<(), String> {
         let source = self.drag.source.clone().filter(|source| {
-            source.is_alive() && self.drag.asked.is_none() && offers(source, FILES)
+            source.is_alive()
+                && self.drag.asked.is_none()
+                && !self.drag.forged
+                && offers(source, FILES)
         });
         let Some(source) = source else {
             self.button(0, true);
             return Ok(());
         };
+        let own = self.drag.own;
         let (read, write) = pipe().map_err(|error| error.to_string())?;
         unsafe { libc::fcntl(read.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
-        let own = offers(&source, OWN);
         source.target(Some(FILES.into()));
         source.send(FILES.into(), write.as_fd());
         drop(write);
@@ -177,8 +202,16 @@ impl ClientDndGrabHandler for State {
             self.publish(id);
             id
         });
+        let said = source.as_ref().is_some_and(|source| offers(source, OWN));
+        let own = said
+            && source
+                .as_ref()
+                .and_then(Resource::client)
+                .is_some_and(|client| self.is_yore(&client));
         self.drag = Drag {
             source,
+            own,
+            forged: said && !own,
             icon,
             asked: None,
         };

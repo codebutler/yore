@@ -5,6 +5,7 @@
 
 #include <pthread.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -16,7 +17,8 @@
 namespace {
 
 constexpr char kFiles[] = "text/uri-list";
-/// Says the files come from Yore, whose apps move what they are given.
+/// Says the files come from Yore, whose apps move what they are given. Only
+/// Yore's desktop keeps other programs from saying so (`server/drag.rs`).
 constexpr char kOwn[] = "application/x-yore-files";
 
 struct Drags {
@@ -99,9 +101,17 @@ const wl_data_device_listener kDevice = {
           wl_data_offer_add_listener(offer, &kOffer, nullptr);
         },
     .enter = [](void*, wl_data_device*, uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t,
-                wl_data_offer* offer) { drags.own = offer && drags.offered; },
+                wl_data_offer* offer) {
+          const char* desktop = getenv("XDG_CURRENT_DESKTOP");
+          const bool kept = desktop && strcmp(desktop, "Yore") == 0;
+          drags.own = offer && drags.offered && (kept || drags.source);
+        },
     // SDL answers the drop; this one only lets go of its half.
-    .leave = [](void*, wl_data_device*) { drop_offer(); },
+    .leave =
+        [](void*, wl_data_device*) {
+          drop_offer();
+          drags.own = false;
+        },
     .motion = [](void*, wl_data_device*, uint32_t, wl_fixed_t, wl_fixed_t) {},
     .drop = [](void*, wl_data_device*) {},
     // What is copied is SDL's.

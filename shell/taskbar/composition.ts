@@ -1,5 +1,7 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // Shared taskbar composition: one widget tree and docking behavior for every host.
+import { taskbarCovered } from "./covered.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import {
   Box,
@@ -128,6 +130,12 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     if (taskbarOwnsFrame()) root.absolute();
     else root.fixed();
     root.size(mobile ? 18 : 15);
+    root.own(
+      effect(() => {
+        // Over the icons still, under every window.
+        root.z(taskbarCovered.get() ? Z_LAYERS.desktop + 1 : Z_LAYERS.taskbar);
+      }),
+    );
     root.own(
       effect(() => {
         const upright = vertical.get();

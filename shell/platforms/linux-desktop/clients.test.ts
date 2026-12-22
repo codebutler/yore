@@ -48,6 +48,7 @@ function rig() {
         for (const listener of heard) listener(true);
       },
       setTitle: nothing,
+      setClientDecorated: nothing,
       frame: () => ({ left: 0, top: 0, width: 100, height: 100 }),
       setFrame: nothing,
       setContentSizeLimits: nothing,
@@ -60,6 +61,7 @@ function rig() {
     });
     names.set(window, key);
     const surface = partial<WaylandSurfaceView>("surface", {
+      setDragBlocked: nothing,
       clientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
       onPointer: (handler) => pointers.set(key, handler),
       capturePointer: nothing,
@@ -113,6 +115,7 @@ function rig() {
       onPresentationChange: () => nothing,
       setCloseAction: nothing,
       setTaskButtonHidden: nothing,
+      setCoversScreen: nothing,
       setOwner: (window, owner) =>
         calls.push(`${name(window)} belongs to ${owner ? name(owner) : "none"}`),
       close: nothing,
@@ -132,6 +135,7 @@ function rig() {
     screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
     free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
     bare: () => active === null,
+    covers: (on) => calls.push(on ? "covers the taskbar" : "shows the taskbar"),
     reserve(edge, size) {
       calls.push(`keep ${edge} ${String(size)}`);
       return nothing;
@@ -457,4 +461,25 @@ test("a press on one program's window moves no other's, and its group is its own
   expect(calls.filter((call) => call.startsWith("drag"))).toEqual([]);
   say({ type: "move", id: 1 });
   expect(calls.filter((call) => call.startsWith("drag"))).toEqual(["drag wayland-1 7 5,5"]);
+});
+
+test("a full-screen window covers the taskbar while it is the active one", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  await make();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  say({ type: "fullscreen", id: 1, on: true });
+  const told = () => calls.splice(0).filter((call) => call.endsWith("the taskbar"));
+  expect(told()).toEqual(["covers the taskbar"]);
+  appear(2, 2);
+  await make();
+  say({ type: "focus-requested", id: 2 });
+  await make();
+  expect(told()).toEqual(["shows the taskbar"]);
+  say({ type: "focus-requested", id: 1 });
+  expect(told()).toEqual(["covers the taskbar"]);
+  say({ type: "destroyed", id: 1 });
+  await make();
+  expect(told()).toEqual(["shows the taskbar"]);
 });

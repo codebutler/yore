@@ -177,7 +177,10 @@ export function environmentDesktopWindowComposition(
           },
           geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
           appWindowPlaces: () => appWindowPlaces(appWindow, placed),
-          isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
+          isSnapped: () => {
+            const state = windowAnimationState(appWindow);
+            return state.snapRegion !== null || state.coversScreen;
+          },
           onGeometrySettled: (listener) =>
             frameSystem(appWindow).onFrameEvent((event) => {
               if (event.type === "geometry-settled") listener();

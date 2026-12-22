@@ -70,6 +70,7 @@ import {
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
+import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
@@ -626,6 +627,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             surfaces,
             host: waylandWindowHost,
             display: () => surface.geometry().geometry,
+            covers(on) {
+              taskbarCovered.set(on);
+            },
             copied(types) {
               clipboard.copied(types);
             },

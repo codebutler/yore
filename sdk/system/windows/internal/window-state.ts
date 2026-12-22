@@ -13,6 +13,9 @@ export interface WindowAnimationState {
   /** The region the window is tiled to, or null. A reactive read: a menu row
    *  that marks the current tile follows it. */
   snapRegion: string | null;
+  /** It covers its whole screen (a film, a game), the taskbar too: it is not
+   *  fitted to the room there is. */
+  coversScreen: boolean;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
@@ -26,6 +29,7 @@ export function windowAnimationState(win: Window): WindowAnimationState {
       hideTimer: null,
       preMaxRect: null,
       animating: false,
+      coversScreen: false,
       get snapRegion() {
         return region.get();
       },

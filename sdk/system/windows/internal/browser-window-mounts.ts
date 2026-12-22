@@ -146,7 +146,10 @@ async function completeBrowserNormalWindow(
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
     appWindowPlaces: () => appWindowPlaces(appWindow, state.mountedWindows),
-    isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
+    isSnapped: () => {
+      const state = windowAnimationState(appWindow);
+      return state.snapRegion !== null || state.coversScreen;
+    },
     onGeometrySettled: (listener) =>
       frameSystem(appWindow).onFrameEvent((event) => {
         if (event.type === "geometry-settled") listener();

@@ -17,6 +17,7 @@ import {
 } from "../../../system/windows/internal/index.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { windowAnimationState } from "../../../system/windows/internal/window-state.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
@@ -389,6 +390,9 @@ export const waylandWindowHost: WaylandWindowHost = {
     );
   },
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
+  setCoversScreen: (frame, on) => {
+    windowAnimationState(windowOf(frame)).coversScreen = on;
+  },
   setOwner: (frame, owner) => {
     windowOf(frame).owner(owner ? windowOf(owner) : null);
   },

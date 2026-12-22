@@ -6,6 +6,7 @@
 // Who draws a window's frame is the protocol's state alone: a program that
 // says it draws its own (Yore's apps do, and GTK's) gets none from here, and
 // every other one gets Yore's.
+import { screenOf, screens } from "../../../sdk/platform/screens.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   hideFromTaskbar,
@@ -75,6 +76,8 @@ export interface LinuxClientsOptions {
   /** Whether the user is on the bare desktop: no window is active, and
    *  nothing is typed into. */
   bare(): boolean;
+  /** Whether the active window covers the whole screen the taskbar is on. */
+  readonly covers?: (on: boolean) => void;
   /** Keeps room at an edge of that screen, for a panel. */
   reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
@@ -540,12 +543,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (on) {
         surface.focus();
         if (!keyed) server.activate(top.id);
+        tellCovered();
         return;
       }
       // Between two programs' windows the old one goes before the new one
       // comes: the keyboard is given up only when none has come.
       queueMicrotask(() => {
         if (disposed) return;
+        tellCovered();
         for (const other of toplevels.values())
           if (other.win && host.frameState(other.win).active) return;
         focusDesktop();
@@ -796,25 +801,45 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.surface?.setDragBlocked(own !== false);
   }
 
+  let covered = false;
+  function tellCovered() {
+    const on = [...toplevels.values()].some((top) => {
+      if (!top.fullscreen || !top.win || !host.frameState(top.win).active) return false;
+      const [at, main] = [top.win.frame(), options.screen()];
+      return at.left === main.left && at.top === main.top;
+    });
+    if (on === covered) return;
+    covered = on;
+    options.covers?.(on);
+  }
+
   function fullscreen(top: Toplevel, on: boolean) {
     if (!top.win || !top.surface || on === (top.fullscreen !== null)) return;
     if (on) {
       top.fullscreen = { frame: top.win.frame(), maximized: host.frameState(top.win).maximized };
       if (top.fullscreen.maximized) host.unmaximize(top.win);
+      host.setCoversScreen(top.win, true);
       top.win.setClientDecorated(true);
       top.surface.setDragBlocked(true);
-      const area = options.display();
-      top.win.setFrame({ left: 0, top: 0, width: area.width, height: area.height });
+      // The monitor it is on; `display` is all of them.
+      const area =
+        screens().length > 1
+          ? screenOf(top.fullscreen.frame)
+          : { left: 0, top: 0, ...options.display() };
+      const { left, top: y, width, height } = area;
+      top.win.setFrame({ left, top: y, width, height });
       tellSize(top, false, area);
     } else {
       const before = top.fullscreen;
       top.fullscreen = null;
+      host.setCoversScreen(top.win, false);
       top.win.setClientDecorated(top.clientDecorated);
       top.surface.setDragBlocked(top.clientDecorated !== false);
       if (before?.maximized) host.maximize(top.win);
       else if (before) top.win.setFrame(before.frame);
     }
     tellState(top);
+    tellCovered();
   }
 
   // --- popups ----------------------------------------------------------------
@@ -1050,6 +1075,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const top = toplevels.get(id);
     if (!top) return;
     toplevels.delete(id);
+    tellCovered();
     top.destroying = true;
     clearTimeout(top.settle);
     top.stop();

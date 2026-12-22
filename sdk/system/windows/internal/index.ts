@@ -260,7 +260,8 @@ function clampAllWindows(): void {
   if (!hasRoom(workingArea())) return;
   for (const m of listSemanticWindows()) {
     const { minimized, maximized } = frameSystem(m).frameState();
-    if (maximized || windowAnimationState(m).snapRegion !== null) continue;
+    const { snapRegion, coversScreen } = windowAnimationState(m);
+    if (maximized || snapRegion !== null || coversScreen) continue;
     if (minimized) {
       const own = frameSystem(m).authoredGeometry();
       const { left, top } = rememberedPlace(own);

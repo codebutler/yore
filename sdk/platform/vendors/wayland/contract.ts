@@ -160,6 +160,9 @@ export interface WaylandWindowHost {
   /** Moves a window with a pointer pressed at a place in it, as its titlebar
    *  would: for a program that draws its own. */
   readonly beginDrag: (window: WaylandWindow, pointerId: number, x: number, y: number) => void;
+  /** Whether the window covers its whole screen: it is then not kept in the
+   *  room beside the taskbar. */
+  readonly setCoversScreen: (window: WaylandWindow, on: boolean) => void;
   /** Keeps a dialog with the window it belongs to: above it, brought forward
    *  and hidden with it; null: with none. */
   readonly setOwner: (window: WaylandWindow, owner: WaylandWindow | null) => void;

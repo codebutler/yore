@@ -120,8 +120,6 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
             paddingRightSafeArea: safe("right"),
             paddingBottomSafeArea: safe("bottom"),
             paddingLeftSafeArea: safe("left"),
-          })
-          .layout({
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
             top: hosted || atTop.get() || upright ? px(0) : undefined,

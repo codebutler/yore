@@ -1,5 +1,5 @@
 import type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
-import { normalizeSafeArea, sameSafeArea } from "../viewport.ts";
+import { normalizeSafeArea, sameSafeArea, type SafeAreaInsets } from "../viewport.ts";
 export type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
 import { registerWindowPreviews } from "./window-preview.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
@@ -66,7 +66,12 @@ export interface SkiaDesktopFrameTarget extends SkiaDesktopGeometry {
 export interface SkiaDesktopFrameSnapshot {
   readonly surface: Surface;
   readonly surfacePixels: { readonly width: number; readonly height: number };
-  readonly geometry: { readonly width: number; readonly height: number; readonly scale: number };
+  readonly geometry: {
+    readonly width: number;
+    readonly height: number;
+    readonly scale: number;
+    readonly safeArea?: SafeAreaInsets;
+  };
 }
 
 export interface SkiaDesktopFrameReceipt {

@@ -1545,3 +1545,74 @@ test("a verify oracle's scratch paint does not load a pending icon in the frame"
     masks.dispose();
   }
 });
+
+/** The coverage values an icon is drawn with, at `size` canvas units of `dpr`
+ *  device pixels, on a canvas with or without `drawAtlas`. */
+async function drawnCoverage(size: number, dpr: number, drawAtlas: boolean, settled: boolean) {
+  const masks = new SkiaMasks<string>(
+    kit,
+    () => fixturePromise(() => svg),
+    undefined,
+    undefined,
+    undefined,
+    () => dpr,
+  );
+  const pixels = size * dpr;
+  const surface = requireFixture(kit.MakeSurface(pixels, pixels), "expected a surface");
+  const box = { left: 0, top: 0, right: size, bottom: size, width: size, height: size };
+  const real = surface.getCanvas();
+  const canvas = Object.create(real) as typeof real;
+  if (!drawAtlas) Object.defineProperty(canvas, "drawAtlas", { value: undefined });
+  const draw = () => {
+    real.clear(kit.TRANSPARENT);
+    real.save();
+    real.scale(dpr, dpr);
+    masks.draw(source, canvas, box, color);
+    real.restore();
+  };
+  try {
+    await masks.set(source, source);
+    draw();
+    if (settled) {
+      await Promise.all(masks.cache.atlasJobs.values());
+      masks.cache.atlas(source, pixels, pixels, dpr)?.sprite(source, true);
+      draw();
+    }
+    const image = requireFixture(
+      real.readPixels(0, 0, {
+        width: pixels,
+        height: pixels,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+    const coverage = new Set<number>();
+    for (let at = 3; at < image.length; at += 4) coverage.add(itemAt(image, at));
+    return { coverage: [...coverage].sort((a, b) => a - b), hits: masks.cache.stats.atlasHits };
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+}
+
+test("a canvas without drawAtlas draws an icon at its drawn size, not its own picture stretched", async () => {
+  // The artwork's edge is on a whole pixel at each size, so a sharp icon has
+  // no pixel that is partly covered.
+  for (const [size, dpr] of [
+    [48, 2],
+    [96, 1],
+  ] as const) {
+    const drawn = await drawnCoverage(size, dpr, false, true);
+    expect(drawn.coverage).toEqual([0, 255]);
+    expect(drawn.hits).toBeGreaterThan(0);
+  }
+});
+
+test("an icon is sharp before its atlas sprite is ready, and past the atlas's largest size", async () => {
+  for (const drawAtlas of [false, true]) {
+    expect((await drawnCoverage(48, 2, drawAtlas, false)).coverage).toEqual([0, 255]);
+    expect((await drawnCoverage(96, 2, drawAtlas, true)).coverage).toEqual([0, 255]);
+  }
+});

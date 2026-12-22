@@ -135,7 +135,7 @@ test("a frame a parked call's early block drew is shown before the call waits ag
       vm.interpret(`import "gui/drawing" for Painter
 var id = Callbacks_.add(Fn.new {
   Painter.fromMap_({"width":20,"height":10,"density":1,"surface":${String(surface)},"frame":1}).clear()
-})
+}, null)
 Host.callJSON("probe.arm", id)
 Host.callJSON("probe.park", null)
 System.print("after")

@@ -87,6 +87,12 @@ the goal; Load mostly wires what rows cannot say.
   Telnet's session makes its TerminalSurface in a module class. The gate
   in `apps/wap-apps.test.ts` forbids constructing a control in form and
   UserControl code; module code is not covered while this gap stands.
+- **A form holds at most about 250 controls.** Its build method declares
+  one Wren local per control, and a Wren function has 256 locals, so a
+  bigger form fails to compile and the run reports only "bootstrap
+  failed" (Calendar's first month, six static weeks of 252 controls).
+  Use a Repeater for repeated rows. The build should be split into
+  smaller methods.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
   Rows that should share the list's height (Calendar's six weeks) set the

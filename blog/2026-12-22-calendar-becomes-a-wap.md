@@ -198,7 +198,11 @@ a dialog benefits.
 share of the list's height to fill. The first fix avoided the Repeater:
 six static weeks, 252 controls and 252 handlers generated into the YAML. The
 app's VM then failed to start ("bootstrap failed"), and Wrench went Not
-Responding when it opened the project. The fix went into the Repeater
+Responding when the project was started from it (the designer itself
+opened the form). The likely cause was found later. A form's build method
+declares one Wren local for each control, and the VM allows 256 locals in
+one function. The static month added 252 controls to a form that already
+had about a hundred. That limit is now a listed gap. The fix went into the Repeater
 instead. A new `rowsFill` row builds every row in flow and gives each an
 equal share. The `@wren-template` tag gained `fills=` so the Wrench runtime
 lets the row box Fill rather than fixing it to the template's height. With
@@ -216,6 +220,14 @@ CALENDARS caption has its **+** back, and the steps live only in the mini
 month (and a period bar on a phone). The phone window is maximized: the
 earlier gap was only the missing `&mobile=1` when the screenshot was taken.
 
+The phone pass found two more gaps. The editor's rows were laid out for 520
+pixels, and on a 390-pixel screen the form ran past its left edge. Box
+gained a **Wrap** row, and the editor's rows now wrap, as native's did. Find
+a Time then opened zero pixels wide on a phone. A phone window is maximized,
+so the window system skipped the body size a window asks for. A dialog is
+never maximized, so it got no size at all. A sheet or modal now takes the
+size it asks for, clamped to the screen.
+
 **An invitation, accepted for real.** A sealed letter signed by a second key
 went through the same open-and-verify path a delivered letter takes
 (`openLetterAsMe`), then into the Inbox. Mail drew the card. **Accept**
@@ -231,7 +243,9 @@ event already accepted.
 
 For comparison, [the native Calendar before the port](assets/2026-12-22-calendar-becomes-a-wap/before-desktop.png),
 and on a 390×844 phone [before](assets/2026-12-22-calendar-becomes-a-wap/before-phone.png)
-and [after](assets/2026-12-22-calendar-becomes-a-wap/after-phone.png).
+and [after](assets/2026-12-22-calendar-becomes-a-wap/after-phone.png), with the phone
+[editor](assets/2026-12-22-calendar-becomes-a-wap/phone-editor.png) and
+[Find a Time](assets/2026-12-22-calendar-becomes-a-wap/phone-findtime.png).
 
 Checked in the browser: month, week, day and agenda views; creating, editing
 and deleting events; inviting someone and Find a Time; the Share and Publish

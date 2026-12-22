@@ -33,7 +33,7 @@ and the module misses the image without changing what it does.
 
 The first version compiled every `.wasm` the desktop stages. That is 55
 modules, all four QEMU targets among them, and it peaked at **50.7 GB** before
-Bun crashed. QEMU's x86 build alone climbed to 17.9 GB and then trapped. The
+Bun crashed. QEMU's aarch64 build alone climbed to 17.9 GB and then trapped. The
 coordinator caught the same commit at 54 GB on a 34 GB machine and stopped
 every other desktop build until it was bounded.
 

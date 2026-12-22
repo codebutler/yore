@@ -206,6 +206,23 @@ test("a program's files are asked for before the drop is told, and land where th
   ]);
 });
 
+test("a drop nothing came of does not keep the next drag from ending", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  for (const answered of [true, false]) {
+    say({ type: "drag-started", files: true });
+    clients.release({ x: 300, y: 10 }, () => undefined);
+    say({ type: "drag-ended", taken: false });
+    if (answered) say({ type: "dropped", list: "", own: false });
+  }
+  calls.length = 0;
+  say({ type: "drag-started", files: false });
+  clients.moved({ x: 10, y: 10 });
+  clients.release({ x: 10, y: 10 }, () => undefined);
+  expect(calls).toEqual(["over 1 10,10", "button 0 up"]);
+});
+
 test("files of the desktop's own go to the program under the pointer, or back to the desktop", async () => {
   const { calls, appear, make, clients, say } = rig();
   appear(1);

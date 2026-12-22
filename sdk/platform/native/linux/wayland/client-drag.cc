@@ -29,6 +29,8 @@ struct Drags {
   wl_data_device_manager* manager = nullptr;
   wl_data_device* device = nullptr;
   wl_data_source* source = nullptr;
+  /// The source is being dragged now: not yet let go.
+  bool dragging = false;
   wl_data_offer* offer = nullptr;
   /// Whether what an offer holds comes from Yore, and whether what is over
   /// a window now (or was dropped there last) does.
@@ -58,6 +60,7 @@ void send(int descriptor, const std::string& list) {
 void drop_source() {
   if (drags.source) wl_data_source_destroy(drags.source);
   drags.source = nullptr;
+  drags.dragging = false;
 }
 
 void drop_offer() {
@@ -75,7 +78,10 @@ const wl_data_source_listener kSource = {
         [](void*, wl_data_source* source) {
           if (source == drags.source) drop_source();
         },
-    .dnd_drop_performed = [](void*, wl_data_source*) {},
+    .dnd_drop_performed =
+        [](void*, wl_data_source* source) {
+          if (source == drags.source) drags.dragging = false;
+        },
     .dnd_finished =
         [](void*, wl_data_source* source) {
           if (source == drags.source) drop_source();
@@ -104,7 +110,7 @@ const wl_data_device_listener kDevice = {
                 wl_data_offer* offer) {
           const char* desktop = getenv("XDG_CURRENT_DESKTOP");
           const bool kept = desktop && strcmp(desktop, "Yore") == 0;
-          drags.own = offer && drags.offered && (kept || drags.source);
+          drags.own = offer && drags.offered && (kept || drags.dragging);
         },
     // SDL answers the drop; this one only lets go of its half.
     .leave =
@@ -190,6 +196,7 @@ int yore_wayland_drags_begin(wl_surface* origin, const char* list, size_t bytes)
                                                WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
   wl_data_device_start_drag(drags.device, drags.source, origin, nullptr, drags.pressed);
   drags.pressed = 0;
+  drags.dragging = true;
   wl_display_flush(drags.display);
   return 1;
 }

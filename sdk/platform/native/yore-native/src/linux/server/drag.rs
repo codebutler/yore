@@ -37,14 +37,27 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[derive(Default)]
 pub struct Drag {
     source: Option<WlDataSource>,
-    /// Yore's own, and not only said to be.
-    own: bool,
-    /// Said to be Yore's by another program: it reaches nobody, since what
-    /// takes Yore's files moves them.
-    pub(super) forged: bool,
+    /// The program it comes from is one of Yore's.
+    yore: bool,
     icon: Option<u32>,
     /// What ends the wait for its files, let go on the desktop.
     asked: Option<RegistrationToken>,
+}
+
+impl Drag {
+    /// Whether it says its files are Yore's. Asked each time: a program may
+    /// add a kind to what it is already dragging.
+    fn says_own(&self) -> bool {
+        self.source
+            .as_ref()
+            .is_some_and(|source| offers(source, OWN))
+    }
+
+    /// Said to be Yore's by another program: it reaches nobody, since what
+    /// takes Yore's files moves them.
+    pub(super) fn forged(&self) -> bool {
+        !self.yore && self.says_own()
+    }
 }
 
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
@@ -112,19 +125,30 @@ impl State {
 
     /// What a program drags is let go on the desktop: its files are asked for,
     /// and only then is it told that the drag is over. One told so first may
-    /// throw away what it was about to give.
+    /// throw away what it was about to give. The desktop always hears what came
+    /// of it, if only that nothing did.
     pub(super) fn drop_here(&mut self) -> Result<(), String> {
-        let source = self.drag.source.clone().filter(|source| {
-            source.is_alive()
-                && self.drag.asked.is_none()
-                && !self.drag.forged
-                && offers(source, FILES)
-        });
+        let asked = self.ask_files();
+        if !matches!(asked, Ok(true)) {
+            self.dropped_here(false, &[]);
+        }
+        asked.map(|_| ())
+    }
+
+    /// Asks what is dragged for its files; false when it has none to give.
+    fn ask_files(&mut self) -> Result<bool, String> {
+        if self.drag.asked.is_some() {
+            return Ok(true);
+        }
+        let source = self
+            .drag
+            .source
+            .clone()
+            .filter(|source| source.is_alive() && !self.drag.forged() && offers(source, FILES));
         let Some(source) = source else {
-            self.button(0, true);
-            return Ok(());
+            return Ok(false);
         };
-        let own = self.drag.own;
+        let own = self.drag.yore && self.drag.says_own();
         let (read, write) = pipe().map_err(|error| error.to_string())?;
         unsafe { libc::fcntl(read.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
         source.target(Some(FILES.into()));
@@ -166,9 +190,12 @@ impl State {
                 state.dropped_here(own, &[]);
                 TimeoutAction::Drop
             })
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| {
+                self.handle.remove(answer);
+                error.to_string()
+            })?;
         self.drag.asked = Some(limit);
-        Ok(())
+        Ok(true)
     }
 
     /// The program gave its files, or will not.
@@ -202,16 +229,13 @@ impl ClientDndGrabHandler for State {
             self.publish(id);
             id
         });
-        let said = source.as_ref().is_some_and(|source| offers(source, OWN));
-        let own = said
-            && source
-                .as_ref()
-                .and_then(Resource::client)
-                .is_some_and(|client| self.is_yore(&client));
+        let yore = source
+            .as_ref()
+            .and_then(Resource::client)
+            .is_some_and(|client| self.is_yore(&client));
         self.drag = Drag {
             source,
-            own,
-            forged: said && !own,
+            yore,
             icon,
             asked: None,
         };

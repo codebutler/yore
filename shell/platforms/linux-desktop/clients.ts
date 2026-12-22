@@ -617,6 +617,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "drag-started":
         dragging ??= { files: event.files };
+        droppedAt = null;
         // It goes to whatever is under the pointer from here on.
         capturing?.view.releasePointer(capturing.pointerId);
         return;

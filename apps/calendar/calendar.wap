@@ -2472,6 +2472,7 @@ windows:
       import "system/clipboard" for Clipboard
       import "system/dialog" for Dialog
       import "system/program" for FileActionEvent, Program
+      import "system/screen" for Screen
       import "system/scripting/bus" for Bus
       import "system/tray" for Tray
 
@@ -2495,6 +2496,8 @@ windows:
           selected.set(Calendar.dayOf(now))
           focus.set(Calendar.dayOf(now))
           miniMonth.set(Calendar.monthOf(now))
+          // A phone opens on today, one day at a time, as native Calendar did.
+          if (Screen.mobile()) view.set("day")
           initials.set(Calendar.weekdayInitials())
           weekdays.set(Calendar.weekdayNames())
           var all = Calendar.categories()

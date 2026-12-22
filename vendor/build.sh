@@ -99,13 +99,18 @@ for build_json in */build.json; do
     # `process.env.DEBUG_SAM` reference would ReferenceError (no `process`
     # global) and the un-eliminated branch would also spam the console.
     # Harmless no-op define for every other subvendor.
+    # A CommonJS package that names __dirname/__filename (Emscripten glue's
+    # Node branch) would otherwise carry this checkout's absolute path in the
+    # bundle; no browser code reads either.
     bun build "$subdir/entry.mjs" \
       --target=browser \
       --format=esm \
       --outfile="$out" \
       --minify-whitespace \
       --define "process.env.NODE_ENV='production'" \
-      --define "process.env.DEBUG_SAM='false'"
+      --define "process.env.DEBUG_SAM='false'" \
+      --define "__dirname='/'" \
+      --define "__filename='/index.js'"
 
     if grep -qE '^import\s' "$out"; then
       log "stray bare-specifier imports remain:"

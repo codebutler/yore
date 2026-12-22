@@ -47,6 +47,26 @@ update procedure is in [vendor/ghostty/README.md](../../vendor/ghostty/README.md
 
 So **default to vendoring engines under `vendor/`**, exactly like DOOM/ScummVM/x86_64-QEMU. Reach for the disc-package system (`.claude/rules/disc-packages.md`) only when there's a *genuine* reason the bytes can't live in the repo — e.g. multi-GB content (Omnia's corpus, the Linux guest image), content that's legally/practically un-committable, or an upstream-hosted file set (Butler's LLM models). "It's ~10–50 MB and only some users need it" is NOT such a reason: vendor it. (Worked example: #640 originally shipped the aarch64/riscv64 QEMU engines as channel disc packages "too heavy for base load"; they load lazily by URL either way, so the discs + build script + publish workflow + install-wizard flow were pure overhead and got reverted to plain `vendor/qemu/` files — see `vendor/qemu/SOURCE.md`.)
 
+## A vendored build must not name the machine that built it
+
+`__FILE__`, debug info, a bundler's `__dirname` and its module comments all
+bake absolute paths into the output, and the packaged desktops ship them.
+`scripts/native/bun-single-file/acceptance.sh` fails on any (#2883).
+
+- **Emscripten:** `export EM_COMPILER_WRAPPER=…/vendor/prefix-map-clang.sh` and
+  `PREFIX_MAPS="<dir>=<name> …"` (the script's comment). `EMCC_CFLAGS` is not
+  enough: Emscripten drops it for its own libraries and ports. Use a cache that
+  was built through the wrapper.
+- **Other clang builds:** `-ffile-prefix-map=<dir>=<name>`.
+- **Bundles:** `vendor/build.sh` defines `__dirname`/`__filename`; run any other
+  bundler from inside the source tree, with relative entry paths.
+
+To change only the paths, rebuild at the same commit with the same toolchain
+version, then compare against the committed file section by section: imports,
+exports and function count must match. An import that appears or disappears
+means the old build had something its script does not say (Executor's SDL was
+patched only in the cache it was built from).
+
 ## Exception: deps we fork ourselves → fix it in THE FORK
 
 Some vendored deps have an Eric-owned fork upstream of pc. For those, a generic

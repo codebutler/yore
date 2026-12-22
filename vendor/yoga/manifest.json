@@ -8,7 +8,7 @@
     "typescript": "7.0.2"
   },
   "sha256": {
-    "yoga.mjs": "82e6ef55f089703e77da8bc6c05cd948782854eed98fbe29c36a1788b0717ab8",
+    "yoga.mjs": "2e2af04e7e771bfd96d0c3e1457bee3e2d8755527bcd8f20c9d3cecbcbbd9c5c",
     "current-grid.patch": "5609d205f5040bbc900f315bbd7e7f1c76a21cb5cb64ce32092703d0d84beadd"
   }
 }

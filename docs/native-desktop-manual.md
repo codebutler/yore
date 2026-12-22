@@ -179,8 +179,9 @@ What works and what does not is recorded in
 [phase 2](superpowers/specs/2026-12-18-bun-ios-phase2.md) (Calc) and
 [the iOS desktop](superpowers/specs/2026-12-18-ios-desktop.md). In short: the
 desktop, Start menu, Calc, Glyphs, Filer, Clock, Amp, Atlas and Terminal run;
-Executor and Wine fail with an error and the desktop keeps running; camera,
-YoreNet, URL opening, file panels and PDF report themselves unavailable.
+Executor and Wine fail with an error and the desktop keeps running; YoreNet
+comes online over the WebRTC linked into the template (seen on the Simulator);
+camera, URL opening, file panels and PDF report themselves unavailable.
 
 The chain has three steps, each needing Xcode.
 

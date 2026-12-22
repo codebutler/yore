@@ -9,6 +9,7 @@ import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { join } from "node:path";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
@@ -16,7 +17,13 @@ import type { PackagedAppRoot } from "../macos-app/run.ts";
 
 /** What a Linux app has that no other standalone app does. */
 export function bindLinuxAppSeams(): () => void {
-  return bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost));
+  const releases = [
+    useComputerCalendar(),
+    bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
+  ];
+  return () => {
+    for (const release of releases.reverse()) release();
+  };
 }
 
 export function linuxAppRoot(

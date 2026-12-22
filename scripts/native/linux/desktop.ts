@@ -62,6 +62,7 @@ import {
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
+import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
@@ -204,6 +205,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
     push(() => {
       stored.dispose();
     });
+    push(useComputerCalendar());
     push(bindStorageHost(stored.storage));
     push(bindStoragePersistence(nativeStoragePersistence));
     if (options.display) push(followMonitorChoices(options.display));

@@ -27,6 +27,27 @@
     <content type="text/markdown" src="2026-12-21-two-wakeups-and-a-stutter.md"/>
   </entry>
   <entry>
+    <title>Emulators from the image</title>
+    <id>2026-12-21-emulators-from-the-image</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-emulators-from-the-image.md"/>
+    <published>2026-12-21T22:58:00Z</published>
+    <updated>2026-12-21T22:58:00Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="ios"/>
+    <category term="native"/>
+    <category term="wasm"/>
+    <category term="aot"/>
+    <category term="executor"/>
+    <category term="wine"/>
+    <category term="pdfium"/>
+    <category term="debugging"/>
+    <category term="atomics"/>
+    <summary>Getting Executor and Wine to boot on the iPad meant compiling their WebAssembly into the executable image (2.3× to 25× faster than the interpreter), keeping that compile under 16 GB, and finding a sync VFS client that sometimes read its own request back as the reply.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2921" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent a35306bf109f966df)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-emulators-from-the-image.md"/>
+  </entry>
+  <entry>
     <title>The template that forgot a merge</title>
     <id>2026-12-21-the-template-that-forgot</id>
     <link rel="alternate" type="text/markdown" href="2026-12-21-the-template-that-forgot.md"/>

@@ -5,6 +5,7 @@
 // commands. In particular, this module contains no element, event, style
 // sheet, or other browser-owned type.
 
+import type { WindowResizeEdge } from "./window-resize.ts";
 import type {
   RenderSnapshot,
   RgbColor,
@@ -524,6 +525,21 @@ export type WindowFrameEvent =
   | { readonly type: "resize-end"; readonly gesture: WindowGestureEnd }
   | { readonly type: "geometry-settled"; readonly frame: WindowFrameRect };
 
+/** Who decides how large a window is while it is resized: one that shows
+ *  another program's picture is only as large as what that has drawn. The Skia
+ *  renderer's; the DOM renderer refuses one. */
+export interface WindowFramePacer {
+  /** The window is wanted at `frame`: pulled by `edge`, or (null) by an
+   *  animation. Answers where it is now; `waiting`: an animation at its end
+   *  goes on until it is there. */
+  frame(
+    frame: WindowFrameRect,
+    edge: WindowResizeEdge | null,
+  ): { readonly frame: WindowFrameRect; readonly waiting: boolean };
+  /** It was let go, or the animation is over. */
+  end(): void;
+}
+
 export type WindowFramePositionClamp = (
   left: number,
   top: number,
@@ -578,6 +594,7 @@ export type WindowFrameCommand =
   | { readonly type: "set-body-size"; readonly width: number; readonly height: number }
   | { readonly type: "activate" }
   | { readonly type: "set-drag-clamp"; readonly clamp: WindowFramePositionClamp | null }
+  | { readonly type: "set-pacer"; readonly pacer: WindowFramePacer | null }
   | {
       readonly type: "set-snap-to-grid";
       readonly source: WindowFrameBooleanSource | null;

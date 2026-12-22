@@ -157,6 +157,7 @@ import type {
   WindowFrameProjectionState,
   WindowFrameRendererContract,
   WindowFrameRect,
+  WindowFramePacer,
   WindowFramePositionClamp,
   WindowFrameBooleanSource,
   WindowContentSizeLimits,
@@ -1446,6 +1447,7 @@ export class SkiaTree {
     { id: WidgetId; operation: number; bounds: Rect }
   >();
   dragClamp: WindowFramePositionClamp | null = null;
+  pacer: WindowFramePacer | null = null;
   snapSource: WindowFrameBooleanSource | null = null;
   /** A press within a resizable frame's outer band resizes it from that
    *  edge or corner, as the grip does from its own. Off by default: a host
@@ -11324,6 +11326,9 @@ export class SkiaWidgetRenderer
           };
         return { type: "none" };
       }
+      case "set-pacer":
+        tree.pacer = command.pacer;
+        return { type: "none" };
       case "set-drag-clamp":
         tree.dragClamp = command.clamp;
         return { type: "none" };
@@ -13491,6 +13496,7 @@ export class SkiaWidgetRenderer
     const resize = lifetime.frameResize;
     delete lifetime.frameResize;
     if (!resize || !this.#current(tree)) return;
+    tree.pacer?.end();
     const frame = tree.rect(tree.scene.rootId);
     tree.events({
       type: "window-frame",
@@ -13835,7 +13841,12 @@ export class SkiaWidgetRenderer
             !!tree.snapSource?.(),
             resize.edge,
           );
-          if (current()) this.#geometry(tree, geometry, false);
+          const { frame } = resize;
+          const paced = tree.pacer?.frame(
+            { left: frame.left, top: frame.top, ...geometry },
+            resize.edge,
+          ).frame;
+          if (current()) this.#geometry(tree, paced ?? geometry, false);
           if (current())
             tree.events({
               type: "window-frame",

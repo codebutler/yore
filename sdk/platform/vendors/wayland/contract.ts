@@ -1,4 +1,4 @@
-import type { ClientDecoration } from "../../renderer/window-frame-contract.ts";
+import type { ClientDecoration, WindowFramePacer } from "../../renderer/window-frame-contract.ts";
 import type { WindowGroupPlace } from "../../window-group.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type {
@@ -46,6 +46,8 @@ export interface WaylandWindow {
   /** How far past its frame it takes the pointer: a guest that draws its own
    *  shadow resizes by edges that are in it. */
   setInputMargins(margins: WindowInputMargins): void;
+  /** Who decides how large its frame is while it is resized. */
+  setPacer(pacer: WindowFramePacer): void;
   /** `fn` runs as the window becomes active or stops being. */
   onActiveChange(fn: (active: boolean) => void): void;
   /** `fn` runs when the user finishes moving or resizing the frame. */

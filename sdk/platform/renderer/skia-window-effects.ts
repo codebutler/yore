@@ -70,6 +70,8 @@ type Run = {
    *  oracle) moves nothing again. */
   steppedAt?: number;
   morphedAt?: number;
+  /** A morph at its end waits for a window's last picture. */
+  waiting?: boolean;
   /** What the last paint that drew this run covered, desktop CSS px
    *  (`"full"`: unknown, or its windows were left out without a bounded
    *  draw). Null until a paint met it. */
@@ -569,6 +571,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     // the window takes its own geometry back when the morph ends.
     for (const tree of run.morph.keys()) {
       tree.effectGeometry = null;
+      tree.pacer?.end();
       try {
         if (!tree.stopped) tree.flush();
       } catch (e) {
@@ -860,14 +863,18 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       run.morphedAt = now;
       const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
       const t = windowMorphProgress(elapsed);
+      run.waiting = false;
       for (const [tree, { from, to }] of run.morph) {
         if (tree.stopped || !trees.includes(tree)) continue;
-        tree.effectGeometry = {
+        const wanted = {
           left: from.left + (to.left - from.left) * t,
           top: from.top + (to.top - from.top) * t,
           width: from.width + (to.width - from.width) * t,
           height: from.height + (to.height - from.height) * t,
         };
+        const paced = tree.pacer?.frame(wanted, null);
+        if (paced?.waiting) run.waiting = true;
+        tree.effectGeometry = { ...(paced?.frame ?? wanted) };
         const started = morphDebugging() ? performance.now() : 0;
         tree.exactLayout(() => {
           tree.flush();
@@ -1087,7 +1094,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         // Drawing can finish the run through a reentrant callback; read its current state.
         const stillStarted = () => run.start !== null;
         if (stillStarted()) run.drawn = unbounded ? "full" : drawn;
-        if (elapsed === 1) {
+        if (elapsed === 1 && !run.waiting) {
           overflow();
           this.#finish(run, true);
         }

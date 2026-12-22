@@ -12,7 +12,13 @@ import {
   hideFromTaskbar,
   clientDrawsDecorations,
 } from "../../../sdk/platform/vendors/wayland/map-policy.ts";
-import { computeResizeGeometry } from "../../../sdk/platform/vendors/wayland/resize.ts";
+import {
+  computeResizeGeometry,
+  RESIZE_BOTTOM,
+  RESIZE_LEFT,
+  RESIZE_RIGHT,
+  RESIZE_TOP,
+} from "../../../sdk/platform/vendors/wayland/resize.ts";
 import {
   applyWaylandBodySize,
   shellResizedBody,
@@ -43,15 +49,17 @@ import type {
 import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
+import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
+import { FramePace } from "./pace.ts";
+import { resizeMeter, type ResizeMeter } from "./resize-meter.ts";
 import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
 
 /** How long a size the desktop gave a window must hold before its program is
  *  told it is the one, and how long the program's answer must before its
  *  window takes it. */
 const RESIZE_SETTLE_MS = 120;
-/** How long a program may take to draw its window's last size after one it
- *  only passed through. */
-const LATE_MS = 1000;
+/** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
+const METERED = !!process.env["YORE_RESIZE_DEBUG"];
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
 const WHEEL_CLICK = 16;
 
@@ -148,7 +156,7 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** What its window was before it covered the screen. */
   fullscreen: {
     readonly frame: WaylandRect;
-    readonly body: WaylandSize | undefined;
+    readonly chrome: WaylandSize;
     readonly maximized: boolean;
   } | null;
   /** The state and size the program was last told. */
@@ -157,17 +165,11 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   settle: ReturnType<typeof setTimeout> | undefined;
   /** The size of its window's body, once the desktop has changed it. */
   body?: WaylandSize | undefined;
-  /** Its window is passing through sizes, and the program hears each. */
-  passing?: boolean;
-  /** The size its window came to rest at, until the program has drawn that:
-   *  a picture of an earlier size is a late one, not a wish. */
-  due?: WaylandSize | undefined;
-  /** The sizes it was told on the way, since its window was last at rest. */
-  readonly passed: Set<string>;
-  /** It has drawn at a size of its own choice since it was last told one. */
-  answered?: boolean;
-  /** Its window where its picture last filled it. */
-  rest?: WaylandRect;
+  /** Its window is being resized, and follows what the program draws. */
+  pace?: FramePace | undefined;
+  meter?: ResizeMeter | undefined;
+  /** How much larger its window is than its picture, at rest. */
+  chrome?: WaylandSize;
   /** The window being made for it: an earlier one that comes late is not. */
   turn?: object;
   stop: () => void;
@@ -248,6 +250,8 @@ const RAISE_MS = 10_000;
 export interface LinuxClients {
   /** Handles what clients did since the last call. */
   pump(): void;
+  /** The desktop has drawn a frame (`YORE_RESIZE_DEBUG`). */
+  drew(): void;
   /** Runs `route`, which hands a press to the desktop: menus it is outside of
    *  are then taken down. */
   press(route: () => void): void;
@@ -368,9 +372,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!grab) return false;
     const top = toplevels.get(grab.id);
     if (!top?.win || sample.phase === "up" || sample.phase === "cancel") {
-      const edges = grab.edges;
       grab = null;
-      if (top?.win && edges) comeToRest(top);
+      top?.pace?.end();
       return false;
     }
     if (sample.phase !== "move") return true;
@@ -385,7 +388,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       { w: limits.minWidth || 60, h: limits.minHeight || 60 },
       { w: limits.maxWidth, h: limits.maxHeight },
     );
-    top.win.setFrame({ left: next.left, top: next.top, width: next.w, height: next.h });
+    const { edges } = grab;
+    const { frame } = paced(
+      top,
+      { left: next.left, top: next.top, width: next.w, height: next.h },
+      {
+        x: edges & RESIZE_LEFT ? -1 : edges & RESIZE_RIGHT ? 1 : 0,
+        y: edges & RESIZE_TOP ? -1 : edges & RESIZE_BOTTOM ? 1 : 0,
+      },
+    );
+    top.win.setFrame(frame);
     return true;
   }
 
@@ -486,68 +498,114 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (width < 1 || height < 1) return;
     const next = `${String(width)}x${String(height)}${now ? "~" : ""}`;
     if (next === top.toldSize) return;
-    if (next.replace("~", "") !== top.toldSize.replace("~", "")) top.answered = false;
     top.toldSize = next;
-    if (now) top.passed.add(`${String(width)}x${String(height)}`);
     server.resize(top.id, { width, height }, now);
+    top.meter?.asked({ width, height });
   }
 
-  /** Shows its picture as large as it was drawn, whatever size its window
-   *  is by now, at the corner of the window that stays put: a picture that
-   *  comes a frame late is never stretched. */
+  /** Follows each resize, from its first frame until its picture fits. */
+  function measure(top: Toplevel) {
+    const { win, _bufW: width, _bufH: height } = top;
+    if (!win || width === undefined || height === undefined) return;
+    const frame = win.frame();
+    const active = resizing(top) || host.isMorphing(win);
+    if (!active && !top.meter)
+      top.chrome = { width: frame.width - width, height: frame.height - height };
+    if (active) top.meter ??= resizeMeter();
+    const { chrome, meter } = top;
+    if (!meter || !chrome) return;
+    const room = { width: frame.width - chrome.width, height: frame.height - chrome.height };
+    meter.shown({ width, height }, room, top.pace?.wanted ?? room);
+    if (active || Math.abs(room.width - width) > 1 || Math.abs(room.height - height) > 1) return;
+    console.log(`${meter.report()} (${win.label()})`);
+    top.meter = undefined;
+  }
+
+  /** Shows its picture as large as it was drawn, whatever size its window is
+   *  by now, at the corner that stays put: one that comes late is never
+   *  stretched. */
   function fit(top: Toplevel) {
-    const { win, surface, body, _bufW: width, _bufH: height } = top;
+    const { win, surface, pace, _bufW: width, _bufH: height } = top;
     if (!win || !surface || width === undefined || height === undefined) return;
     // One that covers the display fills it, at whatever size it draws.
     if (top.fullscreen) {
       surface.hold(null);
       return;
     }
-    const covers = !body || (width > body.width - 1 && height > body.height - 1);
-    // What its picture does not reach yet is solid; around one with a shadow
-    // of its own there is nothing to fill.
-    win.setBacked((!covers || top.passing === true) && top.clientDecorated !== true);
-    const now = win.frame();
-    if (!top.passing && !top.due) top.rest = now;
-    const rest = top.rest ?? now;
+    let room = top.body;
+    if (pace) {
+      const frame = win.frame();
+      room = {
+        width: frame.width - pace.chrome.width,
+        height: frame.height - pace.chrome.height,
+      };
+    }
+    const covers = !room || (width > room.width - 1 && height > room.height - 1);
+    // What its picture does not reach is solid; around one with a shadow of
+    // its own there is nothing to fill.
+    win.setBacked(!covers && top.clientDecorated !== true);
     surface.hold({
       width,
       height,
-      side:
-        now.left !== rest.left && now.left + now.width === rest.left + rest.width
-          ? "right"
-          : "left",
-      end:
-        now.top !== rest.top && now.top + now.height === rest.top + rest.height ? "bottom" : "top",
+      side: pace?.edge && pace.edge.x < 0 ? "right" : "left",
+      end: pace?.edge && pace.edge.y < 0 ? "bottom" : "top",
     });
   }
 
-  /** Its window has the size it keeps: the program is told so. */
-  function comeToRest(top: Toplevel) {
-    const { body, passing } = top;
-    // A size it was given at once is told by itself (`onContentResize`).
-    if (!passing || !body) return;
-    top.passing = false;
-    clearTimeout(top.settle);
-    tellSize(top, false, body);
-    if (Math.round(body.width) === top._bufW && Math.round(body.height) === top._bufH) {
-      top.passed.clear();
-      return;
-    }
-    top.due = body;
-    if (top.answered) takeAnswer(top);
+  /** How much larger a window at rest is than what is in it. */
+  function chromeOf(top: Toplevel, win: WaylandWindow): WaylandSize {
+    const frame = win.frame();
+    const { width, height } = top.body ?? { width: top._bufW ?? 1, height: top._bufH ?? 1 };
+    return { width: frame.width - width, height: frame.height - height };
   }
 
-  /** The program was given a size and drew another: once it has nothing more
-   *  to say, that is its window's size. */
-  function takeAnswer(top: Toplevel, after = RESIZE_SETTLE_MS) {
+  /** Starts following what the program draws. */
+  function pace(top: Toplevel, win: WaylandWindow, chrome = chromeOf(top, win)): FramePace {
+    const picture = { width: top._bufW ?? 1, height: top._bufH ?? 1 };
+    top.pace?.dispose();
     clearTimeout(top.settle);
-    top.settle = setTimeout(() => {
-      top.due = undefined;
-      top._framedSize = undefined;
-      if (disposed || top._bufW === undefined || top._bufH === undefined) return;
-      applySize(top, { width: top._bufW, height: top._bufH });
-    }, after);
+    const made = new FramePace(
+      {
+        frame: () => win.frame(),
+        setFrame: (next) => {
+          win.setFrame(next);
+        },
+        tell: (size, passing) => {
+          tellSize(top, passing, size);
+        },
+        stalled: () => {
+          top.meter?.stalled();
+        },
+        done: (asked) => {
+          if (disposed || top.pace !== made) return;
+          top.pace = undefined;
+          const now = win.frame();
+          top.body = { width: now.width - chrome.width, height: now.height - chrome.height };
+          top._framedSize = undefined;
+          if (top._bufW === undefined || top._bufH === undefined) return;
+          const size = { width: top._bufW, height: top._bufH };
+          applySize(top, size);
+          fit(top);
+          // The size it chose is what it hears again with its next state, not
+          // the one it did not take.
+          if (!asked && !top.fullscreen && !host.frameState(win).maximized)
+            tellSize(top, false, size);
+        },
+      },
+      picture,
+      chrome,
+    );
+    top.pace = made;
+    return made;
+  }
+
+  /** Where a window that is to be at `wanted` is now: it goes there with the
+   *  program's picture. */
+  function paced(top: Toplevel, wanted: WaylandRect, edge: WindowResizeEdge | null) {
+    if (!top.win || top.fullscreen || top._bufW === undefined)
+      return { frame: wanted, waiting: false };
+    const own = top.pace && !top.pace.ended ? top.pace : pace(top, top.win);
+    return own.ask(wanted, edge);
   }
 
   /** Tells the program what its window is: maximized, covering the display,
@@ -640,8 +698,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.mounting = false;
     top.told = "";
     top.toldSize = "";
-    top.passing = false;
-    top.body = top.due = top.rest = undefined;
+    top.pace?.dispose();
+    top.pace = top.body = undefined;
     if (win) {
       host.setCloseAction(win, null);
       host.close(win);
@@ -744,28 +802,23 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     win.onActiveChange(active);
     if (host.frameState(win).active) active(true);
     joinGroups();
+    win.setPacer({
+      frame: (wanted, edge) => paced(top, wanted, edge),
+      end: () => {
+        top.pace?.end();
+      },
+    });
     win.onGeometrySettled(() => {
-      if (!resizing(top) && !host.isMorphing(win)) comeToRest(top);
       fit(top);
       placePopups(top.id);
     });
     win.onContentResize((width, height) => {
       clearTimeout(top.settle);
       top.body = { width, height };
-      const held = resizing(top);
-      if (held || (host.isMorphing(win) && !top.fullscreen)) {
-        top.passing = true;
-        top.due = undefined;
-        tellSize(top, true, top.body);
-      } else if (top.due) top.due = top.body;
       fit(top);
-      if (held) return;
+      if (top.pace) return;
       top.settle = setTimeout(() => {
-        if (disposed || resizing(top)) return;
-        if (top.passing) {
-          comeToRest(top);
-          return;
-        }
+        if (disposed || top.pace) return;
         const size = shellResizedBody(top, { width, height }, { isResizing: () => false });
         if (!size) return;
         // A program that keeps its size answers with the picture it had: the
@@ -807,15 +860,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   }
 
   function applySize(top: Toplevel, size: WaylandSize) {
-    if (top.fullscreen || top.passing) return;
-    const { due } = top;
-    if (due && (Math.round(due.width) !== size.width || Math.round(due.height) !== size.height)) {
-      takeAnswer(top, top.answered ? RESIZE_SETTLE_MS : LATE_MS);
-      return;
-    }
-    if (due) clearTimeout(top.settle);
-    top.due = undefined;
-    top.passed.clear();
+    if (top.fullscreen || top.pace) return;
     applyWaylandBodySize(top, size.width, size.height, {
       setBodySize: host.setBodySize,
       isMaximized: (win) => host.frameState(win).maximized,
@@ -958,13 +1003,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (top) {
       top._bufW = size.width;
       top._bufH = size.height;
+      top.meter?.drew(size);
       if (!top.win || !top.surface) {
         show(top, event);
         return;
       }
       top.surface.setBacking(size.width, size.height);
       surfaces.drawn(event.id, size);
-      top.answered = !top.passed.has(`${String(size.width)}x${String(size.height)}`);
+      top.pace?.drew(size);
       fit(top);
       const own = decorated(top, event);
       if (own !== top.clientDecorated) decorate(top, own);
@@ -1021,9 +1067,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (on) {
       top.fullscreen = {
         frame: top.win.frame(),
-        body: top.body,
+        chrome: chromeOf(top, top.win),
         maximized: host.frameState(top.win).maximized,
       };
+      top.pace?.dispose();
+      top.pace = undefined;
       if (top.fullscreen.maximized) host.unmaximize(top.win);
       host.setCoversScreen(top.win, true);
       top.win.setClientDecorated(true);
@@ -1040,16 +1088,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const before = top.fullscreen;
       top.fullscreen = null;
       host.setCoversScreen(top.win, false);
-      // Its last pictures as large as the screen may still come: they are not
-      // the size it wants its window back at.
-      if (top._bufW !== undefined && top._bufH !== undefined)
-        top.passed.add(`${String(top._bufW)}x${String(top._bufH)}`);
-      top.passing = true;
-      top.body = before?.body;
       top.win.setClientDecorated(top.clientDecorated);
       top.surface.setDragBlocked(top.clientDecorated !== false);
-      if (before?.maximized) host.maximize(top.win);
-      else if (before) top.win.setFrame(before.frame);
+      if (!before) return;
+      // Its last pictures as large as the screen may still come: they are not
+      // the size it wants its window back at.
+      const back = pace(top, top.win, before.chrome);
+      if (before.maximized) host.maximize(top.win);
+      else {
+        top.win.setFrame(before.frame);
+        back.settle(before.frame);
+      }
     }
     fit(top);
     tellState(top);
@@ -1108,7 +1157,6 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           told: "",
           toldSize: "",
           settle: undefined,
-          passed: new Set(),
           stop: () => {},
         });
         return;
@@ -1139,9 +1187,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "drawn": {
         const top = toplevels.get(event.id);
         const popup = popups.get(event.id);
-        if (top?.surface && top._bufW !== undefined && top._bufH !== undefined)
+        if (top?.surface && top._bufW !== undefined && top._bufH !== undefined) {
           surfaces.drawn(event.id, { width: top._bufW, height: top._bufH });
-        else if (popup) surfaces.drawn(event.id, popup.size);
+          top.pace?.alive();
+        } else if (popup) surfaces.drawn(event.id, popup.size);
         else {
           const layer = layers.get(event.id);
           if (layer?.view) surfaces.drawn(event.id, layer.size);
@@ -1305,6 +1354,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const top = toplevels.get(id);
     if (!top) return;
     toplevels.delete(id);
+    top.pace?.dispose();
     // A sheet on it is a window of its own from here on, if it stays.
     for (const child of toplevels.values()) if (child.sheetOn === id) loosen(child);
     tellCovered();
@@ -1336,6 +1386,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (disposed) return;
       server.dispatch();
       for (const event of server.events()) handle(event);
+    },
+    drew() {
+      if (METERED) for (const top of toplevels.values()) measure(top);
     },
     press(route) {
       lastInput = performance.now();

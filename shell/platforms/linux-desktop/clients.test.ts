@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
+import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type {
   WaylandMountedWindow,
   WaylandPointerSample,
@@ -44,6 +46,7 @@ function rig() {
       frame: { left: number; top: number; width: number; height: number };
       resized: (width: number, height: number) => void;
       settled: () => void;
+      pacer: WindowFramePacer | null;
     }
   >();
   const pointers = new Map<string, (sample: WaylandPointerSample) => void>();
@@ -53,11 +56,19 @@ function rig() {
   /** The sizes programs' pictures gave their windows. */
   const framed: string[] = [];
 
+  type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
+  function place(body: Body, frame: Body["frame"]) {
+    const { width, height } = body.frame;
+    body.frame = frame;
+    if (frame.width !== width || frame.height !== height) body.resized(frame.width, frame.height);
+  }
+
   function makeWindow(key: string): WaylandMountedWindow {
-    const body = {
+    const body: Body = {
       frame: { left: 0, top: 0, width: 100, height: 100 },
       resized: (_width: number, _height: number) => {},
       settled: () => {},
+      pacer: null,
     };
     bodies.set(key, body);
     let picture: { width: number; height: number } | null = null;
@@ -74,8 +85,11 @@ function rig() {
       setClientDecorated: nothing,
       setBacked: nothing,
       frame: () => body.frame,
-      setFrame: nothing,
+      setFrame: (frame) => {
+        place(body, { ...body.frame, ...frame });
+      },
       setContentSizeLimits: nothing,
+      setPacer: (pacer) => void (body.pacer = pacer),
       setInputMargins: ({ left, top, right, bottom }) =>
         calls.push(`reach ${key} ${[left, top, right, bottom].join()}`),
       onActiveChange(listener) {
@@ -241,11 +255,32 @@ function rig() {
     draw(id, 50, 50);
   };
   /** The desktop gives window 1 this frame, as one step of a resize. */
-  const step = (frame: { left?: number; top?: number; width: number; height: number }) => {
+  const first = () => {
     const body = bodies.get("wayland-1");
     if (!body) throw new Error("window 1 is not here");
-    body.frame = { left: 0, top: 0, ...frame };
-    body.resized(frame.width, frame.height);
+    return body;
+  };
+  /** The desktop gives window 1 a frame at once. */
+  const step = (frame: Partial<Body["frame"]>) => {
+    place(first(), { ...first().frame, ...frame });
+  };
+  /** Window 1 is pulled to a frame by an edge, or animated there (null), as
+   *  the renderer does it. */
+  const pull = (frame: Partial<Body["frame"]>, edge: { x: -1 | 0 | 1; y: -1 | 0 | 1 } | null) => {
+    const body = first();
+    const paced = body.pacer?.frame({ ...body.frame, ...frame }, edge);
+    if (!paced) throw new Error("nobody paces window 1");
+    place(body, paced.frame);
+    return paced.waiting;
+  };
+  const letGo = () => {
+    first().pacer?.end();
+    first().settled();
+  };
+  /** Where window 1 is, and how it shows its picture. */
+  const shown = () => {
+    const { left, top, width, height } = first().frame;
+    return `${String(width)}x${String(height)} at ${String(left)},${String(top)}, ${held.get("wayland-1") ?? ""}`;
   };
   const settled = () => bodies.get("wayland-1")?.settled();
   return {
@@ -264,6 +299,9 @@ function rig() {
     framed,
     step,
     settled,
+    pull,
+    letGo,
+    shown,
   };
 }
 
@@ -669,26 +707,77 @@ test("a full-screen window covers the taskbar while it is the active one", async
 /** Past what the desktop waits for a size, or an answer to one, to hold. */
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 160));
 
-test("a program hears every size its window passes through on its way to another", async () => {
-  const { calls, appear, make, draw, morphing, held, framed, step } = rig();
+const CORNER = { x: 1, y: 1 } as const;
+
+test("a pulled window has the size its program has drawn, not the one it is asked for", async () => {
+  const { calls, appear, make, draw, pull, letGo, shown } = rig();
   appear(1);
   await make();
-  calls.length = framed.length = 0;
-  morphing.add("wayland-1");
-  step({ width: 60, height: 80 });
-  step({ width: 40, height: 60 });
-  expect(calls).toEqual(["size 1 60x80 so far", "size 1 40x60 so far"]);
-  // The picture it had is shown as it is, never stretched.
-  expect(held.get("wayland-1")).toBe("100x100 top left");
-  // What it draws on the way is not the size it wants.
-  draw(1, 60, 80);
-  expect(held.get("wayland-1")).toBe("60x80 top left");
-  morphing.delete("wayland-1");
-  draw(1, 40, 60);
-  expect(held.get("wayland-1")).toBe("40x60 top left");
+  calls.length = 0;
+  pull({ width: 150, height: 120 }, CORNER);
+  pull({ width: 200, height: 140 }, CORNER);
+  // Told at once, and not there yet.
+  expect(calls).toEqual(["size 1 150x120 so far", "size 1 200x140 so far"]);
+  expect(shown()).toBe("100x100 at 0,0, 100x100 top left");
+  draw(1, 150, 120);
+  expect(shown()).toBe("150x120 at 0,0, 150x120 top left");
+  letGo();
+  expect(calls.at(-1)).toBe("size 1 200x140");
+  expect(shown()).toBe("150x120 at 0,0, 150x120 top left");
+  // However long the last one takes.
   await quiet();
-  expect(calls.at(-1)).toBe("size 1 40x60");
-  expect(framed).toEqual([]);
+  expect(shown()).toBe("150x120 at 0,0, 150x120 top left");
+  draw(1, 200, 140);
+  expect(shown()).toBe("200x140 at 0,0, 200x140 top left");
+  // From then on its size is its own again.
+  draw(1, 90, 90);
+  expect(shown()).toBe("90x90 at 0,0, 90x90 top left");
+});
+
+test("an animated window goes from one picture to the next", async () => {
+  const { calls, appear, make, draw, pull, letGo, shown, morphing } = rig();
+  appear(1);
+  await make();
+  calls.length = 0;
+  morphing.add("wayland-1");
+  expect(pull({ left: -10, top: -5, width: 300, height: 200 }, null)).toBe(true);
+  expect(shown()).toBe("100x100 at 0,0, 100x100 top left");
+  draw(1, 300, 200);
+  // It waits as long for a slow program's last picture.
+  pull({ left: -20, top: -10, width: 500, height: 400 }, null);
+  await Bun.sleep(ARRIVE_MS + 40);
+  // Its place is that of the size it has.
+  expect(pull({ left: -20, top: -10, width: 500, height: 400 }, null)).toBe(true);
+  expect(shown()).toBe("300x200 at -10,-5, 300x200 top left");
+  // One that is nearly there may be all the program will draw.
+  draw(1, 495, 390);
+  expect(pull({ left: -20, top: -10, width: 500, height: 400 }, null)).toBe(false);
+  draw(1, 500, 400);
+  expect(pull({ left: -20, top: -10, width: 500, height: 400 }, null)).toBe(false);
+  morphing.delete("wayland-1");
+  letGo();
+  expect(shown()).toBe("500x400 at -20,-10, 500x400 top left");
+  expect(calls).toEqual(["size 1 300x200 so far", "size 1 500x400 so far", "size 1 500x400"]);
+});
+
+test("a program that hangs does not hold its window back", async () => {
+  const { say, appear, make, draw, pull, shown } = rig();
+  appear(1);
+  await make();
+  pull({ width: 120, height: 110 }, CORNER);
+  await Bun.sleep(STALL_MS + 60);
+  // It may have chosen to keep its size: a terminal draws whole characters.
+  expect(shown()).toBe("100x100 at 0,0, 100x100 top left");
+  pull({ width: 200, height: 140 }, CORNER);
+  await Bun.sleep(STALL_MS / 2);
+  // One that is busy with its old size has not answered either.
+  say({ type: "drawn", id: 1 });
+  await Bun.sleep(STALL_MS / 2 + 60);
+  expect(shown()).toBe("200x140 at 0,0, 100x100 top left");
+  pull({ width: 220, height: 140 }, CORNER);
+  expect(shown()).toBe("220x140 at 0,0, 100x100 top left");
+  draw(1, 200, 140);
+  expect(shown()).toBe("200x140 at 0,0, 200x140 top left");
 });
 
 test("a program is told a size the desktop gives its window at once", async () => {
@@ -702,31 +791,6 @@ test("a program is told a size the desktop gives its window at once", async () =
   settled();
   await quiet();
   expect(calls).toEqual(["size 1 300x200"]);
-});
-
-test("a picture that comes late does not take its window back a step", async () => {
-  const { calls, appear, make, draw, resizing, held, framed, step, settled } = rig();
-  appear(1);
-  await make();
-  calls.length = framed.length = 0;
-  resizing.add("wayland-1");
-  step({ width: 150, height: 100 });
-  step({ width: 200, height: 100 });
-  resizing.delete("wayland-1");
-  settled();
-  expect(calls).toEqual(["size 1 150x100 so far", "size 1 200x100 so far", "size 1 200x100"]);
-  draw(1, 150, 100);
-  // However long the program takes for the last one.
-  await quiet();
-  expect(framed).toEqual([]);
-  draw(1, 200, 100);
-  await quiet();
-  expect(framed.filter((size) => size !== "200x100")).toEqual([]);
-  expect(held.get("wayland-1")).toBe("200x100 top left");
-  framed.length = 0;
-  // From then on its size is its own again.
-  draw(1, 90, 90);
-  expect(framed).toEqual(["90x90"]);
 });
 
 test("a window back from the full screen is not pulled up to its last picture there", async () => {
@@ -754,19 +818,20 @@ test("a window back from the full screen is not pulled up to its last picture th
 });
 
 test("a window is as large as its program made it for the size it was given", async () => {
-  const { appear, make, draw, resizing, framed, step, settled } = rig();
+  const { calls, appear, make, draw, pull, letGo, shown } = rig();
   appear(1);
   await make();
-  framed.length = 0;
-  resizing.add("wayland-1");
   // A terminal draws whole characters.
-  step({ width: 157, height: 103 });
+  pull({ width: 157, height: 103 }, CORNER);
   draw(1, 150, 100);
-  resizing.delete("wayland-1");
-  settled();
-  expect(framed).toEqual([]);
+  expect(shown()).toBe("150x100 at 0,0, 150x100 top left");
+  letGo();
+  expect(calls.at(-1)).toBe("size 1 157x103");
   await quiet();
-  expect(framed).toEqual(["150x100"]);
+  expect(shown()).toBe("150x100 at 0,0, 150x100 top left");
+  // It hears of its next state with the size it has.
+  await Bun.sleep(LATE_MS);
+  expect(calls.at(-1)).toBe("size 1 150x100");
 });
 
 test("a window takes the pointer as far into its shadow as its program asks", async () => {
@@ -781,13 +846,16 @@ test("a window takes the pointer as far into its shadow as its program asks", as
   expect(told()).toEqual(["reach wayland-1 0,0,0,0"]);
 });
 
-test("a window resized by its left edge keeps its picture at the right", async () => {
-  const { appear, make, resizing, held, step } = rig();
+test("a window pulled by its left or top edge keeps the others where they are", async () => {
+  const { appear, make, draw, pull, shown } = rig();
   appear(1);
   await make();
-  resizing.add("wayland-1");
-  step({ left: -50, width: 150, height: 100 });
-  expect(held.get("wayland-1")).toBe("100x100 top right");
-  step({ top: -20, width: 100, height: 120 });
-  expect(held.get("wayland-1")).toBe("100x100 bottom left");
+  pull({ left: -57, width: 157 }, { x: -1, y: 0 });
+  // Its picture still fills it.
+  expect(shown()).toStartWith("100x100 at 0,0, 100x100");
+  draw(1, 150, 100);
+  expect(shown()).toBe("150x100 at -50,0, 150x100 top right");
+  pull({ top: -20, height: 120 }, { x: 0, y: -1 });
+  draw(1, 150, 120);
+  expect(shown()).toBe("150x120 at -50,-20, 150x120 bottom left");
 });

@@ -38,6 +38,7 @@ import type {
   WindowFrameRect,
   WindowFrameOptions,
   WindowFramePaperAppearance,
+  WindowFramePacer,
   WindowFramePositionClamp,
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
@@ -516,6 +517,8 @@ export interface WindowSystem {
   toggleCollapse(): Window;
   /** Keeps a dragged window's position inside a clamp (null: none). */
   setDragClamp(clamp: WindowFramePositionClamp | null): Window;
+  /** Who decides how large the window is while it is resized (null: the pointer). */
+  setPacer(pacer: WindowFramePacer | null): Window;
   /** Snaps a dragged window to the desktop grid while the source says so (null: never). */
   setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
   /** Presents the window as moved by another window's drag (null: settled). */
@@ -789,6 +792,10 @@ export class Window extends WindowBody {
         reveal: (sheetOwnsAppear) => w.reveal(sheetOwnsAppear),
         toggleCollapse: () => w.toggleCollapse(),
         setDragClamp: (clamp) => w.setDragClamp(clamp),
+        setPacer: (pacer) => {
+          w.#command({ type: "set-pacer", pacer });
+          return w;
+        },
         setSnapToGrid: (source) => w.setSnapToGrid(source),
         setCarried: (phase) => w.setCarried(phase),
         beginDrag: (pointerId, x, y) => w.beginDrag(pointerId, x, y),

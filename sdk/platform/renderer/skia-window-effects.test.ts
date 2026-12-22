@@ -266,6 +266,44 @@ test("a running genie reports full", () => {
   }
 });
 
+test("a paced window's animation goes on until its last picture is there", () => {
+  const view = mountTree();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  let ended = 0;
+  let drawn: Rect | null = { left: 0, top: 0, width: 100, height: 100 };
+  view.tree.pacer = {
+    frame: (wanted) => ({ frame: drawn ?? wanted, waiting: drawn !== null }),
+    end: () => void ended++,
+  };
+  try {
+    paint();
+    void effects.morphResize(view.root.id, () => {
+      view.root.w(50).h(50);
+      view.tree.flush();
+    });
+    paint();
+    clock.now = 5000;
+    paint();
+    // Its time is over, and it is still as large as its picture.
+    expect({ running: effects.animating, ended }).toEqual({ running: true, ended: 0 });
+    expect(view.tree.effectGeometry).toMatchObject({ width: 100, height: 100 });
+    drawn = null;
+    clock.now = 5016;
+    paint();
+    expect({ running: effects.animating, ended }).toEqual({ running: false, ended: 1 });
+    expect(view.tree.effectGeometry).toBeNull();
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
 test("every run kind is held as a run and reads full while queued and running", async () => {
   const target = { left: 0, top: 90, width: 10, height: 10 };
   // A row returns a promise only for its own assertions, awaited before the

@@ -657,9 +657,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             },
           });
           clients = made;
-          releases.push(() => {
-            made.dispose();
-          });
+          releases.push(
+            () => {
+              made.dispose();
+            },
+            surface.onFrame(() => {
+              made.drew();
+            }),
+          );
           const watched = createScreen({
             lock,
             observed,

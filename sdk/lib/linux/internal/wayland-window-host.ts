@@ -259,6 +259,7 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
     setBacked: (on) => void appWindow.background(on ? windowColor() : null),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
+    setPacer: (pacer) => void windowSystem(appWindow).setPacer(pacer),
     setInputMargins: (margins) => void appWindow.appearance({ inputMargins: margins }),
     onActiveChange: (fn) => {
       appWindow.onActiveChange(fn);

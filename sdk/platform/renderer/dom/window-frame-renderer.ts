@@ -1602,6 +1602,9 @@ export class DomWindowFrameAttachment {
       case "activate":
         this.eventSink({ type: "intent", intent: { type: "activate" } });
         return { type: "none" };
+      case "set-pacer":
+        if (command.pacer) throw new Error("The DOM renderer does not pace a window's resize");
+        return { type: "none" };
       case "set-drag-clamp":
         this.dragClamp = command.clamp;
         return { type: "none" };

@@ -155,6 +155,16 @@ program its final size first and the starting size after. A picture that came la
 pulled the finished window back a few pixels. None of that was in the count of
 redraws.
 
+Then came the verdict from the person using it: better, and still a strip of
+nothing at the edge while a window grew, still a cut-off status bar while it
+shrank. So I counted the thing that was wrong instead of the thing that was easy
+to count: shown frames whose picture did not fit their window. 26 of 29. The
+window followed the pointer and its picture followed the window, and no amount of
+speed closes that gap. Now the window waits. The pointer only says what size to
+ask for, and the frame changes in the same frame as the picture. The same drag
+has none wrong of 22, and what is left of the delay is an edge that trails the
+pointer.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in

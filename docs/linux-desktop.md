@@ -40,17 +40,26 @@ by its name. The desktop draws every shadow a program does not draw itself.
 A drag of an app's own titlebar becomes the desktop's window drag, so snapping,
 wobble and docked groups are the same for both.
 
-**Resizing.** While a window is dragged to a size, maximized, tiled or put
-back, its program is told every size on the way, as an interactive resize
-(`clients.ts` `tellSize`), and last the one it keeps. A picture is shown at the
-size it was drawn, never stretched: until the next one comes it is held at the
-corner of the window that stays put, on the window's own colour (`fit`). SDL
-gives a window its next size only with the frame callback of its next frame,
+**Resizing.** While a window is pulled by an edge, maximized, tiled or put back,
+its program is told every size on the way, as an interactive resize
+(`clients.ts` `tellSize`), and last the one it keeps. The window itself is only
+as large as the picture the program has drawn, so the two change in one frame
+and neither shows without the other (`FramePace`, `pace.ts`): the edges that are
+not pulled stay where they are, and the pulled one trails the pointer by as long
+as the program takes. An animation goes on past its end until the last picture
+is there. A program that draws no other size for `STALL_MS` no longer holds its
+window back: it goes ahead, with the old picture at the corner that stays put,
+never stretched, on the window's own colour (`fit`). The renderer asks for all of
+this through `WindowFramePacer`, which only a Wayland client's window has. A
+window ends at the size its program chose, a terminal's whole characters. A
+program that shows its contents apart from its window (Firefox, a desynchronized
+subsurface) can still have the two a frame or more apart: the window fits, and
+what is in it is cut off or short until its next picture.
+
+SDL gives a window its next size only with the frame callback of its next frame,
 and asks an idle one for that frame (`SDL_EVENT_WINDOW_EXPOSED`): a Yore app
 answers with a whole frame although nothing in it changed (`awaited`,
-`skia-window-renderer.ts`). A window ends at the size its program chose, a
-terminal's whole characters, but a late picture of a size it passed through is
-not taken for that.
+`skia-window-renderer.ts`).
 
 A program that draws its own shadow is resized by edges that are in that
 shadow, past its window. How far it takes the pointer there is its input
@@ -129,7 +138,8 @@ differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
 demand.
 
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
-`YORE_FRAME_DEBUG=1` logs frames, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
+`YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
+resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
 partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 ## Not there yet

@@ -89,7 +89,7 @@ for (const [thread, run] of [
 
 for (const thread of ["main", "worker"] as const) {
   test(`${thread}: a class arriving before any import loads its carried module`, () => {
-    // SplitView.paneA (gui/toolkit, carried) is typed Widget; the pane is a
+    // SplitView.paneA (gui/layout, carried) is typed Widget; the pane is a
     // Slider (gui/values, not carried), and arrives as a Widget.
     expect(step(thread, "lazy")).toEqual({
       rc: 0,

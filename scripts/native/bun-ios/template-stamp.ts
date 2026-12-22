@@ -42,7 +42,6 @@ export interface TemplateSource {
 export const MACOS_ONLY_MODULES: readonly string[] = [
   "src/bin",
   "src/macos",
-  "src/pdfkit.rs",
   "src/probes",
   "src/rtc.rs",
   "src/webgl.rs",

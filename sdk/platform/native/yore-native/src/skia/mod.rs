@@ -7,6 +7,7 @@
 //! - `sdk/platform/native/webgl/skia-image.mm` (`webgl_image.rs`)
 
 pub mod gpu_time;
+pub mod pad_wake;
 pub mod sdl;
 
 #[cfg(all(feature = "skia", target_os = "macos"))]
@@ -61,7 +62,11 @@ pub(crate) mod bridge {
         pub fn yore_skia_mtl_context_create(
             mtl_device: *const c_void,
             mtl_queue: *const c_void,
+            program_cache_path: *const c_char,
         ) -> *mut c_void;
+        /// Precompiles stored GPU programs for `budget_ms`; returns how many
+        /// are left (`ProgramCache`, bindings.cc).
+        pub fn yore_skia_mtl_context_precompile(raw_ctx: *mut c_void, budget_ms: f64) -> c_int;
         pub fn yore_skia_mtl_context_destroy(raw_ctx: *mut c_void);
         pub fn yore_skia_mtl_context_flush_sync(raw_ctx: *mut c_void);
         pub fn yore_skia_mtl_context_flush_surface(raw_ctx: *mut c_void, raw_surface: *mut c_void);

@@ -1598,6 +1598,208 @@ struct RustSurface : Surface {
 };
 } // namespace
 
+// --- Compiled-program cache (#2905) -----------------------------------------
+//
+// Ganesh compiles a GPU program the first time a frame draws something that
+// needs it: on Metal, an MSL library and a render pipeline, synchronously in
+// the flush. The OS caches those compiles per executable, so after an install
+// or an update the first window, the first scroll and every new kind of draw
+// stall the frame that meets them (macOS, real Metal: a 360–410 ms first
+// frame and 88–99 ms scroll frames; warm, 8–29 and 6 ms).
+//
+// This keeps every program Ganesh compiles in a file in the app's cache
+// directory (kept across updates), and precompiles the stored ones a few at a
+// time while the loop is idle (`yore_skia_mtl_context_precompile`, called by
+// the idle wait), so they are ready before an interactive frame needs them.
+// `YORE_SKIA_PROGRAM_CACHE_DEBUG=1` logs loads, stores and precompiles as
+// `[skia-programs]`.
+#include "include/core/SkMilestone.h"
+#include "include/gpu/ganesh/GrContextOptions.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include <chrono>
+#include <cstdio>
+#include <deque>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+class ProgramCache final : public GrContextOptions::PersistentCache {
+ public:
+  // The file starts with this, the record format and Skia's milestone: a file
+  // another build wrote is dropped (its keys could not match).
+  static constexpr uint32_t kMagic = 0x43505359;  // "YSPC"
+  static constexpr uint32_t kFormat = 1;
+  // A full file stops growing: what it holds still precompiles.
+  static constexpr size_t kMaxBytes = 16u << 20;
+
+  explicit ProgramCache(std::string path) : path_(std::move(path)) {
+    const char *debug = getenv("YORE_SKIA_PROGRAM_CACHE_DEBUG");
+    debug_ = debug && strcmp(debug, "1") == 0;
+    read();
+  }
+
+  sk_sp<SkData> load(const SkData &key) override {
+    auto it = entries_.find(keyString(key));
+    return it == entries_.end() ? nullptr : it->second;
+  }
+
+  void store(const SkData &key, const SkData &data, const SkString &description) override {
+    std::string k = keyString(key);
+    if (entries_.count(k)) return;
+    entries_[k] = SkData::MakeWithCopy(data.data(), data.size());
+    stored_++;
+    if (debug_) {
+      std::string first(description.c_str());
+      first = first.substr(0, first.find('\n'));
+      fprintf(stderr, "[skia-programs] stored #%zu (%zu bytes): %s\n", stored_, data.size(),
+              first.c_str());
+    }
+    append(key, data);
+  }
+
+  /** Precompiles stored programs until `budgetMs` passes; returns how many
+   *  are left. */
+  int precompile(GrDirectContext *ctx, double budgetMs) {
+    if (pending_.empty()) return 0;
+    auto start = std::chrono::steady_clock::now();
+    size_t done = 0;
+    while (!pending_.empty()) {
+      auto [key, data] = pending_.front();
+      pending_.pop_front();
+      ctx->precompileShader(*key, *data);
+      done++;
+      double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                            start)
+                      .count();
+      if (ms >= budgetMs) break;
+    }
+    if (debug_) {
+      double ms =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+              .count();
+      fprintf(stderr, "[skia-programs] precompiled %zu in %.1f ms, %zu left\n", done, ms,
+              pending_.size());
+    }
+    return static_cast<int>(pending_.size());
+  }
+
+ private:
+  static std::string keyString(const SkData &key) {
+    return std::string(static_cast<const char *>(key.data()), key.size());
+  }
+
+  static bool readU32(FILE *f, uint32_t *out) { return fread(out, 4, 1, f) == 1; }
+
+  void read() {
+    FILE *f = fopen(path_.c_str(), "rb");
+    if (!f) {
+      if (debug_) fprintf(stderr, "[skia-programs] no cache at %s\n", path_.c_str());
+      return;
+    }
+    uint32_t magic = 0, format = 0, milestone = 0;
+    bool ok = readU32(f, &magic) && readU32(f, &format) && readU32(f, &milestone) &&
+              magic == kMagic && format == kFormat && milestone == SK_MILESTONE;
+    size_t count = 0;
+    if (ok) {
+      uint32_t keyLen = 0, dataLen = 0;
+      while (readU32(f, &keyLen) && readU32(f, &dataLen)) {
+        if (keyLen == 0 || keyLen > (1u << 20) || dataLen > (8u << 20)) break;
+        std::vector<char> key(keyLen);
+        auto data = SkData::MakeUninitialized(dataLen);
+        if (fread(key.data(), 1, keyLen, f) != keyLen) break;
+        if (dataLen && fread(data->writable_data(), 1, dataLen, f) != dataLen) break;
+        std::string k(key.data(), key.size());
+        if (entries_.count(k)) continue;
+        entries_[k] = data;
+        pending_.emplace_back(SkData::MakeWithCopy(key.data(), key.size()), data);
+        bytes_ += 8 + keyLen + dataLen;
+        count++;
+      }
+    }
+    fclose(f);
+    // A file from another build, or a torn last record: start it again so
+    // appends follow a valid prefix.
+    if (!ok) {
+      entries_.clear();
+      pending_.clear();
+      bytes_ = 0;
+      remove(path_.c_str());
+    } else {
+      rewriteIfTorn(count);
+    }
+    if (debug_)
+      fprintf(stderr, "[skia-programs] loaded %zu from %s%s\n", count, path_.c_str(),
+              ok ? "" : " (another build's file: dropped)");
+  }
+
+  // A record cut short by an ended process: rewrite what was read whole.
+  void rewriteIfTorn(size_t count) {
+    FILE *f = fopen(path_.c_str(), "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fclose(f);
+    if (size == static_cast<long>(12 + bytes_)) return;
+    std::string tmp = path_ + ".tmp";
+    FILE *out = fopen(tmp.c_str(), "wb");
+    if (!out) return;
+    writeHeader(out);
+    for (auto &[key, data] : pending_) writeRecord(out, *key, *data);
+    fclose(out);
+    rename(tmp.c_str(), path_.c_str());
+    if (debug_) fprintf(stderr, "[skia-programs] rewrote %zu whole records\n", count);
+  }
+
+  static void writeHeader(FILE *f) {
+    uint32_t header[3] = {kMagic, kFormat, SK_MILESTONE};
+    fwrite(header, 4, 3, f);
+  }
+
+  static void writeRecord(FILE *f, const SkData &key, const SkData &data) {
+    uint32_t lens[2] = {static_cast<uint32_t>(key.size()), static_cast<uint32_t>(data.size())};
+    fwrite(lens, 4, 2, f);
+    fwrite(key.data(), 1, key.size(), f);
+    fwrite(data.data(), 1, data.size(), f);
+  }
+
+  void append(const SkData &key, const SkData &data) {
+    size_t record = 8 + key.size() + data.size();
+    if (bytes_ + record > kMaxBytes) return;
+    bool fresh = bytes_ == 0;
+    FILE *f = fopen(path_.c_str(), fresh ? "wb" : "ab");
+    if (!f) return;
+    if (fresh) writeHeader(f);
+    writeRecord(f, key, data);
+    fclose(f);
+    bytes_ += record;
+  }
+
+  std::string path_;
+  bool debug_ = false;
+  size_t bytes_ = 0;
+  size_t stored_ = 0;
+  std::unordered_map<std::string, sk_sp<SkData>> entries_;
+  std::deque<std::pair<sk_sp<SkData>, sk_sp<SkData>>> pending_;
+};
+
+// Each context's cache, deleted when Skia destroys the context.
+std::unordered_map<const GrDirectContext *, ProgramCache *> programCaches;
+
+void deleteProgramCache(GrDirectContextDestroyedContext cache) {
+  auto *owned = static_cast<ProgramCache *>(cache);
+  for (auto it = programCaches.begin(); it != programCaches.end(); ++it) {
+    if (it->second == owned) {
+      programCaches.erase(it);
+      break;
+    }
+  }
+  delete owned;
+}
+
+}  // namespace
+
 extern "C" {
 
 void yore_skia_clear_error(void) noexcept { error[0] = 0; }
@@ -1671,16 +1873,36 @@ void yore_skia_host_detach_ctx(uint32_t h) noexcept {
   }
 }
 
-void *yore_skia_mtl_context_create(const void *mtlDevice, const void *mtlQueue) noexcept {
+void *yore_skia_mtl_context_create(const void *mtlDevice, const void *mtlQueue,
+                                   const char *programCachePath) noexcept {
   return boundary<void *>(nullptr, [&] {
     GrMtlBackendContext backend;
     backend.fDevice.reset(SkCFSafeRetain(mtlDevice));
     backend.fQueue.reset(SkCFSafeRetain(mtlQueue));
-    auto ctx = GrDirectContexts::MakeMetal(backend);
+    GrContextOptions options;
+    ProgramCache *cache = nullptr;
+    if (programCachePath && *programCachePath) {
+      cache = new ProgramCache(programCachePath);
+      options.fPersistentCache = cache;
+      options.fContextDeleteContext = cache;
+      options.fContextDeleteProc = deleteProgramCache;
+    }
+    auto ctx = GrDirectContexts::MakeMetal(backend, options);
+    // A context that failed to start never calls the delete proc.
+    if (!ctx) delete cache;
     require(bool(ctx), "Skia Metal unavailable");
     ctx->setResourceCacheLimit(256 * 1024 * 1024);
+    if (cache) programCaches[ctx.get()] = cache;
     return static_cast<void *>(ctx.release());
   });
+}
+
+int yore_skia_mtl_context_precompile(void *rawCtx, double budgetMs) noexcept {
+  if (!rawCtx) return 0;
+  auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+  auto it = programCaches.find(ctx);
+  if (it == programCaches.end() || ctx->abandoned()) return 0;
+  return boundary<int>(0, [&] { return it->second->precompile(ctx, budgetMs); });
 }
 
 void yore_skia_mtl_context_destroy(void *rawCtx) noexcept {

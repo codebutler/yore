@@ -46,12 +46,14 @@ calling by process, never by a name it was given. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
-another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). It hangs
-from under that window's titlebar and follows it, by the same policy as every
-other Yore sheet (`transient-window-presentation.ts`); the app dims its own
-window. Every other dialog is the window its program made: centred over its
-parent, above it, and with the keyboard while it is modal. GTK 3 says modal
-only through `gtk_shell1`, so that much of it is served.
+another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
+desktop takes such a window for a sheet when its app id is Yore's
+(`computer.yore.*`) and its parent is the same process's. It hangs from under
+that window's titlebar and follows it, by the same policy as every other Yore
+sheet (`transient-window-presentation.ts`); the app dims its own window. Every
+other dialog is the window its program made: centred over its parent, above it,
+and with the keyboard while it is modal. GTK 3 says modal only through
+`gtk_shell1`, so that much of it is served.
 
 ## Try it
 

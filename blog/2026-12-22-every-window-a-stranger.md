@@ -114,15 +114,38 @@ refused, and drawn once it is.
 
 ![Three editors, each with its own alert saying the file could not be read](./assets/every-window-a-stranger/told.png)
 
+## A sheet between two processes
+
+A Yore sheet slides out from under its window's titlebar and hangs there. In one
+process that is a policy with both windows in its hands. Here the app has the
+dialog, the desktop has the screen, and the first version simply centred one over
+the other. Drag the window and the "sheet" stayed behind.
+
+The word for it was already in the protocol: a window can be another's modal
+child. So a Yore app says that, and the desktop runs the same sheet policy the
+browser does on the two pictures it was handed. Other programs say it too, for
+dialogs that were never sheets, and theirs stay the windows they made.
+
+![A sheet hanging from the titlebar of a Text window](./assets/every-window-a-stranger/sheet.png)
+
+Two bugs hid behind it. Cancel a sheet and typing went nowhere, though the
+desktop had given the keyboard back. The sheet was innocent: pressing the close
+button had taken the caret out of the text before the sheet ever opened. And
+minimizing a window with a sheet on it brought both straight back, because we
+told the hidden sheet it was the active window for one message too long, and SDL
+takes "you are active" to mean "you were restored".
+
 ## What isn't there
 
-All of this ran in a QEMU guest on an Apple laptop, drawn in software. It has
-not met a real graphics card, a real suspend, a real login on a real machine, or
-an x86 processor. Six apps are left out because they need WebGL, WebGPU or a
-camera a standalone app does not have; the build script names the reason for
-each. Yore's own video player has no decoder. A screen reader sees nothing of
-Yore's windows. Each app carries its own copy of the toolkit, so the whole
-installs at 1.26 GB, well past what we had hoped for.
+Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in
+software. Late on it ran in UTM, whose QEMU lends the guest the laptop's GPU,
+and drew through that with nothing changed. It has not met a graphics card of
+its own, a real suspend, a real login on a real machine, or an x86 processor.
+Six apps are left out because they need WebGL, WebGPU or a camera a standalone
+app does not have; the build script names the reason for each. Yore's own video
+player has no decoder. A screen reader sees nothing of Yore's windows. Each app
+carries its own copy of the toolkit, so the whole installs at 1.26 GB, well past
+what we had hoped for.
 
 ## What I'd keep
 

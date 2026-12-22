@@ -1167,7 +1167,16 @@ async function buildSingleApp(
   sign: string | undefined,
 ) {
   const { entry, wren, workers } = await writeSource(id, destination, true, undefined, "single");
-  await compileWithBun(entry, launcherWorkers(wren), output, false, workers, template, undefined, true);
+  await compileWithBun(
+    entry,
+    launcherWorkers(wren),
+    output,
+    false,
+    workers,
+    template,
+    undefined,
+    true,
+  );
   signSingleExecutable(output, sign);
 }
 

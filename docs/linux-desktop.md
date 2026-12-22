@@ -22,6 +22,24 @@ All of them run one shared Bun with one copy of the native libraries in
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
 (PipeWire) and `libyore-media.so` (FFmpeg) are opened when first needed.
 
+**Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
+in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
+Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it is
+(`YORE_PROGRAM`). It is one file because machine code is several times the size
+of its JavaScript, and what the apps share is most of it. A program that has a
+bundle of its own (`apps/<id>/main.mjs`) runs that instead, with Bun's JIT:
+
+- The emulators and engines, `JUST_IN_TIME` in `just-in-time.ts`, with the reason
+  for each. A compiled program has no JIT, so code it makes or reads as it runs is
+  interpreted. A few of them make code; the others have not been measured compiled. So is WebAssembly that was not compiled into it: `build-program.ts`
+  puts in every module the apps name but the engines'.
+- What `dev-loop.sh` has just built.
+
+The Bun is ours (`vendor/bun/build-linux.sh`): upstream's, with a flag that lets a
+native library make machine code. Without it Mesa's software renderer, which
+compiles shaders in the app's process, crashes every compiled app on a machine
+with no GPU. The Bun that compiled the program is the only one that can run it.
+
 ## What is real
 
 There is no Yore filesystem here. `/Home` is the user's home folder, the
@@ -136,8 +154,13 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 
 1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media`: the
    native libraries, from sources fetched at pinned commits.
-2. `package-linux-desktop.mjs --out <root>`: the apps, the desktop, the session
+2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
+   pinned commit of our fork.
+3. `package-linux-desktop.mjs --out <root>`: the apps, the desktop, the session
    files, in the tree the package holds. It refuses a tree with a part missing.
+
+`JIT=1 build.sh` leaves out the second step and the compiling: every app is a
+bundle, for stock Bun.
 
 ## Check
 

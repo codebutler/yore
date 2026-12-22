@@ -1,6 +1,7 @@
 #!/bin/bash
 # The edit loop against a running guest (run-vm.sh): rebuilds the native
-# library when asked, bundles the named apps, and installs them there.
+# library when asked, bundles the named apps, and installs them there. A bundle
+# is run in place of the app compiled into yore.aot, until build.sh is run.
 #   dev-loop.sh [--ffi] [--desktop] [<app> …]
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"

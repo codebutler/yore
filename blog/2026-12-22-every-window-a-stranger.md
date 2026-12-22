@@ -186,6 +186,45 @@ In a test with a second reader the old thread missed 262 of 400 messages.
 Libwayland has had the answer all along: whoever wants to know what arrives must
 say so before anyone may read.
 
+## One program, sixty-three names
+
+A process for every app has a price: each one started a JavaScript engine and
+compiled the same toolkit again. Bun can now compile a program to machine code
+before it ships, so the question was whether the desktop could be built that
+way. The first try crashed before drawing anything.
+
+The crash was not in our code or in Bun's. An ahead-of-time program has no JIT,
+so as it starts, Bun asks Linux to refuse the process any new executable memory.
+The test machine has no GPU, so Mesa draws in software, and Mesa's software
+renderer compiles shaders to machine code *in the app's process*. Mesa's other
+software renderer, which compiles nothing, ran the same app without a complaint,
+and that settled it. Our fork of Bun now carries a flag, taken from an open
+upstream change, that leaves the request out.
+
+The second problem was size. Files became 114 MB, and all the apps together
+would have been about 4 GB, because machine code is several times the size of
+its JavaScript and every app carried its own copy of the toolkit. So they are not
+compiled apart. The desktop, the network process and 61 apps are one program
+split into modules they share: 32 MB of JavaScript, 240 MB compiled. The
+launcher starts it under each app's name and tells it which one to be.
+
+One thing would have failed silently. A compiled program *interprets* any
+WebAssembly that was not compiled in with it. The PDF engine and the script
+language behind the Wrench apps are WebAssembly, and they would have worked,
+only slowly. They go in the program too.
+
+| Average of two runs, in a VM without a GPU | Before | After |
+|---|---|---|
+| Viewer opening a PDF: first picture | 810 ms | 329 ms |
+| Viewer: processor time | 1,720 ms | 560 ms |
+| Tasks with 3,000 tasks: processor time | 4,490 ms | 1,465 ms |
+| Tasks: memory of its own | 278 MB | 139 MB |
+
+Resizing is no smoother than it was. Time there goes to drawing, which was
+machine code already. Thirteen apps, the emulators and engines, are still bundles
+run with the JIT: a few translate code as they run, and the rest have not been
+measured compiled.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in
@@ -194,9 +233,9 @@ and drew through that with nothing changed. It has not met a graphics card of
 its own, a real suspend, a real login on a real machine, or an x86 processor.
 Six apps are left out because they need WebGL, WebGPU or a camera a standalone
 app does not have; the build script names the reason for each. Yore's own video
-player has no decoder. A screen reader sees nothing of Yore's windows. Each app
-carries its own copy of the toolkit, so the whole installs at 1.26 GB, well past
-what we had hoped for.
+player has no decoder. A screen reader sees nothing of Yore's windows. The
+whole installs at 1.09 GB, most of it what the emulators bring, still past what we
+had hoped for.
 
 ## What I'd keep
 

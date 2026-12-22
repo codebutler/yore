@@ -1,8 +1,12 @@
 // Builds Yore's apps for Linux into a file tree a package holds:
-//   bun scripts/native/linux/build-apps.ts --out <root> [--library <libyore-skia.so>] [--globs <globs2>] [<app> …]
+//   bun scripts/native/linux/build-apps.ts --out <root> [--sources <folder>] [--library <libyore-skia.so>] [--globs <globs2>] [<app> …]
 //
 //   usr/lib/yore/assets/            what every app reads (fonts, icons, wasm)
 //   usr/lib/yore/apps/<id>/         one app's bundle: main.mjs and its workers
+//                                   (with --sources, only the apps in
+//                                   just-in-time.ts: the others' generated
+//                                   source goes to <folder>/<id>, for the one
+//                                   program build-program.ts compiles)
 //   usr/bin/yore-<id>               a link to yore-launch
 //   usr/share/applications/, icons/hicolor/, mime/packages/
 //
@@ -23,7 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { APP_TABLE as DESKTOP_APPS } from "../../../shell/app-table.ts";
@@ -56,6 +60,8 @@ import {
   parseGlobs,
   type LinuxManifest,
 } from "./desktop-files.ts";
+import { writeProgramSource } from "./build-program.ts";
+import { JUST_IN_TIME } from "./just-in-time.ts";
 import { shareAssets } from "./share-assets.ts";
 
 const APP_TABLE: Readonly<Record<string, AppManifest>> = { ...DESKTOP_APPS, ...LINUX_PROGRAMS };
@@ -161,11 +167,14 @@ export function runTimeModules(programs: readonly string[]): string[] {
 }
 
 /** Bundles app `id` into `<lib>/apps/<id>`, adding what it reads to
- *  `<lib>/assets`. */
-async function buildLinuxApp(id: string, lib: string): Promise<void> {
-  const work = mkdtempSync(join(tmpdir(), `yore-linux-${id}-`));
+ *  `<lib>/assets`. With `sources`, one that is compiled ahead of time leaves
+ *  its source there instead. */
+async function buildLinuxApp(id: string, lib: string, sources?: string): Promise<void> {
+  const compiled = sources !== undefined && !(id in JUST_IN_TIME);
+  const work = compiled ? join(sources, id) : mkdtempSync(join(tmpdir(), `yore-linux-${id}-`));
+  if (compiled) rmSync(work, { recursive: true, force: true });
   try {
-    const { resources, entry, wren, workers } = await writeSource(
+    const { resources, entry, wren, workers, painters, tasks, named } = await writeSource(
       id,
       work,
       true,
@@ -176,21 +185,32 @@ async function buildLinuxApp(id: string, lib: string): Promise<void> {
     const out = join(lib, "apps", id);
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
-    const build = await Bun.build({
-      entrypoints: [entry],
-      target: "bun",
-      format: "esm",
-      outdir: out,
-      naming: "main.mjs",
-      // Names are kept and nothing is packed: a trace from a user's machine
-      // reads as the source does.
-      plugins: [compiledResourcePaths(repository, workers)],
-    });
-    if (!build.success) throw new Error(build.logs.map(String).join("\n"));
-    if (build.outputs.length !== 1)
-      throw new Error(`${id} bundled to ${String(build.outputs.length)} files, not one`);
-    for (const name of [...launcherWorkers(wren), ...workers.values()])
-      cpSync(join(source, name), join(out, name));
+    if (compiled)
+      writeProgramSource(source, {
+        entry: basename(entry),
+        named: launcherWorkers(wren),
+        painters,
+        tasks,
+        workers: [...workers.keys()],
+        webAssembly: named.filter((path) => path.endsWith(".wasm")),
+      });
+    else {
+      const build = await Bun.build({
+        entrypoints: [entry],
+        target: "bun",
+        format: "esm",
+        outdir: out,
+        naming: "main.mjs",
+        // Names are kept and nothing is packed: a trace from a user's machine
+        // reads as the source does.
+        plugins: [compiledResourcePaths(repository, workers)],
+      });
+      if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+      if (build.outputs.length !== 1)
+        throw new Error(`${id} bundled to ${String(build.outputs.length)} files, not one`);
+      for (const name of [...launcherWorkers(wren), ...workers.values()])
+        cpSync(join(source, name), join(out, name));
+    }
     stageBundleAssets(repository, resources, runTimeModules([...workers.keys()]));
     // A vendored engine goes whole: its own files name each other (a game's
     // data, a second module), which no reading of the app's code finds.
@@ -203,7 +223,7 @@ async function buildLinuxApp(id: string, lib: string): Promise<void> {
       });
     shareAssets(resources, join(lib, "assets"));
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    rmSync(compiled ? join(work, "resources") : work, { recursive: true, force: true });
   }
 }
 
@@ -216,11 +236,13 @@ async function main(args: readonly string[]) {
   const ids: string[] = [];
   let out: string | undefined;
   let library: string | undefined;
+  let sources: string | undefined;
   let globs = "/usr/share/mime/globs2";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--out") out = args[++i];
     else if (arg === "--library") library = args[++i];
+    else if (arg === "--sources") sources = resolve(args[++i] ?? "");
     else if (arg === "--globs") globs = args[++i] ?? "";
     else if (arg.startsWith("--")) throw new Error("Unknown option: " + arg);
     else ids.push(arg);
@@ -246,7 +268,7 @@ async function main(args: readonly string[]) {
     try {
       if (id === WAP_RUNNER) {
         // It is no app of its own: what it runs brings a `.desktop` file.
-        await buildLinuxApp(id, lib);
+        await buildLinuxApp(id, lib, sources);
         link("../../bun", join(lib, "apps", id, `yore-${id}`));
         link("../lib/yore/yore-launch", join(usr, "bin", `yore-${id}`));
         console.log(`[linux] ${id} ${((performance.now() - began) / 1000).toFixed(1)}s`);
@@ -254,7 +276,7 @@ async function main(args: readonly string[]) {
       }
       if (!all.includes(id)) throw new Error("not an app Linux packages");
       const manifest = linuxManifest(id);
-      await buildLinuxApp(id, lib);
+      await buildLinuxApp(id, lib, sources);
       // Help reads every app's page, whichever app it is of.
       const help = manifest.help ? helpText(id) : null;
       if (help) {

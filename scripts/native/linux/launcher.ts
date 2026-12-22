@@ -3,7 +3,7 @@
 // own, as a Wayland client. The native libraries are the shared ones beside
 // `apps/`; the kernel maps them once for every running app.
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import {
@@ -25,7 +25,7 @@ export async function runLinuxPackagedApp(
   bindWren?: (createWorker: () => Worker) => () => Promise<void>,
 ) {
   const app = dirname(Bun.main);
-  const lib = resolve(app, "../..");
+  const lib = dirname(process.execPath);
   const folders = xdgFolders(process.env, homedir());
   makeUserFolders(folders);
   // One that runs from a file goes by that file's name (yore-launch.c).

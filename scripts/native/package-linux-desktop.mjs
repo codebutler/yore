@@ -1,12 +1,15 @@
 // Builds the whole of Yore for Linux into a file tree a package holds:
-//   bun scripts/native/package-linux-desktop.mjs --out <root> [--jobs <n>] [--keep]
+//   bun scripts/native/package-linux-desktop.mjs --out <root> [--jobs <n>] [--keep] [--jit]
 //
 //   usr/bin/               yore-session, yore-compositor, yore-netd, yore-<app>
-//   usr/lib/yore/          Bun, the native libraries, the apps, the desktop
+//   usr/lib/yore/          Bun, the native libraries, the desktop and its apps:
+//                          one program, compiled ahead of time (build-program.ts)
 //   usr/share/, etc/       the session, the apps' .desktop files and icons, PAM
 //
 // The native libraries come from $YORE_LINUX_CACHE (build-skia.sh and
-// build-natives.sh). --keep packs a tree that is built already.
+// build-natives.sh). --keep packs a tree that is built already. The Bun that
+// runs this builds the package and goes in it: vendor/bun/build-linux.sh's.
+// With --jit nothing is compiled, and any Bun will do.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -14,6 +17,7 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -22,6 +26,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -119,6 +124,13 @@ export function treeProblems(root) {
     if (!command || !existsSync(join(bin, command.replace(/^\/usr\/bin\//, ""))))
       problems.push(`${name} starts ${command ?? "nothing"}, which is not in the package`);
   }
+  // A program that is no bundle is in the compiled one.
+  const lib = join(root, "usr/lib/yore");
+  if (!existsSync(join(lib, "yore.aot")))
+    for (const kind of ["apps", "session"])
+      for (const name of existsSync(join(lib, kind)) ? readdirSync(join(lib, kind)) : [])
+        if (!existsSync(join(lib, kind, name, "main.mjs")))
+          problems.push(`${name} has no main.mjs, and there is no yore.aot`);
   for (const part of [
     "usr/bin/yore-session",
     "usr/bin/yore-compositor",
@@ -138,6 +150,34 @@ export function treeProblems(root) {
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);
   return problems;
+}
+
+/** What is wrong with the compiled program, asked with the tree's own Bun for
+ *  one it does not hold, from a folder whose configuration it must not read
+ *  (yore-launch.c).
+ * @param {string} lib
+ * @returns {string[]} */
+export function programProblems(lib) {
+  const folder = mkdtempSync(join(tmpdir(), "yore-linux-hostile-"));
+  try {
+    writeFileSync(join(folder, ".env"), "YORE_PROGRAM=read-from-dotenv\n");
+    writeFileSync(join(folder, "bunfig.toml"), 'preload = ["./preload.js"]\n');
+    writeFileSync(join(folder, "preload.js"), 'console.error("the preload ran");\n');
+    const env = { ...process.env };
+    delete env.YORE_PROGRAM;
+    const run = spawnSync(join(lib, "bun"), [`--aot-program-file=${join(lib, "yore.aot")}`], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    const said = `${run.stdout}${run.stderr}`.trim();
+    return run.status === 64 && said === 'yore.aot holds no program ""'
+      ? []
+      : [`yore.aot does not start as it should (${String(run.status ?? run.signal)}): ${said}`];
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 /** Installed size, a file with two names counted once.
@@ -166,8 +206,16 @@ async function main(args) {
   if (!args.includes("--keep")) {
     if (existsSync(root) && readdirSync(root).length)
       throw new Error(`${root} is not empty: a package holds only what is built now`);
+    const jit = args.includes("--jit");
+    const help = spawnSync(process.execPath, ["build", "--help"], { encoding: "utf8" });
+    if (!jit && !`${help.stdout}${help.stderr}`.includes("--aot-allow-executable-memory"))
+      throw new Error(
+        `${process.execPath} cannot compile Yore ahead of time: use vendor/bun/build-linux.sh's Bun, or --jit`,
+      );
     mkdirSync(root, { recursive: true });
     await run("bash", [join(LINUX, "stage-natives.sh"), root]);
+    const work = jit ? null : mkdtempSync(join(tmpdir(), "yore-linux-sources-"));
+    const sources = work ? ["--sources", work] : [];
     const { packagedAppIds } = await import("./linux/build-apps.ts");
     const ids = [...packagedAppIds(), "wap"];
     const groups = Array.from({ length: Math.ceil(ids.length / APPS_AT_A_TIME) }, (_, index) =>
@@ -181,11 +229,16 @@ async function main(args) {
           "--out",
           root,
           ...library,
+          ...sources,
           ...group,
         ]);
     };
     await Promise.all(Array.from({ length: jobs }, next));
-    await run(process.execPath, [join(LINUX, "build-desktop.ts"), "--out", root]);
+    await run(process.execPath, [join(LINUX, "build-desktop.ts"), "--out", root, ...sources]);
+    if (work) {
+      await run(process.execPath, [join(LINUX, "build-program.ts"), ...sources, "--out", root]);
+      rmSync(work, { recursive: true, force: true });
+    }
   }
   const packed = packPrograms([join(lib, "apps"), join(lib, "session")]);
   const mega = (/** @type {number} */ bytes) => `${(bytes / 1e6).toFixed(0)} MB`;
@@ -193,6 +246,7 @@ async function main(args) {
     `[linux-package] ${String(packed.programs)} programs, ${String(packed.files)} different: ${mega(packed.before)} → ${mega(packed.after)}`,
   );
   const problems = treeProblems(root);
+  if (existsSync(join(lib, "yore.aot"))) problems.push(...programProblems(lib));
   for (const file of readdirSync(lib).filter((name) => /\.so(\.|$)|^bun$/.test(name))) {
     if (!statSync(join(lib, file)).isFile()) continue;
     const { stdout } = spawnSync("ldd", [join(lib, file)], { encoding: "utf8" });

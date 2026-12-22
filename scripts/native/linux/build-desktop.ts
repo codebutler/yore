@@ -1,8 +1,9 @@
 // Builds the desktop itself for Linux, beside the apps (build-apps.ts), into
 // the same tree:
-//   bun scripts/native/linux/build-desktop.ts --out <root>
+//   bun scripts/native/linux/build-desktop.ts --out <root> [--sources <folder>]
 //
-//   usr/lib/yore/session/compositor/   main.mjs and its workers
+//   usr/lib/yore/session/compositor/   main.mjs and its workers (with --sources,
+//                                      their source goes there: build-program.ts)
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
@@ -21,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { audioTaskModules } from "../scriptc/standalone/audio-tasks.ts";
 import {
@@ -37,6 +38,7 @@ import {
 import { repository } from "../scriptc/standalone/build.ts";
 import { moduleWorkerEntryName, packagedWorkers } from "../scriptc/standalone/module-workers.ts";
 import { painterWorkerModules } from "../scriptc/standalone/painter-workers.ts";
+import { writeProgramSource } from "./build-program.ts";
 import { shareAssets } from "./share-assets.ts";
 
 const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
@@ -54,7 +56,7 @@ function contentFiles(): string[] {
 }
 
 /** YoreNet's process: one module, and no app, window or renderer in it. */
-async function buildNetd(usr: string): Promise<void> {
+async function buildNetd(usr: string, sources?: string): Promise<void> {
   const out = join(usr, "lib/yore/session/netd");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -68,6 +70,23 @@ async function buildNetd(usr: string): Promise<void> {
     plugins: [compiledResourcePaths(repository, new Map())],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  if (sources) {
+    rmSync(join(out, "main.mjs"));
+    const folder = join(sources, "netd/source");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, "main.ts"),
+      `import ${JSON.stringify(join(repository, "scripts/native/linux/netd-launcher.ts"))};\n`,
+    );
+    writeProgramSource(folder, {
+      entry: "main.ts",
+      named: [],
+      painters: [],
+      tasks: [],
+      workers: [],
+      webAssembly: [],
+    });
+  }
   symlinkSync("../../bun", join(out, "yore-netd"));
   mkdirSync(join(usr, "bin"), { recursive: true });
   const command = join(usr, "bin/yore-netd");
@@ -82,11 +101,14 @@ async function buildNetd(usr: string): Promise<void> {
     console.warn(`[linux-desktop] yore-netd carries ${drawn.slice(0, 5).join(", ")}`);
 }
 
-export async function buildLinuxDesktop(root: string): Promise<void> {
+export async function buildLinuxDesktop(root: string, sources?: string): Promise<void> {
   const usr = join(resolve(root), "usr");
   const lib = join(usr, "lib/yore");
   const out = join(lib, "session/compositor");
-  const work = mkdtempSync(join(tmpdir(), "yore-linux-desktop-"));
+  const work = sources
+    ? join(sources, "compositor")
+    : mkdtempSync(join(tmpdir(), "yore-linux-desktop-"));
+  if (sources) rmSync(work, { recursive: true, force: true });
   try {
     const source = join(work, "source");
     const resources = join(work, "resources");
@@ -140,8 +162,21 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
     if (!build.success) throw new Error(build.logs.map(String).join("\n"));
     if (build.outputs.length !== 1)
       throw new Error(`The desktop bundled to ${String(build.outputs.length)} files, not one`);
-    for (const name of ["svg-raster-worker.mjs", "painter-worker.mjs", ...workers.values()])
-      cpSync(join(source, name), join(out, name));
+    const named = ["svg-raster-worker.mjs", "painter-worker.mjs"];
+    if (sources) {
+      // Built above all the same: its graph is checked below.
+      rmSync(join(out, "main.mjs"));
+      writeProgramSource(source, {
+        entry: basename(entry),
+        named,
+        painters,
+        tasks,
+        workers: [...workers.keys()],
+        webAssembly: packaged.files.filter((path) => path.endsWith(".wasm")),
+      });
+    } else
+      for (const name of [...named, ...workers.values()])
+        cpSync(join(source, name), join(out, name));
     shareAssets(resources, join(lib, "assets"));
     symlinkSync("../../bun", join(out, "yore-compositor"));
     mkdirSync(join(usr, "bin"), { recursive: true });
@@ -161,14 +196,14 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
-    await buildNetd(usr);
+    await buildNetd(usr, sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)
       throw new Error(`The desktop carries app code: ${apps.slice(0, 5).join(", ")}`);
     console.log(`[linux-desktop] ${String(inputs.length)} modules`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    rmSync(sources ? join(work, "resources") : work, { recursive: true, force: true });
   }
 }
 
@@ -176,5 +211,6 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const out = args[args.indexOf("--out") + 1];
   if (!args.includes("--out") || !out) throw new Error("Expected --out <root>");
-  await buildLinuxDesktop(out);
+  const sources = args.includes("--sources") ? args[args.indexOf("--sources") + 1] : undefined;
+  await buildLinuxDesktop(out, sources && resolve(sources));
 }

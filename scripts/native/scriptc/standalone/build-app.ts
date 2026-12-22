@@ -357,10 +357,11 @@ export function stageBundleAssets(
  *  `<App>.app/app`, Skia linked into the executable), a single macOS
  *  executable (`single`): the resources embedded in it (`/$bunfs/root/app`,
  *  beside its compiled entries) and every native library linked into it, or
- *  Linux's shared runtime, where no executable is compiled: one Bun runs each
- *  app's bundle (`<root>/apps/<id>/main.mjs`), and every app reads the same
- *  resources (`<root>/assets`) and native library
- *  (`<root>/libyore-skia.so`). */
+ *  Linux's shared runtime, where no executable is compiled: one Bun
+ *  (`<root>/bun`) runs each app, from the one program compiled ahead of time
+ *  (`<root>/yore.aot`) or a bundle of its own (`<root>/apps/<id>/main.mjs`),
+ *  and every app reads the same resources (`<root>/assets`) and native
+ *  library (`<root>/libyore-skia.so`), beside that Bun. */
 export type PackagedLayout = "macos" | "ios" | "single" | "linux";
 
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
@@ -375,8 +376,8 @@ export type PackagedLayout = "macos" | "ios" | "single" | "linux";
 export function packagedResourceRootLines(layout: PackagedLayout = "macos"): string[] {
   if (layout === "linux")
     return packagedRootLines(
-      '__yoreResolve(__yoreDirname(Bun.main), "../../assets")',
-      '__yoreResolve(__yoreDirname(Bun.main), "../../libyore-skia.so")',
+      '__yoreJoin(__yoreDirname(process.execPath), "assets")',
+      '__yoreJoin(__yoreDirname(process.execPath), "libyore-skia.so")',
     );
   const resources =
     layout === "single"
@@ -1002,7 +1003,7 @@ export async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets, workers, named };
+  return { resources, entry, wren, assets: selected.assets, workers, named, painters, tasks };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time

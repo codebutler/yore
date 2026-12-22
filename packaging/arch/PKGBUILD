@@ -5,7 +5,9 @@
 #
 # It builds the checkout it is in. The native sources (Skia, SDL, Yoga,
 # libdatachannel) are fetched at pinned commits into $YORE_LINUX_CACHE, which
-# is kept, so that only the first build takes long.
+# is kept, so that only the first build takes long. So is the Bun that compiles
+# Yore ahead of time and runs it (vendor/bun/build-linux.sh); YORE_LINUX_JIT=1
+# packages bundles for the system's Bun instead.
 pkgname=yore-desktop
 pkgver=0.1.0
 pkgrel=1
@@ -84,9 +86,15 @@ build() {
   mkdir -p "$YORE_LINUX_CACHE"
   scripts/native/linux/build-skia.sh
   scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
+  [ "${YORE_LINUX_JIT:-0}" = 1 ] || vendor/bun/build-linux.sh
 }
 
 package() {
   cd "$_repository"
-  bun scripts/native/package-linux-desktop.mjs --out "$pkgdir"
+  if [ "${YORE_LINUX_JIT:-0}" = 1 ]; then
+    bun scripts/native/package-linux-desktop.mjs --out "$pkgdir" --jit
+  else
+    YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"
+    "$YORE_LINUX_BUN" scripts/native/package-linux-desktop.mjs --out "$pkgdir"
+  fi
 }

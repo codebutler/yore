@@ -3,13 +3,19 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packPrograms, packProgram, treeProblems } from "./package-linux-desktop.mjs";
+import {
+  packPrograms,
+  packProgram,
+  programProblems,
+  treeProblems,
+} from "./package-linux-desktop.mjs";
 
 test("a packed program does what it did, and keeps its names", async () => {
   const source = `// a comment
@@ -58,4 +64,17 @@ test("a link to nothing and an entry that starts nothing are told", () => {
   expect(told).toContain("out links out of the package");
   expect(told).toContain("a.desktop starts yore-gone");
   expect(told).toContain("usr/lib/yore/bun is missing");
+});
+
+test("a compiled program that reads the folder it is started in is refused", () => {
+  const lib = mkdtempSync(join(tmpdir(), "yore-package-"));
+  const bun = (/** @type {string} */ script) => {
+    writeFileSync(join(lib, "bun"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return programProblems(lib);
+  };
+  const right = `echo 'yore.aot holds no program ""' >&2; exit 64`;
+  expect(bun(right)).toEqual([]);
+  expect(bun(`cat .env >&2; ${right}`).join()).toContain("YORE_PROGRAM=read-from-dotenv");
+  expect(bun("exit 1")).toHaveLength(1);
+  rmSync(lib, { recursive: true, force: true });
 });

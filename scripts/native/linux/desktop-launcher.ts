@@ -2,7 +2,7 @@
 // run by the shared Bun as `yore-compositor`: the display's own compositor, or
 // a window of the session it is started in.
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import { openLinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
@@ -25,7 +25,7 @@ function windowSize(args: readonly string[]): { width: number; height: number } 
 
 export async function runLinuxDesktopProcess() {
   const folder = dirname(Bun.main);
-  const lib = resolve(folder, "../..");
+  const lib = dirname(process.execPath);
   const resources: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
   if (typeof resources !== "string") throw new Error("The resource root is not set");
   // With no session around it, the desktop takes the display itself.

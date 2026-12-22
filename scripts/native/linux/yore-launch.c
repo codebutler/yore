@@ -6,7 +6,9 @@
 // (`/usr/lib/yore/apps/<id>/yore-<id>`), so the process carries the app's name
 // in ps, top and the session's scopes. The session's own programs (the
 // desktop, `yore-compositor`) are in `/usr/lib/yore/session/<id>` instead, and
-// each start of one is a process of its own.
+// each start of one is a process of its own. What it runs is the app's own
+// bundle (`main.mjs`, beside that link), or for an app without one, the
+// program of that name in `/usr/lib/yore/yore.aot` (build-program.ts).
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -99,7 +101,7 @@ int main(int argc, char **argv) {
   char runtime[PATH_MAX], program[PATH_MAX];
   const char *kinds[] = {"session", "apps"};
   const char *kind = NULL;
-  for (size_t i = 0; i < 2 && (!kind || access(program, F_OK) != 0); i++) {
+  for (size_t i = 0; i < 2 && (!kind || access(runtime, F_OK) != 0); i++) {
     kind = kinds[i];
     if (snprintf(runtime, sizeof runtime, "%s/%s/%s/%s", YORE_LIB, kind, id, name) >= (int)sizeof runtime ||
         snprintf(program, sizeof program, "%s/%s/%s/main.mjs", YORE_LIB, kind, id) >= (int)sizeof program) {
@@ -118,11 +120,17 @@ int main(int argc, char **argv) {
   if (!args) return 71;
   int n = 0;
   args[n++] = argv[0];
-  // The folder it is started in configures nothing: no .env, no bunfig.toml
-  // (whose preload would be run).
-  args[n++] = "--no-env-file";
-  args[n++] = "--config=" YORE_LIB "/bunfig.toml";
-  args[n++] = program;
+  if (access(program, F_OK) == 0) {
+    // The folder it is started in configures nothing: no .env, no bunfig.toml
+    // (whose preload would be run).
+    args[n++] = "--no-env-file";
+    args[n++] = "--config=" YORE_LIB "/bunfig.toml";
+    args[n++] = program;
+  } else {
+    // It is in the program compiled ahead of time, which reads neither.
+    args[n++] = "--aot-program-file=" YORE_LIB "/yore.aot";
+    setenv("YORE_PROGRAM", id, 1);
+  }
   for (int i = 1; i < argc; i++) args[n++] = argv[i];
   execv(runtime, args);
   fprintf(stderr, "%s: cannot start %s: %s\n", name, runtime, strerror(errno));

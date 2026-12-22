@@ -126,6 +126,32 @@ const TARGETS = {
 };
 /** @typedef {keyof typeof TARGETS} RtcTarget */
 
+/** Quotes one argument for the shell that runs CMake's Ninja compile
+ *  commands, so a path with a space stays one argument. Double quotes, not
+ *  single: CMake's compiler check drops a single quote that opens or closes
+ *  the whole flags string, and then nothing compiles.
+ *  @param {string} arg */
+const shellQuote = (arg) =>
+  /^[\w@%+=:,./-]+$/.test(arg) ? arg : `"${arg.replace(/[\\"$`]/g, "\\$&")}"`;
+
+/** The C and C++ flags both libraries build with: Mbed TLS's user config
+ *  header, and the prefix maps that keep this machine's paths out of the
+ *  objects (assert messages, lambda type names), so a library or an executable
+ *  that links these archives says nothing about where it was built. CMake puts
+ *  `CMAKE_C_FLAGS` into each compile command as written, so each flag is
+ *  quoted for the shell: a source or cache path may contain spaces
+ *  (`~/Library/Caches/Yore Native`).
+ *  @param {{config:string,source:string,build:string}} paths */
+export function compilerFlags({ config, source, build }) {
+  return [
+    `-DMBEDTLS_USER_CONFIG_FILE="${config}"`,
+    `-ffile-prefix-map=${source}=rtc`,
+    `-ffile-prefix-map=${build}=rtc-build`,
+  ]
+    .map(shellQuote)
+    .join(" ");
+}
+
 /** Builds Mbed TLS and libdatachannel (with libjuice and usrsctp) as static
  *  archives for `target`, from the pinned sources; returns the archives,
  *  libdatachannel's first.
@@ -153,14 +179,7 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
   mkdirSync(build, { recursive: true });
   const config = join(build, "yore-mbedtls-config.h");
   writeFileSync(config, pin.mbedtlsConfig.map((name) => `#define ${name}\n`).join(""));
-  // The prefix maps keep this machine's paths out of the objects (assert
-  // messages, lambda type names), so a library or an executable that links
-  // these archives says nothing about where it was built.
-  const flags = [
-    `-DMBEDTLS_USER_CONFIG_FILE='"${config}"'`,
-    `-ffile-prefix-map=${source}=rtc`,
-    `-ffile-prefix-map=${build}=rtc-build`,
-  ].join(" ");
+  const flags = compilerFlags({ config, source, build });
   const common = [
     "-G",
     "Ninja",

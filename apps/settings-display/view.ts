@@ -1,5 +1,6 @@
 import { itemAt } from "../../sdk/std/array.ts";
-// Appearance control panel — a property sheet of three tabs: Theme (the
+// Appearance control panel — a property sheet of three tabs (four where the
+// desktop drives the monitors itself: ./monitors.ts): Theme (the
 // system accent color and monospace font), Desktop (the desktop picture) and Windows (window
 // effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
 // need permanent canvas hosts; when the browser lacks drawElementImage
@@ -7,7 +8,7 @@ import { itemAt } from "../../sdk/std/array.ts";
 // snap-to-grid and accent remain available.
 
 import { signal, computed, effect, onCleanup, type Signal } from "../../sdk/std/signal.ts";
-import type { Bounds, Window } from "../../sdk/gui/toolkit.ts";
+import type { Bounds, Widget, Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Checkbox,
@@ -31,6 +32,7 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { monitorsPage } from "./monitors.ts";
 import { Color } from "../../sdk/std/color.ts";
 import {
   codeFontId,
@@ -415,7 +417,7 @@ function pictureSection(cx: ViewCx): Frame {
   return new Frame("Desktop picture").gap(6).child(layout).child(credit);
 }
 
-type AppearanceTab = "theme" | "desktop" | "windows";
+type AppearanceTab = "theme" | "desktop" | "windows" | "monitors";
 const TABS: ReadonlyArray<{ value: AppearanceTab; label: string }> = [
   { value: "theme", label: "Theme" },
   { value: "desktop", label: "Desktop" },
@@ -698,9 +700,11 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     );
 
   const mobile = isMobile();
-  const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).minW(0).children(frames);
+  const page = (...frames: Widget[]) => new Box().flexCol().gap(12).p(10).minW(0).children(frames);
   const tab = signal<AppearanceTab>("theme");
-  const tabs = new TabbedPane<AppearanceTab>(TABS, { variant: "connected" })
+  const screens = monitorsPage(cx);
+  const shown = screens ? [...TABS, { value: "monitors" as const, label: "Monitors" }] : TABS;
+  const tabs = new TabbedPane<AppearanceTab>(shown, { variant: "connected" })
     .minW(0)
     .bindValue(tab)
     .onChange((value) => {
@@ -709,6 +713,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .pane("theme", page(theme, typography))
     .pane("desktop", page(pictureSection(cx)))
     .pane("windows", page(effects, placement));
+  if (screens) tabs.pane("monitors", page(screens));
   const root = cx.window;
   root.title("Appearance").p(8).size(16).foreground(fg(0.9)).child(tabs);
   if (mobile) {

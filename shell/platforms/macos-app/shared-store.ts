@@ -48,6 +48,9 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.fx.cyber",
   "yore.fx.cyberSounds",
   "yore.fx.burn",
+  // Monitors (where the desktop drives them)
+  "yore.monitors.connected",
+  "yore.monitors.chosen",
   // Fonts
   "yore.monospaceFont",
   "yore.monospaceFontSize",

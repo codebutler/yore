@@ -30,7 +30,7 @@ import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens } from "../../../sdk/platform/screens.ts";
-import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
+import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -65,6 +65,12 @@ import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volu
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import {
+  monitorChoices,
+  onMonitorChoicesChange,
+  publishMonitors,
+  type Monitor,
+} from "../../../sdk/system/monitors.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 import { waylandWindowHost } from "../../../sdk/lib/linux/internal/wayland-window-host.ts";
 import { composeDesktopHostServices } from "../../../shell/desktop-host-service-composition.ts";
@@ -134,6 +140,50 @@ function announceSession(display: string): void {
   );
 }
 
+/** Lays the screens out as the user chose, now and when they choose again
+ *  (the display settings are a program of their own). */
+function followMonitorChoices(display: LinuxDisplay): () => void {
+  const apply = () => {
+    try {
+      display.configure(monitorChoices());
+    } catch (error) {
+      console.error("[linux-desktop] the monitors were not laid out as chosen", error);
+    }
+  };
+  apply();
+  return onMonitorChoicesChange(apply);
+}
+
+function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
+  const list = screens.map(asMonitor);
+  // Two of one model are told apart by where they are plugged in.
+  return list.map((monitor) =>
+    list.some((other) => other !== monitor && other.label === monitor.label)
+      ? { ...monitor, label: `${monitor.label}, ${monitor.name}` }
+      : monitor,
+  );
+}
+
+function asMonitor(screen: LinuxScreen): Monitor {
+  const { name, make, model, enabled, modes, mode, x, y, width, height, scale } = screen;
+  return {
+    name,
+    label: [make, model].filter(Boolean).join(" ") || name,
+    enabled,
+    modes: modes.map((each) => ({
+      width: each.width,
+      height: each.height,
+      refresh: each.refresh,
+    })),
+    mode: mode && { width: mode[0], height: mode[1], refresh: mode[2] },
+    x,
+    y,
+    width,
+    height,
+    scale,
+  };
+}
+
 /** The signed-in user's own name, or their account's. */
 function userName(): string {
   return userInfo().username;
@@ -156,6 +206,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
     });
     push(bindStorageHost(stored.storage));
     push(bindStoragePersistence(nativeStoragePersistence));
+    if (options.display) push(followMonitorChoices(options.display));
     push(bindIdentityPersistence(stored.identity));
     push(bindWorkerHost(nativeWorkerHost));
     push(bindDesktopWorkerFactories(options.workers));
@@ -310,8 +361,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 read() {
                   if (seen === surface.revision()) return lit;
                   seen = surface.revision();
-                  lit = display
-                    .screens()
+                  const connected = display.screens();
+                  publishMonitors(asMonitors(connected));
+                  lit = connected
                     .filter((screen) => screen.enabled)
                     .map(({ x, y, width, height }) => ({ left: x, top: y, width, height }));
                   return lit;

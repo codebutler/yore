@@ -2,7 +2,8 @@
 
 The Appearance control panel has three tabs: **Theme** (light/dark mode, accent
 color and fonts), **Desktop** (the desktop picture) and **Windows** (window effects and
-window placement).
+window placement). Where Yore runs the computer itself there is a fourth,
+**Monitors**.
 
 ## Theme
 
@@ -71,3 +72,17 @@ supports html-in-canvas — there's no toggle for it.
   while dragging and resizing (default on). Turn off for free placement.
 
 Settings apply system-wide and persist in this browser.
+
+## Monitors
+
+Shown only where Yore runs the computer itself (Yore on Linux).
+
+- **Monitor** — which connected monitor the settings below are for. The main
+  one has the taskbar and the desktop icons.
+- **Use this monitor** — turns it off or on. The last one stays on.
+- **Resolution** and **Scale** — a larger scale makes everything bigger.
+- **Place** — which side of the main monitor another one is on.
+
+A change asks to be kept. If you do not answer within 15 seconds (because you
+cannot see the question, say) it goes back to what it was. Each monitor's
+settings are remembered for the next time it is connected.

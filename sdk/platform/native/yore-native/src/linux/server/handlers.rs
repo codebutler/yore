@@ -28,7 +28,6 @@ use smithay::wayland::output::OutputHandler;
 use smithay::wayland::security_context::{
     SecurityContext, SecurityContextHandler, SecurityContextListenerSource,
 };
-use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     DataDeviceHandler, DataDeviceState, set_data_device_focus,
 };
@@ -632,10 +631,6 @@ impl SecurityContextHandler for State {
             eprintln!("[wayland] a sandbox's socket could not be served: {error}");
         }
     }
-}
-
-impl SelectionHandler for State {
-    type SelectionUserData = ();
 }
 
 impl DataDeviceHandler for State {

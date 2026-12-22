@@ -18,6 +18,8 @@ import {
   type NativeSkiaStatus,
   type NativeSkiaWindow,
 } from "../../../sdk/platform/native/skia/objects.ts";
+import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia-api.ts";
+import type { LinuxClipboard } from "./clipboard.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import type { SkiaWorkerSurfaces } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
@@ -86,6 +88,17 @@ export interface LinuxSurfaceSession {
   dispose(): Promise<void>;
 }
 
+/** The pointer's picture, at `x`, `y` in CSS px; its size is device px. */
+export interface DrawnPointer {
+  readonly x: number;
+  readonly y: number;
+  readonly rgba: Uint8Array | Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  readonly hotX: number;
+  readonly hotY: number;
+}
+
 /** What the surface gives the session it starts. */
 export interface LinuxSurfaceHost {
   readonly environment: UiEnvironment;
@@ -100,6 +113,13 @@ export interface LinuxSurfaceHost {
   onGeometry(listener: () => void): () => void;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
+  /** Hears each frame once it is drawn, with its picture; the picture is only
+   *  there until the listener returns. */
+  onFrame(listener: (picture: Surface) => void): () => void;
+  /** Draws a frame now, though nothing changed. */
+  drawFrame(): void;
+  /** The pointer: where it is and what it looks like (null: hidden). */
+  pointer(): DrawnPointer | null;
   /** Lets files go at a place on the desktop, as if dragged there from
    *  outside it. */
   drop(
@@ -114,6 +134,8 @@ export interface LinuxSurfaceHost {
 export interface LinuxSurfaceOptions {
   readonly native: NativeSkia;
   readonly layout: SkiaLayoutProvider;
+  /** For the desktop's own text fields. */
+  readonly clipboard: Pick<LinuxClipboard, "readText" | "writeText">;
   readonly readAsset: AssetReader;
   /** The size of the window, where the display does not decide it. */
   readonly size: { readonly width: number; readonly height: number };
@@ -163,7 +185,18 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const assets = assetService(options.readAsset);
   const app = native.createApp();
   const peer = app.createWindow({ ...options.size, resizable: true });
-  const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
+  let picture: Omit<DrawnPointer, "x" | "y"> | null = null;
+  const cursor = createAppCursor(
+    {
+      setCursor(value) {
+        const shown = app.setCursor(value);
+        picture = value.type === "image" ? value : null;
+        return shown;
+      },
+    },
+    skiaCursorDecoder(native.kit),
+  );
+  const frameListeners = new Set<(picture: Surface) => void>();
   const artwork = await loadNativeCursorArtwork(
     native.kit,
     async (file) =>
@@ -190,8 +223,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     layout: options.layout,
     editingHost: {
       keyboardPlatform: "other",
-      readClipboard: () => peer.readClipboardText(),
-      writeClipboard: (value) => peer.writeClipboardText(value),
+      readClipboard: () => options.clipboard.readText(),
+      writeClipboard: (value) => options.clipboard.writeText(value),
       textInput: (rect, active, textEntry) => {
         peer.textInput(rect, active, textEntry);
       },
@@ -220,6 +253,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
             }),
         },
       },
+    },
+    postDraw({ frame }) {
+      for (const listener of Array.from(frameListeners)) listener(frame.surface);
     },
     presentation: {
       geometry: status.geometry,
@@ -289,6 +325,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   releases.push(() => {
     void externalDrop.dispose();
   });
+  const pointer = { x: 0, y: 0, known: false, stale: false };
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {
@@ -321,6 +358,17 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           awaitingFrame.add(waiting);
         });
       },
+      onFrame(listener) {
+        frameListeners.add(listener);
+        return () => {
+          frameListeners.delete(listener);
+        };
+      },
+      drawFrame() {
+        unshown = true;
+        wake.wake();
+      },
+      pointer: () => (picture && pointer.known ? { ...picture, x: pointer.x, y: pointer.y } : null),
       drop(paths, at, own) {
         externalDrop.event(13, at.x, at.y, "");
         for (const path of paths) externalDrop.event(15, at.x, at.y, path);
@@ -345,7 +393,6 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       router.dispose();
     });
     let focused = status.focused;
-    const pointer = { x: 0, y: 0, known: false, stale: false };
     const input = createSurfaceInput({
       router,
       admission: { current: () => !signal.aborted },

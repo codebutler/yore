@@ -1,0 +1,121 @@
+import { expect, test } from "bun:test";
+import type {
+  DBusConnection,
+  DBusInterface,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import {
+  Variant,
+  type DBusMessage,
+  type DBusValue,
+} from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { capturePortal, type CapturePortalOptions } from "./capture-portal.ts";
+
+type Share = CapturePortalOptions["capture"]["share"];
+
+function setUp(options: Partial<CapturePortalOptions["capture"]> = {}) {
+  const served = new Map<string, readonly DBusInterface[]>();
+  const told: string[] = [];
+  const bus = {
+    serve(path: string, interfaces: readonly DBusInterface[]) {
+      served.set(path, interfaces);
+      return () => served.delete(path);
+    },
+    emit: (path: string, _iface: string, member: string) => void told.push(`${path} ${member}`),
+  } as unknown as DBusConnection;
+  const confirmed: unknown[] = [];
+  const portal = capturePortal(bus, {
+    capture: {
+      picture: () => Promise.resolve("/home/ada/a b.png"),
+      color: () => Promise.resolve([1, 0.5, 0]),
+      share: () => Promise.resolve(null),
+      ...options,
+    },
+    nameOf: (app) => app || "Another program",
+    confirm(asked) {
+      confirmed.push(asked);
+      return Promise.resolve(true);
+    },
+  });
+  served.set("/", portal.interfaces);
+  const call = async (path: string, member: string, args: readonly DBusValue[]) => {
+    for (const each of served.get(path) ?? [])
+      if (each.methods?.[member])
+        return each.methods[member].call(args, { sender: ":1.2" } as DBusMessage);
+    throw new Error(`No ${member} at ${path}`);
+  };
+  return { served, told, confirmed, call, portal };
+}
+
+const NONE = new Map<string, Variant>();
+
+test("what the user picks is shared, until either side ends it", async () => {
+  const asked: Parameters<Share>[0][] = [];
+  const { call, served, told } = setUp({
+    share(options) {
+      asked.push(options);
+      return Promise.resolve({
+        node: 57,
+        kind: "window",
+        area: { left: 1.4, top: 2, width: 300, height: 200 },
+        stop() {},
+      });
+    },
+  });
+  expect((await call("/", "CreateSession", ["/r/1", "/s", "", NONE]))?.[0]).toBe(0);
+  const sources = new Map([
+    ["types", new Variant("u", 2)],
+    ["cursor_mode", new Variant("u", 2)],
+  ]);
+  expect((await call("/", "SelectSources", ["/r/2", "/s", "", sources]))?.[0]).toBe(0);
+  const [code, results] = (await call("/", "Start", ["/r/3", "/s", "meet", "", NONE])) ?? [];
+  expect(code).toBe(0);
+  const streams = (results as Map<string, Variant>).get("streams");
+  expect(streams?.signature).toBe("a(ua{sv})");
+  const [stream] = (streams?.value ?? []) as [number, Map<string, Variant>][];
+  const [node, about] = stream ?? [];
+  expect(node).toBe(57);
+  expect(about?.get("size")?.value).toEqual([300, 200]);
+  expect(about?.get("source_type")?.value).toBe(2);
+  expect(asked[0]).toMatchObject({ app: "meet", screens: false, windows: true, pointer: true });
+  expect(served.has("/r/3")).toBe(false);
+  // A session starts once.
+  expect((await call("/", "Start", ["/r/4", "/s", "meet", "", NONE]))?.[0]).toBe(2);
+
+  asked[0]?.ended();
+  expect(told).toEqual(["/s Closed"]);
+  expect(served.has("/s")).toBe(false);
+});
+
+test("a session its caller closes ends the share", async () => {
+  let signal: AbortSignal | undefined;
+  const { call, told } = setUp({
+    share(options) {
+      signal = options.signal;
+      return Promise.resolve(null);
+    },
+  });
+  await call("/", "CreateSession", ["/r/1", "/s", "", NONE]);
+  expect((await call("/", "Start", ["/r/2", "/s", "", "", NONE]))?.[0]).toBe(1);
+  await call("/s", "Close", []);
+  expect(signal?.aborted).toBe(true);
+  expect(told).toEqual([]);
+});
+
+test("pictures, colours and questions are answered", async () => {
+  const { call, confirmed } = setUp();
+  const [, picture] = (await call("/", "Screenshot", ["/r/1", "", "", NONE])) ?? [];
+  expect((picture as Map<string, Variant>).get("uri")?.value).toBe("file:///home/ada/a%20b.png");
+  const [, color] = (await call("/", "PickColor", ["/r/2", "", "", NONE])) ?? [];
+  expect((color as Map<string, Variant>).get("color")?.value).toEqual([1, 0.5, 0]);
+  const labels = new Map([["grant_label", new Variant("s", "_Share")]]);
+  const args = ["/r/3", "", "", "Use the camera?", "Cheese wants it", "", labels];
+  expect((await call("/", "AccessDialog", args))?.[0]).toBe(0);
+  expect(confirmed).toEqual([
+    {
+      title: "Use the camera?",
+      message: "Cheese wants it",
+      okLabel: "Share",
+      cancelLabel: "Don't Allow",
+    },
+  ]);
+});

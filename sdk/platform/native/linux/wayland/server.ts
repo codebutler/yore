@@ -18,6 +18,13 @@ const symbols = {
   ys_wl_x11: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_wl_captured: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_wl_copy_next: {
+    args: ["buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_wl_clipboard: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_wl_paste: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -34,6 +41,10 @@ interface Calls {
   ys_wl_x11(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_wl_exported(handle: Buffer, bytes: Buffer): number;
+  ys_wl_captured(id: number, pixels: Buffer, bytes: Buffer): number;
+  ys_wl_copy_next(mime: Buffer, mimeBytes: Buffer, data: Buffer, bytes: Buffer): number;
+  ys_wl_clipboard(out: Buffer, bytes: Buffer): number;
+  ys_wl_paste(mime: Buffer, bytes: Buffer): number;
   ys_error(): unknown;
 }
 
@@ -101,7 +112,21 @@ export type WaylandServerEvent =
    *  its content follows once it has a size (`resize`). */
   | ({ readonly type: "layer"; readonly id: number; readonly pid: number } & LayerRequest)
   /** The screen is to stay on while window `id` shows, or no more. */
-  | { readonly type: "inhibit"; readonly id: number; readonly on: boolean };
+  | { readonly type: "inhibit"; readonly id: number; readonly on: boolean }
+  /** A program wants picture `id` of the screen: answer with `captured`. */
+  | ({ readonly type: "capture"; readonly id: number } & CaptureRequest)
+  /** A program copied something that can be pasted as `types` (none: it
+   *  cleared the clipboard); null when the program left with it. */
+  | { readonly type: "copied"; readonly types: readonly string[] | null };
+
+/** A picture of the screen a program asks for (`zwlr_screencopy_v1`). */
+export interface CaptureRequest {
+  /** Which part, in the screen's pixels. */
+  readonly area: { x: number; y: number; width: number; height: number };
+  readonly pointer: boolean;
+  /** It waits for the screen to change. */
+  readonly changed: boolean;
+}
 
 /** What a surface outside any window asks (`zwlr_layer_shell_v1`). */
 export interface LayerRequest {
@@ -192,6 +217,16 @@ export interface WaylandServer {
   keepAwake(on: boolean): void;
   /** The window a program calls `handle` (`xdg_foreign`), or 0. */
   exported(handle: string): number;
+  /** Picture `id` a program asked for ("capture"), as RGBA of the size it
+   *  asked; null when there is none. */
+  captured(id: number, pixels: Uint8Array | null): void;
+  /** Puts `data`, by MIME type, on the clipboard; none clears it. */
+  copy(data: ReadonlyMap<string, Uint8Array>): void;
+  /** What the clipboard can be pasted as. */
+  clipboardTypes(): string[];
+  /** A descriptor the clipboard's data of type `mime` comes out of, which
+   *  never waits; the caller closes it. Null when there is none. */
+  paste(mime: string): number | null;
   /** For a program the desktop starts (`$XDG_ACTIVATION_TOKEN`). */
   activationToken(): string;
   dispose(): void;
@@ -216,10 +251,13 @@ const COMMAND = {
   drop: 17,
   activeNow: 18,
   keepAwake: 19,
+  copy: 20,
 } as const;
 
 const EVENT_VALUES = 16;
 const LAYER_VALUES = 12;
+
+const lines = (text: string) => text.split("\n").filter(Boolean);
 
 /** The event `values` and `text` hold, or null for one this side does not
  *  know. */
@@ -318,6 +356,16 @@ export function decodeWaylandEvent(
       };
     case 24:
       return { type: "inhibit", id, on: v(4) !== 0 };
+    case 25:
+      return {
+        type: "capture",
+        id,
+        area: { x: v(4), y: v(5), width: v(6), height: v(7) },
+        pointer: v(8) !== 0,
+        changed: v(9) !== 0,
+      };
+    case 26:
+      return { type: "copied", types: v(4) === 0 ? lines(string()) : null };
     default:
       return null;
   }
@@ -443,6 +491,31 @@ export function startWaylandServer(
     exported(handle) {
       const bytes = new TextEncoder().encode(handle);
       return bytes.length ? check(s.ys_wl_exported(bytes, bytes)) : 0;
+    },
+    captured(id, pixels) {
+      const bytes = pixels ?? new Uint8Array(0);
+      check(s.ys_wl_captured(id, bytes, bytes));
+    },
+    copy(data) {
+      for (const [mime, bytes] of data) {
+        const name = new TextEncoder().encode(mime);
+        check(s.ys_wl_copy_next(name, name, bytes, bytes));
+      }
+      command(COMMAND.copy);
+    },
+    clipboardTypes() {
+      let out = new Uint8Array(1024);
+      let length = check(s.ys_wl_clipboard(out, out));
+      if (length > out.length) {
+        out = new Uint8Array(length);
+        length = check(s.ys_wl_clipboard(out, out));
+      }
+      return lines(new TextDecoder().decode(out.subarray(0, length)));
+    },
+    paste(mime) {
+      const name = new TextEncoder().encode(mime);
+      const from = s.ys_wl_paste(name, name);
+      return from === -2 ? null : check(from);
     },
     activationToken() {
       const out = new Uint8Array(256);

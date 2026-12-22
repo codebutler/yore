@@ -132,9 +132,9 @@ function rig() {
     queue.push(...events);
     clients.pump();
   };
-  const appear = (id: number) => {
+  const appear = (id: number, pid = 1) => {
     say(
-      { type: "created", id, client: 1, pid: 1 },
+      { type: "created", id, client: pid, pid },
       { type: "decoration", id, client: true },
       {
         type: "content",
@@ -186,6 +186,21 @@ test("what a program asked of its window meanwhile is done in the order it asked
   say({ type: "maximize", id: 1, on: true }, { type: "minimize", id: 1 });
   await make();
   expect(calls).toEqual(["maximize wayland-1", "size 1 1000x700", "minimize wayland-1"]);
+});
+
+test("a program's next window has the keyboard when its last one had it", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  await make();
+  appear(2);
+  await make();
+  // The user is in another program.
+  expect(calls.filter((call) => call.startsWith("keyboard"))).toEqual([]);
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  appear(3);
+  await make();
+  expect(calls).toContain("keyboard 3");
 });
 
 test("a dialog has the keyboard when its window had it, and only then", async () => {
@@ -284,12 +299,12 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   say({ type: "focus-requested", id: 1 });
   calls.length = 0;
   const release = clients.openOver(1, "program");
-  appear(2);
+  appear(2, 2);
   await make();
   expect(calls).toEqual(["active wayland-2", "keyboard 2"]);
   release();
   calls.length = 0;
-  appear(3);
+  appear(3, 3);
   await make();
   expect(calls).toEqual([]);
 });

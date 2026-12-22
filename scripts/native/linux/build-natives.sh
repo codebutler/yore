@@ -8,6 +8,8 @@
 #   build-natives.sh rtc    libyore-rtc.so: libdatachannel with Mbed TLS, at the
 #                           commits vendor/libdatachannel/manifest.json pins,
 #                           and yore-native's shim (as build-rtc.mjs builds it)
+#   build-natives.sh cast   libyore-cast.so: the PipeWire stream a shared
+#                           screen or window is (pipewire/cast.c)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -106,7 +108,15 @@ rtc() {
   mv "$native/lib/libyore-rtc.so.tmp" "$native/lib/libyore-rtc.so"
 }
 
+cast() {
+  # shellcheck disable=SC2046 # pkg-config's words are arguments
+  cc -std=gnu17 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -fPIC -fvisibility=hidden -shared \
+    -Wl,--no-undefined -Wl,-soname,libyore-cast.so -o "$native/lib/libyore-cast.so.tmp" \
+    "$here/sdk/platform/native/linux/pipewire/cast.c" $(pkg-config --cflags --libs libpipewire-0.3)
+  mv "$native/lib/libyore-cast.so.tmp" "$native/lib/libyore-cast.so"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

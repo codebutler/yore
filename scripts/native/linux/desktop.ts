@@ -29,7 +29,7 @@ import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts"
 import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
 import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
-import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
+import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
@@ -108,6 +108,20 @@ import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
+import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
+import { askWhat, askWhere } from "../../../shell/platforms/linux-desktop/capture-view.ts";
+import {
+  createCapture,
+  type CaptureWindow,
+} from "../../../shell/platforms/linux-desktop/capture.ts";
+import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
+import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import * as tray from "../../../sdk/system/tray.ts";
+import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { observeInput } from "../../../shell/platforms/linux-desktop/observed-input.ts";
 import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
 import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
@@ -115,6 +129,7 @@ import type { Taken } from "../../../shell/platforms/linux-programs/wallpaper/fe
 import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import {
   activeSemanticWindow,
+  listSemanticWindows,
   reserveStrut,
   workingArea,
 } from "../../../sdk/system/windows/internal/index.ts";
@@ -333,8 +348,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
       server?.dispose();
     });
 
+    const clipboard = createLinuxClipboard(running);
     await presentLinuxSurface({
       native,
+      clipboard,
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
@@ -396,7 +413,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(
             bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])),
           );
-          releases.push(bindClipboardHost(nativeClipboardHost(() => surface.peer)));
+          releases.push(bindClipboardHost(clipboard.host));
           releases.push(
             bindDisplayHost({
               onWindowResize: (callback) =>
@@ -590,6 +607,22 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             surfaces,
             host: waylandWindowHost,
             display: () => surface.geometry().geometry,
+            copied(types) {
+              clipboard.copied(types);
+            },
+            capture({ id, area: { x, y, width, height }, pointer, changed }) {
+              const { scale } = surface.geometry().geometry;
+              const area = {
+                left: x / scale,
+                top: y / scale,
+                width: width / scale,
+                height: height / scale,
+              };
+              capture.grab({ area, pointer, changed }, (taken) => {
+                const fits = taken?.width === width && taken.height === height;
+                running().captured(id, fits ? taken.data : null);
+              });
+            },
             screen: primaryScreen,
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
@@ -634,8 +667,69 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(() => {
             apps.dispose();
           });
+          const captureWindow = (win: Window): CaptureWindow => ({
+            root: windowSystem(win).frameId(),
+            title: win.getTitle() || "Untitled",
+            place: () => win.rect(),
+            open: () => win.lifecycle === "mounted",
+          });
+          const capture = createCapture({
+            pixels: createScreenPixels({
+              kit: native.kit,
+              renderer: surface.desktop.renderer,
+              scale: () => surface.geometry().geometry.scale,
+              onFrame: (listener) => surface.onFrame(listener),
+              drawFrame: () => {
+                surface.drawFrame();
+              },
+              pointer: () => surface.pointer(),
+            }),
+            folder: join(folders.user.pictures, "Screenshots"),
+            screens: () =>
+              options.display
+                ? options.display
+                    .screens()
+                    .filter((screen) => screen.enabled)
+                    .map(({ name, make, model, x, y, width, height }) => ({
+                      name,
+                      label: `${make} ${model}`.trim() || name,
+                      area: () => ({ left: x, top: y, width, height }),
+                    }))
+                : [{ name: "desktop", label: "Whole Screen", area: primaryScreen }],
+            windows: () =>
+              listSemanticWindows()
+                .filter((win) => win.isVisible())
+                .map(captureWindow),
+            activeWindow() {
+              const win = activeSemanticWindow();
+              return win ? captureWindow(win) : null;
+            },
+            locked: () => lock.locked(),
+            openCast: (size, fps) =>
+              openPipeWireCast(join(dirname(process.execPath), "libyore-cast.so"), size, fps),
+            ask: askWhat,
+            tray,
+            askWhere: (asked) => askWhere(surface.environment, asked),
+            openFile(path) {
+              stat(path)
+                .then((entry) => (entry ? openEntry(entry) : undefined))
+                .catch((error: unknown) => {
+                  console.warn("[linux-desktop] the picture did not open:", String(error));
+                });
+            },
+          });
+          releases.push(() => {
+            capture.dispose();
+          });
           const services = startBusServices({
             portal: {
+              more: (bus) =>
+                capturePortal(bus, {
+                  capture,
+                  nameOf: (app) =>
+                    (app ? installed().identify(app, 0).label : "") || "Another program",
+                  confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                }),
               pick: (request, asker) => apps.pick(request, asker),
               cancel: (id) => apps.cancel(id),
               look: () => {
@@ -667,6 +761,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(() => {
             services.dispose();
           });
+          const printKeys = createPrintKeys();
           const terminate = () => {
             void endSession("logoff");
           };
@@ -701,7 +796,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             take: (event) => watched.take(event),
             typing: () => lock.locked(),
             key: (evdev, down, repeat, route) => {
-              if (!services.key(evdev, down)) made.key(evdev, down, repeat, route);
+              if (services.key(evdev, down)) return;
+              const picture = down && !repeat ? printKeys.key(evdev) : printKeys.release(evdev);
+              if (picture) capture.print(picture);
+              else made.key(evdev, down, repeat, route);
             },
             press: (route) => {
               made.press(route);
@@ -749,6 +847,26 @@ function roomTaken(): readonly Taken[] {
     { edge: "right", size: screen.left + screen.width - free.right },
     { edge: "bottom", size: screen.top + screen.height - free.bottom },
   ].filter((each) => each.size > 0);
+}
+
+/** Print Screen: all of it, a part with Shift, the window with Alt. */
+function createPrintKeys() {
+  const PRINT = 99;
+  const SHIFT = new Set([42, 54]);
+  const ALT = new Set([56, 100]);
+  const held = new Set<number>();
+  return {
+    key(evdev: number): "all" | "part" | "window" | null {
+      held.add(evdev);
+      if (evdev !== PRINT) return null;
+      const with_ = (keys: ReadonlySet<number>) => [...held].some((key) => keys.has(key));
+      return with_(SHIFT) ? "part" : with_(ALT) ? "window" : "all";
+    },
+    release(evdev: number): null {
+      held.delete(evdev);
+      return null;
+    },
+  };
 }
 
 function never(): never {

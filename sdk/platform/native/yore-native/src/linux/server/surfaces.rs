@@ -204,7 +204,7 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
 }
 
 /// Where the buffer starts in its pool, once its rows are known to fit there.
-fn covered(length: usize, data: BufferData) -> Result<usize, String> {
+pub(super) fn covered(length: usize, data: BufferData) -> Result<usize, String> {
     let numbers = [data.offset, data.stride, data.width, data.height]
         .map(|number| usize::try_from(number).ok());
     let [Some(offset), Some(stride), Some(width), Some(height)] = numbers else {

@@ -10,6 +10,8 @@
 //! A surface's origin, everywhere across the ABI, is the corner of its window
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
+mod capture;
+mod clipboard;
 mod dmabuf;
 mod drag;
 mod foreign;
@@ -137,6 +139,13 @@ enum Kind {
     Layer = 23,
     /// `[4]` 1: the screen stays on while this window shows, 0: no more.
     Inhibit = 24,
+    /// A picture of the screen, `[1]` its own number: `[4..8]` which part, in
+    /// pixels, `[8]` 1 with the pointer, `[9]` 1 when it waits for the screen
+    /// to change. Answer with `ys_wl_captured`.
+    Capture = 25,
+    /// The clipboard is another program's now: the text is the types it can be
+    /// pasted as, a line each. `[4]` 1: the program left, and took it along.
+    Copied = 26,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -160,6 +169,7 @@ mod command {
     pub const DROP: i32 = 17;
     pub const ACTIVE_NOW: i32 = 18;
     pub const KEEP_AWAKE: i32 = 19;
+    pub const COPY: i32 = 20;
 }
 
 struct Event {
@@ -199,7 +209,9 @@ const RECENT_INPUT: usize = 16;
 
 impl ClientData for Client {
     fn initialized(&self, _client: ClientId) {}
-    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {
+        clipboard::SOMEONE_LEFT.store(true, Ordering::Relaxed);
+    }
 }
 
 #[derive(Clone)]
@@ -284,6 +296,8 @@ pub struct State {
     ext_data_control_state: ExtDataControlState,
     xdg_activation_state: XdgActivationState,
     foreign: foreign::Foreign,
+    captures: capture::Captures,
+    clipboard: clipboard::Clipboard,
     layer_shell_state: WlrLayerShellState,
     idle_notifier_state: IdleNotifierState<State>,
 }
@@ -436,6 +450,8 @@ impl Server {
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
             foreign: foreign::Foreign::start(&dh),
+            captures: capture::Captures::start(&dh),
+            clipboard: clipboard::Clipboard::default(),
             // Over or under every window: no sandbox's.
             layer_shell_state: WlrLayerShellState::new_with_filter::<State, _>(&dh, unsandboxed),
             idle_notifier_state: IdleNotifierState::new(&dh, idle_loop),
@@ -449,6 +465,7 @@ impl Server {
         self.events
             .dispatch(Some(Duration::ZERO), &mut self.state)
             .map_err(|error| error.to_string())?;
+        self.state.look_after_clipboard();
         self.flush();
         Ok(())
     }
@@ -882,6 +899,7 @@ impl State {
             command::OUTPUT => self.set_output(a as i32, b as i32, c),
             command::DROP => self.drop_here()?,
             command::ACTIVE_NOW => self.active_now(),
+            command::COPY => self.copy(),
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
@@ -1121,6 +1139,84 @@ pub unsafe extern "C" fn ys_wl_exported(handle: *const u8, bytes: usize) -> c_in
                 .and_then(|handle| state.foreign.named(handle))
                 .and_then(|surface| state.id_of(surface))
                 .map_or(0, |id| id as c_int))
+        })
+    })
+}
+
+/// Picture `id` of the screen (`Kind::Capture`), as RGBA; null: there is none.
+///
+/// # Safety
+/// `pixels` must be null or valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_captured(id: u32, pixels: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        let pixels = (!pixels.is_null() && bytes > 0)
+            .then(|| unsafe { std::slice::from_raw_parts(pixels, bytes) });
+        with_server(|server| {
+            server.state.captured(id, pixels);
+            server.flush();
+            Ok(1)
+        })
+    })
+}
+
+/// One more form of what `COPY` puts on the clipboard.
+///
+/// # Safety
+/// `mime` and `data` must be valid for their bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_copy_next(
+    mime: *const u8,
+    mime_bytes: usize,
+    data: *const u8,
+    bytes: usize,
+) -> c_int {
+    main_boundary(-1, || {
+        require(!mime.is_null() && !data.is_null(), "nothing to copy")?;
+        let mime = unsafe { std::slice::from_raw_parts(mime, mime_bytes) };
+        let data = unsafe { std::slice::from_raw_parts(data, bytes) };
+        let mime = String::from_utf8(mime.to_vec()).map_err(|error| error.to_string())?;
+        with_server(|server| {
+            server.state.copy_next(mime, data);
+            Ok(1)
+        })
+    })
+}
+
+/// The types the clipboard can be pasted as, a line each; how many bytes
+/// that is, which may be more than there is room for.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_clipboard(out: *mut u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!out.is_null(), "no room")?;
+        with_server(|server| {
+            let types = server.state.clipboard_types();
+            if types.len() <= bytes {
+                unsafe { ptr::copy_nonoverlapping(types.as_ptr(), out, types.len()) };
+            }
+            Ok(types.len() as c_int)
+        })
+    })
+}
+
+/// A descriptor the clipboard's data of type `mime` is read from, which never
+/// waits; the caller closes it. -2: there is no such data.
+///
+/// # Safety
+/// `mime` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_paste(mime: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!mime.is_null(), "no type")?;
+        let mime = unsafe { std::slice::from_raw_parts(mime, bytes) };
+        let mime = std::str::from_utf8(mime).map_err(|error| error.to_string())?;
+        with_server(|server| {
+            let from = server.state.paste(mime)?;
+            server.flush();
+            Ok(from.unwrap_or(-2))
         })
     })
 }

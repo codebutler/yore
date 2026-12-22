@@ -285,7 +285,9 @@ export async function openRunDialog(initialValue = "") {
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
 
-  bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
+  bodyBox.child(
+    new Box().opacity(0.7).size(13).mB(6).text("Type the name of an app, a file's path, or a URL."),
+  );
 
   // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })

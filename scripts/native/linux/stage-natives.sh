@@ -10,7 +10,7 @@ root="${1:?usage: stage-natives.sh <root>}"
 lib="$root/usr/lib/yore"
 mkdir -p "$lib"
 install -m 755 "$bun" "$lib/bun"
-install -m 755 "$native/libyore-skia.so" "$native/libyore-yoga.so" "$native/libyore-rtc.so" "$lib/"
+install -m 755 "$native/libyore-skia.so" "$native/libyore-yoga.so" "$native/libyore-rtc.so" "$native/libyore-cast.so" "$lib/"
 install -m 755 "$native/libSDL3.so.0" "$lib/libSDL3.so.0"
 strip --strip-unneeded "$lib"/*.so*
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here/yore-launch.c"

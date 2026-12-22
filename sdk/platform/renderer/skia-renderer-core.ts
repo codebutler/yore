@@ -8803,6 +8803,15 @@ export class SkiaWidgetRenderer
     // A preview's cost is its source window's content.
     const budget = windowBudget();
     const charge = budget.begin(source.scene.rootId, "paint");
+    try {
+      this.#paintInto(source, canvas, rect);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  #paintInto(source: SkiaTree, canvas: SkiaCanvas, rect: Rect): void {
+    const bounds = source.layout.get(source.scene.rootId).rect;
     canvas.save();
     try {
       canvas.clipRect(
@@ -8822,8 +8831,45 @@ export class SkiaWidgetRenderer
       );
     } finally {
       canvas.restore();
-      budget.end(charge);
     }
+  }
+
+  /** The roots someone watches outside the desktop (a window shared in a
+   *  call), and the canvases their last picture showed. */
+  readonly #watched = new Map<SkiaTree, Set<WidgetId>>();
+
+  /** Until released, root `id` counts as presented in every frame, covered
+   *  or hidden as it may be: its programs go on drawing. */
+  watchRoot(id: WidgetId): () => void {
+    const tree = this.tree(id);
+    this.#watched.set(tree, new Set());
+    return () => {
+      this.#watched.delete(tree);
+    };
+  }
+
+  /** The size of root `id`, CSS px; null when it is gone. */
+  rootSize(id: WidgetId): { readonly width: number; readonly height: number } | null {
+    const tree = this.#trees.get(id);
+    if (!tree || tree.stopped || !tree.layout.has(id)) return null;
+    const { width, height } = tree.layout.get(id).rect;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  /** Draws root `id` as it is now, whole and by itself, over `width` by
+   *  `height` of `canvas`. Between frames only (a `postDraw`). */
+  paintRoot(id: WidgetId, canvas: SkiaCanvas, width: number, height: number): boolean {
+    const tree = this.#trees.get(id);
+    if (!tree || !this.rootSize(id)) return false;
+    tree.flush();
+    if (!this.#current(tree)) return false;
+    this.#paintInto(tree, canvas, { left: 0, top: 0, right: width, bottom: height, width, height });
+    const watched = this.#watched.get(tree);
+    if (watched) {
+      watched.clear();
+      for (const each of tree.presentedCanvases) watched.add(each);
+    }
+    return true;
   }
 
   /** Animated minimized content remains live only while a visible mirror owns it. */
@@ -9667,6 +9713,11 @@ export class SkiaWidgetRenderer
           for (const id of tree.presentedCanvases) ids.add(id);
           this.#occludedCanvases.set(tree, ids);
         }
+      }
+      for (const [tree, ids] of this.#watched) {
+        if (tree.stopped || !this.#current(tree)) continue;
+        presented.add(tree);
+        for (const id of ids) tree.presentedCanvases.add(id);
       }
       this.#deliverWorkerFrames(presented, trees, occluded);
       for (const tree of presented) {

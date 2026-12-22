@@ -5,6 +5,7 @@
 import {
   DBusError,
   type DBusConnection,
+  type DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
@@ -37,6 +38,11 @@ export interface PortalOptions {
   cancel(id: string): Promise<void>;
   /** Keeps the screen on until released. */
   stayAwake(): () => void;
+  /** More the same bus name answers at the portal's place. */
+  more?(bus: DBusConnection): {
+    readonly interfaces: readonly DBusInterface[];
+    dispose(): void;
+  };
   look(): Look;
   onLook(changed: () => void): () => void;
 }
@@ -171,7 +177,9 @@ export async function servePortal(
   };
 
   const holds = new Set<() => void>();
+  const more = options.more?.(bus);
   const stop = bus.serve(PATH, [
+    ...(more?.interfaces ?? []),
     {
       name: "org.freedesktop.impl.portal.FileChooser",
       properties: { version: { signature: "u", read: () => 4 } },
@@ -321,6 +329,7 @@ export async function servePortal(
     bus.disown(NAME);
     quiet();
     for (const each of holds) each();
+    more?.dispose();
     stop();
   };
 }

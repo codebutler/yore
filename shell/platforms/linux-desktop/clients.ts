@@ -28,6 +28,7 @@ import type {
   WaylandWindowHost,
 } from "../../../sdk/platform/vendors/wayland/contract.ts";
 import type {
+  CaptureRequest,
   LayerRequest,
   WaylandServer,
   WaylandServerEvent,
@@ -85,6 +86,10 @@ export interface LinuxClientsOptions {
     at: { readonly x: number; readonly y: number },
     own: boolean,
   ): void;
+  /** A program copied something, or (null) left with what it had copied. */
+  copied?(types: readonly string[] | null): void;
+  /** A program wants a picture of the screen (`server.captured`). */
+  capture?(request: CaptureRequest & { readonly id: number }): void;
   /** The titlebar's menu, asked for by a program that draws its own. */
   windowMenu?(win: WaylandWindow, at: { readonly x: number; readonly y: number }): void;
 }
@@ -521,14 +526,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     bind(top.id, top, size);
     surfaces.drawn(top.id, size);
     applySize(top, size);
-    // A dialog takes the keyboard from its own window, never from another
-    // program's.
+    // A window takes the keyboard from its own program's, never from
+    // another's.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
     const first = [...toplevels.values()].every((each) => each === top || each.pid !== top.pid);
     const age = first && !parent ? (options.processAge?.(top.pid) ?? null) : null;
     if (
       (parent && host.frameState(parent).active) ||
+      [...toplevels.values()].some(
+        (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+      ) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
       (age !== null && age < performance.now() - lastInput)
     )
@@ -813,6 +821,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "inhibit":
         if (event.on) inhibitors.add(event.id);
         else inhibitors.delete(event.id);
+        return;
+      case "copied":
+        options.copied?.(event.types);
+        return;
+      case "capture":
+        if (options.capture) options.capture(event);
+        else server.captured(event.id, null);
         return;
       case "content":
         content(event);

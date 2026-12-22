@@ -9,7 +9,7 @@ summary: >
   The work that taught the iOS loop to sleep left three tickets behind. An
   idle desktop still woke for a game controller nobody touched, and for a
   network stack with nothing to send. The first scroll of a Help article
-  took a third of a second. Each guess about the causes was wrong in a way
+  was reported to stall for about a second. Each guess about the causes was wrong in a way
   only a measurement could show: a 100 ms timer in a vendored TCP/IP stack,
   and Metal compiling shaders in the middle of a frame.
 ---
@@ -21,8 +21,8 @@ the iOS desktop asleep in UIKit's run loop, and three open tickets:
   idle wait still woke every 8 ms to poll it.
 - **#2904:** even without the controller, an idle desktop woke about ten
   times a second on a 100 ms JavaScript timer. Nobody knew whose.
-- **#2905:** scrolling a Help article for the first time took close to a
-  second on iOS.
+- **#2905:** scrolling a Help article for the first time was reported to
+  stall one run-loop turn for about a second.
 
 All three turned out to be someone else's clock running inside ours. Only
 one was where it was expected.
@@ -133,6 +133,16 @@ stack now sets two one-shot timeouts a second, for lwIP's 1 s cyclic
 timers. What remains is the loop's own 250 ms sleep, the awareness tick
 and the remote-desktop server's 3 s interval.
 
+Waking less has a risk. The old 100 ms tick would have hidden any wake the
+new loop missed, because the next tick came along soon anyway. A missed
+wake now waits for lwIP's next 1 s timer. So latency got its own check.
+The vnet tests ran in 8.2–8.8 s instead of 15.6–16.0 s, and per-test times
+showed none of the 297 slower by more than 9 ms. A round trip in the
+browser covered the rest: a gateway service, `hostConnect`, read its
+banner, ten times, under both the DOM renderer and `?renderer=skia`.
+The median went from **149 ms to 0.8 ms**, and a ping from 100 ms to
+0.1 ms. A tick and a half had been sitting in every connection.
+
 ## The second guess was text layout
 
 A Help article is the toolkit's most text-heavy page: styled runs,
@@ -156,6 +166,12 @@ MSL compile) and then `newRenderPipelineState`. One cold Filer open spent
 **228 ms building pipelines** (179 ms of MSL compiling, 51 ms of pipeline
 state). On the Simulator every render pass also paid a synchronous XPC
 round trip to create a fence, but that was the smaller cost.
+
+Those numbers are well short of the second the issue reported. I never
+reproduced a full second on a scroll. The pattern matched the report:
+only the first scroll of a page was slow. A freshly installed build,
+compiling everything cold, may explain the rest, but that is a guess, and
+the fix is measured against what was reproduced.
 
 That also explained why the stutter came and went between runs. The OS
 keeps a Metal cache under `Library/Caches/<bundle id>/com.apple.metal`,
@@ -203,15 +219,16 @@ precompiles.
 - **The first launch after an install has no program file.** Its launch
   frames still compile cold: the first frame took 854 ms on the
   Simulator. Precompiling happens in idle time, and there is no idle time
-  before the first frame.
+  before the first frame (#2927).
 - **macOS's polling loop never precompiles.** It needs a JavaScript seam to
-  call `precompile_programs` between frames.
+  call `precompile_programs` between frames (#2928).
 - **A single program can't be split.** One took 97 ms, so one idle step
   can still block input for about 100 ms.
 - **The Simulator's per-pass fence XPC** is the largest warm cost there.
   It isn't addressed, and it may not exist on a device.
-- **Browser Skia** wasn't compared. CanvasKit's WebGL has its own program
-  cache, so this change doesn't touch it.
+- **Browser Skia has no such stall.** The first Help scroll in a fresh
+  headless Chromium profile had a worst frame of 19 ms, the same as a
+  warm one (20 ms). That's measured, but on one machine.
 
 ## Lessons
 

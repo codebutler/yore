@@ -1,3 +1,4 @@
+import type { WindowGroupPlace } from "../../window-group.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
 import type { WaylandClipboardData } from "./clipboard.ts";
@@ -137,6 +138,8 @@ export interface WaylandWindowHost {
      *  and where it was is not kept for a later window. */
     readonly bodySize?: { readonly width: number; readonly height: number };
   }) => Promise<WaylandMountedWindow>;
+  /** Makes a window one of its program's group, docked as `place` says. */
+  readonly joinGroup: (window: WaylandWindow, place: WindowGroupPlace) => void;
   /** A popup over every window; `stack` orders popups among themselves. */
   readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;
   /** A surface of its own at `z` of the desktop's stack, outside any window;
@@ -153,6 +156,9 @@ export interface WaylandWindowHost {
    *  instead of the default teardown; null restores the default. */
   readonly setCloseAction: (window: WaylandWindow, action: (() => void) | null) => void;
   readonly setBodySize: (window: WaylandWindow, width: number, height: number) => boolean;
+  /** Moves a window with a pointer pressed at a place in it, as its titlebar
+   *  would: for a program that draws its own. */
+  readonly beginDrag: (window: WaylandWindow, pointerId: number, x: number, y: number) => void;
   readonly setTaskButtonHidden: (window: WaylandWindow, hidden: boolean) => void;
   /** Set or withdraw a request to pulse this exact window's taskbar item. */
   readonly setAttention: (window: WaylandWindow, requested: boolean) => void;

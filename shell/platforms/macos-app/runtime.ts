@@ -88,6 +88,8 @@ export interface SingleAppHostServices {
 /** What a binding is given: the app's environment and platform, and what
  *  only the host that presents it has. */
 export interface SingleAppHost {
+  /** The app that is presented. */
+  readonly app: { readonly id: string; readonly manifest: AppManifest };
   readonly environment: UiEnvironment;
   readonly platform: DesktopRuntimeOptions["platform"];
   /** The root presenting the app, which a binding names for what it cannot
@@ -403,6 +405,7 @@ export async function createSingleAppRuntime(
     releases.push(await startAppProviders());
 
     const host: SingleAppHost = {
+      app,
       environment,
       platform,
       platformName,

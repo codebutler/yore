@@ -1552,6 +1552,8 @@ export class DomWindowFrameAttachment {
         this.element.classList.toggle("settling", command.phase === "settling");
         syncFrameTransition(this.element);
         return { type: "none" };
+      case "begin-drag":
+        throw new Error("A page's window is dragged by its own titlebar");
       case "set-geometry": {
         const geometry = normalizeDomGeometry(this.element, command.geometry);
         this.cancelMotion();

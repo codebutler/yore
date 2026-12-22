@@ -7,7 +7,7 @@ RUN sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
  && pacman -Syu --noconfirm --needed \
       mkinitcpio sudo greetd greetd-tuigreet seatd mesa weston foot grim wtype wl-clipboard \
       xorg-xwayland firefox dbus polkit udisks2 upower networkmanager \
-      pipewire pipewire-pulse wireplumber fuse3 fontconfig ttf-liberation xdg-utils xdg-user-dirs \
+      pipewire pipewire-pulse wireplumber ffmpeg fuse3 fontconfig ttf-liberation xdg-utils xdg-user-dirs \
       xdg-desktop-portal shared-mime-info hicolor-icon-theme libinput libxkbcommon poppler-glib \
  && pacman -Scc --noconfirm
 # The console and SSH user. The archive's own accounts have published

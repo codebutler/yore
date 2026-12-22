@@ -1,3 +1,4 @@
+import { joinWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
 import { Canvas, Surface, type Window } from "../../../gui/toolkit.ts";
@@ -14,7 +15,7 @@ import {
   workingArea,
   TOPIC_WINDOWS_CHANGED,
 } from "../../../system/windows/internal/index.ts";
-import { on as busOn } from "../../../system/bus.ts";
+import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -354,6 +355,13 @@ export const waylandWindowHost: WaylandWindowHost = {
     });
     return currentMount() ?? { window: waylandWindowFor(mountedWindow), surface };
   },
+  beginDrag(frame, pointerId, x, y) {
+    windowSystem(windowOf(frame)).beginDrag(pointerId, x, y);
+  },
+  joinGroup(frame, place) {
+    joinWindowGroup(windowOf(frame), place);
+    busEmit(TOPIC_WINDOWS_CHANGED);
+  },
   mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),
   mountLayer: ({ z, input }) => layerView(z, input),
   maximize: (frame) => {
@@ -383,6 +391,8 @@ export const waylandWindowHost: WaylandWindowHost = {
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
+    // The taskbar lists windows anew only when it is told.
+    busEmit(TOPIC_WINDOWS_CHANGED);
   },
   setAttention: (frame, requested) => {
     const appWindow = windowOf(frame);

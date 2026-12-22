@@ -519,6 +519,9 @@ export interface WindowSystem {
   setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
   /** Presents the window as moved by another window's drag (null: settled). */
   setCarried(phase: WindowCarriedPhase | null): Window;
+  /** Moves the window with a pointer that was pressed at a place in its own
+   *  content, as a press on its titlebar would. */
+  beginDrag(pointerId: number, x: number, y: number): Window;
   /** Reports the frame's current place as settled, for a window that policy
    *  moved rather than its own gesture (a group member carried by a drag). */
   settleGeometry(): Window;
@@ -787,6 +790,7 @@ export class Window extends WindowBody {
         setDragClamp: (clamp) => w.setDragClamp(clamp),
         setSnapToGrid: (source) => w.setSnapToGrid(source),
         setCarried: (phase) => w.setCarried(phase),
+        beginDrag: (pointerId, x, y) => w.beginDrag(pointerId, x, y),
         settleGeometry: () => w.settleGeometry(),
       });
     };
@@ -3530,6 +3534,11 @@ export class Window extends WindowBody {
 
   private setCarried(phase: WindowCarriedPhase | null): this {
     this.#command({ type: "set-carried", phase });
+    return this;
+  }
+
+  private beginDrag(pointerId: number, x: number, y: number): this {
+    this.#command({ type: "begin-drag", pointerId, x, y });
     return this;
   }
 

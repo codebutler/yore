@@ -235,7 +235,11 @@ for (const { platform, name } of STANDALONE_ROOTS)
         onSuspend: () => () => {},
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
         // As the Bun build gives them: with its native library.
-        bindings: (await loadBindings(SERVICE_BINDINGS)).map(
+        bindings: (
+          await loadBindings(
+            SERVICE_BINDINGS.filter((row) => platform === "linux-app" || !row.linuxOnly),
+          )
+        ).map(
           (bind): SingleAppBinding =>
             (host) =>
               bind({ ...host, ffiLibrary: join(profile, "libyore-skia.dylib") }),

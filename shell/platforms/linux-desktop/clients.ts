@@ -34,6 +34,7 @@ import type {
   WaylandServerEvent,
   WaylandSize,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
+import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
@@ -109,6 +110,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** What it asked of its window before that was made. */
   readonly asked: WaylandServerEvent[];
   bound: boolean;
+  /** It was put in its program's group of windows. */
+  grouped?: boolean;
   fullscreen: { readonly frame: WaylandRect; readonly maximized: boolean } | null;
   /** The state and size the program was last told. */
   told: string;
@@ -221,6 +224,9 @@ export interface LinuxClients {
   /** Until released, what process `pid` shows is no window: it is the
    *  desktop's own picture, or over everything. */
   showAs(pid: number, layer: OwnLayer): () => void;
+  /** The window of process `pid` titled `title` belongs to a group of that
+   *  program's; it may be still to come. */
+  group(pid: number, title: string, place: WindowGroupPlace): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
   /** Whether a window that shows asks for the screen to stay on. */
@@ -235,6 +241,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const toplevels = new Map<number, Toplevel>();
   /** The windows other programs open windows for, by those programs. */
   const askers = new Map<string, number>();
+  /** The windows that belong together, by process and title: one that was
+   *  put away and comes back is told of once. */
+  const groups = new Map<number, Map<string, WindowGroupPlace>>();
   const popups = new Map<number, Popup>();
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
@@ -291,8 +300,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly pointerId: number;
   } | null = null;
 
-  /** Whether a button is down on a program's window. */
-  let held = false;
+  /** The press on a program's window that is not over: where, by which
+   *  pointer, and its button. */
+  let held: {
+    readonly pointerId: number;
+    readonly x: number;
+    readonly y: number;
+    readonly button: number;
+  } | null = null;
 
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
@@ -307,10 +322,6 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (sample.phase !== "move") return true;
     const dx = sample.clientX - grab.from.x;
     const dy = sample.clientY - grab.from.y;
-    if (!grab.edges) {
-      top.win.setFrame({ left: grab.start.left + dx, top: grab.start.top + dy });
-      return true;
-    }
     const { limits } = top;
     const next = computeResizeGeometry(
       { left: grab.start.left, top: grab.start.top, w: grab.start.width, h: grab.start.height },
@@ -359,13 +370,20 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const button = sample.button;
       if (sample.phase === "down") {
         pressed = id;
-        held = true;
+        held = {
+          pointerId: sample.pointerId,
+          x: sample.clientX,
+          y: sample.clientY,
+          button,
+        };
         capturing = { view, pointerId: sample.pointerId };
         focus?.();
         view.capturePointer(sample.pointerId);
       } else if (sample.phase === "up" || sample.phase === "cancel") {
-        held = false;
         view.releasePointer(sample.pointerId);
+        // It heard so when the press became a move of its window.
+        if (!held) return;
+        held = null;
       } else return;
       if (button >= 0 && button <= 4)
         server.button(button as 0 | 1 | 2 | 3 | 4, sample.phase !== "down");
@@ -428,6 +446,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (next === top.told) return;
     top.told = next;
     server.state(top.id, state);
+  }
+
+  /** Puts the windows that are here in the groups their programs named. */
+  function joinGroups() {
+    for (const top of toplevels.values()) {
+      const place = groups.get(top.pid)?.get(top.title.trim());
+      if (!top.win || top.grouped || !place) continue;
+      top.grouped = true;
+      host.setTaskButtonHidden(top.win, !place.lead);
+      host.joinGroup(top.win, place);
+    }
   }
 
   async function mount(top: Toplevel, content: ContentEvent) {
@@ -496,6 +525,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     };
     win.onActiveChange(active);
     if (host.frameState(win).active) active(true);
+    joinGroups();
     win.onGeometrySettled(() => {
       clearTimeout(top.settle);
       if (!resizing(top)) tellSize(top, false);
@@ -928,9 +958,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         // A program slow to answer may ask once the button is up again:
         // nothing would end the move.
         if (!held || !top.win || top.fullscreen || host.frameState(top.win).maximized) return;
+        if (event.type === "move") {
+          host.beginDrag(top.win, held.pointerId, held.x, held.y);
+          // The pointer is the desktop's now, its release too.
+          if (held.button >= 0 && held.button <= 4)
+            server.button(held.button as 0 | 1 | 2 | 3 | 4, true);
+          held = null;
+          return;
+        }
         grab = {
           id: top.id,
-          edges: event.type === "resize" ? event.edges : 0,
+          edges: event.edges,
           from: { ...pointer },
           start: top.win.frame(),
         };
@@ -1066,6 +1104,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       return () => {
         if (pictures.get(pid) === as) pictures.delete(pid);
       };
+    },
+    group(pid, title, place) {
+      for (const each of groups.keys())
+        if (options.processAge?.(each) === null) groups.delete(each);
+      const own = groups.get(pid) ?? new Map<string, WindowGroupPlace>();
+      groups.set(pid, own.set(title.trim(), place));
+      joinGroups();
     },
     displayChanged() {
       if (layers.size) arrange();

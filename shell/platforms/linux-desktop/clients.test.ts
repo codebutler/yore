@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type {
   WaylandMountedWindow,
+  WaylandPointerSample,
   WaylandPopupView,
   WaylandSurfaceView,
   WaylandWindow,
@@ -31,6 +32,7 @@ function rig() {
   let active: WaylandWindow | null = null;
   const names = new Map<WaylandWindow, string>();
   const maximized = new Set<WaylandWindow>();
+  const pointers = new Map<string, (sample: WaylandPointerSample) => void>();
   const nothing = () => {};
 
   function makeWindow(key: string): WaylandMountedWindow {
@@ -57,7 +59,10 @@ function rig() {
     names.set(window, key);
     const surface = partial<WaylandSurfaceView>("surface", {
       clientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
-      onPointer: nothing,
+      onPointer: (handler) => pointers.set(key, handler),
+      capturePointer: nothing,
+      releasePointer: nothing,
+      setCursor: nothing,
       onWheel: nothing,
       onKey: nothing,
       focus: nothing,
@@ -106,6 +111,10 @@ function rig() {
       onPresentationChange: () => nothing,
       setCloseAction: nothing,
       setTaskButtonHidden: nothing,
+      close: nothing,
+      joinGroup: (window, place) => calls.push(`group ${name(window)} ${place.group}`),
+      beginDrag: (window, pointerId, x, y) =>
+        calls.push(`drag ${name(window)} ${String(pointerId)} ${String(x)},${String(y)}`),
       setBodySize: () => true,
       frameState: (window) => ({ active: active === window, maximized: maximized.has(window) }),
       workingArea: () => ({ width: 1000, height: 700 }),
@@ -167,7 +176,7 @@ function rig() {
       buffer: { width, height },
     });
   };
-  return { calls, say, appear, draw, make, clients };
+  return { calls, say, appear, draw, make, clients, pointers };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -358,4 +367,50 @@ test("the screen stays on only for a window that shows", async () => {
   expect(clients.keepsAwake()).toBe(true);
   say({ type: "inhibit", id: 1, on: false });
   expect(clients.keepsAwake()).toBe(false);
+});
+
+test("a press a program turns into a move is the desktop's from then on", async () => {
+  const { calls, say, appear, make, pointers } = rig();
+  appear(1);
+  await make();
+  const pointer = (phase: "down" | "up", x: number) =>
+    pointers.get("wayland-1")?.({ phase, pointerId: 7, button: 0, clientX: x, clientY: 5 });
+  pointer("down", 20);
+  say({ type: "move", id: 1 });
+  // One that comes after the button is up moves nothing.
+  pointer("up", 20);
+  say({ type: "move", id: 1 });
+  expect(calls.filter((call) => /^(button|drag)/.test(call))).toEqual([
+    "button 0 down",
+    "drag wayland-1 7 20,5",
+    "button 0 up",
+  ]);
+});
+
+test("a program's window joins its group whenever it comes, and again when it comes back", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  const place = {
+    name: "Side",
+    group: "g",
+    lead: false,
+    dockTo: null,
+    side: "bottom",
+    align: "start",
+    fitHeight: false,
+    fitWidth: false,
+  } as const;
+  clients.group(1, "Side", place);
+  for (const id of [1, 2]) {
+    say({ type: "title", id, title: "Side" });
+    appear(id, 1);
+    say({ type: "title", id, title: "Side" });
+    await make();
+    say({ type: "destroyed", id });
+  }
+  appear(3, 1);
+  await make();
+  expect(calls.filter((call) => call.startsWith("group"))).toEqual([
+    "group wayland-1 g",
+    "group wayland-2 g",
+  ]);
 });

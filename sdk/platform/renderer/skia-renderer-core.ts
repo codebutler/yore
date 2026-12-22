@@ -11234,6 +11234,20 @@ export class SkiaWidgetRenderer
         // carried member's setGeometry lands at once, as the dragged frame's
         // own moves do.
         return { type: "none" };
+      case "begin-drag": {
+        const lifetime = tree.pointerLifetimes.get(command.pointerId);
+        const busy = [...tree.pointerLifetimes.values()].some(
+          (other) => other.frameDrag || other.frameResize,
+        );
+        if (lifetime && !lifetime.retiring && !busy)
+          lifetime.frameDrag = {
+            x: command.x,
+            y: command.y,
+            frame: tree.rect(tree.scene.rootId),
+            started: false,
+          };
+        return { type: "none" };
+      }
       case "set-drag-clamp":
         tree.dragClamp = command.clamp;
         return { type: "none" };

@@ -19,6 +19,7 @@
     "bun-wren-worker.ts",
     "wren-modules.ts",
     "reduced-wren-check.ts",
+    "../../../../sdk/platform/native/audio/decoder-worker.ts",
     "../../../../sdk/platform/native/real-files.ts",
     "../../../../sdk/platform/native/real-file-attributes.ts",
     "../../../../sdk/platform/native/real-file-attributes-core.ts",

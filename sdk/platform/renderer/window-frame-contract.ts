@@ -516,6 +516,15 @@ export type WindowFrameCommand =
    *  runs (it follows with no transition), "settling" for the glide into its
    *  final place, null once settled. */
   | { readonly type: "set-carried"; readonly phase: WindowCarriedPhase | null }
+  /** The pointer, pressed at a place in the window's own content, moves the
+   *  window from here on, as a press on its titlebar would (a window whose
+   *  program draws its titlebar). Nothing when that pointer is not down. */
+  | {
+      readonly type: "begin-drag";
+      readonly pointerId: number;
+      readonly x: number;
+      readonly y: number;
+    }
   | { readonly type: "set-geometry"; readonly geometry: WindowFrameGeometry }
   | {
       readonly type: "move-to";

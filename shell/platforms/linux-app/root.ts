@@ -3,6 +3,13 @@
 // a Linux session has instead: the XDG folders and Trash, Yore's own file
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
+import {
+  listSemanticWindows,
+  TOPIC_WINDOWS_CHANGED,
+} from "../../../sdk/system/windows/internal/index.ts";
+import { windowGroupPlace } from "../../../sdk/system/windows/cluster.ts";
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
@@ -216,6 +223,37 @@ function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>):
   };
 }
 
+/** Tells the desktop of the windows that belong together: a program here
+ *  cannot place its own. */
+function groupWindows(bus: () => Promise<DBusConnection>): () => void {
+  const told = new WeakSet<Window>();
+  return busOn(TOPIC_WINDOWS_CHANGED, () => {
+    for (const win of listSemanticWindows()) {
+      if (told.has(win)) continue;
+      const place = windowGroupPlace(win);
+      if (!place) continue;
+      told.add(win);
+      const { name, group, lead, dockTo, side, align, fitHeight, fitWidth } = place;
+      bus()
+        .then((made) =>
+          askDesktop(made, "GroupWindow", "sssbsssbb", [
+            win.label(),
+            name,
+            group,
+            lead,
+            dockTo ?? "",
+            side,
+            align,
+            fitHeight,
+            fitWidth,
+          ]),
+        )
+        // On another desktop its windows lie where that puts them.
+        .catch(() => {});
+    }
+  });
+}
+
 /** What a Linux app has that no other standalone app does. */
 export function bindLinuxAppSeams(options: {
   /** The folder of the records services keep, which every app shares. */
@@ -253,6 +291,7 @@ export function bindLinuxAppSeams(options: {
         );
     },
     otherPrograms(options.folders, sessionBus),
+    groupWindows(sessionBus),
     bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(system))),
     bindSeam("bindDriveHost", () => bindDriveHost(drives)),
     announceDrives(drives),

@@ -7,6 +7,8 @@ import {
   senderPid,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 
+import { dockAlign, dockSide, type WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
+
 const TOKEN_MS = 60_000;
 
 export interface DesktopFocus {
@@ -16,6 +18,8 @@ export interface DesktopFocus {
   raise(pid: number): void;
   /** Lets the program given it bring its window forward. */
   activationToken(): string;
+  /** The window of process `pid` titled `title` is one of a group. */
+  group(pid: number, title: string, place: WindowGroupPlace): void;
   /** The programs with a window here, by the ids they are known by. */
   programs(): readonly string[];
 }
@@ -62,6 +66,27 @@ export async function serveDesktop(
           async call(_args, { sender }) {
             const pid = await senderPid(bus, sender);
             return [pid > 0 && pid === focus.focusedPid() ? focus.activationToken() : ""];
+          },
+        },
+        // A program's window is one of a group of its own, and docked so.
+        GroupWindow: {
+          in: "sssbsssbb",
+          out: "",
+          async call(args, { sender }) {
+            const [title, name, group, lead, dockTo, side, align, fitHeight, fitWidth] = args;
+            const pid = await senderPid(bus, sender);
+            if (pid > 0 && text(group))
+              focus.group(pid, text(title), {
+                name: text(name),
+                group: text(group),
+                lead: lead === true,
+                dockTo: text(dockTo) || null,
+                side: dockSide(text(side)),
+                align: dockAlign(text(align)),
+                fitHeight: fitHeight === true,
+                fitWidth: fitWidth === true,
+              });
+            return undefined;
           },
         },
         Lock: {

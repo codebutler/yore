@@ -133,17 +133,19 @@ impl State {
 
     /// Whether what was copied went with its program, whichever that was.
     fn selection_left(&mut self) -> bool {
-        // Smithay lets go of a dead program's when the focus changes.
+        // Smithay lets go of a dead program's when the focus changes. It goes
+        // to nobody and back, never to another program: having it is being
+        // offered what was copied. With nobody in front this waits.
         let focus = self
             .keyboard
             .current_focus()
             .and_then(|surface| surface.client());
-        let other = match focus {
-            Some(_) => None,
-            None => self.shown.values().find_map(|shown| shown.surface.client()),
-        };
+        if focus.is_none() {
+            SOMEONE_LEFT.store(true, Ordering::Relaxed);
+            return false;
+        }
         let (display, seat) = (self.display.clone(), self.seat.clone());
-        set_data_device_focus(&display, &seat, other);
+        set_data_device_focus(&display, &seat, None);
         set_data_device_focus(&display, &seat, focus);
         let Ok(nowhere) = File::options().write(true).open("/dev/null") else {
             return false;

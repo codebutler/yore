@@ -49,6 +49,7 @@ import {
 import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.ts";
 import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { offerPlayer } from "../../sdk/system/audio/now-playing.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, observeAmpFailure, type AmpBackend, type AmpMidi } from "./backend.ts";
@@ -377,7 +378,24 @@ export function create() {
     const item = store.currentItem.get();
     if (store.playing.get() && item) setMusic({ title: item.title });
     else clearMusic();
+    if (item)
+      player.update({
+        title: item.title,
+        state: store.playing.get() ? "playing" : store.displayState.get(),
+        duration: audioEl ? audioEl.duration || 0 : (midi?.duration ?? 0),
+      });
   }
+
+  const player = offerPlayer({
+    play: () => void playerPlay(),
+    pause: playerPause,
+    stop: playerStop,
+    next: playerNext,
+    previous: playerPrev,
+    seek: seekTo,
+    position: () =>
+      audioEl ? audioEl.currentTime : backend && midi ? backend.getPositionSec() : 0,
+  });
 
   // ── transport ────────────────────────────────────────────────────────────
   async function openPlayer(item: Track): Promise<void> {
@@ -1093,6 +1111,9 @@ export function create() {
     cleanup(() => removePanelCloseListener?.());
     removePanelCloseListener = null;
     cleanup(playerPause);
+    cleanup(() => {
+      player.dispose();
+    });
     retireMedia(audioEl);
     audioEl = null;
     cleanup(stopProgressLoop);
@@ -1239,6 +1260,7 @@ export function create() {
       driver.seekSetMax(secondsToMs(dur));
       driver.seekSetValue(0);
       updateTimeReadout(0);
+      publishActivity();
     });
     media.onTimeUpdate(() => {
       if (driver.seekIsScrubbing()) return;

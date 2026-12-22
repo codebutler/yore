@@ -94,6 +94,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     setDragClamp: overrides.setDragClamp ?? missing("setDragClamp"),
     setSnapToGrid: overrides.setSnapToGrid ?? missing("setSnapToGrid"),
     setCarried: overrides.setCarried ?? missing("setCarried"),
+    beginDrag: overrides.beginDrag ?? missing("beginDrag"),
     settleGeometry: overrides.settleGeometry ?? missing("settleGeometry"),
   };
 }

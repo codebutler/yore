@@ -218,6 +218,17 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindNowPlayingHost",
+    module: "sdk/platform/now-playing.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindScreenLockHost",
     module: "sdk/platform/screen-lock.ts",
     owner: {

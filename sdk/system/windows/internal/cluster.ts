@@ -9,6 +9,7 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
+import { dockAlign, dockSide, type WindowGroupPlace } from "../../../platform/window-group.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { toDevicePixel } from "../../../platform/renderer/window-frame-math.ts";
@@ -36,6 +37,50 @@ function dock(win: Window): DockState {
     docks.set(win, state);
   }
   return state;
+}
+/** The names of windows another program's, whose own title is not one. */
+const names = new WeakMap<Window, string>();
+
+/** How `win` belongs to its group. */
+export function windowGroupPlace(win: Window): WindowGroupPlace | null {
+  const group = windowSystem(win).group();
+  if (!group) return null;
+  const { target, side, align, fitHeight, fitWidth } = dock(win);
+  return {
+    name: title(win),
+    group,
+    lead: windowSystem(win).isGroupLead(),
+    dockTo: target,
+    side: dockSide(side),
+    align: dockAlign(align),
+    fitHeight,
+    fitWidth,
+  };
+}
+
+/** Makes a window that is open already a member of a group, and docks it;
+ *  where the user docked it before wins. */
+export function joinWindowGroup(win: Window, place: WindowGroupPlace): void {
+  const { group, lead } = place;
+  if (windowSystem(win).group()) return;
+  names.set(win, place.name);
+  docks.set(win, {
+    target: place.dockTo,
+    side: place.side,
+    align: place.align,
+    fitHeight: place.fitHeight,
+    fitWidth: place.fitWidth,
+  });
+  win.appearance({ group, groupLead: lead, independentClose: !lead });
+  bindClusterDrag(win);
+  restoreClusterDocks(group);
+  // One whose neighbor is still to come is placed when that is there.
+  if (members(group).every((each) => docked(each))) reflowCluster(group);
+}
+function docked(win: Window): boolean {
+  if (windowSystem(win).isGroupLead()) return true;
+  const { target } = dock(win);
+  return members(windowSystem(win).group() ?? "").some((each) => title(each) === target);
 }
 function setDock(win: Window, target: string, side: string, align?: string): void {
   Object.assign(dock(win), { target, side }, align ? { align } : {});
@@ -71,7 +116,7 @@ function members(group: string): Window[] {
     .filter((win) => windowSystem(win).group() === group);
 }
 function title(frame: Window): string {
-  return frame.name();
+  return names.get(frame) ?? frame.name();
 }
 
 export function restoreClusterDocks(group: string | null | undefined): void {
@@ -445,7 +490,7 @@ export function bindClusterDrag(frame: Window): void {
         if (group && windowSystem(frame).isGroupDetached()) {
           const hit = findDockTarget(frame);
           if (hit) {
-            setDock(frame, hit.target.name(), hit.side);
+            setDock(frame, title(hit.target), hit.side);
             for (const s of captured) setDetached(s.frame, false);
             reflowCluster(group);
             saveClusterDocks(group);

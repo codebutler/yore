@@ -1,10 +1,17 @@
-import type { AudioDecoderRequest, AudioDecoderReply } from "./decoder-protocol.ts";
-import { openAudioDecoder } from "./decoder.ts";
+import type {
+  AudioDecoderReply,
+  AudioDecoderRequest,
+  NativeAudioDecoder,
+} from "./decoder-protocol.ts";
+import { openAudioDecoder as openWithAudioToolbox } from "./decoder.ts";
+import { openAudioDecoder as openWithFFmpeg } from "./decoder-linux.ts";
+
+const openAudioDecoder = process.platform === "linux" ? openWithFFmpeg : openWithAudioToolbox;
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<AudioDecoderRequest>) => void) | null;
   postMessage(value: AudioDecoderReply, transfer?: Transferable[]): void;
 };
-let decoder: ReturnType<typeof openAudioDecoder> | null = null;
+let decoder: NativeAudioDecoder | null = null;
 scope.onmessage = ({ data }) => {
   try {
     let result: AudioDecoderReply["result"];

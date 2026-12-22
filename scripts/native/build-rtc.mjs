@@ -204,11 +204,11 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
 }
 
 /** Builds the macOS host's libyore-rtc.dylib and its provenance.
- *  @param {{cache:string,fetch?:boolean}} options */
-export function buildRtc({ cache, fetch = false }) {
+ *  @param {{cache:string,fetch?:boolean,source?:string}} options */
+export function buildRtc({ cache, fetch = false, source }) {
   cache = resolve(cache);
   const pin = manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
-  const archives = buildRtcArchives({ cache, fetch });
+  const archives = buildRtcArchives({ cache, fetch, source });
   const build = join(cache, TARGETS.macos.build);
   const rustTarget = join(build, "yore-native");
   run(
@@ -283,8 +283,9 @@ if (import.meta.main) {
     );
   const fetch = args.includes("--fetch");
   const target = value("--target");
-  if (target === undefined || target === "macos") console.log(buildRtc({ cache, fetch }));
+  const source = value("--source");
+  if (target === undefined || target === "macos") console.log(buildRtc({ cache, fetch, source }));
   else if (target === "ios-sim" || target === "ios")
-    console.log(buildRtcArchives({ cache, fetch, target, source: value("--source") }).join("\n"));
+    console.log(buildRtcArchives({ cache, fetch, target, source }).join("\n"));
   else throw new Error(`Unknown --target ${target}: macos, ios-sim or ios`);
 }

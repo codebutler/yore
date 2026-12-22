@@ -45,6 +45,7 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.fx.close",
   "yore.fx.wobbly",
   "yore.fx.genie",
+  "yore.fx.uiSounds",
   "yore.fx.cyber",
   "yore.fx.cyberSounds",
   "yore.fx.burn",

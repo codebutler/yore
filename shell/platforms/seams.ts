@@ -218,6 +218,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindDesktopEffectsHost",
+    module: "sdk/platform/renderer/window-effects.ts",
+    // Where the desktop is another process than the app whose windows it moves.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindNowPlayingHost",
     module: "sdk/platform/now-playing.ts",
     owner: {

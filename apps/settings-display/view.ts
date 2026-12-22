@@ -554,7 +554,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     .opacity(0.75)
     .lineHeight(1.35)
     .text(
-      "This browser can't draw window textures, so Wobbly windows, Genie " +
+      "This desktop can't draw windows as textures, so Wobbly windows, Genie " +
         "minimize and the open/close effects are unavailable.",
     );
 

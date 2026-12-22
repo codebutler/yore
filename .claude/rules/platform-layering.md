@@ -339,7 +339,7 @@ the gate's `EXCLUDED` list with a reason.
 from (rule 3 above). It binds the seam to a function that calls
 `unavailable(feature, platform)` (`shell/platforms/unavailable.ts`), which
 throws `"<feature> is not available in <where>"` with code `ENOTSUP`. Today the
-macOS app binds nine seams this way. The other 47 it registers `unavailable` are
+macOS app binds nine seams this way. The other 48 it registers `unavailable` are
 left unbound, each with its `unbound` reason: a probe or nullable accessor
 (`clipboardHostBound` gating Copy) reads them, or their unbound path is quiet,
 so a stub would change how the app behaves now. They wait for the plan that

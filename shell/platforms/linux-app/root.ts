@@ -50,6 +50,7 @@ import {
   registerProvidedApp,
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
+import { bindDesktopEffectsHost } from "../../../sdk/platform/renderer/window-effects.ts";
 import {
   askDesktop,
   requestActivationToken,
@@ -331,6 +332,11 @@ export function bindLinuxAppSeams(options: {
       }),
     ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
+    bindSeam("bindDesktopEffectsHost", () =>
+      bindDesktopEffectsHost(() =>
+        (process.env["XDG_CURRENT_DESKTOP"] ?? "").split(":").includes("Yore"),
+      ),
+    ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
     bindSeam("bindSystemVolumeHost", () => bindSystemVolumeHost(volume)),

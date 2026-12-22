@@ -1,9 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { registerWindowEffects, windowEffects } from "./window-effects.ts";
+import {
+  bindDesktopEffectsHost,
+  registerWindowEffects,
+  windowEffects,
+  windowEffectsAvailable,
+} from "./window-effects.ts";
 import { windowEffectsCompositor } from "./dom/compositor.ts";
 
 describe("window-effects platform seam", () => {
+  test("a desktop in another process may be the one that plays them", () => {
+    let plays = true;
+    expect(windowEffectsAvailable()).toBe(false);
+    const unbind = bindDesktopEffectsHost(() => plays);
+    expect(windowEffectsAvailable()).toBe(true);
+    // Its own renderer still plays none.
+    expect(windowEffects().hostsEnabled()).toBe(false);
+    expect(() => bindDesktopEffectsHost(() => true)).toThrow("already bound");
+    plays = false;
+    expect(windowEffectsAvailable()).toBe(false);
+    unbind();
+  });
+
   test("scoped host installation restores only its exact registration", () => {
     const first = { ...windowEffects(), hostsEnabled: () => true };
     const second = { ...windowEffects(), hostsEnabled: () => false };

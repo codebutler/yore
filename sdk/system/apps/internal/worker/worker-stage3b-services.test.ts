@@ -474,7 +474,7 @@ test("settings-display bridges desktopPicture, fx bus, snap, effectsAvailable, t
     );
     desktop.pressWidget(windowsTab);
     await until(() => textOf(win).includes("Snap windows to grid"));
-    expect(textOf(win)).not.toContain("can't draw window textures");
+    expect(textOf(win)).not.toContain("can't draw windows as textures");
 
     const uiSoundsBox = required(
       find(win, (n) => n.kind === "checkbox" && textOf(n).includes("UI sounds")),

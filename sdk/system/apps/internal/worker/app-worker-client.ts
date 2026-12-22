@@ -74,7 +74,7 @@ import {
 import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker-boot.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
-import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
+import { windowEffectsAvailable } from "../../../../platform/renderer/window-effects.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
@@ -2035,7 +2035,7 @@ export function spawnAppWorker(
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,
-          effectsAvailable: windowEffects().hostsEnabled(),
+          effectsAvailable: windowEffectsAvailable(),
           viewport,
           workArea: resolvedWorkArea(),
           appsCatalog,

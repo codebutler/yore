@@ -1,3 +1,4 @@
+import type { DesktopRect } from "../../../platform/desktop-area.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.ts";
 import { planInitialWindowSize } from "./window-size-plan.ts";
@@ -149,7 +150,8 @@ export interface WindowPlacementHost {
   size(): { width: number; height: number };
   observeSize(listener: (width: number, height: number) => void): () => void;
   microtask(callback: () => void): void;
-  viewport(): { width: number; height: number };
+  /** The screen a window with no place of its own opens on. */
+  screen(): DesktopRect;
   /** Where windows open: the viewport less the desktop's struts. */
   workArea(): PlacementWorkArea;
   /** Maximizes the window (a window that cannot shrink to the work area). */
@@ -266,10 +268,10 @@ export function placeWindow(
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
     if (request.defaultRightInset !== undefined && !host.mobile) {
-      const screen = host.viewport();
+      const screen = host.screen();
       const width = host.size().width || request.width || DEFAULT_WIDTH;
       appWindow.setGeometry({
-        left: snap(Math.max(0, screen.width - width - request.defaultRightInset)),
+        left: screen.left + snap(Math.max(0, screen.width - width - request.defaultRightInset)),
         top: seed.top,
       });
     } else appWindow.setGeometry(seed);
@@ -284,9 +286,9 @@ export function placeWindow(
           stop();
           return;
         }
-        const screen = host.viewport();
-        let left = snap(Math.max(0, (screen.width - width) / 2));
-        let top = snap(Math.max(0, (screen.height - height) / 2));
+        const screen = host.screen();
+        let left = screen.left + snap(Math.max(0, (screen.width - width) / 2));
+        let top = screen.top + snap(Math.max(0, (screen.height - height) / 2));
         // Opening exactly where another of its app's windows sits (a second
         // copy of the same window), it steps down and right off it. Not a
         // Dialog service dialog: those stay centred where the user looks.

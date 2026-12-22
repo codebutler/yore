@@ -82,6 +82,8 @@ export interface LinuxSurfaceHost {
   /** The display as the window has it now. */
   geometry(): NativeSkiaStatus["geometry"];
   /** Hears each change of the display. */
+  /** Counts the changes of the geometry, and of the screens it covers. */
+  revision(): number;
   onGeometry(listener: () => void): () => void;
   /** Hears the session leaving. */
   readonly onSuspend: (callback: () => void) => () => void;
@@ -255,6 +257,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       peer,
       preferences,
       geometry: () => status.geometry,
+      revision: () => status.revision,
       onGeometry(listener) {
         geometryListeners.add(listener);
         return () => {

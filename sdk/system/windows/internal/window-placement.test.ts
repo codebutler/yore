@@ -100,7 +100,7 @@ test("a centred window that would open exactly on another of its app's steps off
           return () => {};
         },
         microtask: () => {},
-        viewport: () => ({ width: 1024, height: 720 }),
+        screen: () => ({ left: 0, top: 0, width: 1024, height: 720 }),
         nextPosition: () => ({ left: 120, top: 80 }),
         geometryKey: () => null,
         appWindowPlaces: () => taken,
@@ -147,7 +147,7 @@ test("a centred window maximized before its size arrives stays where maximizing 
         return () => {};
       },
       microtask: () => {},
-      viewport: () => ({ width: 402, height: 874 }),
+      screen: () => ({ left: 0, top: 0, width: 402, height: 874 }),
       nextPosition: () => ({ left: 0, top: 0 }),
       geometryKey: () => null,
       appWindowPlaces: () => [],
@@ -273,7 +273,7 @@ test("an opening window too wide for the work area is fitted once its size arriv
         };
       },
       microtask: () => {},
-      viewport: () => ({ width: 834, height: 1210 }),
+      screen: () => ({ left: 0, top: 0, width: 834, height: 1210 }),
       nextPosition: () => ({ left: 120, top: 80 }),
       geometryKey: () => null,
       appWindowPlaces: () => [],
@@ -348,7 +348,7 @@ function openOnDesktop(
       };
     },
     microtask: () => {},
-    viewport: () => ({ width: 1440, height: 900 }),
+    screen: () => ({ left: 0, top: 0, width: 1440, height: 900 }),
     nextPosition: () => options.seed ?? { left: 120, top: 80 },
     geometryKey: () => (options.saved ? "probe" : null),
     appWindowPlaces: () => [],

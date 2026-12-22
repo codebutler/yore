@@ -28,6 +28,8 @@ import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
+import { installScreens } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
@@ -105,6 +107,16 @@ export interface LinuxDesktopOptions {
   readonly size: { readonly width: number; readonly height: number };
 }
 
+/** The login must come back whatever happens: a desktop that does not finish
+ *  ending says where it stopped, and ends. */
+function watchEnding(where: () => string): void {
+  setTimeout(() => {
+    console.error(`[linux-desktop] did not end: ${where()}`);
+    process.exit(0);
+  }, ENDING_MS).unref();
+}
+const ENDING_MS = 5000;
+
 /** Tells the user's services which display is theirs (a portal, a program the
  *  bus starts), and that the graphical session has begun. */
 function announceSession(display: string): void {
@@ -136,6 +148,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
     cleanups.push(release);
   };
   let ended: SessionAction = "logoff";
+  let ending = "leaving the loop";
   try {
     const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
     push(() => {
@@ -244,10 +257,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           const failures: unknown[] = [];
           for (const stop of releases.splice(0).reverse())
             try {
+              ending = `releasing ${stop.toString().replaceAll(/\s+/g, " ").slice(0, 160)}`;
               await stop();
             } catch (error) {
               failures.push(error);
             }
+          ending = "disposing the surface";
           if (failures.length)
             throw new AggregateError(failures, "Linux desktop session cleanup failed");
         };
@@ -255,6 +270,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           if (action === "reset")
             return Promise.reject(new Error("The home folder is yours: there is nothing to reset"));
           ended = action;
+          if (!end.signal.aborted) watchEnding(() => ending);
           end.abort();
           return Promise.resolve();
         };
@@ -285,6 +301,25 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             }),
           );
           releases.push(bindSessionHost({ endSession }));
+          if (options.display) {
+            const { display } = options;
+            let seen = -1;
+            let lit: readonly DesktopRect[] = [];
+            releases.push(
+              installScreens({
+                read() {
+                  if (seen === surface.revision()) return lit;
+                  seen = surface.revision();
+                  lit = display
+                    .screens()
+                    .filter((screen) => screen.enabled)
+                    .map(({ x, y, width, height }) => ({ left: x, top: y, width, height }));
+                  return lit;
+                },
+                subscribe: (listener) => surface.onGeometry(listener),
+              }),
+            );
+          }
           releases.push(
             surface.onGeometry(() => {
               const { geometry } = surface.geometry();

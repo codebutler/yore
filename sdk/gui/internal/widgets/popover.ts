@@ -11,6 +11,7 @@ import {
   type Bounds,
   type Placement,
   type ZBand,
+  boundsRect,
 } from "../floating-layer.ts";
 import { Widget, px } from "./widget.ts";
 import { Listeners } from "../listeners.ts";
@@ -152,9 +153,9 @@ export class Popover extends Widget {
     // The area it may lie in, in its own coordinates (`floatingArea`). A
     // host that names one (a standalone app's popup) has already kept it
     // off the desktop's struts; otherwise the work area does.
-    const area = floatingArea(this, environment);
+    const area = floatingArea(this, environment, anchor);
     const hosted = environment.services.geometry.floatingArea?.(this) != null;
-    const workArea = hosted ? null : desktopWorkArea();
+    const workArea = hosted ? null : desktopWorkArea(boundsRect(anchor));
     const pane =
       this.#options.boundary ??
       (workArea && {

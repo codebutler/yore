@@ -235,7 +235,7 @@ export class Listbox extends Widget {
     this.flush();
     const size = this.measure();
     // Inside the area it may lie in, in its own coordinates (`floatingArea`).
-    const viewport = floatingArea(this, this.requireEnvironment());
+    const viewport = floatingArea(this, this.requireEnvironment(), raw);
     const inArea = computePlacement(
       {
         left: anchor.left - viewport.left,

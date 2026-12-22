@@ -12,11 +12,46 @@ import {
   percent,
   px,
 } from "../../sdk/gui/toolkit.ts";
+import { onScreensChange, primaryScreen, screens } from "../../sdk/platform/screens.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { createTaskbarSurface, MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+/** How far the bar's screen is from each side of the desktop, and its size
+ *  where the desktop is larger. */
+interface ScreenInset {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly width: number | null;
+  readonly height: number | null;
+}
+const NO_INSET: ScreenInset = {
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  width: null,
+  height: null,
+};
+function primaryInset(): ScreenInset {
+  if (screens().length < 2) return NO_INSET;
+  const { left, top, width, height } = primaryScreen();
+  const all = viewport();
+  return {
+    top,
+    right: all.width - left - width,
+    bottom: all.height - top - height,
+    left,
+    width,
+    height,
+  };
+}
+
 export interface TaskbarDependencies {
   desktopEnvironment: () => UiEnvironment;
   isMobile: () => boolean;
@@ -77,7 +112,15 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
+  // The bar is on the primary screen, wherever that is in the desktop.
+  const screenInset = signal(primaryInset());
+
   const root = createTaskbarSurface();
+  root.own(
+    onScreensChange(() => {
+      screenInset.set(primaryInset());
+    }),
+  );
   try {
     // Interactive wallpapers keep clear of the bar.
     root.own(publishDesktopObstacle("taskbar", root));
@@ -94,16 +137,17 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
           placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
+        const inset = hosted ? NO_INSET : screenInset.get();
         widgetKernel(root)
           .layout({
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
-            top: hosted || atTop.get() || upright ? px(0) : undefined,
-            right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
-            bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
-            left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
+            top: hosted || atTop.get() || upright ? px(inset.top) : undefined,
+            right: hosted || atRight.get() || !upright ? px(inset.right) : undefined,
+            bottom: hosted || atBottom.get() || upright ? px(inset.bottom) : undefined,
+            left: hosted || atLeft.get() || !upright ? px(inset.left) : undefined,
           })
-          .w(hosted ? percent(100) : upright ? 132 : percent(100))
+          .w(hosted ? percent(100) : upright ? 132 : (inset.width ?? percent(100)))
           .h(
             hosted
               ? percent(100)
@@ -114,7 +158,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
                     environmentLength("safe-area-inset-top"),
                   )
                 : upright
-                  ? percent(100)
+                  ? (inset.height ?? percent(100))
                   : 28,
           )
           .borderTop(

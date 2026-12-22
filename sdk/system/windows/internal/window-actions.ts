@@ -5,7 +5,7 @@ import { desktopEnvironment } from "../../environment/internal/ui-environment.ts
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
-import { bringToFront, maximizedRect, snapRectFor, workingArea } from "./index.ts";
+import { bringToFront, maximizedRect, rememberedPlace, snapRectFor, workingArea } from "./index.ts";
 import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -513,7 +513,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function snapWindow(value: Window, region: string): void {
     const win = value;
     if (animating(win) || !win.canMaximize()) return;
-    const rect = snapRectFor(region, workingArea());
+    const rect = snapRectFor(region, workingArea(win.frame()));
     if (!rect) return;
     if (snapRegion(win) !== null && snapRegion(win) === region) {
       morphGeometry(win, () => {
@@ -545,7 +545,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       height: null,
     };
     // The rect may hold percentages of the desktop: the frame-length route.
-    frameSystem(win).setFrameGeometry(rect);
+    frameSystem(win).setFrameGeometry(rememberedPlace(rect));
     animationState(win).preMaxRect = null;
   }
 

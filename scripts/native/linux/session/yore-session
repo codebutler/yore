@@ -30,7 +30,13 @@ log="$state/desktop.log"
 [ ! -f "$log" ] || mv -f "$log" "$log.old"
 
 desktop="" stopping=""
-stop() { stopping=1; [ -z "$desktop" ] || kill -TERM "$desktop" 2>/dev/null; }
+stop() {
+  [ -z "$stopping" ] && [ -n "$desktop" ] || return 0
+  stopping=1
+  kill -TERM "$desktop" 2>/dev/null
+  # One that cannot end is ended: the login must come back.
+  (sleep 10; kill -KILL "$desktop" 2>/dev/null) &
+}
 trap stop TERM INT HUP
 
 failures=0

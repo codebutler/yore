@@ -567,7 +567,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (!top.win || top.fullscreen || host.frameState(top.win).maximized === event.on) return;
         if (event.on) {
           host.maximize(top.win);
-          if (top.clientDecorated) tellSize(top, false, host.workingArea());
+          if (top.clientDecorated) tellSize(top, false, host.workingArea(top.win));
         } else host.unmaximize(top.win);
         tellState(top);
         return;

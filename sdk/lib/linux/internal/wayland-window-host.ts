@@ -389,8 +389,8 @@ export const waylandWindowHost: WaylandWindowHost = {
     return { active: state.active, maximized: state.maximized };
   },
   isResizing: (frame) => resizingWindows.has(windowOf(frame)),
-  workingArea: () => {
-    const area = workingArea();
+  workingArea: (frame) => {
+    const area = workingArea(frame && windowOf(frame).frame());
     return { width: area.width, height: area.height };
   },
   // A paste into the guest reads the system clipboard, or, where the host will

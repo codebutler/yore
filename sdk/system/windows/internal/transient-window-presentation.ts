@@ -250,7 +250,7 @@ function transientGeometry(
         ) {
           placedFor = { width: size.width, height: size.height };
           const frame = parent.frame();
-          const area = workingArea();
+          const area = workingArea(frame);
           const layout = sheetLayout(
             { ...original, width: frame.width, height: frame.height },
             size,

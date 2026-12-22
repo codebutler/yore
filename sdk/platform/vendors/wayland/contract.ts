@@ -153,7 +153,8 @@ export interface WaylandWindowHost {
     readonly maximized: boolean;
   };
   readonly isResizing: (window: WaylandWindow) => boolean;
-  readonly workingArea: () => {
+  /** The room on the screen a window is on (the primary, for none). */
+  readonly workingArea: (window?: WaylandWindow) => {
     readonly width: number;
     readonly height: number;
   };

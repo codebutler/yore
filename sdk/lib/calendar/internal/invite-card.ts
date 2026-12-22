@@ -171,6 +171,9 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .size(12)
     .foreground(rgb(0, 0, 0, 0.55))
     .minH(16);
+  // A card drawn again after its answer (the reading pane rebuilds) still
+  // says the event is on the calendar; an answer can still be changed.
+  if (getEvent(invite.eventId)) status.text("On your calendar.");
   card.child(status);
 
   // The Accept/Decline rest-state colors are pinned regardless of hover —

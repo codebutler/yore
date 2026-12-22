@@ -48,9 +48,12 @@ event reads them again.
 
 Mail needed something different. Mail draws another app's card through a
 registry of preview renderers, and the registry used to load the owning app
-module to fill it. With no native Calendar module to load, the shell now
-registers a **preview source** for the six calendar letter kinds (a small leaf
-module, so Mail is not pulled into boot). The first calendar letter Mail opens
+module to fill it. With no native Calendar module to load, a desktop
+background service now registers a **preview source** for the six calendar
+letter kinds. The first try registered it from the shell's host-service
+composition, and CI caught that the dynamic `import()` pulled Mail and the
+whole calendar engine into the native desktop's slice, which a test forbids.
+The background-service table is only part of the full desktop. The first calendar letter Mail opens
 loads `sdk/lib/calendar/internal/cards.ts`. That registers the invite, share
 and notice cards over the same engine. Accept writes the event whether or not
 Calendar runs.

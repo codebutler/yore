@@ -6,7 +6,7 @@
 
 import { stub, type ServiceBinding } from "../bindings/define.ts";
 import { Calendar } from "../generated/lib/calendar/Calendar.ts";
-import { wrapCalendarBook } from "../generated/lib/calendar/host.ts";
+import { bindings, wrapCalendarBook } from "../generated/lib/calendar/host.ts";
 import { bookFor } from "../../lib/calendar/internal/book.ts";
 import { memoryCalendar, type SentLetter } from "../../lib/calendar/internal/testing.ts";
 
@@ -25,8 +25,15 @@ export function createTestCalendar(
   me: { pubkey: string; name: string },
 ): TestCalendar {
   const memory = memoryCalendar(now, me);
+  // The pure members (dayOf, periodTitle, …) are the real ones; only open
+  // hands out a book over the memory engine.
+  const real = bindings.find((binding) => binding.desc === Calendar) as
+    | ServiceBinding<typeof Calendar>
+    | undefined;
+  if (!real) throw new Error("lib/calendar's generated binding is missing");
   return {
     binding: stub(Calendar, {
+      ...real.impl,
       open: (_a, c) => wrapCalendarBook.wrap(bookFor(memory.core, c.signal)),
     }),
     sent: () => memory.sent(),

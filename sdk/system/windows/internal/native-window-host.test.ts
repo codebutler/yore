@@ -86,6 +86,8 @@ function standalone(
     readonly menuCommand?: (id: string) => void;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
+    /** Whether things move (default: reduced motion). */
+    readonly motion?: boolean;
     /** Stands between the host and the real renderer (a test watching
      *  what the host asks of it). */
     readonly wrapRender?: (render: NativeWindowRenderer) => NativeWindowRenderer;
@@ -113,7 +115,7 @@ function standalone(
     assets: { read: options.read ?? (() => fixturePromise(() => new Uint8Array())) },
     palette: () => appearance.palette,
     colorScheme: () => appearance.scheme,
-    reducedMotion: () => true,
+    reducedMotion: () => !options.motion,
     desktop: () => host.desktop(),
     environment: () => environment,
     cursor: (value) => {
@@ -204,6 +206,7 @@ function standalone(
   return {
     native,
     saved,
+    scheduler,
     host,
     render,
     appearance,
@@ -859,6 +862,34 @@ test("a window whose present found no drawable waits for the OS, not the run loo
     expect(osA.presents).toBe(before + 1);
     expect(s.render.wantsDraw()).toBe(false);
     expect(s.host.pending()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window in motion draws until it has arrived, with no event to wake it", async () => {
+  const s = standalone({ motion: true });
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    a.motion(["opacity"], 100, "linear");
+    s.host.pump();
+    a.opacity(0.5);
+    s.host.pump();
+    // A slow frame: the next one is only drawn if the last one asked for it.
+    s.scheduler.advance(40);
+    expect(s.render.wantsDraw()).toBe(true);
+    const moving = osA.presents;
+    s.host.pump();
+    expect(osA.presents).toBe(moving + 1);
+    s.scheduler.advance(80);
+    expect(s.render.wantsDraw()).toBe(true);
+    s.host.pump();
+    // The frame of where it ends is drawn, and then it rests.
+    expect(osA.presents).toBe(moving + 2);
+    expect(s.render.wantsDraw()).toBe(false);
+    s.scheduler.advance(80);
+    s.host.pump();
+    expect(osA.presents).toBe(moving + 2);
   } finally {
     s.dispose();
   }

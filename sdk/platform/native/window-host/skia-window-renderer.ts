@@ -1363,6 +1363,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       state.generation++;
       state.shown = null;
     }
+    // What moves is drawn until it has arrived, the frame it arrives in
+    // included, and no event comes for that.
+    if (trees.some((tree) => !tree.stopped && (tree.painter.animating || tree.motionActive)))
+      into.dirty = true;
     return !refused;
   }
 

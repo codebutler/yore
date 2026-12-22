@@ -1805,7 +1805,7 @@ export function installWorkerServiceProxies(options: {
       register: (kind) => {
         void call("mailPreviews", "register", [kind]).catch(() => undefined);
       },
-      ensureOwner: (ownerId) => callVoid("mailPreviews", "ensureOwner", [ownerId]),
+      ensureOwner: (kind) => callVoid("mailPreviews", "ensureOwner", [kind]),
       mount: async (host, kind, envelope) => {
         const slot = new Box();
         host.replaceChildren([slot]);

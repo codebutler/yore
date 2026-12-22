@@ -11,7 +11,8 @@ import type { WidgetNode } from "../../../gui/widget-kernel.ts";
  *  slot node in this worker's tree. */
 export interface MailPreviewWorkerTransport {
   register(kind: string): void;
-  ensureOwner(ownerId: string): Promise<void>;
+  /** Loads, on the main thread, whatever draws letters of `kind`. */
+  ensureOwner(kind: string): Promise<void>;
   mount(host: Box, kind: string, envelope: unknown): Promise<(() => void) | null>;
 }
 

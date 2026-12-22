@@ -7244,6 +7244,339 @@ Classic Mac Finder information a StuffIt file carries.
 - `finderFlags` — `finderFlags as Num`. The Finder flags.
 - `rsrcLen` — `rsrcLen as Num`. The resource fork's size in bytes (0: none).
 
+## Calendar (service, import "lib/calendar")
+
+Calendar: read and change the user's calendars and events, invite people to events, and find a time everyone is free.
+
+- `static open()` → `lib/calendar.Calendar.open` — `open() as CalendarBook`. Opens the desktop's calendar: its calendars, their events, invitations and free/busy.
+- `static categories()` → `lib/calendar.Calendar.categories` — `categories() as List(of CalendarCategory)`. The categories an event can be in, each with its colour.
+- `static periodTitle(_,_)` → `lib/calendar.Calendar.periodTitle` — `periodTitle(view as "month" or "week" or "day" or "agenda", focus as Num) as String`. What a view's period is called: the month ("June 2003"), the week's span or the day.
+- `static step(_,_,_)` → `lib/calendar.Calendar.step` — `step(view as "month" or "week" or "day" or "agenda", focus as Num, delta as Num) as Num`. The day `delta` periods of `view` from `focus` (a month, a week, a day; the agenda moves a week).
+- `static dayOf(_)` → `lib/calendar.Calendar.dayOf` — `dayOf(ms as Num) as Num`. The local midnight of the day `ms` is in.
+- `static monthOf(_)` → `lib/calendar.Calendar.monthOf` — `monthOf(ms as Num) as Num`. The local midnight of the first of the month `ms` is in.
+- `static stepMonth(_,_)` → `lib/calendar.Calendar.stepMonth` — `stepMonth(month as Num, delta as Num) as Num`. The first of the month `delta` months from the month `month` is in.
+- `static monthTitle(_)` → `lib/calendar.Calendar.monthTitle` — `monthTitle(month as Num) as String`. The month's name and year ("June 2003").
+- `static weekdayInitials()` → `lib/calendar.Calendar.weekdayInitials` — `weekdayInitials() as List(of String)`. The weekdays' initials, Sunday first ("S", "M", …).
+- `static weekdayNames()` → `lib/calendar.Calendar.weekdayNames` — `weekdayNames() as List(of String)`. The weekdays' short names, Sunday first ("Sun", "Mon", …).
+- `static hourAt(_,_)` → `lib/calendar.Calendar.hourAt` — `hourAt(dayStart as Num, y as Num) as Num`. The time `y` pixels down a timeline column that starts at `dayStart`, on the half hour.
+
+## CalendarBook (class, import "lib/calendar")
+
+The desktop's calendar: its calendars, their events, invitations and Find a Time.
+
+- `calendars()` → `lib/calendar.CalendarBook.calendars` — `calendars() as List(of CalendarInfo)`. The calendars, My Calendar first.
+- `month(_,_,_)` → `lib/calendar.CalendarBook.month` — `month(focus as Num, selected as Num, filter as CalendarFilter) as List(of CalendarWeek)`. The six weeks of the month `focus` is in, each day with its first events; `selected` is the day the views are on (0 for none).
+- `timeline(_,_,_)` → `lib/calendar.CalendarBook.timeline` — `timeline(focus as Num, columns as Num, filter as CalendarFilter) as CalendarTimeline`. The week (7 columns) or the day (1) `focus` is in, with its timed and all-day events.
+- `agenda(_,_)` → `lib/calendar.CalendarBook.agenda` — `agenda(focus as Num, filter as CalendarFilter) as List(of CalendarAgendaRow)`. The 90 days from `focus`: a heading for each day with events, then its events.
+- `todayCount()` → `lib/calendar.CalendarBook.todayCount` — `todayCount() as Num`. How many events today has (each occurrence once).
+- `edit(_,_)` → `lib/calendar.CalendarBook.edit` — `edit(id as String, occurrence as Num) as EventEditor or Null`. The editor for event `id` (the occurrence `occurrence` of a recurring one, or 0), or null when there is no such event.
+- `draft(_)` → `lib/calendar.CalendarBook.draft` — `draft(day as Num) as EventEditor`. The editor for a new event on `day` (9:00 to 10:00; a start time other than midnight is kept), or today when it is 0.
+- `times(_)` → `lib/calendar.CalendarBook.times` — `times(form as EventForm) as List(of Num)`. The start and end the fields say, as [start, end].
+- `retime(_,_,_)` → `lib/calendar.CalendarBook.retime` — `retime(form as EventForm, start as Num, end as Num) as EventForm`. `form` moved to start at `start` and end at `end` (a time Find a Time picked).
+- `check(_)` → `lib/calendar.CalendarBook.check` — `check(form as EventForm) as SaveCheck`. Whether saving `form` needs anything first: a problem that stops it, a move to confirm, or a new time to propose.
+- `save(_)` → `lib/calendar.CalendarBook.save` — `save(form as EventForm) as String`. Saves the editor's fields and returns the event's id.
+- `remove(_,_,_)` → `lib/calendar.CalendarBook.remove` — `remove(id as String, occurrence as Num, series as Bool)`. Deletes event `id`, telling the people invited.
+- `respond(_,_)` → `lib/calendar.CalendarBook.respond` — `respond(id as String, status as "accepted" or "declined")`. Answers an invitation the user holds: "accepted" or "declined".
+- `versions(_)` → `lib/calendar.CalendarBook.versions` — `versions(id as String) as List(of EventVersion)`. The versions of event `id` two desktops saved at once (each once).
+- `keepVersion(_,_)` → `lib/calendar.CalendarBook.keepVersion` — `keepVersion(id as String, path as String)`. Keeps the version of event `id` in file `path` and drops the others.
+- `openRoom(_,_,_)` → `lib/calendar.CalendarBook.openRoom` — `openRoom(id as String, start as Num, end as Num)`. Opens event `id`'s Buzz room (its minutes once it is over); `start` and `end` are the occurrence's.
+- `people(_)` → `lib/calendar.CalendarBook.people` — `people(except as List(of String)) as List(of CalendarPerson)`. The people the user can invite, online first, less those in `except`.
+- `availability()` → `lib/calendar.CalendarBook.availability` — `availability() as String`. Who may ask when the user is free: "nobody", "met" (buddies and people met) or "anyone".
+- `setAvailability(_)` → `lib/calendar.CalendarBook.setAvailability` — `setAvailability(audience as "nobody" or "met" or "anyone")`. Sets who may ask when the user is free.
+- `hiddenCalendars()` → `lib/calendar.CalendarBook.hiddenCalendars` — `hiddenCalendars() as List(of String)`. The ids of the calendars the user hid from the views (kept across runs).
+- `setCalendarVisible(_,_)` → `lib/calendar.CalendarBook.setCalendarVisible` — `setCalendarVisible(id as String, visible as Bool)`. Hides or shows calendar `id` in the views.
+- `createCalendar(_)` → `lib/calendar.CalendarBook.createCalendar` — `createCalendar(name as String)`. Creates a calendar of the user's own named `name`.
+- `renameCalendar(_,_)` → `lib/calendar.CalendarBook.renameCalendar` — `renameCalendar(id as String, name as String)`. Renames calendar `id`.
+- `recolorCalendar(_,_)` → `lib/calendar.CalendarBook.recolorCalendar` — `recolorCalendar(id as String, color as Color)`. Changes calendar `id`'s colour.
+- `actions(_)` → `lib/calendar.CalendarBook.actions` — `actions(id as String) as CalendarActions`. What can be done with calendar `id`.
+- `share(_,_)` → `lib/calendar.CalendarBook.share` — `share(id as String, pubkeys as List(of String))`. Sends a YorePost card to each of `pubkeys` that adds calendar `id` to their Calendar (everyone with it can change its events).
+- `inviteLink(_)` → `lib/calendar.CalendarBook.inviteLink` — `inviteLink(id as String) as String`. The link that joins calendar `id` (sharing it first when it is not shared yet).
+- `stopSharing(_)` → `lib/calendar.CalendarBook.stopSharing` — `stopSharing(id as String)`. Stops sharing calendar `id` (it stays on this desktop).
+- `leave(_,_)` → `lib/calendar.CalendarBook.leave` — `leave(id as String, trash as Bool)`. Leaves calendar `id`, which someone else shares; `trash` moves its folder to the Trash, else it stays here.
+- `publishState(_)` → `lib/calendar.CalendarBook.publishState` — `publishState(id as String) as PublishState`. What publishing calendar `id` needs, and whether it holds other people's events.
+- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.
+- `stopPublishing(_)` → `lib/calendar.CalendarBook.stopPublishing` — `stopPublishing(id as String)`. Stops publishing calendar `id` (its published file moves to the Trash).
+- `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
+- `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
+- `offerLink(_)` → `lib/calendar.CalendarBook.offerLink` — `offerLink(url as String) as CalendarOffer`. What a calendar share link (`calendar:join?…`) offers.
+- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".
+- `offerFile(_)` → `lib/calendar.CalendarBook.offerFile` — `offerFile(path as String) as CalendarOffer`. What subscribing to the calendar file `path` (a `.ics` under /Neighbors) offers.
+- `subscribe(_)` → `lib/calendar.CalendarBook.subscribe` — `subscribe(path as String)`. Subscribes to the calendar file `path`: a read-only calendar that follows the neighbor's changes.
+- `availabilityOn(_,_)` → `lib/calendar.CalendarBook.availabilityOn` — `availabilityOn(day as Num, form as EventForm) as CalendarAvailability`. Find a Time's rows for `day`: the user and everyone `form` invites, with when each is busy (answers asked for with `ask`).
+- `ask(_,_)` → `lib/calendar.CalendarBook.ask` — `ask(day as Num, form as EventForm)`. Asks everyone `form` invites when they are free over the two weeks from `day`, waiting up to 8 seconds for answers.
+- `pick(_,_,_)` → `lib/calendar.CalendarBook.pick` — `pick(day as Num, x as Num, form as EventForm) as CalendarSlot`. The time `x` (0 to 1 across Find a Time's day) picks, half-hour aligned and as long as `form`'s event, with who is busy then.
+- `nextFree(_)` → `lib/calendar.CalendarBook.nextFree` — `nextFree(form as EventForm) as CalendarSlot`. The next time in two weeks everyone `form` invites is free for its length, or a slot with start 0 and why not.
+- `addEvent(_)` → `lib/calendar.CalendarBook.addEvent` — `addEvent(spec as CalendarEventSpec) as String`. Adds an event to My Calendar (the `addEvent` verb) and returns its id.
+- `eventsBetween(_,_)` → `lib/calendar.CalendarBook.eventsBetween` — `eventsBetween(from as String, to as String) as List(of CalendarEventSummary)`. The events overlapping `from` to `to` (ISO dates or times), soonest first (the `eventsBetween` verb).
+- `close()` → `lib/calendar.CalendarBook.close` — `close()`. Lets go of the calendar (it closes by itself when its program ends).
+- `onChange(_)` → `lib/calendar.CalendarBook.onChange` — `onChange(fn as Fn(CalendarChange))`. Runs `handler` whenever events or calendars change.
+
+## CalendarCategory (value, import "lib/calendar")
+
+A category an event can be in.
+
+- `key` — `key as String`. Its key ("work").
+- `label` — `label as String`. Its name ("Work").
+- `color` — `color as Color`. Its colour.
+
+## CalendarInfo (value, import "lib/calendar")
+
+One calendar, as the calendars list shows it.
+
+- `id` — `id as String`. Its id ("mine" for My Calendar).
+- `name` — `name as String`. Its name.
+- `color` — `color as Color`. Its colour.
+- `kind` — `kind as "mine" or "local" or "shared" or "subscription" or "pending"`. "mine", "local" (the user's own), "shared" (synced with other desktops), "subscription" (read-only, from a neighbor) or "pending" (joining).
+- `note` — `note as String`. A line under its name: why a subscription is out of date, "Joining…", or "".
+- `detail` — `detail as String`. What its badges say when pointed at: where it is published, where it is subscribed from.
+- `syncing` — `syncing as Bool`. Whether its folder is syncing with another desktop now.
+- `published` — `published as Bool`. Whether it is published to Neighbors.
+- `writable` — `writable as Bool`. Whether its events can be changed here.
+
+## CalendarWeek (value, import "lib/calendar")
+
+A row of seven days, Sunday first.
+
+- `days` — `days as List(of CalendarDay)`. Its days.
+
+## CalendarTimeline (value, import "lib/calendar")
+
+The week or day timeline: 24 hours of 30 pixels under a column per day.
+
+- `columns` — `columns as List(of CalendarColumn)`. The columns, one per day.
+- `blocks` — `blocks as List(of CalendarBlock)`. The timed events.
+- `anyAllDay` — `anyAllDay as Bool`. Whether any column has an all-day event.
+- `nowTop` — `nowTop as Num`. Pixels from the top of the hours to now, or -1 when today is not shown.
+- `height` — `height as Num`. The height of the hours, in pixels.
+
+## CalendarAgendaRow (value, import "lib/calendar")
+
+One row of the agenda: a day's heading, or an event under it.
+
+- `kind` — `kind as "day" or "event"`. "day" or "event".
+- `label` — `label as String`. The day's date, or the event's times.
+- `detail` — `detail as String`. The event's title and place, or "".
+- `today` — `today as Bool`. Whether a heading is today's.
+- `chip` — `chip as CalendarChip or Null`. The event (an event row), or null.
+
+## EventEditor (value, import "lib/calendar")
+
+An event to edit: its fields, and what the editor may change.
+
+- `form` — `form as EventForm`. The fields.
+- `isNew` — `isNew as Bool`. Whether it is a new event.
+- `attendeeCopy` — `attendeeCopy as Bool`. Whether someone else organizes it (only the private note and a counter-proposal can change).
+- `readOnly` — `readOnly as Bool`. Whether it comes from a subscribed calendar and nothing can change.
+- `readOnlyNote` — `readOnlyNote as String`. Where a subscribed event comes from ("Subscribed from ada · as of …"), or "".
+- `organizer` — `organizer as String`. Who organizes it ("Organized by Ada"), or "".
+- `conflict` — `conflict as Bool`. Whether two desktops changed it and a version must be chosen.
+- `recurring` — `recurring as Bool`. Whether it repeats.
+- `hasRoom` — `hasRoom as Bool`. Whether it has a Buzz room already.
+- `roomLabel` — `roomLabel as String`. "Join Room", or "Minutes" once the meeting is over.
+- `calendars` — `calendars as List(of CalendarInfo)`. The calendars it can be moved to.
+
+## EventForm (value, import "lib/calendar")
+
+The event editor's fields, as a date field and a time field show them.
+
+- `id` — `id as String`. The event's id, or "" for a new one.
+- `title` — `title as String`. Its title.
+- `location` — `location as String`. Its place.
+- `notes` — `notes as String`. Its notes (the invitees see them).
+- `privateNote` — `privateNote as String`. A note only the user sees (an event someone else organizes).
+- `category` — `category as String`. Its category's key ("work", "personal", …).
+- `calendarId` — `calendarId as String`. The calendar it is in.
+- `startDate` — `startDate as String`. Its first day ("2003-06-09").
+- `startTime` — `startTime as String`. Its start time ("09:00").
+- `endDate` — `endDate as String`. Its last day.
+- `endTime` — `endTime as String`. Its end time.
+- `allDay` — `allDay as Bool`. Whether it lasts whole days.
+- `repeat` — `repeat as String`. How it repeats: "none", "WEEKLY", "MONTHLY" or "YEARLY".
+- `interval` — `interval as String`. Every how many weeks, months or years ("1").
+- `weekdays` — `weekdays as List(of String)`. The weekdays a weekly event repeats on ("MO", "TU", …).
+- `ends` — `ends as String`. When it stops repeating: "never", "on" (a day) or "after" (a count).
+- `until` — `until as String`. The last day it repeats on ("2003-09-07").
+- `count` — `count as String`. How many times it happens.
+- `people` — `people as List(of EventPerson)`. Who is invited.
+- `meeting` — `meeting as Bool`. Whether it meets in a Buzz room.
+- `showTitleToBuddies` — `showTitleToBuddies as Bool`. Whether buddies may see its title when they see the user is busy.
+- `occurrence` — `occurrence as Num`. The occurrence opened (a recurring event's instance start), or 0.
+
+## SaveCheck (value, import "lib/calendar")
+
+What saving an editor needs first.
+
+- `problem` — `problem as String or Null`. Why it cannot be saved as it is, or null.
+- `confirm` — `confirm as String or Null`. A question to confirm first (moving it out of a shared calendar), or null.
+- `propose` — `propose as Bool`. Whether saving proposes a new time to the organizer (asked first).
+
+## EventVersion (value, import "lib/calendar")
+
+One version of an event two desktops changed at once.
+
+- `path` — `path as String`. Its file.
+- `title` — `title as String`. Its title.
+- `when` — `when as String`. When it starts, in words.
+- `detail` — `detail as String`. Its place and the first line of its notes.
+- `saved` — `saved as String`. When it was saved, and which file it is.
+
+## CalendarPerson (value, import "lib/calendar")
+
+Someone the user can invite or share with.
+
+- `pubkey` — `pubkey as String`. Their Mail address (a 64-hex key).
+- `name` — `name as String`. Their name, or the start of their key.
+- `online` — `online as Bool`. Whether they are online now.
+
+## CalendarActions (value, import "lib/calendar")
+
+What can be done with a calendar, in the order its menu lists them.
+
+- `refresh` — `refresh as Bool`. Read a subscribed calendar again.
+- `unsubscribe` — `unsubscribe as Bool`. Stop subscribing (its copy moves to the Trash).
+- `share` — `share as Bool`. Share it with people, by YorePost.
+- `copyLink` — `copyLink as Bool`. Copy the link that joins it.
+- `publish` — `publish as Bool`. Publish it to Neighbors.
+- `stopPublishing` — `stopPublishing as Bool`. Stop publishing it.
+- `color` — `color as Bool`. Change its colour.
+- `rename` — `rename as Bool`. Rename it.
+- `stopSharing` — `stopSharing as Bool`. Stop sharing it (the user shares it).
+- `leave` — `leave as Bool`. Leave it (someone else shares it).
+
+## PublishState (value, import "lib/calendar")
+
+What publishing needs: file sharing on and a shared folder.
+
+- `fileSharing` — `fileSharing as Bool`. Whether File Sharing is on.
+- `sharedFolders` — `sharedFolders as Num`. How many folders are shared.
+- `shared` — `shared as Bool`. Whether the calendar is shared with other desktops (publishing shows their events too).
+
+## CalendarOffer (value, import "lib/calendar")
+
+A calendar link or file, before joining or subscribing to it.
+
+- `name` — `name as String`. The calendar's name, or "" when the link or file is not one.
+- `from` — `from as String`. Who it comes from (a neighbor's name), or "".
+- `problem` — `problem as String`. Why it cannot be added, or "".
+- `already` — `already as Bool`. Whether it is already in Calendar.
+
+## CalendarAvailability (value, import "lib/calendar")
+
+Find a Time's day: 7 AM to 9 PM for the user and everyone invited.
+
+- `title` — `title as String`. The day ("Monday, Jun 9").
+- `start` — `start as Num`. The day's 7 AM.
+- `end` — `end as Num`. The day's 9 PM.
+- `lanes` — `lanes as List(of CalendarLane)`. One row per person.
+- `chosen` — `chosen as CalendarSpan`. The proposed time, as fractions of the day.
+
+## CalendarSlot (value, import "lib/calendar")
+
+A time Find a Time picked.
+
+- `start` — `start as Num`. When it starts.
+- `end` — `end as Num`. When it ends.
+- `message` — `message as String`. What to tell the user ("Everyone is free at 2:00 PM").
+
+## CalendarEventSummary (value, import "lib/calendar")
+
+An event in a span of time (the `eventsBetween` verb's answer).
+
+- `id` — `id as String`. Its id.
+- `title` — `title as String`. Its title.
+- `start` — `start as String`. When it starts (ISO).
+- `end` — `end as String`. When it ends (ISO).
+- `allDay` — `allDay as Bool`. Whether it lasts whole days.
+- `location` — `location as String`. Its place.
+- `category` — `category as String`. Its category.
+
+## CalendarChange (value, import "lib/calendar")
+
+What changed in the calendar.
+
+- `kind` — `kind as String`. "create", "update", "delete", "move", "reload", "calendar-create", "calendar-update", "subscription-refresh", …
+- `id` — `id as String`. The event or calendar it concerns, or "".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CalendarDay (value, import "lib/calendar")
+
+One day of a month grid.
+
+- `start` — `start as Num`. Its local midnight.
+- `label` — `label as String`. Its day of the month ("9").
+- `tooltip` — `tooltip as String`. Its full date ("Mon, Jun 9, 2003").
+- `outside` — `outside as Bool`. Whether it belongs to the month before or after.
+- `today` — `today as Bool`. Whether it is today.
+- `focused` — `focused as Bool`. Whether it is the day the views are on.
+- `chips` — `chips as List(of CalendarChip)`. Its first three events.
+- `more` — `more as Num`. How many more events it has.
+- `moreLabel` — `moreLabel as String`. "+ 2 more", or "".
+- `firstHidden` — `firstHidden as CalendarChip or Null`. The first event not shown, or null.
+- `busy` — `busy as Bool`. Whether it has any event.
+
+## CalendarColumn (value, import "lib/calendar")
+
+One day's column in the week or day timeline.
+
+- `start` — `start as Num`. Its local midnight.
+- `weekday` — `weekday as String`. Its weekday ("Mon").
+- `date` — `date as String`. Its date ("6/9").
+- `today` — `today as Bool`. Whether it is today.
+- `allDay` — `allDay as List(of CalendarChip)`. Its first two all-day events.
+- `moreAllDay` — `moreAllDay as Num`. How many more all-day events it has.
+
+## CalendarBlock (value, import "lib/calendar")
+
+A timed event's block on the timeline.
+
+- `chip` — `chip as CalendarChip`. The event.
+- `column` — `column as Num`. Which column it is in, from 0.
+- `top` — `top as Num`. Pixels from the top of the hours.
+- `height` — `height as Num`. Its height in pixels.
+- `time` — `time as String`. Its start time ("9:00 AM").
+
+## CalendarChip (value, import "lib/calendar")
+
+One event (one occurrence of a recurring one) on a view.
+
+- `key` — `key as String`. The occurrence's key: its event's id and its original start.
+- `eventId` — `eventId as String`. The event's id (a recurring event's series).
+- `occurrence` — `occurrence as Num`. A recurring event's occurrence (its original start), or 0.
+- `label` — `label as String`. What the chip says ("9:00 AM Standup").
+- `tooltip` — `tooltip as String`. What it says when pointed at: the title, its times and its place.
+- `color` — `color as Color`. The category's colour.
+- `calendarColor` — `calendarColor as Color or Null`. The calendar's colour when the event is in a calendar other than My Calendar, else null.
+- `conflict` — `conflict as Bool`. Whether two desktops changed it at once and a version must be chosen.
+- `start` — `start as Num`. When it starts.
+- `end` — `end as Num`. When it ends.
+- `allDay` — `allDay as Bool`. Whether it lasts whole days.
+
+## EventPerson (value, import "lib/calendar")
+
+Someone invited to an event.
+
+- `pubkey` — `pubkey as String`. Their Mail address (a 64-hex key).
+- `name` — `name as String`. Their name.
+- `rsvp` — `rsvp as String`. Their answer: "accepted", "declined" or "pending".
+
+## CalendarLane (value, import "lib/calendar")
+
+One person's row in Find a Time.
+
+- `pubkey` — `pubkey as String`. Their Mail address (the user's own on the first row).
+- `name` — `name as String`. Their name.
+- `online` — `online as Bool`. Whether they are online (the user always is).
+- `state` — `state as String`. "Asking…", "No answer", "Doesn't share with you", "as of 2:00 PM", or "".
+- `busy` — `busy as List(of CalendarSpan)`. When they are busy.
+- `stale` — `stale as Bool`. Whether their answer is an old one.
+
+## CalendarSpan (value, import "lib/calendar")
+
+A stretch of a day, as fractions of the day's width (0 to 1).
+
+- `from` — `from as Num`. Where it starts.
+- `to` — `to as Num`. Where it ends.
+
 ## Documents (service, import "lib/documents")
 
 A program's documents: files of one type, each shown in a window of the program's own, with the desktop's document chrome.
@@ -9302,7 +9635,7 @@ A program's own permissions: what the user has said it may (or may not) do as th
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

@@ -44,6 +44,7 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import { createTestContacts } from "../test-contacts.ts";
+import { createTestCalendar } from "../test-calendar.ts";
 import { createTestNews, type TestNews } from "../test-news.ts";
 import {
   cleanContactCard,
@@ -379,6 +380,10 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
   const contacts = own(undefined, () => createTestContacts(() => nowMs));
+  // The program's calendar, in memory (the real one is files in the Library).
+  const calendar = own(undefined, () =>
+    createTestCalendar(() => nowMs, { pubkey: card.pubkey, name: card.screenName }),
+  );
   const news = own(undefined, () =>
     createTestNews({
       screenName: card.screenName,
@@ -841,6 +846,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     ...shelf.bindings,
     sharing.binding,
     contacts.binding,
+    calendar.binding,
     news.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {

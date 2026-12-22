@@ -37,7 +37,7 @@ import {
 
 /** One thing the user has answered for this program. */
 export interface ProgramGrant {
-  /** What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news" or "yorelink". */
+  /** What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink". */
   readonly action: string;
   /** What it lets the program do, as the prompt said it ("send mail as you"). */
   readonly doing: string;

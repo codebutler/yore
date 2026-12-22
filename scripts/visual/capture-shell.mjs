@@ -968,31 +968,6 @@ async function main() {
       },
       interact: () => interactSecondary({ drag: true }),
     },
-    {
-      name: "secondary-calendar-editor",
-      app: "calendar",
-      open: async () => {
-        const opened = await evalPage(`(async()=>{
-          const [{mountToolkitWindow},{createEditorDriver},{buildCalendarEditorView}]=await Promise.all([import("/sdk/system/windows/toolkit-app.ts"),import("/apps/calendar/calendar-editor-window.ts"),import("/apps/calendar/editor-view.ts")]);
-          const start=new Date(2003,7,31,9,0,0,0).getTime();
-          const seed={id:null,title:"",location:"",notes:"",category:"personal",allDay:false,dtStart:start,dtEnd:start+60*60*1000,recur:null,exdates:[],overrides:{},attendees:[]};
-          let driver;
-          const mounted=await mountToolkitWindow({app:"calendar",title:"calendar-editor:visual",label:"NEW EVENT",utility:true,minimized:true,noMaximize:true,minWidth:460,minHeight:420,isolated:true,width:520,height:620},(chrome)=>{
-            if(createEditorDriver.length>1){const view=buildCalendarEditorView(chrome,{isNew:true,onSave:()=>{},onCancel:()=>{},onDelete:()=>{}});if(typeof view.withFormHost==="function")view.withFormHost((host)=>{driver=createEditorDriver(host,seed)});return view;}
-            driver=createEditorDriver(seed);return buildCalendarEditorView(chrome,{form:driver.root,isNew:true,onSave:()=>{},onCancel:()=>{},onDelete:()=>{}});
-          });
-          (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);return true;
-        })()`);
-        if (
-          !opened ||
-          !markNewestSecondaryWindow(
-            ".yore-window[app='calendar'],.yore-window[data-app='calendar']",
-          )
-        )
-          throw new Error("Calendar editor unavailable");
-      },
-      interact: () => interactSecondary({ drag: true, resize: true }),
-    },
   ];
   /** @param {(typeof secondaryScenes)[number]} spec */
   const captureSecondary = async (spec) => {

@@ -14,8 +14,16 @@ import type { UiHostServices, SessionHost } from "../sdk/gui/internal/host-servi
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
 import { boundFileHost, desktopWindowHost, storageWidgetState } from "./core-host-services.ts";
 import { dockFloatHost } from "./dock-float-host.ts";
+import { registerPreviewSource } from "../sdk/system/mail/internal/preview-sources.ts";
+import { CALENDAR_LETTER_KINDS } from "../sdk/lib/calendar/internal/letter-kinds.ts";
 
 const desktopFloats = dockFloatHost();
+
+// The calendar's letters are drawn by the calendar service's own cards,
+// loaded with the first one Mail shows.
+registerPreviewSource(CALENDAR_LETTER_KINDS, async () =>
+  (await import("../sdk/lib/calendar/internal/cards.ts")).registerCalendarCards(),
+);
 
 function boundPdfEngine(): PdfEngine | null {
   try {

@@ -210,13 +210,9 @@ function helpView(
     (value) => loadSearchText(value, APPS, reference.catalog(), wren, readText),
   );
 
+  // A pick in Contents, Index or Search opens its page: on a phone the
+  // dock shows it, with a back bar to the panels (DockLayout's drill).
   const mobile = isMobile();
-  const closeMobileDrawer = () => {
-    if (!mobile) return;
-    dock.close("contents");
-    dock.close("index");
-    dock.close("search");
-  };
 
   const tree = new Tree()
     .padY(4)
@@ -224,7 +220,6 @@ function helpView(
     .onSelect((id, kind) => {
       if (kind === "leaf") {
         select(id);
-        closeMobileDrawer();
       }
     })
     .onToggle((id, isExpanded) => {
@@ -509,7 +504,6 @@ function helpView(
       const entry = indexRows.get().find((candidate) => indexKey(candidate) === key);
       if (entry) {
         select(entry.value);
-        closeMobileDrawer();
       }
     })
     .onRowNeeded(({ index, row }) => {
@@ -597,7 +591,6 @@ function helpView(
         .onChange((value) => {
           if (typeof value !== "string") return;
           select(value);
-          closeMobileDrawer();
         })
         .onRowNeeded(({ index, row }) => {
           row.leading(new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7)).nowrap();

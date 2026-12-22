@@ -34,6 +34,7 @@ import { Text } from "./text.ts";
 import { type DesignRows, type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Listeners, subscribed, uncaptured } from "../listeners.ts";
+import { declarePickSource } from "../pick-sources.ts";
 
 export type { IndexRange, ListVirtualOptions } from "./repeater.ts";
 
@@ -350,6 +351,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     });
     this.onSelectionChange(() => {
       this.#picked();
+    });
+    // A row the user picks opens it: on a phone, the layout shows it.
+    declarePickSource(this, (listener) => {
+      this.#keyChanges.add(() => {
+        listener({ branch: false });
+      });
     });
     this.#setItems(items);
   }

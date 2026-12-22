@@ -13,6 +13,7 @@ import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
 import { Listeners } from "../listeners.ts";
+import { declarePickSource } from "../pick-sources.ts";
 
 /** One row of a sidebar: the value it selects, its label, and what sits beside it. */
 export interface SidebarItemSpec {
@@ -105,6 +106,12 @@ export class Sidebar extends Widget {
 
     this.own(() => {
       this.#disposeBorrowed();
+    });
+    // A row the user picks (the one picked included) opens it.
+    declarePickSource(this, (listener) => {
+      this.#changeCallbacks.add(() => {
+        listener({ branch: false });
+      });
     });
     this.#build(groups);
   }

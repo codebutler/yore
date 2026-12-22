@@ -720,7 +720,8 @@ windows:
           borderColor: "foreground@0.15"
           borderEdges: "bottom"
           bordered: true
-          flow: "row"
+          flow: "grid"
+          gridColumns: 7
           widthSizing: "fill"
       - id: c_weekday0
         type: Text
@@ -847,7 +848,8 @@ windows:
         tabIndex: 51
         parent: c_weeks
         props:
-          flow: "row"
+          flow: "grid"
+          gridColumns: 7
           widthSizing: "fill"
       - id: c_day0
         type: Box
@@ -867,6 +869,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum0
         type: Text
@@ -986,6 +989,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum1
         type: Text
@@ -1105,6 +1109,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum2
         type: Text
@@ -1224,6 +1229,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum3
         type: Text
@@ -1343,6 +1349,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum4
         type: Text
@@ -1462,6 +1469,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum5
         type: Text
@@ -1581,6 +1589,7 @@ windows:
           flow: "column"
           gap: 1
           padding: "2 3"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_dayNum6
         type: Text
@@ -1694,6 +1703,7 @@ windows:
         props:
           flow: "column"
           heightSizing: "fill"
+          scrolling: "horizontal"
           widthSizing: "fill"
       - id: c_colHead
         type: Box
@@ -1873,7 +1883,7 @@ windows:
         props:
           flow: "column"
           heightSizing: "fill"
-          scrolling: "vertical"
+          scrolling: "both"
           widthSizing: "fill"
       - id: c_hours
         type: Canvas
@@ -2156,7 +2166,7 @@ windows:
       - id: m_day
         name: viewDay
         text: Day
-        icon: calendar-text
+        icon: clock
         group: View
         shortcut: mod+3
         handler: viewDayRun
@@ -2760,7 +2770,7 @@ windows:
       name: EventWindow
       text: Event
       width: 520
-      height: 580
+      height: 520
       handlers:
         Load: formLoad
     controls:
@@ -3037,7 +3047,7 @@ windows:
       - id: e_sTime
         type: Input
         name: startTimeBox
-        width: 100
+        width: 124
         height: 24
         tabIndex: 21
         parent: e_whenR
@@ -3104,7 +3114,7 @@ windows:
       - id: e_eTime
         type: Input
         name: endTimeBox
-        width: 100
+        width: 124
         height: 24
         tabIndex: 26
         parent: e_endR
@@ -3955,7 +3965,7 @@ windows:
             return
           }
           editor.set(value)
-          this.text = value.isNew ? "New Event" : value.readOnly ? "Event" : "Edit Event"
+          this.title = value.isNew ? "New Event" : value.readOnly ? "Event" : "Edit Event"
           var all = Calendar.categories()
           categories.set(all)
           calendarChoices.set(value.calendars)
@@ -4990,7 +5000,7 @@ modules:
     name: CalendarModel
     code: |
       import "gui/drawing" for Paint, Painter
-      import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSpec, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor
+      import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor
       import "std/color" for Color
       import "std/font" for Font
 

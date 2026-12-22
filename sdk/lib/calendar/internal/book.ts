@@ -800,7 +800,13 @@ export class CalendarBook {
 
 /** An ISO date or time (or epoch milliseconds) as epoch milliseconds; a BAD_ARGS error names `name` when it is neither. */
 function parseWhen(value: unknown, name: string): number {
-  const ms = typeof value === "number" ? value : Date.parse(String(value));
+  // A bare date is that day's local midnight (Date.parse alone reads it as UTC,
+  // which put an all-day event on the day before west of Greenwich).
+  const text = String(value);
+  const ms =
+    typeof value === "number"
+      ? value
+      : Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T00:00` : text);
   if (!Number.isFinite(ms))
     throw new YoreError(`"${name}" must be an ISO date/datetime string`, "BAD_ARGS");
   return ms;

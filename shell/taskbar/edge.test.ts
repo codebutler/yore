@@ -73,3 +73,53 @@ test("the taskbar strut reserves nothing until the bar is laid out, then follows
   host.environment.dispose();
   unbindStorage();
 });
+
+// #2930: iOS reports its status bar and home indicator as the viewport's safe
+// area. The work area leaves it out, and the taskbar, which pads itself into
+// the safe area on its edge (its face runs under the home indicator), counts
+// only the rest of its thickness — not the inset twice, and not under the
+// status bar.
+test("the work area leaves out the safe area, and the taskbar strut counts only its own part", () => {
+  const unbindStorage = bindStorageHost({
+    local: memory(),
+    session: memory(),
+    onLocalChange: () => () => {},
+  });
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const unbindSystem = bindDesktopWindowSystem(system);
+  let safeArea = { top: 32, right: 0, bottom: 20, left: 0 };
+  const stopViewport = shellViewport.install({
+    read: () => ({ width: 834, height: 1210, safeArea }),
+    scrollY: () => 0,
+    subscribe: () => () => {},
+  });
+  // Bottom edge: 28 of bar plus the 20 it pads into the home indicator.
+  let rect = { width: 834, height: 48 };
+  const resized: Array<() => void> = [];
+  const dispose = initEdge({
+    rect: () => rect,
+    onOwnResize(handler) {
+      resized.push(handler);
+    },
+  });
+  try {
+    for (const handler of resized) handler();
+    expect(workingArea()).toMatchObject({ top: 32, bottom: 1162, left: 0, right: 834 });
+    // A rotation moves the safe area alone; the work area follows it.
+    safeArea = { top: 24, right: 0, bottom: 20, left: 0 };
+    expect(workingArea()).toMatchObject({ top: 24, bottom: 1162 });
+    // A safe area on the sides (a landscape notch) narrows the work area too.
+    safeArea = { top: 0, right: 47, bottom: 21, left: 47 };
+    rect = { width: 834, height: 49 };
+    for (const handler of resized) handler();
+    expect(workingArea()).toMatchObject({ top: 0, left: 47, right: 787, bottom: 1161 });
+  } finally {
+    dispose();
+  }
+  stopViewport();
+  system.dispose();
+  unbindSystem();
+  host.environment.dispose();
+  unbindStorage();
+});

@@ -2,10 +2,19 @@
 // Hosts can implement acquisition without importing desktop composition.
 import type { SkiaSurface as Surface } from "./skia-api.ts";
 import type { OutputDamage } from "./output-damage.ts";
+import type { SafeAreaInsets } from "../viewport.ts";
 
 export interface SkiaDesktopGeometry {
   readonly surfacePixels: { readonly width: number; readonly height: number };
-  readonly geometry: { readonly width: number; readonly height: number; readonly scale: number };
+  readonly geometry: {
+    readonly width: number;
+    readonly height: number;
+    readonly scale: number;
+    /** What of the presentation the host's chrome or the display's shape
+     *  covers (iOS's status bar, home indicator, notch), in points; absent
+     *  for none. The desktop draws under it and keeps its chrome out. */
+    readonly safeArea?: SafeAreaInsets;
+  };
 }
 
 export interface SkiaDesktopAcquiredFrame {

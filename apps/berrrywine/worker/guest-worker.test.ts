@@ -73,21 +73,25 @@ test("Wine bootstrap preserves queued message and native scope identity", async 
   });
   await moduleReady;
   required(fixture.scope.onmessage, "bootstrap installs its live handler")({ data: third });
-  expect(urls).toEqual(["https://wine.test/apps/berrrywine/worker/guest-main.ts"]);
+  // A literal specifier: the browser resolves it against the worker's URL,
+  // and a packaged executable compiles the module into the worker's entry.
+  expect(urls).toEqual(["./guest-main.ts"]);
   expect(seen).toEqual([first, second, third]);
   expect(seen[0]).toBe(first);
   expect(seen[1]).toBe(second);
   expect(seen[2]).toBe(third);
 });
 
-test("Wine native bootstrap falls back to Bun.main when location is absent", async () => {
+test("Wine bootstrap names guest-main literally, with or without a script location", async () => {
+  // It once built the URL from location or Bun.main; an executable compiled
+  // ahead of time (iOS) refused that computed module ("/$bunfs/root/guest-main.ts").
   const urls: string[] = [];
   const fixture = bootstrap(undefined, (url) => {
     urls.push(url);
     return Promise.resolve({ createGuestMain: () => () => {} });
   });
   await Promise.resolve();
-  expect(urls).toEqual(["file:///native/guest-main.ts"]);
+  expect(urls).toEqual(["./guest-main.ts"]);
   required(
     fixture.scope.onerror,
     "bootstrap installs its script-error reporter",

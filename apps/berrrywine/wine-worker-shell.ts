@@ -73,6 +73,7 @@ import {
   wineCursorDebug,
   wineFocusDebug,
   wineKeyDebug,
+  winePerfDebug,
   wineUserTrace,
   type WineDecorations,
 } from "./settings.ts";
@@ -1424,6 +1425,7 @@ export function createWineWorkerDriver(
         verbose: readLocalStorage("yore.berrrywine.verbose") === "1",
         cursorDebug,
         keyDebug: wineKeyDebug(),
+        perfDebug: winePerfDebug(),
         userTrace: wineUserTrace(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder

@@ -58,6 +58,7 @@ import {
   type MountItem,
 } from "./launch-setup.ts";
 import { createWorkerAudio } from "./audio.ts";
+import { createWinePerfCounter } from "./perf-counter.ts";
 import {
   HEARTBEAT_MS,
   type BootMessage,
@@ -366,6 +367,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Clipboard bridge state: what both clipboards last agreed on, and the latest
   // Yore-clipboard text the shell forwarded (clipboard-host). See syncClipboardOnce.
   let clipWatch: ReturnType<typeof setInterval> | null = null;
+  // localStorage["yore.berrrywine.perfDebug"]="1" (rides BootMessage): a
+  // [wine-perf] line every two seconds (perf-counter.ts).
+  let perfReport: ReturnType<typeof setInterval> | null = null;
   let clipLastSynced = "";
   let clipHostText = "";
   // Host-app focus (Yore window group active). NC paint's active caption bit
@@ -663,6 +667,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (clipWatch) {
       clearInterval(clipWatch);
       clipWatch = null;
+    }
+    if (perfReport) {
+      clearInterval(perfReport);
+      perfReport = null;
     }
   }
 
@@ -1436,6 +1444,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       w.verbose = !!msg.verbose;
       cursorDebug = !!msg.cursorDebug;
       keyDebug = !!msg.keyDebug;
+      if (msg.perfDebug && !perfReport) {
+        // The engine's run loop reports each slice to window.WinePerf (the
+        // shim's window is this global).
+        const perf = createWinePerfCounter(() => performance.now());
+        Reflect.set(globalThis, "WinePerf", perf);
+        perfReport = setInterval(() => {
+          console.log(perf.report());
+        }, 2000);
+      }
       cdbg("cursor debug ON (worker runner)");
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the

@@ -1,9 +1,13 @@
 // A program's calendar book asks before it changes what this desktop shares
-// or syncs, as the Sharing and Sync services do: publishing asks "network",
-// sharing, joining, stopping and leaving ask "sync". A program that ships
+// or syncs, as the Sharing and Sync services do: publishing and stopping
+// publishing ask "network", sharing, joining, stopping and leaving ask
+// "sync". Every letter it sends as the user (invitations, updates,
+// cancellations, answers, proposals, share cards) asks "mail", as Mail does,
+// and Find a Time's signed requests ask "sign". A program that ships
 // with the desktop (Calendar itself) is not asked. The prompt is the dialog
 // service, stubbed here to refuse.
 import { expect, mock, test } from "bun:test";
+import type { CalendarBook } from "./book.ts";
 
 const asked: string[] = [];
 const real = await import("../../../system/dialog.ts");
@@ -16,7 +20,6 @@ await mock.module("../../../system/dialog.ts", () => ({
 }));
 
 const { bookFor } = await import("./book.ts");
-type CalendarBook = import("./book.ts").CalendarBook;
 const { memoryCalendar } = await import("./testing.ts");
 const { makeProgram } = await import("../../../system/program/internal/program.ts");
 
@@ -47,6 +50,78 @@ test("sharing, joining, stopping and leaving ask an unshipped program to pair fo
     expect(asked).toEqual(["Pair Folders"]);
     book.close();
   }
+});
+
+test("letters signed as the user ask an unshipped program to send mail", async () => {
+  const bob = { pubkey: "b".repeat(64), name: "Bob", rsvp: "pending" };
+  // An invitation the user holds, organized by someone else.
+  const held = async (memory: ReturnType<typeof memoryCalendar>) => {
+    const event = await memory.core.create(
+      {
+        title: "Their meeting",
+        location: "",
+        notes: "",
+        category: "work",
+        allDay: false,
+        dtStart: 3_600_000,
+        dtEnd: 7_200_000,
+        recur: null,
+        exdates: [],
+        overrides: {},
+        organizer: "d".repeat(64),
+        attendees: [{ pubkey: me.pubkey, name: me.name, rsvp: "pending" }],
+      },
+      "mine",
+    );
+    if (!event) throw new Error("the invitation was not stored");
+    return event.id;
+  };
+  const calls: ((
+    book: CalendarBook,
+    memory: ReturnType<typeof memoryCalendar>,
+  ) => Promise<unknown>)[] = [
+    async (book) => book.save({ ...(await book.draft(0)).form, title: "Review", people: [bob] }),
+    async (book, memory) => book.respond(await held(memory), "accepted"),
+    async (book, memory) => book.remove(await held(memory), 0, true),
+  ];
+  for (const call of calls) {
+    asked.length = 0;
+    const memory = memoryCalendar(() => 0, me);
+    const book = bookFor(memory.core, undefined, stranger());
+    expect(await call(book, memory).catch((e: unknown) => e)).toBeInstanceOf(Error);
+    expect(asked).toEqual(["Send Mail as You"]);
+    // Refused before anything was sent.
+    expect(memory.sent()).toEqual([]);
+    book.close();
+  }
+});
+
+test("a new event with nobody invited sends nothing, so asks nothing", async () => {
+  asked.length = 0;
+  const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
+  await book.save({ ...(await book.draft(0)).form, title: "Alone", people: [] });
+  expect(asked).toEqual([]);
+  book.close();
+});
+
+test("asking invitees when they are free asks an unshipped program to sign as the user", async () => {
+  asked.length = 0;
+  const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
+  const form = {
+    ...(await book.draft(0)).form,
+    people: [{ pubkey: "b".repeat(64), name: "Bob", rsvp: "pending" }],
+  };
+  expect(await book.ask(0, form).catch((e: unknown) => e)).toBeInstanceOf(Error);
+  expect(asked).toEqual(["Sign as You"]);
+  book.close();
+});
+
+test("stopping publishing asks an unshipped program, as publishing does", async () => {
+  asked.length = 0;
+  const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
+  expect(await book.stopPublishing("mine").catch((e: unknown) => e)).toBeInstanceOf(Error);
+  expect(asked).toEqual(["Change Network Settings"]);
+  book.close();
 });
 
 test("Calendar itself, a shipped program, is not asked", async () => {

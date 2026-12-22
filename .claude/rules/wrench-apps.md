@@ -120,6 +120,11 @@ the goal; Load mostly wires what rows cannot say.
   inside a box with a content minimum pushes that box wider, and the box
   then widens the backing. Give the boxes around it a sideways `scrolling`
   row so their width comes from the window (Calendar's timeline).
+- **A dialog's argument and answer cross as plain data.** `showDialog(x)`
+  and `close(x)` go through the host as `Any`, so a value object (a
+  `CalendarInfo`, a `CalendarSlot`) arrives as a Map and `info.name` fails.
+  Pass an id or a record and look the value up again (Calendar's Share and
+  Publish sheets take the calendar's id, Find a Time answers a record).
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).

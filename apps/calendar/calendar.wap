@@ -2597,7 +2597,7 @@ windows:
             return
           }
           if (!confirmPublishedShare_(info)) return
-          var keys as List(of String) or Null = Windows.ShareCalendar.showDialog(info)
+          var keys as List(of String) or Null = Windows.ShareCalendar.showDialog(info.id)
           if (keys == null || keys.count == 0) return
           attempt_ { Cal.book.share(info.id, keys) }
         }
@@ -2623,7 +2623,7 @@ windows:
         calPublishRun(e as CommandRunEvent) {
           var info = pickedCalendar.value
           if (info == null) return
-          var choice as PublishChoice or Null = Windows.PublishCalendar.showDialog(info)
+          var choice as PublishChoice or Null = Windows.PublishCalendar.showDialog(info.id)
           if (choice == null) return
           if (Cal.book.publishState(info.id).shared && !Dialog.confirm("This calendar has other people's events. Publishing shows them to everyone on YoreNet who can see your shared folder.", {"title": "Publish shared calendar", "okLabel": "Publish"})) return
           attempt_ {
@@ -4045,9 +4045,13 @@ windows:
         }
 
         findTimeClick(e as PressSample(of Button)) {
-          var slot as CalendarSlot or Null = Windows.FindTime.showDialog(form_())
+          // A dialog's argument and answer cross as plain data, so the form
+          // waits on Cal and the answer is a record.
+          Cal.timing = form_()
+          var slot as TimeChoice or Null = Windows.FindTime.showDialog()
+          Cal.timing = null
           if (slot == null) return
-          var moved = Cal.book.retime(form_(), slot.start, slot.end)
+          var moved = Cal.book.retime(form_(), slot["start"], slot["end"])
           startDate.set(moved.startDate)
           startTime.set(moved.startTime)
           endDate.set(moved.endDate)
@@ -4296,7 +4300,7 @@ windows:
 
         formLoad(e as WindowLoadEvent) {
           _width = 1
-          _form = e.arg
+          _form = Cal.timing
           var form = _form
           if (form == null) {
             close(null)
@@ -4361,7 +4365,10 @@ windows:
         }
 
         cancelClick(e as PressSample(of Button)) { close(null) }
-        useClick(e as PressSample(of Button)) { close(chosen.value) }
+        useClick(e as PressSample(of Button)) {
+          var slot = chosen.value
+          close(slot == null ? null : {"start": slot.start, "end": slot.end})
+        }
       }
   - id: f_share
     window:
@@ -4571,7 +4578,8 @@ windows:
         _info as CalendarInfo or Null
 
         formLoad(e as WindowLoadEvent) {
-          _info = e.arg
+          var id as String or Null = e.arg
+          _info = id == null ? null : CalendarView.findCalendar(Cal.book.calendars(), id)
           var info = _info
           heading.set(info == null ? "Share" : "Share “%(info.name)”")
           people.set(Cal.book.people([]))
@@ -4701,7 +4709,7 @@ windows:
         type: Text
         name: limitText
         width: 376
-        height: 34
+        height: 48
         tabIndex: 6
         parent: p_root
         props:
@@ -4790,7 +4798,8 @@ windows:
       // How much of a calendar to publish. Answers a PublishChoice.
       class PublishCalendar is Window {
         formLoad(e as WindowLoadEvent) {
-          var info as CalendarInfo or Null = e.arg
+          var id as String or Null = e.arg
+          var info = id == null ? null : CalendarView.findCalendar(Cal.book.calendars(), id)
           if (info == null) {
             close(null)
             return
@@ -5007,7 +5016,7 @@ modules:
     name: CalendarModel
     code: |
       import "gui/drawing" for Paint, Painter
-      import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor
+      import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor, EventForm
       import "std/color" for Color
       import "std/font" for Font
 
@@ -5027,10 +5036,18 @@ modules:
       // eventsBetween's arguments.
       record SpanArgs { from as String, to as String }
 
+      // The time Find a Time answers.
+      record TimeChoice { start as Num, end as Num }
+
       // The program's one calendar, opened the first time a form or a verb
       // needs it; it closes when the program ends.
       class Cal {
         __book as CalendarBook or Null
+        __timing as EventForm or Null
+
+        // The event Find a Time is choosing a time for, while it is open.
+        static timing as EventForm or Null { __timing }
+        static timing=(form as EventForm or Null) { __timing = form }
 
         static book as CalendarBook {
           var book = __book

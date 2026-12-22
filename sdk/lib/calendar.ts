@@ -472,8 +472,12 @@ export interface CalendarOpenOptions {
  * whether it may read and change their calendar and send invitations as
  * them; a refusal is a `PERMISSION_DENIED` error. Sharing a calendar,
  * copying or joining its link, stopping sharing or leaving it asks once more,
- * as Sync does ("Pair Folders"); publishing one asks as Sharing does
- * ("Change Network Settings"), since it may turn on File Sharing.
+ * as Sync does ("Pair Folders"); publishing or unpublishing one asks as
+ * Sharing does ("Change Network Settings"), since it changes what the
+ * desktop shows its neighbors. Every letter the calendar sends as the user
+ * (invitations, updates, cancellations, answers, proposed times, share
+ * cards) asks as Mail does ("Send Mail as You"), and Find a Time's signed
+ * requests ask as signing does ("Sign as You").
  *
  * @example
  * ```wren

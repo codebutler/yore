@@ -316,14 +316,21 @@ export class CalendarBook {
     const me = await core.me();
     if (parent?.organizer && parent.organizer !== me.pubkey) {
       const { dtStart, dtEnd } = formTimes(form, parent.dtStart);
-      if (dtStart !== parent.dtStart || dtEnd !== parent.dtEnd)
+      if (dtStart !== parent.dtStart || dtEnd !== parent.dtEnd) {
+        // A proposal is a letter to the organizer, signed as the user.
+        await checkProgramMay(this.#program, "mail");
         await core.sendCounter(parent, dtStart, dtEnd);
+      }
       await core.update(parent.id, {
         privateNote: form.privateNote,
         showTitleToBuddies: form.showTitleToBuddies,
       });
       return parent.id;
     }
+    // Invitations, updates and cancellations are letters signed as the
+    // user: ask before anything is written, so a refusal changes nothing.
+    if ((form.calendarId || "mine") === "mine" && (form.people.length || parent?.attendees?.length))
+      await checkProgramMay(this.#program, "mail");
     const data = collectForm(form, parent, core.now());
     const destination = data.calendarId;
     delete (data as { calendarId?: string }).calendarId;
@@ -387,6 +394,8 @@ export class CalendarBook {
     const parent = core.event(id);
     if (!parent) return;
     if (parent.readOnly) throw new YoreError("A subscribed event cannot be deleted.", "READ_ONLY");
+    // Telling the people invited is a letter signed as the user.
+    if (parent.attendees?.length) await checkProgramMay(this.#program, "mail");
     if (parent.recur && occurrence && !series) {
       const exdates = Array.isArray(parent.exdates) ? [...parent.exdates] : [];
       if (!exdates.includes(occurrence)) exdates.push(occurrence);
@@ -404,7 +413,10 @@ export class CalendarBook {
   /** Answers an invitation the user holds: "accepted" or "declined". */
   async respond(id: string, status: "accepted" | "declined"): Promise<void> {
     const event = this.#core.event(id);
-    if (event) await this.#core.respond(event, status);
+    if (!event) return;
+    // The answer is a letter to the organizer, signed as the user.
+    await checkProgramMay(this.#program, "mail");
+    await this.#core.respond(event, status);
   }
 
   /** The versions of event `id` two desktops saved at once (each once). */
@@ -534,8 +546,10 @@ export class CalendarBook {
       if (!/^[a-f0-9]{64}$/.test(key))
         throw new YoreError("That Mail address must be 64 hexadecimal characters.", "BAD_ARGS");
     if (!keys.length) return;
-    // A share link is the calendar's key: making one pairs the folder.
+    // A share link is the calendar's key: making one pairs the folder. Each
+    // card is a YorePost letter signed as the user.
     await checkProgramMay(this.#program, "sync");
+    await checkProgramMay(this.#program, "mail");
     await this.#core.shareWith(id, keys);
   }
 
@@ -578,6 +592,8 @@ export class CalendarBook {
 
   /** Stops publishing calendar `id` (its published file moves to the Trash). */
   async stopPublishing(id: string): Promise<void> {
+    // It changes what this desktop shows its neighbors, as publishing does.
+    await checkProgramMay(this.#program, "network");
     await this.#core.stopPublishing(id);
   }
 
@@ -686,6 +702,9 @@ export class CalendarBook {
     const me = await this.#core.me();
     const keys = form.people.map((p) => p.pubkey).filter((key) => key !== me.pubkey);
     this.#answers = {};
+    if (!keys.length) return;
+    // Each request goes out signed as the user.
+    await checkProgramMay(this.#program, "sign");
     this.#answers = await this.#core.ask(keys, start.getTime(), addDays(start, 14).getTime());
   }
 

@@ -21,23 +21,26 @@ function setup() {
 }
 
 /** A new event's form on `day`, 09:00 to 10:00, with `people` invited. */
-function draft(book: ReturnType<typeof setup>["book"], people: EventForm["people"]): EventForm {
-  const form = book.draft(day).form;
+async function draft(
+  book: ReturnType<typeof setup>["book"],
+  people: EventForm["people"],
+): Promise<EventForm> {
+  const form = (await book.draft(day)).form;
   return { ...form, title: "Review", startTime: "09:00", endTime: "10:00", people };
 }
 
 test("a new event with invitees sends each of them an invitation", async () => {
   const { memory, book } = setup();
-  const id = await book.save(draft(book, [bob, cy]));
+  const id = await book.save(await draft(book, [bob, cy]));
   expect(memory.sent()).toEqual([{ kind: "invite", eventId: id, to: [bob.pubkey, cy.pubkey] }]);
   book.close();
 });
 
 test("changing what invitees see sends an update and advances the sequence", async () => {
   const { memory, book } = setup();
-  const id = await book.save(draft(book, [bob, cy]));
+  const id = await book.save(await draft(book, [bob, cy]));
   const before = memory.core.event(id)?.sequence ?? 0;
-  const editor = book.edit(id, 0);
+  const editor = await book.edit(id, 0);
   if (!editor) throw new Error("the event was not saved");
   await book.save({ ...editor.form, title: "Design review" });
   const updates = memory.sent().filter((letter) => letter.kind === "update");
@@ -48,8 +51,8 @@ test("changing what invitees see sends an update and advances the sequence", asy
 
 test("a private note changes nothing invitees see: no letter, no new sequence", async () => {
   const { memory, book } = setup();
-  const id = await book.save(draft(book, [bob]));
-  const editor = book.edit(id, 0);
+  const id = await book.save(await draft(book, [bob]));
+  const editor = await book.edit(id, 0);
   if (!editor) throw new Error("the event was not saved");
   const sent = memory.sent().length;
   await book.save({ ...editor.form, privateNote: "bring slides" });
@@ -60,8 +63,8 @@ test("a private note changes nothing invitees see: no letter, no new sequence", 
 
 test("a removed invitee gets a cancellation", async () => {
   const { memory, book } = setup();
-  const id = await book.save(draft(book, [bob, cy]));
-  const editor = book.edit(id, 0);
+  const id = await book.save(await draft(book, [bob, cy]));
+  const editor = await book.edit(id, 0);
   if (!editor) throw new Error("the event was not saved");
   await book.save({
     ...editor.form,
@@ -73,7 +76,7 @@ test("a removed invitee gets a cancellation", async () => {
 
 test("deleting an event cancels it for everyone invited", async () => {
   const { memory, book } = setup();
-  const id = await book.save(draft(book, [bob, cy]));
+  const id = await book.save(await draft(book, [bob, cy]));
   await book.remove(id, 0, true);
   expect(memory.sent()).toContainEqual({
     kind: "cancel",
@@ -105,7 +108,7 @@ test("an attendee who moves the time proposes it to the organizer instead", asyn
     "mine",
   );
   if (!held) throw new Error("the invitation was not stored");
-  const editor = book.edit(held.id, 0);
+  const editor = await book.edit(held.id, 0);
   if (!editor) throw new Error("the invitation is missing");
   expect(editor.attendeeCopy).toBe(true);
   await book.save({ ...editor.form, startTime: "11:00", endTime: "12:00" });

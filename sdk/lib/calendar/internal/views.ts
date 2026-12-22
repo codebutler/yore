@@ -136,7 +136,7 @@ export interface AgendaValue {
 }
 
 function keyOf(event: CalEvent): string {
-  return `${String(event.parentId ?? event.id ?? "")}:${String(event.originalStart ?? event.dtStart)}`;
+  return `${event.parentId ?? event.id ?? ""}:${String(event.originalStart ?? event.dtStart)}`;
 }
 
 /** The chip an occurrence shows as. */
@@ -146,7 +146,7 @@ export function chipFor(event: CalEvent, timed: boolean): ChipValue {
   const shared = typeof event.calendarId === "string" && event.calendarId !== "mine";
   return {
     key: keyOf(event),
-    eventId: String(event.parentId ?? event.id ?? ""),
+    eventId: event.parentId ?? event.id ?? "",
     occurrence: event.recur ? (event.originalStart ?? event.dtStart) : 0,
     label,
     tooltip:

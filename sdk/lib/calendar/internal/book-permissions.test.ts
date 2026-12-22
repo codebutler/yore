@@ -26,7 +26,7 @@ const stranger = () => makeProgram({ title: "Script", path: "", end() {} });
 test("publishing asks an unshipped program before it touches File Sharing", async () => {
   asked.length = 0;
   const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
-  await expect(book.publish("mine", false, false)).rejects.toThrow();
+  expect(await book.publish("mine", false, false).catch((e: unknown) => e)).toBeInstanceOf(Error);
   expect(asked).toEqual(["Change Network Settings"]);
   book.close();
 });
@@ -43,7 +43,7 @@ test("sharing, joining, stopping and leaving ask an unshipped program to pair fo
   for (const call of calls) {
     asked.length = 0;
     const book = bookFor(memoryCalendar(() => 0, me).core, undefined, stranger());
-    await expect(call(book)).rejects.toThrow();
+    expect(await call(book).catch((e: unknown) => e)).toBeInstanceOf(Error);
     expect(asked).toEqual(["Pair Folders"]);
     book.close();
   }

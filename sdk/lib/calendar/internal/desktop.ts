@@ -319,14 +319,18 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     remove: (id) => deleteEvent(id),
     move: (id, calendarId) => moveEventToCalendar(id, calendarId),
     resolveConflict: (id, path) => resolveConflict(id, path),
-    sendInvite: (event, people) => sendInvite(event, people),
+    // sendInvite logs a letter that fails for one person; the save itself
+    // does not fail over it, as in the native app.
+    sendInvite: async (event, people) => {
+      await sendInvite(event, people);
+    },
     sendUpdate: (event, excluded, previous) => sendUpdate(event, excluded, previous),
     sendCancel: (event) => sendCancel(event),
     sendCancelTo: (event, removed, sequence) => sendCancelTo(event, removed, sequence),
     sendCounter: (event, dtStart, dtEnd) => sendCounter(event, dtStart, dtEnd),
     respond: (event, status) => respondToHeldEvent(event, status),
     openRoom,
-    async people(): Promise<CorePerson[]> {
+    people(): Promise<CorePerson[]> {
       const people = new Map<string, CorePerson & { lastSeen: number }>();
       for (const peer of mailPeers())
         people.set(peer.pubkey, {
@@ -342,14 +346,16 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
           online: buddy.status !== "offline",
           lastSeen: buddy.ts,
         });
-      return [...people.values()]
-        .sort(
-          (a, b) =>
-            Number(b.online) - Number(a.online) ||
-            b.lastSeen - a.lastSeen ||
-            a.pubkey.localeCompare(b.pubkey),
-        )
-        .map(({ pubkey, name, online }) => ({ pubkey, name, online }));
+      return Promise.resolve(
+        [...people.values()]
+          .sort(
+            (a, b) =>
+              Number(b.online) - Number(a.online) ||
+              b.lastSeen - a.lastSeen ||
+              a.pubkey.localeCompare(b.pubkey),
+          )
+          .map(({ pubkey, name, online }) => ({ pubkey, name, online })),
+      );
     },
     audience: () => getAudience(),
     setAudience(value) {

@@ -158,7 +158,7 @@ test("a source that fails is tried again with the next letter", async () => {
   });
   const letter = await signed(alice, { kind });
   const mailbox = { letters: { r: letter }, filed: { r: filedAs("received", letter) } };
-  await expect(cardFor(mailbox, "r")).rejects.toThrow("offline");
+  expect(String(await cardFor(mailbox, "r").catch((e: unknown) => e))).toContain("offline");
   expect(await cardFor(mailbox, "r")).toBe(true);
   expect(loads).toBe(2);
 });

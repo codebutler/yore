@@ -139,7 +139,6 @@ windows:
           Click: miniPrevClick
         props:
           ariaLabel: "Previous month"
-          focusOnPress: false
           iconName: "chevron-left"
           look: "tool"
           text: ""
@@ -168,7 +167,6 @@ windows:
           Click: miniNextClick
         props:
           ariaLabel: "Next month"
-          focusOnPress: false
           iconName: "chevron-right"
           look: "tool"
           text: ""
@@ -527,7 +525,6 @@ windows:
           checked: "!hidden.value.contains(item.id)"
         props:
           ariaLabel: "Show this calendar"
-          focusOnPress: false
           text: ""
       - id: c_calSwatch
         type: Box
@@ -643,7 +640,6 @@ windows:
           checked: "shownCategories.value.contains(item.key)"
         props:
           ariaLabel: "Show this category"
-          focusOnPress: false
           text: ""
       - id: c_catSwatch
         type: Box
@@ -848,6 +844,9 @@ windows:
         tabIndex: 51
         parent: c_weeks
         props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
           flow: "grid"
           gridColumns: 7
           widthSizing: "fill"
@@ -864,7 +863,7 @@ windows:
           background: "CalendarView.dayFill(item.days[0])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -985,7 +984,7 @@ windows:
           background: "CalendarView.dayFill(item.days[1])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -1106,7 +1105,7 @@ windows:
           background: "CalendarView.dayFill(item.days[2])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -1227,7 +1226,7 @@ windows:
           background: "CalendarView.dayFill(item.days[3])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -1348,7 +1347,7 @@ windows:
           background: "CalendarView.dayFill(item.days[4])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -1469,7 +1468,7 @@ windows:
           background: "CalendarView.dayFill(item.days[5])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -1590,7 +1589,7 @@ windows:
           background: "CalendarView.dayFill(item.days[6])"
         props:
           borderColor: "foreground@0.12"
-          borderEdges: "right bottom"
+          borderEdges: "right"
           bordered: true
           flow: "column"
           gap: 1
@@ -4078,6 +4077,7 @@ windows:
         // A repeating event asks whether this occurrence or the series goes.
         deleteClick(e as PressSample(of Button)) {
           var value = editor.value
+          if (value == null) return
           var form = value.form
           if (value.recurring && form.occurrence != 0) {
             var choice = Dialog.show("Delete only this occurrence, or every occurrence of the event?", {"title": "Delete event", "buttons": ["Only This One", "All of Them", "Cancel"]})
@@ -4593,7 +4593,7 @@ windows:
 
         sendClick(e as PressSample(of Button)) {
           var keys = chosen.value.toList
-          var key = manualKey.value.trim().lower
+          var key = manualKey.value.trim()
           if (key != "") {
             if (!CalendarView.isMailKey(key)) {
               Dialog.alert("That Mail address must be 64 hexadecimal characters.", {"title": "Share Calendar"})
@@ -5030,9 +5030,15 @@ modules:
       // The program's one calendar, opened the first time a form or a verb
       // needs it; it closes when the program ends.
       class Cal {
+        __book as CalendarBook or Null
+
         static book as CalendarBook {
-          if (__book == null) __book = Calendar.open()
-          return __book
+          var book = __book
+          if (book == null) {
+            book = Calendar.open()
+            __book = book
+          }
+          return book
         }
       }
 
@@ -5073,7 +5079,7 @@ modules:
         static isMailKey(key as String) as Bool {
           if (key.count != 64) return false
           for (c in key) {
-            if (!"0123456789abcdef".contains(c)) return false
+            if (!"0123456789abcdefABCDEF".contains(c)) return false
           }
           return true
         }
@@ -5550,7 +5556,7 @@ tests:
 
       Testie.test("The month") {|it|
         it.should("show an event added by a verb on its day") {
-          var form = TestRun.open("CalendarWindow")
+          TestRun.open("CalendarWindow")
           var id = TestRun.tell("addEvent", {"title": "Lunch with Ada", "start": "2003-06-11T12:00"})
           Expect.value(id is String).toEqual(true)
           var found = Cal.book.eventsBetween("2003-06-11T00:00", "2003-06-12T00:00")
@@ -5608,6 +5614,7 @@ tests:
             "weekdays": [], "ends": "never", "until": form.until, "count": "10", "people": [], "meeting": false,
             "showTitleToBuddies": false, "occurrence": 0})
           var saved = Cal.book.edit(id, 0)
+          if (saved == null) Fiber.abort("the event was not saved")
           Expect.value(saved.form.title).toEqual("Standup")
           Expect.value(saved.isNew).toEqual(false)
         }

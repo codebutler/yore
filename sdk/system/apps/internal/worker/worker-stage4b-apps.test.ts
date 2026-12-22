@@ -13,10 +13,6 @@ import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
-import {
-  bindServiceStorageHost,
-  type ServiceStorageTransaction,
-} from "../../../../platform/service-storage-host.ts";
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import { spawnAppWorker } from "./app-worker-client.ts";
@@ -416,51 +412,6 @@ function createTestDesktop(app: string, vfs: MemoryVfs): TestDesktop {
       env.dispose();
     },
   };
-}
-
-function makeMemoryServiceStorage() {
-  const dbs = new Map<string, Map<string, Map<string, unknown>>>();
-  const storeMap = (db: string, store: string): Map<string, unknown> => {
-    let dbMap = dbs.get(db);
-    if (!dbMap) {
-      dbMap = new Map();
-      dbs.set(db, dbMap);
-    }
-    let map = dbMap.get(store);
-    if (!map) {
-      map = new Map();
-      dbMap.set(store, map);
-    }
-    return map;
-  };
-  return bindServiceStorageHost({
-    async transaction(database, _stores, _mode, operation) {
-      const tx: ServiceStorageTransaction = {
-        get: (store, key) => Promise.resolve(storeMap(database, store).get(key) ?? null),
-        put: (store, key, value) => {
-          storeMap(database, store).set(key, structuredClone(value));
-          return Promise.resolve();
-        },
-        delete: (store, key) => {
-          storeMap(database, store).delete(key);
-          return Promise.resolve();
-        },
-        clear: (store) => {
-          storeMap(database, store).clear();
-          return Promise.resolve();
-        },
-        entries: (store, prefix) => {
-          const out: [string, unknown][] = [];
-          for (const [k, v] of storeMap(database, store)) {
-            if (prefix === undefined || k.startsWith(prefix)) out.push([k, structuredClone(v)]);
-          }
-          out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-          return Promise.resolve(out);
-        },
-      };
-      return operation(tx);
-    },
-  });
 }
 
 test("apps/omnia preserves CancelError, loads a VFS corpus disc, and handles openUrl in a real worker", async () => {

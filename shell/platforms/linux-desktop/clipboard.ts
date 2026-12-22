@@ -51,7 +51,9 @@ export function createLinuxClipboard(
           count = readSync(from, room);
         } catch (error) {
           if ((error as { code?: unknown }).code !== "EAGAIN") return null;
-          if (!(yield)) return null;
+          // On its own: the browser's transpiler refuses a bare `(yield)`.
+          const more = yield;
+          if (!more) return null;
           continue;
         }
         if (count === 0) break;

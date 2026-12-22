@@ -81,6 +81,13 @@ import { createIosInput } from "./input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
 import type { NativeLoopWait } from "../../../sdk/platform/native/skia/objects.ts";
+import { installTimerTrace, type TimerGlobals } from "../../../sdk/platform/timer-trace.ts";
+import { enableTurnWatch, takeTurnWatch } from "../../../sdk/platform/turn-watch.ts";
+import {
+  installSkiaPerformance,
+  skiaFrameProfiler,
+} from "../../../sdk/platform/renderer/skia-performance.ts";
+import { createIosTurnDebug } from "./turn-debug.ts";
 
 /** The screen as the window last read it, for the mobile host's layout
  *  decision (bindings.ts). */
@@ -109,6 +116,23 @@ const LAYOUT_DEBUG = process.env["YORE_IOS_LAYOUT_DEBUG"] === "1";
 /** `YORE_IOS_LOOP=poll`: no native idle wait (the A/B's control). */
 const POLL_LOOP = process.env["YORE_IOS_LOOP"] === "poll";
 const LOOP_DEBUG = process.env["YORE_IOS_LOOP_DEBUG"] === "1";
+/** `YORE_IOS_TURN_DEBUG=<ms>`: each turn at least that long, split into
+ *  input, the scheduler's frame and a redraw, with the turn watch's counts
+ *  and the Skia frame's phases, as `[ios-turn]` (turn-debug.ts). */
+const TURN_DEBUG_MS = Number(process.env["YORE_IOS_TURN_DEBUG"] ?? "") || 0;
+/** `YORE_TIMER_DEBUG=1`: a line a second counting the runtime's timer fires
+ *  by the stack that made each timer, as `[timer-trace]` — what wakes an
+ *  idle desktop (timer-trace.ts). Installed as this module loads, before the
+ *  desktop starts. `YORE_TIMER_DEBUG_FRAMES` keeps more frames (default 4). */
+if (process.env["YORE_TIMER_DEBUG"] === "1")
+  installTimerTrace({
+    globals: globalThis as unknown as TimerGlobals,
+    now: () => performance.now(),
+    log: (line) => {
+      console.error(line);
+    },
+    frames: Number(process.env["YORE_TIMER_DEBUG_FRAMES"] ?? "") || 4,
+  });
 /** `YORE_IOS_INPUT_DEBUG=1` also traces each change of the text-input
  *  session the turn asks for: active or not, and its keyboard traits. */
 const TEXT_INPUT_DEBUG = process.env["YORE_IOS_INPUT_DEBUG"] === "1";
@@ -616,9 +640,11 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       session.signal.removeEventListener("abort", wakeOnAbort);
     });
     const loopTrace = LOOP_DEBUG ? createIosLoopTrace(idleWait) : null;
+    const turnDebug = TURN_DEBUG_MS > 0 ? createTurnDebug(TURN_DEBUG_MS) : null;
     stopTicker();
     let quit = false;
     while (!quit && !restart.signal.aborted && !session.signal.aborted) {
+      turnDebug?.begin();
       if (start.failure) throw start.failure.error;
       const next = peer.poll();
       preferences.updateOs(next);
@@ -670,12 +696,16 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         }
         input.dispatch(event);
       }
+      turnDebug?.mark("events");
       // Drawing waits while iOS has the app in the background.
       if (!hidden) {
         // A frame the screen refused is drawn again once a slot is free.
         if (status.inFlight < 2 && takeUnshown()) host.drawNow();
+        turnDebug?.mark("redraw");
         advance();
+        turnDebug?.mark("advance");
       } else previousTime = performance.now();
+      turnDebug?.end();
       const due = scheduler.nextDue();
       // In the background nothing is drawn, so a frame stays due: that is no
       // reason to spin. Turn slowly until iOS shows the app again (input
@@ -728,6 +758,28 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       }
     }
   }
+}
+
+/** `YORE_IOS_TURN_DEBUG`: the turn watch and the Skia frame profile feed it. */
+function createTurnDebug(thresholdMs: number) {
+  enableTurnWatch();
+  // Installed first: the install reads the storage key and would turn the
+  // profiler back off if the first frame installed it after this.
+  installSkiaPerformance();
+  skiaFrameProfiler.enabled = true;
+  return createIosTurnDebug({
+    thresholdMs,
+    now: () => performance.now(),
+    log: (line) => {
+      console.error(line);
+    },
+    takeTurn: takeTurnWatch,
+    takeFrames: () => {
+      const frames = skiaFrameProfiler.frames();
+      skiaFrameProfiler.reset();
+      return frames;
+    },
+  });
 }
 
 /** `YORE_IOS_LOOP_DEBUG=1`: a line a second about the run loop. */

@@ -282,6 +282,21 @@ export function packagedWorkers(
     throw new Error(
       `Cannot read ${entries.join(", ")}'s import graph:\n${own.failures.join("\n")}`,
     );
+  /** A vendored module the program runs as code (an engine's glue it
+   *  imports, a program a worker runs): the workers it starts by a name the
+   *  build can read (Emscripten's pthreads, the glue itself) are programs,
+   *  and the files it names that exist are staged. Its own graph is not
+   *  read; a start it makes by a computed name, and a name it tries in
+   *  case another is missing (ghostty's "../ghostty-vt.wasm"), are the
+   *  engine's own business. */
+  const readVendoredCode = (file: string) => {
+    const source = readFileSync(join(root, file), "utf8");
+    if (!source.includes("import.meta")) return;
+    for (const program of readWorkerStarts(file, source, root, starts).programs)
+      programs.add(program);
+    for (const other of urlsIn(file, source, root).others)
+      if (existsSync(join(root, other)) && statSync(join(root, other)).isFile()) files.add(other);
+  };
   // A forwarder found in one file makes callers in files already read
   // starts too, so the reading repeats until it finds nothing new.
   for (;;) {
@@ -291,7 +306,11 @@ export function packagedWorkers(
     const workers = [...alsoRead, ...programs];
     if (workers.length) for (const file of valueGraph(workers, root).files) graph.add(file);
     for (const file of graph) {
-      if (trusted(file) || !MODULE.test(file)) continue;
+      if (!MODULE.test(file)) continue;
+      if (trusted(file)) {
+        if (file.startsWith("vendor/")) readVendoredCode(file);
+        continue;
+      }
       const source = readFileSync(join(root, file), "utf8");
       const reading = readWorkerStarts(file, source, root, starts);
       for (const program of reading.programs) programs.add(program);

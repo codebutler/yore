@@ -24,6 +24,7 @@ import {
   createServicer,
   OP,
   DATA_OFFSET,
+  SyncVfsClient,
 } from "./futex.ts";
 import { MemVfs, toAsyncVfs, ERRNO } from "./internal/wasi/sync-vfs.ts";
 
@@ -532,6 +533,79 @@ describe("futex bridge end-to-end (real Worker + SAB + Atomics)", () => {
     expect(mem.stat("/Home/sub")).toEqual({ type: "dir", size: 0 });
     expect(mem.stat("/Home/new.txt")).toBeNull();
   }, 15000);
+});
+
+describe("SyncVfsClient.write", () => {
+  test("a write larger than one round leaves room for the path in each", () => {
+    // A guest write can be any size; one round carries the path and the data
+    // in the same region. Executor's first boot wrote its System resource fork
+    // in capacity-sized chunks, and every one failed EMSGSIZE by the path's
+    // length: the System file was empty and the Mac never started.
+    const client = new SyncVfsClient(createSab(64), { onGo: () => {} });
+    expect(client.capacity).toBe(64);
+    const rounds: Array<{ path?: string; offset?: number; argLen?: number }> = [];
+    Reflect.set(
+      client,
+      "_round",
+      (_op: number, args: { path?: string; offset?: number; argLen?: number }) => {
+        const v = viewsOf(createSab(64));
+        encodeRequest(v, OP.WRITE, args);
+        rounds.push({ path: args.path, offset: args.offset, argLen: args.argLen });
+        return { status: 0, wrote: args.argLen ?? 0, bytes: new Uint8Array(0) };
+      },
+    );
+    const path = "/System Folder/%System"; // 22 bytes
+    expect(client.write(path, 100, new Uint8Array(100))).toBe(100);
+    expect(rounds).toEqual([
+      { path, offset: 100, argLen: 42 },
+      { path, offset: 142, argLen: 42 },
+      { path, offset: 184, argLen: 16 },
+    ]);
+    expectCode(() => client.write("x".repeat(64), 0, new Uint8Array(1)), "EMSGSIZE");
+  });
+});
+
+describe("SyncVfsClient rounds", () => {
+  test("a wake before the servicer answers is not the answer", () => {
+    // Atomics.wait returns on any notify of the turn slot. On iOS one came
+    // with the turn still the servicer's, and the client decoded its own
+    // request path as the reply. A servicer that notifies first and answers
+    // later must still be read only once it has answered.
+    const sab = createSab(256);
+    const servicer = new Worker(
+      URL.createObjectURL(
+        new Blob(
+          [
+            `onmessage = ({ data: sab }) => {
+               const ctrl = new Int32Array(sab, 0, ${String(DATA_OFFSET / 4)});
+               const data = new Uint8Array(sab, ${String(DATA_OFFSET)});
+               while (Atomics.load(ctrl, 0) !== 1) Atomics.wait(ctrl, 0, 0, 5);
+               setTimeout(() => {
+                 Atomics.notify(ctrl, 0); // a wake, not an answer
+                 setTimeout(() => {
+                   const reply = new TextEncoder().encode('{"type":"file","size":3}');
+                   data.set(reply);
+                   ctrl[2] = 0;
+                   ctrl[4] = reply.length;
+                   Atomics.store(ctrl, 0, 0);
+                   Atomics.notify(ctrl, 0);
+                 }, 40);
+               }, 40);
+             };`,
+          ],
+          { type: "application/javascript" },
+        ),
+      ),
+    );
+    servicer.postMessage(sab);
+    try {
+      const client = new SyncVfsClient(sab, { onGo: () => {} });
+      expect(client.stat("/System Folder/System")).toEqual({ type: "file", size: 3 });
+      expect(client.lastRound?.earlyWakes).toBe(1);
+    } finally {
+      servicer.terminate();
+    }
+  });
 });
 
 describe("OP.MOVE (servicer, no worker)", () => {

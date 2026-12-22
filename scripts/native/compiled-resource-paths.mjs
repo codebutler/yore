@@ -3,6 +3,7 @@ import ts from "typescript-api";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, posix, relative, sep } from "node:path";
+import { isRelativeReference } from "./scriptc/standalone/module-urls.ts";
 import { modulePath } from "./scriptc/standalone/painter-program-path.ts";
 
 // Bundling changes import.meta.url to the bundle URL. Preserve each source
@@ -50,7 +51,7 @@ import { modulePath } from "./scriptc/standalone/painter-program-path.ts";
       !path ||
       !base ||
       !ts.isStringLiteralLike(path) ||
-      !path.text.startsWith(".") ||
+      !isRelativeReference(path.text) ||
       !ts.isPropertyAccessExpression(base) ||
       !ts.isMetaProperty(base.expression) ||
       base.name.text !== "url"

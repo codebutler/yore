@@ -39,6 +39,22 @@ test("a URL naming a compiled module worker names its entry under the module roo
   );
 });
 
+test("a bare name is relative: Emscripten's glue starts its pthreads with its own", () => {
+  const workers = new Map([["vendor/engine/engine.mjs", "worker~vendor~engine~engine.mjs"]]);
+  const source = [
+    'const w = new Worker(new URL("engine.mjs", import.meta.url), { type: "module" });',
+    'const b = new URL("https://example.com/engine.mjs", import.meta.url);',
+  ].join("\n");
+  expect(
+    rewriteResourcePaths(source, "vendor/engine/engine.mjs", "vendor/engine/engine.mjs", workers),
+  ).toBe(
+    [
+      'const w = new Worker(new URL("./worker~vendor~engine~engine.mjs", globalThis[Symbol.for("yore.packaged.modules")]), { type: "module" });',
+      'const b = new URL("https://example.com/engine.mjs", new URL("vendor/engine/engine.mjs", globalThis[Symbol.for("yore.packaged.resources")]).href);',
+    ].join("\n"),
+  );
+});
+
 test("compiled resource paths survive relocation, spaces, workers and executable self-spawn", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-compile-test-")));
   try {

@@ -45,6 +45,14 @@ desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
 
+**Dialogs.** A Yore app asks for a sheet by making a window a modal child of
+another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). It hangs
+from under that window's titlebar and follows it, by the same policy as every
+other Yore sheet (`transient-window-presentation.ts`); the app dims its own
+window. Every other dialog is the window its program made: centred over its
+parent, above it, and with the keyboard while it is modal. GTK 3 says modal
+only through `gtk_shell1`, so that much of it is served.
+
 ## Try it
 
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):
@@ -59,6 +67,17 @@ scripts/native/linux/vm-ssh.sh 'sudo systemctl restart greetd'
 
 `dev-loop.sh [--ffi] [--desktop] [<app> …]` rebuilds in the container and
 installs into the running guest.
+
+Homebrew's QEMU has no GPU for a guest: Mesa draws on the processor there. For
+a GPU, `build-utm.sh` makes a machine for [UTM](https://mac.getutm.app) (5 or
+later) from a copy of the same disk, with the guest powered off:
+
+```sh
+open "$(scripts/native/linux/build-utm.sh)"   # then the play button
+```
+
+`YORE_LINUX_SSH_PORT=2224` points `vm-ssh.sh` at it. The guest's driver there is
+Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs.
 
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.

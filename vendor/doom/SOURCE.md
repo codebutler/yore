@@ -6,7 +6,10 @@ pthread (emscripten `-sPROXY_TO_PTHREAD`) so a busy guest never janks the
 desktop (issue #280). Built with `vendor/doom/build.sh`.
 
 - Upstream: https://github.com/cloudflare/doom-wasm.git
-- Builder:  emcc 3.1.69
+- Commit: `65e0d3ae2ffa604155eebd96ed40da6567bd08f4` (pinned in `build.sh`)
+- Builder:  emcc 3.1.69. Rebuilt 2026-12-22 with `vendor/prefix-map-clang.sh`, so
+  the debug info and SDL's `__FILE__` strings no longer name the build machine;
+  every function kept its length.
 - Engine flags: `-sUSE_PTHREADS=1 -sPROXY_TO_PTHREAD=1 -sPTHREAD_POOL_SIZE=4
   -sMODULARIZE=1 -sEXPORT_NAME=createDoomModule -sSAFE_HEAP=0`,
   `EXPORTED_RUNTIME_METHODS` includes `PThread` (for teardown).
@@ -68,14 +71,16 @@ old main-thread build applied at runtime have to be baked in:
 ## Reproduce
 
 ```
-# one-time: the build needs a writable emscripten cache (the system one is
-# FROZEN_CACHE + root-owned):
-cp -a /usr/share/emscripten/cache /tmp/emcache
-export EM_CACHE=/tmp/emcache EM_FROZEN_CACHE=0
+# one-time: a fresh, writable emscripten cache. Its libraries are built through
+# the same wrapper (an old cache keeps the paths it was built with), and the
+# SDL2 port must be there before build.sh, which patches it:
+export EM_CACHE=$HOME/.cache/doom-emcache EM_FROZEN_CACHE=0
+mkdir -p "$EM_CACHE"
+EM_COMPILER_WRAPPER=$PWD/vendor/prefix-map-clang.sh PREFIX_MAPS="$EM_CACHE=/emscripten/cache" \
+  embuilder build sdl2-mt sdl2_net sdl2_mixer
 
-# apply the source patches to a doom-wasm checkout, copy the shell, build:
+# apply the source patches to a doom-wasm checkout at the commit above, build:
 git -C <doom-wasm> apply vendor/doom/offthread-proxy.patch
-cp vendor/doom/emshell.html <doom-wasm>/emshell.html
 DOOM_WASM_SRC=<doom-wasm> vendor/doom/build.sh   # runs the codemod automatically
 ```
 

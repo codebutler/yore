@@ -1,0 +1,22 @@
+#!/bin/bash
+# Builds the whole Linux desktop in its container (Containerfile), from a clean
+# checkout too:
+#   build.sh
+# The tree a package holds is then at /b/stage in the volume yore-linux-build,
+# where vm-ssh.sh --sync and dev-loop.sh take it from. The native libraries are
+# kept there between builds; the first one builds Skia.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
+image=yore-linux-build:latest
+"$here/scripts/native/linux/base-image.sh"
+docker build -t "$image" -f "$here/scripts/native/linux/Containerfile" "$here/scripts/native/linux"
+docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e JOBS="${JOBS:-4}" "$image" bash -euo pipefail -c '
+  export YORE_LINUX_BUN=/b/bun/bun
+  [ -x "$YORE_LINUX_BUN" ] || { mkdir -p /b/bun; pacman -Sy --noconfirm bun >/dev/null; install -m 755 /usr/bin/bun "$YORE_LINUX_BUN"; }
+  [ -f /b/skia-cache/skia/out/NativeLinux/libskia.a ] || scripts/native/linux/build-skia.sh
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
+  # A tree of its own first: an app that is no longer made leaves nothing behind.
+  rm -rf /b/stage.new
+  "$YORE_LINUX_BUN" scripts/native/package-linux-desktop.mjs --out /b/stage.new --jobs "$JOBS"
+  rm -rf /b/stage
+  mv /b/stage.new /b/stage'

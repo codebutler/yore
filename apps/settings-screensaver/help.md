@@ -14,3 +14,9 @@ to wait before they start.
 
 - Set how long the desktop must sit idle before a saver starts, from a few
   seconds up to half an hour — or **Never** to disable savers.
+
+## Asking for the password
+
+On Yore for Linux a saver can lock the computer. **Ask for the password after
+it has played a minute** is on to begin with; a saver you interrupt sooner
+just goes away. To lock at once, choose **Lock** in the Start menu.

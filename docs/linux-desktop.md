@@ -50,10 +50,11 @@ calling by process, never by a name it was given. Scripting between apps
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):
 
 ```sh
-scripts/native/linux/base-image.sh        # once: Arch Linux ARM, signature checked
+scripts/native/linux/build.sh             # the desktop and its apps, in a container
 scripts/native/linux/build-image.sh       # the guest's disk
 scripts/native/linux/run-vm.sh            # a window; --headless for vm-ctl.py
-scripts/native/linux/vm-ssh.sh            # a shell in it (yore / yore)
+scripts/native/linux/vm-ssh.sh --sync     # puts the desktop in the running guest
+scripts/native/linux/vm-ssh.sh 'sudo systemctl restart greetd'
 ```
 
 `dev-loop.sh [--ffi] [--desktop] [<app> …]` rebuilds in the container and
@@ -64,7 +65,9 @@ screen.
 
 ## Build
 
-Everything is built in a container (`Containerfile`), nothing in the guest:
+Everything is built in a container (`Containerfile`), nothing in the guest.
+`build.sh` does it all, over Arch Linux ARM's own root filesystem
+(`base-image.sh` checks its signature):
 
 1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media`: the
    native libraries, from sources fetched at pinned commits.

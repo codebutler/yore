@@ -26,8 +26,6 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      # Arch Linux ARM's own image, checked against its signature.
-      - run: scripts/native/linux/base-image.sh
       - run: scripts/native/linux/check-desktop.sh "$RUNNER_TEMP/linux-desktop"
       - if: always()
         uses: actions/upload-artifact@v4

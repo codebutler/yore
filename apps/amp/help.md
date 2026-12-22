@@ -20,6 +20,9 @@ A music player with a library, playlists, and a built-in visualizer.
 - Drag the **progress bar** to seek within the current track.
 - The **volume** slider sets the level; the speaker button mutes.
 
+- On Yore for Linux, the play, pause and track keys of your keyboard or
+  headset control Amp too, whichever window is in front.
+
 ## Shuffle and repeat
 
 - **Shuffle** plays the playlist in random order.

@@ -6,9 +6,10 @@ RUN sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
  && (pacman -Rdd --noconfirm linux-firmware 2>/dev/null || true) \
  && pacman -Syu --noconfirm --needed \
       mkinitcpio sudo greetd greetd-tuigreet seatd mesa weston foot grim wtype wl-clipboard \
-      xorg-xwayland firefox dbus polkit udisks2 upower networkmanager \
-      pipewire pipewire-pulse wireplumber ffmpeg fuse3 fontconfig ttf-liberation xdg-utils xdg-user-dirs \
-      xdg-desktop-portal shared-mime-info hicolor-icon-theme libinput libxkbcommon poppler-glib \
+      xwayland-satellite xorg-xwayland firefox dbus polkit udisks2 upower networkmanager \
+      pipewire pipewire-pulse wireplumber ffmpeg fuse3 fontconfig ttf-liberation noto-fonts-cjk \
+      fcitx5 fcitx5-chinese-addons fcitx5-gtk xdg-utils xdg-user-dirs \
+      xdg-desktop-portal shared-mime-info hicolor-icon-theme libinput libxkbcommon \
  && pacman -Scc --noconfirm
 # The console and SSH user. The archive's own accounts have published
 # passwords, so they are removed or locked.

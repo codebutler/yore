@@ -88,6 +88,7 @@ export const DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE: DesktopKeyboardIngress = Obje
 
 /** Exact measurement of one root generation. */
 export interface DesktopInputFrameReceipt {
+  /** Where the root can take the pointer: its frame and its input margins. */
   readonly rect: Rect;
   readonly visible: boolean;
   /** Exact retained hit within the root; a pass-through overlay can occupy

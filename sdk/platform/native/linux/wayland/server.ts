@@ -87,6 +87,15 @@ export type WaylandServerEvent =
       readonly maxWidth: number;
       readonly maxHeight: number;
     }
+  | {
+      /** How far past each side of its window a program takes the pointer. */
+      readonly type: "reach";
+      readonly id: number;
+      readonly left: number;
+      readonly top: number;
+      readonly right: number;
+      readonly bottom: number;
+    }
   | { readonly type: "destroyed"; readonly id: number }
   | { readonly type: "cursor"; readonly name: string }
   | ({
@@ -308,6 +317,8 @@ export function decodeWaylandEvent(
         maxWidth: v(6),
         maxHeight: v(7),
       };
+    case 28:
+      return { type: "reach", id, left: v(4), top: v(5), right: v(6), bottom: v(7) };
     case 11:
       return { type: "resize", id, edges: v(4) };
     case 12:

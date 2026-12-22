@@ -610,7 +610,7 @@ export async function createSkiaDesktopEnvironment(
         measure: () => {
           if (disposed || record.state !== "live" || tree.stopped)
             throw new Error("Skia desktop input root is not live");
-          const rect = Object.freeze({ ...tree.rect(tree.scene.rootId) });
+          const rect = Object.freeze({ ...renderer.inputRect(tree) });
           // A window held back from its first frame is not on screen yet:
           // input passes to what is.
           const visible = tree.visible && !tree.firstPaintHeld;

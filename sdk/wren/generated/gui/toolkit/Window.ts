@@ -589,6 +589,12 @@ export const Window = defineClass("Window", {
                 "WindowContentSizeLimits",
               ),
             ),
+            inputMargins: t.optional(
+              t.record(
+                { left: t.num, top: t.num, right: t.num, bottom: t.num },
+                "WindowInputMargins",
+              ),
+            ),
           },
           "WindowFrameAppearance",
         ),

@@ -160,6 +160,7 @@ import type {
   WindowFramePositionClamp,
   WindowFrameBooleanSource,
   WindowContentSizeLimits,
+  WindowInputMargins,
   WindowFrameAppearance,
 } from "./window-frame-contract.ts";
 import {
@@ -1195,6 +1196,7 @@ const SKIA_FRAME_APPEARANCE: Record<keyof WindowFrameAppearance, true> = {
   iconPixels: true,
   taskLabel: true,
   contentSizeLimits: true,
+  inputMargins: true,
 };
 
 export interface SkiaLayoutProvider {
@@ -1245,6 +1247,7 @@ export class SkiaTree {
   mobileClusterSeparator: "subtle" | "strong" | null | undefined = undefined;
   /** Guest content-size limits the resize grip keeps to (appearance). */
   contentSizeLimits: WindowContentSizeLimits | null = null;
+  inputMargins: WindowInputMargins | null = null;
   pointerLockCanvas: WidgetId | null = null;
   readonly images: SkiaImages;
   /** Mask sources by widget; native artwork is shared by source. */
@@ -10105,6 +10108,15 @@ export class SkiaWidgetRenderer
     // Keep every new hit input here and in #containsSelf in sync with
     // hitUnchangedOutsideChanges; its spatial reuse skips this walk.
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
+    // A point in its margins is what is at the edge of its frame there.
+    const margins = tree.inputMargins;
+    if (margins && tree.layout.has(tree.scene.rootId)) {
+      const { left, top, right, bottom } = tree.layout.get(tree.scene.rootId).rect;
+      if (x < left && x >= left - margins.left) x = left;
+      else if (x >= right && x < right + margins.right) x = right - 1;
+      if (y < top && y >= top - margins.top) y = top;
+      else if (y >= bottom && y < bottom + margins.bottom) y = bottom - 1;
+    }
     // Below a rolling edge is the desktop. A body rolling up takes no input
     // from the start, as the DOM's goes inert at once.
     const shaded = tree.shadeHeight();
@@ -10291,6 +10303,18 @@ export class SkiaWidgetRenderer
   /** Whether a root has an eligible retained target at a desktop point. The
    * desktop router uses this after the root bounds check, so transparent
    * pass-through surfaces do not mask lower windows. */
+  /** Where a root takes the pointer: its frame, and what it asked past it. */
+  inputRect(tree: SkiaTree): Rect {
+    const rect = tree.rect(tree.scene.rootId);
+    const margins = tree.inputMargins;
+    if (!margins) return rect;
+    const left = rect.left - margins.left;
+    const top = rect.top - margins.top;
+    const right = rect.right + margins.right;
+    const bottom = rect.bottom + margins.bottom;
+    return { ...rect, left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
   pointerHit(tree: SkiaTree, x: number, y: number): boolean {
     return this.#hit(tree, x, y) !== null;
   }
@@ -11259,6 +11283,10 @@ export class SkiaWidgetRenderer
             throw new Error(`Unknown window frame appearance ${key}`);
         if (command.appearance.contentSizeLimits !== undefined)
           tree.contentSizeLimits = command.appearance.contentSizeLimits;
+        if (command.appearance.inputMargins !== undefined) {
+          tree.inputMargins = command.appearance.inputMargins;
+          tree.target.invalidate?.();
+        }
         if (
           command.appearance.mobileClusterSeparator !== undefined &&
           tree.mobileClusterSeparator !== command.appearance.mobileClusterSeparator

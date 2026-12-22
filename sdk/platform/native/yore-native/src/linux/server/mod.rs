@@ -149,6 +149,10 @@ enum Kind {
     Copied = 26,
     /// `[4]` 1: a dialog its parent waits for, 0: not (`dialogs.rs`).
     Modal = 27,
+    /// `[4..8]` how far past its window's left, top, right and bottom a
+    /// toplevel takes the pointer: the edges a client resizes by are in the
+    /// shadow it draws.
+    Reach = 28,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -244,6 +248,8 @@ struct Shown {
     place: Point<i32, Logical>,
     /// Its smallest and largest size, as last said.
     limits: (Size<i32, Logical>, Size<i32, Logical>),
+    /// How far past its window it takes the pointer, as last said.
+    reach: [i32; 4],
     /// Whether the client draws its own frame; none while it has not said.
     own_frame: Option<bool>,
     /// What a layer surface asks, as last said.
@@ -555,6 +561,7 @@ impl State {
                 placing: false,
                 place: Point::default(),
                 limits: (Size::default(), Size::default()),
+                reach: [0; 4],
                 own_frame: None,
                 asked: None,
             },

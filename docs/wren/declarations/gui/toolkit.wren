@@ -127,6 +127,7 @@ record WindowFrameAppearance {
   iconImage as String or Null
   taskLabel as String or Null
   contentSizeLimits as WindowContentSizeLimits or Null
+  inputMargins as WindowInputMargins or Null
 }
 
 record WindowFrameOptions {
@@ -180,6 +181,13 @@ record WindowGeometry {
   width as Num or Null
   height as Num or Null
   zIndex as Num or Null
+}
+
+record WindowInputMargins {
+  left as Num
+  top as Num
+  right as Num
+  bottom as Num
 }
 
 record WindowOptions {

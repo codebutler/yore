@@ -36,7 +36,10 @@ import type {
   WaylandServerEvent,
   WaylandSize,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
-import type { ClientDecoration } from "../../../sdk/platform/renderer/window-frame-contract.ts";
+import type {
+  ClientDecoration,
+  WindowInputMargins,
+} from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
@@ -131,6 +134,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** Its picture is larger than the window: a shadow of its own is around it. */
   spare: boolean;
   limits: { minWidth: number; minHeight: number; maxWidth: number; maxHeight: number };
+  /** How far past its window it takes the pointer. */
+  reach?: WindowInputMargins;
   surface: WaylandSurfaceView | null;
   mounting: boolean;
   /** What it asked of its window before that was made. */
@@ -688,6 +693,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.win = win;
     top.surface = surface;
     win.setContentSizeLimits(top.limits);
+    if (top.reach) win.setInputMargins(top.reach);
     const parent = toplevels.get(top.parent)?.win;
     if (parent && !sheet) belong(top);
     for (const child of toplevels.values())
@@ -1224,6 +1230,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           maxHeight: event.maxHeight,
         });
         return;
+      case "reach": {
+        const { left, top: above, right, bottom } = event;
+        top.reach = { left, top: above, right, bottom };
+        top.win?.setInputMargins(top.reach);
+        return;
+      }
       case "focus-requested":
         top.win?.activate();
         return;

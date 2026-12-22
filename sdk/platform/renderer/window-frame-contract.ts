@@ -319,6 +319,14 @@ export interface WindowContentSizeLimits {
   readonly maxHeight: number;
 }
 
+/** How far past each side of its frame a window takes the pointer, in pixels. */
+export interface WindowInputMargins {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /** Renderer-owned appearance and stacking policy for a mounted window. */
 /** How a window's frame and taskbar button look and stack; a field left out stays as it is. */
 export interface WindowFrameAppearance {
@@ -351,6 +359,12 @@ export interface WindowFrameAppearance {
   readonly taskLabel?: string | null;
   /** Limits the frame's resize grip keeps the content area within (null: none). */
   readonly contentSizeLimits?: WindowContentSizeLimits | null;
+  /**
+   * How far past its frame the window takes the pointer (null: not at all), for one that
+   * draws its own shadow and resizes by it. In the browser's own windows what is drawn past
+   * the frame takes the pointer by itself.
+   */
+  readonly inputMargins?: WindowInputMargins | null;
 }
 
 /** Complete accepted state projected by the semantic Window owner. */

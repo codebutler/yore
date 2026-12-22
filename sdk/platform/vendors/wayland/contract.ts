@@ -1,7 +1,10 @@
 import type { ClientDecoration } from "../../renderer/window-frame-contract.ts";
 import type { WindowGroupPlace } from "../../window-group.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
+import type {
+  WindowContentSizeLimits,
+  WindowInputMargins,
+} from "../../renderer/window-frame-contract.ts";
 import type { WaylandClipboardData } from "./clipboard.ts";
 
 export type { WaylandClipboardData } from "./clipboard.ts";
@@ -40,6 +43,9 @@ export interface WaylandWindow {
   setBacked(on: boolean): void;
   /** The guest's own min/max content size, which the resize grip keeps to. */
   setContentSizeLimits(limits: WindowContentSizeLimits | null): void;
+  /** How far past its frame it takes the pointer: a guest that draws its own
+   *  shadow resizes by edges that are in it. */
+  setInputMargins(margins: WindowInputMargins): void;
   /** `fn` runs as the window becomes active or stops being. */
   onActiveChange(fn: (active: boolean) => void): void;
   /** `fn` runs when the user finishes moving or resizing the frame. */

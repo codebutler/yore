@@ -76,6 +76,8 @@ function rig() {
       frame: () => body.frame,
       setFrame: nothing,
       setContentSizeLimits: nothing,
+      setInputMargins: ({ left, top, right, bottom }) =>
+        calls.push(`reach ${key} ${[left, top, right, bottom].join()}`),
       onActiveChange(listener) {
         listening = listener;
         heard.push(listening);
@@ -765,6 +767,18 @@ test("a window is as large as its program made it for the size it was given", as
   expect(framed).toEqual([]);
   await quiet();
   expect(framed).toEqual(["150x100"]);
+});
+
+test("a window takes the pointer as far into its shadow as its program asks", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  // Said before its window is made, and changed after.
+  say({ type: "reach", id: 1, left: 10, top: 10, right: 10, bottom: 10 });
+  await make();
+  const told = () => calls.splice(0).filter((call) => call.startsWith("reach"));
+  expect(told()).toEqual(["reach wayland-1 10,10,10,10"]);
+  say({ type: "reach", id: 1, left: 0, top: 0, right: 0, bottom: 0 });
+  expect(told()).toEqual(["reach wayland-1 0,0,0,0"]);
 });
 
 test("a window resized by its left edge keeps its picture at the right", async () => {

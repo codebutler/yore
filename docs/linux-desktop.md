@@ -52,6 +52,11 @@ answers with a whole frame although nothing in it changed (`awaited`,
 terminal's whole characters, but a late picture of a size it passed through is
 not taken for that.
 
+A program that draws its own shadow is resized by edges that are in that
+shadow, past its window. How far it takes the pointer there is its input
+region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
+(`inputMargins`), and everything beyond is what lies behind.
+
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps

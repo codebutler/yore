@@ -15,7 +15,8 @@ use smithay::reexports::wayland_server::protocol::wl_shm::Format;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle};
 use smithay::wayland::compositor::{
-    SurfaceData, TraversalAction, with_states, with_surface_tree_upward,
+    RectangleKind, SurfaceAttributes, SurfaceData, TraversalAction, with_states,
+    with_surface_tree_upward,
 };
 use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
@@ -85,6 +86,47 @@ pub fn root_size(surface: &WlSurface) -> Option<(i32, i32)> {
     with_states(surface, |states| {
         view(states).map(|view| (view.dst.w, view.dst.h))
     })
+}
+
+/// How far past the left, top, right and bottom of its window (`geometry`)
+/// the root takes the pointer: its input region, within its `buffer`.
+pub fn reach(
+    surface: &WlSurface,
+    geometry: Rectangle<i32, Logical>,
+    buffer: (i32, i32),
+) -> [i32; 4] {
+    let whole = Rectangle::from_size(buffer.into());
+    let region = with_states(surface, |states| {
+        let mut cached = states.cached_state.get::<SurfaceAttributes>();
+        cached.current().input_region.as_ref().map(|region| {
+            region
+                .rects
+                .iter()
+                .filter(|(kind, _)| matches!(kind, RectangleKind::Add))
+                .map(|(_, rect)| *rect)
+                .reduce(Rectangle::merge)
+                .unwrap_or_default()
+        })
+    });
+    // One that names no region takes it everywhere.
+    past(
+        geometry,
+        region.map_or(Some(whole), |region| region.intersection(whole)),
+    )
+}
+
+fn past(window: Rectangle<i32, Logical>, region: Option<Rectangle<i32, Logical>>) -> [i32; 4] {
+    let Some(region) = region else {
+        return [0; 4];
+    };
+    let (end, last) = (region.loc + region.size, window.loc + window.size);
+    [
+        window.loc.x - region.loc.x,
+        window.loc.y - region.loc.y,
+        end.x - last.x,
+        end.y - last.y,
+    ]
+    .map(|side| side.max(0))
 }
 
 fn view(states: &SurfaceData) -> Option<SurfaceView> {
@@ -318,4 +360,20 @@ pub fn cursor_pixels(surface: &WlSurface) -> Option<(i32, i32, Vec<u8>)> {
         })
         .ok()?
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_reached_by_as_much_of_its_shadow_as_takes_the_pointer() {
+        let rect = |x, y, w, h| Rectangle::new((x, y).into(), (w, h).into());
+        let window = rect(26, 23, 1280, 810);
+        assert_eq!(past(window, Some(rect(16, 13, 1300, 830))), [10; 4]);
+        assert_eq!(past(window, Some(rect(0, 0, 1332, 862))), [26, 23, 26, 29]);
+        // Less than its window, or nothing at all.
+        assert_eq!(past(window, Some(rect(30, 30, 10, 10))), [0; 4]);
+        assert_eq!(past(window, None), [0; 4]);
+    }
 }

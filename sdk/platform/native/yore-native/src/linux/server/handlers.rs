@@ -101,6 +101,12 @@ impl State {
         }
         if let Role::Toplevel(_) = &role {
             self.publish_limits(id, &surface, first);
+            let reach = surfaces::reach(&surface, geometry, buffer);
+            if let Some(shown) = self.shown.get_mut(&id)
+                && std::mem::replace(&mut shown.reach, reach) != reach
+            {
+                self.emit(Kind::Reach, id, &reach.map(f64::from), &[]);
+            }
         }
         if same {
             self.emit(Kind::Drawn, id, &[], &[]);
@@ -163,6 +169,7 @@ impl State {
             shown.placing = false;
             shown.asked = None;
             shown.limits = (Size::default(), Size::default());
+            shown.reach = [0; 4];
             match &shown.role {
                 Role::Toplevel(toplevel) => toplevel.reset_initial_configure_sent(),
                 Role::Popup(popup) => popup.reset_initial_configure_sent(),

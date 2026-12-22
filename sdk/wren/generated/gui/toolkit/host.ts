@@ -2357,6 +2357,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
                   : r.clientDecorated,
             contentSizeLimits:
               r.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+            inputMargins: r.inputMargins == null ? undefined : compact(r.inputMargins),
           }))(a.appearance),
         );
       },

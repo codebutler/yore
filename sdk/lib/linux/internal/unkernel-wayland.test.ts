@@ -542,6 +542,7 @@ test("attention targets only the named window when multiple windows are open", a
           setFrame: mock(),
           setClientDecorated: mock(),
           setContentSizeLimits: mock(),
+          setInputMargins: mock(),
         },
       };
       byId.set(key, entry);

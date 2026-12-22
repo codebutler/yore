@@ -8,7 +8,7 @@ const COLOR = [0.8, 0.5, 0.2] as const;
 
 function pixel(target: ReturnType<typeof createMeshRasterTarget>, x: number, y: number) {
   const o = (y * target.width + x) * 4;
-  return [...target.pixels.slice(o, o + 4)];
+  return Array.from(target.pixels.subarray(o, o + 4));
 }
 
 /** A square in the z = `z` plane facing +z (towards the camera). */

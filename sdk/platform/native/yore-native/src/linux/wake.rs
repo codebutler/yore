@@ -28,6 +28,7 @@ struct Shared {
 
 pub struct FdWake {
     shared: Arc<Shared>,
+    wake: Wake,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -53,6 +54,7 @@ impl FdWake {
             .map_err(|error| error.to_string())?;
         Ok(Self {
             shared,
+            wake,
             thread: Some(thread),
         })
     }
@@ -65,6 +67,15 @@ impl FdWake {
             state.armed = true;
             self.shared.changed.notify_one();
         }
+    }
+
+    /// Wakes for what was read off the connection already and waits to be
+    /// handled: no descriptor tells of it.
+    pub fn now(&self) {
+        if let Ok(mut state) = self.shared.state.lock() {
+            state.wakes += 1;
+        }
+        (self.wake)();
     }
 
     pub fn wakes(&self) -> u64 {
@@ -169,6 +180,9 @@ mod tests {
         settle();
         assert_eq!(WAKES.load(Ordering::SeqCst), 2);
         assert_eq!(wake.wakes(), 2);
+        // What somebody else read for it is told at once.
+        wake.now();
+        assert_eq!(WAKES.load(Ordering::SeqCst), 3);
         // Dropped while asleep in either wait, it ends.
         drop(wake);
         unsafe { libc::close(ends[0]) };

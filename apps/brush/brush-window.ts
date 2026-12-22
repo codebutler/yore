@@ -24,6 +24,7 @@ import {
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { documentUnreadable } from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import {
@@ -415,32 +416,51 @@ export function createBrushDriver(
   // ── persistence ───────────────────────────────────────────────────────
   /** The file as this window last read or wrote it. */
   let onDisk: FileBase | undefined;
+  /** The file holds something Brush cannot show: it is left as it is. */
+  let unreadable = false;
+
+  function setUnreadable(on: boolean, error?: unknown): void {
+    if (unreadable === on) return;
+    unreadable = on;
+    entry.readOnly = on;
+    view.setReadOnly(on);
+    if (!on) return;
+    const name = entry.path?.split("/").pop() ?? "The file";
+    documentUnreadable(
+      entry.win,
+      `“${name}” is not a picture Brush can read. The file is left as it is.`,
+      error,
+    );
+  }
 
   async function loadInto(): Promise<void> {
     let body = "";
     let bytes: Uint8Array | null = null;
+    if (entry.id == null) return;
     try {
-      const id = entry.id;
-      const reading =
-        id == null
-          ? Promise.reject(new TypeError("Brush document has no file id"))
-          : vfs.readById(id);
-      const rec = await reading;
+      const rec = await vfs.readById(entry.id);
       onDisk = rec;
       body = rec.body || "";
       if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
-    } catch {
-      body = "";
+    } catch (error) {
+      setUnreadable(true, error);
+      return;
     }
-    if (!body && !bytes) return;
+    // A new picture has nothing in it yet.
+    if (!body && !bytes?.length) {
+      setUnreadable(false);
+      return;
+    }
     const target = currentBase();
     let image;
     try {
       // Validate the image before publishing any dimension or pixel changes.
       image = bytes ? target.decodeImage(bytes) : decodeBrushImage(target, body);
-    } catch {
-      return; // same silence as the classic img.onerror path
+    } catch (error) {
+      setUnreadable(true, error);
+      return;
     }
+    setUnreadable(false);
     try {
       const width = image.width;
       const height = image.height;
@@ -843,8 +863,8 @@ export function createBrushDriver(
     const owner = mountedEnvironmentOf(entry.win);
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
-    entry.readOnly = false;
-    view.setReadOnly(false);
+    entry.readOnly = unreadable;
+    view.setReadOnly(unreadable);
     view.setSharing(false);
     cursors.setHidden(true);
     try {

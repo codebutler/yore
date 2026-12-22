@@ -478,6 +478,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** A dialog goes where its window goes, and has no taskbar button. */
+  function belong(top: Toplevel) {
+    if (!top.win) return;
+    host.setOwner(top.win, toplevels.get(top.parent)?.win ?? null);
+    host.setTaskButtonHidden(top.win, top.parent !== 0);
+  }
+
   async function mount(top: Toplevel, content: ContentEvent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
@@ -508,6 +515,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.surface = surface;
     win.setContentSizeLimits(top.limits);
     const parent = toplevels.get(top.parent)?.win;
+    if (parent) belong(top);
+    for (const child of toplevels.values()) if (child.parent === top.id) belong(child);
     if (parent) {
       const over = parent.frame();
       const own = win.frame();
@@ -955,7 +964,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "parent":
         top.parent = event.parent;
-        if (top.win) host.setTaskButtonHidden(top.win, event.parent !== 0);
+        belong(top);
         return;
       case "decoration":
         top.ownFrame = event.client;
@@ -1041,6 +1050,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.destroying = true;
     clearTimeout(top.settle);
     top.stop();
+    // Its dialogs are their program's to close: they are its own window's now.
+    for (const child of toplevels.values())
+      if (child.parent === id) {
+        child.parent = toplevels.has(top.parent) ? top.parent : 0;
+        belong(child);
+      }
     if (!top.win) return;
     host.setCloseAction(top.win, null);
     host.close(top.win);

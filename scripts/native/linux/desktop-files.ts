@@ -43,7 +43,7 @@ export function parseGlobs(globs2: string): SystemTypes {
 /** What the record kinds that name no extension hold. */
 const KIND_TYPES: Readonly<Record<string, readonly string[]>> = {
   note: ["text/plain"],
-  image: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml"],
+  image: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"],
   music: ["audio/mpeg", "audio/ogg", "audio/flac", "audio/x-wav", "audio/mp4", "audio/midi"],
   movie: ["video/mp4", "video/webm", "video/x-matroska", "video/quicktime"],
   folder: ["inode/directory"],

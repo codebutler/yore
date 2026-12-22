@@ -111,6 +111,8 @@ function rig() {
       onPresentationChange: () => nothing,
       setCloseAction: nothing,
       setTaskButtonHidden: nothing,
+      setOwner: (window, owner) =>
+        calls.push(`${name(window)} belongs to ${owner ? name(owner) : "none"}`),
       close: nothing,
       joinGroup: (window, place) => calls.push(`group ${name(window)} ${place.group}`),
       beginDrag: (window, pointerId, x, y) =>
@@ -233,11 +235,15 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
   };
   // The user is in another program: its dialog takes nothing from them.
   await dialog(2);
-  expect(calls).toEqual([]);
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1"]);
   say({ type: "focus-requested", id: 1 });
   calls.length = 0;
   await dialog(3);
-  expect(calls).toEqual(["active wayland-3", "keyboard 3"]);
+  expect(calls).toEqual(["wayland-3 belongs to wayland-1", "active wayland-3", "keyboard 3"]);
+  // Its window gone, a dialog its program keeps stays.
+  calls.length = 0;
+  say({ type: "destroyed", id: 1 });
+  expect(calls).toEqual(["wayland-2 belongs to none", "wayland-3 belongs to none"]);
 });
 
 test("a program's files are asked for before the drop is told, and land where they were let go", async () => {
@@ -310,7 +316,7 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   const release = clients.openOver(1, "program");
   appear(2, 2);
   await make();
-  expect(calls).toEqual(["active wayland-2", "keyboard 2"]);
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1", "active wayland-2", "keyboard 2"]);
   release();
   calls.length = 0;
   appear(3, 3);

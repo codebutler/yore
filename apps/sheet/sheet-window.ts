@@ -2,7 +2,7 @@
 // widget; this module owns formulas, persistence, history, collaboration, and
 // application-shaped image records. No app DOM or renderer internals leak here.
 
-import { documentSaves } from "../../sdk/system/documents/saves.ts";
+import { documentSaves, isDocumentBody } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import {
   Menu,
@@ -466,15 +466,17 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   async function loadInto(): Promise<void> {
     let file: FileBase | null = null;
+    let failure: unknown;
     try {
       const id = entry.id;
       const reading =
         id == null ? Promise.reject(new TypeError("Sheet document has no file id")) : readById(id);
       const rec = await reading;
+      if (!isDocumentBody(rec.body)) throw new TypeError("The file holds no spreadsheet");
       file = rec;
       entry.state = normalizeState(JSON.parse(rec.body || emptyBodyJson()));
     } catch (err) {
-      console.error("[sheet] body parse failed:", err);
+      failure = err;
       entry.state = emptyBody();
     }
     try {
@@ -482,7 +484,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch (err) {
       console.error("[sheet] recalc on load failed:", err);
     }
-    saves.loaded(file, serializeBody());
+    if (file) saves.loaded(file, serializeBody());
+    else if (entry.id != null) saves.unreadable(serializeBody(), failure);
   }
 
   function flushSave(): Promise<unknown> | undefined {

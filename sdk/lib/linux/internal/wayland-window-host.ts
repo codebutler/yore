@@ -389,6 +389,9 @@ export const waylandWindowHost: WaylandWindowHost = {
     );
   },
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
+  setOwner: (frame, owner) => {
+    windowOf(frame).owner(owner ? windowOf(owner) : null);
+  },
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
     // The taskbar lists windows anew only when it is told.

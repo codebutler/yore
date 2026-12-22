@@ -182,6 +182,8 @@ struct LinuxHost {
     closed: Cell<bool>,
     /// The app minimized it, and nothing has brought it back.
     minimized: Cell<bool>,
+    /// A frame was drawn before the window was on the display.
+    owed: Cell<bool>,
     hit_regions: RefCell<Vec<HitRegion>>,
     text_input_traits: Cell<c_int>,
     state: RefCell<HostState>,
@@ -322,6 +324,21 @@ impl LinuxApp {
             revents: 0,
         };
         unsafe { libc::poll(&mut socket, 1, 0) > 0 && socket.revents & libc::POLLHUP != 0 }
+    }
+
+    /// A swap reads the connection too, for Mesa's own events, and queues
+    /// what it finds for the app. The socket is empty then, so nothing would
+    /// say so until the next thing arrives.
+    fn wake_for_queued(&self) {
+        let Ok(display) = self.wayland_display() else {
+            return;
+        };
+        // Refused exactly while events are queued.
+        if unsafe { wl_display_prepare_read(display) } == 0 {
+            unsafe { wl_display_cancel_read(display) };
+        } else if let Some(wake) = &*self.wake.borrow() {
+            wake.now();
+        }
     }
 
     /// The Wayland connection's descriptor.
@@ -547,6 +564,10 @@ impl LinuxApp {
             SDL_EVENT_WINDOW_RESTORED => out.values[0] = 31.0,
             SDL_EVENT_WINDOW_SHOWN => out.values[0] = 32.0,
             SDL_EVENT_WINDOW_HIDDEN => out.values[0] = 33.0,
+            // On the display at last (`waits_for_parent`): its frame is due.
+            SDL_EVENT_WINDOW_EXPOSED if target.as_ref().is_some_and(|t| t.owed.take()) => {
+                out.values[0] = 32.0;
+            }
             SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED => out.values[0] = 34.0,
             _ => return Ok(None),
         }
@@ -688,6 +709,22 @@ impl LinuxHost {
             st.revision += 1;
         }
         Ok(())
+    }
+
+    /// Whether SDL holds the window back until its parent's first frame is on
+    /// the display: what is drawn meanwhile is thrown away as it is shown.
+    fn waits_for_parent(&self) -> bool {
+        let window = self.window.get();
+        self.app.wayland
+            && unsafe { SDL_GetWindowFlags(window) } & SDL_WINDOW_HIDDEN == 0
+            && unsafe {
+                SDL_GetPointerProperty(
+                    SDL_GetWindowProperties(window),
+                    c"SDL.window.wayland.xdg_surface".as_ptr(),
+                    ptr::null_mut(),
+                )
+            }
+            .is_null()
     }
 
     fn poll(&self) -> Result<(), String> {
@@ -932,6 +969,7 @@ fn make_window(
         parent: RefCell::new(parent.map_or_else(Weak::new, Rc::downgrade)),
         closed: Cell::new(false),
         minimized: Cell::new(false),
+        owed: Cell::new(false),
         hit_regions: RefCell::new(Vec::new()),
         text_input_traits: Cell::new(0),
         state: RefCell::new(HostState::default()),
@@ -1594,6 +1632,12 @@ pub unsafe extern "C" fn ys_frame_present(
             st.skipped += 1;
             return Ok(2);
         }
+        if host.waits_for_parent() {
+            host.owed.set(true);
+            unsafe { yore_skia_frame_set_presented(h) };
+            st.skipped += 1;
+            return Ok(2);
+        }
         let height = st.height;
         match &st.output_surface {
             Some(output) => output.picture.blit(0, false)?,
@@ -1625,6 +1669,9 @@ pub unsafe extern "C" fn ys_frame_present(
             },
             _ => unsafe { SDL_GL_SwapWindow(window) },
         };
+        if host.app.wayland {
+            host.app.wake_for_queued();
+        }
         if !swapped {
             st.skipped += 1;
             return Ok(2);
@@ -2280,6 +2327,8 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
     fn wl_display_get_error(display: *mut c_void) -> c_int;
+    fn wl_display_prepare_read(display: *mut c_void) -> c_int;
+    fn wl_display_cancel_read(display: *mut c_void);
 }
 
 // client-drag.cc

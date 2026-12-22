@@ -160,6 +160,9 @@ export interface WaylandWindowHost {
   /** Moves a window with a pointer pressed at a place in it, as its titlebar
    *  would: for a program that draws its own. */
   readonly beginDrag: (window: WaylandWindow, pointerId: number, x: number, y: number) => void;
+  /** Keeps a dialog with the window it belongs to: above it, brought forward
+   *  and hidden with it; null: with none. */
+  readonly setOwner: (window: WaylandWindow, owner: WaylandWindow | null) => void;
   readonly setTaskButtonHidden: (window: WaylandWindow, hidden: boolean) => void;
   /** Set or withdraw a request to pulse this exact window's taskbar item. */
   readonly setAttention: (window: WaylandWindow, requested: boolean) => void;

@@ -59,7 +59,7 @@ import {
   objectsStepName,
   reorderStepName,
 } from "./model.ts";
-import { serialize, parse } from "./serialize.ts";
+import { isBurstBody, serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathGeometry, sceneColor } from "./render.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
@@ -1435,6 +1435,7 @@ async function imageSize(src: string): Promise<{ w: number; h: number }> {
 async function loadDoc(entry: BurstEntry): Promise<void> {
   let body = "";
   let file: FileBase | null = null;
+  let failure: unknown;
   try {
     const id = entry.id;
     const reading =
@@ -1443,8 +1444,10 @@ async function loadDoc(entry: BurstEntry): Promise<void> {
         : readById(id);
     const rec = await reading;
     body = rec.body || "";
+    if (!isBurstBody(body)) throw new TypeError("The file holds no Burst drawing");
     file = rec;
-  } catch {
+  } catch (error) {
+    failure = error;
     body = "";
   }
   entry.doc = (body ? parse(body) : newDoc()) as BurstDoc;
@@ -1453,7 +1456,8 @@ async function loadDoc(entry: BurstEntry): Promise<void> {
       ? Promise.reject(new TypeError("Burst document has no file id"))
       : writeById(entry.id, { type: "burst", creator: "burst", body: saved }, to),
   );
-  entry.saves.loaded(file, serialize(entry.doc));
+  if (file) entry.saves.loaded(file, serialize(entry.doc));
+  else if (entry.id != null) entry.saves.unreadable(serialize(entry.doc), failure);
 }
 
 function flushSave(entry: BurstEntry): Promise<unknown> | undefined {

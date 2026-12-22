@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { saveQueue } from "../saves.ts";
+import { isDocumentBody, saveQueue } from "../saves.ts";
 
 test("unchanged admitted markup does not rewrite source; changed snapshots save in order", async () => {
   const writes: string[] = [];
@@ -92,4 +92,41 @@ test("checkpoint failure cannot write or mark bytes saved, and retains exact fai
   expect(writes).toEqual([]);
   await owner.save(Promise.resolve("changed"));
   expect(writes).toEqual(["changed"]);
+});
+
+test("a file that could not be read is never written over", async () => {
+  const written: string[] = [];
+  const told: string[] = [];
+  const saves = saveQueue(
+    (content) => {
+      written.push(content);
+      return Promise.resolve({ modifiedAt: 2, size: content.length });
+    },
+    {
+      saved: () => told.push("saved"),
+      failed: () => told.push("failed"),
+      unreadable: () => told.push("unreadable"),
+    },
+  );
+  saves.unreadable("", new Error("not a spreadsheet"));
+  saves.unreadable("");
+  // The empty document shown instead is nothing to save.
+  await saves.save("");
+  await saves.save("{}").then(
+    () => told.push("wrote"),
+    () => {},
+  );
+  expect(written).toEqual([]);
+  expect(told).toEqual(["unreadable", "saved", "failed"]);
+  // An older version of it was put back.
+  saves.loaded({ modifiedAt: 3, size: 2 }, "{}");
+  await saves.save("{1}");
+  expect(written).toEqual(["{1}"]);
+});
+
+test("what a document app keeps is a JSON object, or nothing yet", () => {
+  for (const body of [undefined, null, "", "  ", "{}", '{"cells":{}}'])
+    expect(isDocumentBody(body)).toBe(true);
+  for (const body of ["{", "[1]", "3", "null", "a,b,c", 7])
+    expect(isDocumentBody(body)).toBe(false);
 });

@@ -1,4 +1,4 @@
-import { documentSaves } from "../../sdk/system/documents/saves.ts";
+import { documentSaves, isDocumentBody } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -134,7 +134,7 @@ export interface SlideDriver {
    *  land on the version being restored. */
   abandonTextEdit(): void;
   /** The stack was read from `file` and shows it. */
-  loaded(file: FileBase | null): void;
+  loaded(file: (FileBase & { readonly body?: unknown }) | null): void;
   newCard(): void;
   newBackground(): void;
   duplicateCard(): void;
@@ -415,8 +415,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     return writeById(entry.id, { type: "slide", creator: "slide", body }, to);
   });
 
-  function loaded(file: FileBase | null): void {
-    if (entry.stack) saves.loaded(file, serializeStack(entry.stack));
+  function loaded(file: (FileBase & { readonly body?: unknown }) | null): void {
+    if (!entry.stack) return;
+    const content = serializeStack(entry.stack);
+    if (entry.id && !entry.isPeer && (!file || !isDocumentBody(file.body)))
+      saves.unreadable(content);
+    else saves.loaded(file, content);
   }
 
   function flushSave(): Promise<unknown> | undefined {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { loadMarkdown } from "./store.ts";
 import {
   appIndexMarkdown,
   appsWithHelp,
@@ -104,4 +105,16 @@ test("nullable legacy verb and argument entries retain their placeholder rows", 
   expect(text).toContain("### `partial(absent, empty)`");
   expect(text).toContain("| `absent` | any |");
   expect(text).toContain("| `empty` | any |");
+});
+
+test("the Welcome page counts the registry's apps, or gives no number", async () => {
+  const welcome = (apps: Parameters<typeof loadMarkdown>[1]) =>
+    loadMarkdown("welcome", apps, null, "ts");
+
+  // The count is of the apps the Application Index lists, help page or not.
+  expect(await welcome(FIXTURE)).toContain(`all ${String(listedApps(FIXTURE).length)} apps`);
+  // A registry holding only Help itself does not know what is installed.
+  const alone = await welcome({ help: { label: "Help", kind: "app", category: "system" } });
+  expect(alone).toContain("[Application Index](help://app-index) at a glance.");
+  expect(alone).not.toMatch(/all \d+ apps/);
 });

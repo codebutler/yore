@@ -134,7 +134,6 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("The native WebRTC library currently requires macOS arm64");
   const platform = TARGETS[target];
-  if (!platform) throw new Error(`Unknown target ${target}: macos, ios-sim or ios`);
   cache = resolve(cache);
   const pin = manifestSchema.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
   source = source ? resolve(source) : join(cache, "src");

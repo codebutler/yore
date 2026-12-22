@@ -1740,6 +1740,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
         o.scrolling(a.value);
       },
       getScrolling: (_a, _c) => o.getScrolling(),
+      wrapping: (a, _c) => {
+        o.wrapping(opt(a.value));
+      },
+      isWrapping: (_a, _c) => o.isWrapping(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));
       },

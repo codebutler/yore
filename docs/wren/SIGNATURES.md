@@ -4656,6 +4656,8 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `scrolling` (Wren) — `scrolling as "both" or "horizontal" or "vertical" or "none"`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
 - `scrolling=(_)` (Wren) — `scrolling=(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
+- `wrapping` (Wren) — `wrapping as Bool`. Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.
+- `wrapping=(_)` (Wren) — `wrapping=(value as Bool)`. Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.
 - `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a bordered box's border (null: the foreground at half strength).
@@ -4670,6 +4672,9 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
 - `scrolling(_)` → `gui/toolkit.Box.scrolling` — `scrolling(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
 - `getScrolling()` → `gui/toolkit.Box.getScrolling` — `getScrolling() as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls content that does not fit.
+- `wrapping()` → `gui/toolkit.Box.wrapping` — `wrapping()`. Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.
+- `wrapping(_)` → `gui/toolkit.Box.wrapping` — `wrapping(value as Bool)`. Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.
+- `isWrapping()` → `gui/toolkit.Box.isWrapping` — `isWrapping() as Bool`. Whether the box moves children that do not fit onto another line.
 - `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.

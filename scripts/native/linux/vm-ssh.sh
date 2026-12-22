@@ -13,6 +13,7 @@ if [ "${1:-}" = --sync ]; then
       # What an earlier build installed and this one does not.
       sudo rm -rf /usr/lib/yore/apps /usr/lib/yore/assets
       sudo find /usr/share/applications -name "computer.yore.*" -delete
+      sudo find /usr/bin -maxdepth 1 -name "yore-*" -delete
       sudo tar -C / --keep-directory-symlink -xf -
       sudo update-desktop-database -q; sudo update-mime-database /usr/share/mime
       ! command -v gtk-update-icon-cache >/dev/null || sudo gtk-update-icon-cache -qf /usr/share/icons/hicolor'

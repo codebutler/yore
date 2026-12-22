@@ -19,5 +19,5 @@ RUN userdel -r alarm 2>/dev/null; passwd -l root \
 COPY files/ /
 RUN sed -i 's/^MODULES=.*/MODULES=(virtio_pci virtio_blk virtio_gpu virtio_input virtio_net ext4)/; s/^HOOKS=.*/HOOKS=(base udev modconf block filesystems keyboard fsck)/' /etc/mkinitcpio.conf \
  && k="$(ls /usr/lib/modules | head -1)" && mkinitcpio -k "$k" -g /boot/yore-initramfs.img \
- && systemctl enable greetd seatd NetworkManager sshd udisks2 \
+ && systemctl enable greetd NetworkManager sshd udisks2 \
  && systemctl disable systemd-networkd systemd-networkd-wait-online 2>/dev/null; systemctl set-default graphical.target

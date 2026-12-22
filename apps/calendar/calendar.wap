@@ -14,8 +14,13 @@ project:
   icon: calendar-2
   app:
     closeToTray: true
-    openExts:
-      - ics
+    fileActions:
+      - id: subscribe
+        label: Subscribe in Calendar
+        icon: calendar-2
+        match:
+          ext: ics
+          under: /Neighbors
     verbs:
       - name: addEvent
         description: "Create a calendar event. `end` defaults to one hour after `start`; `category` is work/personal/birthday/holiday/travel/other (default personal)."
@@ -115,6 +120,7 @@ windows:
           gap: 6
           heightSizing: "fill"
           padding: "8"
+          scrolling: "vertical"
           widthSizing: "fill"
       - id: c_miniHead
         type: Box
@@ -469,24 +475,50 @@ windows:
         states:
           selected:
             background: "accent@0.25"
-      - id: c_calCaption
-        type: Text
-        name: calendarsCaption
+      - id: c_calHead
+        type: Box
+        name: calendarsHead
         width: 184
-        height: 18
+        height: 22
         tabIndex: 24
         parent: c_rail
         props:
+          flow: "row"
+          items: "center"
           margin: "6 0 0 0"
+          widthSizing: "fill"
+      - id: c_calCaption
+        type: Text
+        name: calendarsCaption
+        width: 160
+        height: 18
+        tabIndex: 25
+        parent: c_calHead
+        props:
           style: "section"
           text: "Calendars"
           widthSizing: "fill"
+      - id: c_calAdd
+        type: Button
+        name: newCalendarButton
+        width: 22
+        height: 20
+        tabIndex: 26
+        parent: c_calHead
+        handlers:
+          Click: newCalendarClick
+        props:
+          ariaLabel: "New Calendar…"
+          iconName: "plus"
+          look: "ghost"
+          text: ""
+          tooltip: "New Calendar…"
       - id: c_calList
         type: ListView
         name: calendarList
         width: 184
         height: 120
-        tabIndex: 25
+        tabIndex: 27
         parent: c_rail
         binds:
           items: "calendars"
@@ -495,14 +527,14 @@ windows:
             twoWay: true
         props:
           bordered: false
-          heightSizing: "fill"
+          heightSizing: "hug"
           widthSizing: "fill"
       - id: c_calRow
         type: Box
         name: calendarRow
         width: 184
         height: 22
-        tabIndex: 26
+        tabIndex: 28
         parent: c_calList
         handlers:
           MouseDown: calendarPressed
@@ -517,7 +549,7 @@ windows:
         name: calendarShown
         width: 18
         height: 18
-        tabIndex: 27
+        tabIndex: 29
         parent: c_calRow
         handlers:
           Change: calendarShownChanged
@@ -531,7 +563,7 @@ windows:
         name: calendarSwatch
         width: 10
         height: 10
-        tabIndex: 28
+        tabIndex: 30
         parent: c_calRow
         binds:
           background: "item.color"
@@ -542,7 +574,7 @@ windows:
         name: calendarName
         width: 100
         height: 18
-        tabIndex: 29
+        tabIndex: 31
         parent: c_calRow
         binds:
           text: "item.name"
@@ -556,7 +588,7 @@ windows:
         name: calendarNote
         width: 40
         height: 18
-        tabIndex: 30
+        tabIndex: 32
         parent: c_calRow
         binds:
           text: "item.note"
@@ -571,7 +603,7 @@ windows:
         name: calendarSyncing
         width: 14
         height: 14
-        tabIndex: 31
+        tabIndex: 33
         parent: c_calRow
         binds:
           visible: "item.syncing"
@@ -583,7 +615,7 @@ windows:
         name: calendarPublished
         width: 14
         height: 14
-        tabIndex: 32
+        tabIndex: 34
         parent: c_calRow
         binds:
           tooltip: "item.detail"
@@ -595,7 +627,7 @@ windows:
         name: categoriesCaption
         width: 184
         height: 18
-        tabIndex: 33
+        tabIndex: 35
         parent: c_rail
         props:
           margin: "6 0 0 0"
@@ -607,7 +639,7 @@ windows:
         name: categoryList
         width: 184
         height: 132
-        tabIndex: 34
+        tabIndex: 36
         parent: c_rail
         binds:
           items: "categories"
@@ -619,7 +651,7 @@ windows:
         name: categoryRow
         width: 184
         height: 22
-        tabIndex: 35
+        tabIndex: 37
         parent: c_catList
         props:
           flow: "row"
@@ -632,7 +664,7 @@ windows:
         name: categoryShown
         width: 18
         height: 18
-        tabIndex: 36
+        tabIndex: 38
         parent: c_catRow
         handlers:
           Change: categoryShownChanged
@@ -646,7 +678,7 @@ windows:
         name: categorySwatch
         width: 10
         height: 10
-        tabIndex: 37
+        tabIndex: 39
         parent: c_catRow
         binds:
           background: "item.color"
@@ -657,7 +689,7 @@ windows:
         name: categoryName
         width: 140
         height: 18
-        tabIndex: 38
+        tabIndex: 40
         parent: c_catRow
         binds:
           text: "item.label"
@@ -670,34 +702,136 @@ windows:
         y: 0
         width: 620
         height: 488
-        tabIndex: 39
+        tabIndex: 41
         parent: c_dock
         slot: center
         props:
           flow: "column"
           heightSizing: "fill"
           widthSizing: "fill"
+      - id: c_header
+        type: Box
+        name: header
+        width: 620
+        height: 34
+        tabIndex: 42
+        parent: c_center
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "4 8"
+          widthSizing: "fill"
+        mobile:
+          padding: "4 6"
+      - id: c_views
+        type: Segmented
+        name: viewTabs
+        width: 236
+        height: 24
+        tabIndex: 43
+        parent: c_header
+        handlers:
+          Change: viewTabsChanged
+        binds:
+          value: "CalendarView.viewLabel(view.value)"
+        props:
+          segmentLabels: "Month\nWeek\nDay\nAgenda"
+          value: "Month"
+          variant: "pill"
+        mobile:
+          height: 30
+          width: 378
       - id: c_title
         type: Text
         name: titleText
-        width: 620
-        height: 28
-        tabIndex: 40
-        parent: c_center
+        width: 136
+        height: 24
+        tabIndex: 44
+        parent: c_header
         binds:
           text: "title.value"
         props:
+          ellipsis: true
           font: "default bold 16px"
-          padding: "6 10"
+          nowrap: true
+          textAlign: "center"
           widthSizing: "fill"
         mobile:
           visible: false
+      - id: c_period
+        type: Box
+        name: periodBar
+        width: 620
+        height: 36
+        tabIndex: 45
+        parent: c_center
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "row"
+          gap: 4
+          items: "center"
+          padding: "2 6"
+          visible: false
+          widthSizing: "fill"
+        mobile:
+          visible: true
+      - id: c_periodPrev
+        type: Button
+        name: periodPrevButton
+        width: 36
+        height: 32
+        tabIndex: 46
+        parent: c_period
+        handlers:
+          Click: periodPrevClick
+        props:
+          ariaLabel: "Previous period"
+          iconName: "chevron-left"
+          look: "tool"
+          text: ""
+          tooltip: "Previous"
+      - id: c_periodTitle
+        type: Text
+        name: periodTitleText
+        width: 300
+        height: 24
+        tabIndex: 47
+        parent: c_period
+        binds:
+          text: "title.value"
+        props:
+          ellipsis: true
+          font: "default bold 15px"
+          nowrap: true
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_periodNext
+        type: Button
+        name: periodNextButton
+        width: 36
+        height: 32
+        tabIndex: 48
+        parent: c_period
+        handlers:
+          Click: periodNextClick
+        props:
+          ariaLabel: "Next period"
+          iconName: "chevron-right"
+          look: "tool"
+          text: ""
+          tooltip: "Next"
       - id: c_month
         type: Box
         name: monthView
         width: 620
         height: 460
-        tabIndex: 41
+        tabIndex: 49
         parent: c_center
         binds:
           visible: "view.value == \"month\""
@@ -710,7 +844,7 @@ windows:
         name: monthHead
         width: 620
         height: 20
-        tabIndex: 42
+        tabIndex: 50
         parent: c_month
         props:
           borderColor: "foreground@0.15"
@@ -724,7 +858,7 @@ windows:
         name: weekday0
         width: 88
         height: 20
-        tabIndex: 43
+        tabIndex: 51
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 0 ? weekdays.value[0] : \"\""
@@ -739,7 +873,7 @@ windows:
         name: weekday1
         width: 88
         height: 20
-        tabIndex: 44
+        tabIndex: 52
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 1 ? weekdays.value[1] : \"\""
@@ -754,7 +888,7 @@ windows:
         name: weekday2
         width: 88
         height: 20
-        tabIndex: 45
+        tabIndex: 53
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 2 ? weekdays.value[2] : \"\""
@@ -769,7 +903,7 @@ windows:
         name: weekday3
         width: 88
         height: 20
-        tabIndex: 46
+        tabIndex: 54
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 3 ? weekdays.value[3] : \"\""
@@ -784,7 +918,7 @@ windows:
         name: weekday4
         width: 88
         height: 20
-        tabIndex: 47
+        tabIndex: 55
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 4 ? weekdays.value[4] : \"\""
@@ -799,7 +933,7 @@ windows:
         name: weekday5
         width: 88
         height: 20
-        tabIndex: 48
+        tabIndex: 56
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 5 ? weekdays.value[5] : \"\""
@@ -814,7 +948,7 @@ windows:
         name: weekday6
         width: 88
         height: 20
-        tabIndex: 49
+        tabIndex: 57
         parent: c_monthHead
         binds:
           text: "weekdays.value.count > 6 ? weekdays.value[6] : \"\""
@@ -829,19 +963,20 @@ windows:
         name: weekList
         width: 620
         height: 440
-        tabIndex: 50
+        tabIndex: 58
         parent: c_month
         binds:
           items: "weeks"
         props:
           heightSizing: "fill"
+          rowsFill: true
           widthSizing: "fill"
       - id: c_week
         type: Box
         name: weekRow
         width: 620
         height: 72
-        tabIndex: 51
+        tabIndex: 59
         parent: c_weeks
         props:
           borderColor: "foreground@0.12"
@@ -849,13 +984,15 @@ windows:
           bordered: true
           flow: "grid"
           gridColumns: 7
+          gridRowSizes: "1"
+          heightSizing: "fill"
           widthSizing: "fill"
       - id: c_day0
         type: Box
         name: day0
         width: 88
         height: 72
-        tabIndex: 52
+        tabIndex: 60
         parent: c_week
         handlers:
           Click: dayClick0
@@ -867,6 +1004,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -875,7 +1013,7 @@ windows:
         name: dayNumber0
         width: 80
         height: 16
-        tabIndex: 53
+        tabIndex: 61
         parent: c_day0
         binds:
           font: "CalendarView.dayFont(item.days[0])"
@@ -890,7 +1028,7 @@ windows:
         name: chip00
         width: 80
         height: 15
-        tabIndex: 54
+        tabIndex: 62
         parent: c_day0
         handlers:
           Click: chipClick00
@@ -913,7 +1051,7 @@ windows:
         name: chip01
         width: 80
         height: 15
-        tabIndex: 55
+        tabIndex: 63
         parent: c_day0
         handlers:
           Click: chipClick01
@@ -936,7 +1074,7 @@ windows:
         name: chip02
         width: 80
         height: 15
-        tabIndex: 56
+        tabIndex: 64
         parent: c_day0
         handlers:
           Click: chipClick02
@@ -959,7 +1097,7 @@ windows:
         name: more0
         width: 80
         height: 14
-        tabIndex: 57
+        tabIndex: 65
         parent: c_day0
         handlers:
           Click: moreClick0
@@ -976,7 +1114,7 @@ windows:
         name: day1
         width: 88
         height: 72
-        tabIndex: 58
+        tabIndex: 66
         parent: c_week
         handlers:
           Click: dayClick1
@@ -988,6 +1126,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -996,7 +1135,7 @@ windows:
         name: dayNumber1
         width: 80
         height: 16
-        tabIndex: 59
+        tabIndex: 67
         parent: c_day1
         binds:
           font: "CalendarView.dayFont(item.days[1])"
@@ -1011,7 +1150,7 @@ windows:
         name: chip10
         width: 80
         height: 15
-        tabIndex: 60
+        tabIndex: 68
         parent: c_day1
         handlers:
           Click: chipClick10
@@ -1034,7 +1173,7 @@ windows:
         name: chip11
         width: 80
         height: 15
-        tabIndex: 61
+        tabIndex: 69
         parent: c_day1
         handlers:
           Click: chipClick11
@@ -1057,7 +1196,7 @@ windows:
         name: chip12
         width: 80
         height: 15
-        tabIndex: 62
+        tabIndex: 70
         parent: c_day1
         handlers:
           Click: chipClick12
@@ -1080,7 +1219,7 @@ windows:
         name: more1
         width: 80
         height: 14
-        tabIndex: 63
+        tabIndex: 71
         parent: c_day1
         handlers:
           Click: moreClick1
@@ -1097,7 +1236,7 @@ windows:
         name: day2
         width: 88
         height: 72
-        tabIndex: 64
+        tabIndex: 72
         parent: c_week
         handlers:
           Click: dayClick2
@@ -1109,6 +1248,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -1117,7 +1257,7 @@ windows:
         name: dayNumber2
         width: 80
         height: 16
-        tabIndex: 65
+        tabIndex: 73
         parent: c_day2
         binds:
           font: "CalendarView.dayFont(item.days[2])"
@@ -1132,7 +1272,7 @@ windows:
         name: chip20
         width: 80
         height: 15
-        tabIndex: 66
+        tabIndex: 74
         parent: c_day2
         handlers:
           Click: chipClick20
@@ -1155,7 +1295,7 @@ windows:
         name: chip21
         width: 80
         height: 15
-        tabIndex: 67
+        tabIndex: 75
         parent: c_day2
         handlers:
           Click: chipClick21
@@ -1178,7 +1318,7 @@ windows:
         name: chip22
         width: 80
         height: 15
-        tabIndex: 68
+        tabIndex: 76
         parent: c_day2
         handlers:
           Click: chipClick22
@@ -1201,7 +1341,7 @@ windows:
         name: more2
         width: 80
         height: 14
-        tabIndex: 69
+        tabIndex: 77
         parent: c_day2
         handlers:
           Click: moreClick2
@@ -1218,7 +1358,7 @@ windows:
         name: day3
         width: 88
         height: 72
-        tabIndex: 70
+        tabIndex: 78
         parent: c_week
         handlers:
           Click: dayClick3
@@ -1230,6 +1370,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -1238,7 +1379,7 @@ windows:
         name: dayNumber3
         width: 80
         height: 16
-        tabIndex: 71
+        tabIndex: 79
         parent: c_day3
         binds:
           font: "CalendarView.dayFont(item.days[3])"
@@ -1253,7 +1394,7 @@ windows:
         name: chip30
         width: 80
         height: 15
-        tabIndex: 72
+        tabIndex: 80
         parent: c_day3
         handlers:
           Click: chipClick30
@@ -1276,7 +1417,7 @@ windows:
         name: chip31
         width: 80
         height: 15
-        tabIndex: 73
+        tabIndex: 81
         parent: c_day3
         handlers:
           Click: chipClick31
@@ -1299,7 +1440,7 @@ windows:
         name: chip32
         width: 80
         height: 15
-        tabIndex: 74
+        tabIndex: 82
         parent: c_day3
         handlers:
           Click: chipClick32
@@ -1322,7 +1463,7 @@ windows:
         name: more3
         width: 80
         height: 14
-        tabIndex: 75
+        tabIndex: 83
         parent: c_day3
         handlers:
           Click: moreClick3
@@ -1339,7 +1480,7 @@ windows:
         name: day4
         width: 88
         height: 72
-        tabIndex: 76
+        tabIndex: 84
         parent: c_week
         handlers:
           Click: dayClick4
@@ -1351,6 +1492,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -1359,7 +1501,7 @@ windows:
         name: dayNumber4
         width: 80
         height: 16
-        tabIndex: 77
+        tabIndex: 85
         parent: c_day4
         binds:
           font: "CalendarView.dayFont(item.days[4])"
@@ -1374,7 +1516,7 @@ windows:
         name: chip40
         width: 80
         height: 15
-        tabIndex: 78
+        tabIndex: 86
         parent: c_day4
         handlers:
           Click: chipClick40
@@ -1397,7 +1539,7 @@ windows:
         name: chip41
         width: 80
         height: 15
-        tabIndex: 79
+        tabIndex: 87
         parent: c_day4
         handlers:
           Click: chipClick41
@@ -1420,7 +1562,7 @@ windows:
         name: chip42
         width: 80
         height: 15
-        tabIndex: 80
+        tabIndex: 88
         parent: c_day4
         handlers:
           Click: chipClick42
@@ -1443,7 +1585,7 @@ windows:
         name: more4
         width: 80
         height: 14
-        tabIndex: 81
+        tabIndex: 89
         parent: c_day4
         handlers:
           Click: moreClick4
@@ -1460,7 +1602,7 @@ windows:
         name: day5
         width: 88
         height: 72
-        tabIndex: 82
+        tabIndex: 90
         parent: c_week
         handlers:
           Click: dayClick5
@@ -1472,6 +1614,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -1480,7 +1623,7 @@ windows:
         name: dayNumber5
         width: 80
         height: 16
-        tabIndex: 83
+        tabIndex: 91
         parent: c_day5
         binds:
           font: "CalendarView.dayFont(item.days[5])"
@@ -1495,7 +1638,7 @@ windows:
         name: chip50
         width: 80
         height: 15
-        tabIndex: 84
+        tabIndex: 92
         parent: c_day5
         handlers:
           Click: chipClick50
@@ -1518,7 +1661,7 @@ windows:
         name: chip51
         width: 80
         height: 15
-        tabIndex: 85
+        tabIndex: 93
         parent: c_day5
         handlers:
           Click: chipClick51
@@ -1541,7 +1684,7 @@ windows:
         name: chip52
         width: 80
         height: 15
-        tabIndex: 86
+        tabIndex: 94
         parent: c_day5
         handlers:
           Click: chipClick52
@@ -1564,7 +1707,7 @@ windows:
         name: more5
         width: 80
         height: 14
-        tabIndex: 87
+        tabIndex: 95
         parent: c_day5
         handlers:
           Click: moreClick5
@@ -1581,7 +1724,7 @@ windows:
         name: day6
         width: 88
         height: 72
-        tabIndex: 88
+        tabIndex: 96
         parent: c_week
         handlers:
           Click: dayClick6
@@ -1593,6 +1736,7 @@ windows:
           bordered: true
           flow: "column"
           gap: 1
+          heightSizing: "fill"
           padding: "2 3"
           scrolling: "horizontal"
           widthSizing: "fill"
@@ -1601,7 +1745,7 @@ windows:
         name: dayNumber6
         width: 80
         height: 16
-        tabIndex: 89
+        tabIndex: 97
         parent: c_day6
         binds:
           font: "CalendarView.dayFont(item.days[6])"
@@ -1616,7 +1760,7 @@ windows:
         name: chip60
         width: 80
         height: 15
-        tabIndex: 90
+        tabIndex: 98
         parent: c_day6
         handlers:
           Click: chipClick60
@@ -1639,7 +1783,7 @@ windows:
         name: chip61
         width: 80
         height: 15
-        tabIndex: 91
+        tabIndex: 99
         parent: c_day6
         handlers:
           Click: chipClick61
@@ -1662,7 +1806,7 @@ windows:
         name: chip62
         width: 80
         height: 15
-        tabIndex: 92
+        tabIndex: 100
         parent: c_day6
         handlers:
           Click: chipClick62
@@ -1685,7 +1829,7 @@ windows:
         name: more6
         width: 80
         height: 14
-        tabIndex: 93
+        tabIndex: 101
         parent: c_day6
         handlers:
           Click: moreClick6
@@ -1702,7 +1846,7 @@ windows:
         name: timelineView
         width: 620
         height: 460
-        tabIndex: 94
+        tabIndex: 102
         parent: c_center
         binds:
           visible: "view.value == \"week\" || view.value == \"day\""
@@ -1716,7 +1860,7 @@ windows:
         name: columnHead
         width: 620
         height: 20
-        tabIndex: 95
+        tabIndex: 103
         parent: c_time
         props:
           borderColor: "foreground@0.15"
@@ -1729,14 +1873,14 @@ windows:
         name: gutter
         width: 44
         height: 20
-        tabIndex: 96
+        tabIndex: 104
         parent: c_colHead
       - id: c_col0
         type: Text
         name: column0
         width: 82
         height: 20
-        tabIndex: 97
+        tabIndex: 105
         parent: c_colHead
         handlers:
           Click: columnClick0
@@ -1755,7 +1899,7 @@ windows:
         name: column1
         width: 82
         height: 20
-        tabIndex: 98
+        tabIndex: 106
         parent: c_colHead
         handlers:
           Click: columnClick1
@@ -1774,7 +1918,7 @@ windows:
         name: column2
         width: 82
         height: 20
-        tabIndex: 99
+        tabIndex: 107
         parent: c_colHead
         handlers:
           Click: columnClick2
@@ -1793,7 +1937,7 @@ windows:
         name: column3
         width: 82
         height: 20
-        tabIndex: 100
+        tabIndex: 108
         parent: c_colHead
         handlers:
           Click: columnClick3
@@ -1812,7 +1956,7 @@ windows:
         name: column4
         width: 82
         height: 20
-        tabIndex: 101
+        tabIndex: 109
         parent: c_colHead
         handlers:
           Click: columnClick4
@@ -1831,7 +1975,7 @@ windows:
         name: column5
         width: 82
         height: 20
-        tabIndex: 102
+        tabIndex: 110
         parent: c_colHead
         handlers:
           Click: columnClick5
@@ -1850,7 +1994,7 @@ windows:
         name: column6
         width: 82
         height: 20
-        tabIndex: 103
+        tabIndex: 111
         parent: c_colHead
         handlers:
           Click: columnClick6
@@ -1869,7 +2013,7 @@ windows:
         name: allDayStrip
         width: 620
         height: 40
-        tabIndex: 104
+        tabIndex: 112
         parent: c_time
         handlers:
           Click: allDayClick
@@ -1884,7 +2028,7 @@ windows:
         name: hoursPane
         width: 620
         height: 400
-        tabIndex: 105
+        tabIndex: 113
         parent: c_time
         props:
           flow: "column"
@@ -1896,7 +2040,7 @@ windows:
         name: hours
         width: 620
         height: 720
-        tabIndex: 106
+        tabIndex: 114
         parent: c_hoursPane
         handlers:
           Click: hoursClick
@@ -1909,7 +2053,7 @@ windows:
         name: agendaList
         width: 620
         height: 460
-        tabIndex: 107
+        tabIndex: 115
         parent: c_center
         handlers:
           ItemDoubleClick: agendaOpened
@@ -1929,7 +2073,7 @@ windows:
         name: agendaRow
         width: 620
         height: 22
-        tabIndex: 108
+        tabIndex: 116
         parent: c_agenda
         props:
           flow: "row"
@@ -1942,7 +2086,7 @@ windows:
         name: agendaSwatch
         width: 8
         height: 8
-        tabIndex: 109
+        tabIndex: 117
         parent: c_agRow
         binds:
           background: "CalendarView.agendaColor(item)"
@@ -1954,7 +2098,7 @@ windows:
         name: agendaLabel
         width: 160
         height: 18
-        tabIndex: 110
+        tabIndex: 118
         parent: c_agRow
         binds:
           font: "CalendarView.agendaFont(item)"
@@ -1968,7 +2112,7 @@ windows:
         name: agendaDetail
         width: 400
         height: 18
-        tabIndex: 111
+        tabIndex: 119
         parent: c_agRow
         binds:
           text: "item.detail"
@@ -1981,7 +2125,7 @@ windows:
         name: statusBar
         width: 820
         height: 26
-        tabIndex: 112
+        tabIndex: 120
         parent: c_root
         props:
           widthSizing: "fill"
@@ -1990,7 +2134,7 @@ windows:
         name: statusText
         width: 600
         height: 20
-        tabIndex: 113
+        tabIndex: 121
         parent: c_status
         binds:
           text: "CalendarView.status(todayCount.value)"
@@ -2002,7 +2146,7 @@ windows:
         name: panelsButton
         width: 28
         height: 22
-        tabIndex: 114
+        tabIndex: 122
         parent: c_status
         props:
           iconName: "sidebar"
@@ -2299,16 +2443,8 @@ windows:
       - shareCalendar
     toolbar:
       entries:
-        - newEvent
-        - separator
-        - previous
         - today
-        - next
-        - separator
-        - viewMonth
-        - viewWeek
-        - viewDay
-        - viewAgenda
+        - newEvent
     popups:
       - id: p_calendar
         name: calendarPopup
@@ -2324,17 +2460,18 @@ windows:
           - stopSharing
           - leaveCalendar
     code: |
+      import "gui/bars" for SegmentedChangeEvent
       import "gui/commands" for CommandRunEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
-      import "gui/toolkit" for Box, Checkbox, CheckControlChangeEvent, MouseSample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
+      import "gui/toolkit" for Box, Button, Checkbox, CheckControlChangeEvent, MouseSample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
       import "lib/calendar" for Calendar, CalendarActions, CalendarAgendaRow, CalendarCategory, CalendarChange, CalendarChip, CalendarDay, CalendarInfo, CalendarTimeline, CalendarWeek
       import "std/signal" for Signal
       import "std/time" for Time
       import "std/timers" for Timer, TimerTickEvent
       import "system/clipboard" for Clipboard
       import "system/dialog" for Dialog
-      import "system/program" for Program, OpenEvent
+      import "system/program" for FileActionEvent, Program
       import "system/scripting/bus" for Bus
       import "system/tray" for Tray
 
@@ -2403,7 +2540,7 @@ windows:
             var picked = pickedCalendar.value
             Signal.untrack { actions.set(picked == null ? null : Cal.book.actions(picked.id)) }
           })
-          Program.onOpen {|open| opened_(open) }
+          Program.onFileAction {|action| fileAction_(action) }
           Program.onUrl {|url| join_(url.url) }
         }
 
@@ -2427,6 +2564,10 @@ windows:
         viewWeekRun(e as CommandRunEvent) { view.set("week") }
         viewDayRun(e as CommandRunEvent) { view.set("day") }
         viewAgendaRun(e as CommandRunEvent) { view.set("agenda") }
+        viewTabsChanged(e as SegmentedChangeEvent) { view.set(CalendarView.viewName(e.value)) }
+        periodPrevClick(e as PressSample(of Button)) { step_(-1) }
+        periodNextClick(e as PressSample(of Button)) { step_(1) }
+        newCalendarClick(e as PressSample(of Button)) { newCalendar_() }
         miniPrevClick(e as PressSample(of Button)) { miniMonth.set(Calendar.stepMonth(miniMonth.value, -1)) }
         miniNextClick(e as PressSample(of Button)) { miniMonth.set(Calendar.stepMonth(miniMonth.value, 1)) }
 
@@ -2462,8 +2603,9 @@ windows:
           }
         }
 
-        chipPressed_(e as PressSample(of Text), day as CalendarDay, j as Num) {
-          if (j < day.chips.count) open_(day.chips[j])
+        chipPressed_(day as CalendarDay, j as Num) {
+          var chip = CalendarView.chip(day, j)
+          if (chip != null) open_(chip)
         }
 
         open_(chip as CalendarChip) { EventWindow.edit(chip.eventId, chip.occurrence, chip.start, chip.end) }
@@ -2475,27 +2617,27 @@ windows:
         dayClick4(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[4]) }
         dayClick5(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[5]) }
         dayClick6(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[6]) }
-        chipClick00(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[0], 0) }
-        chipClick01(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[0], 1) }
-        chipClick02(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[0], 2) }
-        chipClick10(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[1], 0) }
-        chipClick11(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[1], 1) }
-        chipClick12(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[1], 2) }
-        chipClick20(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[2], 0) }
-        chipClick21(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[2], 1) }
-        chipClick22(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[2], 2) }
-        chipClick30(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[3], 0) }
-        chipClick31(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[3], 1) }
-        chipClick32(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[3], 2) }
-        chipClick40(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[4], 0) }
-        chipClick41(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[4], 1) }
-        chipClick42(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[4], 2) }
-        chipClick50(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[5], 0) }
-        chipClick51(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[5], 1) }
-        chipClick52(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[5], 2) }
-        chipClick60(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[6], 0) }
-        chipClick61(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[6], 1) }
-        chipClick62(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(e, item.days[6], 2) }
+        chipClick00(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 0) }
+        chipClick01(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 1) }
+        chipClick02(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 2) }
+        chipClick10(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 0) }
+        chipClick11(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 1) }
+        chipClick12(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 2) }
+        chipClick20(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 0) }
+        chipClick21(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 1) }
+        chipClick22(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 2) }
+        chipClick30(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 0) }
+        chipClick31(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 1) }
+        chipClick32(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 2) }
+        chipClick40(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 0) }
+        chipClick41(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 1) }
+        chipClick42(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 2) }
+        chipClick50(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 0) }
+        chipClick51(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 1) }
+        chipClick52(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 2) }
+        chipClick60(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 0) }
+        chipClick61(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 1) }
+        chipClick62(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 2) }
         moreClick0(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[0].start) }
         moreClick1(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[1].start) }
         moreClick2(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[2].start) }
@@ -2585,7 +2727,9 @@ windows:
           this.popupMenu(calendarPopup)
         }
 
-        newCalendarRun(e as CommandRunEvent) {
+        newCalendarRun(e as CommandRunEvent) { newCalendar_() }
+
+        newCalendar_() {
           var name = Dialog.prompt("Name this calendar:", {"title": "New Calendar", "okLabel": "Create"})
           if (name != null && name.trim() != "") attempt_ { Cal.book.createCalendar(name) }
         }
@@ -2735,12 +2879,11 @@ windows:
         }
 
         // A neighbor's published calendar opened from Filer is subscribed to.
-        opened_(open as OpenEvent) {
-          for (path in open.paths) {
-            if (path.endsWith(".ics")) subscribe_(path)
-          }
+        // A published calendar's right-click row in Neighbors.
+        fileAction_(action as FileActionEvent) {
           this.show()
           this.activate()
+          if (action.action == "subscribe") subscribe_(action.path)
         }
 
         subscribe_(path as String) {
@@ -2776,7 +2919,7 @@ windows:
       name: EventWindow
       text: Event
       width: 520
-      height: 620
+      height: 600
       handlers:
         Load: formLoad
     controls:
@@ -2786,13 +2929,25 @@ windows:
         x: 0
         y: 0
         width: 520
-        height: 560
+        height: 600
         tabIndex: 0
+        props:
+          flow: "column"
+          gap: 0
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: e_body
+        type: Box
+        name: fields
+        width: 520
+        height: 558
+        tabIndex: 1
+        parent: e_root
         props:
           flow: "column"
           gap: 6
           heightSizing: "fill"
-          padding: "10"
+          padding: "10 10 4 10"
           scrolling: "vertical"
           widthSizing: "fill"
       - id: e_banner
@@ -2800,8 +2955,8 @@ windows:
         name: bannerText
         width: 500
         height: 20
-        tabIndex: 1
-        parent: e_root
+        tabIndex: 2
+        parent: e_body
         binds:
           text: "EditorView.banner(editor.value)"
           visible: "EditorView.banner(editor.value) != \"\""
@@ -2816,8 +2971,8 @@ windows:
         name: titleRRow
         width: 480
         height: 26
-        tabIndex: 2
-        parent: e_root
+        tabIndex: 3
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -2828,7 +2983,7 @@ windows:
         name: titleRCaption
         width: 72
         height: 20
-        tabIndex: 3
+        tabIndex: 4
         parent: e_titleR
         props:
           foreground: "foreground@0.75"
@@ -2840,7 +2995,7 @@ windows:
         name: titleBox
         width: 400
         height: 24
-        tabIndex: 4
+        tabIndex: 5
         parent: e_titleR
         binds:
           enabled: "editable.value"
@@ -2856,8 +3011,8 @@ windows:
         name: locRRow
         width: 480
         height: 26
-        tabIndex: 5
-        parent: e_root
+        tabIndex: 6
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -2868,7 +3023,7 @@ windows:
         name: locRCaption
         width: 72
         height: 20
-        tabIndex: 6
+        tabIndex: 7
         parent: e_locR
         props:
           foreground: "foreground@0.75"
@@ -2880,7 +3035,7 @@ windows:
         name: locationBox
         width: 400
         height: 24
-        tabIndex: 7
+        tabIndex: 8
         parent: e_locR
         binds:
           enabled: "editable.value"
@@ -2895,8 +3050,8 @@ windows:
         name: calRRow
         width: 480
         height: 26
-        tabIndex: 8
-        parent: e_root
+        tabIndex: 9
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -2907,7 +3062,7 @@ windows:
         name: calRCaption
         width: 72
         height: 20
-        tabIndex: 9
+        tabIndex: 10
         parent: e_calR
         props:
           foreground: "foreground@0.75"
@@ -2919,7 +3074,7 @@ windows:
         name: calendarSelect
         width: 200
         height: 24
-        tabIndex: 10
+        tabIndex: 11
         parent: e_calR
         binds:
           enabled: "editable.value && people.value.count == 0"
@@ -2934,7 +3089,7 @@ windows:
         name: calendarItem
         width: 180
         height: 20
-        tabIndex: 11
+        tabIndex: 12
         parent: e_cal
         props:
           flow: "row"
@@ -2946,7 +3101,7 @@ windows:
         name: calendarItemSwatch
         width: 10
         height: 10
-        tabIndex: 12
+        tabIndex: 13
         parent: e_calItem
         binds:
           background: "item.color"
@@ -2957,7 +3112,7 @@ windows:
         name: calendarItemName
         width: 150
         height: 18
-        tabIndex: 13
+        tabIndex: 14
         parent: e_calItem
         binds:
           text: "item.name"
@@ -2968,7 +3123,7 @@ windows:
         name: categorySelect
         width: 150
         height: 24
-        tabIndex: 14
+        tabIndex: 15
         parent: e_calR
         binds:
           enabled: "editable.value"
@@ -2983,7 +3138,7 @@ windows:
         name: categoryItem
         width: 130
         height: 20
-        tabIndex: 15
+        tabIndex: 16
         parent: e_cat
         props:
           flow: "row"
@@ -2995,7 +3150,7 @@ windows:
         name: categoryItemSwatch
         width: 10
         height: 10
-        tabIndex: 16
+        tabIndex: 17
         parent: e_catItem
         binds:
           background: "item.color"
@@ -3006,7 +3161,7 @@ windows:
         name: categoryItemName
         width: 100
         height: 18
-        tabIndex: 17
+        tabIndex: 18
         parent: e_catItem
         binds:
           text: "item.label"
@@ -3017,8 +3172,8 @@ windows:
         name: whenRRow
         width: 480
         height: 26
-        tabIndex: 18
-        parent: e_root
+        tabIndex: 19
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -3029,7 +3184,7 @@ windows:
         name: whenRCaption
         width: 72
         height: 20
-        tabIndex: 19
+        tabIndex: 20
         parent: e_whenR
         props:
           foreground: "foreground@0.75"
@@ -3041,7 +3196,7 @@ windows:
         name: startDateBox
         width: 140
         height: 24
-        tabIndex: 20
+        tabIndex: 21
         parent: e_whenR
         binds:
           enabled: "editable.value"
@@ -3055,7 +3210,7 @@ windows:
         name: startTimeBox
         width: 124
         height: 24
-        tabIndex: 21
+        tabIndex: 22
         parent: e_whenR
         binds:
           enabled: "editable.value"
@@ -3070,7 +3225,7 @@ windows:
         name: allDayBox
         width: 90
         height: 22
-        tabIndex: 22
+        tabIndex: 23
         parent: e_whenR
         binds:
           checked:
@@ -3084,8 +3239,8 @@ windows:
         name: endRRow
         width: 480
         height: 26
-        tabIndex: 23
-        parent: e_root
+        tabIndex: 24
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -3096,7 +3251,7 @@ windows:
         name: endRCaption
         width: 72
         height: 20
-        tabIndex: 24
+        tabIndex: 25
         parent: e_endR
         props:
           foreground: "foreground@0.75"
@@ -3108,7 +3263,7 @@ windows:
         name: endDateBox
         width: 140
         height: 24
-        tabIndex: 25
+        tabIndex: 26
         parent: e_endR
         binds:
           enabled: "editable.value"
@@ -3122,7 +3277,7 @@ windows:
         name: endTimeBox
         width: 124
         height: 24
-        tabIndex: 26
+        tabIndex: 27
         parent: e_endR
         binds:
           enabled: "editable.value"
@@ -3137,8 +3292,8 @@ windows:
         name: repRRow
         width: 480
         height: 26
-        tabIndex: 27
-        parent: e_root
+        tabIndex: 28
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -3149,7 +3304,7 @@ windows:
         name: repRCaption
         width: 72
         height: 20
-        tabIndex: 28
+        tabIndex: 29
         parent: e_repR
         props:
           foreground: "foreground@0.75"
@@ -3161,7 +3316,7 @@ windows:
         name: repeatSelect
         width: 150
         height: 24
-        tabIndex: 29
+        tabIndex: 30
         parent: e_repR
         binds:
           enabled: "editable.value"
@@ -3176,7 +3331,7 @@ windows:
         name: everyText
         width: 40
         height: 20
-        tabIndex: 30
+        tabIndex: 31
         parent: e_repR
         binds:
           visible: "repeatPick.value != \"Does not repeat\""
@@ -3189,7 +3344,7 @@ windows:
         name: intervalBox
         width: 44
         height: 24
-        tabIndex: 31
+        tabIndex: 32
         parent: e_repR
         binds:
           enabled: "editable.value"
@@ -3204,7 +3359,7 @@ windows:
         name: unitText
         width: 60
         height: 20
-        tabIndex: 32
+        tabIndex: 33
         parent: e_repR
         binds:
           text: "EditorView.unit(repeatPick.value)"
@@ -3217,8 +3372,8 @@ windows:
         name: wdRRow
         width: 480
         height: 26
-        tabIndex: 33
-        parent: e_root
+        tabIndex: 34
+        parent: e_body
         binds:
           visible: "repeatPick.value == \"Weekly\""
         props:
@@ -3231,7 +3386,7 @@ windows:
         name: wdRCaption
         width: 72
         height: 20
-        tabIndex: 34
+        tabIndex: 35
         parent: e_wdR
         props:
           foreground: "foreground@0.75"
@@ -3243,7 +3398,7 @@ windows:
         name: weekday0Box
         width: 40
         height: 22
-        tabIndex: 35
+        tabIndex: 36
         parent: e_wdR
         handlers:
           Change: weekday0Changed
@@ -3257,7 +3412,7 @@ windows:
         name: weekday1Box
         width: 40
         height: 22
-        tabIndex: 36
+        tabIndex: 37
         parent: e_wdR
         handlers:
           Change: weekday1Changed
@@ -3271,7 +3426,7 @@ windows:
         name: weekday2Box
         width: 40
         height: 22
-        tabIndex: 37
+        tabIndex: 38
         parent: e_wdR
         handlers:
           Change: weekday2Changed
@@ -3285,7 +3440,7 @@ windows:
         name: weekday3Box
         width: 40
         height: 22
-        tabIndex: 38
+        tabIndex: 39
         parent: e_wdR
         handlers:
           Change: weekday3Changed
@@ -3299,7 +3454,7 @@ windows:
         name: weekday4Box
         width: 40
         height: 22
-        tabIndex: 39
+        tabIndex: 40
         parent: e_wdR
         handlers:
           Change: weekday4Changed
@@ -3313,7 +3468,7 @@ windows:
         name: weekday5Box
         width: 40
         height: 22
-        tabIndex: 40
+        tabIndex: 41
         parent: e_wdR
         handlers:
           Change: weekday5Changed
@@ -3327,7 +3482,7 @@ windows:
         name: weekday6Box
         width: 40
         height: 22
-        tabIndex: 41
+        tabIndex: 42
         parent: e_wdR
         handlers:
           Change: weekday6Changed
@@ -3341,8 +3496,8 @@ windows:
         name: endsRRow
         width: 480
         height: 26
-        tabIndex: 42
-        parent: e_root
+        tabIndex: 43
+        parent: e_body
         binds:
           visible: "repeatPick.value != \"Does not repeat\""
         props:
@@ -3355,7 +3510,7 @@ windows:
         name: endsRCaption
         width: 72
         height: 20
-        tabIndex: 43
+        tabIndex: 44
         parent: e_endsR
         props:
           foreground: "foreground@0.75"
@@ -3367,7 +3522,7 @@ windows:
         name: endsSelect
         width: 110
         height: 24
-        tabIndex: 44
+        tabIndex: 45
         parent: e_endsR
         binds:
           enabled: "editable.value"
@@ -3382,7 +3537,7 @@ windows:
         name: untilBox
         width: 140
         height: 24
-        tabIndex: 45
+        tabIndex: 46
         parent: e_endsR
         binds:
           enabled: "editable.value"
@@ -3397,7 +3552,7 @@ windows:
         name: countBox
         width: 50
         height: 24
-        tabIndex: 46
+        tabIndex: 47
         parent: e_endsR
         binds:
           enabled: "editable.value"
@@ -3412,7 +3567,7 @@ windows:
         name: timesText
         width: 40
         height: 20
-        tabIndex: 47
+        tabIndex: 48
         parent: e_endsR
         binds:
           visible: "endsPick.value == \"A number of times\""
@@ -3425,8 +3580,8 @@ windows:
         name: peopleCaption
         width: 500
         height: 18
-        tabIndex: 48
-        parent: e_root
+        tabIndex: 49
+        parent: e_body
         binds:
           visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value"
         props:
@@ -3439,8 +3594,8 @@ windows:
         name: peopleList
         width: 500
         height: 70
-        tabIndex: 49
-        parent: e_root
+        tabIndex: 50
+        parent: e_body
         binds:
           items: "people"
           visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value && people.value.count > 0"
@@ -3452,7 +3607,7 @@ windows:
         name: personRow
         width: 480
         height: 22
-        tabIndex: 50
+        tabIndex: 51
         parent: e_people
         props:
           flow: "row"
@@ -3465,7 +3620,7 @@ windows:
         name: personName
         width: 300
         height: 18
-        tabIndex: 51
+        tabIndex: 52
         parent: e_personRow
         binds:
           text: "item.name"
@@ -3478,7 +3633,7 @@ windows:
         name: personRsvp
         width: 80
         height: 18
-        tabIndex: 52
+        tabIndex: 53
         parent: e_personRow
         binds:
           text: "EditorView.rsvp(item.rsvp)"
@@ -3491,7 +3646,7 @@ windows:
         name: removePersonButton
         width: 24
         height: 20
-        tabIndex: 53
+        tabIndex: 54
         parent: e_personRow
         handlers:
           Click: removePersonClick
@@ -3506,8 +3661,8 @@ windows:
         name: inviteRRow
         width: 480
         height: 26
-        tabIndex: 54
-        parent: e_root
+        tabIndex: 55
+        parent: e_body
         binds:
           visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value"
         props:
@@ -3520,7 +3675,7 @@ windows:
         name: personSelect
         width: 240
         height: 24
-        tabIndex: 55
+        tabIndex: 56
         parent: e_inviteR
         binds:
           items: "peopleChoices"
@@ -3535,7 +3690,7 @@ windows:
         name: personItem
         width: 220
         height: 20
-        tabIndex: 56
+        tabIndex: 57
         parent: e_person
         props:
           flow: "row"
@@ -3547,7 +3702,7 @@ windows:
         name: personItemName
         width: 200
         height: 18
-        tabIndex: 57
+        tabIndex: 58
         parent: e_personItem
         binds:
           text: "EditorView.personLabel(item)"
@@ -3558,7 +3713,7 @@ windows:
         name: inviteButton
         width: 70
         height: 24
-        tabIndex: 58
+        tabIndex: 59
         parent: e_inviteR
         handlers:
           Click: inviteClick
@@ -3571,7 +3726,7 @@ windows:
         name: findTimeButton
         width: 100
         height: 24
-        tabIndex: 59
+        tabIndex: 60
         parent: e_inviteR
         handlers:
           Click: findTimeClick
@@ -3584,8 +3739,8 @@ windows:
         name: meetRRow
         width: 480
         height: 26
-        tabIndex: 60
-        parent: e_root
+        tabIndex: 61
+        parent: e_body
         props:
           flow: "row"
           gap: 6
@@ -3596,7 +3751,7 @@ windows:
         name: meetingBox
         width: 220
         height: 22
-        tabIndex: 61
+        tabIndex: 62
         parent: e_meetR
         binds:
           checked:
@@ -3611,7 +3766,7 @@ windows:
         name: roomButton
         width: 90
         height: 24
-        tabIndex: 62
+        tabIndex: 63
         parent: e_meetR
         handlers:
           Click: roomClick
@@ -3625,8 +3780,8 @@ windows:
         name: buddiesBox
         width: 500
         height: 22
-        tabIndex: 63
-        parent: e_root
+        tabIndex: 64
+        parent: e_body
         binds:
           checked:
             formula: "showTitle"
@@ -3639,8 +3794,8 @@ windows:
         name: notesCaption
         width: 500
         height: 18
-        tabIndex: 64
-        parent: e_root
+        tabIndex: 65
+        parent: e_body
         props:
           margin: "6 0 0 0"
           style: "section"
@@ -3651,8 +3806,8 @@ windows:
         name: notesBox
         width: 500
         height: 70
-        tabIndex: 65
-        parent: e_root
+        tabIndex: 66
+        parent: e_body
         binds:
           enabled: "editable.value"
           value:
@@ -3666,8 +3821,8 @@ windows:
         name: privateCaption
         width: 500
         height: 18
-        tabIndex: 66
-        parent: e_root
+        tabIndex: 67
+        parent: e_body
         binds:
           visible: "editor.value != null && editor.value.attendeeCopy"
         props:
@@ -3679,8 +3834,8 @@ windows:
         name: privateBox
         width: 500
         height: 50
-        tabIndex: 67
-        parent: e_root
+        tabIndex: 68
+        parent: e_body
         binds:
           value:
             formula: "privateNote"
@@ -3692,22 +3847,22 @@ windows:
       - id: e_actions
         type: Box
         name: actions
-        width: 500
-        height: 30
-        tabIndex: 68
+        width: 520
+        height: 42
+        tabIndex: 69
         parent: e_root
         props:
           flow: "row"
           gap: 6
           items: "center"
-          margin: "6 0 0 0"
+          padding: "8 10"
           widthSizing: "fill"
       - id: e_delete
         type: Button
         name: deleteButton
         width: 70
         height: 26
-        tabIndex: 69
+        tabIndex: 70
         parent: e_actions
         handlers:
           Click: deleteClick
@@ -3720,7 +3875,7 @@ windows:
         name: acceptButton
         width: 70
         height: 26
-        tabIndex: 70
+        tabIndex: 71
         parent: e_actions
         handlers:
           Click: acceptClick
@@ -3733,7 +3888,7 @@ windows:
         name: declineButton
         width: 70
         height: 26
-        tabIndex: 71
+        tabIndex: 72
         parent: e_actions
         handlers:
           Click: declineClick
@@ -3746,7 +3901,7 @@ windows:
         name: chooseButton
         width: 120
         height: 26
-        tabIndex: 72
+        tabIndex: 73
         parent: e_actions
         handlers:
           Click: chooseClick
@@ -3759,7 +3914,7 @@ windows:
         name: actionsSpacer
         width: 40
         height: 20
-        tabIndex: 73
+        tabIndex: 74
         parent: e_actions
         props:
           widthSizing: "fill"
@@ -3768,7 +3923,7 @@ windows:
         name: cancelButton
         width: 70
         height: 26
-        tabIndex: 74
+        tabIndex: 75
         parent: e_actions
         handlers:
           Click: cancelClick
@@ -3780,7 +3935,7 @@ windows:
         name: saveButton
         width: 70
         height: 26
-        tabIndex: 75
+        tabIndex: 76
         parent: e_actions
         handlers:
           Click: saveClick
@@ -5061,11 +5216,19 @@ modules:
 
       // What the main window shows, as pure functions of the service's values.
       class CalendarView {
+        // A view's name, from its own name or the label the view switch shows.
         static viewName(v as String) as "month" or "week" or "day" or "agenda" {
-          if (v == "week") return "week"
-          if (v == "day") return "day"
-          if (v == "agenda") return "agenda"
+          if (v == "week" || v == "Week") return "week"
+          if (v == "day" || v == "Day") return "day"
+          if (v == "agenda" || v == "Agenda") return "agenda"
           return "month"
+        }
+
+        static viewLabel(v as String) as String {
+          if (v == "week") return "Week"
+          if (v == "day") return "Day"
+          if (v == "agenda") return "Agenda"
+          return "Month"
         }
 
         static trayLabel(n as Num) as String {
@@ -5102,37 +5265,43 @@ modules:
         }
 
         // ── The month ────────────────────────────────────────────────────
-        static dayInk(day as CalendarDay) as Color {
+        static dayInk(day as CalendarDay or Null) as Color {
+          if (day == null) return Color.foreground
           if (day.today) return Color.accent
           return day.outside ? Color.foreground.withOpacity(0.35) : Color.foreground.withOpacity(0.85)
         }
 
-        static dayFont(day as CalendarDay) as Font { Font.default().withSize(12).withBold(day.today) }
+        static dayFont(day as CalendarDay or Null) as Font {
+          if (day == null) return Font.default().withSize(12)
+          return Font.default().withSize(12).withBold(day.today)
+        }
 
-        static dayFill(day as CalendarDay) as Color {
+        static dayFill(day as CalendarDay or Null) as Color {
+          if (day == null) return Color.transparent
           if (day.focused) return Color.accent.withOpacity(0.1)
           return day.outside ? Color.foreground.withOpacity(0.03) : Color.transparent
         }
 
-        static chip(day as CalendarDay, j as Num) as CalendarChip or Null {
+        static chip(day as CalendarDay or Null, j as Num) as CalendarChip or Null {
+          if (day == null) return null
           return j < day.chips.count ? day.chips[j] : null
         }
 
-        static chipLabel(day as CalendarDay, j as Num) as String {
+        static chipLabel(day as CalendarDay or Null, j as Num) as String {
           var chip = CalendarView.chip(day, j)
           return chip == null ? "" : chip.label
         }
 
-        static chipTip(day as CalendarDay, j as Num) as String {
+        static chipTip(day as CalendarDay or Null, j as Num) as String {
           var chip = CalendarView.chip(day, j)
           return chip == null ? "" : chip.tooltip
         }
 
         // A chip is its category's colour with white text; one whose event
         // two desktops changed at once is the danger colour.
-        static chipInk(day as CalendarDay, j as Num) as Color { Color.white }
+        static chipInk(day as CalendarDay or Null, j as Num) as Color { Color.white }
 
-        static chipFill(day as CalendarDay, j as Num) as Color {
+        static chipFill(day as CalendarDay or Null, j as Num) as Color {
           var chip = CalendarView.chip(day, j)
           if (chip == null) return Color.transparent
           return chip.conflict ? Color.danger : chip.color
@@ -5437,9 +5606,9 @@ resources:
 
       ## Subscribe from Neighbors
 
-      - In Filer, browse a neighbor's shared folder under `/Neighbors` and open
-        an `.ics` file (double-click it, or **Open With ▸ Calendar**). Calendar
-        asks before it subscribes. The calendar appears
+      - In Filer, browse a neighbor's shared folder under `/Neighbors`, right-click
+        an `.ics` file, and choose **Subscribe in Calendar**. Calendar asks before
+        it subscribes. The calendar appears
         in the Calendars list with its own color. Its events are read-only and do not
         affect your availability or meeting presence.
       - Calendar checks for updates when it opens, every 15 minutes, on **Refresh**,
@@ -5589,13 +5758,14 @@ tests:
           var form = TestRun.open("CalendarWindow")
           Expect.value(form["statusText"].text).toEqual("No events today")
         }
-        it.should("switch views from the toolbar") {
+        it.should("switch views, and the view switch follows") {
           var form = TestRun.open("CalendarWindow")
           Expect.value(form["monthView"].visible).toEqual(true)
           form.run("viewAgenda")
           Expect.value(form["monthView"].visible).toEqual(false)
           Expect.value(form["agendaList"].visible).toEqual(true)
           Expect.value(form.command("viewAgenda").isChecked()).toEqual(true)
+          Expect.value(form["viewTabs"].value).toEqual("Agenda")
         }
       }
 

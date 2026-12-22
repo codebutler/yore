@@ -27,6 +27,7 @@ import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
@@ -35,6 +36,27 @@ import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-pick
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
+import { propertyAt } from "../../../sdk/std/record.ts";
+import {
+  APPS,
+  registerAppProvider,
+  registerProvidedApp,
+  unregisterProvidedApp,
+} from "../../../sdk/system/apps.ts";
+import { requestActivationToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
+import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
+import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
+import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
+import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
+import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
+import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import {
+  findExecutable,
+  launcherAt,
+  startLinuxPrograms,
+  type LinuxPrograms,
+} from "../linux-desktop/programs.ts";
 import { bindNetworkHost, type NetworkHost } from "../../../sdk/platform/network-host.ts";
 import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
@@ -104,6 +126,85 @@ function lazyNetwork(
   };
 }
 
+/** Every other program of the system, as an app this one may open: a file with
+ *  it, a link, or the program itself, always in a process of its own. */
+function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>): () => void {
+  const id = "linux-programs";
+  let started: LinuxPrograms | null = null;
+  const unbind = bindSeam("bindFileOpenersHost", () =>
+    bindFileOpenersHost({ openers: (file) => started?.openers(file) ?? [] }),
+  );
+  const uninstaller = bindSeam("bindAppInstallerHost", () =>
+    bindAppInstallerHost(
+      linuxAppInstaller({
+        folders,
+        picture: async (icon) => {
+          const asset = iconAsset(icon.replace(/^px-/, ""));
+          return asset?.endsWith(".svg")
+            ? readFile(join(dirname(process.execPath), "assets", asset), "utf8")
+            : null;
+        },
+        categories: menuCategories,
+        taken: (name) => findExecutable(name, process.env["PATH"] ?? "/usr/bin") !== null,
+        shipped: () =>
+          [...(started?.all() ?? [])].flatMap(([appId, { name, comment, extra }]) =>
+            extra["X-Yore-Project"]
+              ? [
+                  {
+                    id: appId,
+                    appId,
+                    path: extra["X-Yore-Project"],
+                    label: name,
+                    icon: extra["X-Yore-Icon"] ?? "px-wrench",
+                    description: comment ?? "",
+                    source: "",
+                    onDesktop: false,
+                  },
+                ]
+              : [],
+          ),
+      }),
+    ),
+  );
+  const unregister = registerAppProvider({
+    id,
+    start() {
+      const registered = new Set<string>();
+      const programs = startLinuxPrograms({
+        dataFolders: [folders.data, ...folders.dataDirs],
+        configFolders: [folders.config, ...folders.configDirs],
+        locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
+        environment: () =>
+          Object.fromEntries(
+            Object.entries(process.env).flatMap(([key, value]) =>
+              value === undefined ? [] : [[key, value]],
+            ),
+          ),
+        activationToken: () => bus().then(requestActivationToken, () => ""),
+        // What the package itself carries runs here: it is no program to start.
+        register: (each, manifest) => {
+          if (propertyAt(APPS, each)) return;
+          registerProvidedApp(each, manifest, id);
+          registered.add(each);
+        },
+        unregister: (each) => {
+          if (registered.delete(each)) unregisterProvidedApp(each, id);
+        },
+      });
+      started = programs;
+      return () => {
+        started = null;
+        programs.dispose();
+      };
+    },
+  });
+  return () => {
+    unregister();
+    uninstaller();
+    unbind();
+  };
+}
+
 /** What a Linux app has that no other standalone app does. */
 export function bindLinuxAppSeams(options: {
   /** The folder of the records services keep, which every app shares. */
@@ -112,6 +213,7 @@ export function bindLinuxAppSeams(options: {
   readonly rtc: string;
   /** Who its notifications and tray icons say it is. */
   readonly app: { readonly id: string; readonly name: string };
+  readonly folders: XdgFolders;
 }): () => void {
   const volume = openLinuxVolume({ follow: false });
   // Opened by the first that needs it: most apps never do.
@@ -124,11 +226,10 @@ export function bindLinuxAppSeams(options: {
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
+  const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
   const releases = [
     useComputerCalendar(),
-    setNotifyWorkerTransport(
-      busNotices(() => (session ??= connectDBus(sessionBusAddress())), options.app),
-    ),
+    setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
     showStatusIcons(sessionBusAddress, options.app.id),
     () => {
       for (const opened of [session, systemBus])
@@ -139,6 +240,8 @@ export function bindLinuxAppSeams(options: {
           () => {},
         );
     },
+    otherPrograms(options.folders, sessionBus),
+    bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(system))),
     bindSeam("bindDriveHost", () => bindDriveHost(drives)),
     announceDrives(drives),
     () => {
@@ -179,6 +282,8 @@ export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
   attach?: StandaloneRoot["attach"],
+  /** What other programs know it by, where that is not the app's id. */
+  program?: string,
 ): PackagedAppRoot {
   const trash = createXdgTrash({ home: join(folders.data, "Trash"), uid });
   return {
@@ -187,7 +292,8 @@ export function linuxAppRoot(
     settings: join(folders.config, "yore"),
     bind: (app) =>
       bindLinuxAppSeams({
-        app,
+        app: program === undefined ? app : { ...app, id: program },
+        folders,
         records: join(folders.data, "yore/services"),
         rtc: join(dirname(process.execPath), "libyore-rtc.so"),
       }),
@@ -222,6 +328,8 @@ export function linuxAppRoot(
           sync: join(folders.home, "Sync"),
         },
         trash,
+        launcher: (path) =>
+          launcherAt(path, [folders.data, ...folders.dataDirs], process.env["LANG"] ?? ""),
       },
       ...(attach ? { attach } : {}),
     },

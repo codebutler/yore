@@ -1,0 +1,55 @@
+// What Yore's programs ask of the desktop they run on, over the session bus
+// (`computer.yore.Desktop`): leave to bring a window forward, given on by the
+// program the user is in to the one it starts. On another desktop nobody
+// answers, and its own rules decide.
+import type { DBusConnection } from "./dbus/connection.ts";
+import { number, text } from "./dbus/objects.ts";
+
+export const DESKTOP_BUS = "computer.yore.Desktop";
+export const DESKTOP_PATH = "/computer/yore/Desktop";
+
+/** The process at the other end of the bus name `sender`. */
+export async function senderPid(bus: DBusConnection, sender: string | undefined): Promise<number> {
+  if (!sender) return 0;
+  const [pid] = await bus.call({
+    destination: "org.freedesktop.DBus",
+    path: "/org/freedesktop/DBus",
+    interface: "org.freedesktop.DBus",
+    member: "GetConnectionUnixProcessID",
+    signature: "s",
+    body: [sender],
+  });
+  return number(pid);
+}
+
+/** A token for a program about to be started; "" when this program is not the
+ *  one the user is in, or the desktop is another. */
+export async function requestActivationToken(bus: DBusConnection): Promise<string> {
+  try {
+    const [token] = await bus.call({
+      destination: DESKTOP_BUS,
+      path: DESKTOP_PATH,
+      interface: DESKTOP_BUS,
+      member: "ActivationToken",
+    });
+    return text(token);
+  } catch {
+    return "";
+  }
+}
+
+/** Brings this program's window forward, and the next it opens, with the
+ *  token of who asked for it. */
+export async function raiseWithToken(bus: DBusConnection, token: string): Promise<void> {
+  if (!token) return;
+  await bus
+    .call({
+      destination: DESKTOP_BUS,
+      path: DESKTOP_PATH,
+      interface: DESKTOP_BUS,
+      member: "Raise",
+      signature: "s",
+      body: [token],
+    })
+    .catch(() => {});
+}

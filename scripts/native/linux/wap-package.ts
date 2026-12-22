@@ -1,0 +1,51 @@
+// The app `yore-wap <file>` runs: the project in that file, read as it starts.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { defaultRunTarget, parseProject } from "../../../sdk/wren/runtime/project-model.ts";
+import { installedWrapRows } from "../../../shell/wrap-app-manifest.ts";
+import type { AppPackage } from "../scriptc/standalone/package.ts";
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+/** The libraries an app made in Wrench was made with (made-apps.ts). */
+function librariesOf(name: string, environment: Environment): Record<string, string> {
+  const data = environment["XDG_DATA_HOME"] || join(homedir(), ".local/share");
+  let text: string;
+  try {
+    text = readFileSync(join(data, "yore/wap", `${name}.libraries.json`), "utf8");
+  } catch {
+    return {};
+  }
+  const found: unknown = JSON.parse(text);
+  if (!found || typeof found !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(found).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+}
+
+/** The package of the file `$YORE_WAP`, whose program is called `$YORE_APP`
+ *  (yore-launch.c gives both). */
+export function readWapPackage(environment: Environment): AppPackage {
+  const path = environment["YORE_WAP"];
+  if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
+  const body = readFileSync(path, "utf8");
+  const project = parseProject(body);
+  const target = defaultRunTarget(project);
+  const app =
+    target?.kind === "app"
+      ? target
+      : project.project.app.entries.find(({ kind }) => kind === "app");
+  if (!app) throw new Error(`${path} holds no app that opens a window.`);
+  const name = (environment["YORE_APP"] ?? "").replace(/^wap\./, "");
+  const rows = installedWrapRows(path, project, {
+    text: () => Promise.resolve(body),
+    libraries: librariesOf(name, environment),
+  });
+  return {
+    initialApp: app.id,
+    catalog: Object.fromEntries(rows.filter(([id]) => id === app.id)),
+  };
+}

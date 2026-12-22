@@ -5,6 +5,7 @@ import { propertyAt } from "../../../std/record.ts";
 // full-screen takeover (backdrop, input capture, dismiss) lives in
 // screensaver-runner.js; this just drives it via runSaver()/stopSaver().
 
+import { screenLockHost } from "../../../platform/screen-lock.ts";
 import { eligibleSaverIds } from "../../apps.ts";
 import { saverIdleSuppressed, saverOptedOut } from "../../environment/internal/boot-flags.ts";
 import { onIdleResetActivity } from "../../../platform/input.ts";
@@ -311,8 +312,14 @@ export function activateSaver(id: string): void {
 
 // "Lock Screen" — fire the screensaver right now. Same path as idle-fire, just
 // user-triggered. Used by the Start menu and the taskbar context menu.
-/** Plays a saver from the pool now (the Start menu's Lock Screen). */
+/** Locks the screen, where Yore is the computer's own desktop; elsewhere plays
+ *  a saver from the pool (the Start menu's Lock Screen). */
 export function lockScreen(): void {
+  const lock = screenLockHost();
+  if (lock) {
+    lock.lock();
+    return;
+  }
   if (screensaverTransport) {
     screensaverTransport.lockScreen();
     return;

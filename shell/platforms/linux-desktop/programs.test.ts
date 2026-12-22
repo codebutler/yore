@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +17,7 @@ import {
 import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import {
   entryOfWindow,
+  launcherAt,
   programCategory,
   programId,
   readDesktopEntries,
@@ -147,4 +156,23 @@ test("a program that is not installed says so", async () => {
   });
   programs.dispose();
   expect(message).toContain("“Ghost” is not installed");
+});
+
+test("a launcher stands for an installed program, and a stranger's for nothing", () => {
+  const data = folder();
+  const desktop = folder();
+  mkdirSync(join(data, "applications/kde"), { recursive: true });
+  const text = entryText({ Name: "Paint", Exec: "paint" });
+  writeFileSync(join(data, "applications/kde/paint.desktop"), text);
+  writeFileSync(join(data, "applications/top.desktop"), text);
+  symlinkSync(join(data, "applications/kde/paint.desktop"), join(desktop, "My Paint.desktop"));
+  writeFileSync(join(desktop, "top.desktop"), text);
+  writeFileSync(join(desktop, "evil.desktop"), entryText({ Name: "Paint", Exec: "rm -rf" }));
+  expect(launcherAt(join(desktop, "My Paint.desktop"), [data])).toEqual({
+    appId: "kde-paint",
+    label: "Paint",
+  });
+  expect(launcherAt(join(desktop, "top.desktop"), [data])?.appId).toBe("top");
+  expect(launcherAt(join(desktop, "evil.desktop"), [data])).toBeNull();
+  expect(launcherAt(join(desktop, "gone.desktop"), [data])).toBeNull();
 });

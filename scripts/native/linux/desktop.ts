@@ -7,7 +7,10 @@
 // This is a YoreOS host adapter, like the Bun and iOS desktops. Its files are
 // the user's own: nothing is seeded into the home folder. What a program does
 // for itself (YoreNet, mail, the virtual network, disc packages) is not here.
+import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
 import { bindAudioHost } from "../../../sdk/platform/audio-host.ts";
@@ -62,6 +65,22 @@ import {
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
+import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
+import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
+import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
+import { createProgramIcons } from "../../../shell/platforms/linux-desktop/program-icons.ts";
+import { trackTokens } from "../../../shell/platforms/linux-desktop/desktop-service.ts";
+import { processAge } from "../../../sdk/platform/native/linux/processes.ts";
+import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
+import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import {
+  connectDBus,
+  systemBusAddress,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { runStartupItems } from "../../../shell/startup.ts";
+import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
 import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
@@ -365,6 +384,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             }),
           );
           releases.push(bindSessionHost({ endSession }));
+          releases.push(
+            bindComputerNameHost(linuxComputerName(() => connectDBus(systemBusAddress()))),
+          );
           if (options.display) {
             const { display } = options;
             let seen = -1;
@@ -391,6 +413,46 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               running().output(geometry, geometry.scale);
             }),
           );
+          let tellLogin: ((locked: boolean) => void) | null = null;
+          const marker = join(
+            process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`,
+            "yore/locked",
+          );
+          // One started again after a crash finds its programs running.
+          const begun = join(dirname(marker), "begun");
+          const firstOfLogin = !existsSync(begun);
+          mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
+          writeFileSync(begun, "");
+          const lock = createScreenLock({
+            marker,
+            open: () => openLockScreen(surface.environment, userName()),
+            check: (password) =>
+              checkPassword(
+                join(dirname(process.execPath), "yore-pam-helper"),
+                password,
+                end.signal,
+              ),
+            changed: (locked) => tellLogin?.(locked),
+          });
+          releases.push(() => {
+            lock.dispose();
+          });
+          releases.push(bindScreenLockHost(lock));
+          const icons = createIconTheme({
+            dataFolders: [folders.data, ...folders.dataDirs],
+            home: folders.home,
+            theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
+          });
+          const decode = pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform));
+          const programIcons = createProgramIcons({
+            icons,
+            decode,
+            read: (path) => readFile(path),
+          });
+          releases.push(() => {
+            programIcons.dispose();
+          });
+          const tokens = trackTokens(() => running().activationToken());
           let programs: LinuxPrograms | null = null;
           const installed = () => {
             if (!programs) throw new Error("The programs have not been read yet");
@@ -426,9 +488,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 start() {
                   const started = startLinuxPrograms({
                     dataFolders: [folders.data, ...folders.dataDirs],
+                    configFolders: [folders.config, ...folders.configDirs],
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
-                    activationToken: () => running().activationToken(),
+                    activationToken: () => tokens.make(),
+                    changed: () => {
+                      if (programs) programIcons.update(programs.all());
+                    },
                     register: (id, manifest) => {
                       registerProvidedApp(id, manifest, "linux-programs");
                     },
@@ -437,7 +503,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                     },
                   });
                   programs = started;
+                  programIcons.update(started.all());
+                  const unbind = bindFileOpenersHost(started);
                   return () => {
+                    unbind();
                     started.dispose();
                   };
                 },
@@ -462,6 +531,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             onSuspend: (callback) => surface.onSuspend(callback),
           });
           releases.push(() => session.dispose());
+          // Before it boots, so before anything is shown.
+          if (wasLocked(marker)) lock.lock();
           if (!surfaces) throw new Error("The clients' surfaces were not made");
           const clients: LinuxClients = createLinuxClients({
             server: running(),
@@ -469,19 +540,29 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             host: waylandWindowHost,
             display: () => surface.geometry().geometry,
             identify: (appId, pid) => installed().identify(appId, pid),
+            processAge,
           });
           releases.push(() => {
             clients.dispose();
           });
           const services = startBusServices({
-            icons: createIconTheme({
-              dataFolders: [folders.data, ...folders.dataDirs],
-              home: folders.home,
-              theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
-            }),
-            decode: pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform)),
-            activationToken: () => running().activationToken(),
+            icons,
+            decode,
+            activationToken: () => tokens.make(),
+            focus: {
+              tokens,
+              activationToken: () => tokens.make(),
+              focusedPid: () => clients.focusedPid(),
+              raise: (pid) => {
+                clients.raise(pid);
+              },
+            },
+            lock,
+            shown: () => surface.shown(),
           });
+          tellLogin = (locked) => {
+            services.lockChanged(locked);
+          };
           releases.push(() => {
             services.dispose();
           });
@@ -498,10 +579,26 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             windows: session.owner.windows,
             signal: end.signal,
             start: () =>
-              session.boot({ user: userName(), homeSeedScope: "kept", signal: end.signal }),
+              session.boot({
+                user: userName(),
+                homeSeedScope: "kept",
+                signal: end.signal,
+                startupItems: firstOfLogin
+                  ? async (say) => {
+                      await runStartupItems(say);
+                      await startAutostart(
+                        installed(),
+                        [folders.config, ...folders.configDirs],
+                        say,
+                      );
+                    }
+                  : () => Promise.resolve(),
+              }),
             pump: () => {
               clients.pump();
             },
+            take: (event) => lock.take(event),
+            typing: () => lock.locked(),
             key: (evdev, down, repeat, route) => {
               if (!services.key(evdev, down)) clients.key(evdev, down, repeat, route);
             },

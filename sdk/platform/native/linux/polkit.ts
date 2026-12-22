@@ -4,6 +4,7 @@
 // desktop only passes it on.
 import { connect } from "node:net";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
+import { converse, isOneLine } from "./pam.ts";
 import { list, number, properties, text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 
@@ -47,67 +48,23 @@ export function authenticate(options: {
   /** Something it says (a fingerprint reader's "Swipe your finger"). */
   readonly say?: (message: string) => void;
 }): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const socket = connect(options.helper);
-    let unread = "";
-    let done = false;
-    const end = (finish: () => void) => {
-      if (done) return;
-      done = true;
-      options.signal.removeEventListener("abort", stop);
-      socket.destroy();
-      finish();
-    };
-    const stop = () => {
-      end(() => {
-        reject(new Error("It was called off"));
-      });
-    };
-    const heard = (line: string) => {
-      const at = line.indexOf(" ");
-      const kind = at < 0 ? line : line.slice(0, at);
-      const said = at < 0 ? "" : line.slice(at + 1);
-      if (kind === "PAM_PROMPT_ECHO_OFF" || kind === "PAM_PROMPT_ECHO_ON")
-        options.answer(said.trim(), kind === "PAM_PROMPT_ECHO_OFF").then(
-          (answer) => {
-            // A line of its own ends the answer, so one may not hold another.
-            if (answer === null || ["\r", "\n", "\0"].some((end) => answer.includes(end))) stop();
-            else if (!done) socket.write(`${answer}\n`);
-          },
-          (error: unknown) => {
-            end(() => {
-              reject(error instanceof Error ? error : new Error(String(error)));
-            });
-          },
-        );
-      else if (kind === "PAM_ERROR_MSG" || kind === "PAM_TEXT_INFO") options.say?.(said);
-      else if (kind === "SUCCESS" || kind === "FAILURE")
-        end(() => {
-          resolve(kind === "SUCCESS");
-        });
-    };
-    options.signal.addEventListener("abort", stop, { once: true });
-    if (options.signal.aborted) stop();
-    socket.setEncoding("utf8");
-    socket.on("connect", () => {
-      socket.write(`${options.user}\n${options.cookie}\n`);
-    });
-    socket.on("data", (data: string) => {
-      const lines = (unread + data).split("\n");
-      unread = lines.pop() ?? "";
-      for (const line of lines) heard(line);
-    });
-    socket.on("error", (error) => {
-      end(() => {
-        reject(error);
-      });
-    });
-    socket.on("close", () => {
-      end(() => {
-        resolve(false);
-      });
-    });
+  // Each is a line of its own to the helper.
+  if (![options.user, options.cookie].every(isOneLine))
+    return Promise.reject(new Error("polkit sent what is no name or cookie"));
+  const socket = connect(options.helper);
+  socket.on("connect", () => {
+    socket.write(`${options.user}\n${options.cookie}\n`);
   });
+  return converse(
+    {
+      input: socket,
+      output: socket,
+      end: () => {
+        socket.destroy();
+      },
+    },
+    options,
+  );
 }
 
 /** Answers for the session `session` until the returned function runs. */
@@ -169,6 +126,20 @@ export async function servePolkitAgent(
       asking.delete(cookie);
     }
   };
+  /** Only polkit asks: another program's question would be a trap for the
+   *  user's password. */
+  const fromPolkit = async (sender: string | undefined) => {
+    const [owner] = await bus.call({
+      destination: "org.freedesktop.DBus",
+      path: "/org/freedesktop/DBus",
+      interface: "org.freedesktop.DBus",
+      member: "GetNameOwner",
+      signature: "s",
+      body: [PK],
+    });
+    if (!sender || text(owner) !== sender)
+      throw new DBusError("org.freedesktop.DBus.Error.AccessDenied", "Only polkit may ask this");
+  };
   const stop = bus.serve(AGENT, [
     {
       name: `${PK}.AuthenticationAgent`,
@@ -176,7 +147,8 @@ export async function servePolkitAgent(
         BeginAuthentication: {
           in: "sssa{ss}sa(sa{sv})",
           out: "",
-          async call([action, message, , , cookie, identities]) {
+          async call([action, message, , , cookie, identities], { sender }) {
+            await fromPolkit(sender);
             const work = () =>
               begin(
                 { action: text(action), message: text(message) },
@@ -192,7 +164,8 @@ export async function servePolkitAgent(
         CancelAuthentication: {
           in: "s",
           out: "",
-          call([cookie]) {
+          async call([cookie], { sender }) {
+            await fromPolkit(sender);
             asking.get(text(cookie))?.abort();
             return undefined;
           },

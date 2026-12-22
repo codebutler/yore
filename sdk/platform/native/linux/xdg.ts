@@ -7,6 +7,8 @@ export interface XdgFolders {
   readonly home: string;
   /** `$XDG_CONFIG_HOME` (`~/.config`). */
   readonly config: string;
+  /** `$XDG_CONFIG_DIRS`, most important first. */
+  readonly configDirs: readonly string[];
   /** `$XDG_DATA_HOME` (`~/.local/share`). */
   readonly data: string;
   /** `$XDG_DATA_DIRS`, most important first. */
@@ -57,12 +59,14 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
     // No file: the usual names.
     if ((error as { code?: unknown }).code !== "ENOENT") throw error;
   }
-  const dataDirs = (environment["XDG_DATA_DIRS"] ?? "")
-    .split(":")
-    .filter((path) => path.startsWith("/"));
+  const listed = (name: string) =>
+    (environment[name] ?? "").split(":").filter((path) => path.startsWith("/"));
+  const dataDirs = listed("XDG_DATA_DIRS");
+  const configDirs = listed("XDG_CONFIG_DIRS");
   return {
     home,
     config,
+    configDirs: configDirs.length ? configDirs : ["/etc/xdg"],
     data: absolute(environment["XDG_DATA_HOME"]) ?? join(home, ".local/share"),
     dataDirs: dataDirs.length ? dataDirs : ["/usr/local/share", "/usr/share"],
     runtime: absolute(environment["XDG_RUNTIME_DIR"]),

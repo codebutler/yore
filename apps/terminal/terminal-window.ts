@@ -62,6 +62,7 @@ interface OpenerOpts {
   winsize: { cols: number; rows: number };
   cwd?: string;
   peer?: string;
+  command?: readonly string[];
   env?: Record<string, string>;
 }
 
@@ -72,9 +73,11 @@ async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
 }
 
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
-  system: ({ winsize, cwd, env }: OpenerOpts) =>
+  system: ({ winsize, cwd, command, env }: OpenerOpts) =>
     // The terminal it is told of must be one its programs know (terminfo).
-    promiseFrom(() => openLoginShell({ winsize, cwd, env: { ...env, TERM: "xterm-256color" } })),
+    promiseFrom(() =>
+      openLoginShell({ winsize, cwd, command, env: { ...env, TERM: "xterm-256color" } }),
+    ),
   ash: openShSession,
   linux: async () => (await loadAppModule("linux")).openConsole?.(),
   remote: openRemoteTab,
@@ -101,6 +104,8 @@ export interface NewTabOpts {
   shell?: string;
   cwd?: string;
   peer?: string;
+  /** What a shell of this computer's runs in its place. */
+  command?: readonly string[];
   /** A process attached directly to this tab, without launching a shell. */
   session?: () => Promise<ShellSession>;
   title?: string;
@@ -455,6 +460,7 @@ export function createTerminalDriver(
         },
         cwd: provider?.cwd ? options.cwd : undefined,
         peer: options.peer,
+        command: options.command,
       });
       if (isClosed()) {
         session.kill();

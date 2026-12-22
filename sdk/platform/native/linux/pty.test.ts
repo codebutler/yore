@@ -42,6 +42,24 @@ function shell(cwd?: string) {
   };
 }
 
+test("a command runs in the shell's place, and ends the terminal with it", async () => {
+  let said = "";
+  const code = await new Promise((done) => {
+    const pty = linuxPtyHost.openShell({
+      cols: 80,
+      rows: 24,
+      command: ["/bin/sh", "-c", "test -t 0 && echo tty; exit 3"],
+      onData: (bytes) => {
+        said += new TextDecoder().decode(bytes);
+      },
+      onExit: done,
+    });
+    expect(pty.busy()).toBe(true);
+  });
+  expect(code).toBe(3);
+  expect(said).toContain("tty");
+});
+
 test("the shell has a terminal of its own, of the size given, that resizes", async () => {
   const sh = shell(realpathSync(tmpdir()));
   sh.type("test -t 0 && echo is-a-$((1+0))-tty; stty size; pwd\n");

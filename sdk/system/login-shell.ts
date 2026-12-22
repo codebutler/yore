@@ -26,10 +26,11 @@ export function hasLoginShell(): boolean {
   return ptyHostBound();
 }
 
-/** Opens the user's shell on a terminal of its own. */
+/** Opens the user's shell, or `command`, on a terminal of its own. */
 export function openLoginShell(options: {
   readonly winsize: PtySize;
   readonly cwd?: string;
+  readonly command?: readonly string[];
   readonly env?: Readonly<Record<string, string>>;
 }): LoginShell {
   const early: Uint8Array[] = [];
@@ -39,6 +40,7 @@ export function openLoginShell(options: {
   const pty = ptyHost().openShell({
     ...options.winsize,
     cwd: options.cwd,
+    ...(options.command ? { command: options.command } : {}),
     env: options.env,
     onData(bytes) {
       if (hears) hears(bytes);

@@ -34,7 +34,7 @@ function launch(runtime: string, id: string, cwd: string, args: string[]): Promi
       done(answer);
     });
     socket.on("error", fail);
-    socket.write([cwd, ...args].map((each) => `${each}\0`).join("") + "\0");
+    socket.write(["", cwd, ...args].map((each) => `${each}\0`).join("") + "\0");
   });
 }
 
@@ -49,11 +49,22 @@ test("arguments are files from the folder they were given in, and URLs", () => {
   ]);
 });
 
+test("after -e comes a command, whatever it looks like", () => {
+  expect(openArguments(["-e", "vim", "--", "a:b", ""], "/w")).toEqual([
+    { kind: "command", value: "vim", args: ["--", "a:b", ""], cwd: "/w" },
+  ]);
+  expect(openArguments(["-e"], "/w")).toEqual([]);
+});
+
 test("a launch is read once it is whole", () => {
-  const bytes = new TextEncoder().encode("/w\0a\0\0");
+  const bytes = new TextEncoder().encode("\0/w\0a\0\0");
   expect(parseLaunch(bytes.subarray(0, 4))).toBeNull();
-  expect(parseLaunch(bytes)).toEqual({ cwd: "/w", args: ["a"] });
-  expect(parseLaunch(new TextEncoder().encode("/w\0\0"))).toEqual({ cwd: "/w", args: [] });
+  expect(parseLaunch(bytes)).toEqual({ token: "", cwd: "/w", args: ["a"] });
+  expect(parseLaunch(new TextEncoder().encode("t\0/w\0\0"))).toEqual({
+    token: "t",
+    cwd: "/w",
+    args: [],
+  });
 });
 
 test("the running app opens what later launches name, and what came before it ran", async () => {

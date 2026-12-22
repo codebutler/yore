@@ -67,6 +67,10 @@ export interface LinuxSurfaceSession {
   start(): Promise<void>;
   /** What clients asked since the last turn. */
   pump(): void;
+  /** Takes an event before anything else hears it: the lock screen's. */
+  take(event: NativeSkiaEvent): boolean;
+  /** Whether typed text is wanted with no field focused (the lock's). */
+  typing(): boolean;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
   press(route: () => void): void;
@@ -85,6 +89,8 @@ export interface LinuxSurfaceHost {
   /** Counts the changes of the geometry, and of the screens it covers. */
   revision(): number;
   onGeometry(listener: () => void): () => void;
+  /** Resolves when what is drawn now is on the screens, or cannot be. */
+  shown(): Promise<void>;
   /** Hears the session leaving. */
   readonly onSuspend: (callback: () => void) => () => void;
 }
@@ -248,6 +254,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   };
   const geometryListeners = new Set<() => void>();
   const suspendListeners = new Set<() => void>();
+  const awaitingFrame = new Set<{ after: number; done: () => void }>();
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {
@@ -263,6 +270,22 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         return () => {
           geometryListeners.delete(listener);
         };
+      },
+      shown() {
+        // Those on their way were drawn before now.
+        const after = status.presentedFrame + status.inFlight;
+        return new Promise((resolve) => {
+          const waiting = {
+            after,
+            done: () => {
+              clearTimeout(limit);
+              awaitingFrame.delete(waiting);
+              resolve();
+            },
+          };
+          const limit = setTimeout(waiting.done, 1000);
+          awaitingFrame.add(waiting);
+        });
       },
       onSuspend(callback) {
         suspendListeners.add(callback);
@@ -312,6 +335,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         pointer.known = true;
         pointer.stale = true;
       }
+      if (running.take(event)) return;
       const route = () => {
         input.dispatch(event);
       };
@@ -363,7 +387,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // the loop, from a client too.
       running.pump();
       const editing = focused ? host.renderer.editingTarget() : null;
-      peer.textInput(editing?.caret ?? null, editing !== null, editing?.textEntry);
+      peer.textInput(
+        editing?.caret ?? null,
+        editing !== null || running.typing(),
+        editing?.textEntry,
+      );
       for (const event of app.events()) {
         busy = true;
         if (event.values[0] === 1 || event.values[0] === 37) {
@@ -382,6 +410,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // under a pointer that has not moved.
       if (status.presentedFrame !== shown) {
         shown = status.presentedFrame;
+        for (const waiting of awaitingFrame) if (shown > waiting.after) waiting.done();
         pointer.stale = true;
       }
       if (pointer.known && pointer.stale) {

@@ -1,7 +1,10 @@
 // What the Linux desktop is told about a packaged app: its `.desktop` file
 // and the content types of the documents only Yore apps open.
 import type { AppManifest } from "../../../sdk/system/apps.ts";
-import { desktopEntryText } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import {
+  desktopEntryText,
+  menuCategories,
+} from "../../../sdk/platform/native/linux/desktop-entry.ts";
 import {
   claimedSchemes,
   openedExtensions,
@@ -10,30 +13,15 @@ import {
 
 /** What the files say of an app: a manifest's own fields. */
 export type LinuxManifest = PlistManifest &
-  Pick<AppManifest, "category" | "description" | "keywords" | "startMenu"> & {
+  Pick<AppManifest, "category" | "description" | "keywords" | "startMenu" | "help" | "packages"> & {
     readonly icon: string;
+    /** Where the project of a Wrench app is, once installed. */
+    readonly project?: string;
   };
 
 /** The reverse-DNS name of app `id`: its `.desktop` file's, its icon's, its
  *  D-Bus name's and its windows' `app_id`. */
 export const applicationName = (id: string): string => `computer.yore.${id}`;
-
-/** The registered categories (the menu specification's) of a Start menu
- *  category. */
-const CATEGORIES: Readonly<Record<string, readonly string[]>> = {
-  accessories: ["Utility"],
-  internet: ["Network"],
-  media: ["AudioVideo"],
-  studio: ["Graphics"],
-  personal: ["Office"],
-  reference: ["Education"],
-  legacy: ["System", "Emulator"],
-  system: ["System"],
-  service: ["System"],
-  setting: ["Settings"],
-  games: ["Game"],
-  game: ["Game"],
-};
 
 /** The type the system's shared MIME database gives each extension. */
 export type SystemTypes = ReadonlyMap<string, string>;
@@ -95,11 +83,23 @@ export function appDesktopFile(manifest: LinuxManifest, system: SystemTypes): st
     exec: [`yore-${manifest.id}`, "%U"],
     icon: name,
     ...(manifest.startMenu === false || category === "service" ? { noDisplay: true } : {}),
-    categories: CATEGORIES[category] ?? ["Utility"],
+    categories: menuCategories(category),
     keywords: manifest.keywords ?? [],
     mimeTypes: openedTypes(manifest, system),
     startupWmClass: name,
-    extra: { "X-Yore-Icon": manifest.icon, "X-Yore-Category": category },
+    extra: {
+      "X-Yore-Icon": manifest.icon,
+      "X-Yore-Category": category,
+      ...(manifest.help ? { "X-Yore-Help": manifest.help } : {}),
+      ...(manifest.project ? { "X-Yore-Project": manifest.project } : {}),
+      ...(manifest.packages?.length
+        ? {
+            "X-Yore-Packages": manifest.packages
+              .map((each) => (typeof each === "string" ? each : each.id))
+              .join(","),
+          }
+        : {}),
+    },
   });
 }
 

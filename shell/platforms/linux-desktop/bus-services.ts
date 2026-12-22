@@ -18,6 +18,12 @@ import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import {
+  followLoginSession,
+  type LoginSession,
+} from "../../../sdk/platform/native/linux/login-session.ts";
+import { serveDesktop } from "./desktop-service.ts";
+import type { ScreenLock } from "./lock.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
@@ -77,12 +83,18 @@ export interface BusServicesOptions {
   decode(bytes: Uint8Array, size: number): Promise<CanvasPixels>;
   /** Lets the program answering a notice bring its window forward. */
   activationToken(): string;
+  readonly focus: Parameters<typeof serveDesktop>[1];
+  readonly lock: ScreenLock;
+  /** Resolves when what is on the screens now has been shown. */
+  shown(): Promise<void>;
 }
 
 export interface BusServices {
   /** Answers a key that is the computer's and no program's (volume,
    *  brightness), by its evdev code; false for any other. */
   key(evdev: number, down: boolean): boolean;
+  /** Tells the login whether its screen is locked. */
+  lockChanged(locked: boolean): void;
   dispose(): void;
 }
 
@@ -126,6 +138,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
+  start("desktop", session, (bus) => serveDesktop(bus, options.focus));
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
@@ -146,6 +159,27 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       locale: process.env["LANG"] ?? "C",
     }),
   );
+  let login: LoginSession | null = null;
+  start("login", system, async (bus) => {
+    const made = await followLoginSession(bus, {
+      id: process.env["XDG_SESSION_ID"] ?? "",
+      lock: () => {
+        options.lock.lock();
+      },
+      unlock: () => {
+        options.lock.unlock();
+      },
+      async sleeping() {
+        options.lock.lock();
+        await options.shown();
+      },
+    });
+    login = made;
+    if (options.lock.locked()) made.setLocked(true);
+    return () => {
+      made.dispose();
+    };
+  });
   start("network", system, (bus) => {
     const network = openNetworkManager(bus);
     const unbind = bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network));
@@ -222,6 +256,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     ],
   ]);
   return {
+    lockChanged(locked) {
+      login?.setLocked(locked);
+    },
     key(evdev, down) {
       const run = keys.get(evdev);
       if (run && down) run();

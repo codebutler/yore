@@ -258,3 +258,24 @@ export function desktopEntryText(entry: {
     .map(([key, value]) => `${key}=${value ?? ""}`)
     .join("\n")}\n`;
 }
+
+/** The registered categories (the menu specification's) of a Start menu
+ *  category. */
+const CATEGORIES: Readonly<Record<string, readonly string[]>> = {
+  accessories: ["Utility"],
+  internet: ["Network"],
+  media: ["AudioVideo"],
+  studio: ["Graphics"],
+  personal: ["Office"],
+  reference: ["Education"],
+  legacy: ["System", "Emulator"],
+  system: ["System"],
+  service: ["System"],
+  setting: ["Settings"],
+  games: ["Game"],
+  game: ["Game"],
+};
+
+export function menuCategories(category: string): readonly string[] {
+  return CATEGORIES[category] ?? ["Utility"];
+}

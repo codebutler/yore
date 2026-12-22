@@ -63,6 +63,8 @@ export interface LinuxClientsOptions {
   display(): WaylandSize;
   /** The app a window with `appId`, of process `pid`, is one of. */
   identify(appId: string, pid: number): ClientIdentity;
+  /** How long ago process `pid` started, in ms; null when nobody knows. */
+  processAge?(pid: number): number | null;
   /** The titlebar's menu, asked for by a program that draws its own. */
   windowMenu?(win: WaylandWindow, at: { readonly x: number; readonly y: number }): void;
 }
@@ -117,6 +119,9 @@ export function desktopChord(sample: Pick<WaylandKeySample, "modifiers">): boole
   return meta || (ctrl && alt);
 }
 
+/** How long a program brought forward may take to open its window. */
+const RAISE_MS = 10_000;
+
 export interface LinuxClients {
   /** Handles what clients did since the last call. */
   pump(): void;
@@ -128,6 +133,10 @@ export interface LinuxClients {
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
   /** The open windows and the processes they are of. */
   windows(): readonly { readonly window: WaylandWindow; readonly pid: number }[];
+  /** The process of the active window; 0 when that is no client's. */
+  focusedPid(): number;
+  /** Brings process `pid`'s last window forward, and one it opens soon. */
+  raise(pid: number): void;
   dispose(): void;
 }
 
@@ -137,6 +146,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const popups = new Map<number, Popup>();
   let disposed = false;
   let grab: Grab | null = null;
+  let lastInput = 0;
+  /** The program that may bring its next window forward. */
+  let granted: { readonly pid: number; readonly until: number } | null = null;
   let pressed = 0;
   let heard = false;
   /** Where the pointer last was over a program's surface. */
@@ -373,7 +385,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     applySize(top, size);
     // A dialog takes the keyboard from its own window, never from another
     // program's.
-    if (parent && host.frameState(parent).active) win.activate();
+    // So does the first window of a program the user started, if they did
+    // nothing since; one that comes up later on its own waits to be picked.
+    const first = [...toplevels.values()].every((each) => each === top || each.pid !== top.pid);
+    const age = first && !parent ? (options.processAge?.(top.pid) ?? null) : null;
+    if (
+      (parent && host.frameState(parent).active) ||
+      (granted?.pid === top.pid && performance.now() < granted.until) ||
+      (age !== null && age < performance.now() - lastInput)
+    )
+      win.activate();
     for (const event of top.asked.splice(0)) handle(event);
   }
 
@@ -633,11 +654,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       for (const event of server.events()) handle(event);
     },
     press(route) {
+      lastInput = performance.now();
       pressed = 0;
       route();
       if (popups.size) server.dismissPopups(pressed);
     },
     key(evdev, down, repeat, route) {
+      if (down) lastInput = performance.now();
       heard = false;
       route();
       if (!repeat && evdev > 0) server.key(evdev, down, heard);
@@ -646,6 +669,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       [...toplevels.values()].flatMap((top) =>
         top.win ? [{ window: top.win, pid: top.pid }] : [],
       ),
+    focusedPid: () =>
+      [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active)?.pid ?? 0,
+    raise(pid) {
+      if (pid <= 0) return;
+      granted = { pid, until: performance.now() + RAISE_MS };
+      const own = [...toplevels.values()].filter((top) => top.pid === pid && top.win);
+      own.at(-1)?.win?.activate();
+    },
     dispose() {
       disposed = true;
       for (const id of [...popups.keys(), ...toplevels.keys()]) destroy(id);

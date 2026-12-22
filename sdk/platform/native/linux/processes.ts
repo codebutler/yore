@@ -1,4 +1,5 @@
 // The computer's processes, from /proc.
+import { readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import type { ProcessHost, SystemProcess } from "../../processes.ts";
 
@@ -21,6 +22,20 @@ export function parseStat(line: string): { name: string; seconds: number } | nul
  *  has none. */
 export function parseMemory(status: string): number {
   return Number(/^VmRSS:\s+(\d+) kB/m.exec(status)?.[1] ?? 0) * 1024;
+}
+
+/** How long ago process `pid` started, in ms; null when it is gone. */
+export function processAge(pid: number, root = "/proc"): number | null {
+  try {
+    const line = readFileSync(`${root}/${String(pid)}/stat`, "utf8");
+    const up = Number(readFileSync(`${root}/uptime`, "utf8").split(" ")[0]);
+    // starttime: field 22 of the line, 19 after the name.
+    const started = Number(line.slice(line.lastIndexOf(")") + 2).split(" ")[19]) / TICKS;
+    const age = (up - started) * 1000;
+    return Number.isFinite(age) ? Math.max(0, age) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function read(root: string, pid: number, uid: number): Promise<SystemProcess | null> {

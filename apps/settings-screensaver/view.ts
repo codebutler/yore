@@ -123,7 +123,7 @@ function screensaverView(
             .h(16)
             .size(16)
             .flexNone()
-            .child(new Icon((glyphForApp(id) || "px-image").replace(/^px-/, "")).w(16).h(16)),
+            .child(new Icon(glyphForApp(id) ?? "px-image").w(16).h(16)),
         )
         .child(new Text().grow().text(labelFor(id)))
     );

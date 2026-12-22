@@ -43,7 +43,7 @@ export const Screensaver = defineService("Screensaver", {
     lockScreen: method(
       {},
       t.void,
-      "Plays a saver from the pool now (the Start menu's Lock Screen).",
+      "Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).",
     ),
     onActiveChange: method(
       { fn: t.fn({ e: t.value(ActiveChangeEvent) }) },

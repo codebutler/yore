@@ -69,6 +69,7 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
 import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
+import { appInstallerHost } from "../../sdk/system/apps/installer.ts";
 import {
   installedAppsRoot,
   installedAppPath,
@@ -438,6 +439,15 @@ export function create() {
    *  where to save an editable copy (openProject). */
   async function installedApps(folder = "/Apps"): Promise<DocumentSourceItem[]> {
     const items: DocumentSourceItem[] = [];
+    const installer = appInstallerHost();
+    if (installer)
+      return (await installer.list()).map((app) => ({
+        path: app.path,
+        title: app.label,
+        description: app.description || "Editable Wrench app.",
+        icon: app.icon.replace(/^px-/, ""),
+        group: app.source ? "Yours" : "Apps",
+      }));
     for (const entry of await vfsList(folder)) {
       if (!entry.path) continue;
       if (entry.type === "folder") items.push(...(await installedApps(entry.path)));
@@ -511,12 +521,14 @@ export function create() {
     draftDebug("openProject", path ?? "(launch)", "live", liveWindows().length);
     if (path) {
       const installed = await vfsStat(path);
-      if (installed?.type === "wap" && installed.writable === false) {
-        if (typeof installed.sourceId === "string") {
-          const sourcePath = await vfs.pathFor(installed.sourceId);
+      const made = (await appInstallerHost()?.list())?.find((app) => app.path === path);
+      if (installed && (made || (installed.type === "wap" && installed.writable === false))) {
+        const sourceId = made ? made.source : installed.sourceId;
+        if (typeof sourceId === "string" && sourceId) {
+          const sourcePath = await vfs.pathFor(sourceId);
           if (sourcePath && (await vfsStat(sourcePath))) return openFileAt(sourcePath);
         }
-        const title = pathLabel(path).slice(0, -4);
+        const title = made?.label ?? pathLabel(path).slice(0, -4);
         const wrenchDocuments = `${vfs.folder("documents")}/Wrench`;
         await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
@@ -1303,11 +1315,14 @@ export function create() {
       import("./make-app-view.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
-    const installedPath = await installedCopyFor(entry.id);
-    const installed = !!installedPath;
+    const installer = appInstallerHost();
+    const made = (await installer?.list())?.find((app) => app.source === entry.id);
+    const installedPath = installer ? null : await installedCopyFor(entry.id);
+    const installed = !!installedPath || !!made;
     const project = entry.store.snapshot();
     const fileTitle = pathLabel(entry.path).replace(/\.(wrench|wap)$/i, "");
     const ownIds = new Set(installed ? project.project.app.entries.map((item) => item.id) : []);
+    if (made) ownIds.add(made.appId);
     const taken = Object.entries(APPS as Record<string, { label?: string }>)
       .filter(([id]) => !ownIds.has(id))
       .map(([, app]) => app.label ?? "")
@@ -1322,7 +1337,9 @@ export function create() {
         name: project.project.name || fileTitle,
         icon: project.project.icon || "",
         startMenu: target?.startMenu !== false,
-        desktop: oldShortcut?.type === "alias" && oldShortcut.target === installedPath,
+        desktop: made
+          ? made.onDesktop
+          : oldShortcut?.type === "alias" && oldShortcut.target === installedPath,
         target: project.project.defaultTarget || null,
       },
       {
@@ -1346,6 +1363,7 @@ export function create() {
     gate();
     try {
       if (choice === "uninstall") {
+        if (made) await installer?.uninstall(made.id);
         if (installedPath) {
           await vfsRemove(installedStorePath(installedPath));
           if (oldShortcut?.type === "alias" && oldShortcut.target === installedPath)
@@ -1398,6 +1416,42 @@ export function create() {
           app: { ...project.project.app, kind, entries: [...appEntries, appEntry] },
         },
       };
+      if (installer) {
+        if (kind !== "app")
+          throw new Error(
+            "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
+          );
+        const { texts, problems } = await snapshotLibraries(packaged, entry.path, async (library) =>
+          vfsReadText(library).catch(() => null),
+        );
+        if (problems.length)
+          throw new Error(`Libraries: ${problems.map((problem) => problem.message).join("; ")}`);
+        await flushSave(entry);
+        entry.store.restore(packaged, "Make App");
+        await vfs.patchById(entry.id, { body: serializeProject(packaged) });
+        const { description, keywords } = packaged.project;
+        const now = await installer.install({
+          id,
+          label: picked.name,
+          icon: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench",
+          ...(description ? { description } : {}),
+          ...(keywords ? { keywords } : {}),
+          category,
+          startMenu: picked.startMenu,
+          onDesktop: picked.desktop,
+          body: serializeProject(withoutTests(packaged)),
+          libraries: texts,
+          source: entry.id,
+        });
+        // Under another id it would be a second app.
+        if (made && made.id !== now.id) await installer.uninstall(made.id);
+        entry.view.output({
+          kind: "info",
+          text: `// ${made ? "Updated" : "Installed"} ${picked.name}: ${now.path}`,
+        });
+        if (made) await keepMadeVersion(entry, picked.name);
+        return;
+      }
       const path = `${appFolder(category)}/${picked.name}.wap`;
       if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
       const collision = await vfs.stat(path);

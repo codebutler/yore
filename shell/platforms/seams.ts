@@ -158,6 +158,53 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindFileOpenersHost",
+    module: "sdk/platform/file-openers.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputerNameHost",
+    module: "sdk/platform/computer-name.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindAppInstallerHost",
+    module: "sdk/platform/app-installer.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindScreenLockHost",
+    module: "sdk/platform/screen-lock.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "unavailable",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemVolumeHost",
     module: "sdk/platform/system-volume.ts",
     // The Linux desktop's and its apps'. Elsewhere Yore keeps a volume of its own.

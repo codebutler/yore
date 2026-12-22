@@ -58,7 +58,7 @@ export function foregroundGroup(stat: string): number | null {
 function openShell(options: PtyOptions): Pty {
   const user = userInfo();
   const shell = user.shell || process.env["SHELL"] || "/bin/sh";
-  const child = Bun.spawn([shell], {
+  const child = Bun.spawn(options.command ?? [shell], {
     cwd: options.cwd ?? user.homedir,
     env: shellEnvironment(process.env, { ...options.env, SHELL: shell }),
     terminal: {
@@ -93,6 +93,7 @@ function openShell(options: PtyOptions): Pty {
     busy() {
       try {
         if (ended) return false;
+        if (options.command) return true;
         const front = foregroundGroup(readFileSync(`/proc/${String(child.pid)}/stat`, "utf8"));
         return front !== null && front !== child.pid;
       } catch {

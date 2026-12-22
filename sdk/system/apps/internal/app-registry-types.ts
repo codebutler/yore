@@ -113,6 +113,8 @@ export interface AppInstance {
   isActive?(): boolean;
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
+  /** Runs a command line of this computer's in the app (Terminal's `-e`). */
+  openCommand?(command: readonly string[], cwd?: string): unknown;
   onQuit?(): void | Promise<void>;
   /** Register renderers for the envelope kinds declared by this app's manifest. */
   registerMailPreviews?(): void | Promise<void>;

@@ -14,6 +14,7 @@
 // key `'me'`) so the share settings survive independently of the keypair.
 
 import { randomHostname } from "./hostnames.ts";
+import { computerNameHost } from "../../platform/computer-name.ts";
 import { DEFAULT_SHARED } from "./internal/protocol.ts";
 import { property as busProperty } from "../bus.ts";
 import { loadOrCreate } from "../identity/internal/keys.ts";
@@ -117,6 +118,8 @@ export async function getIdentity() {
     if (dirty) await writeRecord(rec);
   }
   assertIdentityPersistenceRevision(revision);
+  const system = computerNameHost()?.read();
+  if (system) rec.hostname = system;
   cached = rec;
   // Push the persisted values onto the bus props so sync getters and any
   // .on() handlers reflect what's actually stored. set() is a no-op when
@@ -143,9 +146,10 @@ export async function setHostname(name: string) {
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.
   const rec = cached ?? (await getIdentity());
-  rec.hostname = name;
+  const system = computerNameHost();
+  rec.hostname = system ? await system.write(name) : name;
   await writeRecord(rec);
-  hostnameProp.set(name);
+  hostnameProp.set(rec.hostname);
   return rec;
 }
 

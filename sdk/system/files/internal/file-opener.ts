@@ -29,6 +29,7 @@ import { propertyAt } from "../../../std/record.ts";
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
+import { fileOpenersHost } from "../../../platform/file-openers.ts";
 import { APPS, openApp } from "../../apps.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import type { DialogParent } from "../../dialog.ts";
@@ -118,9 +119,27 @@ function debugResolution(entry: OpenableEntry, app: string | null, detected: unk
   }
 }
 
+/** The apps the system says open `entry`, where it says (Linux); a document
+ *  marked with the app that made it opens in that one first. */
+async function systemOpeners(entry: OpenableEntry): Promise<string[]> {
+  const host = fileOpenersHost();
+  if (!host || entry.type !== "file" || !entry.path) return [];
+  const name = entry.origName || entry.name || "";
+  let ids = host.openers({ name });
+  // A name that says nothing: what is in it does.
+  if (!ids.length) {
+    const mime = (await sniffEntry(entry))?.mime ?? entry.mime;
+    if (mime) ids = host.openers({ name, mime });
+  }
+  const creator = typeof entry.creator === "string" ? [entry.creator] : [];
+  return [...new Set([...creator, ...ids])].filter((id) => propertyAt(APPS, id));
+}
+
 // One asynchronous default decision for both double-click and Open With.
 // The ordinary metadata route stays synchronous until it needs a sniff.
 async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | null> {
+  const [systems] = await systemOpeners(entry);
+  if (systems) return systems;
   const metadataApp = defaultAppFor(entry);
   if (entry.type !== "file" || (metadataApp && !needsContentDetection(entry, APPS))) {
     return metadataApp;
@@ -209,6 +228,7 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
     seen.add(entry.appId ?? "");
   }
   add(await resolvedDefaultAppFor(entry), true);
+  for (const id of await systemOpeners(entry)) add(id, false);
   if (entry.type === "file") {
     for (const id of extensionClaimants(entry.origName || entry.name || "", APPS)) add(id, false);
   }

@@ -8,9 +8,17 @@
 // desktop file's.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  watch,
+  type FSWatcher,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   launchCommands,
   parseDesktopEntry,
@@ -18,6 +26,11 @@ import {
   type DesktopEntry,
   type LaunchTarget,
 } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import {
+  openersOf,
+  readMimeApps,
+  readMimeDatabase,
+} from "../../../sdk/platform/native/linux/mime.ts";
 import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { ClientIdentity } from "./clients.ts";
 
@@ -91,6 +104,37 @@ export function readDesktopEntries(roots: readonly string[], locale = ""): Deskt
   return entries;
 }
 
+/** The program a `.desktop` file on the desktop or in a folder starts: a link
+ *  to an installed one, or a copy of it. One that names no installed program
+ *  is a file like any other: a file that came from anywhere may run anything. */
+export function launcherAt(path: string, dataFolders: readonly string[], locale = "") {
+  if (!path.endsWith(".desktop")) return null;
+  try {
+    const real = realpathSync(path);
+    const installed = dataFolders
+      .map((folder) => join(folder, "applications"))
+      .filter((folder) => existsSync(folder))
+      .map((folder) => `${realpathSync(folder)}/`)
+      .find((folder) => real.startsWith(folder));
+    let id = installed ? real.slice(installed.length, -".desktop".length).replaceAll("/", "-") : "";
+    const text = readFileSync(real, "utf8");
+    if (!installed) {
+      const name = basename(real);
+      const same = dataFolders
+        .map((folder) => join(folder, "applications", name))
+        .find((each) => existsSync(each) && readFileSync(each, "utf8") === text);
+      if (!same) return null;
+      id = name.slice(0, -".desktop".length);
+    }
+    const entry = parseDesktopEntry(id, text, locale);
+    if (!entry) return null;
+    const icon = entry.extra["X-Yore-Icon"];
+    return { appId: programId(id), label: entry.name, ...(icon ? { icon } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 /** A program's window says who it is with its `app_id`: the desktop file's
  *  id, the name the file says its windows have, or (as many do) either in
  *  other letters, or only the last part. */
@@ -125,7 +169,7 @@ export function scopeName(id: string, random: string): string {
   return `app-yore-${escaped}-${random}.scope`;
 }
 
-function findExecutable(name: string, path: string): string | null {
+export function findExecutable(name: string, path: string): string | null {
   if (name.includes("/")) return existsSync(name) ? name : null;
   for (const folder of path.split(":")) {
     const candidate = join(folder || ".", name);
@@ -135,16 +179,22 @@ function findExecutable(name: string, path: string): string | null {
 }
 
 /** What a terminal program is started in, by what is installed. */
-const TERMINALS: readonly (readonly string[])[] = [["xdg-terminal-exec"], ["foot"]];
+const TERMINALS: readonly (readonly string[])[] = [
+  ["yore-terminal", "-e"],
+  ["xdg-terminal-exec"],
+  ["foot"],
+];
 
 export interface LinuxProgramsOptions {
   /** The folders holding `applications/`, most important first. */
   readonly dataFolders: readonly string[];
+  /** The folders holding `mimeapps.list`, most important first. */
+  readonly configFolders?: readonly string[];
   readonly locale?: string;
   /** The environment programs start with, read at each start. */
   environment(): Record<string, string>;
   /** Lets the program started next bring its window forward. */
-  activationToken(): string;
+  activationToken(): string | Promise<string>;
   register(id: string, manifest: AppManifest): void;
   unregister(id: string): void;
   /** The programs changed. */
@@ -155,9 +205,15 @@ export interface LinuxPrograms {
   /** The programs of the menus, by folder. */
   menu(): ReadonlyMap<string, readonly { readonly id: string; readonly entry: DesktopEntry }[]>;
   entry(id: string): DesktopEntry | null;
+  /** Every program, the ones no menu shows included. */
+  all(): ReadonlyMap<string, DesktopEntry>;
   start(id: string, target?: LaunchTarget): Promise<void>;
+  /** Starts what `entry`, of any folder, says. */
+  run(entry: DesktopEntry, target?: LaunchTarget): Promise<void>;
   /** The program that opens content of `type`: Yore's own before another. */
   opener(type: string): string | null;
+  /** Those that open a file of this name, the user's default first. */
+  openers(file: { readonly name: string; readonly mime?: string }): readonly string[];
   identify(appId: string, pid: number): ClientIdentity;
   dispose(): void;
 }
@@ -173,7 +229,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
-  async function run(entry: DesktopEntry, command: readonly string[]): Promise<void> {
+  async function spawnCommand(entry: DesktopEntry, command: readonly string[]): Promise<void> {
     const environment = options.environment();
     const path = environment["PATH"] ?? "/usr/local/bin:/usr/bin";
     let [program = "", ...args] = command;
@@ -186,7 +242,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       args = [...terminal.slice(1), program, ...args];
       program = terminal[0] ?? "";
     }
-    const token = options.activationToken();
+    const token = await options.activationToken();
     const runtime = environment["XDG_RUNTIME_DIR"];
     // The user's service manager gives the program a scope of its own, so a
     // program that runs away takes nothing else with it.
@@ -215,12 +271,15 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         detached: true,
         // What it prints goes where the session's own does (the journal).
         stdio: ["ignore", "inherit", "inherit"],
-        env: { ...environment, XDG_ACTIVATION_TOKEN: token, DESKTOP_STARTUP_ID: token },
+        env: token
+          ? { ...environment, XDG_ACTIVATION_TOKEN: token, DESKTOP_STARTUP_ID: token }
+          : environment,
       });
       child.once("error", reject);
       child.once("spawn", () => {
         const { pid } = child;
-        if (pid !== undefined) {
+        // The terminal a program is in is a program of its own, and may hold others.
+        if (pid !== undefined && !entry.terminal) {
           started.set(pid, programId(entry.id));
           child.once("exit", () => {
             started.delete(pid);
@@ -235,9 +294,13 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function start(id: string, target: LaunchTarget = {}): Promise<void> {
     const entry = entries.get(id);
     if (!entry) throw new Error(`There is no program ${id}.`);
+    await run(entry, target);
+  }
+
+  async function run(entry: DesktopEntry, target: LaunchTarget = {}): Promise<void> {
     const commands = launchCommands(entry, target);
     if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
-    for (const command of commands) await run(entry, command);
+    for (const command of commands) await spawnCommand(entry, command);
   }
 
   function manifest(id: string, entry: DesktopEntry): AppManifest {
@@ -257,6 +320,10 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       icon: entry.extra["X-Yore-Icon"] ?? "px-app",
       ...(entry.comment ? { description: entry.comment } : {}),
       keywords: [...entry.keywords],
+      ...(entry.extra["X-Yore-Help"] ? { help: entry.extra["X-Yore-Help"] } : {}),
+      ...(entry.extra["X-Yore-Packages"]
+        ? { packages: entry.extra["X-Yore-Packages"].split(",") }
+        : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
       opens: types.includes("inode/directory") ? ["folder"] : [],
       openMimes: types,
@@ -272,7 +339,27 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     };
   }
 
+  let types: ReturnType<typeof readMimeDatabase> | null = null;
+  /** The ids that open one of `kinds`; Yore's own before another program,
+   *  unless the user said otherwise. */
+  function openersFor(kinds: readonly string[]): string[] {
+    const claims = [...entries.values()].sort(
+      (a, b) => Number(b.id.startsWith(YORE)) - Number(a.id.startsWith(YORE)),
+    );
+    return openersOf(
+      kinds,
+      readMimeApps({
+        desktop: (DESKTOP_NAMES[0] ?? "").toLowerCase(),
+        configFolders: options.configFolders ?? [],
+        dataFolders: options.dataFolders,
+      }),
+      claims.map((entry) => ({ id: entry.id, types: entry.mimeTypes })),
+    ).map(programId);
+  }
+
   function scan() {
+    // A program that came may have brought types with it.
+    types = null;
     const next = new Map(
       readDesktopEntries(roots, options.locale).map((entry) => [programId(entry.id), entry]),
     );
@@ -292,6 +379,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     options.changed?.();
   }
 
+  // The user's own folder may not be there yet, and is where programs come.
+  try {
+    if (roots[0]) mkdirSync(roots[0], { recursive: true });
+  } catch {
+    // A home that cannot be written: nothing will come there.
+  }
   scan();
   for (const root of roots)
     try {
@@ -322,11 +415,14 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       return folders;
     },
     entry: (id) => entries.get(id) ?? null,
+    all: () => entries,
     start,
-    opener(type) {
-      const takers = [...entries].filter(([, entry]) => entry.mimeTypes.includes(type));
-      const found = takers.find(([, entry]) => entry.id.startsWith(YORE)) ?? takers[0];
-      return found?.[0] ?? null;
+    run,
+    opener: (type) => openersFor([type])[0] ?? null,
+    openers({ name, mime }) {
+      types ??= readMimeDatabase(options.dataFolders);
+      const type = types.typeOf(name) ?? mime;
+      return type ? openersFor(types.lineage(type)) : [];
     },
     identify(appId, pid) {
       const entry = entryOfWindow([...entries.values()], appId);

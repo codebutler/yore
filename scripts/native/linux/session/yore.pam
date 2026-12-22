@@ -1,0 +1,3 @@
+#%PAM-1.0
+# Unlocking Yore's lock screen (yore-pam-helper): as a login at the computer.
+auth include system-local-login

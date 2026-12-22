@@ -36,6 +36,7 @@ import {
 import { repository } from "../scriptc/standalone/build.ts";
 import { moduleWorkerEntryName, packagedWorkers } from "../scriptc/standalone/module-workers.ts";
 import { painterWorkerModules } from "../scriptc/standalone/painter-workers.ts";
+import { shareAssets } from "./share-assets.ts";
 
 const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
@@ -111,7 +112,7 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
       throw new Error(`The desktop bundled to ${String(build.outputs.length)} files, not one`);
     for (const name of ["svg-raster-worker.mjs", "painter-worker.mjs", ...workers.values()])
       cpSync(join(source, name), join(out, name));
-    cpSync(resources, join(lib, "assets"), { recursive: true, dereference: true });
+    shareAssets(resources, join(lib, "assets"));
     symlinkSync("../../bun", join(out, "yore-compositor"));
     mkdirSync(join(usr, "bin"), { recursive: true });
     const command = join(usr, "bin/yore-compositor");

@@ -1457,6 +1457,27 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
   }
 });
 
+test("a palette left open closes when the app goes to the background", async () => {
+  const s = standalone();
+  try {
+    const win = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    s.native.focus(os);
+    await s.settle();
+    win.openCommandPalette();
+    await s.settle();
+    expect(s.native.windows.length).toBe(2);
+    Object.assign(s.native.appStatus, { active: false });
+    s.native.push(os, 10);
+    await s.settle(400);
+    expect(s.native.windows.filter((each) => !each.disposed)).toHaveLength(1);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("closing the key window is not the app going to the background", async () => {
   const s = standalone();
   try {

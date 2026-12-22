@@ -49,7 +49,9 @@ static int hand_over(const char *id, int argc, char **argv) {
   int taken = connect(fd, (struct sockaddr *)&address, sizeof address) == 0;
   if (taken) {
     if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "/");
-    taken = send_all(fd, cwd, strlen(cwd) + 1) == 0;
+    const char *token = getenv("XDG_ACTIVATION_TOKEN");
+    if (!token) token = "";
+    taken = send_all(fd, token, strlen(token) + 1) == 0 && send_all(fd, cwd, strlen(cwd) + 1) == 0;
     for (int i = 1; taken && i < argc; i++)
       // An empty argument would end the message early, and opens nothing.
       if (argv[i][0]) taken = send_all(fd, argv[i], strlen(argv[i]) + 1) == 0;
@@ -67,6 +69,32 @@ int main(int argc, char **argv) {
     return 64;
   }
   const char *id = name + 5;
+  // `yore-wap <file> …` runs the app in <file>, which goes by the file's name:
+  // `wap.<name>` here, and `computer.yore.wap.<name>` to other programs.
+  char wap[NAME_MAX + 8];
+  const char *app = id;
+  if (strcmp(id, "wap") == 0) {
+    char file[PATH_MAX];
+    if (argc < 2 || !realpath(argv[1], file)) {
+      fprintf(stderr, argc < 2 ? "usage: yore-wap <file.wap> [what to open...]\n" : "yore-wap: %s: %s\n",
+              argc < 2 ? "" : argv[1], strerror(errno));
+      return argc < 2 ? 64 : 66;
+    }
+    const char *base = strrchr(file, '/') + 1;
+    int length = snprintf(wap, sizeof wap, "wap.%s", base);
+    if (length < 0 || (size_t)length >= sizeof wap) return 64;
+    if (length > 8 && strcmp(wap + length - 4, ".wap") == 0) wap[length - 4] = 0;
+    for (char *at = wap + 4; *at; at++)
+      if (!((*at >= 'a' && *at <= 'z') || (*at >= '0' && *at <= '9') || strchr("._-", *at)))
+        *at = *at >= 'A' && *at <= 'Z' ? (char)(*at + 32) : '-';
+    app = wap;
+    setenv("YORE_WAP", file, 1);
+    // What is left is what the app is to open.
+    argv[1] = argv[0];
+    argv++;
+    argc--;
+  }
+  setenv("YORE_APP", app, 1);
   char runtime[PATH_MAX], program[PATH_MAX];
   const char *kinds[] = {"session", "apps"};
   const char *kind = NULL;
@@ -78,10 +106,10 @@ int main(int argc, char **argv) {
       return 64;
     }
   }
-  if (strcmp(kind, "apps") == 0 && hand_over(id, argc, argv)) return 0;
+  if (strcmp(kind, "apps") == 0 && hand_over(app, argc, argv)) return 0;
   // SDL gives its windows this app_id, which names the `.desktop` file.
-  char app_id[NAME_MAX + 32];
-  snprintf(app_id, sizeof app_id, "computer.yore.%s", id);
+  char app_id[NAME_MAX + 40];
+  snprintf(app_id, sizeof app_id, "computer.yore.%s", app);
   setenv("SDL_APP_ID", app_id, 0);
   char **args = calloc((size_t)argc + 5, sizeof *args);
   if (!args) return 71;

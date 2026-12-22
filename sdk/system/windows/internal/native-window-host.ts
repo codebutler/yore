@@ -45,6 +45,8 @@ import type {
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
+import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
+import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -94,10 +96,14 @@ export interface NativeWindowPolicy {
   open(request: NativeOpenRequest): void;
 }
 
-/** A file (its absolute path) or URL macOS asked the app to open. */
+/** A file (its absolute path) or URL the system asked the app to open, or a
+ *  command to run in it (`yore-terminal -e vim`: from the command line only,
+ *  never from a URL). */
 export interface NativeOpenRequest {
-  readonly kind: "file" | "url";
+  readonly kind: "file" | "url" | "command";
   readonly value: string;
+  readonly args?: readonly string[];
+  readonly cwd?: string;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
@@ -1180,7 +1186,20 @@ export function createNativeWindowHost(
     // the same batch; losing it with no window of ours gaining it is the app
     // going to the background. A key window that closed lost nothing: the
     // window system has already activated the one behind it.
-    if (batch.focusLost && focused === null) policy.deactivate();
+    if (batch.focusLost && focused === null) {
+      policy.deactivate();
+      // Whatever took the focus is outside every menu and palette left open
+      // here, though no press of it reaches this app.
+      const [record] = records.values();
+      const environment = record && mountedEnvironmentOf(record.win);
+      if (environment)
+        inputRoutingScopeFor(environment).pointerDown({
+          press: nextPointerPress(),
+          clientX: -1,
+          clientY: -1,
+          targetWidgets: [],
+        });
+    }
     batch.focusLost = false;
     nativePhase("size", () => {
       for (const record of records.values()) {

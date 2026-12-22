@@ -63,6 +63,15 @@ export interface RealFileSystemOptions {
   /** Putting back and emptying what is in the Trash, where the host can
    *  (macOS leaves both to Finder). */
   readonly trash?: RealTrash;
+  /** The program the file at `path` stands for, where the host has files that
+   *  do (Linux's `.desktop` files): it opens that, and wears its icon. */
+  readonly launcher?: (path: string) => RealLauncher | null;
+}
+
+export interface RealLauncher {
+  readonly appId: string;
+  readonly label: string;
+  readonly icon?: string;
 }
 
 /** A host's Trash, beside `FilePanelHost.trash`, which moves items to it. */
@@ -853,6 +862,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const stored = { ...(await storedFields(path, stat)), ...receiptFields(path, stat) };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
+    const launcher = options.launcher?.(path);
+    if (launcher)
+      return {
+        ...stored,
+        id,
+        type: "app",
+        launchable: true,
+        name,
+        path,
+        parent: dirname(path),
+        appId: launcher.appId,
+        label: launcher.label,
+        ...(launcher.icon ? { icon: { base: launcher.icon } } : {}),
+        size: stat.size,
+        modifiedAt: stat.modifiedAt,
+        writable,
+      };
     return {
       ...stored,
       id,

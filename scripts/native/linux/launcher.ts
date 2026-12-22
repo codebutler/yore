@@ -6,6 +6,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
+import {
+  connectDBus,
+  sessionBusAddress,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { raiseWithToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
 import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
@@ -22,7 +27,19 @@ export async function runLinuxPackagedApp(
   const app = dirname(Bun.main);
   const lib = resolve(app, "../..");
   const folders = xdgFolders(process.env, homedir());
-  const instance = await openAppInstance(folders.runtime, pkg.initialApp, process.argv.slice(2));
+  // One that runs from a file goes by that file's name (yore-launch.c).
+  const name = process.env["YORE_APP"] ?? pkg.initialApp;
+  delete process.env["YORE_APP"];
+  delete process.env["YORE_WAP"];
+  const instance = await openAppInstance(folders.runtime, name, process.argv.slice(2), (token) => {
+    if (token)
+      connectDBus(sessionBusAddress())
+        .then(async (bus) => {
+          await raiseWithToken(bus, token);
+          bus.close();
+        })
+        .catch(() => {});
+  });
   try {
     await withBunPackagedPlatform(
       {
@@ -44,7 +61,12 @@ export async function runLinuxPackagedApp(
               (host) =>
                 bind({ ...host, ffiLibrary: library }),
           ),
-          linuxAppRoot(folders, process.getuid?.() ?? 0, (running) => instance.attach(running)),
+          linuxAppRoot(
+            folders,
+            process.getuid?.() ?? 0,
+            (running) => instance.attach(running),
+            name,
+          ),
         ),
     );
   } finally {

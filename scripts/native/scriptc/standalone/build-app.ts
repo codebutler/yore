@@ -62,6 +62,9 @@ export interface WrittenPackage {
  *  made app (sdk/wren/runtime/made-app.ts). */
 const WREN_RUN_ENTRIES = ["shell/wrap-app-manifest.ts"];
 
+/** The id of the package that runs any `.wap` (writeWapRunner). */
+export const WAP_RUNNER = "wap";
+
 /** Why a `.wap` entry is not packaged. */
 const APPS_ONLY = "standalone packages run apps only";
 
@@ -175,6 +178,35 @@ async function writeWapPackage(
   };
 }
 
+/** The package that runs any `.wap` file (`yore-wap`, Linux): the project is
+ *  read when it starts, from the file `$YORE_WAP` names, so it carries the
+ *  whole desktop library. */
+function writeWapRunner(destination: string): WrittenPackage {
+  const module = (path: string) => JSON.stringify(join(repository, path));
+  writeFileSync(
+    join(dirname(destination), "wren-bindings.ts"),
+    `export { fullGeneratedBindings as wrenBindings } from ${module("sdk/wren/full-generated-bindings.ts")};\n`,
+  );
+  writeFileSync(
+    destination,
+    [
+      `import { readWapPackage } from ${module("scripts/native/linux/wap-package.ts")};`,
+      "export const appPackage = readWapPackage(process.env);",
+      "",
+    ].join("\n"),
+  );
+  return {
+    id: WAP_RUNNER,
+    kind: "wap",
+    assets: [
+      "vendor/wren/wren.wasm",
+      ...STDLIB_FILES,
+      ...Object.values(STDLIB_MODULE_FILES),
+    ].sort(),
+    bindingEntries: ["sdk/wren/generated/host.ts", ...WREN_RUN_ENTRIES],
+  };
+}
+
 /** The apps a package carries beside `manifest`'s own, by what the manifest
  *  declares: one that installs disc packages carries Setup, the installer
  *  that ensureDisc opens (packages/internal/install.ts). */
@@ -231,6 +263,7 @@ export async function writeAppPackage(
       bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
     };
   }
+  if (id === WAP_RUNNER) return writeWapRunner(destination);
   const wap = findWap(id, waps);
   if (wap) return writeWapPackage(id, destination, wap);
   throw new Error("Unknown packaged app: " + id);

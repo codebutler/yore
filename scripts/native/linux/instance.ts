@@ -23,8 +23,12 @@ export interface AppInstance {
 }
 
 /** A command line's arguments as what to open: URLs, and files relative to
- *  the folder it was given in. */
+ *  the folder it was given in; or, after `-e`, a command to run in the app. */
 export function openArguments(args: readonly string[], cwd: string): NativeOpenRequest[] {
+  if (args[0] === "-e") {
+    const [, program, ...rest] = args;
+    return program ? [{ kind: "command", value: program, args: rest, cwd }] : [];
+  }
   return args
     .filter((arg) => arg !== "" && !arg.startsWith("--"))
     .map((arg): NativeOpenRequest => {
@@ -35,13 +39,16 @@ export function openArguments(args: readonly string[], cwd: string): NativeOpenR
     });
 }
 
-/** A launch as yore-launch.c sends it: the folder, then each argument, every
- *  one ended by a NUL, and one more NUL. Null until it is whole. */
-export function parseLaunch(bytes: Uint8Array): { cwd: string; args: string[] } | null {
+/** A launch as yore-launch.c sends it: the token to come forward with (often
+ *  empty), the folder, then each argument, every one ended by a NUL, and one
+ *  more NUL. Null until it is whole. */
+export function parseLaunch(
+  bytes: Uint8Array,
+): { token: string; cwd: string; args: string[] } | null {
   const text = new TextDecoder().decode(bytes);
   if (!text.endsWith("\0\0")) return null;
-  const [cwd = "/", ...args] = text.slice(0, -2).split("\0");
-  return { cwd, args };
+  const [token = "", cwd = "/", ...args] = text.slice(0, -2).split("\0");
+  return { token, cwd, args };
 }
 
 /** The most a launch may send. */
@@ -51,10 +58,13 @@ export async function openAppInstance(
   runtime: string | null,
   id: string,
   args: readonly string[],
+  /** Brings the app forward with the token of who launched it again. */
+  raise: (token: string) => void = () => {},
 ): Promise<AppInstance> {
   const waiting: NativeOpenRequest[] = openArguments(args, process.cwd());
   let app: RunningApp | null = null;
-  const launch = (requests: readonly NativeOpenRequest[]) => {
+  const launch = (requests: readonly NativeOpenRequest[], token: string) => {
+    raise(token);
     if (!app) {
       waiting.push(...requests);
       return;
@@ -107,7 +117,7 @@ function answers(path: string): Promise<boolean> {
  *  beside it. */
 async function listen(
   path: string,
-  launch: (requests: readonly NativeOpenRequest[]) => void,
+  launch: (requests: readonly NativeOpenRequest[], token: string) => void,
 ): Promise<Server | null> {
   if (await answers(path)) return null;
   rmSync(path, { force: true });
@@ -127,7 +137,7 @@ async function listen(
       const sent = parseLaunch(Buffer.concat(chunks));
       if (!sent) return;
       socket.end("ok");
-      launch(openArguments(sent.args, sent.cwd));
+      launch(openArguments(sent.args, sent.cwd), sent.token);
     });
   });
   await new Promise<void>((done, fail) => {

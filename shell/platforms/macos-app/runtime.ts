@@ -38,7 +38,7 @@ import { providePictureThread } from "../../../sdk/gui/internal/picture-thread.t
 import { providePainterWorkers } from "../../../sdk/gui/internal/painter-workers.ts";
 import { spawnPainterWorker } from "../../../sdk/platform/drawing/painter-worker-host.ts";
 import { pictureReplayThread } from "../../../sdk/platform/drawing/picture-replay.ts";
-import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
+import { bindAppRuntime, startAppProviders, type AppManifest } from "../../../sdk/system/apps.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
@@ -399,6 +399,8 @@ export async function createSingleAppRuntime(
     });
     quitApps = runtime.dispose;
     releases.push(bindSeam("bindAppRuntime", () => bindAppRuntime(runtime)));
+    // The platform's other programs, where it registered any (Linux).
+    releases.push(await startAppProviders());
 
     const host: SingleAppHost = {
       environment,

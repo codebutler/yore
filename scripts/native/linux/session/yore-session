@@ -39,6 +39,10 @@ stop() {
 }
 trap stop TERM INT HUP
 
+# Whoever logged in just gave a password. A desktop started again below finds
+# the file its lock left, and starts locked.
+rm -f "$XDG_RUNTIME_DIR/yore/locked" "$XDG_RUNTIME_DIR/yore/begun"
+
 failures=0
 while :; do
   started=$(date +%s)

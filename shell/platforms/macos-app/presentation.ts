@@ -1,4 +1,6 @@
 import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
+import { promiseFrom } from "../../../sdk/std/promise.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
@@ -73,7 +75,7 @@ export interface StandaloneRoot {
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
   /** Where the named folders are, and the Trash's own operations. */
-  readonly files?: Pick<RealFileSystemOptions, "folders" | "trash">;
+  readonly files?: Pick<RealFileSystemOptions, "folders" | "trash" | "launcher">;
   /** Whether the app's windows are hidden, where the root says. */
   readonly visibility?: PackagedSessionOptions["visibility"];
   /** Runs while a session does (a second launch's hand-off, a signal that
@@ -335,6 +337,11 @@ function runOpenRequests(pkg: AppPackage, name: StandalonePlatform) {
       // The dispatcher says itself when nothing opens the URL.
       async url(url) {
         await dispatchUrl(url);
+      },
+      async command(command, cwd) {
+        const app = await loadAppModule(pkg.initialApp);
+        if (!app.openCommand) throw new Error("this app runs no commands");
+        await promiseFrom(() => app.openCommand?.(command, cwd));
       },
     },
     (error: unknown, request: OpenRequest) => {

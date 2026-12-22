@@ -229,6 +229,19 @@ export function create() {
     );
   }
 
+  // `yore-terminal -e vim notes.txt`: a program of this computer's in a window
+  // of its own, which ends with it.
+  function openCommand(command: readonly string[], cwd?: string): Promise<unknown> {
+    if (!hasLoginShell()) throw new Error("There is no computer here to run a command on.");
+    const [program = ""] = command;
+    return makeTerminalWindow(undefined, undefined, {
+      shell: "system",
+      command,
+      title: program.slice(program.lastIndexOf("/") + 1),
+      ...(cwd ? { cwd } : {}),
+    });
+  }
+
   function hide(): void {
     for (const w of appWindows("terminal")) {
       if (!w.isMinimized()) hideWindowGroup(w);
@@ -244,5 +257,5 @@ export function create() {
     drivers.clear();
   }
 
-  return { show, hide, isVisible, onQuit, openWith };
+  return { show, hide, isVisible, onQuit, openWith, openCommand };
 }

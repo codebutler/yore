@@ -10,6 +10,8 @@ export interface PtySize {
 export interface PtyOptions extends PtySize {
   /** The folder it starts in (default: the user's home). */
   readonly cwd?: string;
+  /** What runs instead of the user's shell. */
+  readonly command?: readonly string[];
   /** Added to the environment the program gets. */
   readonly env?: Readonly<Record<string, string>>;
   /** What the program writes. The bytes are the listener's to keep. */
@@ -30,7 +32,7 @@ export interface Pty {
 }
 
 export interface PtyHost {
-  /** Runs the user's own shell. */
+  /** Runs the user's own shell, or `command`. */
   openShell(options: PtyOptions): Pty;
 }
 

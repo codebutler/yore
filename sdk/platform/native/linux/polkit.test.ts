@@ -37,6 +37,7 @@ async function agent(answers: (string | null)[]) {
   let served: readonly DBusInterface[] = [];
   const bus = {
     call: (call: DBusCall) => {
+      if (call.member === "GetNameOwner") return Promise.resolve([":1.7"]);
       calls.push(call);
       return Promise.resolve([]);
     },
@@ -71,11 +72,15 @@ async function agent(answers: (string | null)[]) {
     },
   });
   const user = (uid: number): DBusValue => ["unix-user", new Map([["uid", new Variant("u", uid)]])];
-  const invoke = (member: string, args: readonly DBusValue[]) =>
-    served[0]?.methods?.[member]?.call(args, {} as never);
-  const begin = (cookie: string, uids: readonly number[]) =>
+  const invoke = (member: string, args: readonly DBusValue[], sender = ":1.7") =>
+    served[0]?.methods?.[member]?.call(args, { sender } as never);
+  const begin = (cookie: string, uids: readonly number[], sender?: string) =>
     Promise.resolve(
-      invoke("BeginAuthentication", ["org.x.do", "Do it?", "", new Map(), cookie, uids.map(user)]),
+      invoke(
+        "BeginAuthentication",
+        ["org.x.do", "Do it?", "", new Map(), cookie, uids.map(user)],
+        sender,
+      ),
     ).then(
       () => "allowed",
       (error: unknown) => String((error as { code?: string }).code),
@@ -107,10 +112,18 @@ test("no is an answer, and so is the program giving up", async () => {
   const waiting = it.begin("c2", [0]);
   while (it.refusals.length < 2) await Bun.sleep(5);
   expect(it.requests.at(-1)?.user).toBe("root");
-  void it.invoke("CancelAuthentication", ["c2"]);
+  await it.invoke("CancelAuthentication", ["c2"]);
   expect(await waiting).toBe("org.freedesktop.PolicyKit1.Error.Cancelled");
   expect(it.opened()).toBe(0);
   expect(await it.begin("c3", [])).toBe("org.freedesktop.PolicyKit1.Error.Failed");
+});
+
+test("only polkit may ask", async () => {
+  const it = await agent(["right"]);
+  expect(await it.begin("c1", [1000], ":1.99")).toBe("org.freedesktop.DBus.Error.AccessDenied");
+  expect(it.requests).toEqual([]);
+  expect(await it.begin("c1\nada", [1000])).not.toBe("allowed");
+  expect(told).toEqual([]);
 });
 
 test("a password cannot smuggle a second line in", async () => {

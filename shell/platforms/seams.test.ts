@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
 import { bindLinuxAppSeams } from "./linux-app/root.ts";
+import { xdgFolders } from "../../sdk/platform/native/linux/xdg.ts";
 import { bindMacosAppPlatform, bindStandaloneAppPlatform } from "./macos-app/bindings.ts";
 import { bindIosAppPlatform } from "./ios-app/bindings.ts";
 import type { StandalonePlatform } from "./unavailable.ts";
@@ -164,6 +165,7 @@ function bindStandaloneRoot(
       bindStandaloneAppPlatform("linux-app", ...args),
       bindLinuxAppSeams({
         records: tmpdir(),
+        folders: xdgFolders({}, tmpdir()),
         rtc: "libyore-rtc.so",
         app: { id: "demo", name: "Demo" },
       }),

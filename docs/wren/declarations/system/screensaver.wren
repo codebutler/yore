@@ -33,7 +33,8 @@ class Screensaver {
   // Plays the saver `id` now, exactly as the idle timer would.
   static activateSaver(id as String)
 
-  // Plays a saver from the pool now (the Start menu's Lock Screen).
+  // Locks the screen, where Yore is the computer's own desktop; elsewhere
+  // plays a saver from the pool (the Start menu's Lock Screen).
   static lockScreen()
 
   // Fires each time active changes, for as long as the program runs.

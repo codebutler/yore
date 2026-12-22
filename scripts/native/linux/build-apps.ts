@@ -28,8 +28,9 @@ import { fileURLToPath } from "node:url";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
-import { parseProject } from "../../../sdk/wren/runtime/project-model.ts";
+import { parseProject, projectResource } from "../../../sdk/wren/runtime/project-model.ts";
 import {
+  WAP_RUNNER,
   launcherWorkers,
   stageBundleAssets,
   writeSource,
@@ -50,6 +51,7 @@ import {
   parseGlobs,
   type LinuxManifest,
 } from "./desktop-files.ts";
+import { shareAssets } from "./share-assets.ts";
 
 /** Apps a Linux system does not get yet, and why. Each would open only to say
  *  it cannot work, or show settings that change nothing on this computer. */
@@ -87,6 +89,8 @@ export function linuxManifest(id: string): LinuxManifest {
       ...(manifest.description ? { description: manifest.description } : {}),
       ...(manifest.keywords ? { keywords: manifest.keywords } : {}),
       ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
+      ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
+      ...(manifest.packages ? { packages: manifest.packages } : {}),
     };
   const wap = SHIPPED_WRAP_PROJECTS.find((each) =>
     parseProject(readFileSync(fileURLToPath(each.url), "utf8")).project.app.entries.some(
@@ -95,7 +99,27 @@ export function linuxManifest(id: string): LinuxManifest {
   );
   // A shipped `.wap`'s folder under /Apps is its category.
   const folder = wap?.path.split("/")[2]?.toLowerCase();
-  return { ...base, ...(folder ? { category: folder } : {}) };
+  return {
+    ...base,
+    ...(folder ? { category: folder } : {}),
+    ...(helpText(id) ? { help: `apps/${id}/help.md` } : {}),
+    ...(wap ? { project: projectPath(id) } : {}),
+  };
+}
+
+/** Where the project of a shipped Wrench app is installed, for Wrench to open. */
+const projectPath = (id: string) => `/usr/lib/yore/assets/apps/${id}/${id}.wap`;
+
+/** The help page of app `id`: its manifest's, or the one inside its `.wap`. */
+function helpText(id: string): Uint8Array | null {
+  const page = APP_TABLE[id]?.help;
+  if (page) return readFileSync(join(repository, page));
+  for (const wap of SHIPPED_WRAP_PROJECTS) {
+    const file = parseProject(readFileSync(fileURLToPath(wap.url), "utf8"));
+    if (file.project.app.entries.some((entry) => entry.id === id))
+      return projectResource(file, "Help.md") ?? null;
+  }
+  return null;
 }
 
 /** The source files `programs` (the app's workers) load at run time, with all
@@ -158,7 +182,7 @@ async function buildLinuxApp(id: string, lib: string): Promise<void> {
         recursive: true,
         dereference: true,
       });
-    cpSync(resources, join(lib, "assets"), { recursive: true, dereference: true });
+    shareAssets(resources, join(lib, "assets"));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -198,15 +222,39 @@ async function main(args: readonly string[]) {
   const system = parseGlobs(readFileSync(globs, "utf8"));
   const all = packagedAppIds();
   const failed: string[] = [];
-  for (const id of ids.length ? ids : all) {
+  for (const id of ids.length ? ids : [...all, WAP_RUNNER]) {
     const began = performance.now();
     try {
+      if (id === WAP_RUNNER) {
+        // It is no app of its own: what it runs brings a `.desktop` file.
+        await buildLinuxApp(id, lib);
+        link("../../bun", join(lib, "apps", id, `yore-${id}`));
+        link("../lib/yore/yore-launch", join(usr, "bin", `yore-${id}`));
+        console.log(`[linux] ${id} ${((performance.now() - began) / 1000).toFixed(1)}s`);
+        continue;
+      }
       if (!all.includes(id)) throw new Error("not an app Linux packages");
       const manifest = linuxManifest(id);
       await buildLinuxApp(id, lib);
+      // Help reads every app's page, whichever app it is of.
+      const help = manifest.help ? helpText(id) : null;
+      if (help) {
+        mkdirSync(join(lib, "assets/apps", id), { recursive: true });
+        writeFileSync(join(lib, "assets/apps", id, "help.md"), help);
+      }
       // The process is named for the app, though it runs the shared Bun.
       link("../../bun", join(lib, "apps", id, `yore-${id}`));
       link("../lib/yore/yore-launch", join(usr, "bin", `yore-${id}`));
+      const project = SHIPPED_WRAP_PROJECTS.find((wap) =>
+        parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project.app.entries.some(
+          (entry) => entry.id === id,
+        ),
+      );
+      if (project && manifest.project) {
+        const to = join(resolve(out), manifest.project);
+        mkdirSync(dirname(to), { recursive: true });
+        cpSync(fileURLToPath(project.url), to);
+      }
       const name = applicationName(id);
       writeFileSync(
         join(share, "applications", `${name}.desktop`),

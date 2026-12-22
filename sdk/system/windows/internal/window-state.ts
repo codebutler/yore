@@ -10,6 +10,8 @@ import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 export interface WindowAnimationState {
   hideTimer: Dispose | null;
   animating: boolean;
+  /** It is moving to another size: maximized, tiled, or put back. */
+  morphing: boolean;
   /** The region the window is tiled to, or null. A reactive read: a menu row
    *  that marks the current tile follows it. */
   snapRegion: string | null;
@@ -32,6 +34,7 @@ export function windowAnimationState(win: Window): WindowAnimationState {
       hideTimer: null,
       preMaxRect: null,
       animating: false,
+      morphing: false,
       coversScreen: false,
       client: null,
       get snapRegion() {

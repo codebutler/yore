@@ -7220,7 +7220,10 @@ export class SkiaTree {
     for (const id of this.#observedSizes.keys()) if (!seen.has(id)) this.#observedSizes.delete(id);
     if (!changed.length) return;
     const waiting = this.#sizeReports.length > 0;
-    this.#sizeReports.push(...changed);
+    // A size laid out over before anyone heard of it was never the widget's.
+    const again = new Set(changed.map(({ id }) => id));
+    const kept = this.#sizeReports.filter(({ id }) => !again.has(id));
+    this.#sizeReports.splice(0, Infinity, ...kept, ...changed);
     if (!waiting)
       queueMicrotask(() => {
         this.reportSizes();

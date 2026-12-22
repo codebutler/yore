@@ -976,6 +976,9 @@ export function createNativeWindowHost(
       case 32:
         render.exposed(win);
         return;
+      case 40:
+        render.awaited(win);
+        return;
       case 33:
       case 34:
         return;

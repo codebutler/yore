@@ -135,6 +135,26 @@ minimizing a window with a sheet on it brought both straight back, because we
 told the hidden sheet it was the active window for one message too long, and SDL
 takes "you are active" to mean "you were restored".
 
+## Forty-four sizes, four pictures
+
+Drag a window's corner and its contents smeared, then snapped sharp. I logged
+one drag: the desktop told the program 44 sizes in three quarters of a second,
+and the program drew four pictures. My guess was the software renderer, and the
+log seemed to agree. Then a second drag gave one picture, and software isn't
+that slow.
+
+SDL will not hand a window its next size until the frame callback of its next
+frame. An idle program has no next frame, so SDL sends it an "exposed" event to
+ask for one, and we were dropping that event. The window learned its size when
+the caret happened to blink. Answered, the same drag draws a picture for every
+frame the desktop shows.
+
+Numbers looked good after that, so I filmed it, and the film was not good. A
+growing window was see-through where its old picture ended. A maximize told the
+program its final size first and the starting size after. A picture that came late
+pulled the finished window back eleven pixels. None of that was in the count of
+redraws.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in

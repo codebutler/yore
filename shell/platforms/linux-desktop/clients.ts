@@ -43,8 +43,12 @@ import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
 
 /** How long a size the desktop gave a window must hold before its program is
- *  told: a maximize passes through a dozen. */
+ *  told it is the one, and how long the program's answer must before its
+ *  window takes it. */
 const RESIZE_SETTLE_MS = 120;
+/** How long a program may take to draw its window's last size after one it
+ *  only passed through. */
+const LATE_MS = 1000;
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
 const WHEEL_CLICK = 16;
 
@@ -141,6 +145,19 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   told: string;
   toldSize: string;
   settle: ReturnType<typeof setTimeout> | undefined;
+  /** The size of its window's body, once the desktop has changed it. */
+  body?: WaylandSize;
+  /** Its window is passing through sizes, and the program hears each. */
+  passing?: boolean;
+  /** The size its window came to rest at, until the program has drawn that:
+   *  a picture of an earlier size is a late one, not a wish. */
+  due?: WaylandSize | undefined;
+  /** The sizes it was told on the way, since its window was last at rest. */
+  readonly passed: Set<string>;
+  /** It has drawn at a size of its own choice since it was last told one. */
+  answered?: boolean;
+  /** Its window where its picture last filled it. */
+  rest?: WaylandRect;
   /** The window being made for it: an earlier one that comes late is not. */
   turn?: object;
   stop: () => void;
@@ -343,7 +360,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!top?.win || sample.phase === "up" || sample.phase === "cancel") {
       const edges = grab.edges;
       grab = null;
-      if (top?.win && edges) tellSize(top, false);
+      if (top?.win && edges) comeToRest(top);
       return false;
     }
     if (sample.phase !== "move") return true;
@@ -461,8 +478,70 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (width < 1 || height < 1) return;
     const next = `${String(width)}x${String(height)}${now ? "~" : ""}`;
     if (next === top.toldSize) return;
+    if (next.replace("~", "") !== top.toldSize.replace("~", "")) top.answered = false;
     top.toldSize = next;
+    if (now) top.passed.add(`${String(width)}x${String(height)}`);
     server.resize(top.id, { width, height }, now);
+  }
+
+  /** Shows its picture as large as it was drawn, whatever size its window
+   *  is by now, at the corner of the window that stays put: a picture that
+   *  comes a frame late is never stretched. */
+  function fit(top: Toplevel) {
+    const { win, surface, body, _bufW: width, _bufH: height } = top;
+    if (!win || !surface || width === undefined || height === undefined) return;
+    // One that covers the display fills it, at whatever size it draws.
+    if (top.fullscreen) {
+      surface.hold(null);
+      return;
+    }
+    const covers = !body || (width > body.width - 1 && height > body.height - 1);
+    // What its picture does not reach yet is solid; around one with a shadow
+    // of its own there is nothing to fill.
+    win.setBacked((!covers || top.passing === true) && top.clientDecorated !== true);
+    const now = win.frame();
+    if (!top.passing && !top.due) top.rest = now;
+    const rest = top.rest ?? now;
+    surface.hold({
+      width,
+      height,
+      side:
+        now.left !== rest.left && now.left + now.width === rest.left + rest.width
+          ? "right"
+          : "left",
+      end:
+        now.top !== rest.top && now.top + now.height === rest.top + rest.height ? "bottom" : "top",
+    });
+  }
+
+  /** Its window has the size it keeps: the program is told so. */
+  function comeToRest(top: Toplevel) {
+    const { body, passing } = top;
+    top.passing = false;
+    clearTimeout(top.settle);
+    if (!passing || !body) {
+      tellSize(top, false);
+      return;
+    }
+    tellSize(top, false, body);
+    if (Math.round(body.width) === top._bufW && Math.round(body.height) === top._bufH) {
+      top.passed.clear();
+      return;
+    }
+    top.due = body;
+    if (top.answered) takeAnswer(top);
+  }
+
+  /** The program was given a size and drew another: once it has nothing more
+   *  to say, that is its window's size. */
+  function takeAnswer(top: Toplevel, after = RESIZE_SETTLE_MS) {
+    clearTimeout(top.settle);
+    top.settle = setTimeout(() => {
+      top.due = undefined;
+      top._framedSize = undefined;
+      if (disposed || top._bufW === undefined || top._bufH === undefined) return;
+      applySize(top, { width: top._bufW, height: top._bufH });
+    }, after);
   }
 
   /** Tells the program what its window is: maximized, covering the display,
@@ -555,6 +634,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.mounting = false;
     top.told = "";
     top.toldSize = "";
+    top.passing = false;
+    top.body = top.due = top.rest = undefined;
     if (win) {
       host.setCloseAction(win, null);
       host.close(win);
@@ -657,19 +738,29 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (host.frameState(win).active) active(true);
     joinGroups();
     win.onGeometrySettled(() => {
-      clearTimeout(top.settle);
-      if (!resizing(top)) tellSize(top, false);
+      if (!resizing(top) && !host.isMorphing(win)) comeToRest(top);
+      fit(top);
       placePopups(top.id);
     });
     win.onContentResize((width, height) => {
       clearTimeout(top.settle);
-      if (resizing(top)) {
-        tellSize(top, true, { width, height });
-        return;
+      top.body = { width, height };
+      const held = resizing(top);
+      if (held || (host.isMorphing(win) && !top.fullscreen)) {
+        top.passing = true;
+        top.due = undefined;
+        tellSize(top, true, top.body);
       }
+      fit(top);
+      if (held) return;
       top.settle = setTimeout(() => {
-        const size = shellResizedBody(top, { width, height }, { isResizing: () => resizing(top) });
-        if (!size || disposed) return;
+        if (disposed || resizing(top)) return;
+        if (top.passing) {
+          comeToRest(top);
+          return;
+        }
+        const size = shellResizedBody(top, { width, height }, { isResizing: () => false });
+        if (!size) return;
         // A program that keeps its size answers with the picture it had: the
         // window goes back to that.
         top._framedSize = undefined;
@@ -687,6 +778,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     surface.setBacking(size.width, size.height);
     bind(top.id, top, size);
     surfaces.drawn(top.id, size);
+    fit(top);
     applySize(top, size);
     // A window takes the keyboard from its own program's, never from
     // another's.
@@ -708,7 +800,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   }
 
   function applySize(top: Toplevel, size: WaylandSize) {
-    if (top.fullscreen) return;
+    if (top.fullscreen || top.passing) return;
+    const { due } = top;
+    if (due && (Math.round(due.width) !== size.width || Math.round(due.height) !== size.height)) {
+      takeAnswer(top, top.answered ? RESIZE_SETTLE_MS : LATE_MS);
+      return;
+    }
+    if (due) clearTimeout(top.settle);
+    top.due = undefined;
+    top.passed.clear();
     applyWaylandBodySize(top, size.width, size.height, {
       setBodySize: host.setBodySize,
       isMaximized: (win) => host.frameState(win).maximized,
@@ -857,6 +957,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       top.surface.setBacking(size.width, size.height);
       surfaces.drawn(event.id, size);
+      top.answered = !top.passed.has(`${String(size.width)}x${String(size.height)}`);
+      fit(top);
       const own = decorated(top, event);
       if (own !== top.clientDecorated) decorate(top, own);
       applySize(top, size);
@@ -932,6 +1034,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (before?.maximized) host.maximize(top.win);
       else if (before) top.win.setFrame(before.frame);
     }
+    fit(top);
     tellState(top);
     tellCovered();
   }
@@ -988,6 +1091,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           told: "",
           toldSize: "",
           settle: undefined,
+          passed: new Set(),
           stop: () => {},
         });
         return;
@@ -1139,7 +1243,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (!top.win || top.fullscreen || host.frameState(top.win).maximized === event.on) return;
         if (event.on) {
           host.maximize(top.win);
-          if (top.clientDecorated) tellSize(top, false, host.workingArea(top.win));
+          if (top.clientDecorated && !host.isMorphing(top.win))
+            tellSize(top, false, host.workingArea(top.win));
         } else host.unmaximize(top.win);
         tellState(top);
         return;

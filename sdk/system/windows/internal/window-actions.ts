@@ -466,7 +466,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       if (front && current()) bringToFront(win, windowSystem);
       return;
     }
-    setAnimating(win, true);
+    const morphing = (on: boolean) => {
+      setAnimating(win, on);
+      animationState(win).morphing = on;
+    };
+    morphing(true);
     void effects()
       .morphResize(frameSystem(win).frameId(), () => {
         if (current()) apply();
@@ -474,11 +478,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       .then(
         () => {
           if (!current()) return;
-          setAnimating(win, false);
+          morphing(false);
           if (front) bringToFront(win, windowSystem);
         },
         (error: unknown) => {
-          if (current()) setAnimating(win, false);
+          if (current()) morphing(false);
           console.error("Window geometry animation failed", error);
         },
       );

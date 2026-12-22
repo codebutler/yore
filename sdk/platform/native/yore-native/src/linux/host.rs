@@ -568,6 +568,14 @@ impl LinuxApp {
             SDL_EVENT_WINDOW_EXPOSED if target.as_ref().is_some_and(|t| t.owed.take()) => {
                 out.values[0] = 32.0;
             }
+            // While the desktop resizes a window, SDL gives it a new size only
+            // with the frame callback of its next frame: an idle one has to
+            // draw for that (`handle_xdg_surface_configure`).
+            SDL_EVENT_WINDOW_EXPOSED
+                if self.wayland && target.as_ref().is_some_and(|t| !t.popup) =>
+            {
+                out.values[0] = 40.0;
+            }
             SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED => out.values[0] = 34.0,
             _ => return Ok(None),
         }

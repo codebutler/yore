@@ -867,6 +867,27 @@ test("a window whose present found no drawable waits for the OS, not the run loo
   }
 });
 
+test("a window presents a frame the OS waits for, though nothing in it changed", async () => {
+  const s = standalone();
+  try {
+    const { os } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    await s.settle();
+    s.host.pump();
+    s.host.pump();
+    const before = os.presents;
+    s.host.pump();
+    expect(os.presents).toBe(before);
+    // Wayland gives a window its next size with the frame after this one.
+    s.native.push(os, 40);
+    s.host.pump();
+    expect(os.presents).toBe(before + 1);
+    s.host.pump();
+    expect(os.presents).toBe(before + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a window in motion draws until it has arrived, with no event to wake it", async () => {
   const s = standalone({ motion: true });
   try {

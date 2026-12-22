@@ -86,6 +86,9 @@ export interface NativeWindowRenderer {
   /** `win`'s OS window was shown or restored: a frame its last present
    *  could not show is wanted again (`wantsDraw`). */
   exposed(win: Window): void;
+  /** The OS waits for a frame of `win`: the next pump presents one, whole,
+   *  though nothing in it changed. */
+  awaited(win: Window): void;
   /** The OS is about to take `win`'s OS window to another size step by step
    *  (an animated zoom). The frame it shows stays until the first step: the
    *  window's content has already answered the change (a list drops the
@@ -1191,6 +1194,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (view) view.refused = false;
   }
 
+  function awaited(win: Window) {
+    const view = views.get(win);
+    if (!view) return;
+    view.refused = false;
+    view.dirty = true;
+    view.frame.owed = true;
+  }
+
   function stepping(win: Window) {
     const view = views.get(win);
     if (view)
@@ -1466,6 +1477,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     resized,
     moved,
     exposed,
+    awaited,
     stepping,
     edgeResize,
     holdsFirstFrame,

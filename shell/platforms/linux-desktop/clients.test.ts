@@ -34,10 +34,32 @@ function rig() {
   let active: WaylandWindow | null = null;
   const names = new Map<WaylandWindow, string>();
   const maximized = new Set<WaylandWindow>();
+  /** The windows the desktop resizes by hand, or on their way to a size. */
+  const resizing = new Set<string>();
+  const morphing = new Set<string>();
+  /** Each window's body, and who hears of it. */
+  const bodies = new Map<
+    string,
+    {
+      frame: { left: number; top: number; width: number; height: number };
+      resized: (width: number, height: number) => void;
+      settled: () => void;
+    }
+  >();
   const pointers = new Map<string, (sample: WaylandPointerSample) => void>();
   const nothing = () => {};
+  /** How each window shows its picture. */
+  const held = new Map<string, string>();
+  /** The sizes programs' pictures gave their windows. */
+  const framed: string[] = [];
 
   function makeWindow(key: string): WaylandMountedWindow {
+    const body = {
+      frame: { left: 0, top: 0, width: 100, height: 100 },
+      resized: (_width: number, _height: number) => {},
+      settled: () => {},
+    };
+    bodies.set(key, body);
     const heard: ((active: boolean) => void)[] = [];
     let listening: ((active: boolean) => void) | null = null;
     const window = partial<WaylandWindow>("window", {
@@ -49,20 +71,29 @@ function rig() {
       },
       setTitle: nothing,
       setClientDecorated: nothing,
-      frame: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      setBacked: nothing,
+      frame: () => body.frame,
       setFrame: nothing,
       setContentSizeLimits: nothing,
       onActiveChange(listener) {
         listening = listener;
         heard.push(listening);
       },
-      onGeometrySettled: nothing,
-      onContentResize: nothing,
+      onGeometrySettled: (fn) => void (body.settled = fn),
+      onContentResize: (fn) => void (body.resized = fn),
     });
     names.set(window, key);
     const surface = partial<WaylandSurfaceView>("surface", {
       setDragBlocked: nothing,
-      clientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      clientRect: () => body.frame,
+      hold: (picture) => {
+        held.set(
+          key,
+          picture
+            ? `${String(picture.width)}x${String(picture.height)} ${picture.end} ${picture.side}`
+            : "fills",
+        );
+      },
       onPointer: (handler) => pointers.set(key, handler),
       capturePointer: nothing,
       releasePointer: nothing,
@@ -82,8 +113,8 @@ function rig() {
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
       state: (id, now) => told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`),
-      resize: (id, { width, height }) =>
-        calls.push(`size ${String(id)} ${String(width)}x${String(height)}`),
+      resize: (id, { width, height }, now) =>
+        calls.push(`size ${String(id)} ${String(width)}x${String(height)}${now ? " so far" : ""}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
       leave: () => calls.push("over nothing"),
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
@@ -115,7 +146,8 @@ function rig() {
         }),
       isPresented: () => true,
       isFrontmostAt: (_window, x, y) => x < 100 && y < 120,
-      isResizing: () => false,
+      isResizing: (window) => resizing.has(name(window)),
+      isMorphing: (window) => morphing.has(name(window)),
       onPresentationChange: () => nothing,
       setCloseAction: nothing,
       setTaskButtonHidden: nothing,
@@ -127,7 +159,13 @@ function rig() {
       joinGroup: (window, place) => calls.push(`group ${name(window)} ${place.group}`),
       beginDrag: (window, pointerId, x, y) =>
         calls.push(`drag ${name(window)} ${String(pointerId)} ${String(x)},${String(y)}`),
-      setBodySize: () => true,
+      setBodySize(window, width, height) {
+        const own = bodies.get(name(window));
+        framed.push(`${String(width)}x${String(height)}`);
+        if (own) own.frame = { ...own.frame, width, height };
+        own?.resized(width, height);
+        return true;
+      },
       frameState: (window) => ({ active: active === window, maximized: maximized.has(window) }),
       workingArea: () => ({ width: 1000, height: 700 }),
       maximize(window) {
@@ -199,7 +237,31 @@ function rig() {
     );
     draw(id, 50, 50);
   };
-  return { calls, told, say, appear, dialog, draw, make, clients, pointers };
+  /** The desktop gives window 1 this frame, as one step of a resize. */
+  const step = (frame: { left?: number; top?: number; width: number; height: number }) => {
+    const body = bodies.get("wayland-1");
+    if (!body) throw new Error("window 1 is not here");
+    body.frame = { left: 0, top: 0, ...frame };
+    body.resized(frame.width, frame.height);
+  };
+  const settled = () => bodies.get("wayland-1")?.settled();
+  return {
+    calls,
+    told,
+    say,
+    appear,
+    dialog,
+    draw,
+    make,
+    clients,
+    pointers,
+    resizing,
+    morphing,
+    held,
+    framed,
+    step,
+    settled,
+  };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -599,4 +661,81 @@ test("a full-screen window covers the taskbar while it is the active one", async
   say({ type: "destroyed", id: 1 });
   await make();
   expect(told()).toEqual(["shows the taskbar"]);
+});
+
+/** Past what the desktop waits for a size, or an answer to one, to hold. */
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 160));
+
+test("a program hears every size its window passes through on its way to another", async () => {
+  const { calls, appear, make, draw, morphing, held, framed, step } = rig();
+  appear(1);
+  await make();
+  calls.length = framed.length = 0;
+  morphing.add("wayland-1");
+  step({ width: 60, height: 80 });
+  step({ width: 40, height: 60 });
+  expect(calls).toEqual(["size 1 60x80 so far", "size 1 40x60 so far"]);
+  // The picture it had is shown as it is, never stretched.
+  expect(held.get("wayland-1")).toBe("100x100 top left");
+  // What it draws on the way is not the size it wants.
+  draw(1, 60, 80);
+  expect(held.get("wayland-1")).toBe("60x80 top left");
+  morphing.delete("wayland-1");
+  draw(1, 40, 60);
+  expect(held.get("wayland-1")).toBe("40x60 top left");
+  await quiet();
+  expect(calls.at(-1)).toBe("size 1 40x60");
+  expect(framed).toEqual([]);
+});
+
+test("a picture that comes late does not take its window back a step", async () => {
+  const { calls, appear, make, draw, resizing, held, framed, step, settled } = rig();
+  appear(1);
+  await make();
+  calls.length = framed.length = 0;
+  resizing.add("wayland-1");
+  step({ width: 150, height: 100 });
+  step({ width: 200, height: 100 });
+  resizing.delete("wayland-1");
+  settled();
+  expect(calls).toEqual(["size 1 150x100 so far", "size 1 200x100 so far", "size 1 200x100"]);
+  draw(1, 150, 100);
+  // However long the program takes for the last one.
+  await quiet();
+  expect(framed).toEqual([]);
+  draw(1, 200, 100);
+  await quiet();
+  expect(framed.filter((size) => size !== "200x100")).toEqual([]);
+  expect(held.get("wayland-1")).toBe("200x100 top left");
+  framed.length = 0;
+  // From then on its size is its own again.
+  draw(1, 90, 90);
+  expect(framed).toEqual(["90x90"]);
+});
+
+test("a window is as large as its program made it for the size it was given", async () => {
+  const { appear, make, draw, resizing, framed, step, settled } = rig();
+  appear(1);
+  await make();
+  framed.length = 0;
+  resizing.add("wayland-1");
+  // A terminal draws whole characters.
+  step({ width: 157, height: 103 });
+  draw(1, 150, 100);
+  resizing.delete("wayland-1");
+  settled();
+  expect(framed).toEqual([]);
+  await quiet();
+  expect(framed).toEqual(["150x100"]);
+});
+
+test("a window resized by its left edge keeps its picture at the right", async () => {
+  const { appear, make, resizing, held, step } = rig();
+  appear(1);
+  await make();
+  resizing.add("wayland-1");
+  step({ left: -50, width: 150, height: 100 });
+  expect(held.get("wayland-1")).toBe("100x100 top right");
+  step({ top: -20, width: 100, height: 120 });
+  expect(held.get("wayland-1")).toBe("100x100 bottom left");
 });

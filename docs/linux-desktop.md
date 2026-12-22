@@ -40,6 +40,18 @@ by its name. The desktop draws every shadow a program does not draw itself.
 A drag of an app's own titlebar becomes the desktop's window drag, so snapping,
 wobble and docked groups are the same for both.
 
+**Resizing.** While a window is dragged to a size, maximized, tiled or put
+back, its program is told every size on the way, as an interactive resize
+(`clients.ts` `tellSize`), and last the one it keeps. A picture is shown at the
+size it was drawn, never stretched: until the next one comes it is held at the
+corner of the window that stays put, on the window's own colour (`fit`). SDL
+gives a window its next size only with the frame callback of its next frame,
+and asks an idle one for that frame (`SDL_EVENT_WINDOW_EXPOSED`): a Yore app
+answers with a whole frame although nothing in it changed (`awaited`,
+`skia-window-renderer.ts`). A window ends at the size its program chose, a
+terminal's whole characters, but a late picture of a size it passed through is
+not taken for that.
+
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps

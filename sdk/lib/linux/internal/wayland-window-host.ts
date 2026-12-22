@@ -1,7 +1,7 @@
 import { joinWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
-import { Canvas, Surface, type Window } from "../../../gui/toolkit.ts";
+import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -135,7 +135,7 @@ function workerView(canvas: Canvas, scale: () => number) {
   };
 }
 
-function surfaceFor(canvas: Canvas): WaylandSurfaceView {
+export function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
   let logicalHeight = 1;
   let blit: CanvasBlitTarget | null = null;
@@ -146,6 +146,33 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     setBacking(width, height) {
       logicalWidth = width;
       logicalHeight = height;
+    },
+    hold(picture) {
+      if (!picture) {
+        widgetKernel(canvas).layout({
+          position: undefined,
+          left: undefined,
+          right: undefined,
+          top: undefined,
+          bottom: undefined,
+        });
+        canvas.wFull().hFull();
+        return;
+      }
+      const { width, height, side, end } = picture;
+      const edge = px(0);
+      widgetKernel(canvas).layout({
+        position: "absolute",
+        width: px(width),
+        height: px(height),
+        left: side === "left" ? edge : undefined,
+        right: side === "right" ? edge : undefined,
+        top: end === "top" ? edge : undefined,
+        bottom: end === "bottom" ? edge : undefined,
+      });
+      // A new picture shows with the next frame, which may be this turn's:
+      // its size goes with it.
+      canvas.flush();
     },
     blitPixels(pixels, x, y) {
       if (x !== undefined && y !== undefined) {
@@ -230,6 +257,7 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
     setFrame: (geometry) => void appWindow.setGeometry(geometry),
     activate: () => void appWindow.activate(),
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
+    setBacked: (on) => void appWindow.background(on ? windowColor() : null),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
     onActiveChange: (fn) => {
       appWindow.onActiveChange(fn);
@@ -456,6 +484,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     return { active: state.active, maximized: state.maximized };
   },
   isResizing: (frame) => resizingWindows.has(windowOf(frame)),
+  isMorphing: (frame) => windowAnimationState(windowOf(frame)).morphing,
   workingArea: (frame) => {
     const area = workingArea(frame && windowOf(frame).frame());
     return { width: area.width, height: area.height };

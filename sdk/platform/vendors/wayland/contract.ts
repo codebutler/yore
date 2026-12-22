@@ -35,6 +35,9 @@ export interface WaylandWindow {
   activate(): void;
   /** The guest draws its own title bar and edges (CSD). */
   setClientDecorated(decoration: ClientDecoration): void;
+  /** Whether the content area is solid where the guest's picture does not
+   *  reach; it is bare otherwise. */
+  setBacked(on: boolean): void;
   /** The guest's own min/max content size, which the resize grip keeps to. */
   setContentSizeLimits(limits: WindowContentSizeLimits | null): void;
   /** `fn` runs as the window becomes active or stops being. */
@@ -92,10 +95,21 @@ export interface WaylandKeySample {
   };
 }
 
+/** A picture that is not its window's size, and the corner it is kept in. */
+export interface WaylandHeldPicture {
+  readonly width: number;
+  readonly height: number;
+  readonly side: "left" | "right";
+  readonly end: "top" | "bottom";
+}
+
 export interface WaylandSurfaceView extends WaylandCanvasView {
   readonly clientRect: () => WaylandRect;
   readonly backingSize: () => { readonly width: number; readonly height: number };
   readonly setBacking: (width: number, height: number) => void;
+  /** Shows the picture at a size of its own in a corner of the window, the
+   *  rest of it bare; null: the picture fills the window. */
+  readonly hold: (picture: WaylandHeldPicture | null) => void;
   readonly blitPixels: (pixels: CanvasPixels, x?: number, y?: number) => void;
   readonly onPointer: (handler: (sample: WaylandPointerSample) => void) => void;
   /** Answers whether the key is kept from the desktop's own chords. */
@@ -188,6 +202,9 @@ export interface WaylandWindowHost {
     readonly maximized: boolean;
   };
   readonly isResizing: (window: WaylandWindow) => boolean;
+  /** Whether the window is on its way to another size: being maximized,
+   *  tiled or put back. */
+  readonly isMorphing: (window: WaylandWindow) => boolean;
   /** The room on the screen a window is on (the primary, for none). */
   readonly workingArea: (window?: WaylandWindow) => {
     readonly width: number;

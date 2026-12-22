@@ -979,6 +979,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           const originalRect = from.get(tree);
           if (!originalRect) throw new Error("Window morph lost its original geometry");
           run.morph.set(tree, { from: originalRect, to });
+          // It is still where it was: nothing hears, or shows, the
+          // destination before it gets there.
+          tree.effectGeometry = { ...originalRect };
+          tree.exactLayout(() => {
+            tree.flush();
+          });
         }
         continue;
       }

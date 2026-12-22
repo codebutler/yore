@@ -66,6 +66,32 @@ export const DockLayout = defineClass("DockLayout", {
       bind: "bindEmpty",
       reads: t.string,
     }),
+    phonePane: prop(
+      t.enum(["panels", "center"]),
+      'Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel\'s list, tree or sidebar goes to the center.',
+      {
+        wren: { get: "return this.getPhonePane()", set: "this.phonePane(value)" },
+        reads: t.enum(["panels", "center"]),
+      },
+    ),
+    backLabel: prop(
+      t.string,
+      "The back bar's text over the work area on a phone (\"\" for the shown panel's title).",
+      {
+        wren: { get: "return this.getBackLabel()", set: "this.backLabel(value)" },
+        bind: "bindBackLabel",
+        reads: t.string,
+      },
+    ),
+    centerLabel: prop(
+      t.string,
+      "The work area's name on the phone's forward bar over the panels (\"\" for the window's title): the folder a mail list shows, say.",
+      {
+        wren: { get: "return this.getCenterLabel()", set: "this.centerLabel(value)" },
+        bind: "bindCenterLabel",
+        reads: t.string,
+      },
+    ),
     mode: prop(
       t.string,
       "Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.",
@@ -215,6 +241,57 @@ export const DockLayout = defineClass("DockLayout", {
       t.void,
       "Dock an auto-hidden panel back where it was pinned from.",
       { fluent: true, nowait: true },
+    ),
+    phonePane: method(
+      { pane: t.enum(["panels", "center"]) },
+      t.void,
+      'Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel\'s list, tree or sidebar goes to the center.',
+      { fluent: true, nowait: true },
+    ),
+    getPhonePane: method(
+      {},
+      t.enum(["panels", "center"]),
+      'The screen a phone shows: "panels" or "center".',
+    ),
+    backLabel: method(
+      { text: t.string },
+      t.void,
+      "The back bar's text over the work area on a phone (\"\" for the shown panel's title).",
+      { fluent: true, nowait: true },
+    ),
+    getBackLabel: method(
+      {},
+      t.string,
+      "The back bar's text on a phone, as given (\"\" for the panel's title).",
+    ),
+    bindBackLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`backLabel()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "backLabel", signal) {|v| this.backLabel(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    centerLabel: method(
+      { text: t.string },
+      t.void,
+      "The work area's name on the phone's forward bar over the panels (\"\" for the window's title): the folder a mail list shows, say.",
+      { fluent: true, nowait: true },
+    ),
+    getCenterLabel: method(
+      {},
+      t.string,
+      "The work area's name on the phone's forward bar, as given.",
+    ),
+    bindCenterLabel: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "`centerLabel()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "centerLabel", signal) {|v| this.centerLabel(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     float: method(
       {

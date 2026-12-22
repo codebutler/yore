@@ -398,6 +398,10 @@ const EXCLUDED: Record<string, string> = {
   "DockLayout.unpin": "action: docks an auto-hidden panel back where it was",
   "DockLayout.dock": "action: docks a floating or auto-hidden panel",
   "DockLayout.saveLayout": "action: saves the arrangement under a name",
+  "SplitView._forceCompact":
+    "a DockLayout's own switch for the split it lays its phone screens out in, read back as whether the split is compact",
+  "SplitView._forwardLabel":
+    "a DockLayout's own label for the forward bar of the split it lays its phone screens out in; the layout keeps the value (getCenterLabel)",
   "DockLayout.applyLayout": "action: applies a saved arrangement",
   "DockLayout.deleteLayout": "action: deletes a saved arrangement",
   "DocumentLayout.emptyState":
@@ -782,6 +786,8 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Widget.editOperations": { value: ["copy", "select-all"] },
   "SplitView.mobileBehavior": { value: "stack" },
   "ListDetail.mobileBehavior": { value: "stack" },
+  "SplitView.phoneCommands": { value: ["reply", "delete"] },
+  "ListDetail.phoneCommands": { value: ["reply", "delete"] },
   "Widget.role": { value: "list" },
   "Widget.checkedState": { value: true },
   "Widget.floatSide": { value: "left" },

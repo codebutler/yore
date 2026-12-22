@@ -119,10 +119,13 @@ export function isSystemCommand(command: Command): boolean {
   return group !== undefined && group.title !== "File";
 }
 
-/** The commands a palette may list: labeled, and not the palette itself.
- *  (The Toolbar commands are on a window only while it declares a toolbar.) */
+/** The commands a palette may list: labeled, shown, and not the palette
+ *  itself. (The Toolbar commands are on a window only while it declares a
+ *  toolbar.) */
 function listed(window: PaletteWindow): Command[] {
-  return window.commands().filter((c) => c.id !== COMMAND_PALETTE_ID && c.getLabel() !== "");
+  return window
+    .commands()
+    .filter((c) => c.id !== COMMAND_PALETTE_ID && c.getLabel() !== "" && c.isVisible());
 }
 
 /** Every command under `command`, into `out`. */
@@ -262,7 +265,13 @@ export function groupList(group: PaletteGroup): PaletteList {
 
 /** A command's child commands as a list, after a back row. */
 export function submenuList(command: Command): PaletteList {
-  return pushed(command.getLabel(), command.getChildren().map(commandRow));
+  return pushed(
+    command.getLabel(),
+    command
+      .getChildren()
+      .filter((c) => c.isVisible())
+      .map(commandRow),
+  );
 }
 
 /** A `Menu` submenu's rows (a command's, or one of its rows') as a list,
@@ -278,7 +287,8 @@ interface Candidate {
 
 /** A command, then its children as "Parent ▸ Child" (and theirs). */
 function commandCandidates(command: Command, path: readonly string[], out: Candidate[]): void {
-  if (command.id === COMMAND_PALETTE_ID || command.getLabel() === "") return;
+  if (command.id === COMMAND_PALETTE_ID || command.getLabel() === "" || !command.isVisible())
+    return;
   const label = [...path, command.getLabel()].join(PATH_JOIN);
   out.push({ row: { kind: "command", command }, label });
   for (const child of command.getChildren())

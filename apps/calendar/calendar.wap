@@ -884,6 +884,7 @@ windows:
           text: "item.days[0].label"
           tooltip: "item.days[0].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip00
         type: Text
@@ -1004,6 +1005,7 @@ windows:
           text: "item.days[1].label"
           tooltip: "item.days[1].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip10
         type: Text
@@ -1124,6 +1126,7 @@ windows:
           text: "item.days[2].label"
           tooltip: "item.days[2].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip20
         type: Text
@@ -1244,6 +1247,7 @@ windows:
           text: "item.days[3].label"
           tooltip: "item.days[3].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip30
         type: Text
@@ -1364,6 +1368,7 @@ windows:
           text: "item.days[4].label"
           tooltip: "item.days[4].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip40
         type: Text
@@ -1484,6 +1489,7 @@ windows:
           text: "item.days[5].label"
           tooltip: "item.days[5].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip50
         type: Text
@@ -1604,6 +1610,7 @@ windows:
           text: "item.days[6].label"
           tooltip: "item.days[6].tooltip"
         props:
+          textAlign: "right"
           widthSizing: "fill"
       - id: c_chip60
         type: Text
@@ -5098,17 +5105,14 @@ modules:
           return chip == null ? "" : chip.tooltip
         }
 
-        static chipInk(day as CalendarDay, j as Num) as Color {
-          var chip = CalendarView.chip(day, j)
-          if (chip == null) return Color.foreground
-          return chip.conflict ? Color.danger : Color.foreground.withOpacity(0.9)
-        }
+        // A chip is its category's colour with white text; one whose event
+        // two desktops changed at once is the danger colour.
+        static chipInk(day as CalendarDay, j as Num) as Color { Color.white }
 
         static chipFill(day as CalendarDay, j as Num) as Color {
           var chip = CalendarView.chip(day, j)
           if (chip == null) return Color.transparent
-          var color = chip.calendarColor
-          return (color == null ? chip.color : color).withOpacity(0.22)
+          return chip.conflict ? Color.danger : chip.color
         }
 
         // ── The mini month ───────────────────────────────────────────────

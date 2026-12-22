@@ -45,7 +45,7 @@ command Text/Icon/Checked).
 | Shared editing | a tray **Share**, and a Store's `share:` row | anything hand-rolled over YoreLink |
 | A reusable piece of form | a **UserControl** (`userControls:`), exposing properties and raising events | a helper class that builds widgets |
 | How a control looks (size, colour, font, padding, mobile sizes) | designer **rows**: `props:`, `states:` (hover/selected looks), `mobile:` overrides | styling calls in the Load handler, `if (Screen.mobile())` branches |
-| A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
+| A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Visible/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
 | An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
 | A side effect that follows state (the tray icon, a system service) | `Signal.effect { … }` in Load, stopped in Unload | calling it from each handler |
 | Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |

@@ -112,6 +112,7 @@ describe("naming", () => {
       toggle: false,
       checked: false,
       enabled: true,
+      visible: true,
       handler: null,
       tag: "",
     });

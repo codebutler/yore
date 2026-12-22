@@ -794,6 +794,34 @@ class DockLayout is Widget {
   // The note shown while it has no panels ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Which screen a phone shows first: "panels" (the open panels, as tabs,
+  // with a bar forward to the work area) or "center" (the work area, with a
+  // bar back to the panels). Set while a phone shows the layout, it moves
+  // there. A pick in a panel's list, tree or sidebar goes to the center.
+  phonePane as "panels" or "center"
+
+  // Which screen a phone shows first: "panels" (the open panels, as tabs,
+  // with a bar forward to the work area) or "center" (the work area, with a
+  // bar back to the panels). Set while a phone shows the layout, it moves
+  // there. A pick in a panel's list, tree or sidebar goes to the center.
+  phonePane=(value as "panels" or "center")
+
+  // The back bar's text over the work area on a phone ("" for the shown
+  // panel's title).
+  backLabel as String
+
+  // The back bar's text over the work area on a phone ("" for the shown
+  // panel's title).
+  backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // The work area's name on the phone's forward bar over the panels ("" for
+  // the window's title): the folder a mail list shows, say.
+  centerLabel as String
+
+  // The work area's name on the phone's forward bar over the panels ("" for
+  // the window's title): the folder a mail list shows, say.
+  centerLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
   // Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
   // its own arrangement; switching moves the live panel content into the
   // other arrangement — content is never rebuilt.
@@ -892,6 +920,35 @@ class DockLayout is Widget {
 
   // Dock an auto-hidden panel back where it was pinned from.
   unpin(id as String) as DockLayout
+
+  // Which screen a phone shows first: "panels" (the open panels, as tabs,
+  // with a bar forward to the work area) or "center" (the work area, with a
+  // bar back to the panels). Set while a phone shows the layout, it moves
+  // there. A pick in a panel's list, tree or sidebar goes to the center.
+  phonePane(pane as "panels" or "center") as DockLayout
+
+  // The screen a phone shows: "panels" or "center".
+  getPhonePane() as "panels" or "center"
+
+  // The back bar's text over the work area on a phone ("" for the shown
+  // panel's title).
+  backLabel(text as String) as DockLayout
+
+  // The back bar's text on a phone, as given ("" for the panel's title).
+  getBackLabel() as String
+
+  // `backLabel()` that follows a signal.
+  bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DockLayout
+
+  // The work area's name on the phone's forward bar over the panels ("" for
+  // the window's title): the folder a mail list shows, say.
+  centerLabel(text as String) as DockLayout
+
+  // The work area's name on the phone's forward bar, as given.
+  getCenterLabel() as String
+
+  // `centerLabel()` that follows a signal.
+  bindCenterLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DockLayout
 
   // Float a panel in its own tool window at `rect` (desktop pixels) — by
   // default just off where it is docked. Needs `floating`.

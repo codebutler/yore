@@ -22,6 +22,9 @@ export interface ClassDecl {
   /** The superclass as written, in terms of `params`
    *  (`List(of T)` for `class SortedList(of T) is List(of T)`). */
   readonly superclass?: Type;
+  /** A value class a binding also takes as a record of its fields (its
+   *  twin): a Map passes where it is declared, like a record (§ 3.5). */
+  readonly record?: boolean;
 }
 
 export interface TypeEnv {

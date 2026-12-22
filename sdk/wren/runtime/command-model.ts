@@ -239,6 +239,7 @@ export function addCommand(
     toggle: false,
     checked: false,
     enabled: true,
+    visible: true,
     handler: null,
     tag: "",
   };
@@ -354,6 +355,7 @@ export type CommandPropKey =
   | "toggle"
   | "checked"
   | "enabled"
+  | "visible"
   | "handler"
   | "tag";
 
@@ -366,6 +368,7 @@ export const COMMAND_PROP_KEYS: readonly CommandPropKey[] = [
   "toggle",
   "checked",
   "enabled",
+  "visible",
   "handler",
   "tag",
 ];
@@ -414,6 +417,7 @@ export function setCommandProp(
     case "toggle":
     case "checked":
     case "enabled":
+    case "visible":
       change = { [key]: value === true || value === "true" };
       break;
     case "shortcut":

@@ -6,6 +6,9 @@ import { Button } from "./button.ts";
 import { ListView } from "./list-view.ts";
 import { Text } from "./text.ts";
 import { ListDetail } from "./list-detail.ts";
+import { Window } from "./window.ts";
+import { Command } from "../../commands.ts";
+import { signal } from "../../../std/signal.ts";
 import { accentColor } from "./widget.ts";
 import { colorPaint } from "../../canvas-surface.ts";
 
@@ -121,6 +124,63 @@ test("a split's phone layout is a row: none leaves the phone layout", () => {
     split.mobileBehavior("stack");
     expect(split._isCompact()).toBe(true);
     expect(split.getMobileBehavior()).toBe("stack");
+    mounted.dispose();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a phone's reader bar carries the split's Phone Commands, following each command", () => {
+  const host = recordingEnvironment(390, true);
+  try {
+    const reply = new Command("reply", "Reply").icon("undo");
+    const remove = new Command("remove", "Delete").icon("delete").enabled(false);
+    const md = new ListDetail(new Box(), new Text("Reader"))
+      .orientation("vertical")
+      .phoneCommands(["reply", "remove", "missing"]);
+    const win = new Window({ frame: { name: "reader" } }).child(md);
+    win.addCommand(reply);
+    win.addCommand(remove);
+    const mounted = host.environment.mount(win);
+    host.renderer.emit({ type: "resize", id: md.id, width: 390, height: 700 });
+    const bar = md.childNodes[0] as Box;
+    const commands = bar.childNodes.find(
+      (node): node is Box => node instanceof Box && !(node instanceof Button),
+    );
+    expect(md.getPhoneCommands()).toEqual(["reply", "remove", "missing"]);
+    // On the list: no bar, no command buttons.
+    expect(commands?.isHidden()).toBe(true);
+    md._showDetail();
+    expect(bar.isHidden()).toBe(false);
+    const buttons = (commands?.childNodes ?? []) as Button[];
+    expect(buttons.map((b) => b.getTooltip())).toEqual(["Reply", "Delete"]);
+    expect(buttons[1]?.isEnabled()).toBe(false);
+    remove.enabled(true);
+    expect(buttons[1]?.isEnabled()).toBe(true);
+    remove.visible(false);
+    expect(buttons[1]?.isVisible()).toBe(false);
+    mounted.dispose();
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a bound phone pane moves the phone on each change, and the user moves it between", () => {
+  const host = recordingEnvironment(390, true);
+  try {
+    const pane = signal<"first" | "second">("first");
+    const md = new ListDetail(new Box(), new Text("Reader")).bindPhonePane(pane);
+    const mounted = widgetKernel(md).mount(host.renderer, "root", host.environment);
+    host.renderer.emit({ type: "resize", id: md.id, width: 390, height: 700 });
+    expect(md._activeCompactPane()).toBe("list");
+    pane.set("second");
+    expect(md._activeCompactPane()).toBe("detail");
+    // Back is the user's: the binding does not pull the phone back.
+    ((md.childNodes[0] as Box).childNodes[0] as Button).activate();
+    expect(md._activeCompactPane()).toBe("list");
+    pane.set("first");
+    pane.set("second");
+    expect(md._activeCompactPane()).toBe("detail");
     mounted.dispose();
   } finally {
     host.environment.dispose();

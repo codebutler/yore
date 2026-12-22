@@ -153,6 +153,30 @@ export interface AppCreate {
   readonly defaultName: string;
 }
 
+/** Which files a file action is offered on: every field given must hold
+ *  (a VFS type, one of the extensions, inside one of the folders). The
+ *  registry's matcher, as native manifests write it. */
+export interface AppFileMatch {
+  readonly type?: string;
+  /** Extensions, no dot. */
+  readonly ext?: readonly string[];
+  /** Absolute folders. */
+  readonly under?: readonly string[];
+}
+
+/** A row a made app adds to a file's right-click menu (the registry's
+ *  `fileActions`, as native manifests declare them): choosing it starts the
+ *  app and hands the program the action and the file (Program.onFileAction). */
+export interface AppFileAction {
+  /** What Program.onFileAction is told (`e.action`). */
+  readonly id: string;
+  readonly label: string;
+  /** A pixel icon's name; "" = none. */
+  readonly icon: string;
+  /** The files it is offered on: any of these matchers. */
+  readonly match: readonly AppFileMatch[];
+}
+
 /** What a made app declares to the system (the registry row's optional
  *  fields, stamped onto the made app's record by Make App so the desktop
  *  offers them without loading the runtime). Every field has a default,
@@ -172,6 +196,8 @@ export interface AppSpec {
   readonly opens: readonly string[];
   /** File-name extensions (no dot) it opens. */
   readonly openExts: readonly string[];
+  /** Rows it adds to matching files' right-click menus. */
+  readonly fileActions: readonly AppFileAction[];
   /** Rows it adds to the desktop's New ▸ menu. */
   readonly creates: readonly AppCreate[];
   /** Disc packages it needs (Program.disc mounts one). */
@@ -287,6 +313,24 @@ export function splitExts(text: string): string[] {
   return splitList(text.replace(/(^|[\s,])\.+/g, "$1"));
 }
 
+/** A file action as stored: one matcher is a mapping, several a list. */
+export function fileActionRecord(action: AppFileAction): YamlRecord {
+  const matcher = (m: AppFileMatch): YamlRecord => ({
+    ...(m.type !== undefined ? { type: m.type } : {}),
+    ...(m.ext !== undefined ? { ext: m.ext.length === 1 ? (m.ext[0] ?? "") : [...m.ext] } : {}),
+    ...(m.under !== undefined
+      ? { under: m.under.length === 1 ? (m.under[0] ?? "") : [...m.under] }
+      : {}),
+  });
+  const [only] = action.match;
+  return {
+    id: action.id,
+    label: action.label,
+    ...(action.icon ? { icon: action.icon } : {}),
+    match: action.match.length === 1 && only ? matcher(only) : action.match.map(matcher),
+  };
+}
+
 /** Whether two specs say the same thing. */
 export function sameAppSpec(a: AppSpec, b: AppSpec): boolean {
   return JSON.stringify(appSpecRecord(a)) === JSON.stringify(appSpecRecord(b));
@@ -300,6 +344,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.scheme) out.scheme = spec.scheme;
   if (spec.opens.length) out.opens = [...spec.opens];
   if (spec.openExts.length) out.openExts = [...spec.openExts];
+  if (spec.fileActions.length) out.fileActions = spec.fileActions.map(fileActionRecord);
   if (spec.creates.length)
     out.creates = spec.creates.map((c) => ({
       label: c.label,

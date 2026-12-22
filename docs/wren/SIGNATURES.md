@@ -2525,6 +2525,8 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the note shown while there are no rows.
 - `rowsSelectable` (Wren) — `rowsSelectable as Bool`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable=(_)` (Wren) — `rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsFill` (Wren) — `rowsFill as Bool`. Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.
+- `rowsFill=(_)` (Wren) — `rowsFill=(value as Bool)`. Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.
 - `selectedIndex` (Wren) — `selectedIndex as Num or Null`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.
 - `selectedIndex=(_)` (Wren) — `selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.
 - `selectedKey` (Wren) — `selectedKey as String or Num or Null`. Picks the row with that key (`rowKeys`; null: none). The pick stays on the key when the rows move, and clears when the key leaves. A key no row has yet waits for it: the index is null until a row with that key arrives, and a change of keys without it clears it silently. A list with only a count, or rows of its own, keys each row by its index.
@@ -2550,6 +2552,9 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the note shown while there are no rows.
 - `rowsSelectable()` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable()`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
 - `rowsSelectable(_)` → `gui/lists.Repeater.rowsSelectable` — `rowsSelectable(value as Bool)`. Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.
+- `rowsFill()` → `gui/lists.Repeater.rowsFill` — `rowsFill()`. Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.
+- `rowsFill(_)` → `gui/lists.Repeater.rowsFill` — `rowsFill(value as Bool)`. Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.
+- `isRowsFill()` → `gui/lists.Repeater.isRowsFill` — `isRowsFill() as Bool`. Whether the rows share the list's length.
 - `isRowsSelectable()` → `gui/lists.Repeater.isRowsSelectable` — `isRowsSelectable() as Bool`. Whether the user may pick a row.
 - `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
 - `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.
@@ -9407,6 +9412,13 @@ A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
 - `scheme` — `scheme as String`. Its scheme, lowercase, without the colon.
 - `rest` — `rest as String`. Everything after `scheme:`.
 
+## FileActionEvent (value, import "system/program")
+
+A file action the user chose on a file (its row in the file's right-click menu).
+
+- `action` — `action as String`. The action's id, as the app's `fileActions` names it.
+- `path` — `path as String`. The file's path.
+
 ## VerbRequest (class, import "system/program")
 
 Another program's request for one of this program's verbs (`Apps.tell`).
@@ -9439,6 +9451,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
+- `static onFileAction(_)` → `system/program.Program.onFileAction` — `onFileAction(handler as Fn(FileActionEvent))`. Calls handler with each file action the user chooses on a file.
 - `static onVerb(_,_)` → `system/program.Program.onVerb` — `onVerb(name as String, handler as Fn(VerbRequest))`. Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.
 - `static onExport(_,_)` → `system/program.Program.onExport` — `onExport(format as String, handler as Fn(ExportRequest))`. Answers the desktop's requests to export the program's document as `format` with handler.
 - `static launchUrl()` → `system/program.Program.launchUrl` — `launchUrl() as String or Null`. The URL the desktop launched the program with (a made app opened by an invite or a link), or null.

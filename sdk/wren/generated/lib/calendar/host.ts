@@ -62,6 +62,10 @@ export const membersCalendarBook = (o: M.CalendarBook): ClassImpl<typeof D.Calen
         const r = await o.people([...a.except]);
         return [...r];
       },
+      invite: (a, _c) => {
+        const r = o.invite([...a.people], compact(a.person));
+        return [...r];
+      },
       availability: (_a, _c) => o.availability(),
       setAvailability: (a, _c) => {
         o.setAvailability(a.audience);

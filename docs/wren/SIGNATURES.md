@@ -7281,6 +7281,7 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `keepVersion(_,_)` → `lib/calendar.CalendarBook.keepVersion` — `keepVersion(id as String, path as String)`. Keeps the version of event `id` in file `path` and drops the others.
 - `openRoom(_,_,_)` → `lib/calendar.CalendarBook.openRoom` — `openRoom(id as String, start as Num, end as Num)`. Opens event `id`'s Buzz room (its minutes once it is over); `start` and `end` are the occurrence's.
 - `people(_)` → `lib/calendar.CalendarBook.people` — `people(except as List(of String)) as List(of CalendarPerson)`. The people the user can invite, online first, less those in `except`.
+- `invite(_,_)` → `lib/calendar.CalendarBook.invite` — `invite(people as List(of EventPerson), person as CalendarPerson) as List(of EventPerson)`. `people` with `person` invited (their answer pending), unless they are there already.
 - `availability()` → `lib/calendar.CalendarBook.availability` — `availability() as String`. Who may ask when the user is free: "nobody", "met" (buddies and people met) or "anyone".
 - `setAvailability(_)` → `lib/calendar.CalendarBook.setAvailability` — `setAvailability(audience as "nobody" or "met" or "anyone")`. Sets who may ask when the user is free.
 - `hiddenCalendars()` → `lib/calendar.CalendarBook.hiddenCalendars` — `hiddenCalendars() as List(of String)`. The ids of the calendars the user hid from the views (kept across runs).
@@ -7428,6 +7429,14 @@ Someone the user can invite or share with.
 - `name` — `name as String`. Their name, or the start of their key.
 - `online` — `online as Bool`. Whether they are online now.
 
+## EventPerson (value, import "lib/calendar")
+
+Someone invited to an event.
+
+- `pubkey` — `pubkey as String`. Their Mail address (a 64-hex key).
+- `name` — `name as String`. Their name.
+- `rsvp` — `rsvp as String`. Their answer: "accepted", "declined" or "pending".
+
 ## CalendarActions (value, import "lib/calendar")
 
 What can be done with a calendar, in the order its menu lists them.
@@ -7550,14 +7559,6 @@ One event (one occurrence of a recurring one) on a view.
 - `start` — `start as Num`. When it starts.
 - `end` — `end as Num`. When it ends.
 - `allDay` — `allDay as Bool`. Whether it lasts whole days.
-
-## EventPerson (value, import "lib/calendar")
-
-Someone invited to an event.
-
-- `pubkey` — `pubkey as String`. Their Mail address (a 64-hex key).
-- `name` — `name as String`. Their name.
-- `rsvp` — `rsvp as String`. Their answer: "accepted", "declined" or "pending".
 
 ## CalendarLane (value, import "lib/calendar")
 

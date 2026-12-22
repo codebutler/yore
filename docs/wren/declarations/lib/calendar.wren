@@ -121,6 +121,10 @@ class CalendarBook {
   // The people the user can invite, online first, less those in `except`.
   people(except as List(of String)) as List(of CalendarPerson)
 
+  // `people` with `person` invited (their answer pending), unless they are
+  // there already.
+  invite(people as List(of EventPerson), person as CalendarPerson) as List(of EventPerson)
+
   // Who may ask when the user is free: "nobody", "met" (buddies and people
   // met) or "anyone".
   availability() as String
@@ -460,6 +464,18 @@ class CalendarPerson {
   online as Bool
 }
 
+// Someone invited to an event.
+class EventPerson {
+  // Their Mail address (a 64-hex key).
+  pubkey as String
+
+  // Their name.
+  name as String
+
+  // Their answer: "accepted", "declined" or "pending".
+  rsvp as String
+}
+
 // What can be done with a calendar, in the order its menu lists them.
 class CalendarActions {
   // Read a subscribed calendar again.
@@ -698,18 +714,6 @@ class CalendarChip {
 
   // Whether it lasts whole days.
   allDay as Bool
-}
-
-// Someone invited to an event.
-class EventPerson {
-  // Their Mail address (a 64-hex key).
-  pubkey as String
-
-  // Their name.
-  name as String
-
-  // Their answer: "accepted", "declined" or "pending".
-  rsvp as String
 }
 
 // One person's row in Find a Time.

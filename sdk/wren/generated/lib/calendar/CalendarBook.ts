@@ -17,6 +17,7 @@ import { CalendarWeek } from "./CalendarWeek.ts";
 import { Color } from "../../std/color/Color.ts";
 import { EventEditor } from "./EventEditor.ts";
 import { EventForm } from "./EventForm.ts";
+import { EventPerson } from "./EventPerson.ts";
 import { EventVersion } from "./EventVersion.ts";
 import { PublishState } from "./PublishState.ts";
 import { SaveCheck } from "./SaveCheck.ts";
@@ -251,6 +252,16 @@ export const CalendarBook = defineClass("CalendarBook", {
       { except: t.list(t.string) },
       t.list(t.value(CalendarPerson)),
       "The people the user can invite, online first, less those in `except`.",
+    ),
+    invite: method(
+      {
+        people: t.list(
+          t.record({ pubkey: t.string, name: t.string, rsvp: t.string }, "EventPerson"),
+        ),
+        person: t.record({ pubkey: t.string, name: t.string, online: t.bool }, "CalendarPerson"),
+      },
+      t.list(t.value(EventPerson)),
+      "`people` with `person` invited (their answer pending), unless they are there already.",
     ),
     availability: method(
       {},

@@ -20,6 +20,7 @@ import type {
   CalendarWeek,
   EventEditor,
   EventForm,
+  EventPerson,
   EventVersion,
   PublishState,
   SaveCheck,
@@ -464,6 +465,15 @@ export class CalendarBook {
         name: person.name || `${person.pubkey.slice(0, 12)}…`,
         online: person.online,
       }));
+  }
+
+  /**
+   * `people` with `person` invited (their answer pending), unless they are
+   * there already.
+   */
+  invite(people: EventPerson[], person: CalendarPerson): EventPerson[] {
+    if (people.some((p) => p.pubkey === person.pubkey)) return people;
+    return [...people, { pubkey: person.pubkey, name: person.name, rsvp: "pending" }];
   }
 
   /** Who may ask when the user is free: "nobody", "met" (buddies and people met) or "anyone". */

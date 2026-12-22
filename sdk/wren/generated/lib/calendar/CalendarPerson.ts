@@ -15,4 +15,5 @@ export const CalendarPerson = defineValue("CalendarPerson", {
     name: "Their name, or the start of their key.",
     online: "Whether they are online now.",
   },
+  record: { keys: ["pubkey", "name", "online"], required: ["pubkey", "name", "online"] },
 });

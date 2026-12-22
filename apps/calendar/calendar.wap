@@ -4035,7 +4035,7 @@ windows:
         inviteClick(e as PressSample(of Button)) {
           var person = personPick.value
           if (person == null) return
-          people.set(people.value + [{"pubkey": person.pubkey, "name": person.name, "rsvp": "pending"}])
+          people.set(Cal.book.invite(people.value, person))
           offerPeople_()
         }
 

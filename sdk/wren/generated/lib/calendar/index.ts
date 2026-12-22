@@ -14,6 +14,7 @@ import { EventForm } from "./EventForm.ts";
 import { SaveCheck } from "./SaveCheck.ts";
 import { EventVersion } from "./EventVersion.ts";
 import { CalendarPerson } from "./CalendarPerson.ts";
+import { EventPerson } from "./EventPerson.ts";
 import { CalendarActions } from "./CalendarActions.ts";
 import { PublishState } from "./PublishState.ts";
 import { CalendarOffer } from "./CalendarOffer.ts";
@@ -25,7 +26,6 @@ import { CalendarDay } from "./CalendarDay.ts";
 import { CalendarColumn } from "./CalendarColumn.ts";
 import { CalendarBlock } from "./CalendarBlock.ts";
 import { CalendarChip } from "./CalendarChip.ts";
-import { EventPerson } from "./EventPerson.ts";
 import { CalendarLane } from "./CalendarLane.ts";
 import { CalendarSpan } from "./CalendarSpan.ts";
 export {
@@ -41,6 +41,7 @@ export {
   SaveCheck,
   EventVersion,
   CalendarPerson,
+  EventPerson,
   CalendarActions,
   PublishState,
   CalendarOffer,
@@ -52,12 +53,11 @@ export {
   CalendarColumn,
   CalendarBlock,
   CalendarChip,
-  EventPerson,
   CalendarLane,
   CalendarSpan,
 };
 
-/** `import "lib/calendar" for Calendar, CalendarBook, CalendarCategory, CalendarInfo, CalendarWeek, CalendarTimeline, CalendarAgendaRow, EventEditor, EventForm, SaveCheck, EventVersion, CalendarPerson, CalendarActions, PublishState, CalendarOffer, CalendarAvailability, CalendarSlot, CalendarEventSummary, CalendarChange, CalendarDay, CalendarColumn, CalendarBlock, CalendarChip, EventPerson, CalendarLane, CalendarSpan` */
+/** `import "lib/calendar" for Calendar, CalendarBook, CalendarCategory, CalendarInfo, CalendarWeek, CalendarTimeline, CalendarAgendaRow, EventEditor, EventForm, SaveCheck, EventVersion, CalendarPerson, EventPerson, CalendarActions, PublishState, CalendarOffer, CalendarAvailability, CalendarSlot, CalendarEventSummary, CalendarChange, CalendarDay, CalendarColumn, CalendarBlock, CalendarChip, CalendarLane, CalendarSpan` */
 export const MODULE = {
   path: "lib/calendar",
   file: "sdk/lib/calendar.ts",
@@ -74,6 +74,7 @@ export const MODULE = {
     SaveCheck,
     EventVersion,
     CalendarPerson,
+    EventPerson,
     CalendarActions,
     PublishState,
     CalendarOffer,
@@ -85,7 +86,6 @@ export const MODULE = {
     CalendarColumn,
     CalendarBlock,
     CalendarChip,
-    EventPerson,
     CalendarLane,
     CalendarSpan,
   ] as readonly AnyDesc[],

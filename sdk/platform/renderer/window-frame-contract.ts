@@ -327,6 +327,24 @@ export interface WindowInputMargins {
   readonly bottom: number;
 }
 
+/** The most a window's input margin may be, in pixels: room to grab an edge
+ *  by. Nothing shows there, so a wider one would take presses meant for what
+ *  the user sees behind the window. */
+export const MAX_INPUT_MARGIN = 32;
+
+/** `margins` as far as a window may have them. */
+export function boundedInputMargins(margins: WindowInputMargins | null): WindowInputMargins | null {
+  if (!margins) return null;
+  const side = (value: number) =>
+    Number.isFinite(value) ? Math.min(MAX_INPUT_MARGIN, Math.max(0, value)) : 0;
+  return {
+    left: side(margins.left),
+    top: side(margins.top),
+    right: side(margins.right),
+    bottom: side(margins.bottom),
+  };
+}
+
 /** Renderer-owned appearance and stacking policy for a mounted window. */
 /** How a window's frame and taskbar button look and stack; a field left out stays as it is. */
 export interface WindowFrameAppearance {
@@ -361,7 +379,7 @@ export interface WindowFrameAppearance {
   readonly contentSizeLimits?: WindowContentSizeLimits | null;
   /**
    * How far past its frame the window takes the pointer (null: not at all), for one that
-   * draws its own shadow and resizes by it. In the browser's own windows what is drawn past
+   * draws its own shadow and resizes by it; at most 32 pixels a side. In the browser's own windows what is drawn past
    * the frame takes the pointer by itself.
    */
   readonly inputMargins?: WindowInputMargins | null;

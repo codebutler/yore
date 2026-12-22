@@ -164,6 +164,7 @@ import type {
   WindowFrameAppearance,
 } from "./window-frame-contract.ts";
 import {
+  boundedInputMargins,
   normalizeWindowFrameGeometry,
   copyWindowFramePaperAppearance,
   copyWindowFramePaperSnapshot,
@@ -11284,7 +11285,7 @@ export class SkiaWidgetRenderer
         if (command.appearance.contentSizeLimits !== undefined)
           tree.contentSizeLimits = command.appearance.contentSizeLimits;
         if (command.appearance.inputMargins !== undefined) {
-          tree.inputMargins = command.appearance.inputMargins;
+          tree.inputMargins = boundedInputMargins(command.appearance.inputMargins);
           tree.target.invalidate?.();
         }
         if (

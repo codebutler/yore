@@ -481,6 +481,17 @@ test("a window takes the pointer in the margins it asked for, where the pointer 
       modifiers: { shift: false, ctrl: false, alt: false, meta: false },
     });
     expect(seen).toContain("down 45,60");
+    // It cannot take presses far from what it shows.
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: {
+        type: "set-appearance",
+        appearance: { inputMargins: { left: 40, top: -50, right: 1e9, bottom: Number.NaN } },
+      },
+    });
+    const { rect } = current.host.inputRoots.snapshot().roots[0].measure();
+    expect([rect.left, rect.top, rect.right, rect.bottom]).toEqual([18, 30, 182, 90]);
   } finally {
     mounted.dispose();
     current.host.dispose();

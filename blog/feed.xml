@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-22T02:50:00Z</updated>
+  <updated>2026-12-22T15:00:11Z</updated>
+  <entry>
+    <title>Calendar becomes a Wrench app, and learns who may share</title>
+    <id>2026-12-22-calendar-becomes-a-wap</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-22-calendar-becomes-a-wap.md"/>
+    <published>2026-12-22T15:00:11Z</published>
+    <updated>2026-12-22T15:00:11Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="calendar"/>
+    <category term="mail"/>
+    <category term="wren"/>
+    <category term="security"/>
+    <category term="layout"/>
+    <summary>Calendar was the last big native app tangled into Mail, YoreNet and the tray. Porting it to a Wrench .wap meant turning its engine into a public service first. The service then let any program share the user&#39;s calendars, a minimum-width rule let one chip widen a whole column, and a canvas set its own size from its backing store.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2950" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-12-22-calendar-becomes-a-wap.md"/>
+  </entry>
   <entry>
     <title>Thirteen million Phis</title>
     <id>2026-12-22-thirteen-million-phis</id>

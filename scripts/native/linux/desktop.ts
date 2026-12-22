@@ -7,6 +7,7 @@
 // This is a YoreOS host adapter, like the Bun and iOS desktops. Its files are
 // the user's own: nothing is seeded into the home folder. What a program does
 // for itself (YoreNet, mail, the virtual network, disc packages) is not here.
+import { execFile } from "node:child_process";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
 import { bindAudioHost } from "../../../sdk/platform/audio-host.ts";
@@ -27,6 +28,7 @@ import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -97,8 +99,27 @@ export interface LinuxDesktopOptions {
   readonly resources: string;
   readonly folders: XdgFolders;
   readonly workers: DesktopWorkerFactories;
-  /** The window's size when it is nested in another session. */
+  /** The display, unless the desktop is a window of another session. */
+  readonly display: LinuxDisplay | null;
+  /** That window's size. */
   readonly size: { readonly width: number; readonly height: number };
+}
+
+/** Tells the user's services which display is theirs (a portal, a program the
+ *  bus starts), and that the graphical session has begun. */
+function announceSession(display: string): void {
+  const environment = { ...process.env, WAYLAND_DISPLAY: display };
+  const names = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
+  const run = (command: string, args: readonly string[]) =>
+    new Promise<void>((done) => {
+      execFile(command, [...args], { env: environment }, (error) => {
+        if (error) console.warn(`[linux-desktop] ${command}: ${error.message.trim()}`);
+        done();
+      });
+    });
+  void run("dbus-update-activation-environment", ["--systemd", ...names]).then(() =>
+    run("systemctl", ["--user", "start", "yore-session.target"]),
+  );
 }
 
 /** The signed-in user's own name, or their account's. */
@@ -206,6 +227,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
         // there is one.
         server = startWaylandServer(options.library, geometry, geometry.scale);
         console.log(`[linux-desktop] WAYLAND_DISPLAY=${server.socket}`);
+        if (options.display) announceSession(server.socket);
         const made = createClientSurfaces({
           native,
           window,

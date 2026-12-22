@@ -1,0 +1,157 @@
+//! Where the screens are in the desktop, and what the user chose for them.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+/// What the user chose for one screen, by its connector's name; what is left
+/// out is the desktop's choice.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct Choice {
+    pub enabled: Option<bool>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// In millihertz.
+    pub refresh: Option<u32>,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub scale: Option<f64>,
+    /// Variable refresh rate.
+    pub vrr: Option<bool>,
+}
+
+pub type Choices = HashMap<String, Choice>;
+
+/// A screen as the desktop lays it out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub scale: f64,
+}
+
+pub const MIN_SCALE: f64 = 0.5;
+pub const MAX_SCALE: f64 = 4.0;
+
+/// The scale for a screen nobody chose one for, from its density.
+pub fn default_scale(pixels: (u32, u32), millimetres: Option<(u32, u32)>) -> f64 {
+    let Some((mm, _)) = millimetres.filter(|&(w, h)| w > 0 && h > 0) else {
+        return 1.0;
+    };
+    let dpi = f64::from(pixels.0) / (f64::from(mm) / 25.4);
+    match dpi {
+        d if d >= 180.0 => 2.0,
+        d if d >= 135.0 => 1.5,
+        _ => 1.0,
+    }
+}
+
+/// Lays the screens out: each where the user put it, any other to the right of
+/// the rest, and the whole starting at 0, 0.
+pub fn arrange(screens: &[((u32, u32), f64, Option<(i32, i32)>)]) -> Vec<Place> {
+    let size = |pixels: u32, scale: f64| (f64::from(pixels) / scale).round() as i32;
+    let mut places: Vec<Option<Place>> = vec![None; screens.len()];
+    let mut right = 0;
+    for chosen in [true, false] {
+        for (index, &(pixels, scale, at)) in screens.iter().enumerate() {
+            if at.is_some() != chosen {
+                continue;
+            }
+            let (x, y) = at.unwrap_or((right, 0));
+            let place = Place {
+                x,
+                y,
+                width: size(pixels.0, scale),
+                height: size(pixels.1, scale),
+                scale,
+            };
+            right = right.max(place.x + place.width);
+            places[index] = Some(place);
+        }
+    }
+    let mut places: Vec<Place> = places.into_iter().flatten().collect();
+    let left = places.iter().map(|place| place.x).min().unwrap_or(0);
+    let top = places.iter().map(|place| place.y).min().unwrap_or(0);
+    for place in &mut places {
+        place.x -= left;
+        place.y -= top;
+    }
+    places
+}
+
+/// The desktop's size over every screen, and the scale its picture is drawn
+/// at: the sharpest screen's.
+pub fn extent(places: &[Place]) -> (i32, i32, f64) {
+    places.iter().fold((0, 0, 1.0), |(w, h, scale), place| {
+        (
+            w.max(place.x + place.width),
+            h.max(place.y + place.height),
+            if w == 0 {
+                place.scale
+            } else {
+                scale.max(place.scale)
+            },
+        )
+    })
+}
+
+/// The point on a screen nearest to `(x, y)`: the pointer stays on them.
+pub fn clamp(places: &[Place], x: f64, y: f64) -> (f64, f64) {
+    let inside = |place: &Place| {
+        (
+            x.clamp(f64::from(place.x), f64::from(place.x + place.width) - 0.01),
+            y.clamp(f64::from(place.y), f64::from(place.y + place.height) - 0.01),
+        )
+    };
+    let far = |(px, py): (f64, f64)| (px - x).powi(2) + (py - y).powi(2);
+    places
+        .iter()
+        .map(inside)
+        .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+        .unwrap_or((x, y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screens_nobody_placed_line_up_to_the_right() {
+        let places = arrange(&[
+            ((1920, 1080), 1.0, None),
+            ((3840, 2160), 2.0, None),
+            ((1280, 720), 1.0, Some((-1280, 100))),
+        ]);
+        let at: Vec<_> = places.iter().map(|p| (p.x, p.y, p.width)).collect();
+        // The chosen place is left of the others, so everything moves over.
+        assert_eq!(at, [(1280, 0, 1920), (3200, 0, 1920), (0, 100, 1280)]);
+        assert_eq!(extent(&places), (5120, 1080, 2.0));
+    }
+
+    #[test]
+    fn a_lone_screen_keeps_its_own_scale() {
+        let places = arrange(&[((1000, 500), 0.5, None)]);
+        assert_eq!(extent(&places), (2000, 1000, 0.5));
+        assert_eq!(extent(&[]), (0, 0, 1.0));
+    }
+
+    #[test]
+    fn the_pointer_stays_on_the_screens() {
+        let places = arrange(&[((100, 100), 1.0, None), ((100, 50), 1.0, None)]);
+        assert_eq!(clamp(&places, 150.0, 20.0), (150.0, 20.0));
+        // Below the short second screen: its bottom edge is nearest.
+        assert_eq!(clamp(&places, 190.0, 80.0), (190.0, 49.99));
+        assert_eq!(clamp(&places, -5.0, -5.0), (0.0, 0.0));
+    }
+
+    #[test]
+    fn dense_screens_are_scaled() {
+        assert_eq!(default_scale((1920, 1080), None), 1.0);
+        assert_eq!(default_scale((1920, 1080), Some((527, 296))), 1.0);
+        assert_eq!(default_scale((2880, 1800), Some((302, 189))), 2.0);
+        assert_eq!(default_scale((1920, 1200), Some((302, 189))), 1.5);
+    }
+}

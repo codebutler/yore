@@ -47,7 +47,7 @@ ffi() {
   local skia="$cache/skia-cache/skia" out="$cache/skia-cache/skia/out/NativeLinux"
   export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target"
   cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \
-    --no-default-features --features input,skia,compositor -j "$jobs"
+    --no-default-features --features input,skia -j "$jobs"
   clang++ -std=c++20 -O2 -DNDEBUG -fPIC -shared -fvisibility=hidden \
     -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
     "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \

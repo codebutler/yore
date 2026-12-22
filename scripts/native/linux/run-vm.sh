@@ -13,7 +13,7 @@ qmp="${YORE_LINUX_QMP:-/tmp/yore-linux-vm.qmp}"
 exec qemu-system-aarch64 -name Yore -M virt,highmem=on -accel hvf -cpu host \
   -smp "${CPUS:-4}" -m "${MEMORY:-4G}" \
   -kernel "$vm/Image" -initrd "$vm/yore-initramfs.img" \
-  -append "root=/dev/vda rw console=ttyAMA0 console=tty0 quiet loglevel=3" \
+  -append "root=/dev/vda rw console=ttyAMA0 console=tty0 vt.default_utf8=1 quiet loglevel=3" \
   -drive "file=$vm/root.img,if=virtio,format=raw,cache=writeback" \
   -device "virtio-gpu-pci,xres=${WIDTH:-1440},yres=${HEIGHT:-900},max_outputs=${OUTPUTS:-1}" \
   -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-rng-pci \

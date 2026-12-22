@@ -5,6 +5,8 @@
 //   usr/lib/yore/session/compositor/   main.mjs and its workers
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
+//   usr/bin/yore-session               the login session around it
+//   usr/share/wayland-sessions/        what a login manager offers
 //
 // Its graph holds no app: they are other programs' (check below).
 import {
@@ -18,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { audioTaskModules } from "../scriptc/standalone/audio-tasks.ts";
 import {
@@ -115,6 +117,15 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
     const command = join(usr, "bin/yore-compositor");
     rmSync(command, { force: true });
     symlinkSync("../lib/yore/yore-launch", command);
+    const session = join(repository, "scripts/native/linux/session");
+    for (const [name, to] of [
+      ["yore-session", "bin/yore-session"],
+      ["yore.desktop", "share/wayland-sessions/yore.desktop"],
+      ["yore-session.target", "lib/systemd/user/yore-session.target"],
+    ] as const) {
+      mkdirSync(dirname(join(usr, to)), { recursive: true });
+      cpSync(join(session, name), join(usr, to));
+    }
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)

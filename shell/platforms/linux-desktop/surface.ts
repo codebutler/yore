@@ -37,6 +37,10 @@ import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
+import {
+  loadNativeCursorArtwork,
+  nativeCursorArtwork,
+} from "../../../sdk/platform/native/cursor/artwork.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
@@ -97,6 +101,34 @@ export interface LinuxSurfaceOptions {
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
 }
 
+/** `YORE_FRAME_DEBUG=1`: each second something was shown, how many frames and
+ *  how long the turns that drew them took. */
+function frameMeter() {
+  let since = performance.now();
+  let first = -1;
+  let turns: number[] = [];
+  return {
+    turn(ms: number, presented: number) {
+      if (first < 0) first = presented;
+      if (ms > 0.5) turns.push(ms);
+      const now = performance.now();
+      if (now - since < 1000) return;
+      const frames = presented - first;
+      if (frames > 0) {
+        turns.sort((a, b) => a - b);
+        const at = (part: number) => (turns[Math.floor(turns.length * part)] ?? 0).toFixed(1);
+        console.log(
+          `[linux-desktop] ${((frames * 1000) / (now - since)).toFixed(0)} frames/s, ` +
+            `turns ${at(0.5)} ms (median), ${at(0.95)} ms (95%), ${at(0.999)} ms (most)`,
+        );
+      }
+      since = now;
+      first = presented;
+      turns = [];
+    },
+  };
+}
+
 /** Runs one desktop session on the display. */
 export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise<void> {
   const { native } = options;
@@ -108,10 +140,16 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const app = native.createApp();
   const peer = app.createWindow({ ...options.size, resizable: true });
   const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
+  const artwork = await loadNativeCursorArtwork(
+    native.kit,
+    async (file) =>
+      new Uint8Array(await options.readAsset(`img/cursors/pixelarticons/svg-cursor/${file}`)),
+  );
   const wake = createLoopWake();
   const releases: Array<() => void> = [scheduler.onSchedule(wake.wake)];
   let status = peer.poll();
   const preferences = createAppearancePreferences(storageHost(), app.status());
+  const scheme = () => (preferences.read().colorScheme === "dark" ? "dark" : "light");
   const workerSurfaces = options.workerSurfaces(app, peer);
   // A frame the display refused is drawn again once it can take one.
   let unshown = false;
@@ -162,7 +200,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     presentation: {
       geometry: status.geometry,
       acquireFrame(geometry) {
-        if (peer.poll().inFlight >= 2) {
+        const now = peer.poll();
+        if (now.hidden || now.inFlight >= 2) {
           unshown = true;
           return null;
         }
@@ -298,6 +337,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     const period = createDisplayPeriod(() => peer.displayBounds().refreshRate ?? null);
     let shown = -1;
     let due = performance.now();
+    const meter = process.env["YORE_FRAME_DEBUG"] ? frameMeter() : null;
     stopTicker();
     while (!signal.aborted) {
       started();
@@ -308,6 +348,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       status = next;
       if (changed) {
         busy = true;
+        // The picture starts over, at the same size too: the seat came back,
+        // or a screen was turned on.
+        unshown = true;
         router.recoverGeometry(() => {
           host.updateGeometry(status.geometry);
         });
@@ -327,8 +370,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
         dispatch(event);
       }
-      if (status.inFlight < 2 && takeUnshown()) host.drawNow();
+      const before = performance.now();
+      // With the screens another session's, or off, it waits for them.
+      if (!status.hidden && status.inFlight < 2 && takeUnshown()) host.drawNow();
       advance();
+      meter?.turn(performance.now() - before, status.presentedFrame);
       // What was shown lets clients draw again, and may put another cursor
       // under a pointer that has not moved.
       if (status.presentedFrame !== shown) {
@@ -337,13 +383,18 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       }
       if (pointer.known && pointer.stale) {
         pointer.stale = false;
-        cursor.apply(skiaPointerCursorAt(host, pointer.x, pointer.y));
+        const shape = skiaPointerCursorAt(host, pointer.x, pointer.y) ?? "default";
+        cursor.apply(
+          typeof shape === "string" && shape !== "none"
+            ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)
+            : shape,
+        );
       }
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
-      busy ||= nextDueMs === 0 || unshown;
+      busy ||= nextDueMs === 0 || (unshown && !status.hidden);
       if (busy) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         const delay = Math.max(0, due - now);

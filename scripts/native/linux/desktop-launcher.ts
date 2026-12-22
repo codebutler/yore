@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
+import { openLinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { withBunPackagedPlatform } from "../scriptc/standalone/bun-launcher.ts";
 import { nativeSystemWorkerFactories } from "../system-worker-factories.ts";
@@ -27,6 +28,8 @@ export async function runLinuxDesktopProcess() {
   const lib = resolve(folder, "../..");
   const resources: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
   if (typeof resources !== "string") throw new Error("The resource root is not set");
+  // With no session around it, the desktop takes the display itself.
+  const nested = process.env["WAYLAND_DISPLAY"] ?? process.env["DISPLAY"];
   let ended = "logoff";
   await withBunPackagedPlatform(
     {
@@ -41,6 +44,7 @@ export async function runLinuxDesktopProcess() {
     async (platform, library) => {
       if (!platform.painterWorker) throw new Error("The desktop needs its painter worker");
       ended = await runLinuxDesktop({
+        display: nested ? null : openLinuxDisplay(library),
         platform,
         library,
         resources: fileURLToPath(resources),

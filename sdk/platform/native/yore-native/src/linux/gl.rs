@@ -4,7 +4,7 @@
 use std::ffi::{CStr, c_int, c_void};
 use std::sync::OnceLock;
 
-use crate::skia::sdl::{SDL_EGL_GetProcAddress, SDL_GL_GetProcAddress};
+use super::display::proc_address;
 
 pub const TEXTURE_2D: u32 = 0x0DE1;
 pub const RGBA8: u32 = 0x8058;
@@ -15,6 +15,7 @@ const COLOR_ATTACHMENT0: u32 = 0x8CE0;
 const FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
 const COLOR_BUFFER_BIT: u32 = 0x4000;
 const NEAREST: u32 = 0x2600;
+const LINEAR: u32 = 0x2601;
 const SCISSOR_TEST: u32 = 0x0C11;
 const TEXTURE_MIN_FILTER: u32 = 0x2801;
 const TEXTURE_MAG_FILTER: u32 = 0x2800;
@@ -39,7 +40,7 @@ macro_rules! table {
         impl Gl {
             fn load() -> Result<Self, String> {
                 Ok(Self { $($field: unsafe {
-                    let pointer = SDL_GL_GetProcAddress($name.as_ptr());
+                    let pointer = proc_address($name);
                     if pointer.is_null() {
                         return Err(format!("GL has no {}", $name.to_string_lossy()));
                     }
@@ -67,6 +68,7 @@ table! {
     disable: c"glDisable", fn(u32);
     get_string: c"glGetString", fn(u32) -> *const std::ffi::c_char;
     get_error: c"glGetError", fn() -> u32;
+    finish: c"glFinish", fn();
 }
 
 static GL: OnceLock<Result<Gl, String>> = OnceLock::new();
@@ -139,6 +141,49 @@ impl Output {
             let (y0, y1) = if flip { (h, 0) } else { (0, h) };
             (gl.blit_framebuffer)(0, 0, w, h, 0, y0, w, y1, COLOR_BUFFER_BIT, NEAREST);
             (gl.bind_framebuffer)(FRAMEBUFFER, target);
+        }
+        Ok(())
+    }
+}
+
+/// A part of the picture, in its pixels from the top left, and the size of the
+/// framebuffer it fills.
+pub struct Region {
+    pub x: c_int,
+    pub y: c_int,
+    pub width: c_int,
+    pub height: c_int,
+    pub to: (c_int, c_int),
+}
+
+impl Output {
+    /// Fills the current surface's own framebuffer with a part of the picture.
+    pub fn blit_region(&self, part: Region) -> Result<(), String> {
+        let gl = gl()?;
+        // Rows count from the bottom in both.
+        let bottom = self.height - part.y - part.height;
+        let filter = if (part.width, part.height) == part.to {
+            NEAREST
+        } else {
+            LINEAR
+        };
+        unsafe {
+            (gl.disable)(SCISSOR_TEST);
+            (gl.bind_framebuffer)(READ_FRAMEBUFFER, self.framebuffer);
+            (gl.bind_framebuffer)(DRAW_FRAMEBUFFER, 0);
+            (gl.blit_framebuffer)(
+                part.x,
+                bottom,
+                part.x + part.width,
+                bottom + part.height,
+                0,
+                0,
+                part.to.0,
+                part.to.1,
+                COLOR_BUFFER_BIT,
+                filter,
+            );
+            (gl.bind_framebuffer)(FRAMEBUFFER, 0);
         }
         Ok(())
     }
@@ -258,6 +303,21 @@ pub fn renderer() -> String {
         .into_owned()
 }
 
+/// Whether the processor draws in place of a GPU.
+pub fn is_software() -> bool {
+    static SOFTWARE: OnceLock<bool> = OnceLock::new();
+    *SOFTWARE.get_or_init(|| {
+        let name = renderer();
+        name.contains("llvmpipe") || name.contains("softpipe")
+    })
+}
+
+/// Waits for everything drawn so far.
+pub fn finish() -> Result<(), String> {
+    unsafe { (gl()?.finish)() };
+    Ok(())
+}
+
 type SwapWithDamage = unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_int, c_int) -> u32;
 
 /// `eglSwapBuffersWithDamage`, where EGL has it.
@@ -268,7 +328,7 @@ pub fn swap_with_damage() -> Option<SwapWithDamage> {
             c"eglSwapBuffersWithDamageKHR",
             c"eglSwapBuffersWithDamageEXT",
         ] {
-            let pointer = unsafe { SDL_EGL_GetProcAddress(name.as_ptr()) };
+            let pointer = proc_address(name);
             if !pointer.is_null() {
                 return Some(unsafe {
                     std::mem::transmute::<*mut c_void, SwapWithDamage>(pointer)

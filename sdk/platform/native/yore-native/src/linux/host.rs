@@ -28,6 +28,7 @@ use crate::input::{
 use crate::skia::bridge::*;
 use crate::skia::sdl::*;
 
+use super::display;
 use super::gl::{self, Output};
 use super::wake::{FdWake, Wake};
 
@@ -55,7 +56,7 @@ const GL_CONTEXT_PROFILE_ES: c_int = 4;
 const SYSTEM_THEME_DARK: c_int = 2;
 
 /// CLOCK_MONOTONIC in ms: the clock of every time this library reports.
-fn now_ms() -> f64 {
+pub(super) fn now_ms() -> f64 {
     let mut time = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
@@ -64,13 +65,14 @@ fn now_ms() -> f64 {
     time.tv_sec as f64 * 1e3 + time.tv_nsec as f64 / 1e6
 }
 
-struct Event {
-    values: [f64; 16],
-    text: Vec<u8>,
+/// One event as `ys_app_event` gives it (`abi.ts`).
+pub(super) struct Event {
+    pub values: [f64; 16],
+    pub text: Vec<u8>,
 }
 
 impl Event {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             values: [0.0; 16],
             text: Vec::new(),
@@ -113,6 +115,11 @@ struct LinuxApp {
     test_hooks: bool,
     /// Whether windows are placed by the compositor (a Wayland session).
     wayland: bool,
+    /// The desktop has the display itself (`display/`): SDL's window is only
+    /// the state of one, and its GL, input and frames are the display's.
+    owns_display: bool,
+    /// The session it was a client of is gone.
+    orphaned: Cell<bool>,
     /// The hidden window the GL context is made on, and current on between
     /// frames, so closing a window never closes the current surface.
     anchor: Cell<*mut SDL_Window>,
@@ -193,15 +200,60 @@ impl LinuxApp {
         Ok(())
     }
 
+    fn display_geometry(&self) -> Option<(display::Geometry, u32)> {
+        if self.owns_display {
+            display::geometry()
+        } else {
+            None
+        }
+    }
+
     fn lookup(&self, id: SDL_WindowID) -> Option<Rc<LinuxHost>> {
         self.windows.borrow().get(&id).and_then(Weak::upgrade)
     }
 
     fn make_current(&self, window: *mut SDL_Window) -> Result<(), String> {
+        if self.owns_display {
+            return display::make_current();
+        }
         require(
             unsafe { SDL_GL_MakeCurrent(window, self.gl.get()) },
             sdl_error(),
         )
+    }
+
+    /// The GL context every window is drawn with, on a hidden window.
+    fn create_context(&self) -> Result<(), String> {
+        for (attribute, value) in [
+            (GL_CONTEXT_PROFILE_MASK, GL_CONTEXT_PROFILE_ES),
+            (GL_CONTEXT_MAJOR_VERSION, 3),
+            (GL_CONTEXT_MINOR_VERSION, 0),
+            (GL_RED_SIZE, 8),
+            (GL_GREEN_SIZE, 8),
+            (GL_BLUE_SIZE, 8),
+            (GL_ALPHA_SIZE, 8),
+            (GL_DEPTH_SIZE, 0),
+            (GL_STENCIL_SIZE, 0),
+        ] {
+            require(
+                unsafe { SDL_GL_SetAttribute(attribute, value) },
+                sdl_error(),
+            )?;
+        }
+        let anchor = unsafe {
+            SDL_CreateWindow(
+                c"Yore".as_ptr(),
+                16,
+                16,
+                SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_UTILITY,
+            )
+        };
+        require(!anchor.is_null(), sdl_error())?;
+        self.anchor.set(anchor);
+        let context = unsafe { SDL_GL_CreateContext(anchor) };
+        require(!context.is_null(), sdl_error())?;
+        self.gl.set(context);
+        self.make_current(anchor)
     }
 
     /// Takes SDL's queue into ours, in the encoding `metal.rs`'s pump writes.
@@ -212,14 +264,59 @@ impl LinuxApp {
                 self.push_event(event)?;
             }
         }
+        if self.owns_display {
+            self.hear_display()?;
+        } else if self.wayland && !self.orphaned.get() && self.session_is_gone() {
+            // Every window went with it, and there is nowhere to ask about a
+            // document: the app may save what it can, and is gone in a moment.
+            self.orphaned.set(true);
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                unsafe { libc::_exit(1) };
+            });
+            let mut event = Event::new();
+            event.values[0] = 37.0;
+            event.values[1] = now_ms();
+            self.push_event(event)?;
+        }
         if let Some(wake) = &*self.wake.borrow() {
             wake.arm();
         }
         Ok(())
     }
 
+    /// The seat's own events, to the one window that covers its screens.
+    fn hear_display(&self) -> Result<(), String> {
+        let events = display::dispatch()?;
+        let host = self.windows.borrow().values().find_map(Weak::upgrade);
+        let Some(host) = host else { return Ok(()) };
+        let typing = unsafe { SDL_TextInputActive(host.window.get()) };
+        for mut event in events {
+            if event.values[0] == 8.0 && !typing {
+                continue;
+            }
+            if (2.0..=5.0).contains(&event.values[0]) {
+                host.state.borrow_mut().mouse = Some((event.values[2], event.values[3]));
+            }
+            event.values[12] = event.text.len() as f64;
+            event.values[15] = f64::from(host.handle.get());
+            self.push_event(event)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the session's compositor ended, or cut this app off.
+    fn session_is_gone(&self) -> bool {
+        self.wayland_display()
+            .is_ok_and(|display| unsafe { wl_display_get_error(display) } != 0)
+    }
+
     /// The Wayland connection's descriptor.
     fn connection(&self) -> Result<RawFd, String> {
+        Ok(unsafe { wl_display_get_fd(self.wayland_display()?) })
+    }
+
+    fn wayland_display(&self) -> Result<*mut c_void, String> {
         let display = unsafe {
             SDL_GetPointerProperty(
                 SDL_GetWindowProperties(self.anchor.get()),
@@ -228,17 +325,20 @@ impl LinuxApp {
             )
         };
         require(!display.is_null(), "not a Wayland session")?;
-        Ok(unsafe { wl_display_get_fd(display) })
+        Ok(display)
     }
 
     /// What input arrives on: the session's connection, and the desktop's own
     /// clients'.
     fn watched(&self) -> Result<Vec<RawFd>, String> {
-        #[cfg(feature = "compositor")]
-        if let Some(server) = super::server::descriptor() {
-            return Ok(self.connection().into_iter().chain([server]).collect());
-        }
-        Ok(vec![self.connection()?])
+        let own = if self.owns_display {
+            display::descriptor()
+        } else {
+            self.connection().ok()
+        };
+        let watched: Vec<_> = own.into_iter().chain(super::server::descriptor()).collect();
+        require(!watched.is_empty(), "nothing to wait on: not a Wayland session")?;
+        Ok(watched)
     }
 
     fn translate(&self, e: &SDL_Event) -> Result<Option<Event>, String> {
@@ -478,12 +578,15 @@ impl Drop for LinuxApp {
             }
         }
         let anchor = self.anchor.get();
-        if !self.gl.get().is_null() {
+        if self.owns_display || !self.gl.get().is_null() {
             let _ = self.make_current(anchor);
         }
         let context = self.context.replace(ptr::null_mut());
         if !context.is_null() {
             unsafe { yore_skia_gpu_context_destroy(context) };
+        }
+        if self.owns_display {
+            display::close();
         }
         unsafe {
             if !self.gl.get().is_null() {
@@ -540,6 +643,16 @@ impl LinuxHost {
     /// Reads the window's size; a change is a new geometry revision.
     fn geometry(&self) -> Result<(), String> {
         require(!self.closed.get(), "window closed")?;
+        if let Some((geometry, revision)) = self.app.display_geometry() {
+            let (width, height) = geometry.pixels();
+            let mut st = self.state.borrow_mut();
+            st.width = width;
+            st.height = height;
+            st.logical_width = geometry.width;
+            st.logical_height = geometry.height;
+            st.revision = revision;
+            return Ok(());
+        }
         let window = self.window.get();
         let (mut w, mut h, mut lw, mut lh) = (0, 0, 0, 0);
         require(
@@ -694,6 +807,11 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
     hint(c"SDL_MOUSE_AUTO_CAPTURE", c"0", SDL_HINT_OVERRIDE);
     // Raising a window asks for activation, as every app's window does.
     hint(c"SDL_WINDOW_ACTIVATE_WHEN_RAISED", c"1", SDL_HINT_DEFAULT);
+    let owns_display = display::is_open();
+    if owns_display {
+        // SDL has no windows to open: the display is taken.
+        hint(c"SDL_VIDEO_DRIVER", c"dummy", SDL_HINT_OVERRIDE);
+    }
     require(fail_stage != 1, "injected SDL initialization failure")?;
     require(
         unsafe { SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) },
@@ -705,6 +823,8 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         system_requests,
         test_hooks: std::env::var_os("YORE_NATIVE_TEST_HOOKS").is_some(),
         wayland,
+        owns_display,
+        orphaned: Cell::new(false),
         anchor: Cell::new(ptr::null_mut()),
         gl: Cell::new(ptr::null_mut()),
         context: Cell::new(ptr::null_mut()),
@@ -715,36 +835,11 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         gamepads: RefCell::new(HashMap::new()),
         wake: RefCell::new(None),
     });
-    for (attribute, value) in [
-        (GL_CONTEXT_PROFILE_MASK, GL_CONTEXT_PROFILE_ES),
-        (GL_CONTEXT_MAJOR_VERSION, 3),
-        (GL_CONTEXT_MINOR_VERSION, 0),
-        (GL_RED_SIZE, 8),
-        (GL_GREEN_SIZE, 8),
-        (GL_BLUE_SIZE, 8),
-        (GL_ALPHA_SIZE, 8),
-        (GL_DEPTH_SIZE, 0),
-        (GL_STENCIL_SIZE, 0),
-    ] {
-        require(
-            unsafe { SDL_GL_SetAttribute(attribute, value) },
-            sdl_error(),
-        )?;
+    if owns_display {
+        app.make_current(ptr::null_mut())?;
+    } else {
+        app.create_context()?;
     }
-    let anchor = unsafe {
-        SDL_CreateWindow(
-            c"Yore".as_ptr(),
-            16,
-            16,
-            SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_UTILITY,
-        )
-    };
-    require(!anchor.is_null(), sdl_error())?;
-    app.anchor.set(anchor);
-    let context = unsafe { SDL_GL_CreateContext(anchor) };
-    require(!context.is_null(), sdl_error())?;
-    app.gl.set(context);
-    app.make_current(anchor)?;
     require(fail_stage != 3, "injected GPU initialization failure")?;
     let skia = unsafe { yore_skia_gl_context_create() };
     if skia.is_null() {
@@ -773,7 +868,14 @@ fn make_window(
         "a window is a menu or a tooltip",
     )?;
     require(!popup || parent.is_some(), "a popup window needs a parent")?;
-    let mut sdl_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    require(
+        !app.owns_display || app.windows.borrow().is_empty(),
+        "the display has one window",
+    )?;
+    let mut sdl_flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if !app.owns_display {
+        sdl_flags |= SDL_WINDOW_OPENGL;
+    }
     for (flag, sdl) in [
         (WINDOW_BORDERLESS, SDL_WINDOW_BORDERLESS),
         (WINDOW_RESIZABLE, SDL_WINDOW_RESIZABLE),
@@ -980,7 +1082,11 @@ pub unsafe extern "C" fn ys_app_poll(app: u32, out: *mut f64, bytes: usize) -> c
             "short app status",
         )?;
         get_app(app)?.pump()?;
-        let active = !unsafe { SDL_GetKeyboardFocus() }.is_null();
+        let active = if display::is_open() {
+            display::is_shown()
+        } else {
+            !unsafe { SDL_GetKeyboardFocus() }.is_null()
+        };
         unsafe {
             *out = dark();
             *out.add(1) = 0.0;
@@ -1016,6 +1122,12 @@ pub unsafe extern "C" fn ys_app_cursor(
     main_boundary(-1, || {
         let owner = get_app(app)?;
         if bytes == 0 {
+            if system < 0 && owner.owns_display {
+                display::set_cursor(None);
+                return Ok(1);
+            }
+            // The display has no cursors of its own: the caller draws them.
+            require(!owner.owns_display, "the display has no system cursors")?;
             if system < 0 {
                 require(unsafe { SDL_HideCursor() }, sdl_error())?;
                 return Ok(1);
@@ -1054,6 +1166,10 @@ pub unsafe extern "C" fn ys_app_cursor(
             "cursor hotspot outside it",
         )?;
         let mut pixels = unsafe { std::slice::from_raw_parts(rgba, bytes) }.to_vec();
+        if owner.owns_display {
+            display::set_cursor(Some((&pixels, width, height, (hot_x, hot_y))));
+            return Ok(1);
+        }
         let surface = unsafe {
             SDL_CreateSurfaceFrom(
                 width,
@@ -1152,23 +1268,36 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
         host.poll()?;
         let flags = unsafe { SDL_GetWindowFlags(host.window.get()) };
         let st = host.state.borrow();
+        let owned = host.app.owns_display;
         let flag = |mask: SDL_WindowFlags| f64::from(u8::from((flags & mask) != 0));
+        let shown = display::is_shown();
+        // The next frame waits until every screen has the last.
+        let waiting = owned && display::in_flight();
+        let presented = st.submitted - u64::from(waiting);
         let values = [
             f64::from(st.width),
             f64::from(st.height),
             f64::from(st.revision),
             st.submitted as f64,
-            st.submitted as f64,
-            0.0,
+            presented as f64,
+            if waiting { 2.0 } else { 0.0 },
             f64::from(st.logical_width),
             f64::from(st.logical_height),
             st.last_presented,
-            st.submitted as f64,
+            presented as f64,
             now_ms(),
             dark(),
             0.0,
-            flag(SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED),
-            flag(SDL_WINDOW_INPUT_FOCUS),
+            if owned {
+                f64::from(u8::from(!shown))
+            } else {
+                flag(SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)
+            },
+            if owned {
+                f64::from(u8::from(shown))
+            } else {
+                flag(SDL_WINDOW_INPUT_FOCUS)
+            },
             0.0,
             0.0,
             0.0,
@@ -1237,6 +1366,10 @@ pub extern "C" fn ys_host_capture(h: u32, _capture: c_int) -> c_int {
 pub extern "C" fn ys_host_relative_mouse(h: u32, enabled: c_int) -> c_int {
     main_boundary(-1, || {
         let host = get_host(h)?;
+        if host.app.owns_display {
+            display::set_relative(enabled != 0);
+            return Ok(1);
+        }
         require(
             unsafe { SDL_SetWindowRelativeMouseMode(host.window.get(), enabled != 0) },
             sdl_error(),
@@ -1415,6 +1548,20 @@ pub unsafe extern "C" fn ys_frame_present(
         host.state.borrow_mut().output_complete = false;
         host.flush_surface(surface);
         let mut st = host.state.borrow_mut();
+        if host.app.owns_display {
+            let output = st.output_surface.as_ref().ok_or("output texture unavailable")?;
+            let shown = display::present(&output.picture);
+            unsafe { yore_skia_gl_reset_state(context) };
+            st.output_complete = true;
+            unsafe { yore_skia_frame_set_presented(h) };
+            if !shown? {
+                st.skipped += 1;
+                return Ok(2);
+            }
+            st.submitted += 1;
+            st.last_presented = now_ms();
+            return Ok(1);
+        }
         let height = st.height;
         match &st.output_surface {
             Some(output) => output.picture.blit(0, false)?,
@@ -1698,6 +1845,15 @@ pub unsafe extern "C" fn ys_window_display(w: u32, out: *mut f64, bytes: usize) 
             "short window display",
         )?;
         let host = get_host(w)?;
+        if let Some((g, _)) = host.app.display_geometry() {
+            let bounds = [0.0, 0.0, f64::from(g.width), f64::from(g.height)];
+            let mut values = [bounds, bounds].concat();
+            values.extend([g.scale, g.hz]);
+            values.extend(bounds);
+            let count = (bytes / size_of::<f64>()).min(values.len());
+            unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, count) };
+            return Ok(1);
+        }
         let window = host.window.get();
         let display = unsafe { SDL_GetDisplayForWindow(window) };
         require(display != 0, sdl_error())?;
@@ -2067,6 +2223,7 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 #[link(name = "wayland-client")]
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
+    fn wl_display_get_error(display: *mut c_void) -> c_int;
 }
 
 /// # Safety

@@ -1,0 +1,460 @@
+//! The seat's keyboards, pointers and touch screens (libinput) as the window
+//! ABI's events: the numbers `host.rs` makes of SDL's, for a desktop that has
+//! no other session between it and its devices.
+
+use std::collections::BTreeSet;
+use std::ffi::{CStr, OsStr, OsString};
+
+use smithay::input::keyboard::{Keysym, xkb};
+use smithay::reexports::input::Event as Device;
+use smithay::reexports::input::event::DeviceEvent;
+use smithay::reexports::input::event::EventTrait;
+use smithay::reexports::input::event::gesture::{
+    GestureEvent, GesturePinchEvent, GesturePinchEventTrait,
+};
+use smithay::reexports::input::event::keyboard::{
+    KeyState, KeyboardEvent, KeyboardEventTrait,
+};
+use smithay::reexports::input::event::pointer::{
+    Axis, ButtonState, PointerEvent, PointerScrollEvent,
+};
+use smithay::reexports::input::event::touch::{
+    TouchEvent, TouchEventPosition, TouchEventSlot,
+};
+
+use crate::input::{
+    yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
+};
+use crate::linux::host::Event;
+use crate::skia::sdl::{SDL_GetKeyFromScancode, SDL_GetKeyName, SDL_Keymod};
+
+use super::layout::{Place, clamp};
+use super::scancodes::scancode;
+
+/// `struct xkb_keycode` counts from 8.
+const XKB_OFFSET: u32 = 8;
+/// libinput's distance for one line of a touchpad's scroll.
+const LINE: f64 = 10.0;
+
+const KMOD_LSHIFT: SDL_Keymod = 0x0001;
+const KMOD_RSHIFT: SDL_Keymod = 0x0002;
+const KMOD_LCTRL: SDL_Keymod = 0x0040;
+const KMOD_RCTRL: SDL_Keymod = 0x0080;
+const KMOD_LALT: SDL_Keymod = 0x0100;
+const KMOD_RALT: SDL_Keymod = 0x0200;
+const KMOD_LGUI: SDL_Keymod = 0x0400;
+const KMOD_RGUI: SDL_Keymod = 0x0800;
+const KMOD_NUM: SDL_Keymod = 0x1000;
+const KMOD_CAPS: SDL_Keymod = 0x2000;
+const KMOD_MODE: SDL_Keymod = 0x4000;
+const KMOD_CTRL: SDL_Keymod = KMOD_LCTRL | KMOD_RCTRL;
+const KMOD_ALT: SDL_Keymod = KMOD_LALT | KMOD_RALT;
+const KMOD_GUI: SDL_Keymod = KMOD_LGUI | KMOD_RGUI;
+
+/// What a device event asks of the display besides the events it makes.
+pub enum Asked {
+    /// Ctrl+Alt+F1…F12: another virtual terminal.
+    Terminal(i32),
+    /// A key went down that repeats while it is held.
+    Repeat,
+    /// The repeating key is up.
+    Still,
+    /// The pointer moved.
+    Pointer,
+}
+
+pub struct Input {
+    keymap: xkb::Keymap,
+    state: xkb::State,
+    compose: Option<xkb::compose::State>,
+    held: BTreeSet<u32>,
+    repeating: Option<u32>,
+    /// SDL's button mask.
+    buttons: u32,
+    pub x: f64,
+    pub y: f64,
+    /// A program holds the pointer still and hears only its movement.
+    pub relative: bool,
+    pinch: f64,
+}
+
+fn event(kind: f64, time: f64) -> Event {
+    let mut event = Event::new();
+    event.values[0] = kind;
+    event.values[1] = time;
+    event
+}
+
+/// SDL's number of an evdev button.
+fn button_number(code: u32) -> Option<u32> {
+    Some(match code {
+        0x110 => 1,
+        0x112 => 2,
+        0x111 => 3,
+        0x113 | 0x116 => 4,
+        0x114 | 0x115 => 5,
+        _ => return None,
+    })
+}
+
+impl Input {
+    pub fn new() -> Result<Self, String> {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        // Empty names are XKB_DEFAULT_* or the system's own.
+        let keymap =
+            xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::COMPILE_NO_FLAGS)
+                .ok_or("the keyboard layout could not be read")?;
+        let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .find(|value| !value.is_empty())
+            .unwrap_or_else(|| OsString::from("C"));
+        let compose = xkb::compose::Table::new_from_locale(
+            &context,
+            OsStr::new(&locale),
+            xkb::compose::COMPILE_NO_FLAGS,
+        )
+        .ok()
+        .map(|table| xkb::compose::State::new(&table, xkb::compose::STATE_NO_FLAGS));
+        Ok(Self {
+            state: xkb::State::new(&keymap),
+            keymap,
+            compose,
+            held: BTreeSet::new(),
+            repeating: None,
+            buttons: 0,
+            x: 0.0,
+            y: 0.0,
+            relative: false,
+            pinch: 1.0,
+        })
+    }
+
+    fn modifiers(&self) -> SDL_Keymod {
+        let mut out = 0;
+        for &key in &self.held {
+            let symbol = self.state.key_get_one_sym((key + XKB_OFFSET).into());
+            out |= match symbol {
+                Keysym::ISO_Level3_Shift | Keysym::ISO_Level5_Shift | Keysym::Mode_switch => {
+                    KMOD_MODE
+                }
+                Keysym::Shift_L => KMOD_LSHIFT,
+                Keysym::Shift_R => KMOD_RSHIFT,
+                Keysym::Control_L => KMOD_LCTRL,
+                Keysym::Control_R => KMOD_RCTRL,
+                Keysym::Alt_L | Keysym::Meta_L => KMOD_LALT,
+                Keysym::Alt_R | Keysym::Meta_R => KMOD_RALT,
+                Keysym::Super_L => KMOD_LGUI,
+                Keysym::Super_R => KMOD_RGUI,
+                _ => 0,
+            };
+        }
+        for (name, bit) in [(xkb::MOD_NAME_CAPS, KMOD_CAPS), (xkb::MOD_NAME_NUM, KMOD_NUM)] {
+            if self.state.mod_name_is_active(name, xkb::STATE_MODS_LOCKED) {
+                out |= bit;
+            }
+        }
+        out
+    }
+
+    fn modifier_value(&self) -> f64 {
+        let mut out = 0;
+        unsafe { yore_input_normalize_sdl_modifiers(self.modifiers(), &mut out) };
+        f64::from(out)
+    }
+
+    /// The key's meaning without modifiers, as SDL numbers it.
+    fn keycode(&self, key: u32, scan: u32) -> u32 {
+        let code = xkb::Keycode::new(key + XKB_OFFSET);
+        // A keypad's keys are themselves, whatever they type.
+        let keypad = (84..=99).contains(&scan);
+        let typed = self
+            .keymap
+            .key_get_syms_by_level(code, self.state.key_get_layout(code), 0)
+            .first()
+            .map_or(0, |symbol| xkb::keysym_to_utf32(*symbol));
+        if !keypad && typed > 0x20 && typed != 0x7f {
+            return typed;
+        }
+        unsafe { SDL_GetKeyFromScancode(scan as _, 0, false) }
+    }
+
+    fn key_event(&self, key: u32, down: bool, repeat: bool, time: f64) -> Event {
+        let scan = scancode(key);
+        let keycode = self.keycode(key, scan);
+        let mut out = event(if down { 6.0 } else { 7.0 }, time);
+        out.values[6] = f64::from(keycode);
+        out.values[7] = f64::from(scan);
+        out.values[8] = self.modifier_value();
+        out.values[9] = f64::from(u8::from(repeat));
+        out.values[13] = f64::from(key);
+        out.values[14] = f64::from(u32::from(yore_input_sdl_key_location(scan as _)));
+        let name = unsafe { SDL_GetKeyName(keycode) };
+        if !name.is_null() {
+            out.text = unsafe { CStr::from_ptr(name) }.to_bytes().to_vec();
+        }
+        out
+    }
+
+    /// What the key types now, through the locale's compose sequences.
+    fn typed(&mut self, key: u32) -> Option<String> {
+        if self.modifiers() & (KMOD_CTRL | KMOD_ALT | KMOD_GUI) != 0 {
+            return None;
+        }
+        let code = xkb::Keycode::new(key + XKB_OFFSET);
+        let plain = || self.state.key_get_utf8(code);
+        let text = match &mut self.compose {
+            None => plain(),
+            Some(compose) => {
+                compose.feed(self.state.key_get_one_sym(code));
+                match compose.status() {
+                    xkb::compose::Status::Nothing => plain(),
+                    xkb::compose::Status::Composing => return None,
+                    xkb::compose::Status::Composed => {
+                        let text = compose.utf8();
+                        compose.reset();
+                        text.unwrap_or_default()
+                    }
+                    xkb::compose::Status::Cancelled => {
+                        compose.reset();
+                        return None;
+                    }
+                }
+            }
+        };
+        (!text.is_empty() && !text.chars().any(char::is_control)).then_some(text)
+    }
+
+    fn press(&mut self, key: u32, repeat: bool, time: f64, out: &mut Vec<Event>) {
+        out.push(self.key_event(key, true, repeat, time));
+        if let Some(text) = self.typed(key) {
+            let mut typed = event(8.0, time);
+            typed.text = text.into_bytes();
+            out.push(typed);
+        }
+    }
+
+    fn key(&mut self, key: u32, down: bool, time: f64, out: &mut Vec<Event>) -> Option<Asked> {
+        let direction = if down {
+            xkb::KeyDirection::Down
+        } else {
+            xkb::KeyDirection::Up
+        };
+        let changed = if down {
+            self.held.insert(key)
+        } else {
+            self.held.remove(&key)
+        };
+        if !changed {
+            return None;
+        }
+        self.state.update_key((key + XKB_OFFSET).into(), direction);
+        if !down {
+            out.push(self.key_event(key, false, false, time));
+            return (self.repeating == Some(key)).then(|| {
+                self.repeating = None;
+                Asked::Still
+            });
+        }
+        let modifiers = self.modifiers();
+        if modifiers & KMOD_CTRL != 0 && modifiers & KMOD_ALT != 0 {
+            // KEY_F1…KEY_F10, KEY_F11 and KEY_F12.
+            let terminal = match key {
+                59..=68 => Some(key - 58),
+                87 | 88 => Some(key - 76),
+                _ => None,
+            };
+            if let Some(number) = terminal {
+                return Some(Asked::Terminal(number as i32));
+            }
+        }
+        self.press(key, false, time, out);
+        if !self.keymap.key_repeats((key + XKB_OFFSET).into()) {
+            return None;
+        }
+        self.repeating = Some(key);
+        Some(Asked::Repeat)
+    }
+
+    /// The held key once more.
+    pub fn repeat(&mut self, time: f64, out: &mut Vec<Event>) {
+        if let Some(key) = self.repeating {
+            self.press(key, true, time, out);
+        }
+    }
+
+    /// The seat went to another session: what is held is let go.
+    pub fn release(&mut self, time: f64, out: &mut Vec<Event>) {
+        self.repeating = None;
+        for key in std::mem::take(&mut self.held) {
+            self.state
+                .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Up);
+            out.push(self.key_event(key, false, false, time));
+        }
+        for number in 1..=5 {
+            if self.buttons & (1 << (number - 1)) != 0 {
+                self.buttons &= !(1 << (number - 1));
+                out.push(self.at_pointer(4.0, time, number));
+            }
+        }
+    }
+
+    fn at_pointer(&self, kind: f64, time: f64, button: u32) -> Event {
+        let mut out = event(kind, time);
+        out.values[2] = self.x;
+        out.values[3] = self.y;
+        out.values[4] = f64::from(button);
+        out.values[8] = self.modifier_value();
+        out
+    }
+
+    fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
+        if !self.relative {
+            (self.x, self.y) = clamp(places, to.0, to.1);
+        }
+        let mut out = self.at_pointer(2.0, time, 0);
+        out.values[5] = f64::from(self.buttons);
+        out.values[6] = by.0;
+        out.values[7] = by.1;
+        out
+    }
+
+    /// A finger where the last one was heard, `phase` 1 down to 4 cancelled.
+    fn finger(&self, phase: f64, slot: u32, time: f64) -> Event {
+        let mut out = event(39.0, time);
+        out.values[2] = self.x;
+        out.values[3] = self.y;
+        out.values[4] = phase;
+        out.values[5] = f64::from(slot);
+        out.values[6] = 1.0;
+        out
+    }
+
+    /// `x, y` in SDL's wheel units: lines, positive up and to the right.
+    fn wheel(&self, x: f64, y: f64, time: f64) -> Event {
+        let mut out = self.at_pointer(5.0, time, 0);
+        out.values[10] = x;
+        out.values[11] = y;
+        out
+    }
+
+    /// One device event. A tablet's or a touch screen's own area is the first
+    /// screen's.
+    pub fn take(
+        &mut self,
+        device: Device,
+        places: &[Place],
+        time: f64,
+        out: &mut Vec<Event>,
+    ) -> Option<Asked> {
+        let first = places.first()?;
+        let on_first = |x: f64, y: f64| (f64::from(first.x) + x, f64::from(first.y) + y);
+        let (wide, high) = (first.width as u32, first.height as u32);
+        match device {
+            Device::Device(DeviceEvent::Added(added)) => {
+                let mut device = added.device();
+                if device.config_tap_finger_count() > 0 {
+                    let _ = device.config_tap_set_enabled(true);
+                    let _ = device.config_tap_set_drag_enabled(true);
+                }
+            }
+            Device::Keyboard(KeyboardEvent::Key(key)) => {
+                return self.key(key.key(), key.key_state() == KeyState::Pressed, time, out);
+            }
+            Device::Pointer(PointerEvent::Motion(motion)) => {
+                let by = (motion.dx(), motion.dy());
+                let to = (self.x + by.0, self.y + by.1);
+                out.push(self.motion(places, to, by, time));
+                return Some(Asked::Pointer);
+            }
+            Device::Pointer(PointerEvent::MotionAbsolute(motion)) => {
+                let to = on_first(
+                    motion.absolute_x_transformed(wide),
+                    motion.absolute_y_transformed(high),
+                );
+                let by = (to.0 - self.x, to.1 - self.y);
+                out.push(self.motion(places, to, by, time));
+                return Some(Asked::Pointer);
+            }
+            Device::Pointer(PointerEvent::Button(button)) => {
+                let number = button_number(button.button())?;
+                let bit = 1 << (number - 1);
+                let down = button.button_state() == ButtonState::Pressed;
+                if down == (self.buttons & bit != 0) {
+                    return None;
+                }
+                self.buttons ^= bit;
+                out.push(self.at_pointer(if down { 3.0 } else { 4.0 }, time, number));
+            }
+            Device::Pointer(PointerEvent::ScrollWheel(wheel)) => {
+                let clicks = |axis| {
+                    if wheel.has_axis(axis) {
+                        wheel.scroll_value_v120(axis) / 120.0
+                    } else {
+                        0.0
+                    }
+                };
+                out.push(self.wheel(clicks(Axis::Horizontal), -clicks(Axis::Vertical), time));
+            }
+            Device::Pointer(PointerEvent::ScrollFinger(scroll)) => {
+                let lines = |axis| {
+                    if scroll.has_axis(axis) {
+                        scroll.scroll_value(axis) / LINE
+                    } else {
+                        0.0
+                    }
+                };
+                let (x, y) = (lines(Axis::Horizontal), -lines(Axis::Vertical));
+                if x != 0.0 || y != 0.0 {
+                    out.push(self.wheel(x, y, time));
+                }
+            }
+            Device::Pointer(PointerEvent::ScrollContinuous(scroll)) => {
+                let lines = |axis| {
+                    if scroll.has_axis(axis) {
+                        scroll.scroll_value(axis) / LINE
+                    } else {
+                        0.0
+                    }
+                };
+                out.push(self.wheel(lines(Axis::Horizontal), -lines(Axis::Vertical), time));
+            }
+            Device::Gesture(GestureEvent::Pinch(pinch)) => match pinch {
+                GesturePinchEvent::Begin(_) => self.pinch = 1.0,
+                GesturePinchEvent::Update(update) => {
+                    // SDL's pinch says how much since the last one.
+                    let scale = update.scale();
+                    let mut delta = 0.0;
+                    let since = scale / std::mem::replace(&mut self.pinch, scale);
+                    if unsafe { yore_input_normalize_sdl_pinch(since, &mut delta) } {
+                        let mut zoom = self.wheel(0.0, delta, time);
+                        zoom.values[14] = 1.0;
+                        out.push(zoom);
+                    }
+                }
+                _ => {}
+            },
+            Device::Touch(touch) => {
+                match touch {
+                    TouchEvent::Down(down) => {
+                        (self.x, self.y) =
+                            on_first(down.x_transformed(wide), down.y_transformed(high));
+                        out.push(self.finger(1.0, down.seat_slot(), time));
+                    }
+                    TouchEvent::Motion(motion) => {
+                        (self.x, self.y) =
+                            on_first(motion.x_transformed(wide), motion.y_transformed(high));
+                        out.push(self.finger(2.0, motion.seat_slot(), time));
+                    }
+                    TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
+                    TouchEvent::Cancel(cancel) => {
+                        out.push(self.finger(4.0, cancel.seat_slot(), time));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+}

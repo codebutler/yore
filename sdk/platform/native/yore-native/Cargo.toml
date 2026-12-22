@@ -47,9 +47,9 @@ skia = [
   "dep:libc",
   "dep:serde",
   "dep:serde_json",
+  # Linux only: the desktop's Wayland server, its screens and its devices.
+  "dep:smithay",
 ]
-# The Linux desktop's own compositor: Wayland server, KMS output, libinput.
-compositor = ["skia", "dep:smithay"]
 probe-text-ax = ["dep:objc2"]
 probes = [
   "probe-text-ax",

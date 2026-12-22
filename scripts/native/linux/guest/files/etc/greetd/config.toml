@@ -7,5 +7,5 @@ command = "/usr/local/bin/yore-vm-session"
 user = "yore"
 
 [default_session]
-command = "tuigreet --time --sessions /usr/share/wayland-sessions"
+command = "tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session"
 user = "greeter"

@@ -1,0 +1,62 @@
+#!/bin/sh
+# Yore as a login session (/usr/share/wayland-sessions/yore.desktop): the
+# environment every program of it starts with, and the desktop, started again
+# when it asks to be (Restart) or fails. Leaves when the user logs off.
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Yore XDG_SESSION_DESKTOP=yore
+export MOZ_ENABLE_WAYLAND=1 GTK_CSD=0 QT_WAYLAND_DISABLE_WINDOWDECORATION=0
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}" SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-wayland,x11}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}" _JAVA_AWT_WM_NONREPARENTING=1
+export PATH="$HOME/.local/bin:$PATH"
+
+# A login manager starts a session with no more than PAM's environment.
+[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+[ -n "$DBUS_SESSION_BUS_ADDRESS" ] || [ ! -S "$XDG_RUNTIME_DIR/bus" ] ||
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
+  exec dbus-run-session -- "$0" "$@"
+fi
+
+# The keyboard layout of the system (localectl), unless the user set one.
+if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ]; then
+  option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf | tail -1; }
+  XKB_DEFAULT_LAYOUT=$(option XkbLayout) XKB_DEFAULT_VARIANT=$(option XkbVariant)
+  XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
+  export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
+fi
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"
+mkdir -p "$state"
+log="$state/desktop.log"
+[ ! -f "$log" ] || mv -f "$log" "$log.old"
+
+desktop="" stopping=""
+stop() { stopping=1; [ -z "$desktop" ] || kill -TERM "$desktop" 2>/dev/null; }
+trap stop TERM INT HUP
+
+failures=0
+while :; do
+  started=$(date +%s)
+  yore-compositor "$@" >>"$log" 2>&1 &
+  desktop=$!
+  while :; do wait "$desktop"; status=$?; kill -0 "$desktop" 2>/dev/null || break; done
+  [ -z "$stopping" ] || break
+  case $status in
+    0) break ;;
+    75) failures=0; continue ;;
+  esac
+  echo "[yore-session] the desktop ended with status $status" >>"$log"
+  # One that keeps failing at once gives the login back.
+  [ $(($(date +%s) - started)) -ge 60 ] && failures=0
+  failures=$((failures + 1))
+  if [ "$failures" -ge 3 ]; then
+    echo "yore-session: the desktop could not start (see $log)" >&2
+    tail -5 "$log" >&2
+    exit 1
+  fi
+  sleep 1
+done
+if command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+  systemctl --user stop yore-session.target 2>/dev/null
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+fi
+exit 0

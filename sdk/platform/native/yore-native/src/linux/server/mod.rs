@@ -10,8 +10,12 @@
 //! A surface's origin, everywhere across the ABI, is the corner of its window
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
+mod dmabuf;
+mod drag;
 mod handlers;
+mod ime;
 mod surfaces;
+mod x11;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -29,7 +33,7 @@ use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
 use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
-use smithay::input::{SeatState};
+use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode as Trigger, PostAction};
@@ -45,6 +49,7 @@ use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size, Tr
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, get_parent};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::input_method::{InputMethodManagerState, PopupSurface as CandidatesSurface};
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::security_context::SecurityContextState;
@@ -58,6 +63,8 @@ use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface, XdgShellState}
 use smithay::wayland::shm::ShmState;
 use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::socket::ListeningSocketSource;
+use smithay::wayland::text_input::TextInputManagerState;
+use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 use smithay::wayland::xdg_foreign::XdgForeignState;
@@ -108,6 +115,14 @@ enum Kind {
     WindowMenu = 18,
     /// `[4]` the toplevel it belongs to (0: none).
     Parent = 19,
+    /// Something is dragged: `[4]` the surface to show at the pointer (0:
+    /// none), `[5]` 1 when it has files.
+    DragStarted = 20,
+    /// `[4]` 1: a program took it.
+    DragEnded = 21,
+    /// Files let go on the desktop: `[4]` 1 when they are Yore's, the text is
+    /// their list of URIs.
+    Dropped = 22,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -128,6 +143,7 @@ mod command {
     pub const OUTPUT: i32 = 14;
     pub const REPEAT: i32 = 15;
     pub const FLUSH: i32 = 16;
+    pub const DROP: i32 = 17;
 }
 
 struct Event {
@@ -174,6 +190,10 @@ impl ClientData for Client {
 enum Role {
     Toplevel(ToplevelSurface),
     Popup(PopupSurface),
+    /// What an input method offers for the text being composed.
+    Candidates(CandidatesSurface),
+    /// What is shown at the pointer while something is dragged.
+    Icon,
 }
 
 /// A surface the desktop shows in a window of its own.
@@ -222,8 +242,14 @@ pub struct State {
 
     output: Output,
     output_global: GlobalId,
+    seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
     pointer: PointerHandle<State>,
+    drag: drag::Drag,
+    /// The list of the files last dragged from the desktop.
+    dragged: Vec<u8>,
+    x11: Option<x11::X11>,
+    gpu_buffers: Option<dmabuf::GpuBuffers>,
 
     compositor_state: CompositorState,
     shm_state: ShmState,
@@ -331,7 +357,15 @@ impl Server {
         CursorShapeManagerState::new::<State>(&dh);
         PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
         SecurityContextState::new::<State, _>(&dh, unsandboxed);
-        let state = State {
+        TextInputManagerState::new::<State>(&dh);
+        // What reads every key and types in any window: no sandbox's.
+        InputMethodManagerState::new::<State, _>(&dh, unsandboxed);
+        VirtualKeyboardManagerState::new::<State, _>(&dh, unsandboxed);
+        let gpu_buffers = dmabuf::GpuBuffers::start(&dh)
+            .inspect_err(|error| eprintln!("[wayland] programs draw in memory: {error}"))
+            .ok();
+        let x11 = x11::X11::start(&handle, &name);
+        let mut state = State {
             handle,
             started: Instant::now(),
             skia,
@@ -348,8 +382,13 @@ impl Server {
             cursor: None,
             output,
             output_global,
+            seat,
             keyboard,
             pointer,
+            drag: drag::Drag::default(),
+            dragged: Vec::new(),
+            x11,
+            gpu_buffers,
             compositor_state: CompositorState::new_v6::<State>(&dh),
             shm_state: ShmState::new::<State>(&dh, vec![]),
             xdg_shell_state: XdgShellState::new::<State>(&dh),
@@ -375,6 +414,7 @@ impl Server {
             xdg_foreign_state: XdgForeignState::new::<State>(&dh),
             display: dh,
         };
+        state.await_x11();
         Ok((Self { events, state }, name))
     }
 
@@ -415,6 +455,11 @@ const fn button_code(button: i32) -> Option<u32> {
 }
 
 impl State {
+    /// Skia is told that GL calls were made beside it.
+    fn drew_beside_skia(&self) {
+        unsafe { yore_skia_gl_reset_state(self.skia) };
+    }
+
     fn time(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
     }
@@ -704,7 +749,7 @@ impl State {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
             Some(Role::Popup(popup)) => popup.send_popup_done(),
-            None => {}
+            Some(Role::Candidates(_) | Role::Icon) | None => {}
         }
     }
 
@@ -730,8 +775,13 @@ impl State {
     /// Places a popup within `room`, the part of its parent's coordinates it
     /// may use, and tells its client.
     fn place_popup(&mut self, id: u32, room: Rectangle<i32, Logical>) {
-        let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| shown.role.clone()) else {
-            return;
+        let popup = match self.shown.get(&id).map(|shown| shown.role.clone()) {
+            Some(Role::Popup(popup)) => popup,
+            Some(Role::Candidates(popup)) => {
+                self.place_candidates(id, &popup, room);
+                return;
+            }
+            _ => return,
         };
         popup.with_pending_state(|pending| {
             pending.geometry = pending.positioner.get_unconstrained_geometry(room);
@@ -789,6 +839,7 @@ impl State {
             command::DISMISS_POPUPS => self.dismiss_popups(id),
             command::STATE => self.window_state(id, a as i32),
             command::OUTPUT => self.set_output(a as i32, b as i32, c),
+            command::DROP => self.drop_here()?,
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
@@ -975,6 +1026,37 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
             } else {
                 Ok(image)
             }
+        })
+    })
+}
+
+/// The number of the display X11 programs find; -2 where they cannot run.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_x11() -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            Ok(server
+                .state
+                .x11
+                .as_ref()
+                .map_or(-2, |x11| x11.number as c_int))
+        })
+    })
+}
+
+/// Drags files of the desktop's own, from where the pointer is: `list` is
+/// their URIs, a line each.
+///
+/// # Safety
+/// `list` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_drag(list: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!list.is_null() && bytes > 0, "nothing to drag")?;
+        let list = unsafe { std::slice::from_raw_parts(list, bytes) };
+        with_server(|server| {
+            server.state.drag_files(list);
+            Ok(1)
         })
     })
 }

@@ -1,7 +1,5 @@
 //! What clients ask through each protocol, turned into the desktop's events.
 
-use std::os::fd::OwnedFd;
-
 use smithay::backend::input::TabletToolDescriptor;
 use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
@@ -15,7 +13,6 @@ use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_k
 };
 pub use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
-use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -33,8 +30,7 @@ use smithay::wayland::security_context::{
 };
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
-    ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
-    set_data_device_focus,
+    DataDeviceHandler, DataDeviceState, set_data_device_focus,
 };
 use smithay::wayland::selection::ext_data_control::{
     DataControlHandler as ExtDataControlHandler, DataControlState as ExtDataControlState,
@@ -62,7 +58,7 @@ use super::{Client, Kind, Role, State, root_of, surfaces};
 
 impl State {
     /// A surface tree has a new picture, or its first, or none any more.
-    fn publish(&mut self, id: u32) {
+    pub(super) fn publish(&mut self, id: u32) {
         let Some(shown) = self.shown.get(&id) else {
             return;
         };
@@ -83,7 +79,14 @@ impl State {
                     .and_then(|parent| self.id_of(&parent))
                     .unwrap_or(0),
             ),
-            Role::Toplevel(_) => (Point::default(), 0),
+            Role::Candidates(popup) => (
+                popup.location(),
+                popup
+                    .get_parent()
+                    .and_then(|parent| self.id_of(&parent.surface))
+                    .unwrap_or(0),
+            ),
+            Role::Icon | Role::Toplevel(_) => (Point::default(), 0),
         };
         let first = !shown.announced;
         let same = !first && shown.size == geometry.size && shown.place == place;
@@ -108,7 +111,7 @@ impl State {
         let own = [
             geometry.size.w,
             geometry.size.h,
-            parent as i32,
+            if matches!(role, Role::Icon) { -1 } else { parent as i32 },
             place.x,
             place.y,
             geometry.loc.x,
@@ -154,6 +157,7 @@ impl State {
             match &shown.role {
                 Role::Toplevel(toplevel) => toplevel.reset_initial_configure_sent(),
                 Role::Popup(popup) => popup.reset_initial_configure_sent(),
+                Role::Candidates(_) | Role::Icon => {}
             }
         }
     }
@@ -326,6 +330,7 @@ impl CompositorHandler for State {
                     self.ask_popup_place(&popup);
                 }
             }
+            Some(Role::Candidates(popup)) => self.draw_candidates(id, &popup),
             Some(_) => self.publish(id),
             None => {}
         }
@@ -629,20 +634,6 @@ impl DataDeviceHandler for State {
     fn data_device_state(&self) -> &DataDeviceState {
         &self.data_device_state
     }
-}
-
-impl ClientDndGrabHandler for State {
-    fn started(
-        &mut self,
-        _source: Option<WlDataSource>,
-        _icon: Option<WlSurface>,
-        _seat: Seat<Self>,
-    ) {
-    }
-}
-
-impl ServerDndGrabHandler for State {
-    fn send(&mut self, _mime_type: String, _fd: OwnedFd, _seat: Seat<Self>) {}
 }
 
 impl PrimarySelectionHandler for State {

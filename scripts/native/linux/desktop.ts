@@ -150,9 +150,14 @@ const ENDING_MS = 5000;
 
 /** Tells the user's services which display is theirs (a portal, a program the
  *  bus starts), and that the graphical session has begun. */
-function announceSession(display: string): void {
-  const environment = { ...process.env, WAYLAND_DISPLAY: display };
+function announceSession(display: string, x11: string | null): void {
+  const environment = {
+    ...process.env,
+    WAYLAND_DISPLAY: display,
+    ...(x11 ? { DISPLAY: x11 } : {}),
+  };
   const names = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
+  if (x11) names.push("DISPLAY");
   const run = (command: string, args: readonly string[]) =>
     new Promise<void>((done) => {
       execFile(command, [...args], { env: environment }, (error) => {
@@ -323,7 +328,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
         // there is one.
         server = startWaylandServer(options.library, geometry, geometry.scale);
         console.log(`[linux-desktop] WAYLAND_DISPLAY=${server.socket}`);
-        if (options.display) announceSession(server.socket);
+        if (options.display) announceSession(server.socket, server.x11);
         const made = createClientSurfaces({
           native,
           window,
@@ -468,6 +473,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             return {
               ...env,
               WAYLAND_DISPLAY: running().socket,
+              ...(running().x11 ? { DISPLAY: running().x11 ?? "" } : {}),
               XDG_SESSION_TYPE: "wayland",
               XDG_CURRENT_DESKTOP: "Yore",
             };
@@ -541,6 +547,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             display: () => surface.geometry().geometry,
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
+            dropped: (paths, at, own) => {
+              surface.drop(paths, at, own);
+            },
           });
           releases.push(() => {
             clients.dispose();
@@ -605,6 +614,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             press: (route) => {
               clients.press(route);
             },
+            release: (at, route) => {
+              clients.release(at, route);
+            },
+            moved: (at) => {
+              clients.moved(at);
+            },
+            dragPaths: (paths, x, y) => clients.covers(x, y) && clients.dragFiles(paths),
+            dragging: () => clients.dragging(),
             dispose: release,
           };
         } catch (error) {

@@ -1,0 +1,247 @@
+//! X11 programs. Their sockets are here from the start; the program that
+//! speaks for them, `xwayland-satellite`, is started when the first one
+//! connects, and shows each X11 window as an ordinary Wayland window.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::{SocketAddr, UnixListener};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use smithay::reexports::calloop::channel::{Event as Message, Sender, channel};
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{
+    Interest, LoopHandle, Mode as Trigger, PostAction, RegistrationToken,
+};
+
+use super::State;
+
+const PROGRAM: &str = "xwayland-satellite";
+const FOLDER: &str = "/tmp/.X11-unix";
+/// One that ends sooner than this is not started again at once.
+const SETTLED: Duration = Duration::from_secs(5);
+
+/// An X11 display's number, its lock file and its sockets.
+pub struct X11 {
+    pub number: u32,
+    lock: PathBuf,
+    socket: PathBuf,
+    listeners: Vec<UnixListener>,
+    /// What tells of a first program, while nothing speaks for them.
+    waiting: Vec<RegistrationToken>,
+    wayland: String,
+    ended: Sender<()>,
+}
+
+fn installed() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(PROGRAM).is_file()))
+}
+
+/// Takes display `number`: false when another server has it.
+fn take_lock(path: &Path) -> std::io::Result<bool> {
+    for _ in 0..2 {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o444)
+            .open(path)
+        {
+            Ok(mut file) => {
+                write!(file, "{:>10}\n", std::process::id())?;
+                return Ok(true);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let owner = fs::read_to_string(path)
+                    .ok()
+                    .and_then(|text| text.trim().parse::<i32>().ok());
+                let Some(owner) = owner.filter(|pid| *pid > 0) else {
+                    return Ok(false);
+                };
+                let gone = unsafe { libc::kill(owner, 0) } != 0
+                    && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+                // Left by a server that ended without letting go of it.
+                if !gone || fs::remove_file(path).is_err() {
+                    return Ok(false);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(false)
+}
+
+fn listen(number: u32) -> std::io::Result<(PathBuf, Vec<UnixListener>)> {
+    if !Path::new(FOLDER).exists() {
+        fs::create_dir(FOLDER)?;
+        fs::set_permissions(FOLDER, fs::Permissions::from_mode(0o1777))?;
+    }
+    let path = Path::new(FOLDER).join(format!("X{number}"));
+    if path.exists() {
+        fs::remove_file(&path)?;
+    }
+    let name = path.to_string_lossy().into_owned();
+    let listeners = vec![
+        UnixListener::bind_addr(&SocketAddr::from_abstract_name(name.as_bytes())?)?,
+        UnixListener::bind(&path)?,
+    ];
+    Ok((path, listeners))
+}
+
+impl X11 {
+    /// None where X11 programs cannot run here.
+    pub fn start(handle: &LoopHandle<'static, State>, wayland: &str) -> Option<Self> {
+        if !installed() {
+            eprintln!("[wayland] {PROGRAM} is not installed: X11 programs cannot run");
+            return None;
+        }
+        let (ended, ends) = channel();
+        handle
+            .insert_source(ends, |event, (), state| {
+                if let Message::Msg(()) = event {
+                    state.await_x11();
+                }
+            })
+            .ok()?;
+        for number in 0..64 {
+            let lock = PathBuf::from(format!("/tmp/.X{number}-lock"));
+            match take_lock(&lock) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(error) => {
+                    eprintln!("[wayland] no X11 display: {error}");
+                    return None;
+                }
+            }
+            match listen(number) {
+                Ok((socket, listeners)) => {
+                    return Some(Self {
+                        number,
+                        lock,
+                        socket,
+                        listeners,
+                        waiting: Vec::new(),
+                        wayland: wayland.to_string(),
+                        ended,
+                    });
+                }
+                // Another server's socket, that made no lock.
+                Err(_) => {
+                    let _ = fs::remove_file(&lock);
+                }
+            }
+        }
+        None
+    }
+
+    fn run(&self) -> std::io::Result<()> {
+        let sockets = self
+            .listeners
+            .iter()
+            .map(|listener| listener.try_clone().map(OwnedFd::from))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let numbers: Vec<RawFd> = sockets.iter().map(AsRawFd::as_raw_fd).collect();
+        let mut command = Command::new(PROGRAM);
+        command.arg(format!(":{}", self.number));
+        for number in &numbers {
+            command.arg("-listenfd").arg(number.to_string());
+        }
+        command
+            .env("WAYLAND_DISPLAY", &self.wayland)
+            .env_remove("DISPLAY")
+            .stdin(Stdio::null());
+        // Safety: `fcntl` may be called between a fork and what it runs.
+        unsafe {
+            command.pre_exec(move || {
+                for number in &numbers {
+                    if libc::fcntl(*number, libc::F_SETFD, 0) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        let began = Instant::now();
+        let mut child = command.spawn()?;
+        drop(sockets);
+        let ended = self.ended.clone();
+        std::thread::spawn(move || {
+            let status = child.wait();
+            if began.elapsed() < SETTLED {
+                eprintln!("[wayland] {PROGRAM} ended at once: {status:?}");
+                std::thread::sleep(SETTLED);
+            }
+            let _ = ended.send(());
+        });
+        Ok(())
+    }
+}
+
+impl Drop for X11 {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.socket);
+        let _ = fs::remove_file(&self.lock);
+    }
+}
+
+impl State {
+    /// Waits for an X11 program to connect.
+    pub(super) fn await_x11(&mut self) {
+        let Some(x11) = &mut self.x11 else {
+            return;
+        };
+        for listener in &x11.listeners {
+            let Ok(listener) = listener.try_clone() else {
+                continue;
+            };
+            let source = Generic::new(listener, Interest::READ, Trigger::Level);
+            let waiting = self.handle.insert_source(source, |_, _, state| {
+                state.speak_x11();
+                // `speak_x11` has taken every one of these away.
+                Ok(PostAction::Continue)
+            });
+            match waiting {
+                Ok(token) => x11.waiting.push(token),
+                Err(error) => eprintln!("[wayland] X11 programs are not heard: {error}"),
+            }
+        }
+    }
+
+    fn speak_x11(&mut self) {
+        let Some(x11) = &mut self.x11 else {
+            return;
+        };
+        for token in x11.waiting.drain(..) {
+            self.handle.remove(token);
+        }
+        if let Err(error) = x11.run() {
+            eprintln!("[wayland] {PROGRAM} did not start: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_is_one_servers_until_it_is_gone() {
+        let path = std::env::temp_dir().join(format!("yore-x-lock-{}", std::process::id()));
+        let _ = fs::remove_file(&path);
+        assert!(take_lock(&path).unwrap());
+        assert!(!take_lock(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        // No process has this number: Linux's highest is 2^22.
+        fs::write(&path, "   9999999\n").unwrap();
+        assert!(take_lock(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "nonsense").unwrap();
+        assert!(!take_lock(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+    }
+}

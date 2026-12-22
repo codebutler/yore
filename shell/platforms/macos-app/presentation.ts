@@ -213,6 +213,7 @@ export async function presentPackage(
             }
           : {}),
         keyboardPlatform: root.isApple ? "mac" : "other",
+        sharesFiles: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
         storage: storageHost(),

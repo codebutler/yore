@@ -665,6 +665,9 @@ export interface NativeSkiaWindow {
   writeClipboardRich(text: string, html: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
+  /** Drags files out of the window as they are, a `text/uri-list`; false
+   *  where the system has no such drag, or no button is held. */
+  dragFiles(list: string): boolean;
   fileExportPending(): boolean;
   /** Hand a finished PDF to the macOS print panel, shown as a sheet on this
    *  window; with `destination`, save the job to that file with no panel.
@@ -2155,6 +2158,11 @@ export function createNativeSkiaFromBindings(
           offset += chunk.length;
         }
         return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
+      },
+      dragFiles(list) {
+        assertWindow();
+        const bytes = encoder.encode(list);
+        return status(s.ys_host_files_drag(h, bytes, bytes)) === 1;
       },
       fileExportPending() {
         assertWindow();

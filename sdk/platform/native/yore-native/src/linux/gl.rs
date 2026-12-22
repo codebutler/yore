@@ -200,7 +200,8 @@ impl Drop for Output {
     }
 }
 
-/// A picture uploaded from memory: one client surface's shared-memory buffer.
+/// One client surface's picture: uploaded from its shared memory, or the
+/// texture its own GPU buffer is.
 pub struct Picture {
     pub texture: u32,
     pub format: u32,
@@ -240,6 +241,36 @@ impl Picture {
         }
     }
 
+    /// A picture whose pixels `bind` gives the texture target it is called with.
+    pub fn shared(width: c_int, height: c_int, bind: impl FnOnce(u32)) -> Result<Self, String> {
+        let gl = gl()?;
+        let mut picture = Self {
+            texture: 0,
+            format: RGBA8,
+            width,
+            height,
+        };
+        unsafe {
+            while (gl.get_error)() != 0 {}
+            (gl.gen_textures)(1, &mut picture.texture);
+            (gl.bind_texture)(TEXTURE_2D, picture.texture);
+            for (name, value) in [
+                (TEXTURE_MIN_FILTER, NEAREST),
+                (TEXTURE_MAG_FILTER, NEAREST),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+            ] {
+                (gl.tex_parameteri)(TEXTURE_2D, name, value as c_int);
+            }
+            bind(TEXTURE_2D);
+            (gl.bind_texture)(TEXTURE_2D, 0);
+            match (gl.get_error)() {
+                0 => Ok(picture),
+                code => Err(format!("a {width}x{height} shared texture: GL {code:#x}")),
+            }
+        }
+    }
+
     /// Replaces the rectangles `(x, y, width, height)` from `pixels`, whose
     /// rows are `stride` bytes apart.
     ///
@@ -260,17 +291,7 @@ impl Picture {
             for (x, y, w, h) in rects {
                 (gl.pixel_storei)(UNPACK_SKIP_PIXELS, x);
                 (gl.pixel_storei)(UNPACK_SKIP_ROWS, y);
-                (gl.tex_sub_image_2d)(
-                    TEXTURE_2D,
-                    0,
-                    x,
-                    y,
-                    w,
-                    h,
-                    order,
-                    UNSIGNED_BYTE,
-                    pixels,
-                );
+                (gl.tex_sub_image_2d)(TEXTURE_2D, 0, x, y, w, h, order, UNSIGNED_BYTE, pixels);
             }
             for name in [UNPACK_ROW_LENGTH, UNPACK_SKIP_PIXELS, UNPACK_SKIP_ROWS] {
                 (gl.pixel_storei)(name, 0);

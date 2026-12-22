@@ -15,6 +15,8 @@ const symbols = {
   ys_wl_layers: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_wl_x11: { args: [], returns: "i32" },
+  ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -28,6 +30,8 @@ interface Calls {
   ys_wl_layers(id: number, rows: Buffer, bytes: Buffer): number;
   ys_wl_image(host: number, picture: number, opaque: number): number;
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
+  ys_wl_x11(): number;
+  ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_error(): unknown;
 }
 
@@ -43,7 +47,8 @@ export type WaylandServerEvent =
   | ({
       readonly type: "content";
       readonly id: number;
-      /** A popup's parent (0: a toplevel) and place in it. */
+      /** A popup's parent (0: a toplevel; -1: what shows at the pointer while
+       *  something is dragged) and place in it. */
       readonly parent: number;
       readonly dx: number;
       readonly dy: number;
@@ -82,7 +87,14 @@ export type WaylandServerEvent =
   /** A popup is to be placed (`placePopup`). */
   | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
   | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
-  | { readonly type: "parent"; readonly id: number; readonly parent: number };
+  | { readonly type: "parent"; readonly id: number; readonly parent: number }
+  /** Something is dragged, by a program or from the desktop; `files` when it
+   *  is files that may be let go here. */
+  | { readonly type: "drag-started"; readonly files: boolean }
+  | { readonly type: "drag-ended"; readonly taken: boolean }
+  /** Files let go on the desktop (`dropHere`), as a `text/uri-list`; `own`
+   *  when a Yore app dragged them. */
+  | { readonly type: "dropped"; readonly list: string; readonly own: boolean };
 
 /** One picture of a surface: a part of a client's buffer, and where on the
  *  surface it shows. */
@@ -128,6 +140,14 @@ export interface WaylandServer {
   /** A press landed on surface `inside` (0: on none): menus it is outside of
    *  go. */
   dismissPopups(inside: number): void;
+  /** What is dragged is let go on the desktop, instead of a release at
+   *  `button`: "dropped" follows, its list empty when no files came. */
+  dropHere(): void;
+  /** Drags files of the desktop's own from where the pointer is, as a
+   *  `text/uri-list`. */
+  dragFiles(list: string): void;
+  /** The display X11 programs find (`$DISPLAY`); null where they cannot run. */
+  readonly x11: string | null;
   output(size: WaylandSize, scale: number): void;
   keyRepeat(rate: number, delay: number): void;
   layers(id: number): WaylandLayer[];
@@ -154,6 +174,7 @@ const COMMAND = {
   state: 13,
   output: 14,
   repeat: 15,
+  drop: 17,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -231,6 +252,12 @@ export function decodeWaylandEvent(
       return { type: "window-menu", id, x: v(4), y: v(5) };
     case 19:
       return { type: "parent", id, parent: v(4) };
+    case 20:
+      return { type: "drag-started", files: v(5) !== 0 };
+    case 21:
+      return { type: "drag-ended", taken: v(4) !== 0 };
+    case 22:
+      return { type: "dropped", list: string(), own: v(4) !== 0 };
     default:
       return null;
   }
@@ -257,11 +284,13 @@ export function startWaylandServer(
   const socket = new TextDecoder().decode(
     name.subarray(0, check(s.ys_wl_start(size.width, size.height, scale, name, name))),
   );
+  const x11 = check(s.ys_wl_x11());
   const values = new Float64Array(EVENT_VALUES);
   let text = new Uint8Array(4096);
   let rows = new Float64Array(LAYER_VALUES * 8);
   return {
     socket,
+    x11: x11 < 0 ? null : `:${String(x11)}`,
     dispatch: () => check(s.ys_wl_dispatch()),
     events() {
       const events: WaylandServerEvent[] = [];
@@ -313,6 +342,13 @@ export function startWaylandServer(
     },
     dismissPopups(inside) {
       command(COMMAND.dismissPopups, inside);
+    },
+    dropHere() {
+      command(COMMAND.drop);
+    },
+    dragFiles(list) {
+      const bytes = new TextEncoder().encode(list);
+      check(s.ys_wl_drag(bytes, bytes));
     },
     output(target, density) {
       command(COMMAND.output, 0, target.width, target.height, density);

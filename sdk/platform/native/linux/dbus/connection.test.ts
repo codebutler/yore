@@ -157,7 +157,7 @@ test.skipIf(address === null)("two programs call, answer and signal each other",
       from.push(body[0] ?? "");
     }),
     client.subscribe({ ...rang, sender: "org.yore.Later" }, ({ body = [] }) => {
-      from.push(`later ${String(body[0])}`);
+      if (typeof body[0] === "string") from.push(`later ${body[0]}`);
     }),
   ];
   await client.call({ ...at, member: "Later" });

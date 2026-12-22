@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::ffi::c_int;
 use std::rc::Rc;
 
+use smithay::backend::allocator::format::has_alpha;
 use smithay::backend::renderer::utils::{
     CommitCounter, RendererSurfaceStateUserData, SurfaceView,
 };
@@ -16,6 +17,7 @@ use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle};
 use smithay::wayland::compositor::{
     SurfaceData, TraversalAction, with_states, with_surface_tree_upward,
 };
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shell::xdg::SurfaceCachedState;
 use smithay::wayland::shm::{BufferData, with_buffer_contents};
 use smithay::wayland::single_pixel_buffer::get_single_pixel_buffer;
@@ -123,6 +125,15 @@ pub fn upload(surface: &WlSurface, state: &mut State) {
     }
 }
 
+/// The number the desktop asks for `picture` by.
+fn number(picture: &Rc<Picture>, state: &mut State) -> u32 {
+    let number = state.next_picture;
+    state.next_picture = state.next_picture.wrapping_add(1).max(1);
+    state.pictures.retain(|_, picture| picture.strong_count() > 0);
+    state.pictures.insert(number, Rc::downgrade(picture));
+    number
+}
+
 fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
     states
         .data_map
@@ -144,18 +155,25 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
     }
     let damage = data.damage_since(kept.commit);
     let buffer: &WlBuffer = buffer;
+    if let Ok(shared) = get_dmabuf(buffer) {
+        let buffers = state.gpu_buffers.as_mut().ok_or("no GPU buffers here")?;
+        let picture = buffers.picture(shared)?;
+        if !kept.picture.as_ref().is_some_and(|held| Rc::ptr_eq(held, &picture)) {
+            kept.number = number(&picture, state);
+            kept.picture = Some(picture);
+        }
+        kept.opaque = !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
+        kept.commit = Some(commit);
+        return Ok(true);
+    }
     let (width, height, format, opaque, pixel) = describe(buffer)?;
     let fresh = kept.picture.as_ref().is_none_or(|picture| {
         (picture.width, picture.height, picture.format) != (width, height, format)
     });
     if fresh {
         let picture = Rc::new(Picture::new(width, height, format)?);
-        let number = state.next_picture;
-        state.next_picture = state.next_picture.wrapping_add(1).max(1);
-        state.pictures.retain(|_, picture| picture.strong_count() > 0);
-        state.pictures.insert(number, Rc::downgrade(&picture));
+        kept.number = number(&picture, state);
         kept.picture = Some(picture);
-        kept.number = number;
     }
     kept.opaque = opaque;
     kept.commit = Some(commit);

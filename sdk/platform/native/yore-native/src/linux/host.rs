@@ -264,6 +264,7 @@ impl LinuxApp {
                 self.push_event(event)?;
             }
         }
+        unsafe { yore_wayland_drags_pump() };
         if self.owns_display {
             self.hear_display()?;
         } else if self.wayland && !self.orphaned.get() && self.session_is_gone() {
@@ -525,6 +526,9 @@ impl LinuxApp {
                     };
                     out.values[2] = f64::from(d.x);
                     out.values[3] = f64::from(d.y);
+                    if kind == SDL_EVENT_DROP_COMPLETE {
+                        out.values[4] = f64::from(unsafe { yore_wayland_drags_own() });
+                    }
                 }
                 out.text = text;
             }
@@ -853,6 +857,9 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         app.make_current(ptr::null_mut())?;
     } else {
         app.create_context()?;
+        if app.wayland {
+            unsafe { yore_wayland_drags_start(app.wayland_display()?) };
+        }
     }
     require(fail_stage != 3, "injected GPU initialization failure")?;
     let skia = unsafe { yore_skia_gl_context_create() };
@@ -2104,6 +2111,30 @@ pub unsafe extern "C" fn ys_host_files_export(
     boundary(-1, || elsewhere("File export"))
 }
 
+/// Drags files out of the window: `list` is their URIs, a line each. 0 when
+/// no button is held, or this is no Wayland session's window.
+///
+/// # Safety
+/// `list` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_host_files_drag(h: u32, list: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        let host = get_host(h)?;
+        require(!list.is_null() && bytes > 0, "nothing to drag")?;
+        let surface = unsafe {
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(host.window.get()),
+                c"SDL.window.wayland.surface".as_ptr(),
+                ptr::null_mut(),
+            )
+        };
+        if surface.is_null() {
+            return Ok(0);
+        }
+        Ok(unsafe { yore_wayland_drags_begin(surface, list, bytes) })
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_file_export_pending(h: u32) -> c_int {
     main_boundary(-1, || get_host(h).map(|_| 0))
@@ -2244,6 +2275,14 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
     fn wl_display_get_error(display: *mut c_void) -> c_int;
+}
+
+// client-drag.cc
+unsafe extern "C" {
+    fn yore_wayland_drags_start(display: *mut c_void);
+    fn yore_wayland_drags_pump();
+    fn yore_wayland_drags_own() -> c_int;
+    fn yore_wayland_drags_begin(surface: *mut c_void, list: *const u8, bytes: usize) -> c_int;
 }
 
 /// # Safety

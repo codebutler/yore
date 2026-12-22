@@ -20,6 +20,7 @@ import { setWindowCloseAction } from "../../../system/windows/internal/window-po
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import { dataUrlFromPixels } from "../../../platform/canvas.ts";
+import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import { copyText, getClipboardText, readSystemClipboard } from "../../../system/clipboard.ts";
 import {
   lastCopiedData,
@@ -300,6 +301,8 @@ export const waylandWindowHost: WaylandWindowHost = {
     const target = windowOf(frame);
     return !target.isSuspended() && !windowSystem(target).frameState().collapsed;
   },
+  isFrontmostAt: (frame, x, y) =>
+    frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {
     const target = windowOf(frame);
     let live = true;

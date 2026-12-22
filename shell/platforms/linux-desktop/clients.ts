@@ -6,6 +6,7 @@
 // Who draws a window's frame is the protocol's state alone: a program that
 // says it draws its own (Yore's apps do, and GTK's) gets none from here, and
 // every other one gets Yore's.
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   hideFromTaskbar,
   clientDrawsDecorations,
@@ -65,6 +66,13 @@ export interface LinuxClientsOptions {
   identify(appId: string, pid: number): ClientIdentity;
   /** How long ago process `pid` started, in ms; null when nobody knows. */
   processAge?(pid: number): number | null;
+  /** Files a program dragged were let go on the desktop; `own` when it is a
+   *  Yore app. */
+  dropped?(
+    paths: readonly string[],
+    at: { readonly x: number; readonly y: number },
+    own: boolean,
+  ): void;
   /** The titlebar's menu, asked for by a program that draws its own. */
   windowMenu?(win: WaylandWindow, at: { readonly x: number; readonly y: number }): void;
 }
@@ -119,6 +127,22 @@ export function desktopChord(sample: Pick<WaylandKeySample, "modifiers">): boole
   return meta || (ctrl && alt);
 }
 
+/** The parent of what a program shows at the pointer while it drags. */
+const DRAGGED = -1;
+const DRAG_OFFSET = 12;
+
+/** The files of a `text/uri-list`. */
+export function pathsOf(list: string): string[] {
+  return list.split(/\r?\n/).flatMap((line) => {
+    if (!/^file:\/\//i.test(line)) return [];
+    try {
+      return [fileURLToPath(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
 
@@ -128,6 +152,17 @@ export interface LinuxClients {
   /** Runs `route`, which hands a press to the desktop: menus it is outside of
    *  are then taken down. */
   press(route: () => void): void;
+  /** Runs `route`, which hands a release at a place to the desktop: what is
+   *  dragged is let go there when no program is under it. */
+  release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  /** The pointer moved: what is dragged goes with it. */
+  moved(at: { readonly x: number; readonly y: number }): void;
+  /** Whether a program's window, not its frame, is at a place. */
+  covers(x: number, y: number): boolean;
+  /** Whether something is dragged between programs. */
+  dragging(): boolean;
+  /** Drags files of the desktop's own on to programs. */
+  dragFiles(paths: readonly string[]): boolean;
   /** Runs `route`, which hands a key to the desktop, and gives the key to the
    *  focused program when it was for it. */
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
@@ -150,6 +185,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The program that may bring its next window forward. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
   let pressed = 0;
+  /** Something is dragged between programs, wherever the pointer goes:
+   *  `files` it may leave here, `own` those of the desktop. */
+  let dragging: { readonly files: boolean; readonly own?: readonly string[] } | null = null;
+  /** Its picture, at the pointer. */
+  let dragIcon = 0;
+  let droppedAt: { readonly x: number; readonly y: number } | null = null;
   let heard = false;
   /** Where the pointer last was over a program's surface. */
   const pointer = { x: 0, y: 0 };
@@ -173,6 +214,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }),
     );
   }
+
+  /** The view that holds the pointer while a button is down on it. */
+  let capturing: {
+    readonly view: Pick<WaylandSurfaceView, "releasePointer">;
+    readonly pointerId: number;
+  } | null = null;
 
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
@@ -217,7 +264,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       return rect ? { x: x - rect.left, y: y - rect.top } : null;
     };
     view.onPointer((sample) => {
-      if (disposed) return;
+      // While something is dragged, `moved` and `release` speak for it.
+      if (disposed || dragging) return;
       pointer.x = sample.clientX;
       pointer.y = sample.clientY;
       if (sample.phase === "leave") {
@@ -238,6 +286,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const button = sample.button;
       if (sample.phase === "down") {
         pressed = id;
+        capturing = { view, pointerId: sample.pointerId };
         focus?.();
         view.capturePointer(sample.pointerId);
       } else if (sample.phase === "up" || sample.phase === "cancel")
@@ -256,6 +305,22 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const clicks = Number.isInteger(dx / WHEEL_CLICK) && Number.isInteger(dy / WHEEL_CLICK);
       server.axis(dx, dy, clicks ? steps(dx) : 0, clicks ? steps(dy) : 0);
     });
+  }
+
+  /** The program whose window, not its frame, is at a point (0: none). */
+  function programAt(x: number, y: number): number {
+    for (const top of toplevels.values()) {
+      if (!top.win || !host.isFrontmostAt(top.win, x, y)) continue;
+      const rect = top.surface?.clientRect();
+      return rect &&
+        x >= rect.left &&
+        y >= rect.top &&
+        x < rect.left + rect.width &&
+        y < rect.top + rect.height
+        ? top.id
+        : 0;
+    }
+    return 0;
   }
 
   // --- toplevels -------------------------------------------------------------
@@ -441,7 +506,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         bound: false,
       };
       popups.set(event.id, popup);
-      wirePointer(event.id, view);
+      if (event.parent === DRAGGED) dragIcon = event.id;
+      else wirePointer(event.id, view);
     }
     Object.assign(popup, { parent: event.parent, dx: event.dx, dy: event.dy, size });
     place(popup);
@@ -479,7 +545,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   // --- popups ----------------------------------------------------------------
   function place(popup: Popup) {
-    const parent = rectOf(popup.parent);
+    // Beside the pointer, never under it: what is there takes the drop.
+    const parent =
+      popup.parent === DRAGGED
+        ? { left: pointer.x + DRAG_OFFSET, top: pointer.y + DRAG_OFFSET }
+        : rectOf(popup.parent);
     if (!parent) return;
     popup.rect = {
       left: parent.left + popup.dx,
@@ -545,6 +615,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         };
         viewOf(hovered)?.setCursor(cursor);
         return;
+      case "drag-started":
+        dragging ??= { files: event.files };
+        // It goes to whatever is under the pointer from here on.
+        capturing?.view.releasePointer(capturing.pointerId);
+        return;
+      case "drag-ended":
+        dragging = null;
+        return;
+      case "dropped": {
+        const at = droppedAt;
+        droppedAt = null;
+        const paths = pathsOf(event.list);
+        if (at && paths.length) options.dropped?.(paths, at, event.own);
+        return;
+      }
       case "place-popup": {
         const parent = rectOf(event.parent);
         const area = options.display();
@@ -629,6 +714,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function destroy(id: number) {
     if (hovered === id) hovered = 0;
+    if (dragIcon === id) dragIcon = 0;
     if (grab?.id === id) grab = null;
     const popup = popups.get(id);
     if (popup) {
@@ -658,6 +744,39 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       pressed = 0;
       route();
       if (popups.size) server.dismissPopups(pressed);
+    },
+    release(at, route) {
+      route();
+      if (!dragging || droppedAt) return;
+      if (!programAt(at.x, at.y)) {
+        // On the desktop, or on a window of its own.
+        if (dragging.own) options.dropped?.(dragging.own, at, true);
+        else if (dragging.files) {
+          droppedAt = at;
+          server.dropHere();
+          return;
+        }
+      }
+      server.button(0, true);
+    },
+    moved(at) {
+      pointer.x = at.x;
+      pointer.y = at.y;
+      if (!dragging || droppedAt) return;
+      const id = programAt(at.x, at.y);
+      const rect = id ? rectOf(id) : null;
+      if (rect) server.motion(id, at.x - rect.left, at.y - rect.top);
+      else server.leave();
+      const icon = popups.get(dragIcon);
+      if (icon) place(icon);
+    },
+    covers: (x, y) => programAt(x, y) !== 0,
+    dragging: () => dragging !== null,
+    dragFiles(paths) {
+      if (!paths.length || dragging) return false;
+      dragging = { files: true, own: paths };
+      server.dragFiles(paths.map((path) => `${pathToFileURL(path).href}\r\n`).join(""));
+      return true;
     },
     key(evdev, down, repeat, route) {
       if (down) lastInput = performance.now();

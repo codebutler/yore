@@ -121,6 +121,8 @@ export interface WaylandWindowHost {
    * surface's frame callbacks for that itself.
    */
   readonly isPresented: (window: WaylandWindow) => boolean;
+  /** Whether the window, its frame included, is the one seen at a point. */
+  readonly isFrontmostAt: (window: WaylandWindow, x: number, y: number) => boolean;
   /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */
   readonly onPresentationChange: (window: WaylandWindow, fn: () => void) => () => void;
   readonly mountToplevel: (options: {

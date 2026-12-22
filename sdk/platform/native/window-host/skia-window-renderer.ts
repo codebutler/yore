@@ -193,6 +193,9 @@ export interface SkiaWindowRendererOptions {
   /** Reads the files a window is given from Finder (the host's file IO:
    *  `createExternalFileDrop`), into the roots `drop` names. */
   readonly fileDrop: (drop: NativeFileDropTarget) => NativeFileDrop;
+  /** Hands files dragged out of a window on to the system, by path; absent
+   *  where they are not the machine's own. */
+  readonly dragPaths?: (os: NativeSkiaWindow, paths: readonly string[]) => boolean;
   /** A file drop that failed (the files could not be read). */
   readonly onError: (error: unknown) => void;
   /** Something in a window or popup changed outside a pump (an image or a
@@ -206,6 +209,8 @@ export interface NativeFileDropTarget {
   accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
   cancel(): void;
   onError(error: unknown): void;
+  /** Drops files by path; false where nothing takes them so. */
+  dropPaths(paths: readonly string[], x: number, y: number, copy: boolean): boolean;
 }
 
 /** One window's drop from Finder: SDL's 13 begin, 14 over, 15 a path, 16
@@ -506,6 +511,15 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return { x: x + from.left - to.left, y: y + from.top - to.top };
   };
 
+  const { dragPaths } = options;
+  if (dragPaths)
+    renderer.dragPaths = (paths, x, y) => {
+      if (!inputView) return false;
+      const { width, height } = inputView.os.poll().geometry.geometry;
+      if (x >= 0 && y >= 0 && x < width && y < height) return false;
+      return dragPaths(inputView.os, paths);
+    };
+
   function viewOf(win: Window): WindowView {
     const view = views.get(win);
     if (!view) throw new Error("Window has no OS window");
@@ -716,6 +730,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           renderer.cancelExternalFileDrag();
         },
         onError: options.onError,
+        dropPaths: (paths, x, y, copy) => renderer.dropPaths(paths, x, y, copy),
       }),
     };
     view = created;
@@ -915,6 +930,24 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       active,
     );
     view.textInputOn = active ? holder.os : null;
+  }
+
+  /** Tells the input method where the caret is once a frame shows it moved:
+   *  its candidates open there. */
+  function followCaret(view: WindowView) {
+    if (editingView !== view || !view.textInput.active) return;
+    const caret = renderer.editingTarget()?.caret;
+    const { rect } = view.textInput;
+    if (
+      !caret ||
+      (rect?.left === caret.left &&
+        rect.top === caret.top &&
+        rect.width === caret.width &&
+        rect.height === caret.height)
+    )
+      return;
+    view.textInput = { rect: caret, active: true };
+    applyTextInput(view);
   }
 
   /** Whether `os` is still a window this renderer draws into. */
@@ -1264,6 +1297,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // Content (a link's hover, a busy cursor) may change the cursor with no
     // motion.
     if (pointer?.view === view) updateCursor();
+    followCaret(view);
     return shown;
   }
 

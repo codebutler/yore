@@ -73,6 +73,11 @@ function rig() {
       activate: (id) => calls.push(`keyboard ${String(id)}`),
       state: nothing,
       resize: nothing,
+      motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
+      leave: () => calls.push("over nothing"),
+      button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
+      dropHere: () => calls.push("asked for the files"),
+      dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
     host: partial<WaylandWindowHost>("host", {
@@ -83,6 +88,7 @@ function rig() {
           });
         }),
       isPresented: () => true,
+      isFrontmostAt: (_window, x, y) => x < 100 && y < 120,
       isResizing: () => false,
       onPresentationChange: () => nothing,
       setCloseAction: nothing,
@@ -98,6 +104,8 @@ function rig() {
     }),
     display: () => ({ width: 1000, height: 700 }),
     identify: () => ({ app: "program", label: "Program" }),
+    dropped: (paths, at, own) =>
+      calls.push(`dropped ${paths.join()} ${String(at.x)},${String(at.y)} ${own ? "own" : "copy"}`),
   });
 
   const say = (...events: WaylandServerEvent[]) => {
@@ -126,7 +134,7 @@ function rig() {
     for (const ready of making.splice(0)) ready();
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { calls, say, appear, make };
+  return { calls, say, appear, make, clients };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -173,4 +181,46 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
   calls.length = 0;
   await dialog(3);
   expect(calls).toEqual(["active wayland-3", "keyboard 3"]);
+});
+
+test("a program's files are asked for before the drop is told, and land where they were let go", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  say({ type: "drag-started", files: true });
+  clients.moved({ x: 10, y: 10 });
+  clients.moved({ x: 300, y: 10 });
+  clients.release({ x: 300, y: 10 }, () => calls.push("routed"));
+  say({ type: "drag-ended", taken: false });
+  say({
+    type: "dropped",
+    list: "# a comment\r\nfile:///a%20b\r\nhttps://x.example/\r\n",
+    own: false,
+  });
+  expect(calls).toEqual([
+    "over 1 10,10",
+    "over nothing",
+    "routed",
+    "asked for the files",
+    "dropped /a b 300,10 copy",
+  ]);
+});
+
+test("files of the desktop's own go to the program under the pointer, or back to the desktop", async () => {
+  const { calls, appear, make, clients, say } = rig();
+  appear(1);
+  await make();
+  expect(clients.covers(10, 10)).toBe(true);
+  expect(clients.covers(300, 10)).toBe(false);
+  // The window's own frame is not the program's.
+  expect(clients.covers(10, 110)).toBe(false);
+  expect(clients.dragFiles(["/a b"])).toBe(true);
+  clients.moved({ x: 10, y: 10 });
+  clients.release({ x: 10, y: 10 }, () => undefined);
+  say({ type: "drag-ended", taken: true });
+  expect(calls).toEqual(["offered file:///a%20b", "over 1 10,10", "button 0 up"]);
+  calls.length = 0;
+  clients.dragFiles(["/a"]);
+  clients.release({ x: 300, y: 10 }, () => undefined);
+  expect(calls).toEqual(["offered file:///a", "dropped /a 300,10 own", "button 0 up"]);
 });

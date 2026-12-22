@@ -62,6 +62,7 @@ import { createLoopTrace, nearestVsync, type LoopWaitReason } from "./loop-trace
 import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
@@ -560,6 +561,9 @@ export interface StandaloneAppSpec {
    *  own windows). On macOS Yore does it itself, and
    *  `YORE_NATIVE_OS_DRAG=1` hands it back to measure AppKit's stall. */
   readonly osFrameGestures?: boolean;
+  /** The app's files are the machine's own, at their own paths (Linux): what
+   *  is dragged between programs is the files, not copies of them. */
+  readonly sharesFiles?: boolean;
   /** The native library wakes an idle loop when input arrives, on any
    *  runtime (Linux); the loop then does not poll for it. */
   readonly inputWakes?: boolean;
@@ -645,10 +649,21 @@ export async function runStandaloneApp(
       createExternalFileDrop({
         ...drop,
         mimeOf: (path) => mimeForName(basename(path)),
+        ...(spec.sharesFiles
+          ? {
+              paths: (paths, x, y, own) => drop.dropPaths(paths, x, y, !own),
+            }
+          : {}),
         unclaimed: (paths) => {
           for (const path of paths) spec.policy.open({ kind: "file", value: path });
         },
       }),
+    ...(spec.sharesFiles
+      ? {
+          dragPaths: (os, paths) =>
+            os.dragFiles(paths.map((path) => `${pathToFileURL(path).href}\r\n`).join("")),
+        }
+      : {}),
     onError: (error) => {
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);

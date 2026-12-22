@@ -5147,6 +5147,15 @@ pub unsafe extern "C" fn ys_host_files_export(
     })
 }
 
+/// Only Linux drags files by their place: elsewhere they leave as bytes.
+///
+/// # Safety
+/// Caller must pass valid pointers for the specified byte lengths (or null when empty).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_host_files_drag(h: u32, _list: *const u8, _bytes: usize) -> c_int {
+    main_autorelease(-1, || get_host(h).map(|_| 0))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_file_export_pending(h: u32) -> c_int {
     main_boundary(-1, || {

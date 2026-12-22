@@ -84,6 +84,7 @@ function setup() {
   const host = {
     presentationFrame,
     isPresented: () => presented,
+    isFrontmostAt: () => false,
     onPresentationChange: (_: unknown, fn: () => void) => {
       presentChange = fn;
       return () => {};
@@ -517,6 +518,7 @@ test("attention targets only the named window when multiple windows are open", a
   const host = {
     presentationFrame: () => () => {},
     isPresented: () => true,
+    isFrontmostAt: () => false,
     onPresentationChange: () => () => {},
     mountToplevel: mock((opts: { instanceKey: string }) => {
       const key = opts.instanceKey.replace(/^debian-/, "");

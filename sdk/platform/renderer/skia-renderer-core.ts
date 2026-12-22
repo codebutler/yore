@@ -47,7 +47,11 @@ import { SkiaRichText } from "./skia-rich-text.ts";
 import { RICH_TEXT_PROFILE_LOOKS } from "./rich-text-profiles.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
-import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
+import type {
+  ExternalDropFile,
+  FileDragSnapshot,
+  FileDropPoint,
+} from "./file-transfer-contract.ts";
 import {
   frameEdgeAt,
   WINDOW_RESIZE_GRIP,
@@ -8026,9 +8030,13 @@ export class SkiaWidgetRenderer
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
   exportFile?: (file: FileDragSnapshot) => boolean;
+  /** Where Yore's files are the machine's own: offers what is dragged to the
+   *  host at each move, to hand on as files that stay where they are. True
+   *  when the host took the drag. */
+  dragPaths?: (paths: readonly string[], x: number, y: number) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
   /** Where the external drop is, in its target root's coordinates. */
-  #externalPoint: { x: number; y: number } = { x: 0, y: 0 };
+  #externalPoint: FileDropPoint = { x: 0, y: 0 };
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;
   /** Optional host transport: where a point, in the coordinates a file
@@ -8041,11 +8049,20 @@ export class SkiaWidgetRenderer
   /** Host file drag ingress uses the same topmost retained roots and toolkit
    * target policy as internal dragging. Host paths never enter this renderer. */
   externalFileOver(x: number, y: number): boolean {
+    return this.#hostFilesOver(x, y, null);
+  }
+
+  /** `paths` when they are known, and the target may take them so. */
+  #hostFilesOver(
+    x: number,
+    y: number,
+    paths: { readonly paths: readonly string[]; readonly copy: boolean } | null,
+  ): boolean {
     const revision = ++this.#externalDropRevision;
     const previous = this.#externalDrop;
     this.#externalDrop = null;
     let owner: SkiaFileDragOwner | null = null;
-    let point = { x, y };
+    let point: FileDropPoint = { x, y };
     for (const tree of this.fileDragRoots?.() ?? []) {
       if (!this.#current(tree)) continue;
       const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
@@ -8067,19 +8084,21 @@ export class SkiaWidgetRenderer
     )
       previous.tree.events({ type: "file-drop-leave", id: previous.id });
     if (revision !== this.#externalDropRevision || !owner) return false;
+    if (paths) point = { ...point, modifiers: { alt: paths.copy } };
     this.#externalDrop = owner;
     this.#externalPoint = point;
     const response = owner.tree.events({
       type: "file-drop-over",
       id: owner.id,
-      paths: [],
+      paths: paths?.paths ?? [],
       point,
-      external: true,
+      external: paths === null,
     });
     if (revision !== this.#externalDropRevision || this.#externalDrop !== owner) return false;
     if (
       response.type !== "file-drop-over" ||
       !response.accepted ||
+      (paths !== null && response.effect === "none") ||
       !this.#fileDragOwnerCurrent(owner, "fileDropTarget")
     ) {
       this.#externalDrop = null;
@@ -8095,6 +8114,24 @@ export class SkiaWidgetRenderer
     this.#externalDrop = null;
     if (owner && this.#fileDragOwnerCurrent(owner, "fileDropTarget"))
       owner.tree.events({ type: "file-drop-leave", id: owner.id });
+  }
+
+  /** Drops the machine's own files on what takes files by path, as if they
+   *  were dragged from inside Yore; `copy` leaves them where they were. False
+   *  when nothing there does. */
+  dropPaths(paths: readonly string[], x: number, y: number, copy: boolean): boolean {
+    if (!paths.length || !this.#hostFilesOver(x, y, { paths, copy })) return false;
+    const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
+    const point = this.#externalPoint;
+    this.#externalDrop = null;
+    ++this.#externalDropRevision;
+    owner.tree.events({
+      type: "file-drop",
+      id: owner.id,
+      point,
+      drop: { type: "internal", paths },
+    });
+    return true;
   }
 
   /** Capture a one-shot target before asynchronous host file reads. Replaced
@@ -12683,6 +12720,14 @@ export class SkiaWidgetRenderer
         sample.y < 0 ||
         sample.x >= viewport.viewportWidth ||
         sample.y >= viewport.viewportHeight);
+    if (
+      sample.type === "move" &&
+      drag.paths.length &&
+      this.dragPaths?.(drag.paths, sample.x, sample.y)
+    ) {
+      if (owns()) this.#finishFileDrag(drag);
+      return true;
+    }
     if (outside && drag.exported && this.exportFile) {
       const exported = drag.exported;
       drag.exported = null;

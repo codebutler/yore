@@ -20,7 +20,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent};
+use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, NodeType};
 use smithay::backend::libinput::LibinputSessionInterface;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SeatEvent, Session};
@@ -578,6 +578,16 @@ fn required<T>(run: impl FnOnce(&mut Display) -> Result<T, String>) -> Result<T,
 /// Whether the desktop owns the display.
 pub fn is_open() -> bool {
     DISPLAY.with_borrow(Option::is_some)
+}
+
+/// The card the desktop draws with, as programs open it.
+pub fn device() -> Option<libc::dev_t> {
+    with(|display| {
+        let node = DrmNode::from_file(&display.state.gpu.gbm).ok()?;
+        let render = node.node_with_type(NodeType::Render);
+        Some(render.and_then(Result::ok).unwrap_or(node).dev_id())
+    })
+    .flatten()
 }
 
 /// The GL context current, with no screen to draw on.

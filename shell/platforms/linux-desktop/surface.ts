@@ -30,6 +30,9 @@ import {
   skiaKeyboardIngress,
   skiaPointerCursorAt,
 } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
+import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
@@ -74,6 +77,12 @@ export interface LinuxSurfaceSession {
   /** Hands on a key or a press, `route` being the desktop's own handling. */
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
   press(route: () => void): void;
+  release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  moved(at: { readonly x: number; readonly y: number }): void;
+  /** Hands files dragged over a program on to it. */
+  dragPaths(paths: readonly string[], x: number, y: number): boolean;
+  /** Whether something is dragged between programs. */
+  dragging(): boolean;
   dispose(): Promise<void>;
 }
 
@@ -91,6 +100,13 @@ export interface LinuxSurfaceHost {
   onGeometry(listener: () => void): () => void;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
+  /** Lets files go at a place on the desktop, as if dragged there from
+   *  outside it. */
+  drop(
+    paths: readonly string[],
+    at: { readonly x: number; readonly y: number },
+    own: boolean,
+  ): void;
   /** Hears the session leaving. */
   readonly onSuspend: (callback: () => void) => () => void;
 }
@@ -255,6 +271,24 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const geometryListeners = new Set<() => void>();
   const suspendListeners = new Set<() => void>();
   const awaitingFrame = new Set<{ after: number; done: () => void }>();
+  const externalDrop = createExternalFileDrop({
+    mimeOf: (path) => mimeForName(path.slice(path.lastIndexOf("/") + 1)),
+    over: (x, y) => host.renderer.externalFileOver(x, y),
+    accept: (x, y) => host.renderer.acceptExternalFileDrop(x, y),
+    paths: (paths, x, y, own) => host.renderer.dropPaths(paths, x, y, !own),
+    cancel: () => {
+      host.renderer.cancelExternalFileDrag();
+    },
+    onError: (error) => {
+      console.error("[linux-desktop] dropped files:", error);
+      notify(
+        `Could not take what was dropped: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    },
+  });
+  releases.push(() => {
+    void externalDrop.dispose();
+  });
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {
@@ -287,6 +321,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           awaitingFrame.add(waiting);
         });
       },
+      drop(paths, at, own) {
+        externalDrop.event(13, at.x, at.y, "");
+        for (const path of paths) externalDrop.event(15, at.x, at.y, path);
+        externalDrop.event(16, at.x, at.y, "", own ? 1 : 0);
+      },
       onSuspend(callback) {
         suspendListeners.add(callback);
         return () => {
@@ -296,6 +335,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     });
     const { signal } = session;
     const running = session;
+    host.renderer.dragPaths = (paths, x, y) => running.dragPaths(paths, x, y);
     const router = new DesktopInputRouter(
       host.inputRoots,
       running.windows,
@@ -339,7 +379,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       const route = () => {
         input.dispatch(event);
       };
+      if (kind === 2) running.moved(pointer);
       if (kind === 3) running.press(route);
+      else if (kind === 4) running.release({ x: pointer.x, y: pointer.y }, route);
       else if (kind === 6 || kind === 7) running.key(value(13), kind === 6, value(9) !== 0, route);
       else route();
     };
@@ -415,7 +457,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       }
       if (pointer.known && pointer.stale) {
         pointer.stale = false;
-        const shape = skiaPointerCursorAt(host, pointer.x, pointer.y) ?? "default";
+        const shape = running.dragging()
+          ? "grabbing"
+          : (skiaPointerCursorAt(host, pointer.x, pointer.y) ?? "default");
         cursor.apply(
           typeof shape === "string" && shape !== "none"
             ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)

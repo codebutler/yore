@@ -56,6 +56,11 @@ program that shows its contents apart from its window (Firefox, a desynchronized
 subsurface) can still have the two a frame or more apart: the window fits, and
 what is in it is cut off or short until its next picture.
 
+A Yore app never sizes itself for a maximize or its way back: its frame stays as
+large as its window until the desktop gives that another size
+(`native-window-host.ts`, `osFrameGestures`). `YORE_RESIZE_DEBUG=1` logs every
+size, place and picture of a resize, one line for each.
+
 SDL gives a window its next size only with the frame callback of its next frame,
 and asks an idle one for that frame (`SDL_EVENT_WINDOW_EXPOSED`): a Yore app
 answers with a whole frame although nothing in it changed (`awaited`,

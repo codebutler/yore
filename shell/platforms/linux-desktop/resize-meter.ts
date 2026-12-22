@@ -20,7 +20,7 @@ export interface ResizeMeter {
   drew(size: Size): void;
   /** The desktop shows a frame: `picture` in a window with room for `room`,
    *  while the pointer asks for `wanted`. */
-  shown(picture: Size, room: Size, wanted: Size): void;
+  shown(picture: Size, room: Size, wanted: Size, note?: string): void;
   stalled(): void;
   /** One line of what happened. */
   report(): string;
@@ -38,6 +38,9 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
   let stalls = 0;
   let last: Size | null = null;
   let jump = 0;
+  /** What the window showed, one after another. */
+  const sizes: string[] = [];
+  let lastStep = "";
   return {
     asked(size) {
       if (!told.has(key(size))) told.set(key(size), now());
@@ -47,7 +50,7 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
       const at = told.get(key(size));
       if (at !== undefined) took.push(now() - at);
     },
-    shown(picture, room, wanted) {
+    shown(picture, room, wanted, note = "") {
       frames++;
       if (last)
         jump = Math.max(
@@ -56,6 +59,10 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
           Math.abs(room.height - last.height),
         );
       last = room;
+      const step = `${key(room)}${note}`;
+      if (step !== lastStep && sizes.length < 80)
+        sizes.push(`+${String(Math.round(now() - started))} ${step}`);
+      lastStep = step;
       const off = Math.max(
         Math.abs(picture.width - room.width),
         Math.abs(picture.height - room.height),
@@ -74,6 +81,6 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
       `${String(wrong)} with the wrong picture (by up to ${String(Math.round(worst))} px), ` +
       `${String(pictures)} pictures, ${String(Math.round(middle(took)))} ms from size to picture ` +
       `(at most ${String(Math.round(Math.max(0, ...took)))}), window ${String(Math.round(middle(behind)))} px ` +
-      `behind the pointer (at most ${String(Math.round(Math.max(0, ...behind)))}), ${String(stalls)} stalls`,
+      `behind the pointer (at most ${String(Math.round(Math.max(0, ...behind)))}), ${String(stalls)} stalls; ${sizes.join(", ")}`,
   };
 }

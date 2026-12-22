@@ -165,6 +165,16 @@ ask for, and the frame changes in the same frame as the picture. The same drag
 has none wrong of 22, and what is left of the delay is an edge that trails the
 pointer.
 
+Counting has its own blind spot. Unmaximizing still jumped too far and came
+back, and my log swore it did not: every size in order, every picture the right
+number of pixels. It took a recording of the finished frames to see it. The
+window was still as large as the screen, the picture in it too, and in the
+picture's corner was the whole app, drawn at the small size it remembered. The
+app was resizing itself the moment its button was pressed, one frame before the
+desktop did. I had tested with the keyboard shortcut, which the desktop answers,
+and never with the button, which the app does. An app now stays as large as its
+window until it is told otherwise.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in

@@ -1047,6 +1047,40 @@ test("the OS's hit regions are read again when the frame changes, not every pump
   }
 });
 
+test("a window the OS zooms draws at the size it has until the OS gives it another", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    const small = { width: a.frame().width, height: a.frame().height };
+    const size = () => ({ width: a.frame().width, height: a.frame().height });
+    const zoomed = { width: 1200, height: 700 };
+    const resized = async (next: typeof small) => {
+      os.rect = { ...os.rect, ...next };
+      os.revision++;
+      await s.settle();
+    };
+    // Its own Maximize button: the OS has not answered.
+    toggleMaximize(a);
+    await s.settle();
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect({ frame: size(), os: os.rect }).toMatchObject({ frame: small, os: small });
+    await resized(zoomed);
+    expect(size()).toEqual(zoomed);
+    // And back: not at the size it remembers before the window has it.
+    toggleMaximize(a);
+    await s.settle();
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect({ frame: size(), os: os.rect }).toMatchObject({ frame: zoomed, os: zoomed });
+    await resized(small);
+    expect(size()).toEqual(small);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a window that cannot resize gets a fixed OS window with no resize regions", async () => {
   const s = standalone({ osFrameGestures: true });
   try {
@@ -1443,12 +1477,19 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
     zoom();
     await s.settle(400);
     expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
-    // Yore's restore: the OS window unzooms back where it was.
+    // Yore's restore: the OS unzooms its window back where it was.
     toggleMaximize(a);
     await s.settle(400);
     expect(windowSystem(a).frameState().maximized).toBe(false);
     expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
-    expect(osA.rect).toEqual(before);
+    // Its size is the OS's to change: Yore asks for none and keeps the frame.
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.rect = { ...before };
+    osA.osResize(before.width, before.height);
+    s.native.push(osA, 28, { 2: before.x, 3: before.y });
+    await s.settle(400);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
 
     // The OS zooms it (the green button, a titlebar double-click): Yore
     // follows, and asks nothing back.
@@ -1473,6 +1514,16 @@ test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and
       y: USABLE.y + Math.round(tiled.top),
       width: Math.ceil(tiled.width),
     });
+    // From the whole screen too: the half is Yore's own size, not the OS's.
+    toggleMaximize(a);
+    await s.settle(400);
+    zoom();
+    await s.settle(400);
+    snapWindow(a, "right");
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(Math.abs(a.frame().width - USABLE.width / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs(osA.rect.x - USABLE.width / 2)).toBeLessThanOrEqual(2);
   } finally {
     s.dispose();
   }

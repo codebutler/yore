@@ -375,7 +375,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const wobble of this.#wobbles)
       if (wobble.trees.some((tree) => trees.includes(tree))) this.#endWobble(wobble);
     for (const run of Array.from(this.#runs))
-      if (run.trees.some((tree) => trees.includes(tree))) this.#finish(run, false);
+      if (run.trees.some((tree) => trees.includes(tree)))
+        this.#finish(run, false, spec.kind === "morph" ? trees : []);
     return new Promise((resolve) => {
       const run: Run = {
         ...spec,
@@ -570,13 +571,16 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     }
     if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
-  #finish(run: Run, played: boolean): void {
+  /** `onward`: windows another morph takes over. They stay where this one
+   *  left them, and that one starts there. */
+  #finish(run: Run, played: boolean, onward: readonly SkiaTree[] = []): void {
     if (!this.#runs.delete(run)) return;
     this.#planned = null;
     const errors: unknown[] = [];
     // A morph leaves its interpolated geometry on the tree between frames;
     // the window takes its own geometry back when the morph ends.
-    for (const tree of run.morph.keys()) {
+    for (const tree of run.kind === "morph" ? run.trees : []) {
+      if (onward.includes(tree)) continue;
       tree.effectGeometry = null;
       tree.pacer?.end();
       try {
@@ -1006,6 +1010,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         const from = new Map(run.trees.map((tree) => [tree, tree.rect(tree.scene.rootId)]));
         const apply = run.apply;
         run.apply = undefined;
+        // Left where another morph had brought it (`#finish`).
+        for (const tree of run.trees) tree.effectGeometry = null;
         apply?.();
         // The destination is laid out now, synchronously even for a window
         // whose layout runs in a worker, and kept: every frame then lays out

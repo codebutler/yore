@@ -457,6 +457,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     else maximizeWindow(win);
   }
 
+  /** The geometry animation each window is in, the last one started. */
+  const morphs = new WeakMap<Window, object>();
   function morphGeometry(win: Window, apply: () => void, front = false): void {
     const registration = windowSystem.registration(win);
     if (!registration?.current()) return;
@@ -466,7 +468,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       if (front && current()) bringToFront(win, windowSystem);
       return;
     }
+    // One that turns the window back ends the one before it, which is not to
+    // say that the window has arrived.
+    const own = {};
+    morphs.set(win, own);
     const morphing = (on: boolean) => {
+      if (morphs.get(win) !== own) return;
       setAnimating(win, on);
       animationState(win).morphing = on;
     };

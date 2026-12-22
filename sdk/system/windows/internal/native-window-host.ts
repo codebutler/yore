@@ -1059,6 +1059,17 @@ export function createNativeWindowHost(
       if (osFrameGestures) {
         if (state.maximized) os.maximize();
         else os.restore();
+        // The OS sizes and places the window, in its own time: until then the
+        // frame is as large as the window still is. Drawn at the size it is
+        // to have, it would show that for a moment in a window of another
+        // size. Only a tile is a place of Yore's own.
+        if (windowAnimationState(win).snapRegion === null) {
+          record.pending = null;
+          const { width, height } = record.screen;
+          const frame = win.frame();
+          if (width > 0 && height > 0 && (frame.width !== width || frame.height !== height))
+            win.setGeometry({ width, height });
+        }
       } else if (state.maximized) {
         // A window that is not resizable is not zoomed by the OS: it takes
         // its display's usable area itself. Maximized again on its way back

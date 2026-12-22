@@ -168,6 +168,7 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** Its window is being resized, and follows what the program draws. */
   pace?: FramePace | undefined;
   meter?: ResizeMeter | undefined;
+  metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
   chrome?: WaylandSize;
   /** The window being made for it: an earlier one that comes late is not. */
@@ -515,10 +516,20 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const { chrome, meter } = top;
     if (!meter || !chrome) return;
     const room = { width: frame.width - chrome.width, height: frame.height - chrome.height };
-    meter.shown({ width, height }, room, top.pace?.wanted ?? room);
-    if (active || Math.abs(room.width - width) > 1 || Math.abs(room.height - height) > 1) return;
-    console.log(`${meter.report()} (${win.label()})`);
-    top.meter = undefined;
+    // Where it is, and the picture's pixels: more or fewer than its size has
+    // on this display, and it is stretched.
+    const [layer] = server.layers(top.id);
+    const px = layer ? `${String(layer.size.width)}x${String(layer.size.height)}` : "none";
+    const at = `@${String(Math.round(frame.left))},${String(Math.round(frame.top))}`;
+    meter.shown({ width, height }, room, top.pace?.wanted ?? room, `${at} of ${px}`);
+    clearTimeout(top.metering);
+    // What happens right after it counts too.
+    top.metering = setTimeout(() => {
+      if (disposed || toplevels.get(top.id) !== top) return;
+      if (resizing(top) || host.isMorphing(win)) return;
+      console.log(`${meter.report()} (${win.label()})`);
+      top.meter = undefined;
+    }, 700);
   }
 
   /** Shows its picture as large as it was drawn, whatever size its window is

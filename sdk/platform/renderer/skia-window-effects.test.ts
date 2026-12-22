@@ -361,6 +361,75 @@ test("a paced window's animation takes no leap while its program draws", () => {
   }
 });
 
+test("an animation that turns back goes on from where the window is", async () => {
+  const win = new Window({
+    frame: { name: "turning", noTitlebar: true, left: 0, top: 0, width: 100, height: 100 },
+  });
+  const view = mountTree(100, 100, win);
+  win.reveal(false);
+  view.tree.noteShown(false);
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  const to = (size: number) =>
+    effects.morphResize(win.frameId(), () => {
+      win.setGeometry({ width: size, height: size });
+    });
+  let ended = 0;
+  view.tree.pacer = {
+    frame: (wanted) => ({ frame: wanted, waiting: false }),
+    end: () => void ended++,
+  };
+  const width = () => view.tree.rect(win.frameId()).width;
+  try {
+    paint();
+    const first = to(50);
+    paint();
+    for (const now of [16, 32, 48, 64, 80, 96, 112, 128]) {
+      clock.now = now;
+      paint();
+    }
+    const there = width();
+    expect(there).toBeGreaterThan(50);
+    expect(there).toBeLessThan(100);
+    void to(100);
+    await first;
+    // Not at the end of the way it left, before or after the next frame.
+    expect({ width: width(), ended }).toEqual({ width: there, ended: 0 });
+    paint();
+    let last = width();
+    expect(Math.abs(last - there)).toBeLessThan(5);
+    while (effects.animating) {
+      clock.now += 16;
+      paint();
+      expect(width()).toBeGreaterThanOrEqual(last);
+      last = width();
+      expect(clock.now).toBeLessThan(2000);
+    }
+    expect({ width: width(), ended, own: view.tree.effectGeometry }).toEqual({
+      width: 100,
+      ended: 1,
+      own: null,
+    });
+    // One that never starts leaves nothing of the way behind.
+    void to(50);
+    paint();
+    clock.now += 60;
+    paint();
+    void to(100);
+    effects.dispose();
+    expect(view.tree.effectGeometry).toBeNull();
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
 test("every run kind is held as a run and reads full while queued and running", async () => {
   const target = { left: 0, top: 90, width: 10, height: 10 };
   // A row returns a promise only for its own assertions, awaited before the

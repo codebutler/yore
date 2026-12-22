@@ -26,6 +26,8 @@ type BootMessage = {
   framePort?: MessagePort;
   vfsSab: SharedArrayBuffer;
   vfsDebug?: boolean;
+  /** localStorage["yore.executor.bootDebug"]="1": time the engine's load. */
+  bootDebug?: boolean;
   scrapText?: string;
   args: string[];
   idbfsDir: string;
@@ -148,7 +150,16 @@ async function boot(msg: BootMessage) {
   // mac-volume servicer over `msg.vfsSab`. This replaces the retired pc_vfs C
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
+  const bootStarted = performance.now();
+  const bootStage = (stage: string) => {
+    if (msg.bootDebug)
+      self.postMessage({
+        type: "log",
+        text: `[executor-boot] worker ${stage} +${(performance.now() - bootStarted).toFixed(0)} ms`,
+      });
+  };
   const factory = await loadExecutorFactory();
+  bootStage("glue loaded");
 
   // One futex client serves every mount; a per-mount wrapper turns VFSFS's
   // mount-relative paths back into the full guest paths ("/mac/...", "/ext/...")
@@ -172,14 +183,20 @@ async function boot(msg: BootMessage) {
     (...args: A): R => {
       try {
         const result = run(...args);
-        console.log(`[yore-vfs] ${op} ${args[0]} -> ${describe(result)}`);
+        const early = vfsClient.lastRound?.earlyWakes ?? 0;
+        const wakes = early > 0 ? ` (${String(early)} early wakes)` : "";
+        console.log(`[yore-vfs] ${op} ${args[0]} -> ${describe(result)}${wakes}`);
         return result;
       } catch (error) {
         const fields: unknown =
           error !== null && (typeof error === "object" || typeof error === "function")
             ? Reflect.get(error, "code") || Reflect.get(error, "errno")
             : undefined;
-        console.warn(`[yore-vfs] ${op} ${args[0]} !! ${String(fields ?? error)}`);
+        const round = vfsClient.lastRound;
+        const seen = round
+          ? ` (round op ${String(round.op)}: ${String(round.earlyWakes)} early wakes, status ${String(round.status)}, ${String(round.bytes.length)}b ${JSON.stringify(new TextDecoder().decode(round.bytes.subarray(0, 64)))})`
+          : "";
+        console.warn(`[yore-vfs] ${op} ${args[0]} !! ${String(fields ?? error)}${seen}`);
         throw error;
       }
     };
@@ -223,17 +240,9 @@ async function boot(msg: BootMessage) {
       stat: (p) => rawClient.stat(full(p)),
       list: (p) => rawClient.list(full(p)),
       read: (p, off, len) => rawClient.read(full(p), off, len),
-      // Chunk under the ring's data capacity: a single guest write() can be
-      // arbitrarily large, but one futex round carries at most `capacity`
-      // bytes (SyncVfsClient.write throws EMSGSIZE over it).
+      // A guest write() of any size: SyncVfsClient.write splits it into rounds.
       write: (p, off, bytes) => {
-        const cap = Math.max(1, vfsClient.capacity);
-        if (bytes.length <= cap) {
-          rawClient.write(full(p), off, bytes);
-          return;
-        }
-        for (let i = 0; i < bytes.length; i += cap)
-          rawClient.write(full(p), off + i, bytes.subarray(i, Math.min(i + cap, bytes.length)));
+        rawClient.write(full(p), off, bytes);
       },
       truncate: (p, size) => {
         rawClient.truncate(full(p), size);
@@ -338,6 +347,16 @@ async function boot(msg: BootMessage) {
       self.postMessage({ type: "scrap-put", text });
     },
     pcGetScrapText: () => scrapText,
+    // The runtime starts main() once its run dependencies (the pthread
+    // pool loading, the IDBFS restore, the appearance seed, the servicers
+    // handshake) reach zero: a boot that stops short stops here.
+    ...(msg.bootDebug
+      ? {
+          monitorRunDependencies: (left: number) => {
+            bootStage(`run dependencies left: ${String(left)}`);
+          },
+        }
+      : {}),
     // Guest OS exited itself (Browser File ▸ Quit → ExitToShell). The patched
     // glue calls Module.onExit on any exit; the boot-time PROXY_TO_PTHREAD
     // stub exit fires DURING the factory call, before `booted` — filter it.
@@ -351,6 +370,7 @@ async function boot(msg: BootMessage) {
 
   module = executorModule(await factory(config));
   booted = true;
+  bootStage("engine instantiated");
 
   // Periodic pref flush (cheap: IDBFS diffs mtimes).
   syncTimer = setInterval(() => {

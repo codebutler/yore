@@ -637,8 +637,22 @@ export function createExecutorDriver(
       // importScripts(). Spawned classic, as it was from #971 until now, the
       // browser refuses to parse it ("Cannot use import statement outside a
       // module") and the engine never starts.
+      // localStorage["yore.executor.bootDebug"]="1" → `[executor-boot]`
+      // lines timing each stage from the worker's spawn to the first guest
+      // window or frame: where a slow or stuck boot spends its time (the iOS
+      // desktop's ahead-of-time executable interprets any wasm not in its
+      // image, ~30× slower).
+      const bootDebug = debugFlag("yore.executor.bootDebug");
+      const spawned = performance.now();
+      const bootStage = (stage: string) => {
+        if (bootDebug)
+          console.log(`[executor-boot] ${stage} +${(performance.now() - spawned).toFixed(0)} ms`);
+      };
+      let firstFrame = true;
+      let firstWindow = true;
       const w = new Worker(new URL("./executor-worker.ts", import.meta.url), { type: "module" });
       worker = w;
+      bootStage("worker spawned");
 
       let bootResolve!: () => void;
       let bootReject!: (e: Error) => void;
@@ -655,18 +669,30 @@ export function createExecutorDriver(
         const m = e.data;
         switch (m.type) {
           case "rings":
+            bootStage("rings (preRun)");
             // preRun handshake: map the MacTCP futex ring (the /yore servicer
             // was created before the worker spawned), then release main().
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });
             break;
           case "frame":
+            if (firstFrame) bootStage("first frame");
+            firstFrame = false;
             if (canvasEl) commitCanvasWorkerFrame(canvasEl);
             break;
           case "ready":
+            bootStage("ready");
             if (rootless) {
               sabModule = makeSabModule(m.sab, m.table, m.inputRing);
-              compositor = createRootlessCompositor(sabModule, { group, appLabel, appIcon });
+              compositor = createRootlessCompositor(sabModule, {
+                group,
+                appLabel,
+                appIcon,
+                onWindowMounted: (title) => {
+                  if (firstWindow) bootStage(`first window "${title}"`);
+                  firstWindow = false;
+                },
+              });
               compositor.start();
             }
             bootResolve();
@@ -712,6 +738,7 @@ export function createExecutorDriver(
         mounts: mountPrefixes(),
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
         vfsDebug: debugFlag("yore.executor.vfsDebug"),
+        bootDebug,
         scrapText: getClipboardText(),
       };
       let canvasTransfer: ReturnType<typeof transferCanvasToWorker> | null = null;

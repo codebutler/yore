@@ -112,7 +112,6 @@ test("a source outside the list does not make it stale", () => {
   write(join(checkout, "scripts/native/bun-ios/probe.ts"), "// not linked in");
   // yore-native's macOS-only modules are not compiled into an iOS template.
   write(join(checkout, "sdk/platform/native/yore-native/src/macos/menu_bar.rs"), "edited");
-  write(join(checkout, "sdk/platform/native/yore-native/src/pdfkit.rs"), "edited");
   expect(checkTemplate(template, checkout).current).toBe(true);
   // The build script holds the features and flags: editing it does.
   write(join(checkout, "scripts/native/bun-ios/build-natives.sh"), "# features input,skia,rtc");

@@ -21,6 +21,8 @@ mkdir -p "$native/lib"
 
 sdl() {
   local version=3.4.16
+  mkdir -p "$cache/dl"
+  [ -f "$cache/dl/SDL3-$version.tar.gz" ] || curl -fsSL "https://github.com/libsdl-org/SDL/releases/download/release-$version/SDL3-$version.tar.gz" -o "$cache/dl/SDL3-$version.tar.gz"
   echo "7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68  $cache/dl/SDL3-$version.tar.gz" | sha256sum -c -
   mkdir -p "$native/src"
   tar -xf "$cache/dl/SDL3-$version.tar.gz" -C "$native/src"
@@ -36,6 +38,7 @@ sdl() {
 yoga() {
   local revision=f42d532527974a4504e644f6836946ad108d4133
   local archive="$cache/dl/yoga-$revision.tar.gz" source="$native/src/yoga-$revision"
+  mkdir -p "$cache/dl"
   [ -f "$archive" ] || curl -fsSL "https://codeload.github.com/react/yoga/tar.gz/$revision" -o "$archive"
   echo "e517cb487891b49bfc2b4801eb13e737c8ecff14a3e56a9a8f39b4ac30ce3297  $archive" | sha256sum -c -
   mkdir -p "$native/src"

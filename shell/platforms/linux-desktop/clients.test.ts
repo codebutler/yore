@@ -410,7 +410,35 @@ test("a program's window joins its group whenever it comes, and again when it co
   appear(3, 1);
   await make();
   expect(calls.filter((call) => call.startsWith("group"))).toEqual([
-    "group wayland-1 g",
-    "group wayland-2 g",
+    "group wayland-1 program/g",
+    "group wayland-2 program/g",
   ]);
+});
+
+test("a press on one program's window moves no other's, and its group is its own", async () => {
+  const { calls, say, appear, make, clients, pointers } = rig();
+  const place = {
+    name: "Main",
+    group: "g",
+    lead: true,
+    dockTo: null,
+    side: "bottom",
+    align: "start",
+    fitHeight: false,
+    fitWidth: false,
+  } as const;
+  for (const id of [1, 2]) {
+    appear(id, id);
+    say({ type: "title", id, title: "Main" });
+    clients.group(id, "Main", place);
+    await make();
+  }
+  const [first, second] = calls.filter((call) => call.startsWith("group"));
+  expect(first).toBe("group wayland-1 program/g");
+  expect(second).toBe("group wayland-2 program/g/2");
+  pointers.get("wayland-1")?.({ phase: "down", pointerId: 7, button: 0, clientX: 5, clientY: 5 });
+  say({ type: "move", id: 2 }, { type: "resize", id: 2, edges: 1 });
+  expect(calls.filter((call) => call.startsWith("drag"))).toEqual([]);
+  say({ type: "move", id: 1 });
+  expect(calls.filter((call) => call.startsWith("drag"))).toEqual(["drag wayland-1 7 5,5"]);
 });

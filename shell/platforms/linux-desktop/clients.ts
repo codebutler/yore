@@ -112,6 +112,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   bound: boolean;
   /** It was put in its program's group of windows. */
   grouped?: boolean;
+  /** That group, by the name the desktop knows it by. */
+  group?: string;
   fullscreen: { readonly frame: WaylandRect; readonly maximized: boolean } | null;
   /** The state and size the program was last told. */
   told: string;
@@ -303,6 +305,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The press on a program's window that is not over: where, by which
    *  pointer, and its button. */
   let held: {
+    readonly id: number;
     readonly pointerId: number;
     readonly x: number;
     readonly y: number;
@@ -371,6 +374,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (sample.phase === "down") {
         pressed = id;
         held = {
+          id,
           pointerId: sample.pointerId,
           x: sample.clientX,
           y: sample.clientY,
@@ -454,8 +458,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const place = groups.get(top.pid)?.get(top.title.trim());
       if (!top.win || top.grouped || !place) continue;
       top.grouped = true;
+      const { app } = options.identify(top.appId, top.pid);
+      // A group is one process's: no other program joins it by its name.
+      const own = `${app}/${place.group}`;
+      const taken = [...toplevels.values()].some(
+        (each) => each.group === own && each.pid !== top.pid,
+      );
+      top.group = taken ? `${own}/${String(top.pid)}` : own;
       host.setTaskButtonHidden(top.win, !place.lead);
-      host.joinGroup(top.win, place);
+      host.joinGroup(top.win, { ...place, group: top.group });
     }
   }
 
@@ -956,8 +967,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "move":
       case "resize": {
         // A program slow to answer may ask once the button is up again:
-        // nothing would end the move.
-        if (!held || !top.win || top.fullscreen || host.frameState(top.win).maximized) return;
+        // nothing would end the move. And only for a press on that window: one
+        // on another program's is not this one's to take.
+        if (held?.id !== top.id || !top.win || top.fullscreen || host.frameState(top.win).maximized)
+          return;
         if (event.type === "move") {
           host.beginDrag(top.win, held.pointerId, held.x, held.y);
           // The pointer is the desktop's now, its release too.

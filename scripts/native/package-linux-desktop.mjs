@@ -1,0 +1,206 @@
+// Builds the whole of Yore for Linux into a file tree a package holds:
+//   bun scripts/native/package-linux-desktop.mjs --out <root> [--jobs <n>] [--keep]
+//
+//   usr/bin/               yore-session, yore-compositor, yore-netd, yore-<app>
+//   usr/lib/yore/          Bun, the native libraries, the apps, the desktop
+//   usr/share/, etc/       the session, the apps' .desktop files and icons, PAM
+//
+// The native libraries come from $YORE_LINUX_CACHE (build-skia.sh and
+// build-natives.sh). --keep packs a tree that is built already.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const LINUX = join(repository, "scripts/native/linux");
+/** Apps bundled by one process, which holds each one's whole graph. */
+const APPS_AT_A_TIME = 6;
+
+/** @param {string} command
+ * @param {readonly string[]} args
+ * @returns {Promise<void>} */
+function run(command, args) {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: repository, stdio: "inherit" });
+    child.once("error", fail);
+    child.once("close", (code, signal) => {
+      if (code === 0) done();
+      else fail(new Error(`${command} ${args.join(" ")} ended with ${String(code ?? signal)}`));
+    });
+  });
+}
+
+/** Every file below `folder` (a link is one).
+ * @param {string} folder
+ * @returns {string[]} */
+function filesIn(folder) {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => join(entry.parentPath, entry.name));
+}
+
+/** The program without its comments and indentation. Names are kept, so a
+ *  trace from a user's machine still says where it was.
+ * @param {string} source */
+export function packProgram(source) {
+  return new Bun.Transpiler({
+    loader: "js",
+    target: "bun",
+    minifyWhitespace: true,
+    deadCodeElimination: false,
+    treeShaking: false,
+  }).transformSync(source);
+}
+
+/** Packs the programs below `folders`; those that are the same are one file.
+ * @param {readonly string[]} folders
+ * @returns {{ programs: number, files: number, before: number, after: number }} */
+export function packPrograms(folders) {
+  /** @type {Map<string, string>} */
+  const packed = new Map();
+  let programs = 0;
+  let before = 0;
+  let after = 0;
+  for (const file of folders.flatMap(filesIn).sort()) {
+    if (!file.endsWith(".mjs") || !lstatSync(file).isFile()) continue;
+    const source = readFileSync(file, "utf8");
+    const text = packProgram(source);
+    const hash = createHash("sha256").update(text).digest("hex");
+    const next = `${file}.new`;
+    const same = packed.get(hash);
+    rmSync(next, { force: true });
+    if (same === undefined) {
+      writeFileSync(next, text, { mode: 0o644 });
+      packed.set(hash, file);
+      after += Buffer.byteLength(text);
+    } else linkSync(same, next);
+    renameSync(next, file);
+    programs++;
+    before += Buffer.byteLength(source);
+  }
+  return { programs, files: packed.size, before, after };
+}
+
+/** What is wrong with the tree: a link to nothing, an entry that starts
+ *  nothing, a part that is not there.
+ * @param {string} root
+ * @returns {string[]} */
+export function treeProblems(root) {
+  /** @type {string[]} */
+  const problems = [];
+  const bin = join(root, "usr/bin");
+  for (const file of filesIn(root)) {
+    if (!lstatSync(file).isSymbolicLink()) continue;
+    try {
+      if (!realpathSync(file).startsWith(realpathSync(root) + "/"))
+        problems.push(`${file} links out of the package`);
+    } catch {
+      problems.push(`${file} links to nothing`);
+    }
+  }
+  const applications = join(root, "usr/share/applications");
+  for (const name of existsSync(applications) ? readdirSync(applications) : []) {
+    if (!name.endsWith(".desktop")) continue;
+    const command = /^Exec=(\S+)/m.exec(readFileSync(join(applications, name), "utf8"))?.[1];
+    if (!command || !existsSync(join(bin, command.replace(/^\/usr\/bin\//, ""))))
+      problems.push(`${name} starts ${command ?? "nothing"}, which is not in the package`);
+  }
+  for (const part of [
+    "usr/bin/yore-session",
+    "usr/bin/yore-compositor",
+    "usr/bin/yore-netd",
+    "usr/lib/yore/bun",
+    "usr/lib/yore/yore-launch",
+    "usr/lib/yore/yore-pam-helper",
+    "usr/lib/yore/libyore-skia.so",
+    "usr/lib/yore/libyore-yoga.so",
+    "usr/lib/yore/libyore-rtc.so",
+    "usr/lib/yore/libyore-cast.so",
+    "usr/lib/yore/libyore-media.so",
+    "usr/share/wayland-sessions/yore.desktop",
+    "usr/share/xdg-desktop-portal/portals/yore.portal",
+    "usr/share/xdg-desktop-portal/yore-portals.conf",
+    "etc/pam.d/yore",
+  ])
+    if (!existsSync(join(root, part))) problems.push(`${part} is missing`);
+  return problems;
+}
+
+/** Installed size, a file with two names counted once.
+ * @param {string} root */
+function sizeOf(root) {
+  const seen = new Set();
+  let bytes = 0;
+  for (const file of filesIn(root)) {
+    const at = lstatSync(file);
+    if (!at.isFile() || seen.has(at.ino)) continue;
+    seen.add(at.ino);
+    bytes += at.size;
+  }
+  return bytes;
+}
+
+/** @param {readonly string[]} args */
+async function main(args) {
+  /** @param {string} name */
+  const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const out = option("--out");
+  if (!out) throw new Error("Expected --out <root>");
+  const root = resolve(out);
+  const jobs = Math.max(1, Number(option("--jobs") ?? 4));
+  const lib = join(root, "usr/lib/yore");
+  if (!args.includes("--keep")) {
+    if (existsSync(root) && readdirSync(root).length)
+      throw new Error(`${root} is not empty: a package holds only what is built now`);
+    mkdirSync(root, { recursive: true });
+    await run("bash", [join(LINUX, "stage-natives.sh"), root]);
+    const { packagedAppIds } = await import("./linux/build-apps.ts");
+    const ids = [...packagedAppIds(), "wap"];
+    const groups = Array.from({ length: Math.ceil(ids.length / APPS_AT_A_TIME) }, (_, index) =>
+      ids.slice(index * APPS_AT_A_TIME, (index + 1) * APPS_AT_A_TIME),
+    );
+    const library = ["--library", join(lib, "libyore-skia.so")];
+    const next = async () => {
+      for (let group = groups.shift(); group; group = groups.shift())
+        await run(process.execPath, [
+          join(LINUX, "build-apps.ts"),
+          "--out",
+          root,
+          ...library,
+          ...group,
+        ]);
+    };
+    await Promise.all(Array.from({ length: jobs }, next));
+    await run(process.execPath, [join(LINUX, "build-desktop.ts"), "--out", root]);
+  }
+  const packed = packPrograms([join(lib, "apps"), join(lib, "session")]);
+  const mega = (/** @type {number} */ bytes) => `${(bytes / 1e6).toFixed(0)} MB`;
+  console.log(
+    `[linux-package] ${String(packed.programs)} programs, ${String(packed.files)} different: ${mega(packed.before)} → ${mega(packed.after)}`,
+  );
+  const problems = treeProblems(root);
+  for (const file of readdirSync(lib).filter((name) => /\.so(\.|$)|^bun$/.test(name))) {
+    if (!statSync(join(lib, file)).isFile()) continue;
+    const { stdout } = spawnSync("ldd", [join(lib, file)], { encoding: "utf8" });
+    for (const line of stdout.split("\n"))
+      if (line.includes("not found")) problems.push(`${file}: ${line.trim()}`);
+  }
+  if (problems.length) throw new Error(`The package is not whole:\n  ${problems.join("\n  ")}`);
+  console.log(`[linux-package] ${mega(sizeOf(root))} installed`);
+}
+
+if (import.meta.main) await main(process.argv.slice(2));

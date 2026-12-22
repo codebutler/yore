@@ -1,0 +1,92 @@
+# Yore as a desktop environment: its Wayland compositor, its apps, each a
+# program of its own, and the session a login manager offers.
+#
+#   cd packaging/arch && makepkg -si
+#
+# It builds the checkout it is in. The native sources (Skia, SDL, Yoga,
+# libdatachannel) are fetched at pinned commits into $YORE_LINUX_CACHE, which
+# is kept: Skia takes the better part of an hour the first time.
+pkgname=yore-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Personal computing that turned out another way: a Wayland desktop and its apps"
+arch=(aarch64 x86_64)
+url="https://yore.computer/"
+license=(custom)
+depends=(
+  dbus
+  ffmpeg
+  fontconfig
+  fuse3
+  glibc
+  libgcc
+  libglvnd
+  libinput
+  libpipewire
+  libstdc++
+  libxkbcommon
+  mesa
+  pam
+  polkit
+  seatd
+  shared-mime-info
+  systemd
+  udisks2
+  wayland
+  xdg-desktop-portal
+  xdg-user-dirs
+)
+makedepends=(
+  bun
+  clang
+  cmake
+  curl
+  git
+  gn
+  lld
+  llvm
+  ninja
+  nodejs
+  pkgconf
+  python
+  rust
+  unzip
+  wayland-protocols
+)
+optdepends=(
+  'xwayland-satellite: X11 programs'
+  'xorg-xwayland: X11 programs'
+  'pipewire-pulse: sound'
+  'wireplumber: sound and screen sharing'
+  'networkmanager: Wi-Fi in the taskbar'
+  'upower: the battery in the taskbar'
+  'fcitx5: input methods'
+  'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
+  'greetd: a login screen'
+)
+# Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
+options=(!strip !debug)
+backup=(etc/pam.d/yore)
+
+_repository="$(cd "$startdir/../.." && pwd)"
+export YORE_LINUX_CACHE="${YORE_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/yore-linux}"
+export YORE_LINUX_BUN="${YORE_LINUX_BUN:-/usr/bin/bun}"
+
+pkgver() {
+  cd "$_repository"
+  printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  export JOBS="${JOBS:-$(nproc)}"
+  cd "$_repository"
+  bun install --frozen-lockfile
+  mkdir -p "$YORE_LINUX_CACHE"
+  scripts/native/linux/build-skia.sh
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
+}
+
+package() {
+  cd "$_repository"
+  bun scripts/native/package-linux-desktop.mjs --out "$pkgdir"
+}

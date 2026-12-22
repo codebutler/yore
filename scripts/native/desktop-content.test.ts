@@ -54,7 +54,7 @@ test("a package that runs its workers from source keeps the TypeScript", () => {
   expect(content.some((path) => path.endsWith(".ts"))).toBe(false);
   const source = desktopContentFiles(tracked, { typescript: true });
   expect(source).toContain("shell/app-table.ts");
-  expect(source.some((path) => /\.test\.ts$/.test(path))).toBe(false);
+  expect(source.some((path) => path.endsWith(".test.ts"))).toBe(false);
 });
 
 test("declared content that is not tracked fails the build", () => {

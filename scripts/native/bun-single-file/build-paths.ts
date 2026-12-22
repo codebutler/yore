@@ -23,9 +23,10 @@ const GUEST_HOMES: readonly Readonly<{ home: string; reason: string }>[] = [
 ];
 
 // No boundary is asked for in front: Rust's strings run together, and a flag
-// (-L/private/tmp/x) names a path too.
+// (-L/private/tmp/x) names a path too. It ends at the first character that is not
+// printable ASCII, or that quotes or separates: " ' ` < > ( ) \ , ;
 const PATHS =
-  /\/(?:Users|home|private\/tmp|(?:private\/)?var\/folders)\/[A-Za-z0-9_.+@-][^\s"'`<>()\\,;\x00-\x1f\x7f-\xff]*/g;
+  /\/(?:Users|home|private\/tmp|(?:private\/)?var\/folders)\/[A-Za-z0-9_.+@-][!#-&*+\--:=?-[\]-_a-~]*/g;
 
 /** Every machine path in `text`, one per occurrence. */
 export function machinePaths(text: string): string[] {

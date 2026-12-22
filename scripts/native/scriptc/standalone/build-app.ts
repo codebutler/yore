@@ -519,6 +519,18 @@ export async function mainEntrySource(
       ].join("\n");
 }
 
+/** What a bundled worker's CommonJS modules see as `__dirname` and
+ *  `__filename`. A worker is bundled before the executable is compiled, and
+ *  Bun writes a module's own absolute path into the bundle for them
+ *  (canvaskit.cjs's shim reads both), in the workers bundled first and in
+ *  the executable's own graph, so every packaged executable carried the
+ *  build machine's checkout path. The executable's module root says the
+ *  same thing a compiled module's would, and nothing reads the files there. */
+export const RELOCATED_BUILD_PATHS: Readonly<Record<string, string>> = {
+  __dirname: JSON.stringify("/$bunfs/root"),
+  __filename: JSON.stringify("/$bunfs/root/index.js"),
+};
+
 /** Bundles the Bun build's Wren worker (bun-wren-worker.ts) into
  *  `<source>/wren-worker.mjs`. A worker is a realm of its own, so its entry
  *  sets the resource root before anything that reads it loads, as main.ts
@@ -544,6 +556,7 @@ export async function bundleBunWrenWorker(
     entrypoints: [entry],
     target: "bun",
     format: "esm",
+    define: RELOCATED_BUILD_PATHS,
     outdir: source,
     naming: "wren-worker.mjs",
     plugins: [compiledResourcePaths(repository, workers)],
@@ -587,6 +600,7 @@ export async function bundleBunPainterWorker(
     entrypoints: [entry],
     target: "bun",
     format: "esm",
+    define: RELOCATED_BUILD_PATHS,
     outdir: source,
     naming: "painter-worker.mjs",
     plugins: [compiledResourcePaths(repository, workers)],
@@ -635,6 +649,7 @@ export async function bundleBunModuleWorkers(
       entrypoints: [entry],
       target: "bun",
       format: "esm",
+      define: RELOCATED_BUILD_PATHS,
       outdir: source,
       naming: name,
       plugins: [compiledResourcePaths(root, workers)],
@@ -705,6 +720,7 @@ export async function bundleBunSvgRasterWorker(source: string) {
     entrypoints: [fileURLToPath(new URL("./svg-raster-worker.ts", import.meta.url))],
     target: "bun",
     format: "esm",
+    define: RELOCATED_BUILD_PATHS,
     outdir: source,
     naming: "svg-raster-worker.mjs",
   });
@@ -941,7 +957,12 @@ export async function compileWithBun(
     // (with enough of them, a directory above the checkout).
     root: source,
     target: "bun",
-    ...(embed ? { naming: { asset: EMBEDDED_ASSET_NAMING } } : {}),
+    // Compiling writes a CommonJS module's own path in too (canvaskit.cjs).
+    define: RELOCATED_BUILD_PATHS,
+    // A single executable also drops the bundler's per-module path comments:
+    // they are relative to the working directory, so each embedded resource
+    // carried the build's work directory (`// ../scratch/work/source/app/…`).
+    ...(embed ? { naming: { asset: EMBEDDED_ASSET_NAMING }, minify: { whitespace: true } } : {}),
     compile: {
       outfile: out,
       autoloadDotenv: false,

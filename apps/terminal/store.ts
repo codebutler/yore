@@ -43,6 +43,8 @@ export interface TerminalStore {
   getTab(id: string): TerminalTab | undefined;
   count(): number;
   ids(): string[];
+  /** Whether tabs run the user's own shell on this computer. */
+  readonly system: boolean;
   tabDefaults(): TabDefaults;
   setTabDefault(key: keyof TabDefaults, value: string): void;
 }
@@ -54,18 +56,19 @@ export interface TerminalStore {
  * closure) rather than from a module-level counter, per the no-module-state
  * app rule.
  */
-export function createTerminalStore(uid: string): TerminalStore {
+export function createTerminalStore(uid: string, system = false): TerminalStore {
   const tabs = signal<TerminalTab[]>([]);
   const activeId = signal<string | null>(null);
   let counter = 0;
 
   function tabDefaults(): TabDefaults {
-    return parseTabDefaults(readLocalStorage(DEFAULTS_KEY));
+    return system ? { shell: "system" } : parseTabDefaults(readLocalStorage(DEFAULTS_KEY));
   }
 
   return {
     tabs,
     activeId,
+    system,
     nextNumber: () => ++counter,
     mintId: (n) => `${uid}t${String(n)}`,
     reserveNumber: (n) => {

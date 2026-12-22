@@ -25,6 +25,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { openShSession } from "../../sdk/lib/sh/session.ts";
+import { openLoginShell } from "../../sdk/system/login-shell.ts";
 import { providerById, tabGlyph } from "./terminal-model.ts";
 import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
@@ -49,6 +50,12 @@ export interface ShellSession {
   write(bytes: Uint8Array): void;
   onData(fn: (bytes: Uint8Array) => void): void;
   resize(cols: number, rows: number): void;
+  /** Hears the shell end by itself; its tab then closes. */
+  onExit?(fn: () => void): void;
+  /** The folder it is in, for a shell that does not say it itself (OSC 7). */
+  cwd?(): string | null;
+  /** Whether a command is running in it. */
+  busy?(): boolean;
 }
 
 interface OpenerOpts {
@@ -65,6 +72,9 @@ async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
 }
 
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
+  system: ({ winsize, cwd, env }: OpenerOpts) =>
+    // The terminal it is told of must be one its programs know (terminfo).
+    promiseFrom(() => openLoginShell({ winsize, cwd, env: { ...env, TERM: "xterm-256color" } })),
   ash: openShSession,
   linux: async () => (await loadAppModule("linux")).openConsole?.(),
   remote: openRemoteTab,
@@ -115,6 +125,8 @@ export interface TerminalDriver {
   toggleFind(): void;
   activeShell(): string | undefined;
   activeCwd(): string | undefined;
+  /** How many tabs have a command running. */
+  busyTabs(): number;
   teardown(): void;
 }
 
@@ -131,6 +143,8 @@ interface TabHeavy {
   tab: TerminalTab;
   handleKey: (key: TerminalKey) => boolean;
   isActive: () => boolean;
+  /** Its shell ended by itself. */
+  ended: () => void;
   closed?: boolean;
 }
 
@@ -261,6 +275,9 @@ export function createTerminalDriver(
   function bindOwner(rec: TabHeavy): void {
     rec.handleKey = handleKey;
     rec.isActive = () => heavy.get(rec.id) === rec && store.activeId.get() === rec.id;
+    rec.ended = () => {
+      if (heavy.get(rec.id) === rec) closeTab(rec.id);
+    };
   }
 
   function adoptTab(detached: DetachedTab): void {
@@ -282,8 +299,8 @@ export function createTerminalDriver(
   }
 
   function activeCwd(): string | undefined {
-    const id = store.activeId.get();
-    return id ? heavy.get(id)?.cwd : undefined;
+    const rec = heavy.get(store.activeId.get() ?? "");
+    return rec?.session?.cwd?.() ?? rec?.cwd;
   }
 
   function activeShell(): string | undefined {
@@ -445,6 +462,10 @@ export function createTerminalDriver(
       }
       rec.session = session;
       session.onData((bytes) => rec.terminal.write(bytes));
+      // The window that has the tab by then closes it.
+      session.onExit?.(() => {
+        rec.ended();
+      });
       rec.terminal.fit();
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
     } catch (error) {
@@ -516,6 +537,7 @@ export function createTerminalDriver(
         tab,
         handleKey: () => true,
         isActive: () => false,
+        ended: () => {},
       };
       bindOwner(rec);
 
@@ -632,6 +654,7 @@ export function createTerminalDriver(
     toggleFind,
     activeShell,
     activeCwd,
+    busyTabs: () => [...heavy.values()].filter((rec) => rec.session?.busy?.()).length,
     teardown,
   };
 }

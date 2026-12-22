@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
+import { bindLinuxAppSeams } from "./linux-app/root.ts";
 import { bindMacosAppPlatform, bindStandaloneAppPlatform } from "./macos-app/bindings.ts";
 import { bindIosAppPlatform } from "./ios-app/bindings.ts";
 import type { StandalonePlatform } from "./unavailable.ts";
@@ -155,8 +156,13 @@ function bindStandaloneRoot(
   ...args: Parameters<typeof bindMacosAppPlatform>
 ): () => void {
   if (platform === "macos-app") return bindMacosAppPlatform(...args);
-  // run.ts binds the Linux app's: the shared ones, named for it.
-  if (platform === "linux-app") return bindStandaloneAppPlatform("linux-app", ...args);
+  // run.ts binds the Linux app's: the shared ones, named for it, then its own.
+  if (platform === "linux-app") {
+    const releases = [bindStandaloneAppPlatform("linux-app", ...args), bindLinuxAppSeams()];
+    return () => {
+      for (const release of releases.reverse()) release();
+    };
+  }
   return bindIosAppPlatform(...args, () => ({ width: 402, height: 874 }));
 }
 

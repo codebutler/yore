@@ -84,6 +84,9 @@ export interface PackagedAppRoot {
   readonly platformName: StandalonePlatform;
   /** What it presents the package as (the macOS app when absent). */
   readonly present?: StandaloneRoot;
+  /** Binds what this platform has that no other standalone one does;
+   *  returns its release. */
+  bind?(): () => void;
 }
 
 export async function runPackagedAppOn(
@@ -111,7 +114,9 @@ export async function runPackagedAppOn(
       }),
       identity,
     );
+    let unbindOwn: (() => void) | undefined;
     try {
+      unbindOwn = root.bind?.();
       await withPackagedWorkers(
         {
           bidi: createBidiWorker,
@@ -141,6 +146,7 @@ export async function runPackagedAppOn(
         },
       );
     } finally {
+      unbindOwn?.();
       unbind();
     }
   } finally {

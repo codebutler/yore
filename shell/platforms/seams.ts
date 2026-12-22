@@ -97,6 +97,19 @@ export const SEAMS = [
     },
   },
   {
+    seam: "bindPtyHost",
+    module: "sdk/platform/pty.ts",
+    // Where Yore's apps run on the user's own Linux, the Terminal runs their
+    // own shell. Elsewhere it asks `ptyHostBound()` and offers Yore's.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindPortableLinkBase",
     module: "sdk/platform/portable-link-base.ts",
     owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared", "linux-app": "shared" },

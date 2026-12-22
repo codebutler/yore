@@ -3,13 +3,21 @@
 // a Linux session has instead: the XDG folders and Trash, Yore's own file
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
+import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { join } from "node:path";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { bindPtyHost } from "../../../sdk/platform/pty.ts";
+import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
+
+/** What a Linux app has that no other standalone app does. */
+export function bindLinuxAppSeams(): () => void {
+  return bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost));
+}
 
 export function linuxAppRoot(
   folders: XdgFolders,
@@ -21,6 +29,7 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: join(folders.data, "yore/apps"),
     settings: join(folders.config, "yore"),
+    bind: bindLinuxAppSeams,
     present: {
       platformName: "linux-app",
       isApple: false,

@@ -16,9 +16,20 @@
 // hidden: no frame is drawn (iOS forbids GPU work there), and the app's
 // lifecycle reports it hidden.
 //
-// The run loop polls: each turn reads the window and its events and advances
-// the clock, which draws the frames the desktop scheduled. Idle, it polls at
-// the display's rate. (The macOS app's native idle wait has no iOS port.)
+// The run loop: each turn reads the window and its events and advances the
+// clock, which draws the frames the desktop scheduled. While something is
+// drawn (an animation, a frame owed) a turn runs every `BUSY_POLL_MS`. Idle,
+// the runtime sleeps in UIKit's run loop through the native idle wait
+// (native_loop.rs, the codebutler/bun fork's hook), as the macOS app does
+// under `YORE_NATIVE_LOOP=appkit`: a touch, a key or a system event ends the
+// wait at once, and so does work JavaScript schedules (a timer falling due,
+// a worker's message that schedules a frame, `scheduler.onSchedule`). A whole
+// turn still runs every `IDLE_TURN_MS` for what nothing announces. A runtime
+// without the hook (a stock Bun) polls every `IDLE_POLL_MS` instead, and says
+// so; `YORE_IOS_LOOP=poll` forces that, for a measurement A/B.
+//
+// `YORE_IOS_LOOP_DEBUG=1` prints a line a second: turns, busy turns, what
+// ended the idle sleeps, and the native wait's counters, as `[ios-loop]`.
 
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { loadCoreFontAssets, requireNativeFontRoles } from "../../../sdk/platform/font-assets.ts";
@@ -65,8 +76,11 @@ import { unavailable } from "../unavailable.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
+import type { RawInputSample } from "../../../sdk/platform/input.ts";
 import { createIosInput } from "./input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
+import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
+import type { NativeLoopWait } from "../../../sdk/platform/native/skia/objects.ts";
 
 /** The screen as the window last read it, for the mobile host's layout
  *  decision (bindings.ts). */
@@ -76,16 +90,25 @@ export interface IosScreenReport {
 
 type NativeSkia = ReturnType<typeof createNativeSkiaFromBindings>;
 
-/** The idle poll, ms: how soon a tap on a still screen is seen. */
+/** The idle poll without the native idle wait, ms: how soon a tap on a
+ *  still screen is seen. */
 const IDLE_POLL_MS = 16;
+/** With the native idle wait, the longest an idle loop sleeps before a
+ *  whole turn anyway, ms (what no wake announces: a start that failed). */
+const IDLE_TURN_MS = 250;
 /** A busy turn's wait, ms (the display's rate on every iPhone but ProMotion
  *  models, which then draw at 60 Hz). */
 const BUSY_POLL_MS = 8;
+/** A hidden app's turn, ms: it only watches for being shown again. */
+const HIDDEN_TURN_MS = 100;
 
 /** `YORE_IOS_LAYOUT_DEBUG=1` logs the screen, the safe area, the working
  *  area and each window's frame whenever the geometry changes, as
  *  `[ios-layout]`. */
 const LAYOUT_DEBUG = process.env["YORE_IOS_LAYOUT_DEBUG"] === "1";
+/** `YORE_IOS_LOOP=poll`: no native idle wait (the A/B's control). */
+const POLL_LOOP = process.env["YORE_IOS_LOOP"] === "poll";
+const LOOP_DEBUG = process.env["YORE_IOS_LOOP_DEBUG"] === "1";
 /** `YORE_IOS_INPUT_DEBUG=1` also traces each change of the text-input
  *  session the turn asks for: active or not, and its keyboard traits. */
 const TEXT_INPUT_DEBUG = process.env["YORE_IOS_INPUT_DEBUG"] === "1";
@@ -110,6 +133,10 @@ export interface IosSurfaceSession {
   /** The OS asked the app to quit: settles once the session has handled it. */
   requestQuit(): Promise<unknown>;
   dispose(): Promise<void>;
+  /** Whether the input just reported was taken by what it woke (the
+   *  desktop's screensaver and its dismiss guard): it is then not routed on.
+   *  A session with no takeover leaves it out. */
+  inputShielded?(): boolean;
 }
 
 /** What the surface gives the session it starts. */
@@ -130,6 +157,9 @@ export interface IosSurfaceHost {
     readonly hidden: () => boolean;
     readonly onChange: (callback: (hidden: boolean) => void) => () => void;
   };
+  /** Hears every touch, pointer, wheel and key before it is routed, for
+   *  the session's input observers (sdk/platform/input.ts). */
+  readonly onInput: (callback: (sample: RawInputSample) => void) => () => void;
 }
 
 export type IosSessionStarter = (host: IosSurfaceHost) => Promise<IosSurfaceSession>;
@@ -196,6 +226,7 @@ export function presentIosPackage(
       preferences: host.preferences,
       onSuspend: host.onSuspend,
       visibility: host.visibility,
+      input: host.onInput,
     });
     return {
       windows: session.windows,
@@ -224,6 +255,10 @@ export async function presentIosSurface(
   const assets = assetService(readAsset);
   // SDL's UIKit window always fills the screen; the size asked for is moot.
   const peer = native.createWindow(390, 844);
+  // The idle wait wakes the run loop's sleep; installed once SDL is up.
+  const wake = createLoopWake();
+  const woken: WakeReason = { reason: null };
+  const idleWait = POLL_LOOP ? null : installIdleWait(native, wake, woken);
   try {
     let status = peer.poll();
     screen.set(status.geometry.geometry);
@@ -245,6 +280,9 @@ export async function presentIosSurface(
           assets,
           preferences,
           restart,
+          wake,
+          woken,
+          idleWait,
         });
         status = result.status;
         if (!restart.signal.aborted) return;
@@ -253,6 +291,7 @@ export async function presentIosSurface(
       preferences.dispose();
     }
   } finally {
+    idleWait?.close();
     peer.dispose();
     scheduler.dispose();
     keyboard.dispose();
@@ -278,11 +317,47 @@ interface SurfaceRun {
   readonly preferences: ReturnType<typeof createAppearancePreferences>;
   /** Aborted by a fault's Restart: the session ends and a new one starts. */
   readonly restart: AbortController;
+  /** The run loop's sleep, woken early by input and scheduled work. */
+  readonly wake: LoopWake;
+  /** What ended the loop's last sleep, for the trace. */
+  readonly woken: WakeReason;
+  /** The native idle wait, or null when the loop polls. */
+  readonly idleWait: NativeLoopWait | null;
+}
+
+/** What woke the run loop's sleep first, until the loop clears it. */
+interface WakeReason {
+  reason: "schedule" | "input" | null;
+}
+
+/** What woke the loop, read after the sleep: a function call, so the reset
+ *  before the sleep does not narrow it (the wake callbacks set it). */
+function wokenBy(woken: WakeReason): "schedule" | "input" | "timer" {
+  return woken.reason ?? "timer";
+}
+
+/** The native idle wait, or null (said why) when the runtime has none. */
+function installIdleWait(
+  native: NativeSkia,
+  wake: LoopWake,
+  woken: WakeReason,
+): NativeLoopWait | null {
+  try {
+    const wait = native.installLoopWait(() => {
+      woken.reason ??= "input";
+      wake.wake();
+    });
+    console.error("[ios-loop] idle: the runtime sleeps in UIKit's run loop");
+    return wait;
+  } catch (error) {
+    console.error(`[ios-loop] polling: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
 }
 
 /** One session on the window, until the app quits or a fault restarts it. */
 async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }> {
-  const { native, peer, scheduler, keyboard, preferences, restart } = run;
+  const { native, peer, scheduler, keyboard, preferences, restart, wake, woken, idleWait } = run;
   let status = run.status;
   // A present that found no drawable leaves the frame on the surface: the
   // next turn shows it again (drawNow), as the Bun desktop does.
@@ -405,6 +480,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
   let hidden = status.hidden;
   const visibilityListeners = new Set<(hidden: boolean) => void>();
   const suspendListeners = new Set<() => void>();
+  const inputListeners = new Set<(sample: RawInputSample) => void>();
   let focused = status.focused;
   let textInputAsked = "";
   const releases: Array<() => void> = [];
@@ -433,6 +509,12 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
           };
         },
       },
+      onInput(callback) {
+        inputListeners.add(callback);
+        return () => {
+          inputListeners.delete(callback);
+        };
+      },
     });
     const session = owner;
     // The safe area, reserved at each edge: a maximized window keeps out of
@@ -460,10 +542,24 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
     const input = createIosInput({
       router,
       admission,
+      // Frames and delays on the desktop's clock; the hold measured on real
+      // time (the clock is advanced once a turn, and capped after a sleep).
+      clock: {
+        now: () => performance.now(),
+        frame: (callback) => scheduler.frame(callback),
+        delay: (milliseconds, callback) => scheduler.delay(milliseconds, callback),
+      },
+      reducedMotion: () => preferences.read().reducedMotion,
       background: (x, y) => skiaDesktopBackgroundAt(host, x, y),
       capture(value) {
         peer.capture(value);
       },
+      observe(sample) {
+        for (const listener of Array.from(inputListeners))
+          if (inputListeners.has(listener)) listener(sample);
+      },
+      shielded: () => session.inputShielded?.() ?? false,
+      editing: () => host.renderer.editingTarget(),
       text(value) {
         if (focused) host.renderer.textInput(value);
       },
@@ -502,6 +598,24 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
     traceLayout("start");
     let traced = 0;
     let turns = 0;
+    // Work scheduled while the loop sleeps (a timer, a frame a worker's
+    // message asked for) and the session ending wake it.
+    releases.push(
+      scheduler.onSchedule(() => {
+        woken.reason ??= "schedule";
+        wake.wake();
+      }),
+    );
+    const wakeOnAbort = () => {
+      wake.wake();
+    };
+    restart.signal.addEventListener("abort", wakeOnAbort);
+    session.signal.addEventListener("abort", wakeOnAbort);
+    releases.push(() => {
+      restart.signal.removeEventListener("abort", wakeOnAbort);
+      session.signal.removeEventListener("abort", wakeOnAbort);
+    });
+    const loopTrace = LOOP_DEBUG ? createIosLoopTrace(idleWait) : null;
     stopTicker();
     let quit = false;
     while (!quit && !restart.signal.aborted && !session.signal.aborted) {
@@ -563,8 +677,30 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         advance();
       } else previousTime = performance.now();
       const due = scheduler.nextDue();
-      busy ||= due === 0;
-      await sleep(hidden ? 100 : busy ? BUSY_POLL_MS : Math.min(IDLE_POLL_MS, due ?? IDLE_POLL_MS));
+      // In the background nothing is drawn, so a frame stays due: that is no
+      // reason to spin. Turn slowly until iOS shows the app again (input
+      // still wakes the wait sooner).
+      if (hidden) {
+        loopTrace?.turn(false);
+        woken.reason = null;
+        const slept = performance.now();
+        await wake.sleep(HIDDEN_TURN_MS);
+        loopTrace?.slept(performance.now() - slept, wokenBy(woken));
+        continue;
+      }
+      // A frame the screen refused is owed: the next turn draws it.
+      busy ||= due === 0 || unshown;
+      loopTrace?.turn(busy);
+      if (busy) {
+        await sleep(BUSY_POLL_MS);
+        continue;
+      }
+      // Idle: sleep until woken (input, scheduled work) or the next timer.
+      const idleMs = idleWait ? IDLE_TURN_MS : IDLE_POLL_MS;
+      woken.reason = null;
+      const slept = performance.now();
+      await wake.sleep(Math.min(idleMs, due ?? idleMs));
+      loopTrace?.slept(performance.now() - slept, wokenBy(woken));
     }
     if (quit)
       await session.requestQuit().catch((error: unknown) => {
@@ -592,4 +728,58 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       }
     }
   }
+}
+
+/** `YORE_IOS_LOOP_DEBUG=1`: a line a second about the run loop. */
+function createIosLoopTrace(idleWait: NativeLoopWait | null) {
+  let turns = 0;
+  let busyTurns = 0;
+  let sleeps = 0;
+  let sleptMs = 0;
+  const ended = new Map<string, number>();
+  let previous = idleWait?.stats() ?? null;
+  let since = performance.now();
+  const flush = () => {
+    const now = performance.now();
+    const stats = idleWait?.stats() ?? null;
+    const delta =
+      stats && previous
+        ? {
+            waits: stats.waits - previous.waits,
+            input: stats.input - previous.input,
+            descriptor: stats.descriptor - previous.descriptor,
+            timeout: stats.timeout - previous.timeout,
+            refused: stats.refused - previous.refused,
+            installed: stats.installed,
+          }
+        : null;
+    console.error(
+      "[ios-loop]",
+      JSON.stringify({
+        ms: Math.round(now - since),
+        turns,
+        busy: busyTurns,
+        sleeps,
+        sleptMs: Math.round(sleptMs),
+        ended: Object.fromEntries(ended),
+        wait: delta,
+      }),
+    );
+    previous = stats;
+    since = now;
+    turns = busyTurns = sleeps = sleptMs = 0;
+    ended.clear();
+  };
+  return {
+    turn(busy: boolean) {
+      turns++;
+      if (busy) busyTurns++;
+      if (performance.now() - since >= 1000) flush();
+    },
+    slept(ms: number, reason: string) {
+      sleeps++;
+      sleptMs += ms;
+      ended.set(reason, (ended.get(reason) ?? 0) + 1);
+    },
+  };
 }

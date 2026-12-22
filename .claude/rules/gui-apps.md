@@ -909,7 +909,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   auto-hidden and floating alike) become ONE screen of tabs before the
   center, on SplitView's drill layout and its bars — a forward bar to the
   center, a back bar to the panels. A pick in a panel's list, tree or
-  sidebar goes to the center (`wirePicks`, shared with ListDetail), and
+  sidebar goes to the center (`wirePicks`, shared with ListDetail; in a
+  dock panel a tree's branch expands in place and only a leaf goes), and
   `show(id)` brings the panels screen with that panel in front. The
   arrangement is untouched and nothing is persisted; widening again puts
   the desktop arrangement back with the same live content. Pushpins, strips

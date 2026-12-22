@@ -881,9 +881,14 @@ export class DockLayout extends Widget {
     if (!entry) throw new Error(`no dock panel "${id}"`);
     for (const old of entry.host.childNodes) old.dispose();
     entry.host.replaceChildren([widget]);
-    const wired = wirePicks(entry.host, this.#pickWired, () => {
-      this.#phoneToCenter();
-    });
+    const wired = wirePicks(
+      entry.host,
+      this.#pickWired,
+      () => {
+        this.#phoneToCenter();
+      },
+      true,
+    );
     phoneDbg("content", id, wired, "new lists");
     return this;
   }
@@ -1839,9 +1844,14 @@ export class DockLayout extends Widget {
   #wirePanelPicks(): void {
     for (const entry of this.#panels.values()) {
       if (!entry.built) continue;
-      const wired = wirePicks(entry.host, this.#pickWired, () => {
-        this.#phoneToCenter();
-      });
+      const wired = wirePicks(
+        entry.host,
+        this.#pickWired,
+        () => {
+          this.#phoneToCenter();
+        },
+        true,
+      );
       phoneDbg("wire", entry.spec.id, wired, "new lists");
     }
   }

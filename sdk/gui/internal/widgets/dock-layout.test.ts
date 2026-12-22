@@ -53,6 +53,7 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
 }
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { Sidebar } from "./sidebar.ts";
+import { Tree } from "./tree.ts";
 import { Text } from "./text.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, menuOpening, sourceRows } from "../menu-tree.ts";
@@ -2729,6 +2730,34 @@ test("on a phone, a pick in a panel's sidebar opens the center", () => {
     const inbox = findAll(rail, (node) => node instanceof Box && node.getText() === "Inbox");
     press(env.renderer, requiredFixtureValue(inbox[0], "inbox row").id);
     expect(rail.getValue()).toBe("inbox");
+    expect(dock.getPhonePane()).toBe("center");
+  } finally {
+    mounted.dispose();
+    env.environment.dispose();
+  }
+});
+
+test("on a phone, a branch picked in a panel's tree opens in place; a leaf opens the center", () => {
+  const env = hostEnvironment(800);
+  const tree = new Tree()
+    .nodes([{ id: "guide", label: "Guide", children: [{ id: "intro", label: "Intro" }] }])
+    .expanded(["guide"]);
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["contents"]), dockCenter()], [160, 1])),
+  })
+    .panel({ id: "contents", title: "Contents", content: tree })
+    .center(new Box());
+  const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
+  try {
+    env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
+    const row = (label: string) =>
+      requiredFixtureValue(
+        tree.childNodes.find((node) => widgetKernel(node).state.semantics.label === label),
+        `${label} row`,
+      ).id;
+    press(env.renderer, row("Guide"));
+    expect(dock.getPhonePane()).toBe("panels");
+    press(env.renderer, row("Intro"));
     expect(dock.getPhonePane()).toBe("center");
   } finally {
     mounted.dispose();

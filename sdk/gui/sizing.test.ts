@@ -316,6 +316,11 @@ test("layout: a row holding a Fill ellipsis text keeps the controls after it in 
   const [barRect, copyRect] = laidOut(root, [bar, copy]);
   expect(barRect).toMatchObject({ w: 200 });
   expect(copyRect).toMatchObject({ x: 172, w: 28 });
+  // In a row that Hugs, the text Hugs too and keeps its whole line.
+  const hugged = new Text("x".repeat(10)).nowrap().ellipsis().widthSizing("fill");
+  const hugRow = new Box().flexRow().widthSizing("hug").child(hugged);
+  const column = new Box().flexCol().items("start").w(400).h(100).child(hugRow);
+  expect(laidOut(column, [hugRow])[0]).toMatchObject({ w: 100 });
 });
 
 test("A Fill web view has no content floor: its page scrolls inside it", () => {

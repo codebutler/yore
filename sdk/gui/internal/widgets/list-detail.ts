@@ -40,16 +40,27 @@ function findSelectionWidgets(
  * Calls `pick` whenever the user picks a row in a list, tree or sidebar
  * under `root` (a sidebar's pick of the row already picked included): on a
  * phone, a pick goes to what it opens. `wired` keeps a control from being
- * wired twice when its tree is scanned again.
+ * wired twice when its tree is scanned again. With `leavesOnly`, a tree's
+ * branch is not a pick (it opens in place): a navigation tree in a dock
+ * panel (Help's Contents) is browsed before anything is opened, where a
+ * list split's master tree (a registry's keys) shows each branch's detail.
  */
-export function wirePicks(root: WidgetNode, wired: WeakSet<WidgetNode>, pick: () => void): number {
+export function wirePicks(
+  root: WidgetNode,
+  wired: WeakSet<WidgetNode>,
+  pick: () => void,
+  leavesOnly = false,
+): number {
   let count = 0;
   for (const control of findSelectionWidgets(root)) {
     if (wired.has(control)) continue;
     wired.add(control);
     count++;
     if (control instanceof ListView || control instanceof Sidebar) control.onChange(pick);
-    else control.onSelect(pick);
+    else
+      control.onSelect((_id, kind) => {
+        if (!leavesOnly || kind === "leaf") pick();
+      });
   }
   return count;
 }

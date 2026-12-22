@@ -6,11 +6,18 @@
 #      Yore's caches and toolchains (DENY_READ, colon-separated, adds more);
 #      fswatch.c traces every write the process attempts;
 #   3. `otool -L` lists only /usr/lib libraries and system frameworks;
-#   4. `strings` finds no path under /Users/.
+#   4. `strings` finds no path under /Users/;
+#   5. it is signed with the hardened runtime.
 #
 #   acceptance.sh <executable> <work dir> [args passed after the output dir]
-# The executable gets <work dir>/profile/out as its first argument. Exits
-# non-zero when a check fails; the evidence stays in <work dir>.
+# The executable gets <work dir>/profile/out as its first argument (with
+# NO_OUT_ARG=1, only the args). An app that runs until it is quit: RUN_SECONDS=N
+# stops it after N seconds, and still running then counts as success.
+# SETUP=<command> runs with the fresh profile (the run's HOME) as $1 before
+# the launch (e.g. to store the audio mute). A hardened executable ignores
+# DYLD_INSERT_LIBRARIES, so the traced copy is re-signed ad hoc without the
+# hardened runtime; the signature check reads the original. Exits non-zero
+# when a check fails; the evidence stays in <work dir>.
 set -uo pipefail
 EXE="$1"
 WORK="$(mkdir -p "$2" && cd "$2" && pwd)"
@@ -39,16 +46,45 @@ deny+=("${extra[@]}")
 } >"$WORK/profile.sb"
 
 fail=0
+codesign -dv "$EXE" 2>&1 | grep -E '^(Identifier=|CodeDirectory |Signature=|Authority=|TeamIdentifier=)' |
+  tee "$WORK/signature.txt"
+grep -q 'flags=.*runtime' "$WORK/signature.txt" || {
+  echo "FAIL: not signed with the hardened runtime"
+  fail=1
+}
+if grep -q 'flags=.*runtime' "$WORK/signature.txt"; then
+  codesign --force --sign - "$WORK/run/$NAME" 2>/dev/null
+fi
+[[ -n "${SETUP:-}" ]] && $SETUP "$WORK/profile"
+out=("$WORK/profile/out")
+[[ "${NO_OUT_ARG:-}" == 1 ]] && out=()
 echo "== run dir before: $(ls -A "$WORK/run" | tr '\n' ' ')"
 cd "$WORK/run"
 start=$(date +%s)
 HOME="$WORK/profile" TMPDIR="$WORK/profile/tmp/" sandbox-exec -f "$WORK/profile.sb" \
   -D PROFILE="$WORK/profile" -D RUNDIR="$WORK/run" -D TOOLS="$WORK/tools" \
-  /usr/bin/env DYLD_INSERT_LIBRARIES="$WORK/tools/libfswatch.dylib" "./$NAME" "$WORK/profile/out" "$@" \
-  >"$WORK/stdout.txt" 2>"$WORK/stderr.txt"
-status=$?
-echo "== exit $status after $(($(date +%s) - start)) s"
-[[ $status -eq 0 ]] || fail=1
+  /usr/bin/env DYLD_INSERT_LIBRARIES="$WORK/tools/libfswatch.dylib" "./$NAME" "${out[@]}" "$@" \
+  >"$WORK/stdout.txt" 2>"$WORK/stderr.txt" &
+pid=$!
+if [[ -n "${RUN_SECONDS:-}" ]]; then
+  sleep "$RUN_SECONDS"
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "== still running after $RUN_SECONDS s (as an app should)"
+    kill "$pid"
+    wait "$pid" 2>/dev/null
+    status=0
+  else
+    wait "$pid"
+    status=$?
+    echo "== exited $status before $RUN_SECONDS s"
+    fail=1
+  fi
+else
+  wait "$pid"
+  status=$?
+  echo "== exit $status after $(($(date +%s) - start)) s"
+  [[ $status -eq 0 ]] || fail=1
+fi
 grep -q '^\[fswatch\]' "$WORK/stderr.txt" || {
   echo "FAIL: the write tracer did not load"
   fail=1

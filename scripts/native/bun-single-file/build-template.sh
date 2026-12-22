@@ -20,7 +20,8 @@
 #   --bun-build   the directory `scripts/build.ts --profile=release` ran in; the template is a relink
 #                 there, with this script's archives as `--link-inputs`.
 # Every compile maps this machine's paths away (-ffile-prefix-map, --remap-path-prefix), so the
-# executable names no build directory. Writes <out>/template, <out>/exports.txt and <out>/link.rsp.
+# executable names no build directory. Writes <out>/template, <out>/exports.txt, <out>/link.rsp and
+# <out>/Info.plist (embedded in the template's __TEXT,__info_plist: camera and microphone prompts).
 # Needs Xcode, cmake, ninja, cargo and llvm-nm (Homebrew llvm) on PATH. JOBS bounds the parallelism.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -111,6 +112,20 @@ for input in "${archives[@]}"; do [[ -f "$input" ]] || { echo "missing link inpu
     grep -E '^_(ys_|yore_|yp_|yw_|YG|SDL_|rtc[A-Z]|yrtc_)' | sort -u | comm -23 - "$out/hidden.txt"
   cat "$angle/angle-exports.txt"
 } | sort -u >"$out/exports.txt"
+cat >"$out/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>computer.yore</string>
+<key>CFBundleName</key><string>Yore</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>Yore uses your camera when you open a camera app.</string>
+<key>NSMicrophoneUsageDescription</key><string>Yore uses your microphone when you record audio.</string>
+</dict></plist>
+PLIST
+plutil -lint "$out/Info.plist" >/dev/null
 # The frameworks the archives call: Skia and the Rust half's (build-skia-ffi.mjs), SDL's
 # (its sdl3.pc), and ANGLE's (link-angle.sh).
 {
@@ -118,16 +133,19 @@ for input in "${archives[@]}"; do [[ -f "$input" ]] || { echo "missing link inpu
     AVFoundation CoreVideo Vision UniformTypeIdentifiers IOKit IOSurface Foundation; do
     echo "-framework $f"
   done
-  grep -oE -- '-Wl,-(weak_)?framework,[A-Za-z]+' "$out/sdl/lib/pkgconfig/sdl3.pc" | sort -u
-  grep -oE -- '-l(iconv|objc)' "$out/sdl/lib/pkgconfig/sdl3.pc" | sort -u
+  { grep -oE -- '-Wl,-(weak_)?framework,[A-Za-z]+' "$out/sdl/lib/pkgconfig/sdl3.pc" || true; } | sort -u
+  { grep -oE -- '-liconv' "$out/sdl/lib/pkgconfig/sdl3.pc" || true; } | sort -u
   echo "-lobjc"
   echo "-Wl,-ObjC"
+  # A bare executable has no bundle, so its Info.plist is a section of the executable:
+  # what macOS reads for the camera and microphone prompts, and the signature's identifier.
+  echo "-Wl,-sectcreate,__TEXT,__info_plist,$out/Info.plist"
 } | sort -u >"$out/link.rsp"
 # SKIP_LINK=1 stops here (the archives and lists only), e.g. while the Bun build is still running.
 [[ "${SKIP_LINK:-}" == 1 ]] && { step "archives ready; link skipped"; exit 0; }
 inputs="$(IFS=,; echo "${archives[*]}")"
 (cd "$bun_src" && bun scripts/build.ts --profile=release --buildDir="$bun_build" --remap-paths=on \
   --keep-unwind=on --link-inputs="$inputs" --link-flags-file="$out/link.rsp" \
-  --exports-file="$out/exports.txt" -j "$jobs" >&2)
+  --exports-file="$out/exports.txt" -j"$jobs" >&2)
 cp "$bun_build/bun" "$out/template"
 step "wrote $out/template ($(wc -l <"$out/exports.txt" | tr -d ' ') exports)"

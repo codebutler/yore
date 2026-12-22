@@ -3,6 +3,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.ts";
 import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
+import { windowAnimationState } from "./window-state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { debugFlag } from "../../../platform/perf-debug.ts";
 
@@ -319,7 +320,8 @@ interface PlaceChoice {
  * frame, a remembered size, a content size measured after layout, the
  * default fallback — so every size it reports while opening is fitted, after
  * the centring above has placed it. Opening ends when the user first moves
- * or resizes it; after that the window is the user's to size. (Not at a
+ * or resizes it, or once it has a size and is then maximized, snapped or
+ * covers the screen; after that the window is the user's to size. (Not at a
  * settled geometry: a renderer settles every programmatic placement too.)
  */
 function fitOnOpen(
@@ -330,9 +332,20 @@ function fitOnOpen(
 ): void {
   if (host.mobile) return;
   let opening = true;
+  let sized = false;
+  const opened = () => {
+    opening = false;
+    stopSize();
+  };
   const fit = (width: number, height: number) => {
     if (!opening || !width || !height || !host.current()) return;
-    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
+    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) {
+      if (sized) opened();
+      return;
+    }
+    // The sizes it passes through on its way are not its own.
+    if (windowAnimationState(appWindow).morphing) return;
+    sized = true;
     const area = host.workArea();
     const place = appWindow.frame();
     const at = chosen.place;
@@ -369,10 +382,7 @@ function fitOnOpen(
     } else if (decision.kind === "maximize") host.maximize();
   };
   const stopSize = host.observeSize(fit);
-  const stopGesture = host.onGestureStart(() => {
-    opening = false;
-    stopSize();
-  });
+  const stopGesture = host.onGestureStart(opened);
   appWindow.own(() => {
     stopSize();
     stopGesture();

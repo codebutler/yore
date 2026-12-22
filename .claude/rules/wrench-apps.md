@@ -88,6 +88,9 @@ the goal; Load mostly wires what rows cannot say.
   UserControl code; module code is not covered while this gap stands.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
+  Rows that should share the list's height (Calendar's six weeks) set the
+  Repeater's Rows Fill row and give the template Fill height: every row is
+  then built in flow, so keep it for short lists.
 - **A call that returns raw bytes does not answer early** with blocks that
   come due while it waits (there is no room in raw bytes for the early
   answer); every other call does, `t.bytes` and string-list arguments

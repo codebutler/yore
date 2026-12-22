@@ -96,6 +96,15 @@ function rowsPicked(spec: ControlSpec): boolean {
     : picksByDefault(spec.type, picks);
 }
 
+/** Whether a template control's rows share the list's length (its
+ *  template's `fills` row, stored true): each row then fills an equal part
+ *  instead of keeping the template's size. A bound row cannot reshape rows
+ *  already built, so only a stored one counts. No `fills`: never. */
+function rowsFilled(spec: ControlSpec): boolean {
+  const fills = templateOf(spec.type)?.fills;
+  return fills !== undefined && spec.props[fills] === true;
+}
+
 export function exclusiveGroupCalls(design: DesignerControl, name: string): string[] {
   return design.exclusiveGroup !== undefined
     ? [`.${design.exclusiveGroup}(${wrenString(name)})`]
@@ -674,6 +683,13 @@ export function buildClassSource(unit: BuildUnit): string {
     // A list whose rows may be picked shows the pick and the pointer the
     // way every list does (ListViewRow's washes): the Repeater marks the
     // picked row selected, and this row box draws it.
+    // Rows that share the list's length fill the part their list gives
+    // them along it; any other row is the template's size.
+    const along = rowsFilled(repeater)
+      ? across
+        ? `.widthSizing("fill").height(${String(height)})`
+        : `.widthSizing("fill").heightSizing("fill")`
+      : `.flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)})`;
     const picking = rowsPicked(repeater)
       ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
       : "";
@@ -690,7 +706,7 @@ export function buildClassSource(unit: BuildUnit): string {
       // It spans the list across (a column's rows are as wide as the list,
       // so the pick's wash is too) and paints nothing of its own: the list
       // shows through, whatever it sits on.
-      `    var root = ${CONTAINER_CLASS}.new().relative().flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)}).minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
+      `    var root = ${CONTAINER_CLASS}.new().relative()${along}.minW(0).minH(0).clip().z(0).foreground(${COLOR_CLASS}.foreground)${picking}`,
       // The row is drawn as it was designed: the list's own row around it
       // (a ListView's, which pads its content) adds no padding, and keeps
       // its hover and pick washes.

@@ -117,11 +117,12 @@ function templateOf(
 ): { template?: DesignTemplate } {
   const declared = lineage(c, classes).flatMap((k) => (k.template ? [k.template] : []));
   if (!declared.length) return {};
-  const field = <K extends "default" | "across" | "picks">(key: K) =>
+  const field = <K extends "default" | "across" | "picks" | "fills">(key: K) =>
     declared.find((t) => t[key] !== undefined)?.[key];
   const dflt = field("default"),
     across = field("across"),
-    picks = field("picks");
+    picks = field("picks"),
+    fills = field("fills");
   return {
     template: {
       items: "items",
@@ -129,6 +130,7 @@ function templateOf(
       ...(dflt !== undefined ? { default: dflt } : {}),
       ...(across !== undefined ? { across } : {}),
       ...(picks !== undefined ? { picks } : {}),
+      ...(fills !== undefined ? { fills } : {}),
     },
   };
 }

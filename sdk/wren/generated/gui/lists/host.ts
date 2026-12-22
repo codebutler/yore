@@ -818,6 +818,10 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       rowsSelectable: (a, _c) => {
         o.rowsSelectable(opt(a.value));
       },
+      rowsFill: (a, _c) => {
+        o.rowsFill(opt(a.value));
+      },
+      isRowsFill: (_a, _c) => o.isRowsFill(),
       isRowsSelectable: (_a, _c) => o.isRowsSelectable(),
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));

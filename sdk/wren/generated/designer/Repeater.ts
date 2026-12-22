@@ -234,6 +234,16 @@ export const RepeaterDesign: DesignerControl = {
       derived: true,
     },
     {
+      key: "rowsFill",
+      label: "Rows Fill",
+      description:
+        "Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.",
+      kind: "boolean",
+      setter: "rowsFill",
+      reader: "isRowsFill",
+      default: false,
+    },
+    {
       key: "rowsSelectable",
       label: "Selectable",
       description:
@@ -331,5 +341,6 @@ export const RepeaterDesign: DesignerControl = {
       value: "row",
     },
     picks: "rowsSelectable",
+    fills: "rowsFill",
   },
 };

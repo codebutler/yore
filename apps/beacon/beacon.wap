@@ -1322,6 +1322,8 @@ tests:
           var form = TestRun.open("BeaconWindow")
           form.run("compose")
           Expect.value(form["composer"].visible).toEqual(true)
+          // A phone moves to the reader's pane for the editor.
+          Expect.value(form["split"].phonePane).toEqual("second")
           Expect.value(form["publishButton"].enabled).toEqual(false)
           form.type("postTitle", "Hello")
           form.type("postBody", "My **first** post.")

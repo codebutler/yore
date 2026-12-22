@@ -119,6 +119,7 @@ windows:
         slot: center
         binds:
           backLabel: folder.value
+          phonePane: "picked.value == null ? \"first\" : \"second\""
         props:
           heightSizing: fill
           orientation: vertical
@@ -1764,9 +1765,17 @@ tests:
           Fake.mail.receive({"fromName": "Ada", "subject": "Old", "body": "x"})
           var form = TestRun.open("MailWindow")
           form.select("messageList", "Ada")
+          // A phone shows the letter picked, and the list again once it is gone.
+          Expect.value(form["listOverReader"].phonePane).toEqual("second")
           form.run("deleteMessage")
           Expect.value(Fake.mail.list("Inbox").count).toEqual(0)
           Expect.value(form["noPick"].visible).toEqual(true)
+          Expect.value(form["listOverReader"].phonePane).toEqual("first")
+        }
+        it.should("offer Reply and Delete in a phone reader's back bar") {
+          var form = TestRun.open("MailWindow")
+          Expect.value(form["listOverReader"].phoneCommands).toEqual(["reply", "deleteMessage"])
+          Expect.value(form["dock"].phonePane).toEqual("center")
         }
       }
 

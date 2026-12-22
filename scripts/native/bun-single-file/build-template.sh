@@ -17,6 +17,9 @@
 #            --angle <angle-all.o work dir> --bun <codebutler/bun checkout> --bun-build <build dir>
 #   --rtc         a cache build-rtc.mjs has built (its build/ holds the archives).
 #   --angle       link-angle.sh's work dir (angle-all.o, angle-exports.txt).
+#   --bun         a checkout of codebutler/bun at BUN_REF (or a descendant): the fork's `bun-ios`
+#                 branch with codebutler/bun#3 (--link-inputs, --exports-file, --keep-unwind,
+#                 --remap-paths, and the bundler's empty-[ext] naming the embedded assets rely on).
 #   --bun-build   the directory `scripts/build.ts --profile=release` ran in; the template is a relink
 #                 there, with this script's archives as `--link-inputs`.
 # Every compile maps this machine's paths away (-ffile-prefix-map, --remap-path-prefix), so the
@@ -45,6 +48,10 @@ done
 for v in out skia skia_out sdl_source yoga_source rtc angle bun_src bun_build; do
   [[ -n "${!v}" ]] || { echo "missing --${v//_/-}" >&2; exit 2; }
 done
+# codebutler/bun#3 merged into bun-ios.
+BUN_REF=623741ebadcdb3f3caa996190515e0a1e37e9df2
+git -C "$bun_src" merge-base --is-ancestor "$BUN_REF" HEAD 2>/dev/null ||
+  { echo "--bun $bun_src does not contain codebutler/bun $BUN_REF" >&2; exit 2; }
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 case "$out/" in "$repo"/*) echo "--out must be outside the repository" >&2; exit 2 ;; esac

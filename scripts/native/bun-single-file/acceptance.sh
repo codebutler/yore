@@ -16,7 +16,9 @@
 # SETUP=<command> runs with the fresh profile (the run's HOME) as $1 before
 # the launch (e.g. to store the audio mute). A hardened executable ignores
 # DYLD_INSERT_LIBRARIES, so the traced copy is re-signed ad hoc without the
-# hardened runtime; the signature check reads the original. Exits non-zero
+# hardened runtime; the signature check reads the original. CONTENT_DIR=<dir>
+# (the staged resources) separates /Users/ paths that are bytes of an
+# embedded file from the build's own; only the latter fail. Exits non-zero
 # when a check fails; the evidence stays in <work dir>.
 set -uo pipefail
 EXE="$1"
@@ -113,8 +115,21 @@ if grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/Frameworks/)' "$WORK/otoo
 fi
 strings -a "$WORK/run/$NAME" | grep -o '/Users/[^[:space:]"]*' | sort | uniq -c | sort -rn >"$WORK/users-paths.txt"
 echo "== strings under /Users/: $(wc -l <"$WORK/users-paths.txt" | tr -d ' ') distinct"
-head -20 "$WORK/users-paths.txt"
-[[ -s "$WORK/users-paths.txt" ]] && fail=1
+if [[ -n "${CONTENT_DIR:-}" ]]; then
+  # Paths that are bytes of an embedded resource (a vendored wasm's debug
+  # info, a design note) are the repository's content, shipped the same on
+  # the web; they are listed, and only the rest fail.
+  find "$CONTENT_DIR" -type f -print0 | xargs -0 strings -a 2>/dev/null |
+    grep -o '/Users/[^[:space:]"]*' | sort -u >"$WORK/content-paths.txt"
+  awk '{print $2}' "$WORK/users-paths.txt" | sort -u | comm -23 - "$WORK/content-paths.txt" >"$WORK/build-paths.txt"
+  echo "== of which in the embedded content of $CONTENT_DIR: $(awk '{print $2}' "$WORK/users-paths.txt" | sort -u | comm -12 - "$WORK/content-paths.txt" | wc -l | tr -d ' ')"
+  echo "== not in any embedded resource: $(wc -l <"$WORK/build-paths.txt" | tr -d ' ')"
+  head -20 "$WORK/build-paths.txt"
+  [[ -s "$WORK/build-paths.txt" ]] && fail=1
+else
+  head -20 "$WORK/users-paths.txt"
+  [[ -s "$WORK/users-paths.txt" ]] && fail=1
+fi
 echo "== stdout"
 cat "$WORK/stdout.txt"
 echo "== result: $([[ $fail -eq 0 ]] && echo PASS || echo FAIL)"

@@ -83,7 +83,9 @@ export function appIndexMarkdown(apps: AppsMapLike): string {
   const lines = [
     "# Application Index",
     "",
-    `This system ships **${String(rows.length)}** applications. The list below is generated`,
+    // As on the Welcome page: a registry of one does not know what is installed.
+    ...(rows.length > 1 ? [`This system ships **${String(rows.length)}** applications.`] : []),
+    "The list below is generated",
     "live from the app registry, so it always matches what's installed.",
     "",
     "| Application | Opens as | What it's for |",
@@ -135,8 +137,10 @@ export function scriptingRefMarkdown(apps: AppsMapLike): string {
 }
 
 // The landing page. `appCount` is shown so the intro stays honest as apps
-// come and go.
+// come and go. A registry that knows no app but the reader's own cannot say
+// how many there are, so the number is left out.
 export function welcomeMarkdown(appCount: number): string {
+  const count = appCount > 1 ? ` — all ${String(appCount)} apps\nat a glance.` : " at a glance.";
   return [
     "# Help",
     "",
@@ -145,8 +149,7 @@ export function welcomeMarkdown(appCount: number): string {
     "## Applications",
     "",
     "The **Applications** section has a help page for each app that ships one.",
-    `Browse the full [Application Index](help://app-index) — all ${String(appCount)} apps`,
-    "at a glance.",
+    `Browse the full [Application Index](help://app-index)${count}`,
     "",
     "## Wren",
     "",

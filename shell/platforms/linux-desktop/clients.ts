@@ -39,6 +39,15 @@ const RESIZE_SETTLE_MS = 120;
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
 const WHEEL_CLICK = 16;
 
+/** What a program may ask of its window right after its first picture, while
+ *  the desktop still makes the window. */
+const ASKED_OF_A_WINDOW: ReadonlySet<WaylandServerEvent["type"]> = new Set([
+  "focus-requested",
+  "maximize",
+  "fullscreen",
+  "minimize",
+]);
+
 export interface ClientIdentity {
   /** The desktop's id for the app whose window it is. */
   readonly app: string;
@@ -70,6 +79,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   limits: { minWidth: number; minHeight: number; maxWidth: number; maxHeight: number };
   surface: WaylandSurfaceView | null;
   mounting: boolean;
+  /** What it asked of its window before that was made. */
+  readonly asked: WaylandServerEvent[];
   bound: boolean;
   fullscreen: { readonly frame: WaylandRect; readonly maximized: boolean } | null;
   /** The state and size the program was last told. */
@@ -360,6 +371,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     bind(top.id, top, size);
     surfaces.drawn(top.id, size);
     applySize(top, size);
+    // A dialog takes the keyboard from its own window, never from another
+    // program's.
+    if (parent && host.frameState(parent).active) win.activate();
+    for (const event of top.asked.splice(0)) handle(event);
   }
 
   function applySize(top: Toplevel, size: WaylandSize) {
@@ -474,6 +489,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           win: null,
           surface: null,
           mounting: false,
+          asked: [],
           bound: false,
           fullscreen: null,
           told: "",
@@ -522,6 +538,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
     const top = toplevels.get(event.id);
     if (!top) return;
+    if (!top.win && ASKED_OF_A_WINDOW.has(event.type)) {
+      top.asked.push(event);
+      return;
+    }
     switch (event.type) {
       case "title": {
         top.title = event.title;

@@ -1,0 +1,176 @@
+import { expect, test } from "bun:test";
+import type {
+  WaylandMountedWindow,
+  WaylandSurfaceView,
+  WaylandWindow,
+  WaylandWindowHost,
+} from "../../../sdk/platform/vendors/wayland/contract.ts";
+import type {
+  WaylandServer,
+  WaylandServerEvent,
+} from "../../../sdk/platform/native/linux/wayland/server.ts";
+import { createLinuxClients } from "./clients.ts";
+
+/** A part of `T` a test needs; anything else read from it throws. */
+function partial<T extends object>(name: string, given: Partial<T>): T {
+  return new Proxy(given as T, {
+    get(target, key) {
+      if (key in target) return Reflect.get(target, key) as unknown;
+      throw new Error(`the test has no ${name}.${String(key)}`);
+    },
+  });
+}
+
+/** A desktop whose windows are made only when the test says so, as the real
+ *  one makes them some time after a program's first picture. */
+function rig() {
+  const queue: WaylandServerEvent[] = [];
+  const calls: string[] = [];
+  const making: (() => void)[] = [];
+  let active: WaylandWindow | null = null;
+  const names = new Map<WaylandWindow, string>();
+  const maximized = new Set<WaylandWindow>();
+  const nothing = () => {};
+
+  function makeWindow(key: string): WaylandMountedWindow {
+    const heard: ((active: boolean) => void)[] = [];
+    let listening: ((active: boolean) => void) | null = null;
+    const window = partial<WaylandWindow>("window", {
+      activate() {
+        if (active === window) return;
+        active = window;
+        calls.push(`active ${key}`);
+        for (const listener of heard) listener(true);
+      },
+      setTitle: nothing,
+      frame: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      setFrame: nothing,
+      setContentSizeLimits: nothing,
+      onActiveChange(listener) {
+        listening = listener;
+        heard.push(listening);
+      },
+      onGeometrySettled: nothing,
+      onContentResize: nothing,
+    });
+    names.set(window, key);
+    const surface = partial<WaylandSurfaceView>("surface", {
+      clientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      onPointer: nothing,
+      onWheel: nothing,
+      onKey: nothing,
+      focus: nothing,
+      setBacking: nothing,
+    });
+    return { window, surface };
+  }
+  const name = (window: WaylandWindow) => names.get(window) ?? "?";
+
+  const clients = createLinuxClients({
+    server: partial<WaylandServer>("server", {
+      dispatch: () => 0,
+      events: () => queue.splice(0),
+      activate: (id) => calls.push(`keyboard ${String(id)}`),
+      state: nothing,
+      resize: nothing,
+    }),
+    surfaces: { claim: nothing, drawn: nothing },
+    host: partial<WaylandWindowHost>("host", {
+      mountToplevel: ({ instanceKey }) =>
+        new Promise((resolve) => {
+          making.push(() => {
+            resolve(makeWindow(instanceKey));
+          });
+        }),
+      isPresented: () => true,
+      isResizing: () => false,
+      onPresentationChange: () => nothing,
+      setCloseAction: nothing,
+      setTaskButtonHidden: nothing,
+      setBodySize: () => true,
+      frameState: (window) => ({ active: active === window, maximized: maximized.has(window) }),
+      workingArea: () => ({ width: 1000, height: 700 }),
+      maximize(window) {
+        maximized.add(window);
+        calls.push(`maximize ${name(window)}`);
+      },
+      minimize: (window) => calls.push(`minimize ${name(window)}`),
+    }),
+    display: () => ({ width: 1000, height: 700 }),
+    identify: () => ({ app: "program", label: "Program" }),
+  });
+
+  const say = (...events: WaylandServerEvent[]) => {
+    queue.push(...events);
+    clients.pump();
+  };
+  const appear = (id: number) => {
+    say(
+      { type: "created", id, client: 1, pid: 1 },
+      { type: "decoration", id, client: true },
+      {
+        type: "content",
+        id,
+        parent: 0,
+        dx: 0,
+        dy: 0,
+        width: 100,
+        height: 100,
+        geometry: { x: 0, y: 0, width: 100, height: 100 },
+        buffer: { width: 100, height: 100 },
+      },
+    );
+  };
+  /** The windows asked for are made now. */
+  const make = async () => {
+    for (const ready of making.splice(0)) ready();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { calls, say, appear, make };
+}
+
+test("a window that asked for the front before it was made comes forward once it is", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  // A program asks right after its first picture; its window is still made.
+  say({ type: "focus-requested", id: 1 });
+  expect(calls).toEqual([]);
+  await make();
+  expect(calls).toEqual(["active wayland-1", "keyboard 1"]);
+});
+
+test("what a program asked of its window meanwhile is done in the order it asked", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  say({ type: "maximize", id: 1, on: true }, { type: "minimize", id: 1 });
+  await make();
+  expect(calls).toEqual(["maximize wayland-1", "minimize wayland-1"]);
+});
+
+test("a dialog has the keyboard when its window had it, and only then", async () => {
+  const { calls, say, appear, make } = rig();
+  appear(1);
+  await make();
+  const dialog = async (id: number) => {
+    say({ type: "created", id, client: 1, pid: 1 }, { type: "parent", id, parent: 1 });
+    say({
+      type: "content",
+      id,
+      parent: 0,
+      dx: 0,
+      dy: 0,
+      width: 50,
+      height: 50,
+      geometry: { x: 0, y: 0, width: 50, height: 50 },
+      buffer: { width: 50, height: 50 },
+    });
+    await make();
+  };
+  // The user is in another program: its dialog takes nothing from them.
+  await dialog(2);
+  expect(calls).toEqual([]);
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  await dialog(3);
+  expect(calls).toEqual(["active wayland-3", "keyboard 3"]);
+});

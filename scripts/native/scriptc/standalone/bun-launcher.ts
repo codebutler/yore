@@ -18,7 +18,7 @@
 // graph and decoder workers are compiled-in entries like the others.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
@@ -118,6 +118,16 @@ function resourceRoot(): string {
   return fileURLToPath(root);
 }
 
+/** The file asset `path` names: a path from `root`, or the `file:` URL of a
+ *  file under it (a picture named with `new URL("./x.png",
+ *  import.meta.url)`). */
+export function assetFile(root: string, path: string): string {
+  const file = path.startsWith("file:") ? fileURLToPath(path) : join(root, path);
+  if (relative(root, file).startsWith(".."))
+    throw new Error(`No asset is outside the app: ${path}`);
+  return file;
+}
+
 export async function runBunPackagedApp(
   pkg: AppPackage,
   /** The optional seams the app's code reaches (the build's choice). */
@@ -196,11 +206,11 @@ export async function withBunPackagedPlatform(
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         layout: { engine: layoutEngine(paths.yoga), threaded: false },
         async readAsset(path) {
-          const bytes = await readFile(join(root, path));
+          const bytes = await readFile(assetFile(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         readAssetNow(path) {
-          const bytes = readFileSync(join(root, path));
+          const bytes = readFileSync(assetFile(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         rasterizeSvg: (bytes, signal) => svgRaster.rasterize(bytes, signal),

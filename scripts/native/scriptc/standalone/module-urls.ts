@@ -104,6 +104,36 @@ export function urlsIn(file: string, source: string, root: string) {
   return { modules, others };
 }
 
+/** The modules `file` imports by a URL it makes at run time
+ *  (`import(new URL("sdk/x.ts", base).href)`, a classic worker's only way to
+ *  load one), repo-relative: a bare path is from the site's root. A bundle
+ *  cannot carry these, so where the code runs from disk they are staged with
+ *  what they import. */
+export function runTimeImportsIn(file: string, source: string, root: string): string[] {
+  const found: string[] = [];
+  if (!source.includes("import(")) return found;
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      let made = node.arguments[0];
+      if (made && ts.isPropertyAccessExpression(made) && made.name.text === "href")
+        made = made.expression;
+      const path =
+        made &&
+        ts.isNewExpression(made) &&
+        ts.isIdentifier(made.expression) &&
+        made.expression.text === "URL"
+          ? made.arguments?.[0]
+          : undefined;
+      if (path && ts.isStringLiteralLike(path) && MODULE.test(path.text))
+        found.push(path.text.startsWith(".") ? repoPath(file, path.text, root) : path.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
 /** The expression an argument is, without parentheses or type assertions. */
 export function bare(node: ts.Expression): ts.Expression {
   let current = node;

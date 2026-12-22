@@ -906,14 +906,14 @@ export const SEAMS = [
     module: "sdk/platform/wasm.ts",
     owner: {
       yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
-    // A Wrench package's Wren worker binds its own realm's
+    // An app that runs scripts gets its engine's (macos-app/services/wren.ts);
+    // a Wrench package's Wren worker binds its own realm's
     // (scriptc/standalone/bun-wren-worker.ts, or ScriptC's wren-worker.ts).
-    unbound: PROBED,
   },
   {
     seam: "bindWorkerHost",

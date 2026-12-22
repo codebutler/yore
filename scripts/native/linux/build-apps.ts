@@ -17,6 +17,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -28,7 +29,17 @@ import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../sdk/wren/runtime/project-model.ts";
-import { launcherWorkers, writeSource } from "../scriptc/standalone/build-app.ts";
+import {
+  launcherWorkers,
+  stageBundleAssets,
+  writeSource,
+} from "../scriptc/standalone/build-app.ts";
+import {
+  MODULE,
+  runTimeImportsIn,
+  trusted,
+  valueGraph,
+} from "../scriptc/standalone/module-urls.ts";
 import { repository } from "../scriptc/standalone/build.ts";
 import { bundleManifest } from "../scriptc/standalone/bundle.ts";
 import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
@@ -75,6 +86,25 @@ export function linuxManifest(id: string): LinuxManifest {
   return { ...base, ...(folder ? { category: folder } : {}) };
 }
 
+/** The source files `programs` (the app's workers) load at run time, with all
+ *  that those import. Bun runs them from `<lib>/assets` as they are. */
+export function runTimeModules(programs: readonly string[]): string[] {
+  const files = new Set<string>();
+  let entries = [...programs];
+  while (entries.length) {
+    const named = new Set<string>();
+    for (const file of valueGraph(entries, repository).files) {
+      if (trusted(file) || !MODULE.test(file)) continue;
+      const source = readFileSync(join(repository, file), "utf8");
+      for (const module of runTimeImportsIn(file, source, repository))
+        if (!files.has(module)) named.add(module);
+    }
+    entries = [...named];
+    for (const file of entries.length ? valueGraph(entries, repository).files : []) files.add(file);
+  }
+  return [...files].sort();
+}
+
 /** Bundles app `id` into `<lib>/apps/<id>`, adding what it reads to
  *  `<lib>/assets`. */
 async function buildLinuxApp(id: string, lib: string): Promise<void> {
@@ -106,6 +136,16 @@ async function buildLinuxApp(id: string, lib: string): Promise<void> {
       throw new Error(`${id} bundled to ${String(build.outputs.length)} files, not one`);
     for (const name of [...launcherWorkers(wren), ...workers.values()])
       cpSync(join(source, name), join(out, name));
+    stageBundleAssets(repository, resources, runTimeModules([...workers.keys()]));
+    // A vendored engine goes whole: its own files name each other (a game's
+    // data, a second module), which no reading of the app's code finds.
+    for (const name of existsSync(join(resources, "vendor"))
+      ? readdirSync(join(resources, "vendor"))
+      : [])
+      cpSync(join(repository, "vendor", name), join(resources, "vendor", name), {
+        recursive: true,
+        dereference: true,
+      });
     cpSync(resources, join(lib, "assets"), { recursive: true, dereference: true });
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -70,6 +70,8 @@ function expectedRootBindings(platform: Platform): SeamName[] {
   return SEAMS.filter((entry) => {
     const owner = entry.owner[platform];
     if (platform === "yoreos" && "adapters" in entry) return false;
+    // The test realm's own (scripts/test-preload.js): the binding stands back.
+    if (entry.seam === "bindWasmHost") return false;
     // Only the standalone roots stub what they do not provide.
     if (owner === "unavailable") return platform !== "yoreos" && !("unbound" in entry);
     return true;

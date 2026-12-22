@@ -26,7 +26,7 @@ import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
-import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import { packageRows, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
@@ -428,10 +428,10 @@ export async function mainEntrySource(
   const wren = written.kind === "wap";
   const bindings = [
     ...new Set(
-      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
-        // A ScriptC executable cannot run a Bun-only row.
-        .filter((row) => bun || !row.bunOnly)
-        .map((row) => join(repository, row.binding)),
+      packageRows(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS), {
+        kind: written.kind,
+        bun,
+      }).map((row) => join(repository, row.binding)),
     ),
   ];
   return bun
@@ -771,10 +771,11 @@ export async function writeSource(
   mkdirSync(resources, { recursive: true });
   // What the app's code starts and names, read from all the app code its
   // executable carries: the package and the service bindings it reaches.
-  const graph = [
-    ...selected.bindingEntries,
-    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
-  ];
+  const services = packageRows(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS), {
+    kind: selected.kind,
+    bun,
+  });
+  const graph = [...selected.bindingEntries, ...services.map((row) => row.binding)];
   // The painter worker's programs: every app has one at least (the
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
   // names).
@@ -804,6 +805,7 @@ export async function writeSource(
     stageBundleAssets(repository, resources, [
       ...sharedUiAssets(),
       ...selected.assets,
+      ...services.flatMap((row) => row.assets?.() ?? []),
       ...packaged.files,
       ...packaged.folders.flatMap((folder) => folder.files),
     ]);

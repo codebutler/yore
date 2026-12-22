@@ -27,6 +27,7 @@ import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
@@ -608,8 +609,11 @@ export async function runStandaloneApp(
   // frame and on every pump, with the user's own choices over it.
   const preferences = createAppearancePreferences(spec.storage, app.status());
   let environment: UiEnvironment | undefined;
+  // An engine's worker draws in software and its pixels come here.
+  const workerSurfaces = createNativePixelWorkerSurfaces(native.kit);
   const render = createSkiaWindowRenderer({
     kit: native.kit,
+    workerSurfaces,
     text,
     layout,
     keyboard,
@@ -1036,6 +1040,7 @@ export async function runStandaloneApp(
         stopTicker();
         stopRepaint();
         preferences.dispose();
+        workerSurfaces.dispose();
         host.dispose(session?.quit() ?? false);
         app.dispose();
         scheduler.dispose();

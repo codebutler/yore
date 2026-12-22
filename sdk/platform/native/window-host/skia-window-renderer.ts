@@ -180,6 +180,9 @@ export interface SkiaWindowRendererOptions {
   readonly colorScheme: () => "light" | "dark";
   readonly reducedMotion: () => boolean;
   readonly desktop: () => NativeDesktopGeometry;
+  /** Gives a canvas to a worker that draws into it (an emulator, a game's
+   *  engine); refused without. */
+  readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
   /** The environment windows and overlays are owned by (built after this). */
   readonly environment: () => UiEnvironment;
   /** Shows the cursor the pointer is over, in the window it last moved in
@@ -600,6 +603,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   ): SkiaTarget {
     return {
       assets: options.assets,
+      workerSurfaces: options.workerSurfaces,
       editingHost: {
         keyboardPlatform: options.keyboardPlatform ?? "mac",
         readClipboard: () => os.readClipboardText(),

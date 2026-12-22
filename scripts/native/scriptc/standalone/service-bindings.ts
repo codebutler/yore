@@ -32,6 +32,10 @@
 // |                                 |   only)                               |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
+// | bindEditorWorkerFactories       | editor-workers (its run directions    |
+// |                                 |   come with every package's launcher) |
+// | bindGeneratedBindingsSource,    | wren (a TypeScript app that runs      |
+// |   wrenWorkers                   |   scripts; Bun builds only)           |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -42,10 +46,12 @@
 // Only value imports count: a module named only in an `import type` is
 // erased, so it needs no binding.
 
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
+import { librarySourcePaths } from "../../../../sdk/wren/language/library.ts";
 import { repository } from "./build.ts";
 
 export interface ServiceBinding {
@@ -59,9 +65,37 @@ export interface ServiceBinding {
    *  own WebAssembly in a worker). A ScriptC build leaves it out, so its
    *  graph does not grow by code it could never run. */
   readonly bunOnly?: true;
+  /** Only a TypeScript app gets it: a Wrench package has its own. */
+  readonly typescriptOnly?: true;
+  /** Files the binding reads by a path that no source names
+   *  (repo-relative). */
+  readonly assets?: () => readonly string[];
+}
+
+/** The rows a package of `kind` built by Bun or by ScriptC is given. */
+export function packageRows(
+  rows: readonly ServiceBinding[],
+  { kind, bun }: { readonly kind: "manifest" | "wap"; readonly bun: boolean },
+): ServiceBinding[] {
+  return rows.filter((row) => (bun || !row.bunOnly) && (kind !== "wap" || !row.typescriptOnly));
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
+
+/** What the Wren library is made of (sdk/wren/language/library.ts); a class
+ *  without a page has none here either. */
+function wrenLibraryFiles(): string[] {
+  const { core, coreTypes, stdlib, docs } = librarySourcePaths();
+  return [
+    "vendor/wren/wren.wasm",
+    core.c,
+    core.wren,
+    ...core.optional,
+    coreTypes,
+    ...stdlib,
+    ...[...docs.values()].filter((page) => existsSync(resolve(repository, page))),
+  ];
+}
 
 export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The sound output first: the bindings after it play through it. Anything
@@ -113,6 +147,21 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/speech/internal/synthesis.ts",
     binding: `${SERVICES}/speech-synthesis.ts`,
+  },
+  // Any editor: a rich text document, a code editor's colouring and Find.
+  {
+    service: "sdk/gui/internal/editor-worker-factories.ts",
+    binding: `${SERVICES}/editor-workers.ts`,
+    bunOnly: true,
+  },
+  // An app that runs a script, or has a Wren editor. The editors' library
+  // reads the core's own source and the authored pages.
+  {
+    service: "sdk/wren/generated-bindings-source.ts",
+    binding: `${SERVICES}/wren.ts`,
+    bunOnly: true,
+    typescriptOnly: true,
+    assets: wrenLibraryFiles,
   },
   // A program installs disc packages through Setup, so a package binds the
   // installer when it carries Setup (build-app.ts `companionApps`); one

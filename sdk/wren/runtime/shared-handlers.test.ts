@@ -241,7 +241,8 @@ class Window1 is Window {
 
   test("this.add(control, container, slot) puts it in a slot of a container made in code", async () => {
     const sample = await run(
-      keypad(`import "gui/toolkit" for Button, SplitView, Window
+      keypad(`import "gui/toolkit" for Button, Window
+import "gui/layout" for SplitView
 class Window1 is Window {
   Window_Load() {
     var split = SplitView.new()

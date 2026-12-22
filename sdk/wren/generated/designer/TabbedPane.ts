@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const TabbedPaneDesign: DesignerControl = {
   widget: "TabbedPane",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/tabbed-pane.ts",
   category: "Layout",
   icon: "tab-sharp",

@@ -2,11 +2,11 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Spacer = defineClass("Spacer", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Spacer",
+  module: "gui/layout",
+  wire: "gui/layout.Spacer",
   description: "Empty space that grows to push its neighbours apart in a row or column.",
   docs: "",
   extends: Widget,

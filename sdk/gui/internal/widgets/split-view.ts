@@ -149,7 +149,8 @@ export type SplitViewOpts = SplitViewOptions;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for SplitView, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for SplitView
  * var split = SplitView.new(Text.new("Outline"), Text.new("Body"), {"defaultPx": 180})
  * split.showA = false
  * System.print(split.showA) //> false
@@ -333,7 +334,7 @@ export class SplitView extends Widget {
    * @wren-default horizontal
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * split.orientation("vertical")
    * System.print(split.getOrientation()) //> vertical
@@ -376,7 +377,7 @@ export class SplitView extends Widget {
    * @wren-default auto
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * System.print(split.getMobileBehavior()) //> drawer
    * split.mobileBehavior("drill")
@@ -435,7 +436,7 @@ export class SplitView extends Widget {
    * @wren-default first
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * split.phonePane("second")
    * System.print(split.getPhonePane()) //> second

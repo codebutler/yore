@@ -73,7 +73,8 @@ export function wirePicks(
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListDetail, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for ListDetail
  * var md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})
  * ```
  *

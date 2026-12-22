@@ -566,7 +566,8 @@ class Window1 is Window {
           "f_1",
           setCode(
             withButton,
-            `import "gui/toolkit" for Window, SplitView, Box
+            `import "gui/toolkit" for Window, Box
+import "gui/layout" for SplitView
 import "gui/pictures" for Image
 import "gui/lists" for FileList
 class Window1 is Window {

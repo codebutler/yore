@@ -40,7 +40,8 @@ import { Listeners } from "../listeners.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for TabbedPane, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for TabbedPane
  * var tabs = TabbedPane.new([{"value": "a", "label": "General"}, {"value": "b", "label": "Advanced"}])
  * tabs.pane("a", Text.new("General settings")).pane("b", Text.new("Advanced settings"))
  * System.print(tabs.value) //> a

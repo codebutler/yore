@@ -43,6 +43,8 @@ Both are on branches named `bun-ios`. Neither fork's `main` and none of the
 | `ecede52ecc` | `FastJITPermissions.h`: iOS has no `pthread_jit_write_protect_np`, so the unsupported path is taken. `CPUFeatureSet.h`: a non-Cocoa iOS build assumes FRINT and SHA3, as macOS does. `PlatformHave.h` and bmalloc's `BPlatform.h`: effective address width 47 (the macOS value) for a non-Cocoa iOS build. |
 | `26b55729bd` | FFI stubs on iOS used `vm_` calls; superseded by the next commit. |
 | `679d0383a6` | `MachVMSPI.h` declares the `mach_vm_*` calls on iOS (in `FFIStubs.cpp`, `AOTImageLoading.cpp` and `OSAllocatorPOSIX.cpp`). The SDK refuses `<mach/mach_vm.h>`, but libSystem exports the calls. `HAVE(READLINE)` is off on iOS. |
+| `9fb75e204d` | The AoT compiler compiles an image's WebAssembly modules one at a time, releasing each one's compiler state before the next, so a build's peak is its largest module's, not the sum (codebutler/WebKit#1). This one changes the macOS compiler, not the iOS template. |
+| `d7f9393a2e` | B3's CSE prunes the Phis of a load it eliminates across blocks to the blocks where it is live, and a procedure spends at most 2^20 such live blocks. QEMU's Asyncify functions had made 13 million Phis in one procedure and crashed the compiler (codebutler/WebKit#1, #2920). Also a compiler change. |
 
 The checkout is shallow and blobless. Its `git push` tried to fetch half of
 WebKit's history, so the branch was pushed through the GitHub API with

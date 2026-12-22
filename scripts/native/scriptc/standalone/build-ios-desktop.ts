@@ -211,9 +211,16 @@ export async function buildIosDesktop(args: readonly string[]) {
     true,
     workers,
     options.template,
+    // Every staged module goes in the image (webAssemblyImage), content
+    // folders' included: Machines' QEMU runs from there too.
     {
       resources,
-      staged: [...packaged.files, ...packaged.folders.flatMap((folder) => folder.files)],
+      staged: [
+        ...sharedUiAssets(),
+        ...contentFiles(tracked),
+        ...packaged.files,
+        ...packaged.folders.flatMap((folder) => folder.files),
+      ],
     },
   );
   console.log(

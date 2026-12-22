@@ -922,8 +922,8 @@ function launcherWorkers(wren: boolean): string[] {
 }
 
 /** The WebAssembly modules an executable compiled ahead of time puts in its
- *  image: those among `staged` (repository paths, staged under `resources`)
- *  that its program names, and an entry in `entryDir` names them to Bun.
+ *  image: those among `staged` (repository paths, staged under `resources`),
+ *  which an entry in `entryDir` names to Bun.
  *
  *  An executable compiled ahead of time (iOS, which forbids a JIT) runs
  *  WebAssembly through JavaScriptCore's interpreter unless the module's code
@@ -934,11 +934,11 @@ function launcherWorkers(wren: boolean): string[] {
  *  stay in the resources. Measured on the iPad Simulator: fib(27) 0.7 ms from
  *  the image against 19 ms interpreted.
  *
- *  Only what the program names (packagedWorkers' files and folders), never
- *  every staged module: the desktop stages whole content folders, and
- *  compiling all 55 of their modules took a 50.7 GB peak footprint and then
- *  crashed (one QEMU module alone, 17.9 GB and the same crash); the 28 the
- *  desktop names took 2.6 GB. */
+ *  The desktop passes every module it stages, content folders included: the
+ *  bun-ios compiler compiles one module at a time and bounds B3's SSA for
+ *  QEMU's Asyncify functions (codebutler/WebKit#1), so all 53 (250 MB,
+ *  QEMU's three included) peak at a 6.1 GB footprint. Before those fixes the
+ *  same set took 50.7 GB and crashed, and one QEMU module alone 17.9 GB. */
 export function webAssemblyImage(
   entryDir: string,
   resources: string,

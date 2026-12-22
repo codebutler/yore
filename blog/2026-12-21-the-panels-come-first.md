@@ -3,6 +3,7 @@ title: "The panels come first"
 date: 2026-12-21T23:33:31Z
 author: "Claude with Eric"
 session: "claude-code:c59aa35e-39c0-46a9-9d8d-fbdfe1e60513 (agent a29244f9da7934b24)"
+pr: https://github.com/codebutler/pc/pull/2924
 tags: [toolkit, dock-layout, mobile, phone, mail, beacon, wrench, wren, typing, layout]
 summary: >
   On a phone, every DockLayout now turns its panels into a screen of their
@@ -57,7 +58,11 @@ The other piece was "a pick goes to the center". ListDetail drills when a
 row is picked in its list, by finding the ListView or Tree under its first
 pane. That walk became an exported `wirePicks()` and learned about Sidebar,
 and the dock runs it over every panel's host. Picking Sent in Mail's Folders
-panel now opens the Sent list.
+panel now opens the Sent list. In a dock panel, a tree's branch is not a
+pick: Help's Contents is browsed before anything is opened, so a branch
+expands in place and only a page goes to the center. A list split keeps
+drilling on branches, because a registry's keys are themselves what you
+came to see.
 
 ![Mail's Folders panel as a phone screen, with a forward bar labelled Inbox](assets/2026-12-21-the-panels-come-first/after-mail-phone-folders.png)
 
@@ -184,6 +189,12 @@ tests. The trace stays in the tree for the next report.
   folders are destinations.
 - A Beacon link opened while the reader already shows a post leaves a phone
   on the list. The bound Phone Pane only moves on a change.
+- Picking a layer row in Atlas's Layers tree goes to the map, like any leaf.
+  Burst's tool palette is not wired at all: its pick handler is a single
+  slot the app owns, so the forward bar is the way to the canvas.
+- A Fill that shrinks now sizes to nothing in a row that hugs only through
+  the older flex primitives (no `widthSizing` on the row). Rows that say
+  Hug are unaffected, and nothing in the tree builds the other kind today.
 - The bindings' `gui/toolkit` module is at 7,491 of its 7,500-line budget.
   The next SplitView row probably moves a widget family to its own module.
 

@@ -17,7 +17,7 @@ mod screen;
 use std::cell::RefCell;
 use std::ffi::c_int;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent};
@@ -86,6 +86,8 @@ struct State {
     dark: Vec<Monitor>,
     choices: Choices,
     found: Option<Found>,
+    /// When the connectors were last asked what is on them.
+    asked: Option<Instant>,
     input: Input,
     timer: OwnedFd,
     events: Vec<Event>,
@@ -178,7 +180,7 @@ impl Display {
                 if let UdevEvent::Changed { device_id } = event
                     && device_id == gpu_id
                 {
-                    state.scan();
+                    state.changed();
                 }
             })
             .map_err(text)?;
@@ -223,6 +225,7 @@ impl Display {
             dark: Vec::new(),
             choices: Choices::new(),
             found: None,
+            asked: None,
             input: Input::new()?,
             timer,
             events: Vec::new(),
@@ -238,7 +241,7 @@ impl Display {
             },
             revision: 0,
         };
-        state.scan();
+        state.scan(true);
         let at = state.gpu.screens.first().map(|screen| screen.place.clone());
         if let Some(place) = at {
             state.input.x = f64::from(place.x) + f64::from(place.width) / 2.0;
@@ -254,6 +257,9 @@ impl Display {
         Ok(std::mem::take(&mut self.state.events))
     }
 }
+
+/// How soon after the connectors were asked an event is only that echoing.
+const ECHO: Duration = Duration::from_millis(500);
 
 impl State {
     fn places(&self) -> Vec<Place> {
@@ -334,13 +340,23 @@ impl State {
             screen.reset();
         }
         self.found = None;
-        self.scan();
+        self.scan(true);
         self.revision += 1;
         self.events.push(event(11.0));
     }
 
+    /// The kernel says that something about the screens changed: which are
+    /// there, or what one can show (a virtual machine's window was resized).
+    fn changed(&mut self) {
+        // Asking a connector can itself raise the event: that one is not
+        // answered by asking again.
+        let echo = self.asked.is_some_and(|at| at.elapsed() < ECHO);
+        self.scan(!echo);
+    }
+
     /// Reads which screens are connected and lights them as the user chose.
-    fn scan(&mut self) {
+    /// `ask`: has every connector look again, not only one that never did.
+    fn scan(&mut self, ask: bool) {
         if !self.active {
             return;
         }
@@ -357,10 +373,8 @@ impl State {
             .connectors()
             .iter()
             .filter_map(|&handle| {
-                // Asking a connector to look again raises the very event that
-                // brought us here: only one that has not looked yet is asked.
                 let known = device.get_connector(handle, false).ok()?;
-                let stale = first
+                let stale = ask
                     || (known.state() != connector::State::Disconnected
                         && known.modes().is_empty());
                 if stale {
@@ -378,6 +392,9 @@ impl State {
             })
             .collect();
 
+        if ask {
+            self.asked = Some(Instant::now());
+        }
         let found = Found(
             connected
                 .iter()
@@ -757,7 +774,7 @@ pub unsafe extern "C" fn ys_display_configure(json: *const u8, bytes: usize) -> 
                 .map_err(text)?;
         required(|display| {
             display.state.choices = choices;
-            display.state.scan();
+            display.state.scan(false);
             Ok(1)
         })
     })

@@ -42,12 +42,16 @@ pub fn default_scale(pixels: (u32, u32), millimetres: Option<(u32, u32)>) -> f64
         return 1.0;
     };
     let dpi = f64::from(pixels.0) / (f64::from(mm) / 25.4);
-    match dpi {
-        d if d >= 180.0 => 2.0,
-        d if d >= 135.0 => 1.5,
-        _ => 1.0,
-    }
+    let room = f64::from(pixels.0.min(pixels.1)) / ROOM;
+    [(180.0, 2.0), (135.0, 1.5)]
+        .into_iter()
+        .find(|&(dense, scale)| dpi >= dense && scale <= room)
+        .map_or(1.0, |(_, scale)| scale)
 }
+
+/// The least a desktop needs across its shorter side: with less, bigger text
+/// costs more than it gives.
+const ROOM: f64 = 600.0;
 
 /// Lays the screens out: each where the user put it, any other to the right of
 /// the rest, and the whole starting at 0, 0.
@@ -153,5 +157,10 @@ mod tests {
         assert_eq!(default_scale((1920, 1080), Some((527, 296))), 1.0);
         assert_eq!(default_scale((2880, 1800), Some((302, 189))), 2.0);
         assert_eq!(default_scale((1920, 1200), Some((302, 189))), 1.5);
+        // A small one keeps room for a desktop: a virtual machine's window on
+        // a dense display, a handheld.
+        assert_eq!(default_scale((640, 400), Some((64, 40))), 1.0);
+        assert_eq!(default_scale((1280, 800), Some((150, 94))), 1.0);
+        assert_eq!(default_scale((1600, 1000), Some((170, 106))), 1.5);
     }
 }

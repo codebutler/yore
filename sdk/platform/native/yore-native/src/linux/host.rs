@@ -814,6 +814,9 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
     // Yore draws its own frame: SDL adds no client-side decorations.
     hint(c"SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", c"0", SDL_HINT_OVERRIDE);
     hint(c"SDL_VIDEO_FORCE_EGL", c"1", SDL_HINT_OVERRIDE);
+    // A click on a window that is not in front acts on what it hits, as it
+    // does on every Linux desktop; SDL would drop it.
+    hint(c"SDL_MOUSE_FOCUS_CLICKTHROUGH", c"1", SDL_HINT_OVERRIDE);
     // Mouse capture is the frame's own (popups grab through Wayland).
     hint(c"SDL_MOUSE_AUTO_CAPTURE", c"0", SDL_HINT_OVERRIDE);
     // Raising a window asks for activation, as every app's window does.

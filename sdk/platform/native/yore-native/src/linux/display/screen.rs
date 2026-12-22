@@ -106,9 +106,14 @@ impl Monitor {
         };
         chosen()
             .or_else(|| {
-                self.modes
-                    .iter()
-                    .find(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
+                // The kernel's command line (`video=`) before the screen.
+                [ModeTypeFlags::USERDEF, ModeTypeFlags::PREFERRED]
+                    .into_iter()
+                    .find_map(|wanted| {
+                        self.modes
+                            .iter()
+                            .find(|mode| mode.mode_type().contains(wanted))
+                    })
             })
             .or_else(|| self.modes.first())
             .copied()

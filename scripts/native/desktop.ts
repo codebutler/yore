@@ -469,7 +469,7 @@ export async function createNativeRenderer(options: {
       });
       workerSurfaces = {
         open(width, height, context, onFrame) {
-          return context === "webgl" || context === "webgl2"
+          return context === "webgl" || context === "webgl2" || context === "webgl-or-software"
             ? surfaces.open(width, height, context, onFrame)
             : pixelSurfaces.open(width, height, context, onFrame);
         },

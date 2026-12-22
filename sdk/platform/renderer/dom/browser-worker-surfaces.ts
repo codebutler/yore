@@ -16,7 +16,12 @@ export function createBrowserWorkerSurfaces(kit: CanvasKit): BrowserWorkerSurfac
     painterSurfaces: true,
     open(width, height, context: string, onFrame) {
       if (disposed) throw new Error("Browser worker surfaces are disposed");
-      if (context !== "offscreen" && context !== "webgl" && context !== "webgl2")
+      if (
+        context !== "offscreen" &&
+        context !== "webgl" &&
+        context !== "webgl2" &&
+        context !== "webgl-or-software"
+      )
         throw new Error("Unsupported browser worker surface context");
       if (
         !Number.isSafeInteger(width) ||

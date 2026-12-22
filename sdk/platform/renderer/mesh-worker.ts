@@ -1,5 +1,11 @@
 // Generic shaded triangle-mesh renderer. The canvas and GL live only here;
 // presentation callbacks pace it when the desktop compositor owns the surface.
+//
+// It draws with WebGL where the surface it was handed binds one, and in
+// software (mesh-raster.ts) where it does not: a native pixel surface (the
+// iOS desktop, a native desktop without ANGLE) or an OffscreenCanvas with no
+// WebGL. The surface decides, never the host or the app: MeshView asks for a
+// `webgl-or-software` surface and takes what it is given.
 import { openPlatformWorkerWebGL as openWorkerWebGL } from "../webgl-worker.ts";
 import type {
   WorkerSurfaceValue as WorkerSurface,
@@ -9,6 +15,13 @@ import { workerFramePublisher } from "../worker-frame-publisher.ts";
 import { parseObj } from "./obj-model.ts";
 import { tessellatePatches } from "./mesh-geometry.ts";
 import type { MeshScene } from "./mesh-contract.ts";
+import { meshCamera, normalMatrix } from "./mesh-camera.ts";
+import {
+  createMeshRasterTarget,
+  rasterizeMesh,
+  type MeshRasterTarget,
+  type RasterMesh,
+} from "./mesh-raster.ts";
 interface Size {
   readonly width: number;
   readonly height: number;
@@ -19,6 +32,8 @@ interface InitMessage extends Size {
   readonly canvas: WorkerSurface;
   readonly displayPaced: boolean;
   readonly scene: MeshScene;
+  /** Report the renderer and frame times once a second (`yore.mesh.renderDebug`). */
+  readonly debug?: boolean;
 }
 type InMessage =
   | InitMessage
@@ -30,9 +45,21 @@ type InMessage =
     }
   | { readonly type: "run"; readonly running: boolean }
   | { readonly type: "frame-due" };
+/** What the worker reports while `debug` is on. */
+export interface MeshRenderStats {
+  readonly type: "stats";
+  readonly renderer: "webgl" | "software";
+  readonly width: number;
+  readonly height: number;
+  readonly frames: number;
+  readonly meanMs: number;
+  readonly maxMs: number;
+}
 const scope = self as unknown as {
   onmessage: ((ev: MessageEvent<InMessage>) => void) | null;
-  postMessage(message: { type: "error"; message: string } | { type: "frame" }): void;
+  postMessage(
+    message: { type: "error"; message: string } | { type: "frame" } | MeshRenderStats,
+  ): void;
 };
 
 const VERTEX_SHADER = `
@@ -70,67 +97,8 @@ void main() {
   gl_FragColor = vec4(color, 1.0);
 }`;
 
-// Column-major 4×4 helpers — enough for one perspective camera + turntable.
-function perspective(fovY: number, aspect: number, near: number, far: number): Float32Array {
-  const f = 1 / Math.tan(fovY / 2);
-  const nf = 1 / (near - far);
-  const m = new Float32Array(16);
-  m[0] = f / aspect;
-  m[5] = f;
-  m[10] = (far + near) * nf;
-  m[11] = -1;
-  m[14] = 2 * far * near * nf;
-  return m;
-}
-
-function multiply(a: Float32Array, b: Float32Array): Float32Array {
-  const out = new Float32Array(16);
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      let s = 0;
-      for (let k = 0; k < 4; k++) {
-        const aValue = a[k * 4 + r];
-        const bValue = b[c * 4 + k];
-        if (aValue === undefined || bValue === undefined)
-          throw new RangeError("Matrix multiplication index is out of range");
-        s += aValue * bValue;
-      }
-      const index = c * 4 + r;
-      if (index >= out.length) throw new RangeError("Matrix output index is out of range");
-      out[index] = s;
-    }
-  }
-  return out;
-}
-
-function rotationX(angle: number): Float32Array {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
-}
-function rotationY(angle: number): Float32Array {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
-}
-function translation(x: number, y: number, z: number): Float32Array {
-  return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
-}
-
-/** Upper-left 3×3 of a rotation-only modelview is its own normal matrix. */
-function normalMatrix(m: Float32Array): Float32Array {
-  const indexes = [0, 1, 2, 4, 5, 6, 8, 9, 10];
-  return new Float32Array(
-    indexes.map((index) => {
-      const value = m[index];
-      if (value === undefined)
-        throw new RangeError(`Normal matrix index ${String(index)} is out of range`);
-      return value;
-    }),
-  );
-}
-
-interface Renderer {
+interface GlRenderer {
+  readonly kind: "webgl";
   gl: WebGLRenderingContext;
   view: WorkerWebGL;
   indexCount: number;
@@ -142,11 +110,25 @@ interface Renderer {
   uNormalMatrix: WebGLUniformLocation;
 }
 
+/** The software path: a raster target the worker fills, shown through a 2D
+ *  context (an OffscreenCanvas without WebGL) or published as pixels (a
+ *  native pixel surface). */
+interface SoftwareRenderer {
+  readonly kind: "software";
+  target: MeshRasterTarget;
+  mesh: RasterMesh;
+  /** Shows the target's pixels on the surface. */
+  show(target: MeshRasterTarget): void;
+}
+
+type Renderer = GlRenderer | SoftwareRenderer;
+
 let renderer: Renderer | null = null;
 let running = true;
 let displayPaced = false;
-// Browser Skia composites a snapshot of the canvas sent on a frame port; the
-// DOM renderer and the native desktop show the surface itself (null).
+// Browser Skia composites a snapshot of the canvas sent on a frame port, and
+// a native pixel surface its pixels; the DOM renderer and the native WebGL
+// desktop show the surface itself (null).
 let publish: (() => void) | null = null;
 let rafId = 0;
 let spin = 0; // turntable angle, radians, advances every frame
@@ -174,13 +156,62 @@ let view: WorkerWebGL | null = null;
 let geometry: MeshScene["geometry"] | null = null;
 let size: Size = { width: 1, height: 1, dpr: 1 };
 
+// Frame-time stats for `debug`.
+let debug = false;
+let statFrames = 0;
+let statTotal = 0;
+let statMax = 0;
+let statSince = 0;
+function recordFrame(ms: number): void {
+  if (!debug || !renderer) return;
+  statFrames++;
+  statTotal += ms;
+  statMax = Math.max(statMax, ms);
+  const now = performance.now();
+  if (now - statSince < 1000) return;
+  const target = renderer.kind === "software" ? renderer.target : renderer.view;
+  scope.postMessage({
+    type: "stats",
+    renderer: renderer.kind,
+    width: target.width,
+    height: target.height,
+    frames: statFrames,
+    meanMs: statTotal / statFrames,
+    maxMs: statMax,
+  });
+  statFrames = 0;
+  statTotal = 0;
+  statMax = 0;
+  statSince = now;
+}
+
+function meshOf(replacement: MeshScene["geometry"]): RasterMesh {
+  return "obj" in replacement
+    ? parseObj(replacement.obj)
+    : "patches" in replacement
+      ? tessellatePatches(replacement.controlPoints, replacement.patches, replacement.segments)
+      : replacement;
+}
+
+function bufferSize(value: Size): { width: number; height: number } {
+  return {
+    width: Math.max(1, Math.round(value.width * value.dpr)),
+    height: Math.max(1, Math.round(value.height * value.dpr)),
+  };
+}
+
 async function init(msg: InitMessage): Promise<void> {
   size = msg;
   scene = msg.scene;
   geometry = msg.scene.geometry;
   displayPaced = msg.displayPaced;
+  debug = msg.debug === true;
+  statSince = performance.now();
   view = await openWorkerWebGL(msg.canvas, { antialias: true, alpha: false });
-  if (!view) throw new Error("WebGL is not available.");
+  if (!view) {
+    initSoftware(msg);
+    return;
+  }
   publish = workerFramePublisher(msg, "canvas", msg.canvas);
   view.onContextLost(() => {
     renderer = null;
@@ -189,6 +220,57 @@ async function init(msg: InitMessage): Promise<void> {
     rebuild();
   });
   rebuild();
+}
+
+function initSoftware(msg: InitMessage): void {
+  const surface = msg.canvas;
+  let show: (target: MeshRasterTarget) => void;
+  if (typeof OffscreenCanvas !== "undefined" && surface instanceof OffscreenCanvas) {
+    // An OffscreenCanvas this browser has no WebGL for: a 2D context shows
+    // the pixels (and is what a frame port snapshots).
+    const context = surface.getContext("2d");
+    if (!context) throw new Error("The mesh canvas has neither WebGL nor a 2D context.");
+    show = (target) => {
+      if (surface.width !== target.width) surface.width = target.width;
+      if (surface.height !== target.height) surface.height = target.height;
+      context.putImageData(
+        new ImageData(target.pixels as Uint8ClampedArray<ArrayBuffer>, target.width, target.height),
+        0,
+        0,
+      );
+    };
+    publish = workerFramePublisher(msg, "canvas", surface);
+  } else if (
+    typeof surface === "object" &&
+    "type" in surface &&
+    surface.type === "native-pixel-surface"
+  ) {
+    // A native pixel surface: the frame port carries the target's pixels.
+    const pixels = {
+      get width() {
+        return renderer?.kind === "software" ? renderer.target.width : 1;
+      },
+      get height() {
+        return renderer?.kind === "software" ? renderer.target.height : 1;
+      },
+      pixels: () =>
+        renderer?.kind === "software" ? renderer.target.pixels : new Uint8ClampedArray(4),
+    };
+    publish = workerFramePublisher(msg, "canvas", pixels);
+    if (!publish) throw new Error("The mesh's pixel surface has no frame port.");
+    show = () => {};
+  } else {
+    throw new Error("WebGL is not available.");
+  }
+  const { width, height } = bufferSize(size);
+  renderer = {
+    kind: "software",
+    target: createMeshRasterTarget(width, height),
+    mesh: geometry ? meshOf(geometry) : { positions: [], normals: [], indices: [] },
+    show,
+  };
+  lastFrame = performance.now();
+  frame(lastFrame);
 }
 
 function rebuild(): void {
@@ -216,6 +298,7 @@ function rebuild(): void {
   gl.clearColor(0, 0, 0, 1);
 
   renderer = {
+    kind: "webgl",
     gl,
     view,
     indexCount: 0,
@@ -235,10 +318,13 @@ function rebuild(): void {
 function resize(msg: { width: number; height: number; dpr: number }): void {
   size = msg;
   if (!renderer) return;
-  const w = Math.max(1, Math.round(msg.width * msg.dpr));
-  const h = Math.max(1, Math.round(msg.height * msg.dpr));
-  renderer.view.resize(w, h);
-  renderer.gl.viewport(0, 0, w, h);
+  const { width: w, height: h } = bufferSize(msg);
+  if (renderer.kind === "webgl") {
+    renderer.view.resize(w, h);
+    renderer.gl.viewport(0, 0, w, h);
+  } else if (renderer.target.width !== w || renderer.target.height !== h) {
+    renderer.target = createMeshRasterTarget(w, h);
+  }
   if (!rafId) frame(performance.now());
 }
 
@@ -254,20 +340,26 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
   if (running) spin += dt * scene.spin;
-
-  const { gl, view } = renderer;
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const aspect = view.width / view.height;
-  const projection = perspective(Math.PI / 5, aspect, 0.1, Math.max(40, scene.distance * 4));
-  let modelView = translation(0, 0, -scene.distance);
-  modelView = multiply(modelView, rotationX(scene.pitch));
-  modelView = multiply(modelView, rotationY(spin + scene.yaw));
-  gl.uniform3fv(renderer.uColor, scene.color);
-  gl.uniformMatrix4fv(renderer.uProjection, false, projection);
-  gl.uniformMatrix4fv(renderer.uModelView, false, modelView);
-  gl.uniformMatrix3fv(renderer.uNormalMatrix, false, normalMatrix(modelView));
-  gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
-  if (!view.commit()) return;
+  const started = performance.now();
+  if (renderer.kind === "webgl") {
+    const { gl, view } = renderer;
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const { modelView, projection } = meshCamera(scene, spin, view.width / view.height);
+    gl.uniform3fv(renderer.uColor, scene.color);
+    gl.uniformMatrix4fv(renderer.uProjection, false, projection);
+    gl.uniformMatrix4fv(renderer.uModelView, false, modelView);
+    gl.uniformMatrix3fv(renderer.uNormalMatrix, false, normalMatrix(modelView));
+    gl.drawElements(gl.TRIANGLES, renderer.indexCount, gl.UNSIGNED_SHORT, 0);
+    if (!view.commit()) return;
+  } else {
+    const { target } = renderer;
+    rasterizeMesh(target, renderer.mesh, {
+      ...meshCamera(scene, spin, target.width / target.height),
+      color: scene.color,
+    });
+    renderer.show(target);
+  }
+  recordFrame(performance.now() - started);
   // Publish before notifying the compositor.
   publish?.();
   if (displayPaced) scope.postMessage({ type: "frame" });
@@ -278,12 +370,11 @@ function update(settings: Omit<MeshScene, "geometry">, replacement?: MeshScene["
   scene = settings;
   if (replacement) geometry = replacement;
   if (!renderer || !replacement) return;
-  const mesh =
-    "obj" in replacement
-      ? parseObj(replacement.obj)
-      : "patches" in replacement
-        ? tessellatePatches(replacement.controlPoints, replacement.patches, replacement.segments)
-        : replacement;
+  const mesh = meshOf(replacement);
+  if (renderer.kind === "software") {
+    renderer.mesh = mesh;
+    return;
+  }
   const { gl, program } = renderer;
   for (const buffer of renderer.buffers) gl.deleteBuffer(buffer);
   renderer.buffers = [];
@@ -292,7 +383,7 @@ function update(settings: Omit<MeshScene, "geometry">, replacement?: MeshScene["
     const buffer = allocateBuffer();
     if (!buffer) throw new Error("Cannot allocate mesh buffer");
     const activeRenderer = renderer;
-    if (!activeRenderer) throw new Error("Mesh renderer is not initialized");
+    if (activeRenderer?.kind !== "webgl") throw new Error("Mesh renderer is not initialized");
     activeRenderer.buffers.push(buffer);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);

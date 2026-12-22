@@ -19,9 +19,11 @@ import {
   buildApp,
   bunCompilesAheadOfTime,
   bundleBunWrenWorker,
+  declaredContent,
   exportsIdleWaitHook,
   installedNodeTypes,
   mainEntrySource,
+  packageContents,
   packagedResourceRootLines,
   scriptcRefusal,
   sharedUiAssets,
@@ -192,6 +194,60 @@ test("an app that declares disc packages carries Setup beside it; one that does 
   };
   expect(Object.keys(glyphsPackage.appPackage.catalog)).toEqual(["glyphs"]);
 }, 60_000);
+
+test("a packaged Help carries every file its pages read by site path (#2929)", async () => {
+  // Help reads its articles, the Wren sources and the reference catalog by
+  // root-relative path, which no `new URL` names: the package carries them
+  // because the manifest declares them (`content`). Every page the packaged
+  // Help can open is read here through only what the package carries.
+  const out = join(folder, "help");
+  await mkdir(out);
+  const help = await writeAppPackage("help", join(out, "package.ts"));
+  const carried = new Set((await packageContents(help)).assets);
+  const missing = new Set<string>();
+  const read = (path: string) => {
+    if (!carried.has(path)) {
+      missing.add(path);
+      return Promise.reject(new Error(`not carried: ${path}`));
+    }
+    return readFile(join(repository, path), "utf8");
+  };
+  const { manifest } = await import("../../../../apps/help/manifest.ts");
+  const { buildOutline, createHelpReference, loadMarkdown } =
+    await import("../../../../apps/help/store.ts");
+  const { createWrenCatalog } = await import("../../../../apps/help/wren-store.ts");
+  // The standalone catalog: Help alone (it declares no disc packages).
+  const apps = { help: manifest };
+  const wren = createWrenCatalog(apps, read);
+  await wren.ensureLoaded();
+  const reference = createHelpReference(async (path) => JSON.parse(await read(path)) as unknown);
+  await reference.ensureLoaded();
+  for (const language of ["ts", "wren"] as const) {
+    const outline = buildOutline(apps, reference.catalog(), language, wren);
+    for (const leaf of outline.leaves)
+      await loadMarkdown(leaf.id, apps, reference.catalog(), language, wren, read).catch(
+        () => undefined,
+      );
+  }
+  // The Wren library its code samples' editors load (sdk/wren/language).
+  const { loadWrenLibrary } = await import("../../../../sdk/wren/language/library.ts");
+  await loadWrenLibrary(read, apps);
+  expect([...missing].sort()).toEqual([]);
+}, 120_000);
+
+test("declared content expands folders and refuses paths it cannot carry", () => {
+  expect(declaredContent(["README.md", "vendor/wren-docs/src/"])).toEqual([
+    "README.md",
+    "vendor/wren-docs/src/wren_core.c",
+    "vendor/wren-docs/src/wren_core.wren",
+    "vendor/wren-docs/src/wren_opt_meta.wren",
+    "vendor/wren-docs/src/wren_opt_random.wren",
+  ]);
+  expect(() => declaredContent(["docs/no-such-page.md"])).toThrow("does not exist");
+  expect(() => declaredContent(["vendor/wren-docs/src"])).toThrow("end it with /");
+  expect(() => declaredContent(["README.md/"])).toThrow("drop the /");
+  expect(() => declaredContent(["../outside.md"])).toThrow("escapes the repository");
+});
 
 test("--aot is offered only by a Bun whose build help lists it", () => {
   // Bun 1.4.2 ignores flags it does not know, so a build with --aot would be

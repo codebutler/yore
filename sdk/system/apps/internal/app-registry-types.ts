@@ -195,6 +195,12 @@ export interface AppManifest {
   description?: string;
   /** Open-source components directly used by this app, shown in its About dialog. */
   credits?: readonly AppCredit[];
+  /** Repository files, and folders ending in `/`, that the app reads by
+   *  root-relative path at run time (`content.readText`, the asset
+   *  service). A packaged app (build-app.ts) carries them; nothing else can
+   *  find a path the code computes. A file the app's code names with
+   *  `new URL("…", import.meta.url)` needs no entry here. */
+  content?: readonly string[];
   keywords?: string[];
   module: () => Promise<AppModule>;
   /** Custom Mail envelope kinds this app can preview. */

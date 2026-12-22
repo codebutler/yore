@@ -200,10 +200,31 @@ export function initializeWindowSize(
   if (sizePlan.content && !restoredSize) {
     const content = sizePlan.content;
     const apply = () => {
-      if (host.current() && !host.mobile) appWindow.setBodySize(content.width, content.height);
+      if (!host.current()) return;
+      if (!host.mobile) {
+        appWindow.setBodySize(content.width, content.height);
+        return;
+      }
+      // On a phone a window is maximized, but a sheet or a modal is not: it
+      // takes the size it asks for, as far as the working area goes. (It
+      // used to take none, and a program's dialog opened zero pixels wide.)
+      if (!request.modal && request.sheet === null) return;
+      const area = host.workArea();
+      appWindow.setBodySize(
+        Math.min(content.width, area.width),
+        Math.min(content.height, area.height),
+      );
+      const frame = appWindow.frame();
+      if (frame.width > area.width || frame.height > area.height)
+        appWindow.setGeometry({
+          width: Math.min(frame.width, area.width),
+          height: Math.min(frame.height, area.height),
+        });
     };
     const size = host.size();
-    if (size.width > 0 && size.height > 0) apply();
+    // A dialog on a phone has no size to wait for until this gives it one.
+    const phoneDialog = host.mobile && (request.modal || request.sheet !== null);
+    if (phoneDialog || (size.width > 0 && size.height > 0)) apply();
     else {
       const stop = host.observeSize((width, height) => {
         if (width && height) {

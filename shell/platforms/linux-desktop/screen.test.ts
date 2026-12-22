@@ -102,3 +102,21 @@ test("a program that shows a film keeps the screen on while it asks", () => {
   release();
   expect(calls).toEqual(["stay on", "may go off"]);
 });
+
+const finger = (phase: number, id = 0) => {
+  const made = event(39);
+  made.values[4] = phase;
+  made.values[5] = id;
+  return made;
+};
+
+test("a finger is the user's doing, and the one that takes a saver away does nothing more", () => {
+  expect(screen.take(finger(1))).toBe(false);
+  expect(calls).toEqual(["active", "heard 39"]);
+  screensaverActive.set(true);
+  expect(screen.take(finger(1, 3))).toBe(true);
+  screensaverActive.set(false);
+  expect(screen.take(finger(2, 3))).toBe(true);
+  expect(screen.take(finger(3, 3))).toBe(true);
+  expect(screen.take(finger(1, 3))).toBe(false);
+});

@@ -84,28 +84,31 @@ export async function servePolkitAgent(
   const asking = new Map<string, AbortController>();
   /** One at a time: two dialogs would not say which password is whose. */
   let last: Promise<unknown> = Promise.resolve();
+  const cancelled = () => new DBusError(`${PK}.Error.Cancelled`, "The user said no");
   const begin = async (
     request: Omit<PermissionRequest, "user">,
     cookie: string,
     uids: number[],
+    ending: AbortController,
   ) => {
     const uid = uids.includes(options.uid) ? options.uid : uids[0];
     const user = uid === undefined ? null : await options.userName(uid);
     if (user === null) throw new DBusError(`${PK}.Error.Failed`, "Nobody here may allow it");
-    const ending = new AbortController();
-    asking.set(cookie, ending);
+    if (ending.signal.aborted) throw cancelled();
     const prompt = options.prompt({ ...request, user });
     let refused = "";
     try {
       for (;;) {
         let said = "";
         let gaveUp = false;
+        let questions = 0;
         const right = await authenticate({
           helper,
           user,
           cookie,
           signal: ending.signal,
           answer: async (question, secret) => {
+            questions++;
             const answer = await prompt.ask(question, secret, refused);
             gaveUp ||= answer === null;
             return answer;
@@ -118,12 +121,13 @@ export async function servePolkitAgent(
           throw error;
         });
         if (right) return;
-        if (right === null) throw new DBusError(`${PK}.Error.Cancelled`, "The user said no");
+        if (right === null) throw cancelled();
+        // Asked again it would say the same, with nobody to stop it.
+        if (!questions) throw new DBusError(`${PK}.Error.Failed`, said || "It cannot be asked");
         refused = said || "That password is not right.";
       }
     } finally {
       prompt.close();
-      asking.delete(cookie);
     }
   };
   /** Only polkit asks: another program's question would be a trap for the
@@ -149,12 +153,18 @@ export async function servePolkitAgent(
           out: "",
           async call([action, message, , , cookie, identities], { sender }) {
             await fromPolkit(sender);
+            // From now on: it may be called off while it waits its turn.
+            const ending = new AbortController();
+            asking.set(text(cookie), ending);
             const work = () =>
               begin(
                 { action: text(action), message: text(message) },
                 text(cookie),
                 identityUids(identities),
-              );
+                ending,
+              ).finally(() => {
+                asking.delete(text(cookie));
+              });
             const mine = last.then(work, work);
             last = mine.catch(() => {});
             await mine;

@@ -48,11 +48,16 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
   const answers: Uint8Array[] = [];
   /** What a program has open still. */
   const open = new Set<string>();
+  const unsent: string[] = [];
   const server = createFuseServer(volume, {
     uid: 1000,
     gid: 100,
     reply: (answer) => answers.push(answer),
     isOpen: (path) => Promise.resolve(open.has(path)),
+    unsent(path, bytes) {
+      unsent.push(`${path} ${String(bytes.length)}`);
+      return Promise.resolve();
+    },
   });
   let unique = 7n;
   /** Sends a request as the kernel does; its answer's error and body. */
@@ -80,7 +85,7 @@ function setup(files: Record<string, Uint8Array | null> = {}) {
     return answer;
   };
   const lookup = (node: bigint, name: string) => get(LOOKUP, node, utf8.encode(`${name}\0`));
-  return { files, open, ask, get, lookup };
+  return { files, open, unsent, server, ask, get, lookup };
 }
 
 /** A body of little-endian fields: a bigint is 64 bits, a number 32. */
@@ -213,6 +218,7 @@ test("a failure with no code of its own is EIO, and is told", async () => {
       uid: 0,
       gid: 0,
       isOpen: () => Promise.resolve(false),
+      unsent: () => Promise.resolve(),
       reply: (answer) => replies.push(answer),
     },
   );
@@ -261,4 +267,19 @@ test("a file saved aside is taken under the name it is given, or not at all", as
   expect((await rename("taken", "other")).error).toBe(-30);
   expect((await get(UNLINK, 1n, utf8.encode("taken\0"))).error).toBe(-30);
   expect((await get(MKDIR, 1n, body(0o755, 0, utf8.encode("d\0")))).error).toBe(-30);
+});
+
+test("a hidden file whose close was answered already is saved before the end, or handed back", async () => {
+  const { files, get, unsent, server } = setup({ "/": null });
+  const save = async (name: string, bytes: Uint8Array) => {
+    const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
+    const node = made.view.getBigUint64(0, true);
+    await get(WRITE, node, write(0n, bytes));
+    expect((await get(FLUSH, node, body(0n, 0, 0, 0n))).error).toBe(0);
+  };
+  await save(".env", utf8.encode("key"));
+  await save(".refused", new Uint8Array([0xff, 1]));
+  await server.finish(1000);
+  expect(text.decode(files["/.env"] ?? undefined)).toBe("key");
+  expect(unsent).toEqual(["/.refused 2"]);
 });

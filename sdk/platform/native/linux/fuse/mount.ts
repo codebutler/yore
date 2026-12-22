@@ -73,6 +73,8 @@ async function isOpen(path: string): Promise<boolean> {
 export interface FuseMount {
   /** Resolves when it is no longer mounted, whoever unmounted it. */
   readonly ended: Promise<void>;
+  /** Saves what is owed (`FuseServer.finish`). */
+  finish(within: number): Promise<void>;
   unmount(): void;
 }
 
@@ -82,6 +84,7 @@ export async function mountFuse(
   path: string,
   name: string,
   volume: FuseVolume,
+  unsent: (path: string, bytes: Uint8Array, error: unknown) => Promise<void>,
 ): Promise<FuseMount> {
   const pair = new Uint8Array(8);
   if (c().socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) !== 0)
@@ -130,6 +133,7 @@ export async function mountFuse(
     uid: process.getuid?.() ?? 0,
     gid: process.getgid?.() ?? 0,
     isOpen: (file) => isOpen(path + file),
+    unsent,
     reply(answer) {
       try {
         writeSync(device, answer);
@@ -164,6 +168,7 @@ export async function mountFuse(
   });
   return {
     ended,
+    finish: (within) => server.finish(within),
     unmount() {
       if (!mounted) return;
       mounted = false;

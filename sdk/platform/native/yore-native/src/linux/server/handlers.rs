@@ -138,6 +138,15 @@ impl State {
         if let Some(own_frame) = self.shown.get(&id).and_then(|shown| shown.own_frame) {
             self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
         }
+        // Asked for before it had anything to show (`mpv --fs`).
+        for (state, kind) in [
+            (WindowState::Maximized, Kind::Maximize),
+            (WindowState::Fullscreen, Kind::Fullscreen),
+        ] {
+            if toplevel.with_pending_state(|pending| pending.states.contains(state)) {
+                self.emit(kind, id, &[1.0], &[]);
+            }
+        }
     }
 
     /// The client took its window's picture away; it may map it again.

@@ -263,6 +263,12 @@ impl State {
         }
         if let Err(error) = x11.run() {
             eprintln!("[wayland] {PROGRAM} did not start: {error}");
+            // The next program to connect tries again, a little later.
+            let ended = x11.ended.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(SETTLED);
+                let _ = ended.send(());
+            });
         }
     }
 }

@@ -28,6 +28,8 @@ function partial<T extends object>(name: string, given: Partial<T>): T {
 function rig() {
   const queue: WaylandServerEvent[] = [];
   const calls: string[] = [];
+  /** What programs were told their windows are. */
+  const told: string[] = [];
   const making: (() => void)[] = [];
   let active: WaylandWindow | null = null;
   const names = new Map<WaylandWindow, string>();
@@ -77,7 +79,7 @@ function rig() {
       dispatch: () => 0,
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
-      state: nothing,
+      state: (id, now) => told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`),
       resize: (id, { width, height }) =>
         calls.push(`size ${String(id)} ${String(width)}x${String(height)}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
@@ -178,7 +180,7 @@ function rig() {
       buffer: { width, height },
     });
   };
-  return { calls, say, appear, draw, make, clients, pointers };
+  return { calls, told, say, appear, draw, make, clients, pointers };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -192,11 +194,13 @@ test("a window that asked for the front before it was made comes forward once it
 });
 
 test("what a program asked of its window meanwhile is done in the order it asked", async () => {
-  const { calls, say, appear, make } = rig();
+  const { calls, told, say, appear, make } = rig();
   appear(1);
   say({ type: "maximize", id: 1, on: true }, { type: "minimize", id: 1 });
   await make();
   expect(calls).toEqual(["maximize wayland-1", "size 1 1000x700", "minimize wayland-1"]);
+  // Never first that it is not what it asked to be.
+  expect(told[0]).toBe("1 maximized");
 });
 
 test("a program's next window has the keyboard when its last one had it", async () => {

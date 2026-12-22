@@ -3,9 +3,9 @@
 // folders the user shares, and shows theirs as files under
 // `$XDG_RUNTIME_DIR/yore/neighbors`. It has no window; Settings reads and
 // switches it over the session bus.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { basename, join, parse } from "node:path";
 import {
   connectDBus,
   sessionBusAddress,
@@ -43,6 +43,7 @@ import {
 } from "../../../sdk/system/yorenet.ts";
 import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
 import { linuxNetwork } from "../linux-app/network.ts";
+import { busNotices } from "../linux-app/notices.ts";
 import { openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
@@ -50,6 +51,24 @@ import { neighborsVolume, type NeighborFiles } from "./volume.ts";
 /** How long to wait before trying again to connect: longer each time. */
 const RETRY_FIRST_MS = 15_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
+/** How long the end waits for files on their way to a neighbor. */
+const LAST_FILES_MS = 5000;
+
+/** Writes `bytes` into `folder` as `name`, or as the next free name like it;
+ *  the path it got. */
+export function keepIn(folder: string, name: string, bytes: Uint8Array): string {
+  mkdirSync(folder, { recursive: true });
+  const { name: stem, ext } = parse(name);
+  for (let nth = 1; ; nth++) {
+    const path = join(folder, nth === 1 ? name : `${stem} ${String(nth)}${ext}`);
+    try {
+      writeFileSync(path, bytes, { flag: "wx" });
+      return path;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "EEXIST" || nth > 999) throw error;
+    }
+  }
+}
 
 const files: NeighborFiles = {
   // Looking for neighbors is what connects, as opening Neighbors does.
@@ -194,10 +213,26 @@ export async function runYoreNetDaemon(options: {
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const mount = await mountFuse(folder, "yore-neighbors", neighborsVolume(files));
+    // A program was told its file is there, and may have deleted its own.
+    const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
+    const mount = await mountFuse(
+      folder,
+      "yore-neighbors",
+      neighborsVolume(files),
+      (path, bytes, error) => {
+        console.warn("[yore-netd] a file was not taken:", path, error);
+        const kept = keepIn(folders.user.downloads, basename(path), bytes);
+        notices.show(`It is kept as ${kept}.`, {
+          title: `“${basename(path)}” could not be put on the other computer`,
+          timeout: 0,
+        });
+        return Promise.resolve();
+      },
+    );
     push(() => {
       mount.unmount();
     });
+    push(() => mount.finish(LAST_FILES_MS));
     console.log(`[yore-netd] neighbors are in ${folder}`);
     await Promise.race([
       mount.ended.then(() => {

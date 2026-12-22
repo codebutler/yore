@@ -94,6 +94,8 @@ interface Draft {
   length: number;
   /** Its one save, once it is closed. */
   saved: Promise<void> | null;
+  /** Whether its close was answered before it was saved. */
+  owed: boolean;
 }
 
 const utf8 = new TextEncoder();
@@ -122,6 +124,9 @@ function cString(bytes: Uint8Array): string {
 export interface FuseServer {
   /** Answers one request as it was read; resolves once it is answered. */
   serve(request: Uint8Array): Promise<void>;
+  /** Saves what was closed and is not saved yet; what is not done after
+   *  `within` ms, or fails, goes to `unsent`. */
+  finish(within: number): Promise<void>;
 }
 
 export function createFuseServer(
@@ -131,6 +136,9 @@ export function createFuseServer(
     reply(answer: Uint8Array): void;
     /** Whether a program still has the file at `path` open. */
     isOpen(path: string): Promise<boolean>;
+    /** Takes a file whose close was answered and that could not be saved
+     *  after all: whoever wrote it may have deleted the original. */
+    unsent(path: string, bytes: Uint8Array, error: unknown): Promise<void>;
     readonly uid: number;
     readonly gid: number;
   },
@@ -250,14 +258,28 @@ export function createFuseServer(
   /** The last who had it open closed it. */
   function closed(draft: Draft): Promise<void> {
     if (!isPassing(draft.path) || draft.saved) return settle(draft);
+    draft.owed = true;
     setTimeout(() => {
       // Nobody named it: that is its name.
-      if (drafts.get(draft.path) === draft && isPassing(draft.path))
-        settle(draft).catch((error: unknown) => {
-          console.warn("[fuse]", error);
-        });
+      if (drafts.get(draft.path) === draft && isPassing(draft.path)) void pay(draft, settle(draft));
     }, NAMED_WITHIN_MS);
     return Promise.resolve();
+  }
+
+  /** Sees a save through whose writer was already told it was done. */
+  async function pay(draft: Draft, saving: Promise<void>): Promise<void> {
+    try {
+      await saving;
+      draft.owed = false;
+    } catch (error) {
+      if (!draft.owed) return;
+      draft.owed = false;
+      await options
+        .unsent(draft.path, draft.bytes.slice(0, draft.length), error)
+        .catch((failure: unknown) => {
+          console.error("[fuse] a file is lost:", draft.path, failure);
+        });
+    }
   }
 
   /** Gives a new file its real name, and saves it under that. */
@@ -266,6 +288,8 @@ export function createFuseServer(
     if (!draft || draft.saved) throw new YoreError(from, "EROFS");
     if (drafts.has(to) || (await volume.stat(to))) throw new YoreError(to, "EEXIST");
     drafts.delete(from);
+    // This answer says whether it is saved.
+    draft.owed = false;
     draft.path = to;
     drafts.set(to, draft);
     try {
@@ -371,7 +395,13 @@ export function createFuseServer(
       case OP.CREATE: {
         const path = childOf(pathOf(node), cString(body.subarray(16)));
         if (drafts.has(path) || (await volume.stat(path))) throw new YoreError(path, "EEXIST");
-        const draft: Draft = { path, bytes: new Uint8Array(0), length: 0, saved: null };
+        const draft: Draft = {
+          path,
+          bytes: new Uint8Array(0),
+          length: 0,
+          saved: null,
+          owed: false,
+        };
         drafts.set(path, draft);
         const out = found(path, await entryAt(path), true, 16);
         out.set(opened(0n, 0), 128);
@@ -436,6 +466,7 @@ export function createFuseServer(
       case OP.RMDIR:
       case OP.LINK:
         throw new YoreError("a neighbor takes new files only", "EROFS");
+      // A file is saved once, whole, as it is closed: its close says so.
       case OP.FSYNC:
       case OP.FSYNCDIR:
       case OP.ACCESS:
@@ -503,6 +534,19 @@ export function createFuseServer(
   }
 
   return {
+    async finish(within) {
+      const late = new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(new YoreError("the other computer did not answer", "ETIMEDOUT"));
+        }, within);
+      });
+      late.catch(() => {});
+      await Promise.all(
+        [...drafts.values()]
+          .filter((draft) => draft.owed)
+          .map((draft) => pay(draft, Promise.race([settle(draft), late]))),
+      );
+    },
     async serve(request) {
       const head = new DataView(request.buffer, request.byteOffset, request.byteLength);
       const body = request.subarray(IN_HEADER, head.getUint32(0, true));

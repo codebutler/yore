@@ -50,6 +50,16 @@ export const Command = defineClass("Command", {
       bind: "bindEnabled",
       reads: t.bool,
     }),
+    visible: prop(
+      t.bool,
+      "Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).",
+      {
+        wren: { get: "return this.isVisible()", set: "this.visible(value)" },
+        bind: "bindVisible",
+        reads: t.bool,
+        docs: '```wren\nimport "gui/commands" for Command\nvar delete = Command.new("delete", "Delete").visible(false)\ndelete.onRun {|e| System.print("deleted") }\nSystem.print(delete.run()) //> false\n```',
+      },
+    ),
     checked: prop(
       t.optional(t.bool),
       "Marks the command on or off, as a toggle; null makes it no toggle.",
@@ -163,6 +173,26 @@ export const Command = defineClass("Command", {
         fluent: true,
       },
     ),
+    visible: method(
+      { value: t.bool },
+      t.void,
+      "Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/commands" for Command\nvar delete = Command.new("delete", "Delete").visible(false)\ndelete.onRun {|e| System.print("deleted") }\nSystem.print(delete.run()) //> false\n```',
+      },
+    ),
+    isVisible: method({}, t.bool, "Whether the command is offered."),
+    bindVisible: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`visible()` that follows a signal; binding again replaces the earlier signal.",
+      {
+        wren: 'Signal.bind_(this, "visible", signal) {|v| this.visible(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     checked: method(
       { value: t.optional(t.bool) },
       t.void,
@@ -225,7 +255,11 @@ export const Command = defineClass("Command", {
       },
     ),
     getTag: method({}, t.any, "The value kept with `tag`, or null."),
-    run: method({}, t.bool, "Runs the command; false when it is disabled or nothing handles it."),
+    run: method(
+      {},
+      t.bool,
+      "Runs the command; false when it is disabled, hidden or nothing handles it.",
+    ),
     menuItem: method(
       { options: t.optional(t.record({ label: t.optional(t.string) }, "CommandMenuItemOptions")) },
       t.handle(Menu),

@@ -16,4 +16,5 @@ export const SheetPosition = defineValue("SheetPosition", {
     dx: "An image's offset into the cell, across, in pixels.",
     dy: "An image's offset into the cell, down, in pixels.",
   },
+  record: { keys: ["col", "row", "dx", "dy"], required: ["col", "row"] },
 });

@@ -1323,6 +1323,28 @@ picker.open({"left": 0, "top": 0, "rigth": 10, "bottom": 10})
     );
   });
 
+  test("a Map literal fits a value class whose twin record it matches, checked by its keys", () => {
+    const source = `import "gui/lists" for Sidebar, SidebarGroup, SidebarItemSpec
+class V {
+  static groups(n as Num) as List(of SidebarGroup) {
+    return [{"header": "Feeds", "items": [V.row("a", "A", n)]}]
+  }
+  static row(id as String, label as String, n as Num) as SidebarItemSpec {
+    if (n > 0) return {"id": id, "label": label, "badgeCount": n}
+    return {"id": id, "lable": label}
+  }
+}
+var g as SidebarGroup = {"items": []}
+var wrong as SidebarItemSpec = {"label": "No id"}
+Sidebar.new().groups(V.groups(1))
+`;
+    expect(found(source, "type-mismatch", "unknown-key", "missing-key")).toEqual([
+      '8:12 missing-key SidebarItemSpec needs "label".',
+      '8:23 unknown-key SidebarItemSpec has no key "lable". Did you mean "label"?',
+      '12:32 missing-key SidebarItemSpec needs "id".',
+    ]);
+  });
+
   test("every record the bindings name is one shape, and never a class", () => {
     for (const [name, rec] of library.records) {
       expect(library.classes.has(name)).toBe(false);

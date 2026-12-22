@@ -217,6 +217,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::sdl::{SDL_AddEventWatch, SDL_Event, SDL_RemoveEventWatch};
 use crate::apple::script_guard;
+use block2::RcBlock;
 
 type CFRef = *mut c_void;
 type CFFileDescriptorCallBack = extern "C" fn(CFRef, usize, *mut c_void);
@@ -228,9 +229,10 @@ const K_CF_RUN_LOOP_AFTER_WAITING: usize = 1 << 6;
 const K_CF_RUN_LOOP_EXIT: usize = 1 << 7;
 const K_CF_RUN_LOOP_RUN_FINISHED: i32 = 1;
 
-/// How often the wait reads gamepads while one is open: SDL reads them only
-/// when pumped, and the wait does not pump.
-const GAMEPAD_POLL_MS: f64 = 8.0;
+// Gamepads: SDL reads them only when updated, and the wait does not pump.
+// A GameController pad announces its changes and costs nothing while still;
+// any other kind is polled (`pad_wake.rs`).
+use super::pad_wake::{PadReading, PadWake};
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -329,6 +331,84 @@ pub(crate) fn sdl_drained(seen: u64) {
 /// The pump read AppKit's queue too: the next event there is a new one.
 pub(crate) fn appkit_drained() {
     REPORTED_EVENT.with(|cell| cell.set(None));
+}
+
+/// One idle step of building stored GPU programs, ms (`precompile_programs`).
+const PRECOMPILE_STEP_MS: f64 = 6.0;
+
+// --- Gamepads that announce their changes -----------------------------------
+
+/// Set by a GameController value-change handler (main queue, so the main
+/// thread); taken by the wait, which then has SDL read the pads.
+static PAD_CHANGED: AtomicBool = AtomicBool::new(false);
+/// How many changes the handlers announced (the debug line's `fired`).
+static PAD_FIRED: AtomicU64 = AtomicU64::new(0);
+
+/// `GCPhysicalInputProfile.valueDidChangeHandler`: (profile, element).
+type PadHandler = RcBlock<dyn Fn(*mut AnyObject, *mut AnyObject)>;
+
+thread_local! {
+    static PADS: Cell<PadWake> = Cell::new(PadWake::default());
+    /// The one handler every watched profile holds (each copies it).
+    static PAD_HANDLER: RefCell<Option<PadHandler>> = const { RefCell::new(None) };
+    /// How many controllers' profiles hold the handler (the debug line's
+    /// `watched`).
+    static PADS_WATCHED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// A pad announced a change. Its block runs from the main queue, which the
+/// wait's run serves: the run then ends at its next BeforeWaiting
+/// (`observe`), and the wait updates SDL.
+fn pad_changed() {
+    PAD_CHANGED.store(true, Ordering::Release);
+    PAD_FIRED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Hears every connected GameController pad's changes (main thread). Called
+/// when SDL opens a gamepad; setting the handler again is harmless. Returns
+/// how many controllers now hold the handler: a pad counts as announcing only
+/// when that covers it (`metal.rs`), so a controller this missed is polled
+/// rather than left unread.
+pub(crate) fn watch_controllers() -> usize {
+    let Some(class) = AnyClass::get(c"GCController") else {
+        return 0;
+    };
+    let handler = PAD_HANDLER.with(|cell| {
+        cell.borrow_mut()
+            .get_or_insert_with(|| {
+                RcBlock::new(|_profile: *mut AnyObject, _element: *mut AnyObject| pad_changed())
+            })
+            .clone()
+    });
+    let watched = objc2::rc::autoreleasepool(|_| unsafe {
+        let mut watched = 0;
+        let controllers: *mut AnyObject = msg_send![class, controllers];
+        if controllers.is_null() {
+            return 0;
+        }
+        let count: usize = msg_send![controllers, count];
+        for index in 0..count {
+            let controller: *mut AnyObject = msg_send![controllers, objectAtIndex: index];
+            if controller.is_null() {
+                continue;
+            }
+            // `physicalInputProfile`: iOS 14, macOS 11.
+            let responds: bool =
+                msg_send![controller, respondsToSelector: sel!(physicalInputProfile)];
+            if !responds {
+                continue;
+            }
+            let profile: *mut AnyObject = msg_send![controller, physicalInputProfile];
+            if profile.is_null() {
+                continue;
+            }
+            let _: () = msg_send![profile, setValueDidChangeHandler: &*handler];
+            watched += 1;
+        }
+        watched
+    });
+    PADS_WATCHED.with(|cell| cell.set(watched));
+    watched
 }
 
 /// SDL is quitting, and its event watches go with it.
@@ -643,13 +723,41 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         if left <= 0.0 {
             break;
         }
-        let gamepads = super::metal::live_input().is_some_and(|(_, gamepads)| gamepads);
+        let pads = super::metal::live_input().map_or(PadReading::None, |(_, pads)| pads);
+        // A change announced outside a run (while JavaScript ran) is read now.
+        if PAD_CHANGED.swap(false, Ordering::AcqRel) && pads != PadReading::None {
+            PADS.with(|cell| {
+                let mut wake = cell.get();
+                wake.changed(media_now_ms());
+                cell.set(wake);
+            });
+            unsafe { SDL_UpdateJoysticks() };
+            if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
+                reason = "input";
+                break;
+            }
+        }
+        // Stored GPU programs are built while idle, a short step at a time
+        // with input checked between steps, so no frame meets them unbuilt
+        // (#2905). While any are left the run below only turns the loop.
+        // Launch has already warmed Metal's cache for them on background
+        // threads (`ProgramCache::warm`, bindings.cc, #2927), so each step
+        // is cheap; until that warm-up ends a step does nothing.
+        let programs_left = super::metal::precompile_programs(PRECOMPILE_STEP_MS);
+        if programs_left > 0 && objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
+            reason = "input";
+            break;
+        }
         // The app's own deadlines (a quit request's expiry) are kept here,
         // not at JavaScript's next turn.
         let expiry = super::metal::native_expiries()
             .map_or(f64::INFINITY, |at| (at - media_now_ms()).max(0.0));
-        let run_ms = left.min(expiry).min(if gamepads {
-            GAMEPAD_POLL_MS
+        let pad_limit = PADS
+            .with(Cell::get)
+            .run_limit(pads, media_now_ms())
+            .unwrap_or(f64::INFINITY);
+        let run_ms = left.min(expiry).min(pad_limit).min(if programs_left > 0 {
+            0.0
         } else {
             f64::INFINITY
         });
@@ -678,7 +786,16 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         let seconds = (run_ms / 1000.0).min(86_400.0);
         let ended = unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 1) };
         RUNNING.with(|cell| cell.set(false));
-        if gamepads {
+        let announced = PAD_CHANGED.swap(false, Ordering::AcqRel);
+        let now = media_now_ms();
+        if PADS.with(Cell::get).should_update(pads, now, announced) {
+            if announced {
+                PADS.with(|cell| {
+                    let mut wake = cell.get();
+                    wake.changed(now);
+                    cell.set(wake);
+                });
+            }
             // Their events reach SDL's queue, and so its watch.
             unsafe { SDL_UpdateJoysticks() };
         }
@@ -743,12 +860,15 @@ thread_local! {
 fn debug_wait(start: f64, reason: &str, slept: u32, queued_at_start: usize) {
     if DEBUG.with(|debug| *debug) {
         let now = media_now_ms();
-        let queued = super::metal::live_input().map_or(0, |(queued, _)| queued);
+        let (queued, pads) = super::metal::live_input().unwrap_or((0, PadReading::None));
         eprintln!(
-            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept} input={} events={queued_at_start}/{queued} sdl={}",
+            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept} input={} events={queued_at_start}/{queued} sdl={} pads={} watched={} fired={}",
             now - start,
             INPUT_KIND.with(Cell::get),
             u8::from(SDL_QUEUED.load(Ordering::Acquire)),
+            pads.label(),
+            PADS_WATCHED.with(Cell::get),
+            PAD_FIRED.load(Ordering::Relaxed),
         );
     }
     INPUT_KIND.with(|cell| cell.set(0));

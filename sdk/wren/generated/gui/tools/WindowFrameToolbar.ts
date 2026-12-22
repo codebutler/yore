@@ -18,4 +18,5 @@ export const WindowFrameToolbar = defineValue("WindowFrameToolbar", {
     entries: "The strip's entries, left to right.",
     labels: "Icons alone, or icons with their text.",
   },
+  record: { keys: ["entries", "labels"], required: ["entries", "labels"] },
 });

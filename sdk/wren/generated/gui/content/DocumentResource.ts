@@ -20,4 +20,5 @@ export const DocumentResource = defineValue("DocumentResource", {
     state: "Whether the image is ready, still loading, missing or hidden.",
     source: "The address to show once `ready`.",
   },
+  record: { keys: ["key", "state", "source"], required: ["key", "state"] },
 });

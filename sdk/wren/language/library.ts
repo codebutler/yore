@@ -45,6 +45,11 @@ export interface WrenLibrary {
   /** Every record the bindings take or give, by name (T9): a program
    *  writes one in an annotation with no import (`opts as MessageBoxOptions`). */
   readonly records: ReadonlyMap<string, Type>;
+  /** The records twinned with a value class of their name, by name (T9b):
+   *  left out of `records` (the class is what an annotation names), kept so
+   *  a Map literal where the class is declared is checked by the record's
+   *  keys, the way a binding takes it. */
+  readonly twins?: ReadonlyMap<string, Type>;
   /** The apps' own modules (`import "buzz" for Chat`), each module's classes
    *  by name. Kept apart from `classes`: a name here may also be a library
    *  class (Buzz's `Chat` and net/chat's), and it means this one only in a
@@ -488,7 +493,12 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     if (!classes.has(app.name)) classes.set(app.name, { ...app, module: APPS_MODULE });
   // A record twinned with a value class is written as the class.
   const records = libraryRecords(classes.values());
-  for (const name of records.keys()) if (classes.has(name)) records.delete(name);
+  const twins = new Map<string, Type>();
+  for (const [name, record] of records)
+    if (classes.has(name)) {
+      twins.set(name, record);
+      records.delete(name);
+    }
   // An app's own module: its classes typed by their annotations, like a
   // library module written in Wren.
   const modules = new Map<string, Map<string, LangClass>>();
@@ -505,8 +515,26 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     }
     modules.set(id, own);
   }
-  return { classes, records, modules };
+  return { classes, records, twins, modules };
 }
+
+/** What `loadWrenLibrary` reads (`librarySourcePaths`), named by URL: a
+ *  packaged app whose code reaches this module carries every file and
+ *  folder named so (build-app.ts, module-workers.ts), and the library reads
+ *  them by path, which no build can follow. library.test.ts holds the two
+ *  lists together. */
+export const LIBRARY_CONTENT: readonly URL[] = [
+  new URL("../../../vendor/wren-docs/src/", import.meta.url),
+  new URL("../typing/core.wren", import.meta.url),
+  new URL("../stdlib/", import.meta.url),
+  new URL("../../std/json.wren", import.meta.url),
+  new URL("../../std/mirror.wren", import.meta.url),
+  new URL("../../std/signal.wren", import.meta.url),
+  new URL("../../lib/store.wren", import.meta.url),
+  new URL("../../lib/share.wren", import.meta.url),
+  new URL("../../../docs/wren/core/", import.meta.url),
+  new URL("../../../docs/wren/desktop/", import.meta.url),
+];
 
 /** Every file `loadWrenLibrary` reads, relative to the site root. */
 export function librarySourcePaths(): {

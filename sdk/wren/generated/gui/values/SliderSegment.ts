@@ -16,4 +16,5 @@ export const SliderSegment = defineValue("SliderSegment", {
     to: "The value the piece ends at.",
     share: "How much of the track it takes, relative to the other pieces.",
   },
+  record: { keys: ["from", "to", "share"], required: ["from", "to", "share"] },
 });

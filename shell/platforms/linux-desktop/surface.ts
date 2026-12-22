@@ -394,8 +394,42 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     });
     let focused = status.focused;
     const input = createSurfaceInput({
-      router,
+      // What a finger does is a press, a move and a release to the programs
+      // too, once the gesture is one.
+      router: {
+        pointer(sample, admission) {
+          let taken = false;
+          const route = () => {
+            taken = router.pointer(sample, admission);
+          };
+          if (sample.pointerType !== "touch") route();
+          else if (sample.type === "down") running.press(route);
+          else if (sample.type === "up") running.release({ x: sample.x, y: sample.y }, route);
+          else {
+            running.moved({ x: sample.x, y: sample.y });
+            route();
+          }
+          return taken;
+        },
+        wheel: (sample, admission) => router.wheel(sample, admission),
+        key: (sample, admission) => router.key(sample, admission),
+        cancelPointer: (id) => {
+          router.cancelPointer(id);
+        },
+      },
       admission: { current: () => !signal.aborted },
+      clock: {
+        now: () => performance.now(),
+        frame: (callback) => scheduler.frame(callback),
+        delay: (milliseconds, callback) => scheduler.delay(milliseconds, callback),
+      },
+      reducedMotion: () => preferences.read().reducedMotion,
+      // The session has told the desktop's observers already, and kept back
+      // what they took (`take`): they hear what goes to a program too, which
+      // never comes here.
+      observe() {},
+      shielded: () => false,
+      editing: () => host.renderer.editingTarget(),
       background: (x, y) => skiaDesktopBackgroundAt(host, x, y),
       capture(value) {
         peer.capture(value);

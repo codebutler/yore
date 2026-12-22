@@ -771,14 +771,22 @@ export const SEAMS = [
   {
     seam: "bindInputObservers",
     module: "sdk/platform/input.ts",
+    // The iOS app reports its touches, pointer, wheel and keys
+    // (surface-input.ts) through the packaged session (macos-app/session.ts)
+    // and the iOS desktop.
     owner: {
       yoreos: "platform",
       "macos-app": "unavailable",
-      "ios-app": "unavailable",
+      "ios-app": "platform",
       // An app; the program that runs a wallpaper binds what the desktop tells it.
       "linux-app": "unavailable",
     },
-    adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP, LINUX_DESKTOP],
+    adapters: [
+      "sdk/platform/renderer/dom/browser-input.ts",
+      BUN_DESKTOP,
+      IOS_DESKTOP,
+      LINUX_DESKTOP,
+    ],
     unbound: PROBED,
   },
   {
@@ -973,7 +981,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {

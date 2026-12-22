@@ -44,6 +44,17 @@ signature or contract does. Each tag points at the PRs' commits replayed on
 a newer upstream, so it stays reachable whatever happens to the fork's
 `main`.
 
+## The single-file template
+
+`scripts/native/bun-single-file/build-template.sh` relinks a release build of
+the fork's `bun-ios` branch, with Yore's natives as static link inputs, into
+the runtime that single-file executables are compiled from. The relink needs
+codebutler/bun#3, merged as `623741ebad`, which the script checks. That PR
+adds `--link-inputs`, `--link-flags-file`, `--exports-file`, `--keep-unwind`
+and local `--remap-paths`, and makes an empty `[ext]` drop the dot before it
+in asset naming. This is a separate pin from `BUN_REF` above, which `build.sh`
+uses for `.app` bundles.
+
 ## Building and verifying
 
 `build.sh` refuses to build with any stock Bun but the bootstrap version or

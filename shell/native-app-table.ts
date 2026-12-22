@@ -38,7 +38,6 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   page: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   sheet: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   slide: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
-  mail: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   brush: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   burst: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   wrench: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

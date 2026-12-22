@@ -87,6 +87,9 @@ export interface FormDriver {
   close(): Promise<void>;
   /** Another form of the same running program. */
   open(form: string): Promise<FormDriver>;
+  /** Hand the running program a URL, as a link opened elsewhere does: its
+   *  `Program.onUrl` runs, then what that queued. */
+  openUrl(url: string): Promise<void>;
   /** Queue a step for the dialog form `form` the program shows next: it
    *  runs, in order with the other queued steps, while that dialog's
    *  `showDialog()` waits. */

@@ -25,4 +25,8 @@ export const ContactCard = defineValue("ContactCard", {
     website: "A web address.",
     note: "Anything else they want others to know.",
   },
+  record: {
+    keys: ["name", "phone", "email", "address", "website", "note"],
+    required: ["name", "phone", "email", "address", "website", "note"],
+  },
 });

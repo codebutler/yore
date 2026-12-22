@@ -884,6 +884,24 @@ export interface SkiaPointerLockHost {
   exit(id: WidgetId): void;
 }
 
+/** Real time for a deadline: what `now()` reads and when `after` runs. */
+export interface SkiaDeadlineClock {
+  now(): number;
+  /** Runs `fn` once `ms` have passed; the returned function cancels it. */
+  after(ms: number, fn: () => void): () => void;
+}
+
+/** Wall time: `performance.now()` and `setTimeout`. */
+const WALL_DEADLINES: SkiaDeadlineClock = {
+  now: () => performance.now(),
+  after(ms, fn) {
+    const timer = setTimeout(fn, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  },
+};
+
 export interface SkiaTarget {
   readonly kit: CanvasKit;
   readonly surface: Surface;
@@ -897,6 +915,11 @@ export interface SkiaTarget {
     now(): number;
     frame?(callback: (time: number) => void): () => void;
   };
+  /** The clock real-time deadlines run on (the first-paint hold's), wall
+   *  time when absent. Not the host's `clock`, which a host may pace (iOS
+   *  advances it per turn): a deadline must pass while nothing draws. A test
+   *  gives one it advances itself. */
+  readonly deadlines?: SkiaDeadlineClock;
   /** Host-owned live preference sample. Getters must not throw. */
   readonly reducedMotion?: boolean;
   readonly textCaretStyle?: TextCaretStyle;
@@ -1922,7 +1945,8 @@ export class SkiaTree {
     | {
         readonly state: "holding";
         readonly since: number;
-        readonly timer: ReturnType<typeof setTimeout>;
+        /** Cancels the deadline's timer. */
+        readonly cancel: () => void;
         /** What the last probe painted: the scene, layout, scroll and fonts
          *  (`#firstPaintShape`); empty before the first. */
         probed: string;
@@ -1954,7 +1978,7 @@ export class SkiaTree {
     if (shown) {
       if (hold.state === "unshown") this.#firstPaint = { state: "armed" };
     } else if (hold.state === "armed" || hold.state === "holding") {
-      if (hold.state === "holding") clearTimeout(hold.timer);
+      if (hold.state === "holding") hold.cancel();
       this.#firstPaint = { state: "unshown" };
     }
   }
@@ -1974,15 +1998,16 @@ export class SkiaTree {
    *  timer ends it and asks for a frame. */
   updateFirstPaintHold(): void {
     if (this.stopped) return;
+    const deadlines = this.target.deadlines ?? WALL_DEADLINES;
     let hold = this.#firstPaint;
     if (hold.state === "armed") {
-      const timer = setTimeout(() => {
+      const cancel = deadlines.after(FIRST_PAINT_HOLD_MS, () => {
         if (this.#firstPaint === hold && !this.stopped) this.#releaseFirstPaint("deadline");
-      }, FIRST_PAINT_HOLD_MS);
+      });
       hold = this.#firstPaint = {
         state: "holding",
-        since: performance.now(),
-        timer,
+        since: deadlines.now(),
+        cancel,
         probed: "",
         missing: { masks: new Set(), images: new Set(), icons: new Set() },
         probes: 0,
@@ -1993,7 +2018,7 @@ export class SkiaTree {
     if (hold.state !== "holding") return;
     const started = performance.now();
     hold.checks++;
-    if (started - hold.since >= FIRST_PAINT_HOLD_MS) {
+    if (deadlines.now() - hold.since >= FIRST_PAINT_HOLD_MS) {
       this.#releaseFirstPaint("deadline");
       return;
     }
@@ -2075,12 +2100,13 @@ export class SkiaTree {
   #releaseFirstPaint(reason: "ready" | "deadline"): void {
     const hold = this.#firstPaint;
     if (hold.state !== "holding") return;
-    clearTimeout(hold.timer);
+    hold.cancel();
     this.#firstPaint = { state: "released" };
     if (debugFlag("yore.skia.firstPaintDebug")) {
       const now = performance.now();
+      const held = (this.target.deadlines ?? WALL_DEADLINES).now() - hold.since;
       console.log(
-        `[first-paint] root=${String(this.scene.rootId)} released=${reason} held=${(now - hold.since).toFixed(1)} t=${(now - this.mountedAt).toFixed(1)} missing=${String(missingCount(hold.missing))} probes=${String(hold.probes)} checks=${String(hold.checks)} spentMs=${hold.spentMs.toFixed(1)}`,
+        `[first-paint] root=${String(this.scene.rootId)} released=${reason} held=${held.toFixed(1)} t=${(now - this.mountedAt).toFixed(1)} missing=${String(missingCount(hold.missing))} probes=${String(hold.probes)} checks=${String(hold.checks)} spentMs=${hold.spentMs.toFixed(1)}`,
       );
     }
     this.invalidate();
@@ -14011,12 +14037,16 @@ export class SkiaWidgetRenderer
     // Browser secondary contextmenu follows pointerdown (even when that
     // event prevented its default), and honors capture acquired by it. Keep
     // this separate from primary activation and dispatch through the same
-    // context-press kernel route as the DOM renderer.
+    // context-press kernel route as the DOM renderer. A touch press is
+    // secondary only when a touch host made it so (a long press,
+    // touch-gestures.ts): a finger has no second button of its own.
     if (
       sample.type === "down" &&
       sample.button === 2 &&
       !sample.suppressContextMenu &&
-      (sample.pointerType === "mouse" || sample.pointerType === "pen") &&
+      (sample.pointerType === "mouse" ||
+        sample.pointerType === "pen" ||
+        sample.pointerType === "touch") &&
       this.#current(tree) &&
       tree.pointerPresentation === observation &&
       tree.pointerLifetimes.get(id) === lifetime &&

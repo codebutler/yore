@@ -179,8 +179,9 @@ What works and what does not is recorded in
 [phase 2](superpowers/specs/2026-12-18-bun-ios-phase2.md) (Calc) and
 [the iOS desktop](superpowers/specs/2026-12-18-ios-desktop.md). In short: the
 desktop, Start menu, Calc, Glyphs, Filer, Clock, Amp, Atlas and Terminal run;
-Executor and Wine fail with an error and the desktop keeps running; camera,
-YoreNet, URL opening, file panels and PDF report themselves unavailable.
+Executor and Wine fail with an error and the desktop keeps running; YoreNet
+comes online over the WebRTC linked into the template (seen on the Simulator);
+camera, URL opening, file panels and PDF report themselves unavailable.
 
 The chain has three steps, each needing Xcode.
 
@@ -218,11 +219,17 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   --skia "$HOME/Library/Caches/Yore Native/skia/skia" \
   --sdl-source <SDL3-3.4.16 source> \
   --yoga-source <yoga dir>/yoga-f42d532527974a4504e644f6836946ad108d4133 \
-  --bun <bun-ios checkout> --bun-build <bun-ios checkout>/build/release-ios-simulator
+  --bun <bun-ios checkout> --bun-build <bun-ios checkout>/build/release-ios-simulator \
+  --rtc-source "$HOME/Library/Caches/Yore Native/rtc/src"
 ```
 
 - `--skia` is the Skia checkout inside the cache from [First setup](#first-setup).
 - `--sdl-source` is the SDL 3.4.16 tarball from First setup, extracted.
+- `--rtc-source` is the pinned libdatachannel and Mbed TLS checkouts that
+  `build-rtc.mjs --fetch` leaves in its cache ([First setup](#first-setup)).
+  They are cross-compiled into `<natives dir>/rtc` and linked in, so YoreNet
+  has its peer connections on iOS, as the macOS host has them from
+  `libyore-rtc.dylib`.
 - `--yoga-source` is the patched source tree that
   `YOGA_SOURCE_ARCHIVE=yoga-f42d532.tar.gz bun scripts/native/scriptc/yoga/build-dylib.mjs <yoga dir>`
   leaves in its output directory.
@@ -237,14 +244,15 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   natives dir to `--out` first so its SDL install is there.
 - It writes `<natives dir>/template.stamp.json`: the checkout's commit and a
   sha256 of every native source the template is linked from (yore-native, the
-  Skia bindings, Yoga's bridge, the entry, the Skia and Yoga pins, and the two
-  link scripts; `scripts/native/bun-ios/template-stamp.ts` lists them).
+  Skia bindings, Yoga's bridge, the entry, the Skia, Yoga and libdatachannel
+  pins, `build-rtc.mjs` and the two link scripts;
+  `scripts/native/bun-ios/template-stamp.ts` lists them).
   `build-app.ts --ios-sim|--ios` and `build-ios-desktop.ts` refuse a template
   whose stamp differs from their checkout, naming each changed, new or removed
   file, a template with no stamp, and one replaced without its stamp.
   `--allow-stale-template` builds anyway and prints what differs.
-  yore-native's macOS-only modules (`macos/`, `pdfkit.rs`, `probes/`,
-  `rtc.rs`, `webgl.rs` and the binaries) are left out of the stamp, so a
+  yore-native's macOS-only modules (`macos/`, `probes/`, `webgl.rs` and the
+  binaries) are left out of the stamp, so a
   macOS-only change does not make an iOS template stale. The checkout needs
   `bun install`, because the stamp step reads zod.
 

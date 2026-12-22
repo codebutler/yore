@@ -36,8 +36,11 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
   return {
     open(width, height, context, onFrame) {
       if (disposed) throw new Error("Native pixel worker surfaces are disposed");
-      if (context !== "offscreen")
-        throw new Error("Native pixel surfaces require a software canvas");
+      // A pixel surface is a software canvas: what an `offscreen` request
+      // binds, and what a `webgl-or-software` request accepts in place of the
+      // worker WebGL this host has none of. A plain WebGL request is refused.
+      if (context !== "offscreen" && context !== "webgl-or-software")
+        throw new Error(`This host has no worker WebGL: a ${context} canvas cannot be drawn here`);
       if (
         !Number.isSafeInteger(width) ||
         !Number.isSafeInteger(height) ||

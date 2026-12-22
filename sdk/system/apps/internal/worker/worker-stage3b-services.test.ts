@@ -430,9 +430,13 @@ test("settings-display bridges desktopPicture, fx bus, snap, effectsAvailable, t
       "Font family select inside popover",
     );
     desktop.pressWidget(fontSelect);
+    // The worker posts the menu's overlay and its keyboard grab as two
+    // messages, and the popover's grab (Escape only) is already here, so
+    // "a grab exists" does not mean the menu's keys are forwarded yet. Press
+    // until the grab claims the key: an unclaimed press reaches nothing.
     await until(() => desktop.overlays.length === 2 && desktop.hasKeyboardGrab());
-    desktop.pressKey("ArrowDown");
-    desktop.pressKey("Enter");
+    await until(() => desktop.pressKey("ArrowDown"));
+    expect(desktop.pressKey("Enter")).toBe(true);
     await until(() => values.get("yore.monospaceFont") !== undefined);
     expect(coreMonoFont()).toBe(values.get("yore.monospaceFont"));
 
@@ -927,7 +931,8 @@ test("settings-yorenet bridges fabric/sharing/remote-desktop/web services, openU
     await until(
       () => desktop.overlays.length === 1 && textOf(desktop.overlays[0]).includes("prior-greeting"),
     );
-    desktop.pressKey("Escape");
+    // The menu's keyboard grab is a message of its own, after the overlay's.
+    await until(() => desktop.pressKey("Escape"));
     await until(() => desktop.overlays.length === 0);
 
     // 4. openUrl("settings-yorenet:remote") -> copies invite via RPC + clipboard, reflects availability push.

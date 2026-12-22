@@ -93,9 +93,14 @@ export interface LayoutState {
   readonly paddingTop?: number;
   readonly paddingTopSafeArea?: number;
   readonly paddingRight?: number;
+  /** Right padding of this many pixels plus the host's right safe-area
+   *  inset (like `paddingTopSafeArea`). */
+  readonly paddingRightSafeArea?: number;
   readonly paddingBottom?: number;
   readonly paddingBottomSafeArea?: number;
   readonly paddingLeft?: number;
+  /** Left padding of this many pixels plus the host's left safe-area inset. */
+  readonly paddingLeftSafeArea?: number;
   readonly margin?: Insets;
   readonly marginLeft?: Length;
   readonly marginRight?: Length;

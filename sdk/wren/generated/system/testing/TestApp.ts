@@ -19,5 +19,13 @@ export const TestApp = defineClass("TestApp", {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var about = TestRun.start().app.open("About")\n  System.print(about.shown)\n}\n```',
       },
     ),
+    openUrl: method(
+      { url: t.string },
+      t.void,
+      "Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.",
+      {
+        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.open("BeaconWindow")\n  form.app.openUrl("beacon:post?id=abc")\n}\n```',
+      },
+    ),
   },
 });

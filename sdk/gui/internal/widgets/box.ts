@@ -57,6 +57,7 @@ export class Box extends Widget {
   #bordered = false;
   #borderColor: Color | null = null;
   #borderEdges: BoxBorderEdges = "all";
+  #scrolling: BoxScrolling = "none";
   #borderDrawn = false;
 
   /** Makes an empty box. */
@@ -138,6 +139,41 @@ export class Box extends Widget {
   }
 
   /**
+   * Scrolls the box's content when it does not fit: up and down
+   * ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all
+   * ("none", the default: the content spills out).
+   *
+   * @wren-design
+   * @wren-default none
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * var pane = Box.new().scrolling("vertical")
+   * System.print(pane.getScrolling()) //> vertical
+   * ```
+   */
+  scrolling(value: BoxScrolling): this {
+    const before = this.#scrolling;
+    this.#scrolling = value;
+    const scrolls = (v: BoxScrolling, axis: "x" | "y") =>
+      v === "both" || v === (axis === "x" ? "horizontal" : "vertical");
+    // Only an axis whose scrolling changes is written, so a clip set on the
+    // box (a form's container clips what is placed in it) stays on the
+    // other axis.
+    const changes: { overflowX?: "auto" | undefined; overflowY?: "auto" | undefined } = {};
+    if (scrolls(value, "x") !== scrolls(before, "x"))
+      changes.overflowX = scrolls(value, "x") ? "auto" : undefined;
+    if (scrolls(value, "y") !== scrolls(before, "y"))
+      changes.overflowY = scrolls(value, "y") ? "auto" : undefined;
+    return Object.keys(changes).length ? this.layout(changes) : this;
+  }
+
+  /** Which ways the box scrolls content that does not fit. */
+  getScrolling(): BoxScrolling {
+    return this.#scrolling;
+  }
+
+  /**
    * Draws a thin border around the box (or, given false, none): along the
    * edges `borderEdges` names, in `borderColor`.
    *
@@ -183,32 +219,6 @@ export class Box extends Widget {
   /** The edges a bordered box draws its border along. */
   getBorderEdges(): BoxBorderEdges {
     return this.#borderEdges;
-  }
-
-  /**
-   * Which ways the box scrolls its content when it does not fit: not at
-   * all ("none", the default), "vertical", "horizontal" or "both".
-   *
-   * @wren-design
-   * @wren-default none
-   */
-  scrolling(value: BoxScrolling): this {
-    // A box that does not scroll keeps whatever overflow it had (a form's
-    // container clips); one that scrolls one way clips the other.
-    if (value === "none") return this.layout({ overflowX: undefined, overflowY: undefined });
-    const along = (on: boolean) => (on ? "auto" : "hidden");
-    return this.layout({
-      overflowX: along(value === "horizontal" || value === "both"),
-      overflowY: along(value === "vertical" || value === "both"),
-    });
-  }
-
-  /** Which ways the box scrolls content that does not fit. */
-  getScrolling(): BoxScrolling {
-    const { overflowX, overflowY } = this.state.layout;
-    const x = overflowX === "auto" || overflowX === "scroll";
-    const y = overflowY === "auto" || overflowY === "scroll";
-    return x && y ? "both" : y ? "vertical" : x ? "horizontal" : "none";
   }
 
   /** The border the three rows call for, every edge cleared first. */

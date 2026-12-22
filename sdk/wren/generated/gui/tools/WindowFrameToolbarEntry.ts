@@ -19,4 +19,5 @@ export const WindowFrameToolbarEntry = defineValue("WindowFrameToolbarEntry", {
     icon: "A command's glyph, or null for none.",
     kind: "A command's button, or a separator or space.",
   },
+  record: { keys: ["label", "icon", "kind"], required: ["label", "kind"] },
 });

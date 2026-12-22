@@ -77,8 +77,12 @@ import { nativeAudioAssets } from "../../sdk/platform/native/audio/assets.ts";
 import { bindRuntimeBundles } from "../../sdk/platform/vendors/runtime-bundle.ts";
 import { restoreAudioPreferences } from "../../sdk/system/audio/internal/volume.ts";
 import { bindLifecycleHost } from "../../sdk/platform/lifecycle.ts";
+import { bindInputObservers } from "../../sdk/platform/input.ts";
+import { isInputShielded } from "../../shell/screensaver-runner.ts";
 import { bindNetworkHost } from "../../sdk/platform/network-host.ts";
 import { createNativeNetwork } from "../../sdk/platform/native/network.ts";
+import { nativePeerConnectionClass } from "../../sdk/platform/native/rtc/peer-connection.ts";
+import { bindPeerConnectionProvider } from "../../sdk/platform/webrtc-host.ts";
 import { bindFontsReady } from "../../sdk/platform/fonts.ts";
 import { bindClipboardHost } from "../../sdk/platform/clipboard.ts";
 import { nativeClipboardHost } from "../../sdk/platform/native/clipboard.ts";
@@ -223,14 +227,26 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
       }),
     );
     restoreAudioPreferences();
-    // No WebRTC library on iOS yet: YoreNet's peer connections are
-    // unavailable, and say so.
+    // YoreNet's peer connections: libdatachannel, linked into the template
+    // with the rest of the natives (build-natives.sh). A template without it
+    // leaves YoreNet unavailable, and says so.
+    let peerConnection: typeof RTCPeerConnection | null = null;
+    try {
+      peerConnection = nativePeerConnectionClass(process.execPath);
+    } catch (error) {
+      console.warn(
+        `[native-rtc] YoreNet is unavailable: this template has no WebRTC (${error instanceof Error ? error.message : String(error)}); relink it with scripts/native/bun-ios/build-natives.sh`,
+      );
+    }
+    push(bindPeerConnectionProvider(() => peerConnection));
     push(
       bindNetworkHost(
-        createNativeNetwork(() =>
-          Object.values(networkInterfaces()).some((addresses) =>
-            addresses?.some((address) => !address.internal),
-          ),
+        createNativeNetwork(
+          () =>
+            Object.values(networkInterfaces()).some((addresses) =>
+              addresses?.some((address) => !address.internal),
+            ),
+          peerConnection,
         ),
       ),
     );
@@ -313,6 +329,15 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
               onVisibilityChange: (callback) => surface.visibility.onChange(callback),
             }),
           );
+          // The touches, pointer, wheel and keys, for the idle timer, awareness
+          // and the screensaver (#2914), as the Bun desktop reports SDL's.
+          releases.push(
+            bindInputObservers({
+              onInput: surface.onInput,
+              // No app surface takes the input for itself on iOS yet.
+              isAppInputCaptured: () => false,
+            }),
+          );
           releases.push(
             bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])),
           );
@@ -371,6 +396,8 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
               }),
             // The desktop itself is the session's window.
             hasWindow: () => true,
+            // The tap that wakes the screensaver is not the desktop's.
+            inputShielded: isInputShielded,
             requestQuit: () => {
               ended.abort();
               return Promise.resolve();

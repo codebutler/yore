@@ -217,6 +217,21 @@ unsafe fn load_sym<T>(handle: *mut c_void, name: &CStr) -> Result<T, String> {
     Ok(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&sym) })
 }
 
+/// The name an EGL entry point is linked under. A process that links ANGLE
+/// statically has libGLESv2's own `EGL_*` entry points (libEGL's `egl*` names
+/// are forwarders that live in libEGL.dylib alone).
+fn egl_entry(linked: bool, name: &CStr) -> CString {
+    let bytes = name.to_bytes();
+    match bytes.strip_prefix(b"egl") {
+        Some(rest) if linked => {
+            let mut linked_name = b"EGL_".to_vec();
+            linked_name.extend_from_slice(rest);
+            CString::new(linked_name).expect("an EGL name has no NUL")
+        }
+        _ => name.to_owned(),
+    }
+}
+
 type FnEglGetProcAddress = unsafe extern "C" fn(*const c_char) -> *mut c_void;
 type FnEglInitialize = unsafe extern "C" fn(EglDisplay, *mut EglInt, *mut EglInt) -> EglBoolean;
 type FnEglTerminate = unsafe extern "C" fn(EglDisplay) -> EglBoolean;
@@ -402,43 +417,67 @@ impl Library {
             display: EGL_NO_DISPLAY,
             egl_terminate: None,
         };
-        let flags = libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NODELETE;
-        let egl_path =
-            CString::new(format!("{directory}/libEGL.dylib")).map_err(|_| "Invalid ANGLE path")?;
-        let gles_path = CString::new(format!("{directory}/libGLESv2.dylib"))
-            .map_err(|_| "Invalid ANGLE path")?;
+        let linked = directory.is_empty();
+        if linked {
+            // An empty directory means ANGLE is linked into this process (a
+            // single-file executable): its EGL and GLES entry points are the
+            // executable's own exports (libGLESv2's `EGL_*` and `gl*` names),
+            // found through the main program handle. A process without them
+            // fails below, naming the first one missing.
+            partial.egl = unsafe { libc::dlopen(std::ptr::null(), libc::RTLD_NOW) };
+            if partial.egl.is_null() {
+                return Err(unsafe { dlerror_string("Cannot open the main program") });
+            }
+            partial.gles = unsafe { libc::dlopen(std::ptr::null(), libc::RTLD_NOW) };
+            if partial.gles.is_null() {
+                return Err(unsafe { dlerror_string("Cannot open the main program") });
+            }
+        } else {
+            let flags = libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NODELETE;
+            let egl_path = CString::new(format!("{directory}/libEGL.dylib"))
+                .map_err(|_| "Invalid ANGLE path")?;
+            let gles_path = CString::new(format!("{directory}/libGLESv2.dylib"))
+                .map_err(|_| "Invalid ANGLE path")?;
 
-        // RTLD_NODELETE: ANGLE registers per-thread state with destructors that
-        // run when each worker thread exits, possibly after the last context is
-        // gone; unloading the code under them would crash that thread.
-        partial.egl = unsafe { libc::dlopen(egl_path.as_ptr(), flags) };
-        if partial.egl.is_null() {
-            return Err(unsafe { dlerror_string("Cannot load ANGLE EGL") });
-        }
-        partial.gles = unsafe { libc::dlopen(gles_path.as_ptr(), flags) };
-        if partial.gles.is_null() {
-            return Err(unsafe { dlerror_string("Cannot load ANGLE GLES") });
+            // RTLD_NODELETE: ANGLE registers per-thread state with destructors that
+            // run when each worker thread exits, possibly after the last context is
+            // gone; unloading the code under them would crash that thread.
+            partial.egl = unsafe { libc::dlopen(egl_path.as_ptr(), flags) };
+            if partial.egl.is_null() {
+                return Err(unsafe { dlerror_string("Cannot load ANGLE EGL") });
+            }
+            partial.gles = unsafe { libc::dlopen(gles_path.as_ptr(), flags) };
+            if partial.gles.is_null() {
+                return Err(unsafe { dlerror_string("Cannot load ANGLE GLES") });
+            }
         }
 
         let egl = partial.egl;
         let gles = partial.gles;
 
         let egl_get_proc_address: FnEglGetProcAddress =
-            unsafe { load_sym(egl, c"eglGetProcAddress")? };
-        let egl_initialize: FnEglInitialize = unsafe { load_sym(egl, c"eglInitialize")? };
-        let egl_terminate: FnEglTerminate = unsafe { load_sym(egl, c"eglTerminate")? };
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglGetProcAddress"))? };
+        let egl_initialize: FnEglInitialize =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglInitialize"))? };
+        let egl_terminate: FnEglTerminate =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglTerminate"))? };
         partial.egl_terminate = Some(egl_terminate);
-        let egl_choose_config: FnEglChooseConfig = unsafe { load_sym(egl, c"eglChooseConfig")? };
-        let egl_create_context: FnEglCreateContext = unsafe { load_sym(egl, c"eglCreateContext")? };
+        let egl_choose_config: FnEglChooseConfig =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglChooseConfig"))? };
+        let egl_create_context: FnEglCreateContext =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglCreateContext"))? };
         let egl_destroy_context: FnEglDestroyContext =
-            unsafe { load_sym(egl, c"eglDestroyContext")? };
-        let egl_make_current: FnEglMakeCurrent = unsafe { load_sym(egl, c"eglMakeCurrent")? };
-        let egl_query_string: FnEglQueryString = unsafe { load_sym(egl, c"eglQueryString")? };
-        let egl_release_thread: FnEglReleaseThread = unsafe { load_sym(egl, c"eglReleaseThread")? };
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglDestroyContext"))? };
+        let egl_make_current: FnEglMakeCurrent =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglMakeCurrent"))? };
+        let egl_query_string: FnEglQueryString =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglQueryString"))? };
+        let egl_release_thread: FnEglReleaseThread =
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglReleaseThread"))? };
         let egl_create_sync: Option<FnEglCreateSync> =
-            unsafe { load_sym(egl, c"eglCreateSync").ok() };
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglCreateSync")).ok() };
         let egl_destroy_sync: Option<FnEglDestroySync> =
-            unsafe { load_sym(egl, c"eglDestroySync").ok() };
+            unsafe { load_sym(egl, &egl_entry(linked, c"eglDestroySync")).ok() };
 
         let gl_gen_textures: FnGlGen = unsafe { load_sym(gles, c"glGenTextures")? };
         let gl_delete_textures: FnGlDelete = unsafe { load_sym(gles, c"glDeleteTextures")? };
@@ -1428,6 +1467,7 @@ pub extern "C" fn yw_surface_close(token: u32) -> c_int {
 
 /// # Safety
 /// If non-null, `directory` must point to a NUL-terminated UTF-8 path string.
+/// An empty string means ANGLE is linked into this process.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yw_create(directory: *const c_char, surface: u32, flags: u32) -> u32 {
     boundary(0, || {
@@ -1792,6 +1832,17 @@ mod tests {
         assert_eq!(yw_surface_close(s), 0);
         assert!(last_error().contains("Stale WebGL surface"));
         assert_eq!(yw_live(), 0);
+    }
+
+    #[test]
+    fn linked_angle_names_the_missing_entry_point() {
+        // The test binary does not link ANGLE, so the linked mode must fail
+        // loudly with the symbol it could not find, never fall back to a path.
+        let err = match Library::open("") {
+            Ok(_) => panic!("linked ANGLE opened in a process without it"),
+            Err(e) => e,
+        };
+        assert_eq!(err, "EGL_GetProcAddress");
     }
 
     #[test]

@@ -25,4 +25,8 @@ export const CodeEditorSignatureHelp = defineValue("CodeEditorSignatureHelp", {
     active: "Which signature the arguments written so far match.",
     activeParameter: "In the active signature; -1 when the argument is past its last.",
   },
+  record: {
+    keys: ["line", "col", "signatures", "active", "activeParameter"],
+    required: ["line", "col", "signatures", "active", "activeParameter"],
+  },
 });

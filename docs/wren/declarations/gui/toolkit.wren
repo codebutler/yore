@@ -24,14 +24,6 @@ record DialogButtonOptions {
   mobile as Bool or Null
 }
 
-record FormRowOptions {
-  labelWidth as "auto" or Num or Null
-  gap as Num or Null
-  align as "center" or "start" or Null
-  justify as "between" or Null
-  labelAlign as "left" or "right" or Null
-}
-
 record GradientStop {
   color as Color
   position as Num or Null
@@ -52,29 +44,6 @@ record ListboxOptions {
   matchWidth as Bool or Null
   maxHeight as Num or Null
   band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
-}
-
-record ListDetailOptions {
-  listHeader as Widget or Null
-  detailHeader as Widget or Null
-  detailBg as Color or Null
-  mode as "px" or "ratio" or Null
-  axis as "x" or "y" or Null
-  persistKey as String or Null
-  persistShown as Bool or Null
-  min as Num or Null
-  max as Num or Null
-  defaultRatio as Num or Null
-  defaultPx as Num or Null
-  slotPx as Num or Null
-  dividerPx as Num or Null
-  dividerColor as Color or Null
-  dividerHoverColor as Color or Null
-  fixedPane as "a" or "b" or Null
-  mobileBehavior as "drawer" or "drill" or "stack" or "none" or Null
-  compactBelowPx as Num or Null
-  secondaryLabel as String or Null
-  backLabel as String or Null
 }
 
 record MotionFrame {
@@ -137,40 +106,6 @@ record RepeatingGradientStop {
 record SearchFieldOptions {
   placeholder as String or Null
   magnifier as Bool or Null
-}
-
-record SplitViewOptions {
-  mode as "px" or "ratio" or Null
-  axis as "x" or "y" or Null
-  persistKey as String or Null
-  persistShown as Bool or Null
-  min as Num or Null
-  max as Num or Null
-  defaultRatio as Num or Null
-  defaultPx as Num or Null
-  slotPx as Num or Null
-  dividerPx as Num or Null
-  dividerColor as Color or Null
-  dividerHoverColor as Color or Null
-  fixedPane as "a" or "b" or Null
-  mobileBehavior as "drawer" or "drill" or "stack" or "none" or Null
-  compactBelowPx as Num or Null
-  secondaryLabel as String or Null
-  backLabel as String or Null
-}
-
-record TabOption {
-  value as String
-  label as String
-  icon as String or Null
-  iconOnly as Bool or Null
-  end as Bool or Null
-  trailing as WidgetNode or Null
-}
-
-record TabsOptions {
-  variant as "connected" or "connected-bottom" or "strip" or "subtle" or Null
-  subtle as Bool or Null
 }
 
 record WindowContentSizeLimits {
@@ -3057,91 +2992,6 @@ class Widget is WidgetNode {
   onDrag(fn as Fn(WidgetDragEvent))
 }
 
-// A box with a border and a title that groups related widgets. Its `look`
-// says how: a titled group box (the default), a tinted panel, a settings
-// page's section, or plain. What it holds flows inside, below the title; a
-// child placed at x, y measures from the frame's top-left. A disabled frame
-// dims its border and title, and nothing inside it takes clicks, keys or
-// focus.
-class Frame is Widget {
-  // Makes a frame (a titled group box), with a title if one is given.
-  construct new()
-
-  // Makes a frame (a titled group box), with a title if one is given.
-  construct new(title as String)
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look as "group" or "panel" or "section" or "plain"
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look=(value as "group" or "panel" or "section" or "plain")
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title as String
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title=(value as String)
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon as String
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon=(value as String)
-
-  // Sets the colour of a group box's border.
-  frameColor as Color
-
-  // Sets the colour of a group box's border.
-  frameColor=(value as Color)
-
-  // The title's text widget in a group box or panel (null in a section, or
-  // with no title), for styling it.
-  titleWidget as Text or Null // read-only
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look(value as "group" or "panel" or "section" or "plain") as Frame
-
-  // How the frame is drawn.
-  getLook() as "group" or "panel" or "section" or "plain"
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title(value as String) as Frame
-
-  // The title.
-  getTitle() as String
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon(name as String) as Frame
-
-  // A section's glyph.
-  getIcon() as String
-
-  // Sets the colour of a group box's border.
-  frameColor(color as Color) as Frame
-
-  // The colour of a group box's border.
-  getFrameColor() as Color
-
-  // Makes the frame a settings or details page's section: a thin rounded
-  // border on the window's colour and a band across the top with a glyph and
-  // the title. Its body is what you add after; it pads itself.
-  section(icon as String, title as String) as Frame
-
-  // Drops the border, tint and padding: the frame only groups.
-  borderless() as Frame
-
-  // Puts a band across the top of the frame with those widgets (a header of
-  // the program's own).
-  headerBand(children as WidgetNode or List(of WidgetNode)) as Frame
-
-  // Puts a band across the top of the frame with those widgets (a header of
-  // the program's own).
-  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Frame
-}
-
 // One of a set of options, only one of which is on: the radios with the same
 // group name are a set.
 class Radio is CheckControl {
@@ -3202,6 +3052,16 @@ class Box is Widget {
   // something else.
   gridRowSizes=(value as String)
 
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling as "both" or "horizontal" or "vertical" or "none"
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling=(value as "both" or "horizontal" or "vertical" or "none")
+
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
   bordered as Bool
@@ -3228,14 +3088,6 @@ class Box is Widget {
   // "left-right").
   borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")
 
-  // Which ways the box scrolls its content when it does not fit: not at all
-  // ("none", the default), "vertical", "horizontal" or "both".
-  scrolling as "both" or "horizontal" or "vertical" or "none"
-
-  // Which ways the box scrolls its content when it does not fit: not at all
-  // ("none", the default), "vertical", "horizontal" or "both".
-  scrolling=(value as "both" or "horizontal" or "vertical" or "none")
-
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow(value as "free" or "row" or "column" or "grid") as Box
 
@@ -3257,6 +3109,14 @@ class Box is Widget {
 
   // The number of columns a grid box has.
   getGridColumns() as Num
+
+  // Scrolls the box's content when it does not fit: up and down ("vertical"),
+  // sideways ("horizontal"), both ways ("both"), or not at all ("none", the
+  // default: the content spills out).
+  scrolling(value as "both" or "horizontal" or "vertical" or "none") as Box
+
+  // Which ways the box scrolls content that does not fit.
+  getScrolling() as "both" or "horizontal" or "vertical" or "none"
 
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
@@ -3287,13 +3147,6 @@ class Box is Widget {
 
   // The edges a bordered box draws its border along.
   getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"
-
-  // Which ways the box scrolls its content when it does not fit: not at all
-  // ("none", the default), "vertical", "horizontal" or "both".
-  scrolling(value as "both" or "horizontal" or "vertical" or "none") as Box
-
-  // Which ways the box scrolls content that does not fit.
-  getScrolling() as "both" or "horizontal" or "vertical" or "none"
 }
 
 // A push button: the user clicks it (or presses Enter or Space on it) to act.
@@ -3761,24 +3614,6 @@ class TextControl is Widget {
   onBlurValue(fn as Fn(TextControlBlurValueEvent))
 }
 
-// A form row: a fixed-width, right-aligned label beside one or more controls.
-class FormRow is Widget {
-  // Makes a row of `labelText` beside the control (or controls).
-  construct new()
-
-  // Makes a row of `labelText` beside the control (or controls).
-  construct new(labelText as String)
-
-  // Makes a row of `labelText` beside the control (or controls).
-  construct new(labelText as String, control as WidgetNode or List(of WidgetNode))
-
-  // Makes a row of `labelText` beside the control (or controls).
-  construct new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)
-
-  // The row's label, for styling it.
-  labelWidget as Text // read-only
-}
-
 // A link that opens an address (a web page, a yore: address) when clicked.
 class Link is Widget {
   // Makes a link to `href` showing `text`.
@@ -3792,28 +3627,6 @@ class Link is Widget {
 
   // Makes a link to `href` showing `text`.
   construct new(href as String, text as String, options as LinkOptions)
-}
-
-// A master/detail split: a list pane and a detail pane with a draggable
-// divider, each with an optional header band.
-class ListDetail is SplitView {
-  // Makes the split of `list` beside `detail`.
-  construct new()
-
-  // Makes the split of `list` beside `detail`.
-  construct new(list as Widget)
-
-  // Makes the split of `list` beside `detail`.
-  construct new(list as Widget, detail as Widget)
-
-  // Makes the split of `list` beside `detail`.
-  construct new(list as Widget, detail as Widget, opts as ListDetailOptions)
-
-  // The list (under its header, if it has one).
-  list as Widget // read-only
-
-  // The detail (under its header, if it has one).
-  detail as Widget // read-only
 }
 
 // How a widget looks in one of its states: a background, a colour, a border,
@@ -4004,175 +3817,6 @@ class SearchField is Widget {
   // A key went down or up in the box; the sample's `preventDefault` stops
   // what it would do, `consume` stops it reaching the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
-}
-
-// Empty space that grows to push its neighbours apart in a row or column.
-class Spacer is Widget {
-  // Makes a spacer.
-  construct new()
-}
-
-// A tab control: a strip of tabs over the pages they show, one widget.
-class TabbedPane is Widget {
-  // Makes a strip of the tabs `options`, the first selected, over their empty
-  // pages.
-  construct new()
-
-  // Makes a strip of the tabs `options`, the first selected, over their empty
-  // pages.
-  construct new(options as List(of TabOption))
-
-  // Makes a strip of the tabs `options`, the first selected, over their empty
-  // pages.
-  construct new(options as List(of TabOption), opts as TabsOptions)
-
-  // The tabs.
-  strip as Box // read-only
-
-  // The pages: a column that claims the remaining space and may shrink below
-  // its content; framed when the tabs are connected.
-  panes as Box // read-only
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels as List(of String)
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels=(value as List(of String))
-
-  // The note shown while it has no tabs ("" shows none).
-  empty as String
-
-  // The note shown while it has no tabs ("" shows none).
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Selects the tab whose value is `value` (in a designer, the page shown);
-  // "" selects the first.
-  value as String
-
-  // Selects the tab whose value is `value` (in a designer, the page shown);
-  // "" selects the first.
-  value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Replaces the tabs with one per label (its value is the label). The
-  // selected tab stays when a label still carries its value, else the first
-  // is selected.
-  tabLabels(labels as List(of String)) as TabbedPane
-
-  // The tabs' labels, in order.
-  getTabLabels() as List(of String)
-
-  // The note shown while it has no tabs ("" shows none).
-  empty(text as String) as TabbedPane
-
-  // The note shown while it has no tabs.
-  getEmpty() as String
-
-  // Follows a signal of the note shown while it has no tabs (see `empty`).
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TabbedPane
-
-  // Adds `widget` as the page of tab `value`, shown while that tab is
-  // selected.
-  pane(value as String, widget as Widget) as TabbedPane
-
-  // Selects the tab whose value is `value` (in a designer, the page shown);
-  // "" selects the first.
-  value(value as String) as TabbedPane
-
-  // The selected tab's value.
-  getValue() as String
-
-  // `value()` that follows a signal.
-  bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TabbedPane
-
-  // Links value both ways to a cell (a Signal): the cell drives it, and its
-  // Change writes the cell.
-  linkValue(cell as Signal(of String)) as TabbedPane
-
-  // Runs when the user selects another tab, with its value.
-  onChange(fn as Fn(TabbedPaneChangeEvent))
-}
-
-// A table of rows and cells: `head()` and `body()` give its two sections,
-// `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell
-// to a row. Every part is a widget, styled like any other.
-class Table is Widget {
-  // Makes an empty table.
-  construct new()
-
-  // The table's header section (made, at the top, the first time it is asked
-  // for; made again if it was taken out or disposed).
-  head() as TableHead
-
-  // The table's body section (made, after the header, the first time it is
-  // asked for; made again if it was taken out or disposed).
-  body() as TableBody
-
-  // Sizes columns by the first row alone (fast, predictable widths).
-  fixedLayout() as Table
-}
-
-// The body rows of a table: made by its table (`Table.body()`).
-class TableBody is Widget {
-  // Adds a row at the end and gives it back.
-  row() as TableRow
-}
-
-// One cell of a table row: made by its row (`cell()`).
-class TableCell is Widget {
-  // Spans `value` columns.
-  columnSpan as Num or Null
-
-  // Spans `value` columns.
-  columnSpan=(value as Num or Null)
-
-  // Spans `value` columns.
-  columnSpan() as TableCell
-
-  // Spans `value` columns.
-  columnSpan(value as Num) as TableCell
-
-  // How many columns the cell spans, or null where it was never given a span
-  // (one).
-  getColumnSpan() as Num or Null
-}
-
-// The header rows of a table: made by its table (`Table.head()`).
-class TableHead is Widget {
-  // Adds a row at the end and gives it back.
-  row() as TableRow
-}
-
-// A header cell, the caption of a column (or row): made by its row
-// (`headerCell()`).
-class TableHeaderCell is Widget {
-  // Draws it as a data grid's column header (with the sort affordance when
-  // `sortable`).
-  dataHeader() as TableHeaderCell
-
-  // Draws it as a data grid's column header (with the sort affordance when
-  // `sortable`).
-  dataHeader(sortable as Bool) as TableHeaderCell
-}
-
-// One row of a table: made by its head or body (`row()`).
-class TableRow is Widget {
-  // Adds a cell at the end (with its text, if given) and gives it back.
-  cell() as TableCell
-
-  // Adds a cell at the end (with its text, if given) and gives it back.
-  cell(text as String) as TableCell
-
-  // Adds a header cell at the end (with its text, if given) and gives it
-  // back.
-  headerCell() as TableHeaderCell
-
-  // Adds a header cell at the end (with its text, if given) and gives it
-  // back.
-  headerCell(text as String) as TableHeaderCell
 }
 
 // A text field for several lines.
@@ -5294,101 +4938,6 @@ class Listbox is Widget {
 
   // An outside press dismissed the listbox (it closes next).
   onDismiss(fn as Fn(ListboxDismissEvent))
-}
-
-// A renderer-neutral, keyboard-accessible two-pane split. The divider is the
-// shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit
-// target. Pixel widths keep the legacy `yore-splitter.*` persistence
-// namespace while ratio splits keep their historical raw key.
-class SplitView is Widget {
-  // Makes a split of two panes (empty boxes when none are given).
-  construct new()
-
-  // Makes a split of two panes (empty boxes when none are given).
-  construct new(paneA as Widget)
-
-  // Makes a split of two panes (empty boxes when none are given).
-  construct new(paneA as Widget, paneB as Widget)
-
-  // Makes a split of two panes (empty boxes when none are given).
-  construct new(paneA as Widget, paneB as Widget, opts as SplitViewOptions)
-
-  // The first pane (left, or top).
-  paneA as Widget // read-only
-
-  // The second pane (right, or bottom).
-  paneB as Widget // read-only
-
-  // The draggable divider between them.
-  divider as Box // read-only
-
-  // Shows or hides pane A (the divider hides with it).
-  showA as Bool
-
-  // Shows or hides pane A (the divider hides with it).
-  showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
-
-  // Shows or hides pane B (the divider hides with it).
-  showB as Bool
-
-  // Shows or hides pane B (the divider hides with it).
-  showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
-
-  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
-  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
-  position as Num or Null
-
-  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
-  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
-  position=(value as Num)
-
-  // Shows or hides pane A (the divider hides with it).
-  showA() as SplitView
-
-  // Shows or hides pane A (the divider hides with it).
-  showA(on as Bool) as SplitView
-
-  // Whether pane A shows.
-  isShowA() as Bool
-
-  // `showA()` that follows a signal.
-  bindShowA(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as SplitView
-
-  // Shows or hides pane B (the divider hides with it).
-  showB() as SplitView
-
-  // Shows or hides pane B (the divider hides with it).
-  showB(on as Bool) as SplitView
-
-  // Whether pane B shows.
-  isShowB() as Bool
-
-  // `showB()` that follows a signal.
-  bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as SplitView
-
-  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
-  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
-  position(value as Num) as SplitView
-
-  // Where the divider is (see `position`); null until it is placed or
-  // dragged.
-  getPosition() as Num or Null
-
-  // Whether a pane was shown when the split was last used (`persistShown`),
-  // or null when nothing is remembered — the app then keeps its own default.
-  // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text). What is remembered belongs to where the split
-  // is shown, so it is null until the split is; with `persistShown` the split
-  // shows the remembered panes itself when it is.
-  storedShown(pane as "a" or "b") as Bool or Null
-
-  // Whether a pane was shown when the split was last used (`persistShown`),
-  // or null when nothing is remembered — the app then keeps its own default.
-  // `legacyKey` is an older storage key to read once when the split's own is
-  // empty (same "1"/"0" text). What is remembered belongs to where the split
-  // is shown, so it is null until the split is; with `persistShown` the split
-  // shows the remembered panes itself when it is.
-  storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null
 }
 
 // A length: pixels, ems, characters, a percentage of the parent, a share of
@@ -6594,15 +6143,6 @@ class SearchFieldEnterEvent(of T as SearchField) {
 
 // What a SearchField's Escape event carries.
 class SearchFieldEscapeEvent(of T as SearchField) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a TabbedPane's Change event carries.
-class TabbedPaneChangeEvent(of T as TabbedPane) {
-  // Runs when the user selects another tab, with its value.
-  value as String
-
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -26,4 +26,8 @@ export const ToolPaletteItem = defineValue("ToolPaletteItem", {
     drags:
       "With `dragTools`, whether this tool drags out (true by default; a designer's Pointer places nothing, so it does not).",
   },
+  record: {
+    keys: ["id", "icon", "label", "shortcut", "kind", "drags"],
+    required: ["id", "icon", "label"],
+  },
 });

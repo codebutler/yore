@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const SpacerDesign: DesignerControl = {
   widget: "Spacer",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/spacer.ts",
   category: "Layout",
   icon: "expand",

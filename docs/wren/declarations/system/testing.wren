@@ -175,6 +175,10 @@ class SnapshotMatch {
 class TestApp {
   // Shows the window named `window` in the running program and answers it.
   open(name as String) as TestWindow
+
+  // Hands the running program `url`, as a link opened elsewhere does: its
+  // `Program.onUrl` runs, then what that queued.
+  openUrl(url as String)
 }
 
 // The steps a test gives for a dialog window the program will show

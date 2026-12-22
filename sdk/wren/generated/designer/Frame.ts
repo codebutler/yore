@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const FrameDesign: DesignerControl = {
   widget: "Frame",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/frame.ts",
   category: "Layout",
   icon: "wrench-groupbox",

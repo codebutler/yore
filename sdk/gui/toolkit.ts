@@ -42,9 +42,10 @@
  */
 export { signal, computed, effect, untrack } from "../std/signal.ts";
 export type { Signal, ReadSignal } from "../std/signal.ts";
-// The Bars, Status, Lists and Content groups, and the authoring tools, are
-// Wren modules of their own.
+// The Bars, Status, Lists, Layout and Content groups, and the authoring
+// tools, are Wren modules of their own.
 export * from "./bars.ts";
+export * from "./layout.ts";
 export { Command, type CommandRunEvent, type ToolButtonLook } from "./commands.ts";
 export {
   ToolbarItem,
@@ -67,7 +68,6 @@ export * from "./floating.ts";
 export { openPopover } from "./internal/widgets/popover.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
 export { Widget, type BoxShadow, type EditOperation } from "./internal/widgets/widget.ts";
@@ -82,13 +82,7 @@ export {
   type TextControlKeySample,
   type TextRange,
 } from "./internal/widgets/text-control.ts";
-export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
-export {
-  ListDetail,
-  type ListDetailOptions,
-  type ListDetailOpts,
-} from "./internal/widgets/list-detail.ts";
 export { Style } from "./internal/style.ts";
 export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
 export { recentColors, resolveColorHex } from "./internal/widgets/color-picker-panel.ts";
@@ -104,14 +98,7 @@ export { SearchField, type SearchFieldOptions } from "./internal/widgets/search-
 export * from "./address-field.ts";
 export { slashCrumbs } from "./internal/widgets/address-field.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
-export { Spacer } from "./internal/widgets/spacer.ts";
-export { TabbedPane } from "./internal/widgets/tabbed-pane.ts";
-export { Table } from "./internal/widgets/table.ts";
-export { TableBody } from "./internal/widgets/table-body.ts";
-export { TableCell } from "./internal/widgets/table-cell.ts";
-export { TableHead } from "./internal/widgets/table-head.ts";
-export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
-export { TableRow } from "./internal/widgets/table-row.ts";
+export * from "./table.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export {
   Window,
@@ -168,11 +155,6 @@ export {
   type Viewport,
   type ZBand,
 } from "./internal/floating-layer.ts";
-export {
-  SplitView,
-  type SplitViewOptions,
-  type SplitViewOpts,
-} from "./internal/widgets/split-view.ts";
 export {
   calculatedLength,
   environmentLength,

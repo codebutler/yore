@@ -15,4 +15,5 @@ export const CodeEditorFoldRange = defineValue("CodeEditorFoldRange", {
     from: "The 1-based line that stays visible (the header).",
     to: "The 1-based last line it folds.",
   },
+  record: { keys: ["from", "to"], required: ["from", "to"] },
 });

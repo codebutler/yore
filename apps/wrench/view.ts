@@ -166,6 +166,7 @@ import {
   wrenchKeyCommand,
   wrenchShortcut,
   mobilePreviewItems,
+  offSurface,
   type WrenchDesignItem,
   type WrenchStore,
 } from "./store.ts";
@@ -1792,7 +1793,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       id: c.id,
       label: c.name,
       icon: types.get().type(c.type).icon,
-      muted: c.hidden === true,
+      muted: offSurface(c),
       holds: controlShape(c.type).container,
       toggles: [
         { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },

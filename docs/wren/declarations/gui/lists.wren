@@ -85,25 +85,6 @@ record RepeaterKeySample {
   meta as Bool
 }
 
-record SidebarGroup {
-  header as String or Null
-  items as List(of SidebarItemSpec)
-  extra as Widget or Null
-}
-
-record SidebarItemSpec {
-  id as String
-  label as String or Widget
-  count as Num or Null
-  badgeCount as Num or Null
-  leadingDot as Bool or Null
-  leadingDotTooltip as String or Null
-  trailingIcon as String or Null
-  trailing as Widget or Null
-  disabled as Bool or Null
-  stacked as Bool or Null
-}
-
 record TreeNode {
   id as String
   label as String
@@ -781,6 +762,14 @@ class ListView is Repeater {
   // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress=(value as Bool)
 
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled as Bool
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled=(value as Bool)
+
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
   bordered as Bool
@@ -853,6 +842,17 @@ class ListView is Repeater {
   // Whether a row is picked when the button goes down on it
   // (`selectOnPress`).
   isSelectOnPress() as Bool
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled() as ListView
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled(value as Bool) as ListView
+
+  // Whether every row draws a hairline under it (`ruled`).
+  isRuled() as Bool
 
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
@@ -1766,6 +1766,14 @@ class Sidebar is Widget {
   // Makes the rail with its groups of rows, none picked.
   construct new(groups as List(of SidebarGroup))
 
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups as List(of SidebarGroup)
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))
+
   // Replaces the rows with one per label, in one group (its id is the label).
   itemLabels as List(of String)
 
@@ -1784,11 +1792,18 @@ class Sidebar is Widget {
   // Picks the row whose id is `value` (null: none).
   value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
-  // Replaces the rows with these groups (the picked row stays picked by its
-  // id).
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
+  groups() as Sidebar
+
+  // Replaces the groups of rows (their counts and badges included; null:
+  // none); the picked row stays picked when its id is still there.
   groups(groups as List(of SidebarGroup)) as Sidebar
 
-  // Follows a signal of the groups of rows (see `groups`).
+  // The groups of rows, as last given.
+  getGroups() as List(of SidebarGroup)
+
+  // `groups()` that follows a signal (counts that change, a list of feeds).
   bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup))) as Sidebar
 
   // Replaces the rows with one per label, in one group (its id is the label).
@@ -2185,6 +2200,18 @@ class IndexRange {
   end as Num
 }
 
+// A titled group of sidebar rows, with a widget after them if one is given.
+class SidebarGroup {
+  // The group's small caption.
+  header as String or Null
+
+  // The group's rows.
+  items as List(of SidebarItemSpec)
+
+  // A widget after the rows, such as an empty-state hint.
+  extra as Widget or Null
+}
+
 // Where a sidebar row was right-clicked: its id and the pointer's position.
 class SidebarItemContext(of T as Sidebar) {
   // The row's id.
@@ -2216,6 +2243,40 @@ class ColumnBrowserItem {
 
   // Dims the row (an entry that cannot be chosen).
   muted as Bool or Null
+}
+
+// One row of a sidebar: the value it selects, its label, and what sits beside
+// it.
+class SidebarItemSpec {
+  // What picking the row makes the sidebar's value.
+  id as String
+
+  // The row's text, or a widget to show instead.
+  label as String or Widget
+
+  // A dim count at the row's end.
+  count as Num or Null
+
+  // An accent count badge, built when its row is realized.
+  badgeCount as Num or Null
+
+  // An online/status dot before the label, built when its row is realized.
+  leadingDot as Bool or Null
+
+  // The leading dot's tooltip, if any.
+  leadingDotTooltip as String or Null
+
+  // An icon after the label, built when its row is realized.
+  trailingIcon as String or Null
+
+  // A widget at the row's end, such as a badge.
+  trailing as Widget or Null
+
+  // A placeholder row that cannot be picked.
+  disabled as Bool or Null
+
+  // Stack the label and what follows it top to bottom (name over host).
+  stacked as Bool or Null
 }
 
 // What a ColumnBrowser's ColumnPress event carries.

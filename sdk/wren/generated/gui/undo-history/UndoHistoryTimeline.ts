@@ -25,4 +25,8 @@ export const UndoHistoryTimeline = defineValue("UndoHistoryTimeline", {
     reset: "Why the history last started over (a reload), if it did.",
     dropped: "How many of the oldest steps were dropped. Default 0.",
   },
+  record: {
+    keys: ["steps", "position", "enabled", "reset", "dropped"],
+    required: ["steps", "position"],
+  },
 });

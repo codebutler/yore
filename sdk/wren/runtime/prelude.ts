@@ -349,7 +349,7 @@ export function formBindings(controls: readonly PreludeControl[]): BootBinding[]
   );
 }
 
-/** A form's commands' bound rows: `enabled`, `checked`, `text` (the
+/** A form's commands' bound rows: `enabled`, `visible`, `checked`, `text` (the
  *  command's `label`) and `icon`, one way. While the formula gives null the
  *  row shows the command's own designed value. */
 export function commandBindings(commands: readonly CommandSpec[]): BootBinding[] {
@@ -360,12 +360,14 @@ export function commandBindings(commands: readonly CommandSpec[]): BootBinding[]
       const fallback: PropValue =
         key === "enabled"
           ? c.enabled
-          : // wren-name-ok: a command's own Checked field (CommandSpec), not a control's member
-            key === "checked"
-            ? c.checked
-            : key === "text"
-              ? c.text
-              : c.icon;
+          : key === "visible"
+            ? c.visible
+            : // wren-name-ok: a command's own Checked field (CommandSpec), not a control's member
+              key === "checked"
+              ? c.checked
+              : key === "text"
+                ? c.text
+                : c.icon;
       out.push({
         id: c.id,
         key,
@@ -2248,6 +2250,7 @@ function formCommandLines(
         ...(spec.icon ? [`icon(${wrenString(spec.icon)})`] : []),
         `group(${wrenString(spec.group)})`,
         `enabled(${String(spec.enabled)})`,
+        ...(spec.visible ? [] : ["visible(false)"]),
         ...(spec.toggle ? [`checked(${String(spec.checked)})`] : []),
         `tag(${wrenString(spec.tag)})`,
         ...(spec.shortcut ? [`shortcut(${wrenString(spec.shortcut)})`] : []),

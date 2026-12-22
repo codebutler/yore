@@ -27,4 +27,8 @@ export const IconMetrics = defineValue("IconMetrics", {
     badge: "A badge in the corner (an alias arrow, a share mark).",
     accent: "A small accent mark on the picture.",
   },
+  record: {
+    keys: ["box", "icon", "overlay", "overlayOffset", "inside", "badge", "accent"],
+    required: ["box", "icon"],
+  },
 });

@@ -32,4 +32,18 @@ export const DataTableColumn = defineValue("DataTableColumn", {
     requested:
       "The program fills the column's cells on request: the table asks for the cell of each row it shows through `onCellNeeded` and gives it back through `onCellReleased` (a row's own `cells` entry for the column is not shown, though it still sorts by its `sortKeys`).",
   },
+  record: {
+    keys: [
+      "id",
+      "header",
+      "sortable",
+      "resizable",
+      "width",
+      "minWidth",
+      "maxWidth",
+      "align",
+      "requested",
+    ],
+    required: ["id", "header"],
+  },
 });

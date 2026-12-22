@@ -3,8 +3,8 @@
 // holds one source. Prints what each VM did as JSON on stdout; the test
 // asserts on it.
 //
-// The source carries the closure of three modules and loads the host
-// adapters of two of them, as a package's would (Task 4 emits one per
+// The source carries the closure of four modules and loads the host
+// adapters of three of them, as a package's would (Task 4 emits one per
 // package). gui/values is not carried, but its host adapters ARE loaded
 // here, so Slider's family is registered and a Slider handed over as a
 // Widget would cross as a Slider if nothing downgraded it.
@@ -33,7 +33,7 @@ import { Box, SplitView } from "../../../../sdk/gui/toolkit.ts";
 import { vfsWatch } from "../../../../sdk/system/files/internal/file-watch.ts";
 import { carriedSourceModules, closeWrenModules } from "./wren-modules.ts";
 
-const carried = closeWrenModules(["gui/toolkit", "system/program", "std/color"]);
+const carried = closeWrenModules(["gui/toolkit", "gui/layout", "system/program", "std/color"]);
 /** The brief's set, exactly as written: no closure. */
 const brief = ["std/color", "system/program"];
 
@@ -47,6 +47,7 @@ const source: GeneratedBindingsSource = {
   async load() {
     return [
       ...(await import("../../../../sdk/wren/generated/gui/toolkit/host.ts")).bindings,
+      ...(await import("../../../../sdk/wren/generated/gui/layout/host.ts")).bindings,
       ...(await programHost()),
     ];
   },
@@ -115,7 +116,7 @@ const run = async (thread: "main" | "worker") => {
   const { vm, step } = await boot(thread);
   try {
     return {
-      // First, before anything imports gui/toolkit: the SplitView's module
+      // First, before anything imports gui/layout: the SplitView's module
       // loads on its arrival (ClassModules_), and its carried member
       // paneA, typed Widget, hands over the Slider.
       lazy: await step(`var s = Probe.split()

@@ -516,6 +516,18 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       unpin: (a, _c) => {
         o.unpin(a.id);
       },
+      phonePane: (a, _c) => {
+        o.phonePane(a.pane);
+      },
+      getPhonePane: (_a, _c) => o.getPhonePane(),
+      backLabel: (a, _c) => {
+        o.backLabel(a.text);
+      },
+      getBackLabel: (_a, _c) => o.getBackLabel(),
+      centerLabel: (a, _c) => {
+        o.centerLabel(a.text);
+      },
+      getCenterLabel: (_a, _c) => o.getCenterLabel(),
       float: (a, _c) => {
         o.float(a.id, compact(a.rect));
       },

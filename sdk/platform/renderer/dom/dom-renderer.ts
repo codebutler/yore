@@ -1517,7 +1517,9 @@ const LAYOUT_GROUPS: readonly (readonly string[])[] = [
     "paddingBottom",
     "paddingLeft",
     "paddingTopSafeArea",
+    "paddingRightSafeArea",
     "paddingBottomSafeArea",
+    "paddingLeftSafeArea",
   ],
   ["margin", "marginLeft", "marginRight"],
 ];

@@ -98,6 +98,7 @@ import { windowColor, type KeyStrokeSample, type LengthValue, type Widget } from
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
@@ -905,6 +906,9 @@ export class Window extends WindowBody {
     const frame = Object.freeze({
       ...options.frame,
       ...(document ? documentFrame(document) : {}),
+      // A window a program builds itself (Window.new) gets the phone chrome
+      // on a phone, as the desktop's own windows are given it.
+      ...(options.frame.mobile === undefined && initializeMobileShell() ? { mobile: true } : {}),
     });
     validateWindowFrameInitialGeometry(frame);
     this.#frameOptions = frame;
@@ -1400,8 +1404,8 @@ export class Window extends WindowBody {
           if (exact !== (parsed.shift === sample.shift)) continue;
           if (!chordMatches(parsed, sample)) continue;
           exactMatch ||= exact;
-          // A disabled command leaves its key for whoever is next.
-          if (!command.isEnabled()) continue;
+          // A disabled or hidden command leaves its key for whoever is next.
+          if (!command.isEnabled() || !command.isVisible()) continue;
           return command;
         }
       }

@@ -5,6 +5,7 @@ import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { desktopWindowSystem, hasDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
+import { viewportSafeArea } from "../../../platform/viewport.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import { installDesktopArea, type DesktopRect } from "../../../platform/desktop-area.ts";
@@ -64,13 +65,18 @@ export interface WorkingArea {
   readonly height: number;
 }
 /** The room for windows on the screen `at` is on (the primary, when left
- *  out). The struts are the taskbar's, and it is on the primary screen. */
+ *  out), less the host's safe area (`viewportSafeArea()`: iOS's status bar,
+ *  home indicator, notch) and every strut. A strut is measured from the safe
+ *  area's edge, not the screen's; the struts are the taskbar's, and it is on
+ *  the primary screen. */
 export function workingArea(at?: DesktopRect): WorkingArea {
   const primary = primaryScreen();
   const screen = at ? screenOf(at) : primary;
-  let { top, left } = screen,
-    right = left + screen.width,
-    bottom = top + screen.height;
+  const safe = viewportSafeArea();
+  let top = screen.top + safe.top,
+    left = screen.left + safe.left,
+    right = screen.left + screen.width - safe.right,
+    bottom = screen.top + screen.height - safe.bottom;
   for (const strut of sameRect(screen, primary) ? struts : []) {
     const px = typeof strut.size === "function" ? strut.size() : strut.size;
     if (strut.edge === "top") top += px;

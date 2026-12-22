@@ -1700,54 +1700,6 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
   };
 };
 export const wrapWidget = handleClass(D.Widget, M.Widget, membersWidget);
-export const membersFrame = (o: M.Frame): ClassImpl<typeof D.Frame> => {
-  const base = membersWidget(o);
-  return {
-    props: {
-      ...base.props,
-      titleWidget: {
-        get: () => ((value) => (value == null ? null : wrapText.wrap(value)))(o.titleWidget),
-      },
-    },
-    methods: {
-      ...base.methods,
-      look: (a, _c) => {
-        o.look(a.value);
-      },
-      getLook: (_a, _c) => o.getLook(),
-      title: (a, _c) => {
-        o.title(a.value);
-      },
-      getTitle: (_a, _c) => o.getTitle(),
-      icon: (a, _c) => {
-        o.icon(a.name);
-      },
-      getIcon: (_a, _c) => o.getIcon(),
-      frameColor: (a, _c) => {
-        o.frameColor(revive(T_Color, a.color));
-      },
-      getFrameColor: (_a, _c) => o.getFrameColor(),
-      section: (a, _c) => {
-        o.section(a.icon, a.title);
-      },
-      borderless: (_a, _c) => {
-        o.borderless();
-      },
-      headerBand: (a, _c) => {
-        o.headerBand(
-          Array.isArray(a.children)
-            ? a.children.map((x) => wrapWidgetNode.unwrap(x))
-            : typeof a.children === "object" && !Array.isArray(a.children)
-              ? wrapWidgetNode.unwrap(a.children)
-              : a.children,
-          a.color == null ? undefined : revive(T_Color, a.color),
-        );
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapFrame = handleClass(D.Frame, M.Frame, membersFrame);
 export const membersRadio = (o: M.Radio): ClassImpl<typeof D.Radio> => {
   const base = membersCheckControl(o);
   return {
@@ -1784,6 +1736,10 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
       },
       getGridRowSizes: (_a, _c) => o.getGridRowSizes(),
       getGridColumns: (_a, _c) => o.getGridColumns(),
+      scrolling: (a, _c) => {
+        o.scrolling(a.value);
+      },
+      getScrolling: (_a, _c) => o.getScrolling(),
       bordered: (a, _c) => {
         o.bordered(opt(a.value));
       },
@@ -1799,10 +1755,6 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
         o.borderEdges(a.value);
       },
       getBorderEdges: (_a, _c) => o.getBorderEdges(),
-      scrolling: (a, _c) => {
-        o.scrolling(a.value);
-      },
-      getScrolling: (_a, _c) => o.getScrolling(),
     },
     events: { ...base.events },
   };
@@ -2046,33 +1998,11 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
   };
 };
 export const wrapTextControl = handleClass(D.TextControl, M.TextControl, membersTextControl);
-export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props, labelWidget: { get: () => wrapText.wrap(o.labelWidget) } },
-    methods: { ...base.methods },
-    events: { ...base.events },
-  };
-};
-export const wrapFormRow = handleClass(D.FormRow, M.FormRow, membersFormRow);
 export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapLink = handleClass(D.Link, M.Link, membersLink);
-export const membersListDetail = (o: M.ListDetail): ClassImpl<typeof D.ListDetail> => {
-  const base = membersSplitView(o);
-  return {
-    props: {
-      ...base.props,
-      list: { get: () => wrapWidget.wrap(o.list) },
-      detail: { get: () => wrapWidget.wrap(o.detail) },
-    },
-    methods: { ...base.methods },
-    events: { ...base.events },
-  };
-};
-export const wrapListDetail = handleClass(D.ListDetail, M.ListDetail, membersListDetail);
 export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
   return {
     props: {},
@@ -2198,160 +2128,6 @@ export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchF
   };
 };
 export const wrapSearchField = handleClass(D.SearchField, M.SearchField, membersSearchField);
-export const membersSpacer = (o: M.Spacer): ClassImpl<typeof D.Spacer> => {
-  const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapSpacer = handleClass(D.Spacer, M.Spacer, membersSpacer);
-export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPane> => {
-  const base = membersWidget(o);
-  return {
-    props: {
-      ...base.props,
-      strip: { get: () => wrapBox.wrap(o.strip) },
-      panes: { get: () => wrapBox.wrap(o.panes) },
-    },
-    methods: {
-      ...base.methods,
-      tabLabels: (a, _c) => {
-        o.tabLabels([...a.labels]);
-      },
-      getTabLabels: (_a, _c) => {
-        const r = o.getTabLabels();
-        return [...r];
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-      pane: (a, _c) => {
-        o.pane(a.value, wrapWidget.unwrap(a.widget));
-      },
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapTabbedPane = handleClass(D.TabbedPane, M.TabbedPane, membersTabbedPane);
-export const membersTable = (o: M.Table): ClassImpl<typeof D.Table> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      head: (_a, _c) => {
-        const r = o.head();
-        return wrapTableHead.wrap(r);
-      },
-      body: (_a, _c) => {
-        const r = o.body();
-        return wrapTableBody.wrap(r);
-      },
-      fixedLayout: (_a, _c) => {
-        o.fixedLayout();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTable = handleClass(D.Table, M.Table, membersTable);
-export const membersTableBody = (o: M.TableBody): ClassImpl<typeof D.TableBody> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      row: (_a, _c) => {
-        const r = o.row();
-        return wrapTableRow.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableBody = handleClass(D.TableBody, M.TableBody, membersTableBody);
-export const membersTableCell = (o: M.TableCell): ClassImpl<typeof D.TableCell> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      columnSpan: (a, _c) => {
-        o.columnSpan(nul(a.value));
-      },
-      getColumnSpan: (_a, _c) => {
-        const r = o.getColumnSpan();
-        return nul(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableCell = handleClass(D.TableCell, M.TableCell, membersTableCell);
-export const membersTableHead = (o: M.TableHead): ClassImpl<typeof D.TableHead> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      row: (_a, _c) => {
-        const r = o.row();
-        return wrapTableRow.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableHead = handleClass(D.TableHead, M.TableHead, membersTableHead);
-export const membersTableHeaderCell = (
-  o: M.TableHeaderCell,
-): ClassImpl<typeof D.TableHeaderCell> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      dataHeader: (a, _c) => {
-        o.dataHeader(opt(a.sortable));
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableHeaderCell = handleClass(
-  D.TableHeaderCell,
-  M.TableHeaderCell,
-  membersTableHeaderCell,
-);
-export const membersTableRow = (o: M.TableRow): ClassImpl<typeof D.TableRow> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      cell: (a, _c) => {
-        const r = o.cell(opt(a.text));
-        return wrapTableCell.wrap(r);
-      },
-      headerCell: (a, _c) => {
-        const r = o.headerCell(opt(a.text));
-        return wrapTableHeaderCell.wrap(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapTableRow = handleClass(D.TableRow, M.TableRow, membersTableRow);
 export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => {
   const base = membersTextControl(o);
   return {
@@ -2936,41 +2712,6 @@ export const membersListbox = (o: M.Listbox): ClassImpl<typeof D.Listbox> => {
   };
 };
 export const wrapListbox = handleClass(D.Listbox, M.Listbox, membersListbox);
-export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> => {
-  const base = membersWidget(o);
-  return {
-    props: {
-      ...base.props,
-      paneA: { get: () => wrapWidget.wrap(o.paneA) },
-      paneB: { get: () => wrapWidget.wrap(o.paneB) },
-      divider: { get: () => wrapBox.wrap(o.divider) },
-    },
-    methods: {
-      ...base.methods,
-      showA: (a, _c) => {
-        o.showA(opt(a.on));
-      },
-      isShowA: (_a, _c) => o.isShowA(),
-      showB: (a, _c) => {
-        o.showB(opt(a.on));
-      },
-      isShowB: (_a, _c) => o.isShowB(),
-      position: (a, _c) => {
-        o.position(a.value);
-      },
-      getPosition: (_a, _c) => {
-        const r = o.getPosition();
-        return nul(r);
-      },
-      storedShown: (a, _c) => {
-        const r = o.storedShown(a.pane, opt(a.legacyKey));
-        return nul(r);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapSplitView = handleClass(D.SplitView, M.SplitView, membersSplitView);
 function out_WindowFrameRect(v: unknown): unknown {
   const r = v as U_WindowFrameRect & { source?: Parameters<typeof wrapWindow.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapWindow.wrap(r.source) };
@@ -3061,7 +2802,6 @@ export const bindings: readonly ServiceBinding[] = [
     windowColor: (_a, _c) => M.windowColor(),
   }),
   constructorsOf(D.Widget, {}),
-  constructorsOf(D.Frame, { new: (a, _c) => wrapFrame.wrap(new M.Frame(opt(a.title))) }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),
   constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.label))) }),
@@ -3070,34 +2810,6 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.CheckControl, {}),
   constructorsOf(D.TextControl, {}),
-  constructorsOf(D.FormRow, {
-    new: (a, _c) =>
-      wrapFormRow.wrap(
-        new M.FormRow(
-          opt(a.labelText),
-          a.control == null
-            ? undefined
-            : Array.isArray(a.control)
-              ? a.control.map((x) => wrapWidgetNode.unwrap(x))
-              : typeof a.control === "object" && !Array.isArray(a.control)
-                ? wrapWidgetNode.unwrap(a.control)
-                : a.control,
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  labelWidth:
-                    r.labelWidth == null
-                      ? undefined
-                      : typeof r.labelWidth === "string"
-                        ? literal(r.labelWidth, ["auto"] as const)
-                        : r.labelWidth,
-                  justify: r.justify == null ? undefined : literal(r.justify, ["between"] as const),
-                })(a.opts),
-        ),
-      ),
-  }),
   constructorsOf(D.Link, {
     new: (a, _c) =>
       wrapLink.wrap(
@@ -3108,29 +2820,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.ListDetail, {
-    new: (a, _c) =>
-      wrapListDetail.wrap(
-        new M.ListDetail(
-          a.list == null ? undefined : wrapWidget.unwrap(a.list),
-          a.detail == null ? undefined : wrapWidget.unwrap(a.detail),
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  listHeader: r.listHeader == null ? undefined : wrapWidget.unwrap(r.listHeader),
-                  detailHeader:
-                    r.detailHeader == null ? undefined : wrapWidget.unwrap(r.detailHeader),
-                  detailBg: r.detailBg == null ? undefined : revive(T_Color, r.detailBg),
-                  dividerColor:
-                    r.dividerColor == null ? undefined : revive(T_Color, r.dividerColor),
-                  dividerHoverColor:
-                    r.dividerHoverColor == null ? undefined : revive(T_Color, r.dividerHoverColor),
-                })(a.opts),
-        ),
-      ),
-  }),
   constructorsOf(D.Style, { new: (_a, _c) => wrapStyle.wrap(new M.Style()) }),
   constructorsOf(D.SearchField, {
     new: (a, _c) =>
@@ -3138,29 +2827,6 @@ export const bindings: readonly ServiceBinding[] = [
         new M.SearchField(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts)),
       ),
   }),
-  constructorsOf(D.Spacer, { new: (_a, _c) => wrapSpacer.wrap(new M.Spacer()) }),
-  constructorsOf(D.TabbedPane, {
-    new: (a, _c) =>
-      wrapTabbedPane.wrap(
-        new M.TabbedPane(
-          a.options == null
-            ? undefined
-            : a.options.map((x) =>
-                ((r) => ({
-                  ...compact(r),
-                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
-                }))(x),
-              ),
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
-        ),
-      ),
-  }),
-  constructorsOf(D.Table, { new: (_a, _c) => wrapTable.wrap(new M.Table()) }),
-  constructorsOf(D.TableBody, {}),
-  constructorsOf(D.TableCell, {}),
-  constructorsOf(D.TableHead, {}),
-  constructorsOf(D.TableHeaderCell, {}),
-  constructorsOf(D.TableRow, {}),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
   constructorsOf(D.Window, {
     new: (a, _c) =>
@@ -3207,23 +2873,4 @@ export const bindings: readonly ServiceBinding[] = [
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
   constructorsOf(D.Listbox, {}),
-  constructorsOf(D.SplitView, {
-    new: (a, _c) =>
-      wrapSplitView.wrap(
-        new M.SplitView(
-          a.paneA == null ? undefined : wrapWidget.unwrap(a.paneA),
-          a.paneB == null ? undefined : wrapWidget.unwrap(a.paneB),
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  dividerColor:
-                    r.dividerColor == null ? undefined : revive(T_Color, r.dividerColor),
-                  dividerHoverColor:
-                    r.dividerHoverColor == null ? undefined : revive(T_Color, r.dividerHoverColor),
-                })(a.opts),
-        ),
-      ),
-  }),
 ];

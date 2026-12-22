@@ -22,4 +22,5 @@ export const ColumnBrowserColumn = defineValue("ColumnBrowserColumn", {
     items: "Its entries, in order. Passing the same list again keeps its rows.",
     error: "Shown instead of the items when the column could not be listed.",
   },
+  record: { keys: ["id", "label", "items", "error"], required: ["id", "label", "items"] },
 });

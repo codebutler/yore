@@ -38,4 +38,20 @@ export const WindowFrameLook = defineValue("WindowFrameLook", {
     document: "Document title casing and icon.",
     documentIcon: "The document icon beside the title, by name.",
   },
+  record: {
+    keys: [
+      "title",
+      "active",
+      "border",
+      "utility",
+      "close",
+      "minimize",
+      "maximize",
+      "collapse",
+      "toolbar",
+      "document",
+      "documentIcon",
+    ],
+    required: ["title"],
+  },
 });

@@ -37,6 +37,13 @@ export function valueGraph(entries: readonly string[], root: string) {
   };
 }
 
+/** Whether `text` is a relative URL reference: "./x", "../x", or a bare
+ *  "x" (Emscripten's glue names its wasm and its pthread program so). An
+ *  absolute path, a scheme ("data:", "https:") or a fragment is not. */
+export function isRelativeReference(text: string): boolean {
+  return text !== "" && !/^[/?#]/.test(text) && !/^[a-z][a-z0-9+.-]*:/i.test(text);
+}
+
 /** The path of a `new URL(path, import.meta.url)`, or null. */
 function modulesOwnUrl(node: ts.Node): ts.Expression | null {
   if (
@@ -62,7 +69,7 @@ function modulesOwnUrl(node: ts.Node): ts.Expression | null {
 /** `new URL("<relative>", import.meta.url)`'s literal, or null. */
 export function relativeUrl(node: ts.Node): string | null {
   const path = modulesOwnUrl(node);
-  return path && ts.isStringLiteralLike(path) && path.text.startsWith(".") ? path.text : null;
+  return path && ts.isStringLiteralLike(path) && isRelativeReference(path.text) ? path.text : null;
 }
 
 /** The folder of a file named at run time

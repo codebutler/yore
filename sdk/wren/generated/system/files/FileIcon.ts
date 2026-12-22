@@ -14,4 +14,5 @@ export const FileIcon = defineValue("FileIcon", {
     base: 'The glyph ("px-folder").',
     inside: 'A glyph drawn inside base ("px-mail"), if any.',
   },
+  record: { keys: ["base", "inside"], required: ["base"] },
 });

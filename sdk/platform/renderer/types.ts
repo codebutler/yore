@@ -356,8 +356,12 @@ export interface CanvasSurfaceState {
  *  real OffscreenCanvas (a 2D context, CanvasKit, an engine's own glue);
  *  `webgl` binds only WebGL through `openWorkerWebGL` (sdk/lib/webgl.ts),
  *  which a renderer without OffscreenCanvas can realize on its own surface;
- *  `webgl2` is the same for a WebGL2 context. */
-export type CanvasWorkerContext = "offscreen" | "webgl" | "webgl2";
+ *  `webgl2` is the same for a WebGL2 context. `webgl-or-software` asks for a
+ *  WebGL surface where the host has worker WebGL and accepts a software one
+ *  where it has not: the worker then receives an OffscreenCanvas it may find
+ *  no WebGL on, or a native pixel surface, and draws the pixels itself (a
+ *  host without worker WebGL refuses plain `webgl`). */
+export type CanvasWorkerContext = "offscreen" | "webgl" | "webgl2" | "webgl-or-software";
 
 /** Active text-input state and IME candidate-window anchor rect reported by a
  *  text-accepting Canvas in its own CSS logical coordinates. */

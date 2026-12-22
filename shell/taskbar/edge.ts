@@ -17,6 +17,7 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";
 import { primaryScreen } from "../../sdk/platform/screens.ts";
+import { viewportSafeArea } from "../../sdk/platform/viewport.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 
 /** `localStorage["yore.taskbar.strutDebug"]="1"` traces the taskbar's strut:
@@ -87,8 +88,12 @@ export function applyEdge(edge: string, { persist = true } = {}): void {
         return 0;
       }
       const rect = bar.rect();
-      const size = isVertical(next) ? rect.width : rect.height;
-      flagLog(STRUT_DEBUG, "taskbar-strut", "size", next, size, rect.width, rect.height);
+      // The bar pads into the host's safe area on its edge (composition.ts);
+      // the working area already leaves that out, so the strut is the rest.
+      const thickness = isVertical(next) ? rect.width : rect.height;
+      const inset = viewportSafeArea()[next];
+      const size = Math.max(0, thickness - inset);
+      flagLog(STRUT_DEBUG, "taskbar-strut", "size", next, size, rect.width, rect.height, inset);
       return size;
     },
   });

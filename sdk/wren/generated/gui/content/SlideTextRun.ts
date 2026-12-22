@@ -21,4 +21,5 @@ export const SlideTextRun = defineValue("SlideTextRun", {
     italic: "Italic.",
     underline: "Underlined.",
   },
+  record: { keys: ["text", "bold", "italic", "underline"], required: ["text"] },
 });

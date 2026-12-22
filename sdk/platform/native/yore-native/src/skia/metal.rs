@@ -9,7 +9,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::ffi::{CStr, CString, c_float, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_float, c_int, c_void};
 use std::mem::size_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
@@ -45,8 +45,9 @@ use super::bridge::{
     yore_skia_gpu_context_destroy, yore_skia_gpu_context_flush_surface,
     yore_skia_gpu_context_flush_sync, yore_skia_handle_erase, yore_skia_host_detach_ctx,
     yore_skia_host_get, yore_skia_host_put, yore_skia_host_use_count, yore_skia_mtl_context_create,
-    yore_skia_mtl_wrap_drawable, yore_skia_mtl_wrap_texture, yore_skia_surface_end_if_present,
-    yore_skia_surface_is_live, yore_skia_surface_put, yore_skia_surface_unref,
+    yore_skia_mtl_context_precompile, yore_skia_mtl_wrap_drawable, yore_skia_mtl_wrap_texture,
+    yore_skia_surface_end_if_present, yore_skia_surface_is_live, yore_skia_surface_put,
+    yore_skia_surface_unref,
 };
 use super::gpu_time::{GpuAttribution, GpuFrameTiming, GpuSpanLog, SkiaSpan};
 use super::sdl::*;
@@ -762,16 +763,75 @@ pub(crate) fn resize_hold() -> Option<f64> {
 
 /// What the live app has that JavaScript has not read, for the loop's idle
 /// wait (`native_loop.rs`, main thread): how many events wait in its queue,
-/// and whether a gamepad is open (SDL reads gamepads only when pumped).
-/// None while no app is live (SDL is not running).
-pub(crate) fn live_input() -> Option<(usize, bool)> {
+/// and how its open gamepads are read (SDL reads gamepads only when
+/// updated: `pad_wake.rs`). None while no app is live (SDL is not running).
+pub(crate) fn live_input() -> Option<(usize, super::pad_wake::PadReading)> {
     let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
     if !app.initialized.get() {
         return None;
     }
     let queued = app.events.try_borrow().map_or(0, |events| events.len());
-    let gamepads = app.gamepads.try_borrow().is_ok_and(|pads| !pads.is_empty());
-    Some((queued, gamepads))
+    let pads = app
+        .gamepads
+        .try_borrow()
+        .map_or(super::pad_wake::PadReading::Polled, |pads| {
+            super::pad_wake::reading(pads.values().map(|(_, announces)| *announces))
+        });
+    Some((queued, pads))
+}
+
+/// Precompiles the live app's stored GPU programs for up to `budget_ms`
+/// (`ProgramCache`, bindings.cc); returns how many are left. The idle wait
+/// calls it, so the programs are built while nothing is drawn (#2905).
+pub(crate) fn precompile_programs(budget_ms: f64) -> i32 {
+    let Some(app) = LIVE_APP.with(|cell| cell.borrow().upgrade()) else {
+        return 0;
+    };
+    if !app.initialized.get() {
+        return 0;
+    }
+    let ctx = app.context.get();
+    if ctx.is_null() {
+        return 0;
+    }
+    unsafe { yore_skia_mtl_context_precompile(ctx, budget_ms) }
+}
+
+/// The compiled-program cache's file (`ProgramCache`, bindings.cc):
+/// `~/Library/Caches/<bundle id>/skia-programs.bin`, which an update keeps
+/// (on iOS `~` is the app's container). `YORE_SKIA_PROGRAM_CACHE=0` turns
+/// it off; any other value but `1` names the file.
+fn program_cache_path() -> Option<CString> {
+    match std::env::var("YORE_SKIA_PROGRAM_CACHE") {
+        Ok(value) if value == "0" => return None,
+        Ok(value) if !value.is_empty() && value != "1" => return CString::new(value).ok(),
+        _ => {}
+    }
+    let home = std::env::var_os("HOME")?;
+    let id = bundle_identifier().unwrap_or_else(|| "Yore".to_string());
+    let dir = std::path::Path::new(&home).join("Library/Caches").join(id);
+    std::fs::create_dir_all(&dir).ok()?;
+    CString::new(dir.join("skia-programs.bin").to_str()?).ok()
+}
+
+/// The main bundle's identifier; None for a bare executable.
+fn bundle_identifier() -> Option<String> {
+    autoreleasepool(|_| unsafe {
+        let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
+        if bundle.is_null() {
+            return None;
+        }
+        let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
+        if id.is_null() {
+            return None;
+        }
+        let utf8: *const c_char = msg_send![id, UTF8String];
+        if utf8.is_null() {
+            return None;
+        }
+        let id = CStr::from_ptr(utf8).to_string_lossy().into_owned();
+        (!id.is_empty()).then_some(id)
+    })
 }
 
 /// iOS asks an app to quit through no event: the system ends it.
@@ -939,7 +999,8 @@ pub(crate) struct MetalApp {
     /// Owned `GrDirectContext*` created by `yore_skia_mtl_context_create`.
     context: Cell<*mut c_void>,
     events: RefCell<VecDeque<Event>>,
-    gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
+    /// Each open gamepad, and whether it announces its changes (`pad_wake.rs`).
+    gamepads: RefCell<HashMap<SDL_JoystickID, (*mut SDL_Gamepad, bool)>>,
     cursors: RefCell<CursorState>,
     windows: RefCell<HashMap<SDL_WindowID, Weak<MetalHost>>>,
     event_clock_offset: f64,
@@ -1409,13 +1470,27 @@ impl MetalApp {
                     if pad.is_null() {
                         continue;
                     }
-                    self.gamepads.borrow_mut().insert(which, pad);
+                    let guid = unsafe { SDL_GetGamepadGUIDForID(which) };
+                    let mut announces = super::pad_wake::announces_changes(&guid.data);
+                    if announces {
+                        // Announced only when every open GameController pad
+                        // holds the handler; one it missed is polled.
+                        let watched = super::native_loop::watch_controllers();
+                        let announcing = 1 + self
+                            .gamepads
+                            .borrow()
+                            .values()
+                            .filter(|(_, announces)| *announces)
+                            .count();
+                        announces = super::pad_wake::covered(watched, announcing);
+                    }
+                    self.gamepads.borrow_mut().insert(which, (pad, announces));
                     out.values[0] = 22.0;
                     out.values[2] = which as f64;
                 }
                 SDL_EVENT_GAMEPAD_REMOVED => {
                     let which = unsafe { e.gdevice.which };
-                    if let Some(pad) = self.gamepads.borrow_mut().remove(&which) {
+                    if let Some((pad, _)) = self.gamepads.borrow_mut().remove(&which) {
                         unsafe { SDL_CloseGamepad(pad) };
                     }
                     out.values[0] = 23.0;
@@ -1684,7 +1759,7 @@ impl Drop for MetalApp {
         autoreleasepool(|_| {
             self.release_all_resizes();
             self.reply_terminate(true);
-            for (_, pad) in self.gamepads.get_mut().drain() {
+            for (_, (pad, _)) in self.gamepads.get_mut().drain() {
                 unsafe { SDL_CloseGamepad(pad) };
             }
             let cursors = self.cursors.get_mut();
@@ -2396,8 +2471,15 @@ fn make_app(
         Some(sq) => (&**sq as *const AnyObject).cast(),
         None => (&*queue as *const AnyObject).cast(),
     };
+    let program_cache = program_cache_path();
     let ctx = unsafe {
-        yore_skia_mtl_context_create((&*device as *const AnyObject).cast(), skia_queue_ptr)
+        yore_skia_mtl_context_create(
+            (&*device as *const AnyObject).cast(),
+            skia_queue_ptr,
+            program_cache
+                .as_ref()
+                .map_or(ptr::null(), |path| path.as_ptr()),
+        )
     };
     if ctx.is_null() {
         return Err(last_error_already_set());

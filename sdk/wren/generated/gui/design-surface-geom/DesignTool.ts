@@ -15,4 +15,5 @@ export const DesignTool = defineValue("DesignTool", {
     token: "What to create, reported in the `create` change.",
     id: "The item whose widget takes the pointer.",
   },
+  record: { keys: ["kind", "token", "id"], required: ["kind"] },
 });

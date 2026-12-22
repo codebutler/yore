@@ -228,6 +228,8 @@ One command an app declares once and shows on any surface.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Null)`. Sets the text a tooltip shows; null shows the label.
 - `enabled` (Wren) — `enabled as Bool`. Lets the command run, or greys it out.
 - `enabled=(_)` (Wren) — `enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Lets the command run, or greys it out.
+- `visible` (Wren) — `visible as Bool`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
+- `visible=(_)` (Wren) — `visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
 - `checked` (Wren) — `checked as Bool or Null`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked=(_)` (Wren) — `checked=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `indicator` (Wren) — `indicator as "check" or "radio"`. Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.
@@ -257,6 +259,9 @@ One command an app declares once and shows on any surface.
 - `enabled(_)` → `gui/commands.Command.enabled` — `enabled(value as Bool)`. Lets the command run, or greys it out.
 - `isEnabled()` → `gui/commands.Command.isEnabled` — `isEnabled() as Bool`. Whether the command can run.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `enabled()` that follows a signal; binding again replaces the earlier signal.
+- `visible(_)` → `gui/commands.Command.visible` — `visible(value as Bool)`. Offers the command, or leaves it out where it does not apply: a hidden command is in no palette, menu or toolbar, and its keys and `run` do nothing (a disabled one is shown greyed).
+- `isVisible()` → `gui/commands.Command.isVisible` — `isVisible() as Bool`. Whether the command is offered.
+- `bindVisible(_)` (Wren) — `bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `visible()` that follows a signal; binding again replaces the earlier signal.
 - `checked()` → `gui/commands.Command.checked` — `checked()`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `checked(_)` → `gui/commands.Command.checked` — `checked(value as Bool)`. Marks the command on or off, as a toggle; null makes it no toggle.
 - `isChecked()` → `gui/commands.Command.isChecked` — `isChecked() as Bool or Null`. Whether the command is on; null when it is no toggle.
@@ -269,7 +274,7 @@ One command an app declares once and shows on any surface.
 - `getChildren()` → `gui/commands.Command.getChildren` — `getChildren() as List(of Command)`. The child commands of the submenu, if they were set (empty otherwise).
 - `tag(_)` → `gui/commands.Command.tag` — `tag(value as Any)`. Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.
 - `getTag()` → `gui/commands.Command.getTag` — `getTag() as Any`. The value kept with `tag`, or null.
-- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled or nothing handles it.
+- `run()` → `gui/commands.Command.run` — `run() as Bool`. Runs the command; false when it is disabled, hidden or nothing handles it.
 - `menuItem()` → `gui/commands.Command.menuItem` — `menuItem() as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
 - `menuItem(_)` → `gui/commands.Command.menuItem` — `menuItem(options as CommandMenuItemOptions) as Menu`. A menu row that follows the command (its label, glyph, hint, enabled and checked state) and runs it. Child commands become the row's submenu; a `Menu` submenu is filled each time the row opens. `options.label` words the row for what it acts on and stays while the rest follows the command.
 - `toolButton()` → `gui/commands.Command.toolButton` — `toolButton() as Button`. A toolbar button that follows the command: in the "tool" look (the default) its glyph, or its label as text when it has none; in the "iconLabel" look its glyph over its label. Its tooltip reads "Label (hint)"; it is pressed while checked and disabled while the command is, and a command with a submenu opens it (a text button of one draws the labeled-picker caret after its label, `Button.dropdown()`, an icon button the corner caret). Pressing it leaves the focus where it was, so the command acts on the focused editor.
@@ -426,6 +431,22 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `onCodeActionClick(_)` → `gui/content.CodeEditor.onCodeActionClick` — `onCodeActionClick(fn as Fn(CodeEditorCodeActionClickEvent))`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
 - `onTestMarkClick(_)` → `gui/content.CodeEditor.onTestMarkClick` — `onTestMarkClick(fn as Fn(CodeEditorTestMarkClickEvent))`. A test's ▶ was clicked: its 1-based line and where it is drawn.
 - `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn as Fn(CodeEditorSelection))`. The link of the data tip shown for this place was clicked.
+
+## Preview (class is Widget, import "gui/content")
+
+The card the program owning a letter's kind draws for it: a Calendar invite with its Accept and Decline buttons, or Atlas's directions.
+
+- `static new()` (Wren) — `new()`. An empty preview.
+- `letter` (Wren) — `letter as String or Null`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter=(_)` (Wren) — `letter=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `fallback` (Wren) — `fallback as String`. The text shown while the card is on its way, and when there is no card for the letter.
+- `fallback=(_)` (Wren) — `fallback=(value as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `letter()` → `gui/content.Preview.letter` — `letter()`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `letter(_)` → `gui/content.Preview.letter` — `letter(id as String)`. Shows the card for the letter with mailbox id `id` (null: nothing). The same id again changes nothing.
+- `getLetter()` → `gui/content.Preview.getLetter` — `getLetter() as String or Null`. The mailbox id of the letter it shows, as last given.
+- `bindLetter(_)` (Wren) — `bindLetter(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `letter()` that follows a signal (the letter picked in a list).
+- `fallback(_)` → `gui/content.Preview.fallback` — `fallback(text as String)`. The text shown while the card is on its way, and when there is no card for the letter.
+- `getFallback()` → `gui/content.Preview.getFallback` — `getFallback() as String`. The text shown while there is no card.
 
 ## Console (class is Widget, import "gui/content")
 
@@ -1993,6 +2014,147 @@ What a Popover's Dismiss event carries.
 - `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Frame (class is Widget, import "gui/layout")
+
+A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
+
+- `static new()` (Wren) — `new()`. Makes a frame (a titled group box), with a title if one is given.
+- `static new(_)` (Wren) — `new(title as String)`. Makes a frame (a titled group box), with a title if one is given.
+- `look` (Wren) — `look as "group" or "panel" or "section" or "plain"`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `look=(_)` (Wren) — `look=(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `title` (Wren) — `title as String`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `title=(_)` (Wren) — `title=(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `icon` (Wren) — `icon as String`. Sets a section's glyph, before its title ("" for none).
+- `icon=(_)` (Wren) — `icon=(value as String)`. Sets a section's glyph, before its title ("" for none).
+- `frameColor` (Wren) — `frameColor as Color`. Sets the colour of a group box's border.
+- `frameColor=(_)` (Wren) — `frameColor=(value as Color)`. Sets the colour of a group box's border.
+- `titleWidget` → `gui/layout.Frame.titleWidget` — `titleWidget as Text or Null (read-only)`. The title's text widget in a group box or panel (null in a section, or with no title), for styling it.
+- `look(_)` → `gui/layout.Frame.look` — `look(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `getLook()` → `gui/layout.Frame.getLook` — `getLook() as "group" or "panel" or "section" or "plain"`. How the frame is drawn.
+- `title(_)` → `gui/layout.Frame.title` — `title(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `getTitle()` → `gui/layout.Frame.getTitle` — `getTitle() as String`. The title.
+- `icon(_)` → `gui/layout.Frame.icon` — `icon(name as String)`. Sets a section's glyph, before its title ("" for none).
+- `getIcon()` → `gui/layout.Frame.getIcon` — `getIcon() as String`. A section's glyph.
+- `frameColor(_)` → `gui/layout.Frame.frameColor` — `frameColor(color as Color)`. Sets the colour of a group box's border.
+- `getFrameColor()` → `gui/layout.Frame.getFrameColor` — `getFrameColor() as Color`. The colour of a group box's border.
+- `section(_,_)` → `gui/layout.Frame.section` — `section(icon as String, title as String)`. Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.
+- `borderless()` → `gui/layout.Frame.borderless` — `borderless()`. Drops the border, tint and padding: the frame only groups.
+- `headerBand(_)` → `gui/layout.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Puts a band across the top of the frame with those widgets (a header of the program's own).
+- `headerBand(_,_)` → `gui/layout.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Puts a band across the top of the frame with those widgets (a header of the program's own).
+
+## FormRow (class is Widget, import "gui/layout")
+
+A form row: a fixed-width, right-aligned label beside one or more controls.
+
+- `static new()` (Wren) — `new()`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_)` (Wren) — `new(labelText as String)`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode))`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
+- `labelWidget` → `gui/layout.FormRow.labelWidget` — `labelWidget as Text (read-only)`. The row's label, for styling it.
+
+## ListDetail (class is SplitView, import "gui/layout")
+
+A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.
+
+- `static new()` (Wren) — `new()`. Makes the split of `list` beside `detail`.
+- `static new(_)` (Wren) — `new(list as Widget)`. Makes the split of `list` beside `detail`.
+- `static new(_,_)` (Wren) — `new(list as Widget, detail as Widget)`. Makes the split of `list` beside `detail`.
+- `static new(_,_,_)` (Wren) — `new(list as Widget, detail as Widget, opts as ListDetailOptions)`. Makes the split of `list` beside `detail`.
+- `list` → `gui/layout.ListDetail.list` — `list as Widget (read-only)`. The list (under its header, if it has one).
+- `detail` → `gui/layout.ListDetail.detail` — `detail as Widget (read-only)`. The detail (under its header, if it has one).
+
+## Spacer (class is Widget, import "gui/layout")
+
+Empty space that grows to push its neighbours apart in a row or column.
+
+- `static new()` (Wren) — `new()`. Makes a spacer.
+
+## SplitView (class is Widget, import "gui/layout")
+
+A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.
+
+- `static new()` (Wren) — `new()`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_)` (Wren) — `new(paneA as Widget)`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_,_)` (Wren) — `new(paneA as Widget, paneB as Widget)`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_,_,_)` (Wren) — `new(paneA as Widget, paneB as Widget, opts as SplitViewOptions)`. Makes a split of two panes (empty boxes when none are given).
+- `paneA` → `gui/layout.SplitView.paneA` — `paneA as Widget (read-only)`. The first pane (left, or top).
+- `paneB` → `gui/layout.SplitView.paneB` — `paneB as Widget (read-only)`. The second pane (right, or bottom).
+- `orientation` (Wren) — `orientation as "horizontal" or "vertical"`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `orientation=(_)` (Wren) — `orientation=(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `mobileBehavior` (Wren) — `mobileBehavior as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `mobileBehavior=(_)` (Wren) — `mobileBehavior=(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `backLabel` (Wren) — `backLabel as String`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `backLabel=(_)` (Wren) — `backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `phonePane` (Wren) — `phonePane as "first" or "second"`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `phonePane=(_)` (Wren) — `phonePane=(value as "first" or "second" or Signal(of "first" or "second") or Computed(of "first" or "second") or (Fn() as "first" or "second"))`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `phoneCommands` (Wren) — `phoneCommands as List(of String)`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
+- `phoneCommands=(_)` (Wren) — `phoneCommands=(value as List(of String))`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
+- `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
+- `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
+- `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
+- `showB=(_)` (Wren) — `showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane B (the divider hides with it).
+- `position` (Wren) — `position as Num or Null`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `position=(_)` (Wren) — `position=(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `divider` → `gui/layout.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between the panes.
+- `orientation(_)` → `gui/layout.SplitView.orientation` — `orientation(value as "horizontal" or "vertical")`. Lays the panes out side by side ("horizontal", the first on the left) or one above the other ("vertical", the first on top). The fixed pane keeps its size along the new direction.
+- `getOrientation()` → `gui/layout.SplitView.getOrientation` — `getOrientation() as "horizontal" or "vertical"`. How the panes are laid out: "horizontal" (side by side) or "vertical".
+- `mobileBehavior(_)` → `gui/layout.SplitView.mobileBehavior` — `mobileBehavior(value as "drawer" or "drill" or "stack" or "none")`. How the split adapts on a phone (narrower than 520 pixels): "drawer" (the first pane slides over the second from a button), "drill" (one pane at a time: the first, then the second under a back bar), "stack" (one above the other) or "none" (as on the desktop). A horizontal split uses a drawer and a vertical one stays as it is unless told.
+- `getMobileBehavior()` → `gui/layout.SplitView.getMobileBehavior` — `getMobileBehavior() as "drawer" or "drill" or "stack" or "none"`. How the split adapts on a phone: "drawer", "drill", "stack" or "none".
+- `backLabel(_)` → `gui/layout.SplitView.backLabel` — `backLabel(text as String)`. The text of the back bar over the second pane when a phone shows one pane at a time (the "drill" layout).
+- `getBackLabel()` → `gui/layout.SplitView.getBackLabel` — `getBackLabel() as String`. The back bar's text on a phone.
+- `bindBackLabel(_)` (Wren) — `bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `backLabel()` that follows a signal (the folder a list shows).
+- `phonePane(_)` → `gui/layout.SplitView.phonePane` — `phonePane(pane as "first" or "second")`. Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.
+- `bindPhonePane(_)` (Wren) — `bindPhonePane(signal as Signal(of "first" or "second") or Computed(of "first" or "second") or (Fn() as "first" or "second"))`. `phonePane()` that follows a signal: each change moves a phone to that pane (a New Post shows its editor), and the user still moves between them until the signal changes again.
+- `getPhonePane()` → `gui/layout.SplitView.getPhonePane` — `getPhonePane() as "first" or "second"`. The pane a phone shows when it shows one at a time: "first" or "second".
+- `phoneCommands(_)` → `gui/layout.SplitView.phoneCommands` — `phoneCommands(names as List(of String))`. Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader's Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.
+- `getPhoneCommands()` → `gui/layout.SplitView.getPhoneCommands` — `getPhoneCommands() as List(of String)`. The commands the phone's back bar offers, by name.
+- `showA()` → `gui/layout.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
+- `showA(_)` → `gui/layout.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
+- `isShowA()` → `gui/layout.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.
+- `bindShowA(_)` (Wren) — `bindShowA(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showA()` that follows a signal.
+- `showB()` → `gui/layout.SplitView.showB` — `showB()`. Shows or hides pane B (the divider hides with it).
+- `showB(_)` → `gui/layout.SplitView.showB` — `showB(on as Bool)`. Shows or hides pane B (the divider hides with it).
+- `isShowB()` → `gui/layout.SplitView.isShowB` — `isShowB() as Bool`. Whether pane B shows.
+- `bindShowB(_)` (Wren) — `bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showB()` that follows a signal.
+- `position(_)` → `gui/layout.SplitView.position` — `position(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `getPosition()` → `gui/layout.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
+- `storedShown(_)` → `gui/layout.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
+- `storedShown(_,_)` → `gui/layout.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
+
+## TabbedPane (class is Widget, import "gui/layout")
+
+A tab control: a strip of tabs over the pages they show, one widget.
+
+- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `strip` → `gui/layout.TabbedPane.strip` — `strip as Box (read-only)`. The tabs.
+- `panes` → `gui/layout.TabbedPane.panes` — `panes as Box (read-only)`. The pages: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
+- `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
+- `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
+- `value` (Wren) — `value as String`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
+- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
+- `tabLabels(_)` → `gui/layout.TabbedPane.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
+- `getTabLabels()` → `gui/layout.TabbedPane.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
+- `empty(_)` → `gui/layout.TabbedPane.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
+- `getEmpty()` → `gui/layout.TabbedPane.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
+- `pane(_,_)` → `gui/layout.TabbedPane.pane` — `pane(value as String, widget as Widget)`. Adds `widget` as the page of tab `value`, shown while that tab is selected.
+- `value(_)` → `gui/layout.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
+- `getValue()` → `gui/layout.TabbedPane.getValue` — `getValue() as String`. The selected tab's value.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
+- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
+- `onChange(_)` → `gui/layout.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.
+
+## TabbedPaneChangeEvent (value, import "gui/layout")
+
+What a TabbedPane's Change event carries.
+
+- `value` — `value as String`. Runs when the user selects another tab, with its value.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Lists (service, import "gui/lists")
 
 Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
@@ -2194,6 +2356,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `picking=(_)` (Wren) — `picking=(value as Bool)`. Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.
 - `selectOnPress` (Wren) — `selectOnPress as Bool`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `selectOnPress=(_)` (Wren) — `selectOnPress=(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
+- `ruled` (Wren) — `ruled as Bool`. Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.
+- `ruled=(_)` (Wren) — `ruled=(value as Bool)`. Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.
 - `bordered` (Wren) — `bordered as Bool`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `rows(_)` → `gui/lists.ListView.rows` — `rows(value as List(of ListViewItem))`. Replaces the rows: items the default row draws.
@@ -2213,6 +2377,9 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `isSelectOnPress()` → `gui/lists.ListView.isSelectOnPress` — `isSelectOnPress() as Bool`. Whether a row is picked when the button goes down on it (`selectOnPress`).
+- `ruled()` → `gui/lists.ListView.ruled` — `ruled()`. Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.
+- `ruled(_)` → `gui/lists.ListView.ruled` — `ruled(value as Bool)`. Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.
+- `isRuled()` → `gui/lists.ListView.isRuled` — `isRuled() as Bool`. Whether every row draws a hairline under it (`ruled`).
 - `bordered(_)` → `gui/lists.ListView.bordered` — `bordered(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `isBordered()` → `gui/lists.ListView.isBordered` — `isBordered() as Bool`. Whether the list draws its border.
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String or Num))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
@@ -2441,14 +2608,18 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
+- `groups` (Wren) — `groups as List(of SidebarGroup)`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups=(_)` (Wren) — `groups=(value as List(of SidebarGroup) or Null or Signal(of List(of SidebarGroup) or Null) or Computed(of List(of SidebarGroup) or Null) or (Fn() as List(of SidebarGroup) or Null))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
 - `itemLabels` (Wren) — `itemLabels as List(of String)`. Replaces the rows with one per label, in one group (its id is the label).
 - `itemLabels=(_)` (Wren) — `itemLabels=(value as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Picks the row whose id is `value` (null: none).
-- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the rows with these groups (the picked row stays picked by its id).
-- `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. Follows a signal of the groups of rows (see `groups`).
+- `groups()` → `gui/lists.Sidebar.groups` — `groups()`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `groups(_)` → `gui/lists.Sidebar.groups` — `groups(groups as List(of SidebarGroup))`. Replaces the groups of rows (their counts and badges included; null: none); the picked row stays picked when its id is still there.
+- `getGroups()` → `gui/lists.Sidebar.getGroups` — `getGroups() as List(of SidebarGroup)`. The groups of rows, as last given.
+- `bindGroups(_)` (Wren) — `bindGroups(signal as Signal(of List(of SidebarGroup)) or Computed(of List(of SidebarGroup)) or (Fn() as List(of SidebarGroup)))`. `groups()` that follows a signal (counts that change, a list of feeds).
 - `itemLabels(_)` → `gui/lists.Sidebar.itemLabels` — `itemLabels(labels as List(of String))`. Replaces the rows with one per label, in one group (its id is the label).
 - `getItemLabels()` → `gui/lists.Sidebar.getItemLabels` — `getItemLabels() as List(of String)`. The rows' labels, in order (rows that show a widget are left out).
 - `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
@@ -2653,6 +2824,14 @@ The rows that exist now: from `start` up to (not including) `end`.
 - `start` — `start as Num`. The first row's index.
 - `end` — `end as Num`. One past the last row's index.
 
+## SidebarGroup (value, import "gui/lists")
+
+A titled group of sidebar rows, with a widget after them if one is given.
+
+- `header` — `header as String or Null`. The group's small caption.
+- `items` — `items as List(of SidebarItemSpec)`. The group's rows.
+- `extra` — `extra as Widget or Null`. A widget after the rows, such as an empty-state hint.
+
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -2671,6 +2850,21 @@ One entry in a column.
 - `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
 - `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
 - `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+
+## SidebarItemSpec (value, import "gui/lists")
+
+One row of a sidebar: the value it selects, its label, and what sits beside it.
+
+- `id` — `id as String`. What picking the row makes the sidebar's value.
+- `label` — `label as String or Widget`. The row's text, or a widget to show instead.
+- `count` — `count as Num or Null`. A dim count at the row's end.
+- `badgeCount` — `badgeCount as Num or Null`. An accent count badge, built when its row is realized.
+- `leadingDot` — `leadingDot as Bool or Null`. An online/status dot before the label, built when its row is realized.
+- `leadingDotTooltip` — `leadingDotTooltip as String or Null`. The leading dot's tooltip, if any.
+- `trailingIcon` — `trailingIcon as String or Null`. An icon after the label, built when its row is realized.
+- `trailing` — `trailing as Widget or Null`. A widget at the row's end, such as a badge.
+- `disabled` — `disabled as Bool or Null`. A placeholder row that cannot be picked.
+- `stacked` — `stacked as Bool or Null`. Stack the label and what follows it top to bottom (name over host).
 
 ## ColumnBrowserColumnPressEvent (value, import "gui/lists")
 
@@ -3585,6 +3779,53 @@ A badge's label: what it shows inside its icon, what it reads as aloud, and its 
 - `spoken` — `spoken as String`. What the badge reads as aloud.
 - `labelColor` — `labelColor as ThemeColor or Null`. The label's colour; the range's foreground when absent.
 
+## Table (class is Widget, import "gui/table")
+
+Tables of rows and cells: `Table` and the parts it makes (`TableHead`, `TableBody`, `TableRow`, `TableCell`, `TableHeaderCell`).
+
+- `static new()` (Wren) — `new()`. Makes an empty table.
+- `head()` → `gui/table.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
+- `body()` → `gui/table.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
+- `fixedLayout()` → `gui/table.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
+
+## TableBody (class is Widget, import "gui/table")
+
+The body rows of a table: made by its table (`Table.body()`).
+
+- `row()` → `gui/table.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableCell (class is Widget, import "gui/table")
+
+One cell of a table row: made by its row (`cell()`).
+
+- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
+- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
+- `columnSpan()` → `gui/table.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
+- `columnSpan(_)` → `gui/table.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
+- `getColumnSpan()` → `gui/table.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
+
+## TableHead (class is Widget, import "gui/table")
+
+The header rows of a table: made by its table (`Table.head()`).
+
+- `row()` → `gui/table.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
+
+## TableHeaderCell (class is Widget, import "gui/table")
+
+A header cell, the caption of a column (or row): made by its row (`headerCell()`).
+
+- `dataHeader()` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+- `dataHeader(_)` → `gui/table.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+
+## TableRow (class is Widget, import "gui/table")
+
+One row of a table: made by its head or body (`row()`).
+
+- `cell()` → `gui/table.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `cell(_)` → `gui/table.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
+- `headerCell()` → `gui/table.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+- `headerCell(_)` → `gui/table.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
+
 ## ToolbarItem (class, import "gui/toolbar-item")
 
 A widget an app offers for its window's toolbar beside its commands: a search field, a zoom picker, anything that is not one button.
@@ -4384,34 +4625,6 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onOwnResize(_)` → `gui/toolkit.Widget.onOwnResize` — `onOwnResize(fn as Fn(WidgetOwnResizeEvent))`. This widget's own laid-out size changed (never a descendant's).
 - `onDrag(_)` → `gui/toolkit.Widget.onDrag` — `onDrag(fn as Fn(WidgetDragEvent))`. Something is being dragged over the widget, or was dropped on it.
 
-## Frame (class is Widget, import "gui/toolkit")
-
-A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
-
-- `static new()` (Wren) — `new()`. Makes a frame (a titled group box), with a title if one is given.
-- `static new(_)` (Wren) — `new(title as String)`. Makes a frame (a titled group box), with a title if one is given.
-- `look` (Wren) — `look as "group" or "panel" or "section" or "plain"`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `look=(_)` (Wren) — `look=(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `title` (Wren) — `title as String`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `title=(_)` (Wren) — `title=(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `icon` (Wren) — `icon as String`. Sets a section's glyph, before its title ("" for none).
-- `icon=(_)` (Wren) — `icon=(value as String)`. Sets a section's glyph, before its title ("" for none).
-- `frameColor` (Wren) — `frameColor as Color`. Sets the colour of a group box's border.
-- `frameColor=(_)` (Wren) — `frameColor=(value as Color)`. Sets the colour of a group box's border.
-- `titleWidget` → `gui/toolkit.Frame.titleWidget` — `titleWidget as Text or Null (read-only)`. The title's text widget in a group box or panel (null in a section, or with no title), for styling it.
-- `look(_)` → `gui/toolkit.Frame.look` — `look(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `getLook()` → `gui/toolkit.Frame.getLook` — `getLook() as "group" or "panel" or "section" or "plain"`. How the frame is drawn.
-- `title(_)` → `gui/toolkit.Frame.title` — `title(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `getTitle()` → `gui/toolkit.Frame.getTitle` — `getTitle() as String`. The title.
-- `icon(_)` → `gui/toolkit.Frame.icon` — `icon(name as String)`. Sets a section's glyph, before its title ("" for none).
-- `getIcon()` → `gui/toolkit.Frame.getIcon` — `getIcon() as String`. A section's glyph.
-- `frameColor(_)` → `gui/toolkit.Frame.frameColor` — `frameColor(color as Color)`. Sets the colour of a group box's border.
-- `getFrameColor()` → `gui/toolkit.Frame.getFrameColor` — `getFrameColor() as Color`. The colour of a group box's border.
-- `section(_,_)` → `gui/toolkit.Frame.section` — `section(icon as String, title as String)`. Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.
-- `borderless()` → `gui/toolkit.Frame.borderless` — `borderless()`. Drops the border, tint and padding: the frame only groups.
-- `headerBand(_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Puts a band across the top of the frame with those widgets (a header of the program's own).
-- `headerBand(_,_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Puts a band across the top of the frame with those widgets (a header of the program's own).
-
 ## Radio (class is CheckControl, import "gui/toolkit")
 
 One of a set of options, only one of which is on: the radios with the same group name are a set.
@@ -4436,20 +4649,22 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `gridColumns=(_)` (Wren) — `gridColumns=(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes` (Wren) — `gridRowSizes as String`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `gridRowSizes=(_)` (Wren) — `gridRowSizes=(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
+- `scrolling` (Wren) — `scrolling as "both" or "horizontal" or "vertical" or "none"`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
+- `scrolling=(_)` (Wren) — `scrolling=(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
 - `bordered` (Wren) — `bordered as Bool`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a bordered box's border (null: the foreground at half strength).
 - `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a bordered box's border (null: the foreground at half strength).
 - `borderEdges` (Wren) — `borderEdges as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `borderEdges=(_)` (Wren) — `borderEdges=(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
-- `scrolling` (Wren) — `scrolling as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
-- `scrolling=(_)` (Wren) — `scrolling=(value as "both" or "horizontal" or "vertical" or "none")`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
 - `flow(_)` → `gui/toolkit.Box.flow` — `flow(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `getFlow()` → `gui/toolkit.Box.getFlow` — `getFlow() as "free" or "row" or "column" or "grid"`. How the children are laid out.
 - `gridColumns(_)` → `gui/toolkit.Box.gridColumns` — `gridColumns(value as Num)`. The number of equal columns a grid box has (1 by default).
 - `gridRowSizes(_)` → `gui/toolkit.Box.gridRowSizes` — `gridRowSizes(value as String)`. The heights of a grid box's rows, as relative shares: "1 1 2" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.
 - `getGridRowSizes()` → `gui/toolkit.Box.getGridRowSizes` — `getGridRowSizes() as String`. The rows a grid box has, as relative shares ("" for rows sized by content).
 - `getGridColumns()` → `gui/toolkit.Box.getGridColumns` — `getGridColumns() as Num`. The number of columns a grid box has.
+- `scrolling(_)` → `gui/toolkit.Box.scrolling` — `scrolling(value as "both" or "horizontal" or "vertical" or "none")`. Scrolls the box's content when it does not fit: up and down ("vertical"), sideways ("horizontal"), both ways ("both"), or not at all ("none", the default: the content spills out).
+- `getScrolling()` → `gui/toolkit.Box.getScrolling` — `getScrolling() as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls content that does not fit.
 - `bordered()` → `gui/toolkit.Box.bordered` — `bordered()`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `bordered(_)` → `gui/toolkit.Box.bordered` — `bordered(value as Bool)`. Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.
 - `isBordered()` → `gui/toolkit.Box.isBordered` — `isBordered() as Bool`. Whether the box has a border.
@@ -4458,8 +4673,6 @@ A container for other widgets. Its `flow` lays them out: `free` (the default —
 - `getBorderColor()` → `gui/toolkit.Box.getBorderColor` — `getBorderColor() as Color or Null`. The border's colour, or null for the foreground at half strength.
 - `borderEdges(_)` → `gui/toolkit.Box.borderEdges` — `borderEdges(value as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right")`. The edges a bordered box draws its border along: every one ("all"), one ("top", "bottom", "left", "right"), or a pair ("top-bottom", "left-right").
 - `getBorderEdges()` → `gui/toolkit.Box.getBorderEdges` — `getBorderEdges() as "all" or "top" or "bottom" or "left" or "right" or "top-bottom" or "left-right"`. The edges a bordered box draws its border along.
-- `scrolling(_)` → `gui/toolkit.Box.scrolling` — `scrolling(value as "both" or "horizontal" or "vertical" or "none")`. Which ways the box scrolls its content when it does not fit: not at all ("none", the default), "vertical", "horizontal" or "both".
-- `getScrolling()` → `gui/toolkit.Box.getScrolling` — `getScrolling() as "both" or "horizontal" or "vertical" or "none"`. Which ways the box scrolls content that does not fit.
 
 ## Button (class is Widget, import "gui/toolkit")
 
@@ -4597,16 +4810,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. A changed user value commits on Enter in Input, or on focus loss in Input or TextArea.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
-## FormRow (class is Widget, import "gui/toolkit")
-
-A form row: a fixed-width, right-aligned label beside one or more controls.
-
-- `static new()` (Wren) — `new()`. Makes a row of `labelText` beside the control (or controls).
-- `static new(_)` (Wren) — `new(labelText as String)`. Makes a row of `labelText` beside the control (or controls).
-- `static new(_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode))`. Makes a row of `labelText` beside the control (or controls).
-- `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
-- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Text (read-only)`. The row's label, for styling it.
-
 ## Link (class is Widget, import "gui/toolkit")
 
 A link that opens an address (a web page, a yore: address) when clicked.
@@ -4615,17 +4818,6 @@ A link that opens an address (a web page, a yore: address) when clicked.
 - `static new(_)` (Wren) — `new(href as String)`. Makes a link to `href` showing `text`.
 - `static new(_,_)` (Wren) — `new(href as String, text as String)`. Makes a link to `href` showing `text`.
 - `static new(_,_,_)` (Wren) — `new(href as String, text as String, options as LinkOptions)`. Makes a link to `href` showing `text`.
-
-## ListDetail (class is SplitView, import "gui/toolkit")
-
-A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.
-
-- `static new()` (Wren) — `new()`. Makes the split of `list` beside `detail`.
-- `static new(_)` (Wren) — `new(list as Widget)`. Makes the split of `list` beside `detail`.
-- `static new(_,_)` (Wren) — `new(list as Widget, detail as Widget)`. Makes the split of `list` beside `detail`.
-- `static new(_,_,_)` (Wren) — `new(list as Widget, detail as Widget, opts as ListDetailOptions)`. Makes the split of `list` beside `detail`.
-- `list` → `gui/toolkit.ListDetail.list` — `list as Widget (read-only)`. The list (under its header, if it has one).
-- `detail` → `gui/toolkit.ListDetail.detail` — `detail as Widget (read-only)`. The detail (under its header, if it has one).
 
 ## Style (class, import "gui/toolkit")
 
@@ -4688,86 +4880,6 @@ A search box: a magnifier, a bare text field and a clear button. It keeps its ow
 - `onEnter(_)` → `gui/toolkit.SearchField.onEnter` — `onEnter(fn as Fn(SearchFieldEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
 - `onKeys(_)` → `gui/toolkit.SearchField.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.
-
-## Spacer (class is Widget, import "gui/toolkit")
-
-Empty space that grows to push its neighbours apart in a row or column.
-
-- `static new()` (Wren) — `new()`. Makes a spacer.
-
-## TabbedPane (class is Widget, import "gui/toolkit")
-
-A tab control: a strip of tabs over the pages they show, one widget.
-
-- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
-- `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
-- `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
-- `strip` → `gui/toolkit.TabbedPane.strip` — `strip as Box (read-only)`. The tabs.
-- `panes` → `gui/toolkit.TabbedPane.panes` — `panes as Box (read-only)`. The pages: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
-- `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
-- `value` (Wren) — `value as String`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
-- `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
-- `tabLabels(_)` → `gui/toolkit.TabbedPane.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
-- `getTabLabels()` → `gui/toolkit.TabbedPane.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
-- `empty(_)` → `gui/toolkit.TabbedPane.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
-- `getEmpty()` → `gui/toolkit.TabbedPane.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
-- `pane(_,_)` → `gui/toolkit.TabbedPane.pane` — `pane(value as String, widget as Widget)`. Adds `widget` as the page of tab `value`, shown while that tab is selected.
-- `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
-- `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() as String`. The selected tab's value.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
-- `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
-- `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.
-
-## Table (class is Widget, import "gui/toolkit")
-
-A table of rows and cells: `head()` and `body()` give its two sections, `row()` adds a row to one, and `cell(text)` / `headerCell(text)` add a cell to a row. Every part is a widget, styled like any other.
-
-- `static new()` (Wren) — `new()`. Makes an empty table.
-- `head()` → `gui/toolkit.Table.head` — `head() as TableHead`. The table's header section (made, at the top, the first time it is asked for; made again if it was taken out or disposed).
-- `body()` → `gui/toolkit.Table.body` — `body() as TableBody`. The table's body section (made, after the header, the first time it is asked for; made again if it was taken out or disposed).
-- `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
-
-## TableBody (class is Widget, import "gui/toolkit")
-
-The body rows of a table: made by its table (`Table.body()`).
-
-- `row()` → `gui/toolkit.TableBody.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableCell (class is Widget, import "gui/toolkit")
-
-One cell of a table row: made by its row (`cell()`).
-
-- `columnSpan` (Wren) — `columnSpan as Num or Null`. Spans `value` columns.
-- `columnSpan=(_)` (Wren) — `columnSpan=(value as Num or Null)`. Spans `value` columns.
-- `columnSpan()` → `gui/toolkit.TableCell.columnSpan` — `columnSpan()`. Spans `value` columns.
-- `columnSpan(_)` → `gui/toolkit.TableCell.columnSpan` — `columnSpan(value as Num)`. Spans `value` columns.
-- `getColumnSpan()` → `gui/toolkit.TableCell.getColumnSpan` — `getColumnSpan() as Num or Null`. How many columns the cell spans, or null where it was never given a span (one).
-
-## TableHead (class is Widget, import "gui/toolkit")
-
-The header rows of a table: made by its table (`Table.head()`).
-
-- `row()` → `gui/toolkit.TableHead.row` — `row() as TableRow`. Adds a row at the end and gives it back.
-
-## TableHeaderCell (class is Widget, import "gui/toolkit")
-
-A header cell, the caption of a column (or row): made by its row (`headerCell()`).
-
-- `dataHeader()` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-- `dataHeader(_)` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader(sortable as Bool)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
-
-## TableRow (class is Widget, import "gui/toolkit")
-
-One row of a table: made by its head or body (`row()`).
-
-- `cell()` → `gui/toolkit.TableRow.cell` — `cell() as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `cell(_)` → `gui/toolkit.TableRow.cell` — `cell(text as String) as TableCell`. Adds a cell at the end (with its text, if given) and gives it back.
-- `headerCell()` → `gui/toolkit.TableRow.headerCell` — `headerCell() as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
-- `headerCell(_)` → `gui/toolkit.TableRow.headerCell` — `headerCell(text as String) as TableHeaderCell`. Adds a header cell at the end (with its text, if given) and gives it back.
 
 ## TextArea (class is TextControl, import "gui/toolkit")
 
@@ -5072,36 +5184,6 @@ A floating list of rows hung from a widget — a completion or suggestion popup.
 - `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
 - `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
 - `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
-
-## SplitView (class is Widget, import "gui/toolkit")
-
-A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.
-
-- `static new()` (Wren) — `new()`. Makes a split of two panes (empty boxes when none are given).
-- `static new(_)` (Wren) — `new(paneA as Widget)`. Makes a split of two panes (empty boxes when none are given).
-- `static new(_,_)` (Wren) — `new(paneA as Widget, paneB as Widget)`. Makes a split of two panes (empty boxes when none are given).
-- `static new(_,_,_)` (Wren) — `new(paneA as Widget, paneB as Widget, opts as SplitViewOptions)`. Makes a split of two panes (empty boxes when none are given).
-- `paneA` → `gui/toolkit.SplitView.paneA` — `paneA as Widget (read-only)`. The first pane (left, or top).
-- `paneB` → `gui/toolkit.SplitView.paneB` — `paneB as Widget (read-only)`. The second pane (right, or bottom).
-- `divider` → `gui/toolkit.SplitView.divider` — `divider as Box (read-only)`. The draggable divider between them.
-- `showA` (Wren) — `showA as Bool`. Shows or hides pane A (the divider hides with it).
-- `showA=(_)` (Wren) — `showA=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane A (the divider hides with it).
-- `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
-- `showB=(_)` (Wren) — `showB=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows or hides pane B (the divider hides with it).
-- `position` (Wren) — `position as Num or Null`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
-- `position=(_)` (Wren) — `position=(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
-- `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
-- `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
-- `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.
-- `bindShowA(_)` (Wren) — `bindShowA(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showA()` that follows a signal.
-- `showB()` → `gui/toolkit.SplitView.showB` — `showB()`. Shows or hides pane B (the divider hides with it).
-- `showB(_)` → `gui/toolkit.SplitView.showB` — `showB(on as Bool)`. Shows or hides pane B (the divider hides with it).
-- `isShowB()` → `gui/toolkit.SplitView.isShowB` — `isShowB() as Bool`. Whether pane B shows.
-- `bindShowB(_)` (Wren) — `bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showB()` that follows a signal.
-- `position(_)` → `gui/toolkit.SplitView.position` — `position(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
-- `getPosition()` → `gui/toolkit.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
-- `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
-- `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text). What is remembered belongs to where the split is shown, so it is null until the split is; with `persistShown` the split shows the remembered panes itself when it is.
 
 ## Length (value, import "gui/toolkit")
 
@@ -5710,13 +5792,6 @@ What a SearchField's Escape event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## TabbedPaneChangeEvent (value, import "gui/toolkit")
-
-What a TabbedPane's Change event carries.
-
-- `value` — `value as String`. Runs when the user selects another tab, with its value.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## WindowLoadEvent (value, import "gui/toolkit")
 
 What a Window's Load event carries.
@@ -5990,6 +6065,12 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `startupLayout=(_)` (Wren) — `startupLayout=(value as String)`. A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.
 - `empty` (Wren) — `empty as String`. The note shown while it has no panels ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no panels ("" shows none).
+- `phonePane` (Wren) — `phonePane as "panels" or "center"`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `phonePane=(_)` (Wren) — `phonePane=(value as "panels" or "center")`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `backLabel` (Wren) — `backLabel as String`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `backLabel=(_)` (Wren) — `backLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `centerLabel` (Wren) — `centerLabel as String`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
+- `centerLabel=(_)` (Wren) — `centerLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
 - `mode` (Wren) — `mode as String`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `mode=(_)` (Wren) — `mode=(value as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec as DockPanelSpec)`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
@@ -6016,6 +6097,14 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `pin(_)` → `gui/tools.DockLayout.pin` — `pin(id as String)`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
 - `pin(_,_)` → `gui/tools.DockLayout.pin` — `pin(id as String, side as "left" or "right" or "top" or "bottom")`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
 - `unpin(_)` → `gui/tools.DockLayout.unpin` — `unpin(id as String)`. Dock an auto-hidden panel back where it was pinned from.
+- `phonePane(_)` → `gui/tools.DockLayout.phonePane` — `phonePane(pane as "panels" or "center")`. Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel's list, tree or sidebar goes to the center.
+- `getPhonePane()` → `gui/tools.DockLayout.getPhonePane` — `getPhonePane() as "panels" or "center"`. The screen a phone shows: "panels" or "center".
+- `backLabel(_)` → `gui/tools.DockLayout.backLabel` — `backLabel(text as String)`. The back bar's text over the work area on a phone ("" for the shown panel's title).
+- `getBackLabel()` → `gui/tools.DockLayout.getBackLabel` — `getBackLabel() as String`. The back bar's text on a phone, as given ("" for the panel's title).
+- `bindBackLabel(_)` (Wren) — `bindBackLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `backLabel()` that follows a signal.
+- `centerLabel(_)` → `gui/tools.DockLayout.centerLabel` — `centerLabel(text as String)`. The work area's name on the phone's forward bar over the panels ("" for the window's title): the folder a mail list shows, say.
+- `getCenterLabel()` → `gui/tools.DockLayout.getCenterLabel` — `getCenterLabel() as String`. The work area's name on the phone's forward bar, as given.
+- `bindCenterLabel(_)` (Wren) — `bindCenterLabel(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `centerLabel()` that follows a signal.
 - `float(_)` → `gui/tools.DockLayout.float` — `float(id as String)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
 - `float(_,_)` → `gui/tools.DockLayout.float` — `float(id as String, rect as DockFloatRect)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
 - `dock(_)` → `gui/tools.DockLayout.dock` — `dock(id as String)`. Dock a floating or auto-hidden panel back where it came from.
@@ -8207,6 +8296,7 @@ What a Synth's SongEnded event carries.
 Publish app activity to the desktop's local awareness snapshot.
 
 - `static setTasksDueToday(_)` → `system/awareness-publish.Awareness.setTasksDueToday` — `setTasksDueToday(count as Num)`. The number of unfinished tasks due today or earlier.
+- `static setMailUnread(_)` → `system/awareness-publish.Awareness.setMailUnread` — `setMailUnread(count as Num)`. The number of unread letters in the Inbox.
 
 ## Clipboard (service, import "system/clipboard")
 
@@ -8589,6 +8679,8 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 - `static read(_)` → `system/mail.Mail.read` — `read(id as String) as MailItem or Null`. The message with mailbox id `id`, or null when there is none.
 - `static proofFor(_)` → `system/mail.Mail.proofFor` — `proofFor(id as String) as SignedProof or Null`. The signed proof stored with a letter, if it has one. Drafts and the welcome letter are unsigned. The inspector verifies this again on open.
 - `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id as String)`. Marks the message `id` read (a message already read keeps its first time).
+- `static moveToTrash(_)` → `system/mail.Mail.moveToTrash` — `moveToTrash(id as String)`. Moves the message `id` to the Trash, where the user can still restore it.
+- `static remove(_)` → `system/mail.Mail.remove` — `remove(id as String)`. Deletes the message `id` for good (a draft thrown away).
 - `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft as MailDraft, id as String) as String`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
 - `static send(_)` → `system/mail.Mail.send` — `send(letter as MailDraft) as SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
@@ -9025,6 +9117,12 @@ A flattened JWS carrying one signed payload.
 - `protected` — `protected as String`. Encoded integrity-protected algorithm and key identifier.
 - `payload` — `payload as String`. Encoded original payload bytes.
 - `signature` — `signature as String`. Encoded BIP-340 signature.
+
+## ProofInspector (service, import "system/proof-inspector")
+
+The system's own view of a signed proof: it verifies the signature again and shows the signer's key and the signed payload.
+
+- `static inspectProof(_)` → `system/proof-inspector.ProofInspector.inspectProof` — `inspectProof(proof as String or SignedProof)`. Opens the system's view of a signed proof (verified again here) and waits until it is closed.
 
 ## Screen (service, import "system/screen")
 
@@ -9473,6 +9571,7 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 The running program a form belongs to.
 
 - `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
+- `openUrl(_)` → `system/testing.TestApp.openUrl` — `openUrl(url as String)`. Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.
 
 ## TestDialog (class, import "system/testing")
 

@@ -78,13 +78,13 @@ windows:
         height: 464
         tabIndex: 3
         parent: c_root
+        binds:
+          centerLabel: BeaconView.feedName(summary.value, feed.value)
         props:
           heightSizing: fill
           panelNames: Feeds
           startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Feeds\"],\"active\":\"Feeds\"},{\"kind\":\"center\"}],\"sizes\":[180,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
           widthSizing: fill
-        mobile:
-          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"center\"},\"hidden\":[\"Feeds\"],\"lastPosition\":{\"Feeds\":{\"kind\":\"beside\",\"of\":[\"\\u0000center\"],\"side\":\"left\",\"px\":180}},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
       - id: c_feeds
         type: Sidebar
         name: feedList
@@ -98,11 +98,14 @@ windows:
         handlers:
           Change: feedPicked
           ItemContextMenu: feedMenu
+        binds:
+          groups: sidebarGroups.value
+          value: feed.value
         props:
           heightSizing: fill
           widthSizing: fill
       - id: c_split
-        type: SplitView
+        type: ListDetail
         name: split
         x: 0
         y: 0
@@ -111,8 +114,12 @@ windows:
         tabIndex: 5
         parent: c_dock
         slot: center
+        binds:
+          backLabel: BeaconView.feedName(summary.value, feed.value)
+          phonePane: "composing.value || article.value != null ? \"second\" : \"first\""
         props:
           heightSizing: fill
+          phoneCommands: "toggleRead\ndeletePost"
           position: 240
           widthSizing: fill
       - id: c_listPane
@@ -124,7 +131,7 @@ windows:
         height: 464
         tabIndex: 6
         parent: c_split
-        slot: a
+        slot: list
         props:
           flow: column
           heightSizing: fill
@@ -252,7 +259,7 @@ windows:
         height: 464
         tabIndex: 16
         parent: c_split
-        slot: b
+        slot: detail
         props:
           flow: column
           heightSizing: fill
@@ -756,7 +763,7 @@ windows:
         group: Post
         handler: deletePostRun
         binds:
-          enabled: picked.value != null && picked.value.mine
+          visible: picked.value != null && picked.value.mine
     titleCommands:
       - shareFeed
     toolbar:
@@ -820,11 +827,8 @@ windows:
           dock.floating()
           panelsButton.menu(dock.viewMenu())
           // A post is a page only sandboxed: its scripts never run. The
-          // sandbox is set before the first page is given.
-          // The rows the designer has no row for are bound here: the
-          // sidebar's groups and pick, and the documents shown.
-          feedList.bindGroups(sidebarGroups)
-          feedList.bindValue(feed)
+          // sandbox is set before the first page is given. The rows the
+          // designer has no row for are bound here: the documents shown.
           articleDoc.bindDocument(articleDocument)
           previewDoc.bindDocument(previewDocument)
           articleFrame.sandbox({"sameOrigin": true})
@@ -1034,8 +1038,11 @@ windows:
         open_(id as String) {
           composing.set(false)
           pickedId.set(id)
-          // A new post opens at its top.
+          // A new post opens at its top, and a phone shows it however it was
+          // opened: a link that arrives while the reader holds another post
+          // changes nothing the Phone Pane row follows.
           articleScroll.scrollTo(0, 0)
+          split.phonePane("second")
           var copy = BeaconView.find(headlines.value, id)
           if (copy != null && picked.value != copy) picked.set(copy)
           if (_news != null) _news.markRead(id, true)
@@ -1056,6 +1063,7 @@ modules:
     code: |
       import "gui/styled-document" for StyledDocument
       import "std/font" for Font
+      import "gui/lists" for SidebarGroup, SidebarItemSpec
       import "net/yorenews" for NewsArticle, NewsFeed, NewsHeadline, NewsPeer, NewsReader, NewsSummary
 
       // What the window shows of YoreNews, as functions of the reader and
@@ -1138,6 +1146,9 @@ modules:
         }
 
         static feedName(s as NewsSummary or Null, id as String) as String {
+          if (id == "all") return "All Items"
+          if (id == "public") return "Public Feeds"
+          if (id == "mine") return "My Feed"
           if (s != null) {
             for (f in s.feeds) if (f.id == id) return f.title
           }
@@ -1240,6 +1251,8 @@ tests:
           Expect.value(form["articleBox"].visible).toEqual(true)
           Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(false)
           Expect.value(form["postList[0].unreadDot"].opacity).toEqual(0)
+          // Only your own posts can be deleted: the command is not offered.
+          Expect.value(form.command("deletePost").isVisible()).toEqual(false)
           form.run("toggleRead")
           Expect.value(form["postList[0].rowTitle"].font.bold).toEqual(true)
           Expect.value(form["postList[0].unreadDot"].opacity).toEqual(1)
@@ -1312,6 +1325,8 @@ tests:
           var form = TestRun.open("BeaconWindow")
           form.run("compose")
           Expect.value(form["composer"].visible).toEqual(true)
+          // A phone moves to the reader's pane for the editor.
+          Expect.value(form["split"].phonePane).toEqual("second")
           Expect.value(form["publishButton"].enabled).toEqual(false)
           form.type("postTitle", "Hello")
           form.type("postBody", "My **first** post.")
@@ -1321,6 +1336,7 @@ tests:
           Expect.value(form["postList[0].rowTitle"].text).toEqual("Hello")
           Expect.value(form["articleTitle"].text).toEqual("Hello")
           Expect.value(grace.received()).toEqual(["Hello"])
+          Expect.value(form.command("deletePost").isVisible()).toEqual(true)
         }
         it.should("delete only the user's own posts") {
           var form = TestRun.open("BeaconWindow")
@@ -1342,5 +1358,29 @@ tests:
           form.click("publishButton")
           form.run("copyPostLink")
           Expect.value(Fake.clipboard.read().contains("post")).toEqual(true)
+        }
+        it.should("show a post opened by a link on a phone, even when the reader showed one") {
+          var form = TestRun.open("BeaconWindow")
+          form.run("compose")
+          form.type("postTitle", "First")
+          form.click("publishButton")
+          form.run("copyPostLink")
+          // The shared link wraps the beacon: URL the desktop hands the app.
+          var shared = Fake.clipboard.read()
+          var first = shared[(shared.indexOf("#link=") + 6)..-1]
+          first = first.replace("\%3A", ":").replace("\%3F", "?").replace("\%3D", "=").replace("\%26", "&")
+          form.run("compose")
+          form.type("postTitle", "Second")
+          form.click("publishButton")
+          Expect.value(form["articleTitle"].text).toEqual("Second")
+          // Back to the list (a phone's back bar), then the link arrives.
+          form["split"].phonePane = "first"
+          form.app.openUrl(first)
+          Expect.value(form["articleTitle"].text).toEqual("First")
+          Expect.value(form["split"].phonePane).toEqual("second")
+          // The same post again: still shown.
+          form["split"].phonePane = "first"
+          form.app.openUrl(first)
+          Expect.value(form["split"].phonePane).toEqual("second")
         }
       }

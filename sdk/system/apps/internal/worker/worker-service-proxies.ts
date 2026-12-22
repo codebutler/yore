@@ -1785,6 +1785,8 @@ export function installWorkerServiceProxies(options: {
       read: (id) => call<MailItem | null>("mail", "read", [id]),
       proofFor: (id) => call<SignedProof | null>("mail", "proofFor", [id]),
       markRead: (id) => callVoid("mail", "markRead", [id]),
+      moveToTrash: (id) => callVoid("mail", "moveToTrash", [id]),
+      remove: (id) => callVoid("mail", "remove", [id]),
       saveDraft: (draft, id) => call<string>("mail", "saveDraft", [draft, id ?? null]),
       send: (letter, opts) =>
         call<SentMail>("mail", "send", [letter, opts?.draftId ? { draftId: opts.draftId } : {}]),

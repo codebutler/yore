@@ -33,6 +33,12 @@ class Mail {
   // time).
   static markRead(id as String)
 
+  // Moves the message `id` to the Trash, where the user can still restore it.
+  static moveToTrash(id as String)
+
+  // Deletes the message `id` for good (a draft thrown away).
+  static remove(id as String)
+
   // Saves `draft` in Drafts and returns its mailbox id: a new draft, or the
   // one `id` names updated.
   static saveDraft(draft as MailDraft) as String

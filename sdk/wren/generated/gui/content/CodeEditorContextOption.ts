@@ -22,4 +22,5 @@ export const CodeEditorContextOption = defineValue("CodeEditorContextOption", {
     kind: "Whether it is a value an argument takes or a record key.",
     detail: "A dim note beside the label (its type).",
   },
+  record: { keys: ["label", "apply", "kind", "detail"], required: ["label", "kind"] },
 });

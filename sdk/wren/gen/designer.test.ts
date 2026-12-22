@@ -66,6 +66,7 @@ describe("designer metadata", () => {
       "MeshView",
       "Notice",
       "PdfPages",
+      "Preview",
       "Progress",
       "PropertyGrid",
       "Radio",
@@ -144,6 +145,8 @@ describe("designer metadata", () => {
       for (const row of control.rows) {
         expect(typeof widget[row.setter]).toBe("function");
         expect(typeof widget[row.reader]).toBe("function");
+        // A formula row holds no stored value to round-trip.
+        if (row.kind === "formula") continue;
         // A NAME default (`{ name: true }`) is the control's name.
         const stored =
           row.default !== null && typeof row.default === "object" ? "name1" : row.default;

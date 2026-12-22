@@ -4,33 +4,21 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
 import { Widget } from "./Widget.ts";
-import { Frame } from "./Frame.ts";
 import { Radio } from "./Radio.ts";
 import { Box } from "./Box.ts";
 import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
-import { FormRow } from "./FormRow.ts";
 import { Link } from "./Link.ts";
-import { ListDetail } from "./ListDetail.ts";
 import { Style } from "./Style.ts";
 import { SearchField } from "./SearchField.ts";
-import { Spacer } from "./Spacer.ts";
-import { TabbedPane } from "./TabbedPane.ts";
-import { Table } from "./Table.ts";
-import { TableBody } from "./TableBody.ts";
-import { TableCell } from "./TableCell.ts";
-import { TableHead } from "./TableHead.ts";
-import { TableHeaderCell } from "./TableHeaderCell.ts";
-import { TableRow } from "./TableRow.ts";
 import { TextArea } from "./TextArea.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
 import { Text } from "./Text.ts";
 import { Input } from "./Input.ts";
 import { Listbox } from "./Listbox.ts";
-import { SplitView } from "./SplitView.ts";
 import { Length } from "./Length.ts";
 import { ScreenBounds } from "./ScreenBounds.ts";
 import { ThemeColor } from "./ThemeColor.ts";
@@ -87,7 +75,6 @@ import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
-import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowLoadEvent } from "./WindowLoadEvent.ts";
 import { WindowUnloadEvent } from "./WindowUnloadEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
@@ -100,33 +87,21 @@ import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
 export {
   Toolkit,
   Widget,
-  Frame,
   Radio,
   Box,
   Button,
   Checkbox,
   CheckControl,
   TextControl,
-  FormRow,
   Link,
-  ListDetail,
   Style,
   SearchField,
-  Spacer,
-  TabbedPane,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
   TextArea,
   Window,
   Menu,
   Text,
   Input,
   Listbox,
-  SplitView,
   Length,
   ScreenBounds,
   ThemeColor,
@@ -183,7 +158,6 @@ export {
   SearchFieldInputEvent,
   SearchFieldEnterEvent,
   SearchFieldEscapeEvent,
-  TabbedPaneChangeEvent,
   WindowLoadEvent,
   WindowUnloadEvent,
   WindowCloseRequestEvent,
@@ -195,40 +169,28 @@ export {
   ListboxDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, MouseSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetOwnResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowLoadEvent, WindowUnloadEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Widget, Radio, Box, Button, Checkbox, CheckControl, TextControl, Link, Style, SearchField, TextArea, Window, Menu, Text, Input, Listbox, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, MouseSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetOwnResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, WindowLoadEvent, WindowUnloadEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
     Widget,
-    Frame,
     Radio,
     Box,
     Button,
     Checkbox,
     CheckControl,
     TextControl,
-    FormRow,
     Link,
-    ListDetail,
     Style,
     SearchField,
-    Spacer,
-    TabbedPane,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeaderCell,
-    TableRow,
     TextArea,
     Window,
     Menu,
     Text,
     Input,
     Listbox,
-    SplitView,
     Length,
     ScreenBounds,
     ThemeColor,
@@ -285,7 +247,6 @@ export const MODULE = {
     SearchFieldInputEvent,
     SearchFieldEnterEvent,
     SearchFieldEscapeEvent,
-    TabbedPaneChangeEvent,
     WindowLoadEvent,
     WindowUnloadEvent,
     WindowCloseRequestEvent,

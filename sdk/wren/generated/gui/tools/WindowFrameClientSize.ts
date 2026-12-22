@@ -11,4 +11,5 @@ export const WindowFrameClientSize = defineValue("WindowFrameClientSize", {
   docs: "",
   fields: { width: t.num, height: t.num },
   fieldDocs: { width: "The body's width, in pixels.", height: "The body's height, in pixels." },
+  record: { keys: ["width", "height"], required: ["width", "height"] },
 });

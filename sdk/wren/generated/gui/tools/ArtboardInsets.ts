@@ -17,4 +17,8 @@ export const ArtboardInsets = defineValue("ArtboardInsets", {
     right: "The decoration right of the box, in pixels.",
     bottom: "The decoration below the box, in pixels.",
   },
+  record: {
+    keys: ["left", "top", "right", "bottom"],
+    required: ["left", "top", "right", "bottom"],
+  },
 });

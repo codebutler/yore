@@ -24,4 +24,5 @@ export const SelectEntry = defineValue("SelectEntry", {
       "Shown dimmed: still picked like any other, but not what the list suggests (a binding source that does not fit its row).",
     header: "A header's text (a row that cannot be picked).",
   },
+  record: { keys: ["value", "label", "trailingIcon", "muted", "header"], required: [] },
 });

@@ -26,4 +26,5 @@ export const PropertySection = defineValue("PropertySection", {
     specs: "Its rows, in order.",
     content: "Extra content below the rows, inside the category.",
   },
+  record: { keys: ["id", "label", "tools", "specs", "content"], required: ["id"] },
 });

@@ -2,11 +2,10 @@
 
 import type { Color } from "../../../std/color.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import { pickSourcesUnder } from "../pick-sources.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
-import { ListView } from "./list-view.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
-import { Tree } from "./tree.ts";
 import { Widget } from "./widget.ts";
 
 /** A master/detail split's options: the split's, plus pane headers and a tint. */
@@ -23,16 +22,32 @@ export interface ListDetailOptions extends SplitViewOptions {
 
 export type ListDetailOpts = ListDetailOptions;
 
-function findSelectionWidgets(
+/**
+ * Calls `pick` whenever the user picks something in a pick source under
+ * `root` (a list's row, a sidebar's row, a tool palette's tool, a tree's
+ * row that opens something: `declarePickSource`): on a phone, a pick goes
+ * to what it opens. `wired` keeps a widget from being wired twice when its
+ * tree is scanned again. With `leavesOnly`, a tree's branch is not a pick
+ * (it opens in place): a navigation tree in a dock panel (Help's Contents)
+ * is browsed before anything is opened, where a list split's master tree
+ * (a registry's keys) shows each branch's detail.
+ */
+export function wirePicks(
   root: WidgetNode,
-  out: Array<ListView | Tree> = [],
-): Array<ListView | Tree> {
-  if (root instanceof ListView || root instanceof Tree) {
-    out.push(root);
-    return out;
+  wired: WeakSet<WidgetNode>,
+  pick: () => void,
+  leavesOnly = false,
+): number {
+  let count = 0;
+  for (const [widget, subscribe] of pickSourcesUnder(root)) {
+    if (wired.has(widget)) continue;
+    wired.add(widget);
+    count++;
+    subscribe((p) => {
+      if (!leavesOnly || !p.branch) pick();
+    });
   }
-  for (const child of root.childNodes) findSelectionWidgets(child, out);
-  return out;
+  return count;
 }
 
 // On narrow viewports (`compactBelowPx`, default 520px), defaults to single-pane
@@ -43,7 +58,8 @@ function findSelectionWidgets(
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListDetail, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for ListDetail
  * var md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})
  * ```
  *
@@ -104,14 +120,10 @@ export class ListDetail extends SplitView {
     const drill = () => {
       if (this._isCompact()) this._showDetail();
     };
-    const controls = findSelectionWidgets(list);
-    for (const control of controls) {
-      if (this.#wired.has(control)) continue;
-      this.#wired.add(control);
-      if (control instanceof ListView) control.onChange(drill);
-      else control.onSelect(drill);
-    }
-    if (!controls.length && !this.#wired.has(list)) {
+    wirePicks(list, this.#wired, drill);
+    // A press inside the list drills too: picking the row already picked
+    // changes nothing, and a designed form places its list after this runs.
+    if (!this.#wired.has(list)) {
       this.#wired.add(list);
       widgetKernel(list).onPressEvent((event) => {
         if (event.button === 0 && event.id !== list.id) drill();

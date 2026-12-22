@@ -16,4 +16,5 @@ export const DesignRect = defineValue("DesignRect", {
     width: "The width, in pixels.",
     height: "The height, in pixels.",
   },
+  record: { keys: ["x", "y", "width", "height"], required: ["x", "y", "width", "height"] },
 });

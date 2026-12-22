@@ -151,13 +151,16 @@ export { CanvasDrawing, canvasDrawing } from "./internal/canvas-drawing.ts";
  *
  * `context` says what the worker binds: `"offscreen"` (the default) needs a
  * real OffscreenCanvas; `"webgl"` promises the worker only opens WebGL with
- * `openWorkerWebGL` (sdk/lib/webgl.ts), which the native desktop can serve.
+ * `openWorkerWebGL` (sdk/lib/webgl.ts), which the native desktop can serve;
+ * `"webgl-or-software"` takes WebGL where the host has it and a software
+ * surface (an OffscreenCanvas without WebGL, or a native pixel surface) the
+ * worker fills itself where it has not.
  */
 export function transferCanvasToWorker(
   canvas: Canvas,
   width: number,
   height: number,
-  options: { readonly context?: "offscreen" | "webgl" | "webgl2" } = {},
+  options: { readonly context?: "offscreen" | "webgl" | "webgl2" | "webgl-or-software" } = {},
 ): CanvasWorkerTransfer {
   return canvasModes(canvas).transferToWorker(width, height, options.context ?? "offscreen");
 }

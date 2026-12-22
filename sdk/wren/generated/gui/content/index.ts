@@ -3,6 +3,7 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { CodeEditor } from "./CodeEditor.ts";
+import { Preview } from "./Preview.ts";
 import { Console } from "./Console.ts";
 import { MarkdownView } from "./MarkdownView.ts";
 import { RichTextEditor } from "./RichTextEditor.ts";
@@ -89,6 +90,7 @@ import { PdfPagesZoomChangeEvent } from "./PdfPagesZoomChangeEvent.ts";
 import { SlidePlayStopEvent } from "./SlidePlayStopEvent.ts";
 export {
   CodeEditor,
+  Preview,
   Console,
   MarkdownView,
   RichTextEditor,
@@ -175,12 +177,13 @@ export {
   SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorContextCompletion, CodeEditorDiagnostic, CodeEditorTestMark, CodeEditorDataTip, CodeEditorFoldRange, CodeEditorSignatureHelp, CodeEditorHighlight, CodeEditorSemanticToken, CodeEditorInlayHint, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, DocumentResource, RichTextTreeNode, RichTextDocumentSnapshot, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextPastePolicy, RichTextKeyPolicyRule, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, WebViewSandbox, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorContextOption, CodeEditorSignature, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, CodeEditorSignatureParameter, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaControlsDownloadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
+/** `import "gui/content" for CodeEditor, Preview, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorContextCompletion, CodeEditorDiagnostic, CodeEditorTestMark, CodeEditorDataTip, CodeEditorFoldRange, CodeEditorSignatureHelp, CodeEditorHighlight, CodeEditorSemanticToken, CodeEditorInlayHint, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, DocumentResource, RichTextTreeNode, RichTextDocumentSnapshot, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextPastePolicy, RichTextKeyPolicyRule, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, WebViewSandbox, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorContextOption, CodeEditorSignature, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, CodeEditorSignatureParameter, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaControlsDownloadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
   descriptors: [
     CodeEditor,
+    Preview,
     Console,
     MarkdownView,
     RichTextEditor,

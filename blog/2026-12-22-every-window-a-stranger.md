@@ -234,7 +234,7 @@ its own, a real suspend, a real login on a real machine, or an x86 processor.
 Six apps are left out because they need WebGL, WebGPU or a camera a standalone
 app does not have; the build script names the reason for each. Yore's own video
 player has no decoder. A screen reader sees nothing of Yore's windows. The
-whole installs at 1.09 GB, most of it what the emulators bring, still past what we
+whole installs at 1.09 GB, more than a third of it engines we vendor, still past what we
 had hoped for.
 
 ## What I'd keep

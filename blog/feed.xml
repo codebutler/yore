@@ -5,7 +5,29 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-21T23:01:12Z</updated>
+  <updated>2026-12-21T23:33:31Z</updated>
+  <entry>
+    <title>The panels come first</title>
+    <id>2026-12-21-the-panels-come-first</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-the-panels-come-first.md"/>
+    <published>2026-12-21T23:33:31Z</published>
+    <updated>2026-12-21T23:33:31Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="dock-layout"/>
+    <category term="mobile"/>
+    <category term="phone"/>
+    <category term="mail"/>
+    <category term="beacon"/>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="typing"/>
+    <category term="layout"/>
+    <summary>On a phone, every DockLayout now turns its panels into a screen of their own before the work area, on SplitView&#39;s drill. Mail moved onto a dock, Beacon&#39;s reader learned to drill, and the session cleaned up the small generic gaps the two apps exposed: hidden commands, typed sidebar literals, ruled lists, a designer that drew invisible controls, and a layout that bounced between phone and desktop on every click.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2924" title="Pull request"/>
+    <link rel="related" href="claude-code:c59aa35e-39c0-46a9-9d8d-fbdfe1e60513 (agent a29244f9da7934b24)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-the-panels-come-first.md"/>
+  </entry>
   <entry>
     <title>Two clocks that kept the iPad awake, and one that made it stutter</title>
     <id>2026-12-21-two-wakeups-and-a-stutter</id>

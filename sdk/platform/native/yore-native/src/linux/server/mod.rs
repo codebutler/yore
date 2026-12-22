@@ -29,7 +29,7 @@ use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
 use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
-use smithay::input::{Seat, SeatState};
+use smithay::input::{SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode as Trigger, PostAction};
@@ -38,13 +38,16 @@ use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, GlobalId, ObjectId,
 };
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource};
-use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size, Transform};
+use smithay::reexports::wayland_server::{
+    Client as WaylandClient, Display, DisplayHandle, Resource,
+};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size, Transform};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, get_parent};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
@@ -136,17 +139,31 @@ static NEXT_CLIENT: AtomicU32 = AtomicU32::new(1);
 
 struct Client {
     id: u32,
+    /// It came through a sandbox's own socket (`wp_security_context`).
+    sandboxed: bool,
     compositor: CompositorClientState,
 }
 
 impl Client {
-    fn new() -> Arc<Self> {
+    fn new(sandboxed: bool) -> Arc<Self> {
         Arc::new(Self {
             id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
+            sandboxed,
             compositor: CompositorClientState::default(),
         })
     }
 }
+
+/// Whether a client may see what reaches past its own windows: the clipboard
+/// without focus, and making sandboxes.
+fn unsandboxed(client: &WaylandClient) -> bool {
+    client
+        .get_data::<Client>()
+        .is_some_and(|data| !data.sandboxed)
+}
+
+/// How many of the last presses and keys may still answer for a request.
+const RECENT_INPUT: usize = 16;
 
 impl ClientData for Client {
     fn initialized(&self, _client: ClientId) {}
@@ -196,13 +213,15 @@ pub struct State {
     grabs: Vec<u32>,
     /// The surface with the keyboard when no popup holds it.
     active: Option<u32>,
+    /// The last presses and keys sent to clients: what a request made in
+    /// answer to the user's input names.
+    input: VecDeque<(Serial, u32)>,
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
     cursor: Option<WlSurface>,
 
     output: Output,
     output_global: GlobalId,
-    seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
     pointer: PointerHandle<State>,
 
@@ -262,7 +281,7 @@ impl Server {
         let name = socket.socket_name().to_string_lossy().into_owned();
         handle
             .insert_source(socket, |stream, (), state| {
-                if let Err(error) = state.display.insert_client(stream, Client::new()) {
+                if let Err(error) = state.display.insert_client(stream, Client::new(false)) {
                     eprintln!("[wayland] a client could not connect: {error}");
                 }
             })
@@ -311,6 +330,7 @@ impl Server {
         FractionalScaleManagerState::new::<State>(&dh);
         CursorShapeManagerState::new::<State>(&dh);
         PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
+        SecurityContextState::new::<State, _>(&dh, unsandboxed);
         let state = State {
             handle,
             started: Instant::now(),
@@ -323,6 +343,7 @@ impl Server {
             next_picture: 1,
             grabs: Vec::new(),
             active: None,
+            input: VecDeque::new(),
             pressed: HashSet::new(),
             cursor: None,
             output,
@@ -342,17 +363,16 @@ impl Server {
             wlr_data_control_state: WlrDataControlState::new::<State, _>(
                 &dh,
                 Some(&primary_selection_state),
-                |_| true,
+                unsandboxed,
             ),
             ext_data_control_state: ExtDataControlState::new::<State, _>(
                 &dh,
                 Some(&primary_selection_state),
-                |_| true,
+                unsandboxed,
             ),
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
             xdg_foreign_state: XdgForeignState::new::<State>(&dh),
-            seat,
             display: dh,
         };
         Ok((Self { events, state }, name))
@@ -504,6 +524,30 @@ impl State {
         self.focus_keyboard();
     }
 
+    fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
+        let Some(client) = to.map(|surface| self.client_of(&surface)) else {
+            return;
+        };
+        if self.input.len() == RECENT_INPUT {
+            self.input.pop_front();
+        }
+        self.input.push_back((serial, client));
+    }
+
+    /// Whether `serial` is input the user gave `surface`'s client just now. A
+    /// program asks for the pointer, the keyboard or the front only in answer
+    /// to that.
+    fn answers_input(&self, serial: Serial, surface: &WlSurface) -> bool {
+        self.input.contains(&(serial, self.client_of(surface)))
+    }
+
+    /// Whether `client` has the desktop's active window.
+    fn is_active_client(&self, client: u32) -> bool {
+        self.active
+            .and_then(|id| self.shown.get(&id))
+            .is_some_and(|shown| shown.client == client)
+    }
+
     fn motion(&mut self, id: u32, x: f64, y: f64) {
         let Some(shown) = self.shown.get(&id) else {
             return;
@@ -542,8 +586,10 @@ impl State {
         let Some(button) = button_code(button) else {
             return;
         };
+        let serial = SERIAL_COUNTER.next_serial();
+        self.sent_input(serial, self.pointer.current_focus());
         let event = ButtonEvent {
-            serial: SERIAL_COUNTER.next_serial(),
+            serial,
             time: self.time(),
             button,
             state: if released {
@@ -590,7 +636,11 @@ impl State {
             self.pressed.remove(&evdev)
         };
         let time = self.time();
+        let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
+        if forward {
+            self.sent_input(serial, keyboard.current_focus());
+        }
         keyboard.input::<(), _>(
             self,
             Keycode::new(evdev + 8),
@@ -599,7 +649,7 @@ impl State {
             } else {
                 KeyState::Released
             },
-            SERIAL_COUNTER.next_serial(),
+            serial,
             time,
             |_, _, _| {
                 if forward {

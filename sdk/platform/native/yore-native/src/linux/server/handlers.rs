@@ -28,6 +28,9 @@ use smithay::wayland::compositor::{
 };
 use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
 use smithay::wayland::output::OutputHandler;
+use smithay::wayland::security_context::{
+    SecurityContext, SecurityContextHandler, SecurityContextListenerSource,
+};
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
@@ -376,15 +379,25 @@ impl XdgShellHandler for State {
         self.ask_popup_place(&surface);
     }
 
-    fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, _serial: Serial) {
+    /// A popup holds the keyboard only when the user's own input opened it, in
+    /// the active window's program; any other is told it is over.
+    fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
         if let Some(id) = self.id_of(surface.wl_surface()) {
+            let client = self.client_of(surface.wl_surface());
+            if !self.answers_input(serial, surface.wl_surface()) || !self.is_active_client(client) {
+                surface.send_popup_done();
+                return;
+            }
             self.grabs.retain(|&grab| grab != id);
             self.grabs.push(id);
             self.focus_keyboard();
         }
     }
 
-    fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, _serial: Serial) {
+    fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, serial: Serial) {
+        if !self.answers_input(serial, surface.wl_surface()) {
+            return;
+        }
         if let Some(id) = self.announced(surface.wl_surface()) {
             self.take_pointer();
             self.emit(Kind::Move, id, &[], &[]);
@@ -395,9 +408,12 @@ impl XdgShellHandler for State {
         &mut self,
         surface: ToplevelSurface,
         _seat: WlSeat,
-        _serial: Serial,
+        serial: Serial,
         edges: ResizeEdge,
     ) {
+        if !self.answers_input(serial, surface.wl_surface()) {
+            return;
+        }
         if let Some(id) = self.announced(surface.wl_surface()) {
             self.take_pointer();
             self.emit(Kind::Resize, id, &[f64::from(edges as u32)], &[]);
@@ -442,9 +458,12 @@ impl XdgShellHandler for State {
         &mut self,
         surface: ToplevelSurface,
         _seat: WlSeat,
-        _serial: Serial,
+        serial: Serial,
         location: Point<i32, Logical>,
     ) {
+        if !self.answers_input(serial, surface.wl_surface()) {
+            return;
+        }
         if let Some(id) = self.announced(surface.wl_surface()) {
             let own = [f64::from(location.x), f64::from(location.y)];
             self.emit(Kind::WindowMenu, id, &own, &[]);
@@ -555,16 +574,13 @@ impl XdgActivationHandler for State {
         &mut self.xdg_activation_state
     }
 
-    /// A client hands on the focus it has: its token must come from input it
-    /// got since it was last entered.
+    /// A client's own token brings a window forward only when it made it in
+    /// answer to the user's input. (The desktop's tokens do not come here.)
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
-        data.serial.is_some_and(|(serial, seat)| {
-            Seat::from_resource(&seat).as_ref() == Some(&self.seat)
-                && self
-                    .keyboard
-                    .last_enter()
-                    .is_some_and(|entered| serial.is_no_older_than(&entered))
-        })
+        let (Some((serial, _)), Some(surface)) = (data.serial, data.surface) else {
+            return false;
+        };
+        self.answers_input(serial, &surface)
     }
 
     fn request_activation(
@@ -588,6 +604,20 @@ impl FractionalScaleHandler for State {
         with_states(&surface, |states| {
             with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale));
         });
+    }
+}
+
+impl SecurityContextHandler for State {
+    /// A sandbox (Flatpak) made a socket for its program.
+    fn context_created(&mut self, source: SecurityContextListenerSource, _of: SecurityContext) {
+        let listening = self.handle.insert_source(source, |stream, (), state| {
+            if let Err(error) = state.display.insert_client(stream, Client::new(true)) {
+                eprintln!("[wayland] a sandboxed client could not connect: {error}");
+            }
+        });
+        if let Err(error) = listening {
+            eprintln!("[wayland] a sandbox's socket could not be served: {error}");
+        }
     }
 }
 
@@ -660,3 +690,4 @@ smithay::delegate_viewporter!(State);
 smithay::delegate_fractional_scale!(State);
 smithay::delegate_presentation!(State);
 smithay::delegate_single_pixel_buffer!(State);
+smithay::delegate_security_context!(State);

@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-22T02:10:00Z</updated>
+  <updated>2026-12-22T02:50:00Z</updated>
+  <entry>
+    <title>Thirteen million Phis</title>
+    <id>2026-12-22-thirteen-million-phis</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-22-thirteen-million-phis.md"/>
+    <published>2026-12-22T02:50:00Z</published>
+    <updated>2026-12-22T02:50:00Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="ios"/>
+    <category term="native"/>
+    <category term="webassembly"/>
+    <category term="aot"/>
+    <category term="b3"/>
+    <category term="compiler"/>
+    <category term="qemu"/>
+    <category term="memory"/>
+    <summary>Compiling the iOS desktop&#39;s WebAssembly into the executable image peaked at 50.7 GB and then crashed, so only the modules a program names went in. Two compiler bugs were behind that. One was a batch that held every module at once. The other was B3&#39;s CSE building SSA for QEMU&#39;s Asyncify code across most of a 39,000-block function, 13 million Phis even after pruning. Both are fixed in the bun-ios WebKit fork, and all 53 staged modules now compile at a 6.1 GB peak.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent a6d995b1bb0f69381)" title="Session"/>
+    <content type="text/markdown" src="2026-12-22-thirteen-million-phis.md"/>
+  </entry>
   <entry>
     <title>One file</title>
     <id>2026-12-21-one-file</id>

@@ -16,6 +16,9 @@ export interface WindowAnimationState {
   /** It covers its whole screen (a film, a game), the taskbar too: it is not
    *  fitted to the room there is. */
   coversScreen: boolean;
+  /** Set for another program's window with a sheet on it: how tall the
+   *  titlebar it draws is. It dims what is under the sheet itself. */
+  client: { readonly titlebar: number } | null;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
@@ -30,6 +33,7 @@ export function windowAnimationState(win: Window): WindowAnimationState {
       preMaxRect: null,
       animating: false,
       coversScreen: false,
+      client: null,
       get snapRegion() {
         return region.get();
       },

@@ -14,6 +14,7 @@ mod capture;
 mod clipboard;
 mod dmabuf;
 mod drag;
+mod dialogs;
 mod foreign;
 mod handlers;
 mod idle;
@@ -146,6 +147,8 @@ enum Kind {
     /// The clipboard is another program's now: the text is the types it can be
     /// pasted as, a line each. `[4]` 1: the program left, and took it along.
     Copied = 26,
+    /// `[4]` 1: a dialog its parent waits for, 0: not (`dialogs.rs`).
+    Modal = 27,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -295,6 +298,7 @@ pub struct State {
     wlr_data_control_state: WlrDataControlState,
     ext_data_control_state: ExtDataControlState,
     xdg_activation_state: XdgActivationState,
+    dialogs: dialogs::Dialogs,
     foreign: foreign::Foreign,
     captures: capture::Captures,
     clipboard: clipboard::Clipboard,
@@ -449,6 +453,7 @@ impl Server {
             ),
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
+            dialogs: dialogs::Dialogs::start(&dh),
             foreign: foreign::Foreign::start(&dh),
             captures: capture::Captures::start(&dh),
             clipboard: clipboard::Clipboard::default(),
@@ -601,7 +606,7 @@ impl State {
                 continue;
             };
             let changed = toplevel.with_pending_state(|pending| {
-                if Some(other) == id {
+                if Some(other) == id && !pending.states.contains(WindowState::Suspended) {
                     pending.states.set(WindowState::Activated)
                 } else {
                     pending.states.unset(WindowState::Activated)
@@ -780,17 +785,21 @@ impl State {
 
     /// What the window is now, however it came to be: bit 0 maximized,
     /// bit 1 fullscreen, bit 2 out of sight.
+    /// One out of sight is not the active one: SDL takes being activated for
+    /// being restored.
     fn window_state(&mut self, id: u32, bits: i32) {
+        let active = self.active == Some(id) && bits & 4 == 0;
         let Some(Role::Toplevel(toplevel)) = self.shown.get(&id).map(|shown| &shown.role) else {
             return;
         };
         toplevel.with_pending_state(|pending| {
-            for (bit, state) in [
-                (1, WindowState::Maximized),
-                (2, WindowState::Fullscreen),
-                (4, WindowState::Suspended),
+            for (on, state) in [
+                (bits & 1 != 0, WindowState::Maximized),
+                (bits & 2 != 0, WindowState::Fullscreen),
+                (bits & 4 != 0, WindowState::Suspended),
+                (active, WindowState::Activated),
             ] {
-                if bits & bit != 0 {
+                if on {
                     pending.states.set(state);
                 } else {
                     pending.states.unset(state);

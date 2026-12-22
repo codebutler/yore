@@ -135,6 +135,7 @@ impl State {
         self.publish_title(id, toplevel);
         self.publish_app_id(id, toplevel);
         self.publish_parent(id, toplevel);
+        self.publish_modal(id, toplevel.wl_surface());
         if let Some(own_frame) = self.shown.get(&id).and_then(|shown| shown.own_frame) {
             self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
         }
@@ -193,7 +194,7 @@ impl State {
         );
     }
 
-    fn announced(&self, surface: &WlSurface) -> Option<u32> {
+    pub(super) fn announced(&self, surface: &WlSurface) -> Option<u32> {
         self.id_of(surface)
             .filter(|id| self.shown.get(id).is_some_and(|shown| shown.announced))
     }

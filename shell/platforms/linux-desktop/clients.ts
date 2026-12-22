@@ -24,6 +24,7 @@ import type {
   WaylandPointerSample,
   WaylandPopupView,
   WaylandRect,
+  WaylandSheet,
   WaylandSurfaceView,
   WaylandWindow,
   WaylandWindowHost,
@@ -55,6 +56,17 @@ const ASKED_OF_A_WINDOW: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "fullscreen",
   "minimize",
 ]);
+
+const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
+  "maximize",
+  "fullscreen",
+  "minimize",
+  "move",
+  "window-menu",
+]);
+
+/** How tall the titlebar a Yore app draws is: the desktop's own. */
+const YORE_TITLEBAR = 20;
 
 export interface ClientIdentity {
   /** The desktop's id for the app whose window it is. */
@@ -105,6 +117,10 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   title: string;
   appId: string;
   parent: number;
+  /** Its parent waits for it. */
+  modal: boolean;
+  /** The window it is a sheet on; 0: it is a window of its own. */
+  sheetOn: number;
   /** What the client said of its frame; null while it has not. */
   ownFrame: boolean | null;
   clientDecorated: ClientDecoration;
@@ -125,6 +141,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   told: string;
   toldSize: string;
   settle: ReturnType<typeof setTimeout> | undefined;
+  /** The window being made for it: an earlier one that comes late is not. */
+  turn?: object;
   stop: () => void;
 }
 
@@ -488,14 +506,83 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     host.setTaskButtonHidden(top.win, top.parent !== 0);
   }
 
-  async function mount(top: Toplevel, content: ContentEvent) {
+  /** What is over a window's own content: the last sheet on it, or it. */
+  function front(top: Toplevel): Toplevel {
+    for (const each of toplevels.values()) if (each.sheetOn === top.id) return front(each);
+    return top;
+  }
+
+  const isYores = (top: Toplevel) => top.appId.startsWith("computer.yore.");
+
+  /** What a sheet hangs from, or null for a window of its own. A Yore app
+   *  asks for a sheet: its dialogs that are none have no parent, or do not
+   *  keep it waiting. No other program can, and its modal dialogs are the
+   *  windows it made them. */
+  function sheetFor(top: Toplevel): WaylandSheet | null {
+    const parent = top.modal && isYores(top) ? toplevels.get(top.parent) : undefined;
+    if (!parent || parent.pid !== top.pid) return null;
+    const under = front(parent);
+    if (under === top || !under.win || !host.takesSheet(under.win)) return null;
+    top.sheetOn = under.id;
+    return {
+      on: under.win,
+      titlebar: under.sheetOn ? 0 : YORE_TITLEBAR,
+      failed(error) {
+        if (disposed || top.sheetOn !== under.id || toplevels.get(top.id) !== top) return;
+        console.error("[linux-desktop] a sheet could not be shown:", error);
+        loosen(top);
+      },
+    };
+  }
+
+  /** The dialog a window waits for: it can do nothing until that is gone. */
+  const waitsFor = (top: Toplevel) =>
+    [...toplevels.values()]
+      .filter((each) => each.parent === top.id && each.modal && !each.sheetOn && each.win)
+      .at(-1);
+
+  /** Shows a sheet again as a window of its own: the one it was on is gone. */
+  function loosen(top: Toplevel) {
+    const { win } = top;
+    top.sheetOn = 0;
+    top.modal = false;
+    clearTimeout(top.settle);
+    top.stop();
+    top.stop = () => {};
+    top.win = null;
+    top.surface = null;
+    top.bound = false;
+    top.mounting = false;
+    top.told = "";
+    top.toldSize = "";
+    if (win) {
+      host.setCloseAction(win, null);
+      host.close(win);
+    }
+    if (top._bufW === undefined || top._bufH === undefined) return;
+    show(top, { width: top._bufW, height: top._bufH });
+  }
+
+  function show(top: Toplevel, content: MountContent) {
+    void mount(top, content).catch((error: unknown) => {
+      if (toplevels.get(top.id) !== top) return;
+      top.mounting = false;
+      if (top.sheetOn) loosen(top);
+      else console.error("[linux-desktop] a program's window could not be made:", error);
+    });
+  }
+
+  async function mount(top: Toplevel, content: MountContent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
     const identity = options.identify(top.appId, top.pid);
-    top.clientDecorated = decorated(top, content);
+    if (content.geometry) top.clientDecorated = decorated(top, content as ContentEvent);
     // One opened on behalf of another program's window is that window's dialog.
     const asker = askers.get(identity.app);
     if (!top.parent && asker !== undefined && toplevels.has(asker)) top.parent = asker;
+    const sheet = sheetFor(top);
+    const turn = {};
+    top.turn = turn;
     const title = top.title.trim();
     const mounted = await host.mountToplevel({
       app: identity.app,
@@ -505,10 +592,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       // A dialog belongs to its parent's button.
       hideFromTaskbar: hideFromTaskbar(title || identity.label) || top.parent !== 0,
       bodySize: { width: content.width, height: content.height },
+      ...(sheet ? { sheet } : {}),
     });
-    top.mounting = false;
     const { window: win, surface } = mounted;
-    if (disposed || toplevels.get(top.id) !== top) {
+    const stale = disposed || toplevels.get(top.id) !== top || top.turn !== turn;
+    if (!stale) top.mounting = false;
+    if (stale) {
       surface.dispose();
       host.setCloseAction(win, null);
       host.close(win);
@@ -518,9 +607,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.surface = surface;
     win.setContentSizeLimits(top.limits);
     const parent = toplevels.get(top.parent)?.win;
-    if (parent) belong(top);
-    for (const child of toplevels.values()) if (child.parent === top.id) belong(child);
-    if (parent) {
+    if (parent && !sheet) belong(top);
+    for (const child of toplevels.values())
+      if (child.parent === top.id && !child.sheetOn) belong(child);
+    if (parent && !sheet) {
       const over = parent.frame();
       const own = win.frame();
       win.setFrame({
@@ -541,8 +631,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const active = (on: boolean) => {
       if (on) {
-        surface.focus();
-        if (!keyed) server.activate(top.id);
+        // The keyboard is no use to it: the dialog has it.
+        const dialog = waitsFor(top)?.win;
+        if (dialog)
+          queueMicrotask(() => {
+            if (host.frameState(win).active) dialog.activate();
+          });
+        const over = front(top);
+        (over.surface ?? surface).focus();
+        if (!keyed) server.activate(over.surface ? over.id : top.id);
         tellCovered();
         return;
       }
@@ -645,7 +742,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const active = [...toplevels.values()].find(
       (top) => top.win && host.frameState(top.win).active,
     );
-    if (active) server.activate(active.id);
+    if (active) server.activate(front(active).id);
     else focusDesktop();
   }
 
@@ -755,10 +852,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       top._bufW = size.width;
       top._bufH = size.height;
       if (!top.win || !top.surface) {
-        void mount(top, event).catch((error: unknown) => {
-          top.mounting = false;
-          console.error("[linux-desktop] a program's window could not be made:", error);
-        });
+        show(top, event);
         return;
       }
       top.surface.setBacking(size.width, size.height);
@@ -879,6 +973,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           title: "",
           appId: "",
           parent: 0,
+          modal: false,
+          sheetOn: 0,
           ownFrame: null,
           clientDecorated: false,
           spare: false,
@@ -976,6 +1072,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
     const top = toplevels.get(event.id);
     if (!top) return;
+    // A sheet is part of its window.
+    if (top.sheetOn && NOT_OF_A_SHEET.has(event.type)) return;
     if (!top.win && ASKED_OF_A_WINDOW.has(event.type)) {
       top.asked.push(event);
       return;
@@ -992,7 +1090,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "parent":
         top.parent = event.parent;
-        belong(top);
+        if (!top.sheetOn) belong(top);
+        return;
+      case "modal":
+        // How it is shown is settled as it appears.
+        top.modal = event.on;
         return;
       case "decoration":
         top.ownFrame = event.client;
@@ -1075,6 +1177,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const top = toplevels.get(id);
     if (!top) return;
     toplevels.delete(id);
+    // A sheet on it is a window of its own from here on, if it stays.
+    for (const child of toplevels.values()) if (child.sheetOn === id) loosen(child);
     tellCovered();
     top.destroying = true;
     clearTimeout(top.settle);
@@ -1086,8 +1190,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         belong(child);
       }
     if (!top.win) return;
+    const under = toplevels.get(top.sheetOn);
+    const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);
     host.setCloseAction(top.win, null);
     host.close(top.win);
+    // The window under it has the keyboard again.
+    if (!under?.win || !hadKeys) return;
+    if (!host.frameState(under.win).active) under.win.activate();
+    else {
+      under.surface?.focus();
+      if (!keyed) server.activate(front(under).id);
+    }
   }
 
   return {
@@ -1200,3 +1313,4 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 }
 
 type ContentEvent = Extract<WaylandServerEvent, { type: "content" }>;
+type MountContent = WaylandSize & Partial<Pick<ContentEvent, "geometry" | "buffer">>;

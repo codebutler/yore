@@ -17,6 +17,7 @@ import {
 } from "../../../system/windows/internal/index.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { sheetIsReachableOn } from "../../../system/windows/internal/sheet-reachability.ts";
 import { windowAnimationState } from "../../../system/windows/internal/window-state.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -332,9 +333,13 @@ export const waylandWindowHost: WaylandWindowHost = {
       .noOutline();
     if (options.clientDecorated) canvas.noDrag();
     const surface = surfaceFor(canvas);
+    const { sheet } = options;
+    const under = sheet ? windowOf(sheet.on) : null;
+    if (sheet && under) windowAnimationState(under).client = { titlebar: sheet.titlebar };
     let mounted: WaylandMountedWindow | null = null;
+    let slidesOut = (_sheet: WaylandMountedWindow) => {};
     const currentMount = (): WaylandMountedWindow | null => mounted;
-    const mountedWindow = await mountWindow({
+    const mounting = mountWindow({
       app: options.app ?? "linux",
       instanceKey: options.instanceKey,
       title: options.title,
@@ -349,13 +354,32 @@ export const waylandWindowHost: WaylandWindowHost = {
       noResize: options.clientDecorated !== false,
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
+      // Only its program closes it: a press beside it is no answer to it.
+      ...(under ? { sheet: under, noClose: true } : {}),
+      prepare(appWindow) {
+        if (!sheet) return;
+        appWindow.appearance({ clientDecorated: options.clientDecorated });
+        mounted = { window: waylandWindowFor(appWindow), surface };
+        slidesOut(mounted);
+      },
       setup(appWindow) {
+        if (mounted) return;
         appWindow.appearance({ clientDecorated: options.clientDecorated });
         mounted = { window: waylandWindowFor(appWindow), surface };
       },
     });
+    if (sheet)
+      return new Promise((resolve, reject) => {
+        slidesOut = resolve;
+        mounting.catch((error: unknown) => {
+          if (mounted) sheet.failed(error);
+          else reject(error instanceof Error ? error : new Error(String(error)));
+        });
+      });
+    const mountedWindow = await mounting;
     return currentMount() ?? { window: waylandWindowFor(mountedWindow), surface };
   },
+  takesSheet: (frame) => sheetIsReachableOn(windowOf(frame)),
   beginDrag(frame, pointerId, x, y) {
     windowSystem(windowOf(frame)).beginDrag(pointerId, x, y);
   },
@@ -377,7 +401,13 @@ export const waylandWindowHost: WaylandWindowHost = {
   close: (frame) => {
     const win = windowOf(frame);
     const retirement = environmentOf(win).retirement;
-    retirement.own(closeWindow(win));
+    retirement.own(
+      closeWindow(win).then((closed) => {
+        // Refused in the middle of a minimize or a restore. Its program is
+        // gone: nothing would ask again.
+        if (!closed && win.lifecycle !== "disposed") win.dispose();
+      }),
+    );
   },
   setCloseAction: (frame, action) => {
     setWindowCloseAction(

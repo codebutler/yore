@@ -316,6 +316,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "instanceKey",
   "rememberGeom",
   "body",
+  "prepare",
   "setup",
 ]);
 
@@ -530,6 +531,7 @@ export function createSemanticWindowMounts(
         );
         appWindow.own(disposeDocumentPolicy);
       }
+      manifest.prepare?.(appWindow);
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
       // Retired once off its desktop (a Form whose Unload runs still owns
       // its sheets).

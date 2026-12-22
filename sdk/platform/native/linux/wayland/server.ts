@@ -101,6 +101,8 @@ export type WaylandServerEvent =
   | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
   | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
   | { readonly type: "parent"; readonly id: number; readonly parent: number }
+  /** Its parent waits for the dialog it is. */
+  | { readonly type: "modal"; readonly id: number; readonly on: boolean }
   /** Something is dragged, by a program or from the desktop; `files` when it
    *  is files that may be let go here. */
   | { readonly type: "drag-started"; readonly files: boolean }
@@ -331,6 +333,8 @@ export function decodeWaylandEvent(
       return { type: "window-menu", id, x: v(4), y: v(5) };
     case 19:
       return { type: "parent", id, parent: v(4) };
+    case 27:
+      return { type: "modal", id, on: v(4) !== 0 };
     case 20:
       return { type: "drag-started", files: v(5) !== 0 };
     case 21:

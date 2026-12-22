@@ -49,6 +49,9 @@ skia = [
   "dep:serde_json",
   # Linux only: the desktop's Wayland server, its screens and its devices.
   "dep:smithay",
+  "dep:wayland-backend",
+  "dep:wayland-scanner",
+  "dep:wayland-server",
 ]
 probe-text-ax = ["dep:objc2"]
 probes = [
@@ -81,6 +84,10 @@ smithay = { version = "=0.7.1", default-features = false, optional = true, featu
   "backend_session_libseat",
   "xwayland",
 ] }
+# What `wayland-scanner` writes for a protocol of our own names these.
+wayland-backend = { version = "0.3", optional = true }
+wayland-scanner = { version = "0.31", optional = true }
+wayland-server = { version = "0.31", optional = true }
 
 [profile.release]
 panic = "abort"

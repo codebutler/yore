@@ -114,6 +114,15 @@ export interface WaylandMountedWindow {
   readonly surface: WaylandSurfaceView;
 }
 
+export interface WaylandSheet {
+  readonly on: WaylandWindow;
+  /** The height of the titlebar the window's client draws; 0: it has none.
+   *  The client dims what is under it as well. */
+  readonly titlebar: number;
+  /** The sheet could not be shown after all, or went with the window. */
+  readonly failed: (error: unknown) => void;
+}
+
 export interface WaylandWindowHost {
   readonly presentationFrame: (callback: (time: number) => void) => () => void;
   /**
@@ -138,7 +147,12 @@ export interface WaylandWindowHost {
     /** The size its client drew it at: it is placed and shown at that size,
      *  and where it was is not kept for a later window. */
     readonly bodySize?: { readonly width: number; readonly height: number };
+    /** Shown as a sheet on a window that takes one (`takesSheet`). It is
+     *  given back before it slides out, for its picture to be in it. */
+    readonly sheet?: WaylandSheet;
   }) => Promise<WaylandMountedWindow>;
+  /** Whether a sheet can hang from the window now: it is there to be seen. */
+  readonly takesSheet: (window: WaylandWindow) => boolean;
   /** Makes a window one of its program's group, docked as `place` says. */
   readonly joinGroup: (window: WaylandWindow, place: WindowGroupPlace) => void;
   /** A popup over every window; `stack` orders popups among themselves. */

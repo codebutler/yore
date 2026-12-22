@@ -80,6 +80,9 @@ export interface WindowManifest {
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
   body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
+  /** Runs when the window is on the desktop and before it is shown; `setup`
+   *  runs once it has been. */
+  prepare?: (appWindow: Window) => void;
   setup?: (appWindow: Window) => unknown;
 }
 

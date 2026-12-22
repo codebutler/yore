@@ -103,8 +103,12 @@ function rig() {
           dispose: () => calls.push("layer gone"),
         });
       },
-      mountToplevel: ({ instanceKey }) =>
+      mountToplevel: ({ instanceKey, sheet }) =>
         new Promise((resolve) => {
+          if (sheet)
+            calls.push(
+              `${instanceKey} is a sheet on ${name(sheet.on)} under ${String(sheet.titlebar)}`,
+            );
           making.push(() => {
             resolve(makeWindow(instanceKey));
           });
@@ -118,7 +122,8 @@ function rig() {
       setCoversScreen: nothing,
       setOwner: (window, owner) =>
         calls.push(`${name(window)} belongs to ${owner ? name(owner) : "none"}`),
-      close: nothing,
+      takesSheet: () => true,
+      close: (window) => calls.push(`close ${name(window)}`),
       joinGroup: (window, place) => calls.push(`group ${name(window)} ${place.group}`),
       beginDrag: (window, pointerId, x, y) =>
         calls.push(`drag ${name(window)} ${String(pointerId)} ${String(x)},${String(y)}`),
@@ -184,7 +189,17 @@ function rig() {
       buffer: { width, height },
     });
   };
-  return { calls, told, say, appear, draw, make, clients, pointers };
+  /** Window `id` of program `pid`, a dialog of window `parent`. */
+  const dialog = (id: number, parent: number, modal = true, appId = "computer.yore.Text") => {
+    say(
+      { type: "created", id, client: 1, pid: 1 },
+      { type: "app-id", id, appId },
+      { type: "parent", id, parent },
+      { type: "modal", id, on: modal },
+    );
+    draw(id, 50, 50);
+  };
+  return { calls, told, say, appear, dialog, draw, make, clients, pointers };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -251,7 +266,109 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
   // Its window gone, a dialog its program keeps stays.
   calls.length = 0;
   say({ type: "destroyed", id: 1 });
-  expect(calls).toEqual(["wayland-2 belongs to none", "wayland-3 belongs to none"]);
+  expect(calls).toEqual([
+    "wayland-2 belongs to none",
+    "wayland-3 belongs to none",
+    "close wayland-1",
+  ]);
+});
+
+test("a Yore app's sheet hangs from its window, which has the keyboard back when it goes", async () => {
+  const { calls, say, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  dialog(2, 1);
+  expect(calls).toEqual(["wayland-2 is a sheet on wayland-1 under 20"]);
+  await make();
+  expect(calls.at(-1)).toBe("keyboard 2");
+  calls.length = 0;
+  say({ type: "destroyed", id: 2 });
+  expect(calls).toEqual(["close wayland-2", "active wayland-1", "keyboard 1"]);
+});
+
+test("a sheet that goes behind another program's window takes no keyboard", async () => {
+  const { calls, say, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1);
+  await make();
+  appear(3);
+  await make();
+  say({ type: "focus-requested", id: 3 });
+  await make();
+  calls.length = 0;
+  say({ type: "destroyed", id: 2 });
+  expect(calls).toEqual(["close wayland-2"]);
+});
+
+test("a Yore app's window that is no sheet, and another program's modal dialog, are windows", async () => {
+  const { calls, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1, false);
+  dialog(3, 1, true, "org.gimp.GIMP");
+  await make();
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1", "wayland-3 belongs to wayland-1"]);
+});
+
+test("a window that waits for its modal dialog hands it the keyboard", async () => {
+  const { calls, say, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1, true, "org.gimp.GIMP");
+  await make();
+  calls.length = 0;
+  say({ type: "focus-requested", id: 1 });
+  await make();
+  expect(calls.slice(-2)).toEqual(["active wayland-2", "keyboard 2"]);
+  // Gone, or no longer modal: the window has it.
+  say({ type: "modal", id: 2, on: false });
+  say({ type: "focus-requested", id: 1 });
+  await make();
+  expect(calls.at(-1)).toBe("keyboard 1");
+});
+
+test("a second sheet of a window hangs from the first", async () => {
+  const { calls, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1);
+  await make();
+  calls.length = 0;
+  dialog(3, 1);
+  expect(calls).toEqual(["wayland-3 is a sheet on wayland-2 under 0"]);
+});
+
+test("a sheet its program keeps when the window goes is a window of its own", async () => {
+  const { calls, say, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1);
+  await make();
+  calls.length = 0;
+  say({ type: "destroyed", id: 1 });
+  expect(calls).toEqual(["close wayland-2", "close wayland-1"]);
+  await make();
+  expect(calls.filter((call) => call.includes("sheet"))).toEqual([]);
+  say({ type: "focus-requested", id: 2 });
+  expect(calls.at(-1)).toBe("keyboard 2");
+});
+
+test("a sheet is not moved, maximized or put away apart from its window", async () => {
+  const { calls, say, appear, dialog, make } = rig();
+  appear(1);
+  await make();
+  dialog(2, 1);
+  await make();
+  calls.length = 0;
+  say(
+    { type: "maximize", id: 2, on: true },
+    { type: "fullscreen", id: 2, on: true },
+    { type: "minimize", id: 2 },
+  );
+  expect(calls).toEqual([]);
 });
 
 test("a program's files are asked for before the drop is told, and land where they were let go", async () => {

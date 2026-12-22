@@ -110,6 +110,16 @@ the goal; Load mostly wires what rows cannot say.
 - **A designed SplitView has only its Position row**: no persist key, so
   the divider is not remembered, and no pane minimums. A designed window
   has no minimum size either (Disk Usage's native 560×340 is gone).
+- **An Input's kind has no designer row**: Wren's `type` is every
+  object's class, so `Input.type` cannot be a row. Load sets date and time
+  fields with a comment (Calendar's editor).
+- **A `.wap` cannot add a Filer file action** (a right-click item on a
+  matching file); it can only claim an extension with `openExts`
+  (Calendar's "Subscribe in Calendar" became opening the `.ics`).
+- **A Canvas's backing store is its intrinsic width.** A Fill canvas
+  inside a box with a content minimum pushes that box wider, and the box
+  then widens the backing. Give the boxes around it a sideways `scrolling`
+  row so their width comes from the window (Calendar's timeline).
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).

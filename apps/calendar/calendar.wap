@@ -2172,7 +2172,7 @@ windows:
       - id: m_day
         name: viewDay
         text: Day
-        icon: clock
+        icon: calendar-text
         group: View
         shortcut: mod+3
         handler: viewDayRun
@@ -2390,7 +2390,7 @@ windows:
           })
           _stops.add(Signal.effect {
             var n = todayCount.value
-            Signal.untrack { Tray.update("calendar", {"label": CalendarView.trayLabel(n)}) }
+            Signal.untrack { Tray.update("calendar", {"attention": n > 0, "label": CalendarView.trayLabel(n)}) }
           })
           _stops.add(Signal.effect {
             timeline.value
@@ -5524,9 +5524,10 @@ resources:
 
       ## Shared calendars
 
-      - **My Calendar** stays private under `/Home/Library/calendar`. Create another
-        calendar with **New Calendar…** in Calendar's title palette. Its folder is visible in Filer
-        under `/Home/Library/calendar/<Name>`; its event files are the calendar.
+      - **My Calendar** stays private in Calendar's folder in your Library
+        (Home ▸ Library ▸ calendar). Create another calendar with **New Calendar…**
+        in Calendar's title palette. Its folder is visible in Filer inside that
+        folder, under the calendar's name; its event files are the calendar.
       - Right-click a calendar to share it through YorePost, copy its invite link,
         change its color or name, or stop sharing. A recipient opens the YorePost
         card and chooses **Add to Calendar**. The folder then syncs over YoreNet,
@@ -5562,6 +5563,10 @@ tests:
           var found = Cal.book.eventsBetween("2003-06-11T00:00", "2003-06-12T00:00")
           Expect.value(found.count).toEqual(1)
           Expect.value(found[0].title).toEqual("Lunch with Ada")
+        }
+        it.should("show the calendar first on a phone, the Calendars panel a step away") {
+          var form = TestRun.open("CalendarWindow")
+          Expect.value(form["dock"].phonePane).toEqual("center")
         }
         it.should("count today's events in the status bar") {
           var form = TestRun.open("CalendarWindow")

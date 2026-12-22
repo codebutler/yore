@@ -7,6 +7,7 @@
 import type { Answer } from "./free-busy.ts";
 import type { CalendarCore, CoreFolder } from "./core.ts";
 import type { CalendarEventRecord } from "./store.ts";
+import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
 
 /** One letter the engine would have sent. */
 export interface SentLetter {
@@ -46,7 +47,7 @@ export function memoryCalendar(
     id: "mine",
     name: "My Calendar",
     color: "accent",
-    path: "/Home/Library/calendar",
+    path: "memory:calendar",
     syncing: false,
     share: null,
   });
@@ -94,6 +95,8 @@ export function memoryCalendar(
         updatedAt: at,
         calendarId,
       };
+      if (event.attendees)
+        event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
       events.set(id, event);
       emit("create", id);
       return Promise.resolve(decorate(event));
@@ -102,6 +105,21 @@ export function memoryCalendar(
       const event = events.get(id);
       if (!event) return Promise.reject(new Error(`Unknown event: ${id}`));
       const next: CalendarEventRecord = { ...event, ...patch, id, updatedAt: now() };
+      // The store's rules (store.ts updateEvent): an organizer's change the
+      // invitees see advances the sequence, and each attendee keeps the
+      // sequence they were invited at.
+      if (
+        patch.sequence === undefined &&
+        event.attendees?.length &&
+        shouldAdvanceSequence(event, next)
+      )
+        next.sequence = (event.sequence ?? 0) + 1;
+      if (next.attendees)
+        next.attendees = stampInvitationSequence(
+          event.attendees,
+          next.attendees,
+          next.sequence ?? 0,
+        );
       events.set(id, next);
       emit("update", id);
       return Promise.resolve(decorate(next));
@@ -199,7 +217,7 @@ export function memoryCalendar(
         id,
         name,
         color,
-        path: `/Home/Library/calendar/${name}`,
+        path: `memory:calendar/${name}`,
         syncing: false,
         share: null,
       });

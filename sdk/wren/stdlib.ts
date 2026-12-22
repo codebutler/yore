@@ -337,6 +337,17 @@ const PURE_HELPERS: ReadonlySet<string> = new Set([
   "Nostr.normalizeRelayUrl",
   "Nostr.parseNip05",
   "Nostr.mediaProxyUrl",
+  // lib/calendar: date arithmetic and labels over numbers (no calendar data)
+  "Calendar.categories",
+  "Calendar.periodTitle",
+  "Calendar.step",
+  "Calendar.dayOf",
+  "Calendar.monthOf",
+  "Calendar.stepMonth",
+  "Calendar.monthTitle",
+  "Calendar.weekdayInitials",
+  "Calendar.weekdayNames",
+  "Calendar.hourAt",
   // net/chat: a pure string predicate. (Sharing.isReserved asks the
   // filesystem where its folders are, so a fake answers it.)
   "Chat.slugifyRoomName",

@@ -327,6 +327,34 @@ describe("Make App records", () => {
     expect(loose).toEqual({ opens: ["note"] });
   });
 
+  test("a made app's file actions become the registry's, icons as px- classes", () => {
+    const fields = madeAppRegistryFields(
+      {
+        fileActions: [
+          {
+            id: "subscribe",
+            label: "Subscribe",
+            icon: "calendar-2",
+            match: { ext: "ics", under: "/Neighbors" },
+          },
+          // No matcher: it would be offered on every file.
+          { id: "all", label: "Everything", match: {} },
+        ],
+      },
+      "calendar",
+    );
+    expect(fields).toEqual({
+      fileActions: [
+        {
+          id: "subscribe",
+          label: "Subscribe",
+          icon: "px-calendar-2",
+          match: [{ ext: "ics", under: "/Neighbors" }],
+        },
+      ],
+    });
+  });
+
   test("a made app's verbs and events become dictionary declarations", () => {
     const row = madeAppRegistryFields(
       {

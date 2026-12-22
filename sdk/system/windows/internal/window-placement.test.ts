@@ -12,7 +12,12 @@ import {
   environmentRootHost,
   type NormalWindowPresentationRequest,
 } from "./semantic-window-mounts.ts";
-import { fitWindowToWorkArea, placeWindow, type WindowPlacementHost } from "./window-placement.ts";
+import {
+  fitWindowToWorkArea,
+  initializeWindowSize,
+  placeWindow,
+  type WindowPlacementHost,
+} from "./window-placement.ts";
 
 type Geometry = { left: number; top: number; width: number; height: number };
 
@@ -397,4 +402,44 @@ test("a place the user left or the program gave is not slid, even part off the s
       { size: { width: 600, height: 400 } },
     ),
   ).toMatchObject({ left: 1300, top: 700 });
+});
+
+test("a dialog on a phone takes the size it asks for, as far as the work area goes", () => {
+  const host = recordingWindowEnvironment(390, 844);
+  try {
+    const win = new Window({ frame: { name: "Find a Time" } }).child(new Box());
+    host.environment.mount(win);
+    const sizes: [number, number][] = [];
+    win.setBodySize = (width: number, height: number) => {
+      sizes.push([width, height]);
+      return win;
+    };
+    const placement: WindowPlacementHost = {
+      mobile: true,
+      current: () => true,
+      // It has no size until this gives it one: nothing waits for a resize.
+      size: () => ({ width: 0, height: 0 }),
+      observeSize: () => () => {},
+      microtask: () => {},
+      viewport: () => ({ width: 390, height: 844 }),
+      nextPosition: () => ({ left: 0, top: 0 }),
+      geometryKey: () => null,
+      appWindowPlaces: () => [],
+      isSnapped: () => false,
+      onGeometrySettled: () => () => {},
+      geometry: { load: () => null, save() {} },
+      workArea: () => ({ left: 0, top: 44, width: 390, height: 800 }),
+      maximize: () => {},
+      onGestureStart: () => () => {},
+    };
+    const sized = { ...REQUEST, width: null, height: null, contentWidth: 640, contentHeight: 340 };
+    initializeWindowSize(win, { ...sized, modal: true }, placement);
+    expect(sizes).toEqual([[390, 340]]);
+    // Any other window is maximized on a phone: its size is not applied.
+    sizes.length = 0;
+    initializeWindowSize(win, sized, placement);
+    expect(sizes).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
 });

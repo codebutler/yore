@@ -163,6 +163,14 @@ export interface UrlEvent {
   readonly rest: string;
 }
 
+/** A file action the user chose on a file (its row in the file's right-click menu). */
+export interface FileActionEvent {
+  /** The action's id, as the app's `fileActions` names it. */
+  readonly action: string;
+  /** The file's path. */
+  readonly path: string;
+}
+
 /** How long a Program listener lasts. */
 export interface ListenOptions {
   /** Ends it when aborted (the calling program, or its form, ended). */
@@ -272,6 +280,40 @@ export function onLaunch(program: Program, handler: () => void, options: ListenO
     "launch",
     () => {
       handler();
+    },
+    options,
+  );
+}
+
+/**
+ * Calls handler with each file action the user chooses on a file.
+ *
+ * A made app offers rows in a file's right-click menu with its
+ * `fileActions` (Project Properties ▸ App): each an id, a label, an icon
+ * and the files it matches (by type, extension or folder). Choosing one
+ * starts the app if needed, and the action arrives here. An action chosen
+ * before the program listened arrives as soon as it does.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onFileAction {|e|
+ *   if (e.action == "subscribe") System.print("subscribe to " + e.path)
+ * }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onFileAction(
+  program: Program,
+  handler: (e: FileActionEvent) => void,
+  options: ListenOptions = {},
+): void {
+  listen(
+    program,
+    "action",
+    (i) => {
+      handler({ action: i.action, path: i.path });
     },
     options,
   );

@@ -3062,6 +3062,16 @@ class Box is Widget {
   // default: the content spills out).
   scrolling=(value as "both" or "horizontal" or "vertical" or "none")
 
+  // Lets a row or column box move the children that do not fit onto another
+  // line (or, given false, keeps them on one). A form row that wraps keeps
+  // its fields on a narrow screen instead of running past the edge.
+  wrapping as Bool
+
+  // Lets a row or column box move the children that do not fit onto another
+  // line (or, given false, keeps them on one). A form row that wraps keeps
+  // its fields on a narrow screen instead of running past the edge.
+  wrapping=(value as Bool)
+
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.
   bordered as Bool
@@ -3117,6 +3127,19 @@ class Box is Widget {
 
   // Which ways the box scrolls content that does not fit.
   getScrolling() as "both" or "horizontal" or "vertical" or "none"
+
+  // Lets a row or column box move the children that do not fit onto another
+  // line (or, given false, keeps them on one). A form row that wraps keeps
+  // its fields on a narrow screen instead of running past the edge.
+  wrapping() as Box
+
+  // Lets a row or column box move the children that do not fit onto another
+  // line (or, given false, keeps them on one). A form row that wraps keeps
+  // its fields on a narrow screen instead of running past the edge.
+  wrapping(value as Bool) as Box
+
+  // Whether the box moves children that do not fit onto another line.
+  isWrapping() as Bool
 
   // Draws a thin border around the box (or, given false, none): along the
   // edges `borderEdges` names, in `borderColor`.

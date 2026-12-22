@@ -48,6 +48,7 @@ command Text/Icon/Checked).
 | A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Visible/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
 | An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
 | A side effect that follows state (the tray icon, a system service) | `Signal.effect { … }` in Load, stopped in Unload | calling it from each handler |
+| A right-click row on matching files (Subscribe in Calendar) | `app: fileActions:` in the native manifests' shape (`id`, `label`, `icon`, `match: { type, ext, under }`), answered by `Program.onFileAction` | claiming the extension with `openExts` |
 | Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |
 
 Handlers are what is left: the code that changes state (`todos.set(…)`,
@@ -86,8 +87,18 @@ the goal; Load mostly wires what rows cannot say.
   Telnet's session makes its TerminalSurface in a module class. The gate
   in `apps/wap-apps.test.ts` forbids constructing a control in form and
   UserControl code; module code is not covered while this gap stands.
+- **A very large form fails to start with only "bootstrap failed".**
+  Observed once: Calendar's first month, six static weeks of 252 controls
+  added to a form of about a hundred, failed to boot and Wrench went Not
+  Responding on Start. Suspected cause, unmeasured: the form's build
+  method declares one Wren local per control, and a Wren function allows
+  256 locals. Use a Repeater for repeated rows; the fix is a build split
+  into smaller methods, and an error that names the limit.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
+  Rows that should share the list's height (Calendar's six weeks) set the
+  Repeater's Rows Fill row and give the template Fill height: every row is
+  then built in flow, so keep it for short lists.
 - **A call that returns raw bytes does not answer early** with blocks that
   come due while it waits (there is no room in raw bytes for the early
   answer); every other call does, `t.bytes` and string-list arguments
@@ -110,6 +121,20 @@ the goal; Load mostly wires what rows cannot say.
 - **A designed SplitView has only its Position row**: no persist key, so
   the divider is not remembered, and no pane minimums. A designed window
   has no minimum size either (Disk Usage's native 560×340 is gone).
+- **An Input's kind has no designer row**: Wren's `type` is every
+  object's class, so `Input.type` cannot be a row, and a row cannot take
+  another Wren name (`@wren-name`): the designer calls the setter and reader
+  by their TypeScript names. Load sets date and time fields with a comment
+  (Calendar's editor).
+- **A Canvas's backing store is its intrinsic width.** A Fill canvas
+  inside a box with a content minimum pushes that box wider, and the box
+  then widens the backing. Give the boxes around it a sideways `scrolling`
+  row so their width comes from the window (Calendar's timeline).
+- **A dialog's argument and answer cross as plain data.** `showDialog(x)`
+  and `close(x)` go through the host as `Any`, so a value object (a
+  `CalendarInfo`, a `CalendarSlot`) arrives as a Map and `info.name` fails.
+  Pass an id or a record and look the value up again (Calendar's Share and
+  Publish sheets take the calendar's id, Find a Time answers a record).
 
 A gap is fixed in the shared Wrench/toolkit layer, never worked around in
 one app with code that knows the app (CLAUDE.md's no-app-specific rule).

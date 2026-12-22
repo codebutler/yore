@@ -219,6 +219,9 @@ export async function createWorkerVM(
         case "pictureDrawn":
           surfaceEvents.get(data.surface)?.committed();
           break;
+        case "frames":
+          settled(data.committed);
+          break;
         case "drawTrace":
           console.log("[wrench-frame] worker", data.text);
           break;

@@ -4,6 +4,7 @@
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { ExportRequest } from "./ExportRequest.ts";
+import { FileActionEvent } from "./FileActionEvent.ts";
 import { OpenEvent } from "./OpenEvent.ts";
 import { UrlEvent } from "./UrlEvent.ts";
 import { VerbRequest } from "./VerbRequest.ts";
@@ -77,6 +78,14 @@ export const Program = defineValue("Program", {
       "Calls handler each time the program is launched again while it runs.",
       {
         docs: 'The Start menu, a shortcut or `Apps.launch` on a made app that is\nalready running: its windows come forward (or, with Launch set to "New\nwindow", a new copy of its startup form opens), then handler runs.\n\n```wren\nimport "system/program" for Program\nProgram.onLaunch { System.print("launched again") }\n```',
+      },
+    ),
+    onFileAction: method(
+      { handler: t.fn({ e: t.value(FileActionEvent) }) },
+      t.void,
+      "Calls handler with each file action the user chooses on a file.",
+      {
+        docs: 'A made app offers rows in a file\'s right-click menu with its\n`fileActions` (Project Properties ▸ App): each an id, a label, an icon\nand the files it matches (by type, extension or folder). Choosing one\nstarts the app if needed, and the action arrives here. An action chosen\nbefore the program listened arrives as soon as it does.\n\n```wren\nimport "system/program" for Program\nProgram.onFileAction {|e|\n  if (e.action == "subscribe") System.print("subscribe to " + e.path)\n}\n```',
       },
     ),
     onVerb: method(

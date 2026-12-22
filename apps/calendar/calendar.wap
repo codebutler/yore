@@ -1,0 +1,5842 @@
+version: 14
+project:
+  name: Calendar
+  description: Calendar with events, invitations and reminders.
+  keywords:
+    - calendar
+    - schedule
+    - events
+    - dates
+    - agenda
+    - appointments
+    - ical
+  defaultTarget: calendar
+  icon: calendar-2
+  app:
+    closeToTray: true
+    fileActions:
+      - id: subscribe
+        label: Subscribe in Calendar
+        icon: calendar-2
+        match:
+          ext: ics
+          under: /Neighbors
+    verbs:
+      - name: addEvent
+        description: "Create a calendar event. `end` defaults to one hour after `start`; `category` is work/personal/birthday/holiday/travel/other (default personal)."
+        args:
+          - name: title
+            type: string
+          - name: start
+            type: string
+          - name: end
+            type: string
+            optional: true
+          - name: allDay
+            type: bool
+            optional: true
+          - name: location
+            type: string
+            optional: true
+          - name: notes
+            type: string
+            optional: true
+          - name: category
+            type: string
+            optional: true
+        returns: string
+      - name: eventsBetween
+        description: "Return events overlapping [from, to) as {id, title, start, end, allDay, location, category}."
+        args:
+          - name: from
+            type: string
+          - name: to
+            type: string
+        returns: list
+    events:
+      - name: changed
+        description: "A calendar event or calendar was created, changed or deleted: kind is create/update/delete/move/reload, or calendar-… for a calendar."
+        payload:
+          - name: kind
+            type: string
+          - name: id
+            type: string
+    entries:
+      - id: calendar
+        label: Calendar
+        kind: app
+        category: personal
+        startup: f_calendar
+windows:
+  - id: f_calendar
+    window:
+      name: CalendarWindow
+      text: Calendar
+      width: 820
+      height: 540
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 820
+        height: 540
+        tabIndex: 0
+        props:
+          flow: "column"
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: c_dock
+        type: DockLayout
+        name: dock
+        width: 820
+        height: 514
+        tabIndex: 1
+        parent: c_root
+        binds:
+          centerLabel: "title.value"
+        props:
+          heightSizing: "fill"
+          panelNames: "Calendars"
+          phonePane: "center"
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Calendars\"],\"active\":\"Calendars\"},{\"kind\":\"center\"}],\"sizes\":[200,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
+          widthSizing: "fill"
+      - id: c_rail
+        type: Box
+        name: rail
+        x: 0
+        y: 0
+        width: 200
+        height: 488
+        tabIndex: 2
+        parent: c_dock
+        slot: Calendars
+        props:
+          flow: "column"
+          gap: 6
+          heightSizing: "fill"
+          padding: "8"
+          scrolling: "vertical"
+          widthSizing: "fill"
+      - id: c_miniHead
+        type: Box
+        name: miniHead
+        width: 184
+        height: 24
+        tabIndex: 3
+        parent: c_rail
+        props:
+          flow: "row"
+          gap: 2
+          items: "center"
+          widthSizing: "fill"
+      - id: c_miniPrev
+        type: Button
+        name: miniPrevButton
+        width: 24
+        height: 22
+        tabIndex: 4
+        parent: c_miniHead
+        handlers:
+          Click: miniPrevClick
+        props:
+          ariaLabel: "Previous month"
+          iconName: "chevron-left"
+          look: "tool"
+          text: ""
+          tooltip: "Previous month"
+      - id: c_miniTitle
+        type: Text
+        name: miniTitleText
+        width: 132
+        height: 20
+        tabIndex: 5
+        parent: c_miniHead
+        binds:
+          text: "miniTitle.value"
+        props:
+          font: "default bold 13px"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniNext
+        type: Button
+        name: miniNextButton
+        width: 24
+        height: 22
+        tabIndex: 6
+        parent: c_miniHead
+        handlers:
+          Click: miniNextClick
+        props:
+          ariaLabel: "Next month"
+          iconName: "chevron-right"
+          look: "tool"
+          text: ""
+          tooltip: "Next month"
+      - id: c_miniDays
+        type: Box
+        name: miniDays
+        width: 184
+        height: 16
+        tabIndex: 7
+        parent: c_rail
+        props:
+          flow: "row"
+          widthSizing: "fill"
+      - id: c_miniDay0
+        type: Text
+        name: miniDay0
+        width: 26
+        height: 16
+        tabIndex: 8
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 0 ? initials.value[0] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay1
+        type: Text
+        name: miniDay1
+        width: 26
+        height: 16
+        tabIndex: 9
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 1 ? initials.value[1] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay2
+        type: Text
+        name: miniDay2
+        width: 26
+        height: 16
+        tabIndex: 10
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 2 ? initials.value[2] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay3
+        type: Text
+        name: miniDay3
+        width: 26
+        height: 16
+        tabIndex: 11
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 3 ? initials.value[3] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay4
+        type: Text
+        name: miniDay4
+        width: 26
+        height: 16
+        tabIndex: 12
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 4 ? initials.value[4] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay5
+        type: Text
+        name: miniDay5
+        width: 26
+        height: 16
+        tabIndex: 13
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 5 ? initials.value[5] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniDay6
+        type: Text
+        name: miniDay6
+        width: 26
+        height: 16
+        tabIndex: 14
+        parent: c_miniDays
+        binds:
+          text: "initials.value.count > 6 ? initials.value[6] : \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.5"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_miniWeeks
+        type: Repeater
+        name: miniWeekList
+        width: 184
+        height: 120
+        tabIndex: 15
+        parent: c_rail
+        binds:
+          items: "miniWeeks"
+        props:
+          heightSizing: "hug"
+          widthSizing: "fill"
+      - id: c_miniWeek
+        type: Box
+        name: miniWeek
+        width: 184
+        height: 20
+        tabIndex: 16
+        parent: c_miniWeeks
+        props:
+          flow: "row"
+          widthSizing: "fill"
+      - id: c_mini0
+        type: Text
+        name: mini0
+        width: 26
+        height: 20
+        tabIndex: 17
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick0
+        binds:
+          font: "CalendarView.miniFont(item.days[0])"
+          foreground: "CalendarView.miniInk(item.days[0])"
+          selected: "item.days[0].focused"
+          text: "item.days[0].label"
+          tooltip: "item.days[0].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini1
+        type: Text
+        name: mini1
+        width: 26
+        height: 20
+        tabIndex: 18
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick1
+        binds:
+          font: "CalendarView.miniFont(item.days[1])"
+          foreground: "CalendarView.miniInk(item.days[1])"
+          selected: "item.days[1].focused"
+          text: "item.days[1].label"
+          tooltip: "item.days[1].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini2
+        type: Text
+        name: mini2
+        width: 26
+        height: 20
+        tabIndex: 19
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick2
+        binds:
+          font: "CalendarView.miniFont(item.days[2])"
+          foreground: "CalendarView.miniInk(item.days[2])"
+          selected: "item.days[2].focused"
+          text: "item.days[2].label"
+          tooltip: "item.days[2].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini3
+        type: Text
+        name: mini3
+        width: 26
+        height: 20
+        tabIndex: 20
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick3
+        binds:
+          font: "CalendarView.miniFont(item.days[3])"
+          foreground: "CalendarView.miniInk(item.days[3])"
+          selected: "item.days[3].focused"
+          text: "item.days[3].label"
+          tooltip: "item.days[3].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini4
+        type: Text
+        name: mini4
+        width: 26
+        height: 20
+        tabIndex: 21
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick4
+        binds:
+          font: "CalendarView.miniFont(item.days[4])"
+          foreground: "CalendarView.miniInk(item.days[4])"
+          selected: "item.days[4].focused"
+          text: "item.days[4].label"
+          tooltip: "item.days[4].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini5
+        type: Text
+        name: mini5
+        width: 26
+        height: 20
+        tabIndex: 22
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick5
+        binds:
+          font: "CalendarView.miniFont(item.days[5])"
+          foreground: "CalendarView.miniInk(item.days[5])"
+          selected: "item.days[5].focused"
+          text: "item.days[5].label"
+          tooltip: "item.days[5].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_mini6
+        type: Text
+        name: mini6
+        width: 26
+        height: 20
+        tabIndex: 23
+        parent: c_miniWeek
+        handlers:
+          Click: miniDayClick6
+        binds:
+          font: "CalendarView.miniFont(item.days[6])"
+          foreground: "CalendarView.miniInk(item.days[6])"
+          selected: "item.days[6].focused"
+          text: "item.days[6].label"
+          tooltip: "item.days[6].tooltip"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          rounded: 2
+          textAlign: "center"
+          widthSizing: "fill"
+        states:
+          selected:
+            background: "accent@0.25"
+      - id: c_calHead
+        type: Box
+        name: calendarsHead
+        width: 184
+        height: 22
+        tabIndex: 24
+        parent: c_rail
+        props:
+          flow: "row"
+          items: "center"
+          margin: "6 0 0 0"
+          widthSizing: "fill"
+      - id: c_calCaption
+        type: Text
+        name: calendarsCaption
+        width: 160
+        height: 18
+        tabIndex: 25
+        parent: c_calHead
+        props:
+          style: "section"
+          text: "Calendars"
+          widthSizing: "fill"
+      - id: c_calAdd
+        type: Button
+        name: newCalendarButton
+        width: 22
+        height: 20
+        tabIndex: 26
+        parent: c_calHead
+        handlers:
+          Click: newCalendarClick
+        props:
+          ariaLabel: "New Calendar…"
+          iconName: "plus"
+          look: "ghost"
+          text: ""
+          tooltip: "New Calendar…"
+      - id: c_calList
+        type: ListView
+        name: calendarList
+        width: 184
+        height: 120
+        tabIndex: 27
+        parent: c_rail
+        binds:
+          items: "calendars"
+          selected:
+            formula: "pickedCalendar"
+            twoWay: true
+        props:
+          bordered: false
+          heightSizing: "hug"
+          widthSizing: "fill"
+      - id: c_calRow
+        type: Box
+        name: calendarRow
+        width: 184
+        height: 22
+        tabIndex: 28
+        parent: c_calList
+        handlers:
+          MouseDown: calendarPressed
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "1 4"
+          widthSizing: "fill"
+      - id: c_calCheck
+        type: Checkbox
+        name: calendarShown
+        width: 18
+        height: 18
+        tabIndex: 29
+        parent: c_calRow
+        handlers:
+          Change: calendarShownChanged
+        binds:
+          checked: "!hidden.value.contains(item.id)"
+        props:
+          ariaLabel: "Show this calendar"
+          text: ""
+      - id: c_calSwatch
+        type: Box
+        name: calendarSwatch
+        width: 10
+        height: 10
+        tabIndex: 30
+        parent: c_calRow
+        binds:
+          background: "item.color"
+        props:
+          rounded: 2
+      - id: c_calName
+        type: Text
+        name: calendarName
+        width: 100
+        height: 18
+        tabIndex: 31
+        parent: c_calRow
+        binds:
+          text: "item.name"
+          tooltip: "CalendarView.calendarTip(item)"
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: "fill"
+      - id: c_calNote
+        type: Text
+        name: calendarNote
+        width: 40
+        height: 18
+        tabIndex: 32
+        parent: c_calRow
+        binds:
+          text: "item.note"
+          visible: "item.note != \"\""
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.55"
+          nowrap: true
+          widthSizing: "hug"
+      - id: c_calSync
+        type: Icon
+        name: calendarSyncing
+        width: 14
+        height: 14
+        tabIndex: 33
+        parent: c_calRow
+        binds:
+          visible: "item.syncing"
+        props:
+          iconName: "reload"
+          tooltip: "Syncing with another desktop"
+      - id: c_calPub
+        type: Icon
+        name: calendarPublished
+        width: 14
+        height: 14
+        tabIndex: 34
+        parent: c_calRow
+        binds:
+          tooltip: "item.detail"
+          visible: "item.published || item.kind == \"subscription\""
+        props:
+          iconName: "share"
+      - id: c_catCaption
+        type: Text
+        name: categoriesCaption
+        width: 184
+        height: 18
+        tabIndex: 35
+        parent: c_rail
+        props:
+          margin: "6 0 0 0"
+          style: "section"
+          text: "Categories"
+          widthSizing: "fill"
+      - id: c_catList
+        type: Repeater
+        name: categoryList
+        width: 184
+        height: 132
+        tabIndex: 36
+        parent: c_rail
+        binds:
+          items: "categories"
+        props:
+          heightSizing: "hug"
+          widthSizing: "fill"
+      - id: c_catRow
+        type: Box
+        name: categoryRow
+        width: 184
+        height: 22
+        tabIndex: 37
+        parent: c_catList
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "1 4"
+          widthSizing: "fill"
+      - id: c_catCheck
+        type: Checkbox
+        name: categoryShown
+        width: 18
+        height: 18
+        tabIndex: 38
+        parent: c_catRow
+        handlers:
+          Change: categoryShownChanged
+        binds:
+          checked: "shownCategories.value.contains(item.key)"
+        props:
+          ariaLabel: "Show this category"
+          text: ""
+      - id: c_catSwatch
+        type: Box
+        name: categorySwatch
+        width: 10
+        height: 10
+        tabIndex: 39
+        parent: c_catRow
+        binds:
+          background: "item.color"
+        props:
+          rounded: 2
+      - id: c_catName
+        type: Text
+        name: categoryName
+        width: 140
+        height: 18
+        tabIndex: 40
+        parent: c_catRow
+        binds:
+          text: "item.label"
+        props:
+          widthSizing: "fill"
+      - id: c_center
+        type: Box
+        name: center
+        x: 0
+        y: 0
+        width: 620
+        height: 488
+        tabIndex: 41
+        parent: c_dock
+        slot: center
+        props:
+          flow: "column"
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: c_header
+        type: Box
+        name: header
+        width: 620
+        height: 34
+        tabIndex: 42
+        parent: c_center
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "4 8"
+          widthSizing: "fill"
+        mobile:
+          padding: "4 6"
+      - id: c_views
+        type: Segmented
+        name: viewTabs
+        width: 236
+        height: 24
+        tabIndex: 43
+        parent: c_header
+        handlers:
+          Change: viewTabsChanged
+        binds:
+          value: "CalendarView.viewLabel(view.value)"
+        props:
+          segmentLabels: "Month\nWeek\nDay\nAgenda"
+          value: "Month"
+          variant: "pill"
+        mobile:
+          height: 30
+          width: 378
+      - id: c_title
+        type: Text
+        name: titleText
+        width: 136
+        height: 24
+        tabIndex: 44
+        parent: c_header
+        binds:
+          text: "title.value"
+        props:
+          ellipsis: true
+          font: "default bold 16px"
+          nowrap: true
+          textAlign: "center"
+          widthSizing: "fill"
+        mobile:
+          visible: false
+      - id: c_period
+        type: Box
+        name: periodBar
+        width: 620
+        height: 36
+        tabIndex: 45
+        parent: c_center
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "row"
+          gap: 4
+          items: "center"
+          padding: "2 6"
+          visible: false
+          widthSizing: "fill"
+        mobile:
+          visible: true
+      - id: c_periodPrev
+        type: Button
+        name: periodPrevButton
+        width: 36
+        height: 32
+        tabIndex: 46
+        parent: c_period
+        handlers:
+          Click: periodPrevClick
+        props:
+          ariaLabel: "Previous period"
+          iconName: "chevron-left"
+          look: "tool"
+          text: ""
+          tooltip: "Previous"
+      - id: c_periodTitle
+        type: Text
+        name: periodTitleText
+        width: 300
+        height: 24
+        tabIndex: 47
+        parent: c_period
+        binds:
+          text: "title.value"
+        props:
+          ellipsis: true
+          font: "default bold 15px"
+          nowrap: true
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_periodNext
+        type: Button
+        name: periodNextButton
+        width: 36
+        height: 32
+        tabIndex: 48
+        parent: c_period
+        handlers:
+          Click: periodNextClick
+        props:
+          ariaLabel: "Next period"
+          iconName: "chevron-right"
+          look: "tool"
+          text: ""
+          tooltip: "Next"
+      - id: c_month
+        type: Box
+        name: monthView
+        width: 620
+        height: 460
+        tabIndex: 49
+        parent: c_center
+        binds:
+          visible: "view.value == \"month\""
+        props:
+          flow: "column"
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: c_monthHead
+        type: Box
+        name: monthHead
+        width: 620
+        height: 20
+        tabIndex: 50
+        parent: c_month
+        props:
+          borderColor: "foreground@0.15"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "grid"
+          gridColumns: 7
+          widthSizing: "fill"
+      - id: c_weekday0
+        type: Text
+        name: weekday0
+        width: 88
+        height: 20
+        tabIndex: 51
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 0 ? weekdays.value[0] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday1
+        type: Text
+        name: weekday1
+        width: 88
+        height: 20
+        tabIndex: 52
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 1 ? weekdays.value[1] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday2
+        type: Text
+        name: weekday2
+        width: 88
+        height: 20
+        tabIndex: 53
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 2 ? weekdays.value[2] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday3
+        type: Text
+        name: weekday3
+        width: 88
+        height: 20
+        tabIndex: 54
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 3 ? weekdays.value[3] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday4
+        type: Text
+        name: weekday4
+        width: 88
+        height: 20
+        tabIndex: 55
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 4 ? weekdays.value[4] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday5
+        type: Text
+        name: weekday5
+        width: 88
+        height: 20
+        tabIndex: 56
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 5 ? weekdays.value[5] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weekday6
+        type: Text
+        name: weekday6
+        width: 88
+        height: 20
+        tabIndex: 57
+        parent: c_monthHead
+        binds:
+          text: "weekdays.value.count > 6 ? weekdays.value[6] : \"\""
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_weeks
+        type: Repeater
+        name: weekList
+        width: 620
+        height: 440
+        tabIndex: 58
+        parent: c_month
+        binds:
+          items: "weeks"
+        props:
+          heightSizing: "fill"
+          rowsFill: true
+          widthSizing: "fill"
+      - id: c_week
+        type: Box
+        name: weekRow
+        width: 620
+        height: 72
+        tabIndex: 59
+        parent: c_weeks
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "grid"
+          gridColumns: 7
+          gridRowSizes: "1"
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: c_day0
+        type: Box
+        name: day0
+        width: 88
+        height: 72
+        tabIndex: 60
+        parent: c_week
+        handlers:
+          Click: dayClick0
+        binds:
+          background: "CalendarView.dayFill(item.days[0])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum0
+        type: Text
+        name: dayNumber0
+        width: 80
+        height: 16
+        tabIndex: 61
+        parent: c_day0
+        binds:
+          font: "CalendarView.dayFont(item.days[0])"
+          foreground: "CalendarView.dayInk(item.days[0])"
+          text: "item.days[0].label"
+          tooltip: "item.days[0].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip00
+        type: Text
+        name: chip00
+        width: 80
+        height: 15
+        tabIndex: 62
+        parent: c_day0
+        handlers:
+          Click: chipClick00
+        binds:
+          background: "CalendarView.chipFill(item.days[0], 0)"
+          foreground: "CalendarView.chipInk(item.days[0], 0)"
+          text: "CalendarView.chipLabel(item.days[0], 0)"
+          tooltip: "CalendarView.chipTip(item.days[0], 0)"
+          visible: "item.days[0].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip01
+        type: Text
+        name: chip01
+        width: 80
+        height: 15
+        tabIndex: 63
+        parent: c_day0
+        handlers:
+          Click: chipClick01
+        binds:
+          background: "CalendarView.chipFill(item.days[0], 1)"
+          foreground: "CalendarView.chipInk(item.days[0], 1)"
+          text: "CalendarView.chipLabel(item.days[0], 1)"
+          tooltip: "CalendarView.chipTip(item.days[0], 1)"
+          visible: "item.days[0].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip02
+        type: Text
+        name: chip02
+        width: 80
+        height: 15
+        tabIndex: 64
+        parent: c_day0
+        handlers:
+          Click: chipClick02
+        binds:
+          background: "CalendarView.chipFill(item.days[0], 2)"
+          foreground: "CalendarView.chipInk(item.days[0], 2)"
+          text: "CalendarView.chipLabel(item.days[0], 2)"
+          tooltip: "CalendarView.chipTip(item.days[0], 2)"
+          visible: "item.days[0].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more0
+        type: Text
+        name: more0
+        width: 80
+        height: 14
+        tabIndex: 65
+        parent: c_day0
+        handlers:
+          Click: moreClick0
+        binds:
+          text: "item.days[0].moreLabel"
+          visible: "item.days[0].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day1
+        type: Box
+        name: day1
+        width: 88
+        height: 72
+        tabIndex: 66
+        parent: c_week
+        handlers:
+          Click: dayClick1
+        binds:
+          background: "CalendarView.dayFill(item.days[1])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum1
+        type: Text
+        name: dayNumber1
+        width: 80
+        height: 16
+        tabIndex: 67
+        parent: c_day1
+        binds:
+          font: "CalendarView.dayFont(item.days[1])"
+          foreground: "CalendarView.dayInk(item.days[1])"
+          text: "item.days[1].label"
+          tooltip: "item.days[1].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip10
+        type: Text
+        name: chip10
+        width: 80
+        height: 15
+        tabIndex: 68
+        parent: c_day1
+        handlers:
+          Click: chipClick10
+        binds:
+          background: "CalendarView.chipFill(item.days[1], 0)"
+          foreground: "CalendarView.chipInk(item.days[1], 0)"
+          text: "CalendarView.chipLabel(item.days[1], 0)"
+          tooltip: "CalendarView.chipTip(item.days[1], 0)"
+          visible: "item.days[1].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip11
+        type: Text
+        name: chip11
+        width: 80
+        height: 15
+        tabIndex: 69
+        parent: c_day1
+        handlers:
+          Click: chipClick11
+        binds:
+          background: "CalendarView.chipFill(item.days[1], 1)"
+          foreground: "CalendarView.chipInk(item.days[1], 1)"
+          text: "CalendarView.chipLabel(item.days[1], 1)"
+          tooltip: "CalendarView.chipTip(item.days[1], 1)"
+          visible: "item.days[1].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip12
+        type: Text
+        name: chip12
+        width: 80
+        height: 15
+        tabIndex: 70
+        parent: c_day1
+        handlers:
+          Click: chipClick12
+        binds:
+          background: "CalendarView.chipFill(item.days[1], 2)"
+          foreground: "CalendarView.chipInk(item.days[1], 2)"
+          text: "CalendarView.chipLabel(item.days[1], 2)"
+          tooltip: "CalendarView.chipTip(item.days[1], 2)"
+          visible: "item.days[1].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more1
+        type: Text
+        name: more1
+        width: 80
+        height: 14
+        tabIndex: 71
+        parent: c_day1
+        handlers:
+          Click: moreClick1
+        binds:
+          text: "item.days[1].moreLabel"
+          visible: "item.days[1].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day2
+        type: Box
+        name: day2
+        width: 88
+        height: 72
+        tabIndex: 72
+        parent: c_week
+        handlers:
+          Click: dayClick2
+        binds:
+          background: "CalendarView.dayFill(item.days[2])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum2
+        type: Text
+        name: dayNumber2
+        width: 80
+        height: 16
+        tabIndex: 73
+        parent: c_day2
+        binds:
+          font: "CalendarView.dayFont(item.days[2])"
+          foreground: "CalendarView.dayInk(item.days[2])"
+          text: "item.days[2].label"
+          tooltip: "item.days[2].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip20
+        type: Text
+        name: chip20
+        width: 80
+        height: 15
+        tabIndex: 74
+        parent: c_day2
+        handlers:
+          Click: chipClick20
+        binds:
+          background: "CalendarView.chipFill(item.days[2], 0)"
+          foreground: "CalendarView.chipInk(item.days[2], 0)"
+          text: "CalendarView.chipLabel(item.days[2], 0)"
+          tooltip: "CalendarView.chipTip(item.days[2], 0)"
+          visible: "item.days[2].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip21
+        type: Text
+        name: chip21
+        width: 80
+        height: 15
+        tabIndex: 75
+        parent: c_day2
+        handlers:
+          Click: chipClick21
+        binds:
+          background: "CalendarView.chipFill(item.days[2], 1)"
+          foreground: "CalendarView.chipInk(item.days[2], 1)"
+          text: "CalendarView.chipLabel(item.days[2], 1)"
+          tooltip: "CalendarView.chipTip(item.days[2], 1)"
+          visible: "item.days[2].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip22
+        type: Text
+        name: chip22
+        width: 80
+        height: 15
+        tabIndex: 76
+        parent: c_day2
+        handlers:
+          Click: chipClick22
+        binds:
+          background: "CalendarView.chipFill(item.days[2], 2)"
+          foreground: "CalendarView.chipInk(item.days[2], 2)"
+          text: "CalendarView.chipLabel(item.days[2], 2)"
+          tooltip: "CalendarView.chipTip(item.days[2], 2)"
+          visible: "item.days[2].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more2
+        type: Text
+        name: more2
+        width: 80
+        height: 14
+        tabIndex: 77
+        parent: c_day2
+        handlers:
+          Click: moreClick2
+        binds:
+          text: "item.days[2].moreLabel"
+          visible: "item.days[2].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day3
+        type: Box
+        name: day3
+        width: 88
+        height: 72
+        tabIndex: 78
+        parent: c_week
+        handlers:
+          Click: dayClick3
+        binds:
+          background: "CalendarView.dayFill(item.days[3])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum3
+        type: Text
+        name: dayNumber3
+        width: 80
+        height: 16
+        tabIndex: 79
+        parent: c_day3
+        binds:
+          font: "CalendarView.dayFont(item.days[3])"
+          foreground: "CalendarView.dayInk(item.days[3])"
+          text: "item.days[3].label"
+          tooltip: "item.days[3].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip30
+        type: Text
+        name: chip30
+        width: 80
+        height: 15
+        tabIndex: 80
+        parent: c_day3
+        handlers:
+          Click: chipClick30
+        binds:
+          background: "CalendarView.chipFill(item.days[3], 0)"
+          foreground: "CalendarView.chipInk(item.days[3], 0)"
+          text: "CalendarView.chipLabel(item.days[3], 0)"
+          tooltip: "CalendarView.chipTip(item.days[3], 0)"
+          visible: "item.days[3].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip31
+        type: Text
+        name: chip31
+        width: 80
+        height: 15
+        tabIndex: 81
+        parent: c_day3
+        handlers:
+          Click: chipClick31
+        binds:
+          background: "CalendarView.chipFill(item.days[3], 1)"
+          foreground: "CalendarView.chipInk(item.days[3], 1)"
+          text: "CalendarView.chipLabel(item.days[3], 1)"
+          tooltip: "CalendarView.chipTip(item.days[3], 1)"
+          visible: "item.days[3].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip32
+        type: Text
+        name: chip32
+        width: 80
+        height: 15
+        tabIndex: 82
+        parent: c_day3
+        handlers:
+          Click: chipClick32
+        binds:
+          background: "CalendarView.chipFill(item.days[3], 2)"
+          foreground: "CalendarView.chipInk(item.days[3], 2)"
+          text: "CalendarView.chipLabel(item.days[3], 2)"
+          tooltip: "CalendarView.chipTip(item.days[3], 2)"
+          visible: "item.days[3].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more3
+        type: Text
+        name: more3
+        width: 80
+        height: 14
+        tabIndex: 83
+        parent: c_day3
+        handlers:
+          Click: moreClick3
+        binds:
+          text: "item.days[3].moreLabel"
+          visible: "item.days[3].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day4
+        type: Box
+        name: day4
+        width: 88
+        height: 72
+        tabIndex: 84
+        parent: c_week
+        handlers:
+          Click: dayClick4
+        binds:
+          background: "CalendarView.dayFill(item.days[4])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum4
+        type: Text
+        name: dayNumber4
+        width: 80
+        height: 16
+        tabIndex: 85
+        parent: c_day4
+        binds:
+          font: "CalendarView.dayFont(item.days[4])"
+          foreground: "CalendarView.dayInk(item.days[4])"
+          text: "item.days[4].label"
+          tooltip: "item.days[4].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip40
+        type: Text
+        name: chip40
+        width: 80
+        height: 15
+        tabIndex: 86
+        parent: c_day4
+        handlers:
+          Click: chipClick40
+        binds:
+          background: "CalendarView.chipFill(item.days[4], 0)"
+          foreground: "CalendarView.chipInk(item.days[4], 0)"
+          text: "CalendarView.chipLabel(item.days[4], 0)"
+          tooltip: "CalendarView.chipTip(item.days[4], 0)"
+          visible: "item.days[4].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip41
+        type: Text
+        name: chip41
+        width: 80
+        height: 15
+        tabIndex: 87
+        parent: c_day4
+        handlers:
+          Click: chipClick41
+        binds:
+          background: "CalendarView.chipFill(item.days[4], 1)"
+          foreground: "CalendarView.chipInk(item.days[4], 1)"
+          text: "CalendarView.chipLabel(item.days[4], 1)"
+          tooltip: "CalendarView.chipTip(item.days[4], 1)"
+          visible: "item.days[4].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip42
+        type: Text
+        name: chip42
+        width: 80
+        height: 15
+        tabIndex: 88
+        parent: c_day4
+        handlers:
+          Click: chipClick42
+        binds:
+          background: "CalendarView.chipFill(item.days[4], 2)"
+          foreground: "CalendarView.chipInk(item.days[4], 2)"
+          text: "CalendarView.chipLabel(item.days[4], 2)"
+          tooltip: "CalendarView.chipTip(item.days[4], 2)"
+          visible: "item.days[4].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more4
+        type: Text
+        name: more4
+        width: 80
+        height: 14
+        tabIndex: 89
+        parent: c_day4
+        handlers:
+          Click: moreClick4
+        binds:
+          text: "item.days[4].moreLabel"
+          visible: "item.days[4].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day5
+        type: Box
+        name: day5
+        width: 88
+        height: 72
+        tabIndex: 90
+        parent: c_week
+        handlers:
+          Click: dayClick5
+        binds:
+          background: "CalendarView.dayFill(item.days[5])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum5
+        type: Text
+        name: dayNumber5
+        width: 80
+        height: 16
+        tabIndex: 91
+        parent: c_day5
+        binds:
+          font: "CalendarView.dayFont(item.days[5])"
+          foreground: "CalendarView.dayInk(item.days[5])"
+          text: "item.days[5].label"
+          tooltip: "item.days[5].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip50
+        type: Text
+        name: chip50
+        width: 80
+        height: 15
+        tabIndex: 92
+        parent: c_day5
+        handlers:
+          Click: chipClick50
+        binds:
+          background: "CalendarView.chipFill(item.days[5], 0)"
+          foreground: "CalendarView.chipInk(item.days[5], 0)"
+          text: "CalendarView.chipLabel(item.days[5], 0)"
+          tooltip: "CalendarView.chipTip(item.days[5], 0)"
+          visible: "item.days[5].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip51
+        type: Text
+        name: chip51
+        width: 80
+        height: 15
+        tabIndex: 93
+        parent: c_day5
+        handlers:
+          Click: chipClick51
+        binds:
+          background: "CalendarView.chipFill(item.days[5], 1)"
+          foreground: "CalendarView.chipInk(item.days[5], 1)"
+          text: "CalendarView.chipLabel(item.days[5], 1)"
+          tooltip: "CalendarView.chipTip(item.days[5], 1)"
+          visible: "item.days[5].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip52
+        type: Text
+        name: chip52
+        width: 80
+        height: 15
+        tabIndex: 94
+        parent: c_day5
+        handlers:
+          Click: chipClick52
+        binds:
+          background: "CalendarView.chipFill(item.days[5], 2)"
+          foreground: "CalendarView.chipInk(item.days[5], 2)"
+          text: "CalendarView.chipLabel(item.days[5], 2)"
+          tooltip: "CalendarView.chipTip(item.days[5], 2)"
+          visible: "item.days[5].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more5
+        type: Text
+        name: more5
+        width: 80
+        height: 14
+        tabIndex: 95
+        parent: c_day5
+        handlers:
+          Click: moreClick5
+        binds:
+          text: "item.days[5].moreLabel"
+          visible: "item.days[5].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_day6
+        type: Box
+        name: day6
+        width: 88
+        height: 72
+        tabIndex: 96
+        parent: c_week
+        handlers:
+          Click: dayClick6
+        binds:
+          background: "CalendarView.dayFill(item.days[6])"
+        props:
+          borderColor: "foreground@0.12"
+          borderEdges: "right"
+          bordered: true
+          flow: "column"
+          gap: 1
+          heightSizing: "fill"
+          padding: "2 3"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_dayNum6
+        type: Text
+        name: dayNumber6
+        width: 80
+        height: 16
+        tabIndex: 97
+        parent: c_day6
+        binds:
+          font: "CalendarView.dayFont(item.days[6])"
+          foreground: "CalendarView.dayInk(item.days[6])"
+          text: "item.days[6].label"
+          tooltip: "item.days[6].tooltip"
+        props:
+          textAlign: "right"
+          widthSizing: "fill"
+      - id: c_chip60
+        type: Text
+        name: chip60
+        width: 80
+        height: 15
+        tabIndex: 98
+        parent: c_day6
+        handlers:
+          Click: chipClick60
+        binds:
+          background: "CalendarView.chipFill(item.days[6], 0)"
+          foreground: "CalendarView.chipInk(item.days[6], 0)"
+          text: "CalendarView.chipLabel(item.days[6], 0)"
+          tooltip: "CalendarView.chipTip(item.days[6], 0)"
+          visible: "item.days[6].chips.count > 0"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip61
+        type: Text
+        name: chip61
+        width: 80
+        height: 15
+        tabIndex: 99
+        parent: c_day6
+        handlers:
+          Click: chipClick61
+        binds:
+          background: "CalendarView.chipFill(item.days[6], 1)"
+          foreground: "CalendarView.chipInk(item.days[6], 1)"
+          text: "CalendarView.chipLabel(item.days[6], 1)"
+          tooltip: "CalendarView.chipTip(item.days[6], 1)"
+          visible: "item.days[6].chips.count > 1"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_chip62
+        type: Text
+        name: chip62
+        width: 80
+        height: 15
+        tabIndex: 100
+        parent: c_day6
+        handlers:
+          Click: chipClick62
+        binds:
+          background: "CalendarView.chipFill(item.days[6], 2)"
+          foreground: "CalendarView.chipInk(item.days[6], 2)"
+          text: "CalendarView.chipLabel(item.days[6], 2)"
+          tooltip: "CalendarView.chipTip(item.days[6], 2)"
+          visible: "item.days[6].chips.count > 2"
+        props:
+          cursor: "pointer"
+          ellipsis: true
+          font: "default 11px"
+          nowrap: true
+          padding: "0 3"
+          rounded: 2
+          widthSizing: "fill"
+      - id: c_more6
+        type: Text
+        name: more6
+        width: 80
+        height: 14
+        tabIndex: 101
+        parent: c_day6
+        handlers:
+          Click: moreClick6
+        binds:
+          text: "item.days[6].moreLabel"
+          visible: "item.days[6].more > 0"
+        props:
+          cursor: "pointer"
+          font: "default 11px"
+          foreground: "accent"
+          padding: "0 3"
+      - id: c_time
+        type: Box
+        name: timelineView
+        width: 620
+        height: 460
+        tabIndex: 102
+        parent: c_center
+        binds:
+          visible: "view.value == \"week\" || view.value == \"day\""
+        props:
+          flow: "column"
+          heightSizing: "fill"
+          scrolling: "horizontal"
+          widthSizing: "fill"
+      - id: c_colHead
+        type: Box
+        name: columnHead
+        width: 620
+        height: 20
+        tabIndex: 103
+        parent: c_time
+        props:
+          borderColor: "foreground@0.15"
+          borderEdges: "bottom"
+          bordered: true
+          flow: "row"
+          widthSizing: "fill"
+      - id: c_gutter
+        type: Box
+        name: gutter
+        width: 44
+        height: 20
+        tabIndex: 104
+        parent: c_colHead
+      - id: c_col0
+        type: Text
+        name: column0
+        width: 82
+        height: 20
+        tabIndex: 105
+        parent: c_colHead
+        handlers:
+          Click: columnClick0
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 0)"
+          foreground: "CalendarView.columnInk(timeline.value, 0)"
+          text: "CalendarView.columnLabel(timeline.value, 0)"
+          visible: "CalendarView.hasColumn(timeline.value, 0)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col1
+        type: Text
+        name: column1
+        width: 82
+        height: 20
+        tabIndex: 106
+        parent: c_colHead
+        handlers:
+          Click: columnClick1
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 1)"
+          foreground: "CalendarView.columnInk(timeline.value, 1)"
+          text: "CalendarView.columnLabel(timeline.value, 1)"
+          visible: "CalendarView.hasColumn(timeline.value, 1)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col2
+        type: Text
+        name: column2
+        width: 82
+        height: 20
+        tabIndex: 107
+        parent: c_colHead
+        handlers:
+          Click: columnClick2
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 2)"
+          foreground: "CalendarView.columnInk(timeline.value, 2)"
+          text: "CalendarView.columnLabel(timeline.value, 2)"
+          visible: "CalendarView.hasColumn(timeline.value, 2)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col3
+        type: Text
+        name: column3
+        width: 82
+        height: 20
+        tabIndex: 108
+        parent: c_colHead
+        handlers:
+          Click: columnClick3
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 3)"
+          foreground: "CalendarView.columnInk(timeline.value, 3)"
+          text: "CalendarView.columnLabel(timeline.value, 3)"
+          visible: "CalendarView.hasColumn(timeline.value, 3)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col4
+        type: Text
+        name: column4
+        width: 82
+        height: 20
+        tabIndex: 109
+        parent: c_colHead
+        handlers:
+          Click: columnClick4
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 4)"
+          foreground: "CalendarView.columnInk(timeline.value, 4)"
+          text: "CalendarView.columnLabel(timeline.value, 4)"
+          visible: "CalendarView.hasColumn(timeline.value, 4)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col5
+        type: Text
+        name: column5
+        width: 82
+        height: 20
+        tabIndex: 110
+        parent: c_colHead
+        handlers:
+          Click: columnClick5
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 5)"
+          foreground: "CalendarView.columnInk(timeline.value, 5)"
+          text: "CalendarView.columnLabel(timeline.value, 5)"
+          visible: "CalendarView.hasColumn(timeline.value, 5)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_col6
+        type: Text
+        name: column6
+        width: 82
+        height: 20
+        tabIndex: 111
+        parent: c_colHead
+        handlers:
+          Click: columnClick6
+        binds:
+          font: "CalendarView.columnFont(timeline.value, 6)"
+          foreground: "CalendarView.columnInk(timeline.value, 6)"
+          text: "CalendarView.columnLabel(timeline.value, 6)"
+          visible: "CalendarView.hasColumn(timeline.value, 6)"
+        props:
+          cursor: "pointer"
+          padding: "2 0"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: c_allDay
+        type: Canvas
+        name: allDayStrip
+        width: 620
+        height: 40
+        tabIndex: 112
+        parent: c_time
+        handlers:
+          Click: allDayClick
+          Paint: allDayPaint
+        binds:
+          visible: "timeline.value != null && timeline.value.anyAllDay"
+        props:
+          ariaLabel: "All-day events"
+          widthSizing: "fill"
+      - id: c_hoursPane
+        type: Box
+        name: hoursPane
+        width: 620
+        height: 400
+        tabIndex: 113
+        parent: c_time
+        props:
+          flow: "column"
+          heightSizing: "fill"
+          scrolling: "both"
+          widthSizing: "fill"
+      - id: c_hours
+        type: Canvas
+        name: hours
+        width: 620
+        height: 720
+        tabIndex: 114
+        parent: c_hoursPane
+        handlers:
+          Click: hoursClick
+          Paint: hoursPaint
+        props:
+          ariaLabel: "Timed events, by hour"
+          widthSizing: "fill"
+      - id: c_agenda
+        type: ListView
+        name: agendaList
+        width: 620
+        height: 460
+        tabIndex: 115
+        parent: c_center
+        handlers:
+          ItemDoubleClick: agendaOpened
+        binds:
+          items: "agendaRows"
+          selected:
+            formula: "agendaPick"
+            twoWay: true
+          visible: "view.value == \"agenda\""
+        props:
+          bordered: false
+          empty: "No events in the next 90 days."
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: c_agRow
+        type: Box
+        name: agendaRow
+        width: 620
+        height: 22
+        tabIndex: 116
+        parent: c_agenda
+        props:
+          flow: "row"
+          gap: 8
+          items: "center"
+          padding: "2 10"
+          widthSizing: "fill"
+      - id: c_agSwatch
+        type: Box
+        name: agendaSwatch
+        width: 8
+        height: 8
+        tabIndex: 117
+        parent: c_agRow
+        binds:
+          background: "CalendarView.agendaColor(item)"
+          visible: "item.chip != null"
+        props:
+          rounded: 4
+      - id: c_agLabel
+        type: Text
+        name: agendaLabel
+        width: 160
+        height: 18
+        tabIndex: 118
+        parent: c_agRow
+        binds:
+          font: "CalendarView.agendaFont(item)"
+          foreground: "CalendarView.agendaInk(item)"
+          text: "item.label"
+        props:
+          nowrap: true
+          widthSizing: "hug"
+      - id: c_agDetail
+        type: Text
+        name: agendaDetail
+        width: 400
+        height: 18
+        tabIndex: 119
+        parent: c_agRow
+        binds:
+          text: "item.detail"
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: "fill"
+      - id: c_status
+        type: StatusBar
+        name: statusBar
+        width: 820
+        height: 26
+        tabIndex: 120
+        parent: c_root
+        props:
+          widthSizing: "fill"
+      - id: c_statusText
+        type: Text
+        name: statusText
+        width: 600
+        height: 20
+        tabIndex: 121
+        parent: c_status
+        binds:
+          text: "CalendarView.status(todayCount.value)"
+        props:
+          foreground: "foreground@0.7"
+          widthSizing: "fill"
+      - id: c_panelsButton
+        type: Button
+        name: panelsButton
+        width: 28
+        height: 22
+        tabIndex: 122
+        parent: c_status
+        props:
+          iconName: "sidebar"
+          look: "tool"
+          text: ""
+          tooltip: "Panels"
+    tray:
+      - id: t_view
+        kind: Signal
+        name: view
+        type: String
+        value: "\"month\""
+      - id: t_focus
+        kind: Signal
+        name: focus
+        type: Num
+        value: "0"
+      - id: t_selected
+        kind: Signal
+        name: selected
+        type: Num
+        value: "0"
+      - id: t_miniMonth
+        kind: Signal
+        name: miniMonth
+        type: Num
+        value: "0"
+      - id: t_title
+        kind: Signal
+        name: title
+        type: String
+        value: "\"\""
+      - id: t_miniTitle
+        kind: Signal
+        name: miniTitle
+        type: String
+        value: "\"\""
+      - id: t_initials
+        kind: Signal
+        name: initials
+        type: List(of String)
+        value: "[]"
+      - id: t_weekdays
+        kind: Signal
+        name: weekdays
+        type: List(of String)
+        value: "[]"
+      - id: t_weeks
+        kind: Signal
+        name: weeks
+        type: List(of CalendarWeek)
+        value: "[]"
+      - id: t_miniWeeks
+        kind: Signal
+        name: miniWeeks
+        type: List(of CalendarWeek)
+        value: "[]"
+      - id: t_timeline
+        kind: Signal
+        name: timeline
+        type: CalendarTimeline or Null
+        value: "null"
+      - id: t_agendaRows
+        kind: Signal
+        name: agendaRows
+        type: List(of CalendarAgendaRow)
+        value: "[]"
+      - id: t_agendaPick
+        kind: Signal
+        name: agendaPick
+        type: CalendarAgendaRow or Null
+        value: "null"
+      - id: t_calendars
+        kind: Signal
+        name: calendars
+        type: List(of CalendarInfo)
+        value: "[]"
+      - id: t_pickedCalendar
+        kind: Signal
+        name: pickedCalendar
+        type: CalendarInfo or Null
+        value: "null"
+      - id: t_actions
+        kind: Signal
+        name: actions
+        type: CalendarActions or Null
+        value: "null"
+      - id: t_hidden
+        kind: Signal
+        name: hidden
+        type: List(of String)
+        value: "[]"
+      - id: t_categories
+        kind: Signal
+        name: categories
+        type: List(of CalendarCategory)
+        value: "[]"
+      - id: t_shownCategories
+        kind: Signal
+        name: shownCategories
+        type: List(of String)
+        value: "[]"
+      - id: t_todayCount
+        kind: Signal
+        name: todayCount
+        type: Num
+        value: "0"
+      - id: t_availability
+        kind: Signal
+        name: availability
+        type: String
+        value: "\"met\""
+      - id: t_clock
+        kind: Timer
+        name: clock
+        props:
+          interval: 60000
+          enabled: true
+        handlers:
+          Tick: clockTick
+    commands:
+      - id: m_new
+        name: newEvent
+        text: New Event…
+        icon: plus
+        group: Event
+        shortcut: mod+n
+        handler: newEventRun
+      - id: m_today
+        name: today
+        text: Today
+        icon: calendar
+        group: Go
+        handler: todayRun
+      - id: m_previous
+        name: previous
+        text: Previous
+        icon: chevron-left
+        group: Go
+        shortcut: mod+arrowleft
+        handler: previousRun
+      - id: m_next
+        name: next
+        text: Next
+        icon: chevron-right
+        group: Go
+        shortcut: mod+arrowright
+        handler: nextRun
+      - id: m_month
+        name: viewMonth
+        text: Month
+        icon: calendar-2
+        group: View
+        shortcut: mod+1
+        handler: viewMonthRun
+        binds:
+          checked: view.value == "month"
+      - id: m_week
+        name: viewWeek
+        text: Week
+        icon: calendar-weeks
+        group: View
+        shortcut: mod+2
+        handler: viewWeekRun
+        binds:
+          checked: view.value == "week"
+      - id: m_day
+        name: viewDay
+        text: Day
+        icon: calendar-text
+        group: View
+        shortcut: mod+3
+        handler: viewDayRun
+        binds:
+          checked: view.value == "day"
+      - id: m_agenda
+        name: viewAgenda
+        text: Agenda
+        icon: list-box
+        group: View
+        shortcut: mod+4
+        handler: viewAgendaRun
+        binds:
+          checked: view.value == "agenda"
+      - id: m_newCalendar
+        name: newCalendar
+        text: New Calendar…
+        icon: plus
+        group: Calendar
+        handler: newCalendarRun
+      - id: m_shareCalendar
+        name: shareCalendar
+        text: Share Calendar…
+        icon: users
+        group: Calendar
+        handler: calShareRun
+        binds:
+          enabled: actions.value != null && actions.value.share
+      - id: m_calRefresh
+        name: refreshCalendar
+        text: Refresh
+        icon: reload
+        group: Calendar
+        handler: calRefreshRun
+        binds:
+          visible: actions.value != null && actions.value.refresh
+      - id: m_calUnsubscribe
+        name: unsubscribeCalendar
+        text: Unsubscribe…
+        icon: trash
+        group: Calendar
+        handler: calUnsubscribeRun
+        binds:
+          visible: actions.value != null && actions.value.unsubscribe
+      - id: m_calCopyLink
+        name: copyInviteLink
+        text: Copy Invite Link
+        icon: link
+        group: Calendar
+        handler: calCopyLinkRun
+        binds:
+          visible: actions.value != null && actions.value.copyLink
+      - id: m_calPublish
+        name: publishCalendar
+        text: Publish to Neighbors…
+        icon: upload
+        group: Calendar
+        handler: calPublishRun
+        binds:
+          visible: actions.value != null && actions.value.publish
+      - id: m_calStopPublishing
+        name: stopPublishing
+        text: Stop Publishing
+        icon: upload
+        group: Calendar
+        handler: calStopPublishingRun
+        binds:
+          visible: actions.value != null && actions.value.stopPublishing
+      - id: m_calColor
+        name: colorCalendar
+        text: Color…
+        icon: colors-swatch
+        group: Calendar
+        handler: calColorRun
+        binds:
+          visible: actions.value != null && actions.value.color
+      - id: m_calRename
+        name: renameCalendar
+        text: Rename…
+        icon: pencil
+        group: Calendar
+        handler: calRenameRun
+        binds:
+          visible: actions.value != null && actions.value.rename
+      - id: m_calStopSharing
+        name: stopSharing
+        text: Stop Sharing
+        icon: close
+        group: Calendar
+        handler: calStopSharingRun
+        binds:
+          visible: actions.value != null && actions.value.stopSharing
+      - id: m_calLeave
+        name: leaveCalendar
+        text: Leave…
+        icon: logout
+        group: Calendar
+        handler: calLeaveRun
+        binds:
+          visible: actions.value != null && actions.value.leave
+      - id: m_availNobody
+        name: availabilityNobody
+        text: Nobody Sees When I'm Free
+        group: Availability
+        handler: availNobodyRun
+        binds:
+          checked: availability.value == "nobody"
+      - id: m_availMet
+        name: availabilityMet
+        text: Buddies and People I've Met See When I'm Free
+        group: Availability
+        handler: availMetRun
+        binds:
+          checked: availability.value == "met"
+      - id: m_availAnyone
+        name: availabilityAnyone
+        text: Anyone Sees When I'm Free
+        group: Availability
+        handler: availAnyoneRun
+        binds:
+          checked: availability.value == "anyone"
+    titleCommands:
+      - newCalendar
+      - shareCalendar
+    toolbar:
+      entries:
+        - today
+        - newEvent
+    popups:
+      - id: p_calendar
+        name: calendarPopup
+        items:
+          - refreshCalendar
+          - unsubscribeCalendar
+          - shareCalendar
+          - copyInviteLink
+          - publishCalendar
+          - stopPublishing
+          - colorCalendar
+          - renameCalendar
+          - stopSharing
+          - leaveCalendar
+    code: |
+      import "gui/bars" for SegmentedChangeEvent
+      import "gui/commands" for CommandRunEvent
+      import "gui/lists" for ListView, ListViewItemDoubleClickEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/toolkit" for Box, Button, Checkbox, CheckControlChangeEvent, MouseSample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
+      import "lib/calendar" for Calendar, CalendarActions, CalendarAgendaRow, CalendarCategory, CalendarChange, CalendarChip, CalendarDay, CalendarInfo, CalendarTimeline, CalendarWeek
+      import "std/signal" for Signal
+      import "std/time" for Time
+      import "std/timers" for Timer, TimerTickEvent
+      import "system/clipboard" for Clipboard
+      import "system/dialog" for Dialog
+      import "system/program" for FileActionEvent, Program
+      import "system/screen" for Screen
+      import "system/scripting/bus" for Bus
+      import "system/tray" for Tray
+
+      // The calendar: the views are formulas over the tray's cells (the
+      // view, the day in focus, the month's weeks, the timeline, the
+      // agenda), which the calendar service fills ready to bind. Its change
+      // events read them again. Closing the window keeps Calendar in the
+      // tray, where the service keeps answering invitations and reminding.
+      class CalendarWindow is Window {
+        _stops as List(of Fn)
+        _gone as Bool
+        _hoursWidth as Num
+        _stripWidth as Num
+
+        formLoad(e as WindowLoadEvent) {
+          _gone = false
+          _stops = []
+          _hoursWidth = 1
+          _stripWidth = 1
+          var now = Time.now()
+          selected.set(Calendar.dayOf(now))
+          focus.set(Calendar.dayOf(now))
+          miniMonth.set(Calendar.monthOf(now))
+          // A phone opens on today, one day at a time, as native Calendar did.
+          if (Screen.mobile()) view.set("day")
+          initials.set(Calendar.weekdayInitials())
+          weekdays.set(Calendar.weekdayNames())
+          var all = Calendar.categories()
+          categories.set(all)
+          shownCategories.set(all.map {|c| c.key }.toList)
+          availability.set(Cal.book.availability())
+          dock.configurePanel({"id": "Calendars", "title": "Calendars", "icon": "calendar", "minWidth": 160})
+          dock.floating()
+          panelsButton.menu(dock.viewMenu())
+          Tray.add({"id": "calendar", "icon": "px-calendar-2", "label": "Calendar"})
+          Tray.onClick("calendar") {|click| toggle_() }
+          Cal.book.onChange {|change|
+            if (!_gone) changed_(change)
+          }
+          readCalendars_()
+          _stops.add(Signal.effect {
+            view.value
+            focus.value
+            selected.value
+            hidden.value
+            shownCategories.value
+            Signal.untrack { show_() }
+          })
+          _stops.add(Signal.effect {
+            miniMonth.value
+            selected.value
+            hidden.value
+            shownCategories.value
+            Signal.untrack { showMini_() }
+          })
+          _stops.add(Signal.effect {
+            var n = todayCount.value
+            Signal.untrack { Tray.update("calendar", {"attention": n > 0, "label": CalendarView.trayLabel(n)}) }
+          })
+          _stops.add(Signal.effect {
+            timeline.value
+            Signal.untrack {
+              hours.refresh()
+              allDayStrip.refresh()
+            }
+          })
+          _stops.add(Signal.effect {
+            var picked = pickedCalendar.value
+            Signal.untrack { actions.set(picked == null ? null : Cal.book.actions(picked.id)) }
+          })
+          Program.onFileAction {|action| fileAction_(action) }
+          Program.onUrl {|url| join_(url.url) }
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          _gone = true
+          for (stop in _stops) stop.call()
+          Tray.remove("calendar")
+        }
+
+        clockTick(e as TimerTickEvent(of Timer)) {
+          todayCount.set(Cal.book.todayCount())
+          if (view.value == "week" || view.value == "day") show_()
+        }
+
+        // ── Going places ──────────────────────────────────────────────────
+        newEventRun(e as CommandRunEvent) { EventWindow.create(selected.value) }
+        todayRun(e as CommandRunEvent) { pick_(Calendar.dayOf(Time.now())) }
+        previousRun(e as CommandRunEvent) { step_(-1) }
+        nextRun(e as CommandRunEvent) { step_(1) }
+        viewMonthRun(e as CommandRunEvent) { view.set("month") }
+        viewWeekRun(e as CommandRunEvent) { view.set("week") }
+        viewDayRun(e as CommandRunEvent) { view.set("day") }
+        viewAgendaRun(e as CommandRunEvent) { view.set("agenda") }
+        viewTabsChanged(e as SegmentedChangeEvent) { view.set(CalendarView.viewName(e.value)) }
+        periodPrevClick(e as PressSample(of Button)) { step_(-1) }
+        periodNextClick(e as PressSample(of Button)) { step_(1) }
+        newCalendarClick(e as PressSample(of Button)) { newCalendar_() }
+        miniPrevClick(e as PressSample(of Button)) { miniMonth.set(Calendar.stepMonth(miniMonth.value, -1)) }
+        miniNextClick(e as PressSample(of Button)) { miniMonth.set(Calendar.stepMonth(miniMonth.value, 1)) }
+
+        step_(delta as Num) {
+          var next = Calendar.step(view.value, focus.value, delta)
+          focus.set(next)
+          if (view.value != "month") selected.set(next)
+          miniMonth.set(Calendar.monthOf(next))
+        }
+
+        pick_(day as Num) {
+          selected.set(day)
+          focus.set(day)
+          miniMonth.set(Calendar.monthOf(day))
+        }
+
+        showDay_(day as Num) {
+          pick_(day)
+          view.set("day")
+        }
+
+        showColumn_(k as Num) {
+          var t = timeline.value
+          if (t != null && k < t.columns.count) showDay_(t.columns[k].start)
+        }
+
+        // A day is picked by a click; a double-click makes an event on it.
+        dayPressed_(e as PressSample(of Box), day as CalendarDay) {
+          if (e.clickCount >= 2) {
+            EventWindow.create(day.start)
+          } else {
+            pick_(day.start)
+          }
+        }
+
+        chipPressed_(day as CalendarDay, j as Num) {
+          var chip = CalendarView.chip(day, j)
+          if (chip != null) open_(chip)
+        }
+
+        open_(chip as CalendarChip) { EventWindow.edit(chip.eventId, chip.occurrence, chip.start, chip.end) }
+
+        dayClick0(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[0]) }
+        dayClick1(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[1]) }
+        dayClick2(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[2]) }
+        dayClick3(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[3]) }
+        dayClick4(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[4]) }
+        dayClick5(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[5]) }
+        dayClick6(e as PressSample(of Box), item as CalendarWeek, index as Num) { dayPressed_(e, item.days[6]) }
+        chipClick00(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 0) }
+        chipClick01(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 1) }
+        chipClick02(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[0], 2) }
+        chipClick10(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 0) }
+        chipClick11(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 1) }
+        chipClick12(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[1], 2) }
+        chipClick20(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 0) }
+        chipClick21(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 1) }
+        chipClick22(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[2], 2) }
+        chipClick30(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 0) }
+        chipClick31(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 1) }
+        chipClick32(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[3], 2) }
+        chipClick40(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 0) }
+        chipClick41(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 1) }
+        chipClick42(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[4], 2) }
+        chipClick50(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 0) }
+        chipClick51(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 1) }
+        chipClick52(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[5], 2) }
+        chipClick60(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 0) }
+        chipClick61(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 1) }
+        chipClick62(e as PressSample(of Text), item as CalendarWeek, index as Num) { chipPressed_(item.days[6], 2) }
+        moreClick0(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[0].start) }
+        moreClick1(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[1].start) }
+        moreClick2(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[2].start) }
+        moreClick3(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[3].start) }
+        moreClick4(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[4].start) }
+        moreClick5(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[5].start) }
+        moreClick6(e as PressSample(of Text), item as CalendarWeek, index as Num) { showDay_(item.days[6].start) }
+        miniDayClick0(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[0].start) }
+        miniDayClick1(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[1].start) }
+        miniDayClick2(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[2].start) }
+        miniDayClick3(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[3].start) }
+        miniDayClick4(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[4].start) }
+        miniDayClick5(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[5].start) }
+        miniDayClick6(e as PressSample(of Text), item as CalendarWeek, index as Num) { pick_(item.days[6].start) }
+        columnClick0(e as PressSample(of Text)) { showColumn_(0) }
+        columnClick1(e as PressSample(of Text)) { showColumn_(1) }
+        columnClick2(e as PressSample(of Text)) { showColumn_(2) }
+        columnClick3(e as PressSample(of Text)) { showColumn_(3) }
+        columnClick4(e as PressSample(of Text)) { showColumn_(4) }
+        columnClick5(e as PressSample(of Text)) { showColumn_(5) }
+        columnClick6(e as PressSample(of Text)) { showColumn_(6) }
+
+        agendaOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
+          var row = agendaPick.value
+          if (row == null) return
+          var chip = row.chip
+          if (chip != null) open_(chip)
+        }
+
+        // ── The timeline ──────────────────────────────────────────────────
+        hoursPaint(e as CanvasPaintEvent(of Canvas)) {
+          _hoursWidth = e.painter.width
+          TimelinePaint.hours(e.painter, timeline.value)
+        }
+
+        allDayPaint(e as CanvasPaintEvent(of Canvas)) {
+          _stripWidth = e.painter.width
+          TimelinePaint.allDay(e.painter, timeline.value)
+        }
+
+        // A click on a block opens its event; a double-click elsewhere makes
+        // one at that half hour.
+        hoursClick(e as PressSample(of Canvas)) {
+          var t = timeline.value
+          if (t == null) return
+          var x = e.clientX - e.bounds.left
+          var y = e.clientY - e.bounds.top
+          var chip = TimelinePaint.blockAt(t, _hoursWidth, x, y)
+          if (chip != null) {
+            open_(chip)
+            return
+          }
+          if (e.clickCount < 2) return
+          var column = TimelinePaint.columnAt(t, _hoursWidth, x)
+          if (column >= 0) EventWindow.create(Calendar.hourAt(t.columns[column].start, y))
+        }
+
+        allDayClick(e as PressSample(of Canvas)) {
+          var t = timeline.value
+          if (t == null) return
+          var x = e.clientX - e.bounds.left
+          var y = e.clientY - e.bounds.top
+          var column = TimelinePaint.columnAt(t, _stripWidth, x)
+          if (column < 0) return
+          var chip = TimelinePaint.allDayAt(t, column, y)
+          if (chip != null) {
+            open_(chip)
+          } else if (t.columns[column].moreAllDay > 0) {
+            showDay_(t.columns[column].start)
+          }
+        }
+
+        // ── The calendars ─────────────────────────────────────────────────
+        calendarShownChanged(e as CheckControlChangeEvent(of Checkbox), item as CalendarInfo, index as Num) {
+          Cal.book.setCalendarVisible(item.id, e.checked)
+          hidden.set(Cal.book.hiddenCalendars())
+        }
+
+        categoryShownChanged(e as CheckControlChangeEvent(of Checkbox), item as CalendarCategory, index as Num) {
+          shownCategories.set(CalendarView.toggled(shownCategories.value, item.key, e.checked))
+        }
+
+        calendarPressed(e as MouseSample(of Box), item as CalendarInfo, index as Num) {
+          if (e.button != "right") return
+          pickedCalendar.set(item)
+          actions.set(Cal.book.actions(item.id))
+          this.popupMenu(calendarPopup)
+        }
+
+        newCalendarRun(e as CommandRunEvent) { newCalendar_() }
+
+        newCalendar_() {
+          var name = Dialog.prompt("Name this calendar:", {"title": "New Calendar", "okLabel": "Create"})
+          if (name != null && name.trim() != "") attempt_ { Cal.book.createCalendar(name) }
+        }
+
+        calShareRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null || info.kind == "mine" || info.kind == "pending" || info.kind == "subscription") {
+            Dialog.alert("Choose a calendar other than My Calendar to share.", {"title": "Share Calendar"})
+            return
+          }
+          if (!confirmPublishedShare_(info)) return
+          var keys as List(of String) or Null = Windows.ShareCalendar.showDialog(info.id)
+          if (keys == null || keys.count == 0) return
+          attempt_ { Cal.book.share(info.id, keys) }
+        }
+
+        calCopyLinkRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null || !confirmPublishedShare_(info)) return
+          attempt_ { Clipboard.write(Cal.book.inviteLink(info.id)) }
+        }
+
+        calRefreshRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info != null) attempt_ { Cal.book.refresh(info.id) }
+        }
+
+        calUnsubscribeRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          if (!Dialog.confirm("Unsubscribe from %(info.name)? The cached calendar will move to Trash.", {"title": "Unsubscribe", "okLabel": "Unsubscribe"})) return
+          attempt_ { Cal.book.unsubscribe(info.id) }
+        }
+
+        calPublishRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          var choice as PublishChoice or Null = Windows.PublishCalendar.showDialog(info.id)
+          if (choice == null) return
+          if (Cal.book.publishState(info.id).shared && !Dialog.confirm("This calendar has other people's events. Publishing shows them to everyone on YoreNet who can see your shared folder.", {"title": "Publish shared calendar", "okLabel": "Publish"})) return
+          attempt_ {
+            var problem = Cal.book.publish(info.id, choice["busyOnly"], choice["notes"])
+            if (problem != "") Dialog.alert(problem, {"title": "Publish to Neighbors"})
+          }
+        }
+
+        calStopPublishingRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info != null) attempt_ { Cal.book.stopPublishing(info.id) }
+        }
+
+        calColorRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          var color = Dialog.pickColor(info.color)
+          if (color != null) attempt_ { Cal.book.recolorCalendar(info.id, color) }
+        }
+
+        calRenameRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          var name = Dialog.prompt("Calendar name:", {"title": "Rename Calendar", "defaultValue": info.name})
+          if (name != null && name.trim() != "") attempt_ { Cal.book.renameCalendar(info.id, name) }
+        }
+
+        calStopSharingRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          if (!Dialog.confirm("Stop sharing %(info.name)?", {"title": "Stop sharing calendar", "okLabel": "Stop Sharing"})) return
+          attempt_ {
+            Cal.book.stopSharing(info.id)
+            Dialog.alert("Sharing stopped. The calendar stays on this desktop.", {"title": "Stop sharing calendar"})
+          }
+        }
+
+        calLeaveRun(e as CommandRunEvent) {
+          var info = pickedCalendar.value
+          if (info == null) return
+          var choice = Dialog.show("Leave %(info.name)? You can keep its folder here or move it to Trash.", {"title": "Leave shared calendar", "buttons": ["Keep Local", "Move to Trash", "Cancel"]})
+          if (choice != "Keep Local" && choice != "Move to Trash") return
+          attempt_ { Cal.book.leave(info.id, choice == "Move to Trash") }
+        }
+
+        availNobodyRun(e as CommandRunEvent) { setAvailability_("nobody") }
+        availMetRun(e as CommandRunEvent) { setAvailability_("met") }
+        availAnyoneRun(e as CommandRunEvent) { setAvailability_("anyone") }
+
+        setAvailability_(audience as "nobody" or "met" or "anyone") {
+          Cal.book.setAvailability(audience)
+          availability.set(audience)
+        }
+
+        // Sharing a published calendar shows other people's events to every
+        // neighbor too.
+        confirmPublishedShare_(info as CalendarInfo) as Bool {
+          if (!info.published || info.kind == "shared") return true
+          return Dialog.confirm("This calendar is published to everyone on YoreNet who can see your shared folder. Sharing it now will also publish other people's events.", {"title": "Share published calendar", "okLabel": "Share Anyway"})
+        }
+
+        // A calendar action that may fail says why in a sheet.
+        attempt_(fn as Fn) {
+          var fiber = Fiber.new { fn.call() }
+          fiber.try()
+          if (fiber.error != null) Dialog.alert("Calendar could not complete that action: %(fiber.error)", {"title": "Calendar"})
+        }
+
+        // ── Reading the calendar ──────────────────────────────────────────
+        changed_(change as CalendarChange) {
+          readCalendars_()
+          show_()
+          showMini_()
+          Bus.emit("calendar.changed", {"kind": change.kind, "id": change.id})
+        }
+
+        readCalendars_() {
+          var list = Cal.book.calendars()
+          calendars.set(list)
+          hidden.set(Cal.book.hiddenCalendars())
+          var picked = pickedCalendar.value
+          pickedCalendar.set(picked == null ? null : CalendarView.findCalendar(list, picked.id))
+        }
+
+        show_() {
+          var filter = {"hidden": hidden.value, "categories": shownCategories.value}
+          var v = view.value
+          title.set(Calendar.periodTitle(CalendarView.viewName(v), focus.value))
+          if (v == "month") weeks.set(Cal.book.month(focus.value, selected.value, filter))
+          if (v == "week") timeline.set(Cal.book.timeline(focus.value, 7, filter))
+          if (v == "day") timeline.set(Cal.book.timeline(focus.value, 1, filter))
+          if (v == "agenda") agendaRows.set(Cal.book.agenda(focus.value, filter))
+          todayCount.set(Cal.book.todayCount())
+        }
+
+        showMini_() {
+          var filter = {"hidden": hidden.value, "categories": shownCategories.value}
+          miniTitle.set(Calendar.monthTitle(miniMonth.value))
+          miniWeeks.set(Cal.book.month(miniMonth.value, selected.value, filter))
+        }
+
+        toggle_() {
+          if (this.isShowing()) {
+            this.hide()
+          } else {
+            this.show()
+            this.activate()
+          }
+        }
+
+        // A neighbor's published calendar opened from Filer is subscribed to.
+        // A published calendar's right-click row in Neighbors.
+        fileAction_(action as FileActionEvent) {
+          this.show()
+          this.activate()
+          if (action.action == "subscribe") subscribe_(action.path)
+        }
+
+        subscribe_(path as String) {
+          var offer = Cal.book.offerFile(path)
+          if (offer.problem != "") {
+            Dialog.alert(offer.problem, {"title": "Subscribe in Calendar"})
+            return
+          }
+          if (offer.already) return
+          if (!Dialog.confirm("Subscribe to “%(offer.name)” from %(offer.from)? It stays read-only and updates when %(offer.from) changes it.", {"title": "Subscribe in Calendar", "okLabel": "Subscribe"})) return
+          attempt_ { Cal.book.subscribe(path) }
+        }
+
+        // A calendar share link (`calendar:join?…`) joins the calendar.
+        join_(url as String) {
+          var offer = Cal.book.offerLink(url)
+          if (offer.problem != "") {
+            Dialog.alert(offer.problem, {"title": "Add shared calendar"})
+            return
+          }
+          if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar"})) return
+          attempt_ {
+            var result = Cal.book.joinLink(url)
+            if (result == "already-elsewhere") Dialog.alert("This calendar is already synced outside Calendar. Move its folder into Calendar to see it.", {"title": "Already joined"})
+            if (result == "already-here") Dialog.alert("This calendar is already joined.", {"title": "Already joined"})
+          }
+          this.show()
+          this.activate()
+        }
+      }
+  - id: f_editor
+    window:
+      name: EventWindow
+      text: Event
+      width: 520
+      height: 600
+      handlers:
+        Load: formLoad
+    controls:
+      - id: e_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 520
+        height: 600
+        tabIndex: 0
+        props:
+          flow: "column"
+          gap: 0
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: e_body
+        type: Box
+        name: fields
+        width: 520
+        height: 558
+        tabIndex: 1
+        parent: e_root
+        props:
+          flow: "column"
+          gap: 6
+          heightSizing: "fill"
+          padding: "10 10 4 10"
+          scrolling: "vertical"
+          widthSizing: "fill"
+      - id: e_banner
+        type: Text
+        name: bannerText
+        width: 500
+        height: 20
+        tabIndex: 2
+        parent: e_body
+        binds:
+          text: "EditorView.banner(editor.value)"
+          visible: "EditorView.banner(editor.value) != \"\""
+        props:
+          background: "accent@0.08"
+          foreground: "foreground@0.7"
+          padding: "4 6"
+          rounded: 2
+          widthSizing: "fill"
+      - id: e_titleR
+        type: Box
+        name: titleRRow
+        width: 480
+        height: 26
+        tabIndex: 3
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_titleRCap
+        type: Text
+        name: titleRCaption
+        width: 72
+        height: 20
+        tabIndex: 4
+        parent: e_titleR
+        props:
+          foreground: "foreground@0.75"
+          text: "Title:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_title
+        type: Input
+        name: titleBox
+        width: 400
+        height: 24
+        tabIndex: 5
+        parent: e_titleR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "title"
+            twoWay: true
+        props:
+          ariaLabel: "Title"
+          placeholder: "New event"
+          widthSizing: "fill"
+      - id: e_locR
+        type: Box
+        name: locRRow
+        width: 480
+        height: 26
+        tabIndex: 6
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_locRCap
+        type: Text
+        name: locRCaption
+        width: 72
+        height: 20
+        tabIndex: 7
+        parent: e_locR
+        props:
+          foreground: "foreground@0.75"
+          text: "Location:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_loc
+        type: Input
+        name: locationBox
+        width: 400
+        height: 24
+        tabIndex: 8
+        parent: e_locR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "location"
+            twoWay: true
+        props:
+          ariaLabel: "Location"
+          widthSizing: "fill"
+      - id: e_calR
+        type: Box
+        name: calRRow
+        width: 480
+        height: 26
+        tabIndex: 9
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_calRCap
+        type: Text
+        name: calRCaption
+        width: 72
+        height: 20
+        tabIndex: 10
+        parent: e_calR
+        props:
+          foreground: "foreground@0.75"
+          text: "Calendar:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_cal
+        type: Select
+        name: calendarSelect
+        width: 200
+        height: 24
+        tabIndex: 11
+        parent: e_calR
+        binds:
+          enabled: "editable.value && people.value.count == 0"
+          items: "calendarChoices"
+          selected:
+            formula: "calendarPick"
+            twoWay: true
+        props:
+          tooltip: "The calendar the event is in"
+      - id: e_calItem
+        type: Box
+        name: calendarItem
+        width: 180
+        height: 20
+        tabIndex: 12
+        parent: e_cal
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "0 4"
+      - id: e_calSw
+        type: Box
+        name: calendarItemSwatch
+        width: 10
+        height: 10
+        tabIndex: 13
+        parent: e_calItem
+        binds:
+          background: "item.color"
+        props:
+          rounded: 2
+      - id: e_calName
+        type: Text
+        name: calendarItemName
+        width: 150
+        height: 18
+        tabIndex: 14
+        parent: e_calItem
+        binds:
+          text: "item.name"
+        props:
+          nowrap: true
+      - id: e_cat
+        type: Select
+        name: categorySelect
+        width: 150
+        height: 24
+        tabIndex: 15
+        parent: e_calR
+        binds:
+          enabled: "editable.value"
+          items: "categories"
+          selected:
+            formula: "categoryPick"
+            twoWay: true
+        props:
+          tooltip: "The event's category"
+      - id: e_catItem
+        type: Box
+        name: categoryItem
+        width: 130
+        height: 20
+        tabIndex: 16
+        parent: e_cat
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "0 4"
+      - id: e_catSw
+        type: Box
+        name: categoryItemSwatch
+        width: 10
+        height: 10
+        tabIndex: 17
+        parent: e_catItem
+        binds:
+          background: "item.color"
+        props:
+          rounded: 2
+      - id: e_catName
+        type: Text
+        name: categoryItemName
+        width: 100
+        height: 18
+        tabIndex: 18
+        parent: e_catItem
+        binds:
+          text: "item.label"
+        props:
+          nowrap: true
+      - id: e_whenR
+        type: Box
+        name: whenRRow
+        width: 480
+        height: 26
+        tabIndex: 19
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_whenRCap
+        type: Text
+        name: whenRCaption
+        width: 72
+        height: 20
+        tabIndex: 20
+        parent: e_whenR
+        props:
+          foreground: "foreground@0.75"
+          text: "Starts:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_sDate
+        type: Input
+        name: startDateBox
+        width: 140
+        height: 24
+        tabIndex: 21
+        parent: e_whenR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "startDate"
+            twoWay: true
+        props:
+          ariaLabel: "Start date"
+      - id: e_sTime
+        type: Input
+        name: startTimeBox
+        width: 124
+        height: 24
+        tabIndex: 22
+        parent: e_whenR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "startTime"
+            twoWay: true
+          visible: "!allDay.value"
+        props:
+          ariaLabel: "Start time"
+      - id: e_allDay
+        type: Checkbox
+        name: allDayBox
+        width: 90
+        height: 22
+        tabIndex: 23
+        parent: e_whenR
+        binds:
+          checked:
+            formula: "allDay"
+            twoWay: true
+          enabled: "editable.value"
+        props:
+          text: "All day"
+      - id: e_endR
+        type: Box
+        name: endRRow
+        width: 480
+        height: 26
+        tabIndex: 24
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_endRCap
+        type: Text
+        name: endRCaption
+        width: 72
+        height: 20
+        tabIndex: 25
+        parent: e_endR
+        props:
+          foreground: "foreground@0.75"
+          text: "Ends:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_eDate
+        type: Input
+        name: endDateBox
+        width: 140
+        height: 24
+        tabIndex: 26
+        parent: e_endR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "endDate"
+            twoWay: true
+        props:
+          ariaLabel: "End date"
+      - id: e_eTime
+        type: Input
+        name: endTimeBox
+        width: 124
+        height: 24
+        tabIndex: 27
+        parent: e_endR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "endTime"
+            twoWay: true
+          visible: "!allDay.value"
+        props:
+          ariaLabel: "End time"
+      - id: e_repR
+        type: Box
+        name: repRRow
+        width: 480
+        height: 26
+        tabIndex: 28
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_repRCap
+        type: Text
+        name: repRCaption
+        width: 72
+        height: 20
+        tabIndex: 29
+        parent: e_repR
+        props:
+          foreground: "foreground@0.75"
+          text: "Repeat:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_rep
+        type: Select
+        name: repeatSelect
+        width: 150
+        height: 24
+        tabIndex: 30
+        parent: e_repR
+        binds:
+          enabled: "editable.value"
+          items: "[\"Does not repeat\", \"Weekly\", \"Monthly\", \"Yearly\"]"
+          selected:
+            formula: "repeatPick"
+            twoWay: true
+        props:
+          tooltip: "How the event repeats"
+      - id: e_every
+        type: Text
+        name: everyText
+        width: 40
+        height: 20
+        tabIndex: 31
+        parent: e_repR
+        binds:
+          visible: "repeatPick.value != \"Does not repeat\""
+        props:
+          text: "every"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_interval
+        type: Input
+        name: intervalBox
+        width: 44
+        height: 24
+        tabIndex: 32
+        parent: e_repR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "interval"
+            twoWay: true
+          visible: "repeatPick.value != \"Does not repeat\""
+        props:
+          ariaLabel: "Repeat interval"
+      - id: e_unit
+        type: Text
+        name: unitText
+        width: 60
+        height: 20
+        tabIndex: 33
+        parent: e_repR
+        binds:
+          text: "EditorView.unit(repeatPick.value)"
+          visible: "repeatPick.value != \"Does not repeat\""
+        props:
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_wdR
+        type: Box
+        name: wdRRow
+        width: 480
+        height: 26
+        tabIndex: 34
+        parent: e_body
+        binds:
+          visible: "repeatPick.value == \"Weekly\""
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_wdRCap
+        type: Text
+        name: wdRCaption
+        width: 72
+        height: 20
+        tabIndex: 35
+        parent: e_wdR
+        props:
+          foreground: "foreground@0.75"
+          text: "On:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_wd0
+        type: Checkbox
+        name: weekday0Box
+        width: 40
+        height: 22
+        tabIndex: 36
+        parent: e_wdR
+        handlers:
+          Change: weekday0Changed
+        binds:
+          checked: "weekdays.value.contains(\"SU\")"
+          enabled: "editable.value"
+        props:
+          text: "S"
+      - id: e_wd1
+        type: Checkbox
+        name: weekday1Box
+        width: 40
+        height: 22
+        tabIndex: 37
+        parent: e_wdR
+        handlers:
+          Change: weekday1Changed
+        binds:
+          checked: "weekdays.value.contains(\"MO\")"
+          enabled: "editable.value"
+        props:
+          text: "M"
+      - id: e_wd2
+        type: Checkbox
+        name: weekday2Box
+        width: 40
+        height: 22
+        tabIndex: 38
+        parent: e_wdR
+        handlers:
+          Change: weekday2Changed
+        binds:
+          checked: "weekdays.value.contains(\"TU\")"
+          enabled: "editable.value"
+        props:
+          text: "T"
+      - id: e_wd3
+        type: Checkbox
+        name: weekday3Box
+        width: 40
+        height: 22
+        tabIndex: 39
+        parent: e_wdR
+        handlers:
+          Change: weekday3Changed
+        binds:
+          checked: "weekdays.value.contains(\"WE\")"
+          enabled: "editable.value"
+        props:
+          text: "W"
+      - id: e_wd4
+        type: Checkbox
+        name: weekday4Box
+        width: 40
+        height: 22
+        tabIndex: 40
+        parent: e_wdR
+        handlers:
+          Change: weekday4Changed
+        binds:
+          checked: "weekdays.value.contains(\"TH\")"
+          enabled: "editable.value"
+        props:
+          text: "T"
+      - id: e_wd5
+        type: Checkbox
+        name: weekday5Box
+        width: 40
+        height: 22
+        tabIndex: 41
+        parent: e_wdR
+        handlers:
+          Change: weekday5Changed
+        binds:
+          checked: "weekdays.value.contains(\"FR\")"
+          enabled: "editable.value"
+        props:
+          text: "F"
+      - id: e_wd6
+        type: Checkbox
+        name: weekday6Box
+        width: 40
+        height: 22
+        tabIndex: 42
+        parent: e_wdR
+        handlers:
+          Change: weekday6Changed
+        binds:
+          checked: "weekdays.value.contains(\"SA\")"
+          enabled: "editable.value"
+        props:
+          text: "S"
+      - id: e_endsR
+        type: Box
+        name: endsRRow
+        width: 480
+        height: 26
+        tabIndex: 43
+        parent: e_body
+        binds:
+          visible: "repeatPick.value != \"Does not repeat\""
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_endsRCap
+        type: Text
+        name: endsRCaption
+        width: 72
+        height: 20
+        tabIndex: 44
+        parent: e_endsR
+        props:
+          foreground: "foreground@0.75"
+          text: "Until:"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_ends
+        type: Select
+        name: endsSelect
+        width: 110
+        height: 24
+        tabIndex: 45
+        parent: e_endsR
+        binds:
+          enabled: "editable.value"
+          items: "[\"Forever\", \"A date\", \"A number of times\"]"
+          selected:
+            formula: "endsPick"
+            twoWay: true
+        props:
+          tooltip: "When the event stops repeating"
+      - id: e_until
+        type: Input
+        name: untilBox
+        width: 140
+        height: 24
+        tabIndex: 46
+        parent: e_endsR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "until"
+            twoWay: true
+          visible: "endsPick.value == \"A date\""
+        props:
+          ariaLabel: "Last day"
+      - id: e_count
+        type: Input
+        name: countBox
+        width: 50
+        height: 24
+        tabIndex: 47
+        parent: e_endsR
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "count"
+            twoWay: true
+          visible: "endsPick.value == \"A number of times\""
+        props:
+          ariaLabel: "How many times"
+      - id: e_times
+        type: Text
+        name: timesText
+        width: 40
+        height: 20
+        tabIndex: 48
+        parent: e_endsR
+        binds:
+          visible: "endsPick.value == \"A number of times\""
+        props:
+          text: "times"
+          verticalAlignment: "middle"
+          widthSizing: "hug"
+      - id: e_peopleCap
+        type: Text
+        name: peopleCaption
+        width: 500
+        height: 18
+        tabIndex: 49
+        parent: e_body
+        binds:
+          visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value"
+        props:
+          margin: "6 0 0 0"
+          style: "section"
+          text: "Invitees"
+          widthSizing: "fill"
+      - id: e_people
+        type: ListView
+        name: peopleList
+        width: 500
+        height: 70
+        tabIndex: 50
+        parent: e_body
+        binds:
+          items: "people"
+          visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value && people.value.count > 0"
+        props:
+          bordered: true
+          widthSizing: "fill"
+      - id: e_personRow
+        type: Box
+        name: personRow
+        width: 480
+        height: 22
+        tabIndex: 51
+        parent: e_people
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "1 4"
+          widthSizing: "fill"
+      - id: e_personName
+        type: Text
+        name: personName
+        width: 300
+        height: 18
+        tabIndex: 52
+        parent: e_personRow
+        binds:
+          text: "item.name"
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: "fill"
+      - id: e_personRsvp
+        type: Text
+        name: personRsvp
+        width: 80
+        height: 18
+        tabIndex: 53
+        parent: e_personRow
+        binds:
+          text: "EditorView.rsvp(item.rsvp)"
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.6"
+          widthSizing: "hug"
+      - id: e_personRemove
+        type: Button
+        name: removePersonButton
+        width: 24
+        height: 20
+        tabIndex: 54
+        parent: e_personRow
+        handlers:
+          Click: removePersonClick
+        props:
+          ariaLabel: "Don't invite"
+          iconName: "close"
+          look: "ghost"
+          text: ""
+          tooltip: "Don't invite"
+      - id: e_inviteR
+        type: Box
+        name: inviteRRow
+        width: 480
+        height: 26
+        tabIndex: 55
+        parent: e_body
+        binds:
+          visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value"
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_person
+        type: Select
+        name: personSelect
+        width: 240
+        height: 24
+        tabIndex: 56
+        parent: e_inviteR
+        binds:
+          items: "peopleChoices"
+          selected:
+            formula: "personPick"
+            twoWay: true
+        props:
+          tooltip: "Someone to invite"
+          widthSizing: "fill"
+      - id: e_personItem
+        type: Box
+        name: personItem
+        width: 220
+        height: 20
+        tabIndex: 57
+        parent: e_person
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "0 4"
+      - id: e_personItemName
+        type: Text
+        name: personItemName
+        width: 200
+        height: 18
+        tabIndex: 58
+        parent: e_personItem
+        binds:
+          text: "EditorView.personLabel(item)"
+        props:
+          nowrap: true
+      - id: e_invite
+        type: Button
+        name: inviteButton
+        width: 70
+        height: 24
+        tabIndex: 59
+        parent: e_inviteR
+        handlers:
+          Click: inviteClick
+        binds:
+          enabled: "personPick.value != null"
+        props:
+          text: "Invite"
+      - id: e_findTime
+        type: Button
+        name: findTimeButton
+        width: 100
+        height: 24
+        tabIndex: 60
+        parent: e_inviteR
+        handlers:
+          Click: findTimeClick
+        binds:
+          enabled: "people.value.count > 0"
+        props:
+          text: "Find a Time…"
+      - id: e_meetR
+        type: Box
+        name: meetRRow
+        width: 480
+        height: 26
+        tabIndex: 61
+        parent: e_body
+        props:
+          flow: "row"
+          gap: 6
+          heightSizing: "hug"
+          items: "center"
+          widthSizing: "fill"
+          wrapping: true
+      - id: e_meeting
+        type: Checkbox
+        name: meetingBox
+        width: 220
+        height: 22
+        tabIndex: 62
+        parent: e_meetR
+        binds:
+          checked:
+            formula: "meeting"
+            twoWay: true
+          enabled: "editable.value"
+          visible: "calendarPick.value != null && calendarPick.value.kind == \"mine\" && editable.value && people.value.count > 0"
+        props:
+          text: "Meet in a Buzz room"
+      - id: e_room
+        type: Button
+        name: roomButton
+        width: 90
+        height: 24
+        tabIndex: 63
+        parent: e_meetR
+        handlers:
+          Click: roomClick
+        binds:
+          text: "editor.value == null ? \"Join Room\" : editor.value.roomLabel"
+          visible: "editor.value != null && editor.value.hasRoom"
+        props:
+          text: "Join Room"
+      - id: e_buddies
+        type: Checkbox
+        name: buddiesBox
+        width: 500
+        height: 22
+        tabIndex: 64
+        parent: e_body
+        binds:
+          checked:
+            formula: "showTitle"
+            twoWay: true
+          enabled: "editor.value != null && !editor.value.readOnly"
+        props:
+          text: "Let buddies see the title when I'm busy"
+          widthSizing: "fill"
+      - id: e_notesCap
+        type: Text
+        name: notesCaption
+        width: 500
+        height: 18
+        tabIndex: 65
+        parent: e_body
+        props:
+          margin: "6 0 0 0"
+          style: "section"
+          text: "Notes"
+          widthSizing: "fill"
+      - id: e_notes
+        type: TextArea
+        name: notesBox
+        width: 500
+        height: 70
+        tabIndex: 66
+        parent: e_body
+        binds:
+          enabled: "editable.value"
+          value:
+            formula: "notes"
+            twoWay: true
+        props:
+          ariaLabel: "Notes"
+          widthSizing: "fill"
+      - id: e_privCap
+        type: Text
+        name: privateCaption
+        width: 500
+        height: 18
+        tabIndex: 67
+        parent: e_body
+        binds:
+          visible: "editor.value != null && editor.value.attendeeCopy"
+        props:
+          style: "section"
+          text: "My note (only you see it)"
+          widthSizing: "fill"
+      - id: e_private
+        type: TextArea
+        name: privateBox
+        width: 500
+        height: 50
+        tabIndex: 68
+        parent: e_body
+        binds:
+          value:
+            formula: "privateNote"
+            twoWay: true
+          visible: "editor.value != null && editor.value.attendeeCopy"
+        props:
+          ariaLabel: "Private note"
+          widthSizing: "fill"
+      - id: e_actions
+        type: Box
+        name: actions
+        width: 520
+        height: 42
+        tabIndex: 69
+        parent: e_root
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "8 10"
+          widthSizing: "fill"
+      - id: e_delete
+        type: Button
+        name: deleteButton
+        width: 70
+        height: 26
+        tabIndex: 70
+        parent: e_actions
+        handlers:
+          Click: deleteClick
+        binds:
+          visible: "editor.value != null && !editor.value.isNew && !editor.value.readOnly && !editor.value.attendeeCopy"
+        props:
+          text: "Delete"
+      - id: e_accept
+        type: Button
+        name: acceptButton
+        width: 70
+        height: 26
+        tabIndex: 71
+        parent: e_actions
+        handlers:
+          Click: acceptClick
+        binds:
+          visible: "editor.value != null && editor.value.attendeeCopy"
+        props:
+          text: "Accept"
+      - id: e_decline
+        type: Button
+        name: declineButton
+        width: 70
+        height: 26
+        tabIndex: 72
+        parent: e_actions
+        handlers:
+          Click: declineClick
+        binds:
+          visible: "editor.value != null && editor.value.attendeeCopy"
+        props:
+          text: "Decline"
+      - id: e_choose
+        type: Button
+        name: chooseButton
+        width: 120
+        height: 26
+        tabIndex: 73
+        parent: e_actions
+        handlers:
+          Click: chooseClick
+        binds:
+          visible: "editor.value != null && editor.value.conflict"
+        props:
+          text: "Choose Version…"
+      - id: e_spacer
+        type: Spacer
+        name: actionsSpacer
+        width: 40
+        height: 20
+        tabIndex: 74
+        parent: e_actions
+        props:
+          widthSizing: "fill"
+      - id: e_cancel
+        type: Button
+        name: cancelButton
+        width: 70
+        height: 26
+        tabIndex: 75
+        parent: e_actions
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: "Cancel"
+      - id: e_save
+        type: Button
+        name: saveButton
+        width: 70
+        height: 26
+        tabIndex: 76
+        parent: e_actions
+        handlers:
+          Click: saveClick
+        binds:
+          visible: "editor.value != null && !editor.value.readOnly"
+        props:
+          defaultButton: true
+          text: "Save"
+    tray:
+      - id: e_t_editor
+        kind: Signal
+        name: editor
+        type: EventEditor or Null
+        value: "null"
+      - id: e_t_editable
+        kind: Computed
+        name: editable
+        type: Bool
+        formula: editor.value != null && !editor.value.readOnly && !editor.value.attendeeCopy
+      - id: e_t_title
+        kind: Signal
+        name: title
+        type: String
+        value: "\"\""
+      - id: e_t_location
+        kind: Signal
+        name: location
+        type: String
+        value: "\"\""
+      - id: e_t_notes
+        kind: Signal
+        name: notes
+        type: String
+        value: "\"\""
+      - id: e_t_privateNote
+        kind: Signal
+        name: privateNote
+        type: String
+        value: "\"\""
+      - id: e_t_calendarChoices
+        kind: Signal
+        name: calendarChoices
+        type: List(of CalendarInfo)
+        value: "[]"
+      - id: e_t_calendarPick
+        kind: Signal
+        name: calendarPick
+        type: CalendarInfo or Null
+        value: "null"
+      - id: e_t_categories
+        kind: Signal
+        name: categories
+        type: List(of CalendarCategory)
+        value: "[]"
+      - id: e_t_categoryPick
+        kind: Signal
+        name: categoryPick
+        type: CalendarCategory or Null
+        value: "null"
+      - id: e_t_startDate
+        kind: Signal
+        name: startDate
+        type: String
+        value: "\"\""
+      - id: e_t_startTime
+        kind: Signal
+        name: startTime
+        type: String
+        value: "\"\""
+      - id: e_t_endDate
+        kind: Signal
+        name: endDate
+        type: String
+        value: "\"\""
+      - id: e_t_endTime
+        kind: Signal
+        name: endTime
+        type: String
+        value: "\"\""
+      - id: e_t_allDay
+        kind: Signal
+        name: allDay
+        type: Bool
+        value: "false"
+      - id: e_t_repeatPick
+        kind: Signal
+        name: repeatPick
+        type: String or Null
+        value: "\"Does not repeat\""
+      - id: e_t_interval
+        kind: Signal
+        name: interval
+        type: String
+        value: "\"1\""
+      - id: e_t_weekdays
+        kind: Signal
+        name: weekdays
+        type: List(of String)
+        value: "[]"
+      - id: e_t_endsPick
+        kind: Signal
+        name: endsPick
+        type: String or Null
+        value: "\"Forever\""
+      - id: e_t_until
+        kind: Signal
+        name: until
+        type: String
+        value: "\"\""
+      - id: e_t_count
+        kind: Signal
+        name: count
+        type: String
+        value: "\"10\""
+      - id: e_t_people
+        kind: Signal
+        name: people
+        type: List(of EventPerson)
+        value: "[]"
+      - id: e_t_peopleChoices
+        kind: Signal
+        name: peopleChoices
+        type: List(of CalendarPerson)
+        value: "[]"
+      - id: e_t_personPick
+        kind: Signal
+        name: personPick
+        type: CalendarPerson or Null
+        value: "null"
+      - id: e_t_meeting
+        kind: Signal
+        name: meeting
+        type: Bool
+        value: "false"
+      - id: e_t_showTitle
+        kind: Signal
+        name: showTitle
+        type: Bool
+        value: "false"
+    commands: []
+    code: |
+      import "gui/lists" for Select
+      import "gui/toolkit" for Button, Checkbox, CheckControlChangeEvent, Input, PressSample, Window, WindowLoadEvent
+      import "lib/calendar" for Calendar, CalendarCategory, CalendarInfo, CalendarPerson, CalendarSlot, EventEditor, EventForm, EventPerson
+      import "system/dialog" for Dialog
+
+      // One event being edited (or a new one). Each window is keyed by its
+      // event, so opening an event that is already open raises its window.
+      // The fields are cells; Save reads them back into the service's form.
+      class EventWindow is Window {
+        _args as EditorArgs
+        _start as Num
+        _end as Num
+
+        construct new(args as EditorArgs) {
+          _args = args
+          _start = args["start"]
+          _end = args["end"]
+          if (args["id"] != "") this.key = args["id"]
+        }
+
+        static edit(id as String, occurrence as Num, start as Num, end as Num) {
+          var open = Windows.find(EventWindow, id)
+          var window = open == null ? EventWindow.new({"id": id, "occurrence": occurrence, "day": 0, "start": start, "end": end}) : open
+          window.show()
+          window.activate()
+        }
+
+        static create(day as Num) {
+          var window = EventWindow.new({"id": "", "occurrence": 0, "day": day, "start": 0, "end": 0})
+          window.show()
+          window.activate()
+        }
+
+        formLoad(e as WindowLoadEvent) {
+          // An input's kind has no designer row (Wren's `type` is every
+          // object's class), so the date and time fields are told here.
+          startDateBox.type("date")
+          endDateBox.type("date")
+          untilBox.type("date")
+          startTimeBox.type("time")
+          endTimeBox.type("time")
+          var id = _args["id"]
+          var value = id == "" ? Cal.book.draft(_args["day"]) : Cal.book.edit(id, _args["occurrence"])
+          if (value == null) {
+            Dialog.alert("This event is no longer in the calendar.", {"title": "Event"})
+            close()
+            return
+          }
+          editor.set(value)
+          this.title = value.isNew ? "New Event" : value.readOnly ? "Event" : "Edit Event"
+          var all = Calendar.categories()
+          categories.set(all)
+          calendarChoices.set(value.calendars)
+          fill_(value.form)
+          titleBox.focus()
+        }
+
+        fill_(form as EventForm) {
+          title.set(form.title)
+          location.set(form.location)
+          notes.set(form.notes)
+          privateNote.set(form.privateNote)
+          calendarPick.set(CalendarView.findCalendar(calendarChoices.value, form.calendarId))
+          categoryPick.set(EditorView.category(categories.value, form.category))
+          startDate.set(form.startDate)
+          startTime.set(form.startTime)
+          endDate.set(form.endDate)
+          endTime.set(form.endTime)
+          allDay.set(form.allDay)
+          repeatPick.set(EditorView.repeatLabel(form.repeat))
+          interval.set(form.interval)
+          weekdays.set(form.weekdays)
+          endsPick.set(EditorView.endsLabel(form.ends))
+          until.set(form.until)
+          count.set(form.count)
+          people.set(form.people)
+          meeting.set(form.meeting)
+          showTitle.set(form.showTitleToBuddies)
+          offerPeople_()
+        }
+
+        // The fields as the service's form.
+        form_() as EventForm {
+          var form = editor.value.form
+          var calendar = calendarPick.value
+          var category = categoryPick.value
+          return {"id": form.id, "title": title.value, "location": location.value, "notes": notes.value,
+            "privateNote": privateNote.value, "category": category == null ? form.category : category.key,
+            "calendarId": calendar == null ? form.calendarId : calendar.id,
+            "startDate": startDate.value, "startTime": startTime.value, "endDate": endDate.value,
+            "endTime": endTime.value, "allDay": allDay.value, "repeat": EditorView.repeatCode(repeatPick.value),
+            "interval": interval.value, "weekdays": weekdays.value, "ends": EditorView.endsCode(endsPick.value),
+            "until": until.value, "count": count.value, "people": people.value, "meeting": meeting.value,
+            "showTitleToBuddies": showTitle.value, "occurrence": form.occurrence}
+        }
+
+        offerPeople_() {
+          var choices = Cal.book.people(people.value.map {|p| p.pubkey }.toList)
+          peopleChoices.set(choices)
+          personPick.set(choices.count > 0 ? choices[0] : null)
+        }
+
+        weekday0Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "SU", e.checked)) }
+        weekday1Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "MO", e.checked)) }
+        weekday2Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "TU", e.checked)) }
+        weekday3Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "WE", e.checked)) }
+        weekday4Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "TH", e.checked)) }
+        weekday5Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "FR", e.checked)) }
+        weekday6Changed(e as CheckControlChangeEvent(of Checkbox)) { weekdays.set(CalendarView.toggled(weekdays.value, "SA", e.checked)) }
+
+        inviteClick(e as PressSample(of Button)) {
+          var person = personPick.value
+          if (person == null) return
+          people.set(Cal.book.invite(people.value, person))
+          offerPeople_()
+        }
+
+        removePersonClick(e as PressSample(of Button), item as EventPerson, index as Num) {
+          people.set(people.value.where {|p| p.pubkey != item.pubkey }.toList)
+          offerPeople_()
+        }
+
+        findTimeClick(e as PressSample(of Button)) {
+          // A dialog's argument and answer cross as plain data, so the form
+          // waits on Cal and the answer is a record.
+          Cal.timing = form_()
+          var slot as TimeChoice or Null = Windows.FindTime.showDialog()
+          Cal.timing = null
+          if (slot == null) return
+          var moved = Cal.book.retime(form_(), slot["start"], slot["end"])
+          startDate.set(moved.startDate)
+          startTime.set(moved.startTime)
+          endDate.set(moved.endDate)
+          endTime.set(moved.endTime)
+          allDay.set(false)
+        }
+
+        roomClick(e as PressSample(of Button)) {
+          var form = editor.value.form
+          Cal.book.openRoom(form.id, _start, _end)
+        }
+
+        saveClick(e as PressSample(of Button)) {
+          var form = form_()
+          var check = Cal.book.check(form)
+          if (check.problem != null) {
+            Dialog.alert(check.problem, {"title": "Can't save the event"})
+            return
+          }
+          if (check.confirm != null && !Dialog.confirm(check.confirm, {"title": "Move event", "okLabel": "Move"})) return
+          if (check.propose && !Dialog.confirm("Propose a new time to the organizer?", {"title": "Propose new time", "okLabel": "Propose"})) return
+          if (done_ { Cal.book.save(form) }) close()
+        }
+
+        cancelClick(e as PressSample(of Button)) { close() }
+
+        // A repeating event asks whether this occurrence or the series goes.
+        deleteClick(e as PressSample(of Button)) {
+          var value = editor.value
+          if (value == null) return
+          var form = value.form
+          if (value.recurring && form.occurrence != 0) {
+            var choice = Dialog.show("Delete only this occurrence, or every occurrence of the event?", {"title": "Delete event", "buttons": ["Only This One", "All of Them", "Cancel"]})
+            if (choice != "Only This One" && choice != "All of Them") return
+            if (done_ { Cal.book.remove(form.id, form.occurrence, choice == "All of Them") }) close()
+            return
+          }
+          if (done_ { Cal.book.remove(form.id, 0, true) }) close()
+        }
+
+        acceptClick(e as PressSample(of Button)) { respond_("accepted") }
+        declineClick(e as PressSample(of Button)) { respond_("declined") }
+
+        respond_(status as "accepted" or "declined") {
+          var id = editor.value.form.id
+          if (done_ { Cal.book.respond(id, status) }) close()
+        }
+
+        chooseClick(e as PressSample(of Button)) {
+          var kept as Bool or Null = Windows.ChooseVersion.showDialog(editor.value.form.id)
+          if (kept == true) close()
+        }
+
+        // Runs a change; a failure says why and keeps the window open.
+        done_(fn as Fn) as Bool {
+          var fiber = Fiber.new { fn.call() }
+          fiber.try()
+          if (fiber.error == null) return true
+          Dialog.alert("Calendar could not save that: %(fiber.error)", {"title": "Event"})
+          return false
+        }
+      }
+  - id: f_findtime
+    window:
+      name: FindTime
+      text: Find a Time
+      width: 640
+      height: 340
+      handlers:
+        Load: formLoad
+    controls:
+      - id: t_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 640
+        height: 340
+        tabIndex: 0
+        props:
+          flow: "column"
+          gap: 6
+          heightSizing: "fill"
+          padding: "8"
+          widthSizing: "fill"
+      - id: t_head
+        type: Box
+        name: head
+        width: 624
+        height: 26
+        tabIndex: 1
+        parent: t_root
+        props:
+          flow: "row"
+          gap: 4
+          items: "center"
+          widthSizing: "fill"
+      - id: t_prev
+        type: Button
+        name: previousButton
+        width: 24
+        height: 22
+        tabIndex: 2
+        parent: t_head
+        handlers:
+          Click: previousClick
+        props:
+          ariaLabel: "Previous day"
+          iconName: "chevron-left"
+          look: "tool"
+          text: ""
+          tooltip: "Previous day"
+      - id: t_day
+        type: Text
+        name: dayText
+        width: 300
+        height: 20
+        tabIndex: 3
+        parent: t_head
+        binds:
+          text: "lanes.value == null ? \"\" : lanes.value.title"
+        props:
+          font: "default bold 14px"
+          textAlign: "center"
+          widthSizing: "fill"
+      - id: t_next
+        type: Button
+        name: nextButton
+        width: 24
+        height: 22
+        tabIndex: 4
+        parent: t_head
+        handlers:
+          Click: nextClick
+        props:
+          ariaLabel: "Next day"
+          iconName: "chevron-right"
+          look: "tool"
+          text: ""
+          tooltip: "Next day"
+      - id: t_free
+        type: Button
+        name: nextFreeButton
+        width: 120
+        height: 24
+        tabIndex: 5
+        parent: t_head
+        handlers:
+          Click: nextFreeClick
+        props:
+          text: "Next Free Time"
+      - id: t_lanes
+        type: Canvas
+        name: laneChart
+        width: 624
+        height: 220
+        tabIndex: 6
+        parent: t_root
+        handlers:
+          Click: lanesClick
+          Paint: lanesPaint
+        props:
+          ariaLabel: "When each person is busy, 7 AM to 9 PM"
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: t_status
+        type: Text
+        name: statusText
+        width: 624
+        height: 20
+        tabIndex: 7
+        parent: t_root
+        binds:
+          text: "status.value"
+        props:
+          foreground: "foreground@0.7"
+          widthSizing: "fill"
+      - id: t_actions
+        type: Box
+        name: actions
+        width: 624
+        height: 30
+        tabIndex: 8
+        parent: t_root
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          justify: "end"
+          widthSizing: "fill"
+      - id: t_cancel
+        type: Button
+        name: cancelButton
+        width: 70
+        height: 26
+        tabIndex: 9
+        parent: t_actions
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: "Cancel"
+      - id: t_use
+        type: Button
+        name: useButton
+        width: 110
+        height: 26
+        tabIndex: 10
+        parent: t_actions
+        handlers:
+          Click: useClick
+        binds:
+          enabled: "chosen.value != null"
+        props:
+          defaultButton: true
+          text: "Use This Time"
+    tray:
+      - id: t_t_lanes
+        kind: Signal
+        name: lanes
+        type: CalendarAvailability or Null
+        value: "null"
+      - id: t_t_chosen
+        kind: Signal
+        name: chosen
+        type: CalendarSlot or Null
+        value: "null"
+      - id: t_t_status
+        kind: Signal
+        name: status
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+      import "lib/calendar" for Calendar, CalendarAvailability, CalendarSlot, EventForm
+
+      // When everyone an event invites is busy, 7 AM to 9 PM a day at a
+      // time. A click picks a time as long as the event; Use This Time
+      // answers it to the editor.
+      class FindTime is Window {
+        _form as EventForm or Null
+        _day as Num
+        _width as Num
+
+        formLoad(e as WindowLoadEvent) {
+          _width = 1
+          _form = Cal.timing
+          var form = _form
+          if (form == null) {
+            close(null)
+            return
+          }
+          _day = Calendar.dayOf(Cal.book.times(form)[0])
+          status.set("Asking…")
+          read_()
+          Cal.book.ask(_day, form)
+          read_()
+          status.set("")
+        }
+
+        read_() {
+          var form = _form
+          if (form == null) return
+          lanes.set(Cal.book.availabilityOn(_day, form))
+          laneChart.refresh()
+        }
+
+        previousClick(e as PressSample(of Button)) { move_(-1) }
+        nextClick(e as PressSample(of Button)) { move_(1) }
+
+        move_(delta as Num) {
+          _day = Calendar.step("day", _day, delta)
+          read_()
+        }
+
+        nextFreeClick(e as PressSample(of Button)) {
+          var form = _form
+          if (form == null) return
+          status.set("Asking…")
+          var slot = Cal.book.nextFree(form)
+          status.set(slot.message)
+          if (slot.start == 0) return
+          choose_(slot)
+          _day = Calendar.dayOf(slot.start)
+          read_()
+        }
+
+        lanesPaint(e as CanvasPaintEvent(of Canvas)) {
+          _width = e.painter.width
+          LanePaint.paint(e.painter, lanes.value)
+        }
+
+        lanesClick(e as PressSample(of Canvas)) {
+          var form = _form
+          if (form == null) return
+          var x = LanePaint.fraction(_width, e.clientX - e.bounds.left)
+          if (x < 0) return
+          var slot = Cal.book.pick(_day, x, form)
+          status.set(slot.message)
+          choose_(slot)
+          read_()
+        }
+
+        // The picked time becomes the event's, so the chart marks it.
+        choose_(slot as CalendarSlot) {
+          chosen.set(slot)
+          var form = _form
+          if (form != null) _form = Cal.book.retime(form, slot.start, slot.end)
+        }
+
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        useClick(e as PressSample(of Button)) {
+          var slot = chosen.value
+          close(slot == null ? null : {"start": slot.start, "end": slot.end})
+        }
+      }
+  - id: f_share
+    window:
+      name: ShareCalendar
+      text: Share Calendar
+      width: 380
+      height: 360
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: s_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 380
+        height: 360
+        tabIndex: 0
+        props:
+          flow: "column"
+          gap: 8
+          heightSizing: "fill"
+          padding: "12"
+          widthSizing: "fill"
+      - id: s_title
+        type: Text
+        name: titleText
+        width: 356
+        height: 20
+        tabIndex: 1
+        parent: s_root
+        binds:
+          text: "heading.value"
+        props:
+          font: "default bold 14px"
+          widthSizing: "fill"
+      - id: s_hint
+        type: Text
+        name: hintText
+        width: 356
+        height: 32
+        tabIndex: 2
+        parent: s_root
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.7"
+          text: "Everyone with this link can read and change the calendar. The link is its key."
+          widthSizing: "fill"
+      - id: s_people
+        type: ListView
+        name: peopleList
+        width: 356
+        height: 160
+        tabIndex: 3
+        parent: s_root
+        binds:
+          items: "people"
+        props:
+          bordered: true
+          empty: "No known people yet. Paste a Mail address below."
+          heightSizing: "fill"
+          widthSizing: "fill"
+      - id: s_row
+        type: Box
+        name: personRow
+        width: 340
+        height: 22
+        tabIndex: 4
+        parent: s_people
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          padding: "1 4"
+          widthSizing: "fill"
+      - id: s_check
+        type: Checkbox
+        name: personChosen
+        width: 18
+        height: 18
+        tabIndex: 5
+        parent: s_row
+        handlers:
+          Change: personChanged
+        binds:
+          checked: "chosen.value.contains(item.pubkey)"
+        props:
+          ariaLabel: "Share with this person"
+          text: ""
+      - id: s_name
+        type: Text
+        name: personName
+        width: 300
+        height: 18
+        tabIndex: 6
+        parent: s_row
+        binds:
+          text: "EditorView.personLabel(item)"
+        props:
+          ellipsis: true
+          nowrap: true
+          widthSizing: "fill"
+      - id: s_key
+        type: Input
+        name: keyBox
+        width: 356
+        height: 24
+        tabIndex: 7
+        parent: s_root
+        binds:
+          value:
+            formula: "manualKey"
+            twoWay: true
+        props:
+          ariaLabel: "Mail address"
+          placeholder: "Or paste a 64-digit Mail address"
+          widthSizing: "fill"
+      - id: s_actions
+        type: Box
+        name: actions
+        width: 356
+        height: 30
+        tabIndex: 8
+        parent: s_root
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          widthSizing: "fill"
+      - id: s_copy
+        type: Button
+        name: copyButton
+        width: 120
+        height: 26
+        tabIndex: 9
+        parent: s_actions
+        handlers:
+          Click: copyClick
+        props:
+          text: "Copy Invite Link"
+      - id: s_spacer
+        type: Spacer
+        name: actionsSpacer
+        width: 20
+        height: 20
+        tabIndex: 10
+        parent: s_actions
+        props:
+          widthSizing: "fill"
+      - id: s_cancel
+        type: Button
+        name: cancelButton
+        width: 70
+        height: 26
+        tabIndex: 11
+        parent: s_actions
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: "Cancel"
+      - id: s_send
+        type: Button
+        name: sendButton
+        width: 100
+        height: 26
+        tabIndex: 12
+        parent: s_actions
+        handlers:
+          Click: sendClick
+        props:
+          defaultButton: true
+          text: "Send YorePost"
+    tray:
+      - id: s_t_heading
+        kind: Signal
+        name: heading
+        type: String
+        value: "\"\""
+      - id: s_t_people
+        kind: Signal
+        name: people
+        type: List(of CalendarPerson)
+        value: "[]"
+      - id: s_t_chosen
+        kind: Signal
+        name: chosen
+        type: List(of String)
+        value: "[]"
+      - id: s_t_manualKey
+        kind: Signal
+        name: manualKey
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, Checkbox, CheckControlChangeEvent, PressSample, Window, WindowLoadEvent
+      import "lib/calendar" for CalendarInfo, CalendarPerson
+      import "system/clipboard" for Clipboard
+      import "system/dialog" for Dialog
+
+      // Who to send a shared calendar's YorePost card to: people Calendar
+      // knows, and a Mail address pasted in. Answers their addresses.
+      class ShareCalendar is Window {
+        _info as CalendarInfo or Null
+
+        formLoad(e as WindowLoadEvent) {
+          var id as String or Null = e.arg
+          _info = id == null ? null : CalendarView.findCalendar(Cal.book.calendars(), id)
+          var info = _info
+          heading.set(info == null ? "Share" : "Share “%(info.name)”")
+          people.set(Cal.book.people([]))
+        }
+
+        personChanged(e as CheckControlChangeEvent(of Checkbox), item as CalendarPerson, index as Num) {
+          chosen.set(CalendarView.toggled(chosen.value, item.pubkey, e.checked))
+        }
+
+        copyClick(e as PressSample(of Button)) {
+          var info = _info
+          if (info == null) return
+          var fiber = Fiber.new { Clipboard.write(Cal.book.inviteLink(info.id)) }
+          fiber.try()
+          if (fiber.error != null) Dialog.alert("Calendar could not make the link: %(fiber.error)", {"title": "Share Calendar"})
+        }
+
+        cancelClick(e as PressSample(of Button)) { close(null) }
+
+        sendClick(e as PressSample(of Button)) {
+          var keys = chosen.value.toList
+          var key = manualKey.value.trim()
+          if (key != "") {
+            if (!CalendarView.isMailKey(key)) {
+              Dialog.alert("That Mail address must be 64 hexadecimal characters.", {"title": "Share Calendar"})
+              return
+            }
+            if (!keys.contains(key)) keys.add(key)
+          }
+          if (keys.count == 0) {
+            Dialog.alert("Select someone or enter a Mail address.", {"title": "Share Calendar"})
+            return
+          }
+          close(keys)
+        }
+      }
+  - id: f_publish
+    window:
+      name: PublishCalendar
+      text: Publish to Neighbors
+      width: 400
+      height: 300
+      resizable: false
+      maximizable: false
+      handlers:
+        Load: formLoad
+    controls:
+      - id: p_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 400
+        height: 300
+        tabIndex: 0
+        props:
+          flow: "column"
+          gap: 8
+          heightSizing: "fill"
+          padding: "12"
+          widthSizing: "fill"
+      - id: p_title
+        type: Text
+        name: titleText
+        width: 376
+        height: 20
+        tabIndex: 1
+        parent: p_root
+        binds:
+          text: "heading.value"
+        props:
+          font: "default bold 14px"
+          widthSizing: "fill"
+      - id: p_hint
+        type: Text
+        name: hintText
+        width: 376
+        height: 34
+        tabIndex: 2
+        parent: p_root
+        props:
+          font: "default 12px"
+          foreground: "foreground@0.7"
+          text: "Every neighbor on YoreNet who can see this desktop under /Neighbors can read this calendar. There is no per-person list."
+          widthSizing: "fill"
+      - id: p_full
+        type: Radio
+        name: fullRadio
+        width: 376
+        height: 22
+        tabIndex: 3
+        parent: p_root
+        handlers:
+          Change: detailChanged
+        binds:
+          checked: "!busyOnly.value"
+        props:
+          text: "Titles, times and places"
+      - id: p_busy
+        type: Radio
+        name: busyRadio
+        width: 376
+        height: 22
+        tabIndex: 4
+        parent: p_root
+        handlers:
+          Change: detailChanged
+        binds:
+          checked: "busyOnly.value"
+        props:
+          text: "Busy times only"
+      - id: p_notes
+        type: Checkbox
+        name: notesBox
+        width: 376
+        height: 22
+        tabIndex: 5
+        parent: p_root
+        binds:
+          checked:
+            formula: "notes"
+            twoWay: true
+          enabled: "!busyOnly.value"
+        props:
+          text: "Include notes"
+      - id: p_limit
+        type: Text
+        name: limitText
+        width: 376
+        height: 48
+        tabIndex: 6
+        parent: p_root
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.6"
+          text: "Files over 900 KiB cannot be published (Neighbors has a 1 MiB read limit). Renaming this calendar leaves the published filename unchanged until you stop and publish again."
+          widthSizing: "fill"
+      - id: p_sharing
+        type: Text
+        name: sharingText
+        width: 376
+        height: 20
+        tabIndex: 7
+        parent: p_root
+        binds:
+          text: "PublishView.sharingNote(state.value)"
+          visible: "PublishView.sharingNote(state.value) != \"\""
+        props:
+          font: "default 12px"
+          widthSizing: "fill"
+      - id: p_actions
+        type: Box
+        name: actions
+        width: 376
+        height: 30
+        tabIndex: 8
+        parent: p_root
+        props:
+          flow: "row"
+          gap: 6
+          items: "center"
+          justify: "end"
+          widthSizing: "fill"
+      - id: p_cancel
+        type: Button
+        name: cancelButton
+        width: 70
+        height: 26
+        tabIndex: 9
+        parent: p_actions
+        handlers:
+          Click: cancelClick
+        props:
+          cancelButton: true
+          text: "Cancel"
+      - id: p_ok
+        type: Button
+        name: publishButton
+        width: 200
+        height: 26
+        tabIndex: 10
+        parent: p_actions
+        handlers:
+          Click: publishClick
+        binds:
+          text: "PublishView.okLabel(state.value)"
+        props:
+          defaultButton: true
+          text: "Publish"
+    tray:
+      - id: p_t_heading
+        kind: Signal
+        name: heading
+        type: String
+        value: "\"\""
+      - id: p_t_state
+        kind: Signal
+        name: state
+        type: PublishState or Null
+        value: "null"
+      - id: p_t_busyOnly
+        kind: Signal
+        name: busyOnly
+        type: Bool
+        value: "false"
+      - id: p_t_notes
+        kind: Signal
+        name: notes
+        type: Bool
+        value: "false"
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, CheckControlChangeEvent, PressSample, Radio, Window, WindowLoadEvent
+      import "lib/calendar" for CalendarInfo, PublishState
+
+      // How much of a calendar to publish. Answers a PublishChoice.
+      class PublishCalendar is Window {
+        formLoad(e as WindowLoadEvent) {
+          var id as String or Null = e.arg
+          var info = id == null ? null : CalendarView.findCalendar(Cal.book.calendars(), id)
+          if (info == null) {
+            close(null)
+            return
+          }
+          heading.set("Publish “%(info.name)”")
+          state.set(Cal.book.publishState(info.id))
+        }
+
+        detailChanged(e as CheckControlChangeEvent(of Radio)) {
+          if (e.checked) busyOnly.set(e.source == busyRadio)
+        }
+
+        cancelClick(e as PressSample(of Button)) { close(null) }
+
+        publishClick(e as PressSample(of Button)) {
+          var choice as PublishChoice = {"busyOnly": busyOnly.value, "notes": notes.value && !busyOnly.value}
+          close(choice)
+        }
+      }
+  - id: f_versions
+    window:
+      name: ChooseVersion
+      text: Choose Event Version
+      width: 460
+      height: 320
+      handlers:
+        Load: formLoad
+    controls:
+      - id: v_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 460
+        height: 320
+        tabIndex: 0
+        props:
+          flow: "column"
+          gap: 8
+          heightSizing: "fill"
+          padding: "12"
+          widthSizing: "fill"
+      - id: v_hint
+        type: Text
+        name: hintText
+        width: 436
+        height: 34
+        tabIndex: 1
+        parent: v_root
+        props:
+          foreground: "foreground@0.75"
+          text: "Two desktops changed this event at once. Keep one version; the others are deleted."
+          widthSizing: "fill"
+      - id: v_list
+        type: ListView
+        name: versionList
+        width: 436
+        height: 220
+        tabIndex: 2
+        parent: v_root
+        binds:
+          items: "versions"
+        props:
+          bordered: true
+          heightSizing: "fill"
+          ruled: true
+          widthSizing: "fill"
+      - id: v_row
+        type: Box
+        name: versionRow
+        width: 420
+        height: 64
+        tabIndex: 3
+        parent: v_list
+        props:
+          flow: "row"
+          gap: 8
+          items: "start"
+          padding: "6 8"
+          widthSizing: "fill"
+      - id: v_text
+        type: Box
+        name: versionText
+        width: 300
+        height: 56
+        tabIndex: 4
+        parent: v_row
+        props:
+          flow: "column"
+          gap: 2
+          widthSizing: "fill"
+      - id: v_name
+        type: Text
+        name: versionTitle
+        width: 300
+        height: 18
+        tabIndex: 5
+        parent: v_text
+        binds:
+          text: "item.title"
+        props:
+          font: "default bold"
+          widthSizing: "fill"
+      - id: v_when
+        type: Text
+        name: versionWhen
+        width: 300
+        height: 16
+        tabIndex: 6
+        parent: v_text
+        binds:
+          text: "item.when"
+        props:
+          font: "default 12px"
+          widthSizing: "fill"
+      - id: v_detail
+        type: Text
+        name: versionDetail
+        width: 300
+        height: 16
+        tabIndex: 7
+        parent: v_text
+        binds:
+          text: "item.detail"
+          visible: "item.detail != \"\""
+        props:
+          font: "default 12px"
+          widthSizing: "fill"
+      - id: v_saved
+        type: Text
+        name: versionSaved
+        width: 300
+        height: 16
+        tabIndex: 8
+        parent: v_text
+        binds:
+          text: "item.saved"
+        props:
+          font: "default 11px"
+          foreground: "foreground@0.6"
+          widthSizing: "fill"
+      - id: v_keep
+        type: Button
+        name: keepButton
+        width: 110
+        height: 24
+        tabIndex: 9
+        parent: v_row
+        handlers:
+          Click: keepClick
+        props:
+          text: "Keep This One"
+      - id: v_actions
+        type: Box
+        name: actions
+        width: 436
+        height: 30
+        tabIndex: 10
+        parent: v_root
+        props:
+          flow: "row"
+          items: "center"
+          justify: "end"
+          widthSizing: "fill"
+      - id: v_close
+        type: Button
+        name: closeButton
+        width: 70
+        height: 26
+        tabIndex: 11
+        parent: v_actions
+        handlers:
+          Click: closeClick
+        props:
+          cancelButton: true
+          text: "Cancel"
+    tray:
+      - id: v_t_versions
+        kind: Signal
+        name: versions
+        type: List(of EventVersion)
+        value: "[]"
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+      import "lib/calendar" for EventVersion
+      import "system/dialog" for Dialog
+
+      // The versions of an event two desktops saved at once. Answers true
+      // once one is kept.
+      class ChooseVersion is Window {
+        _id as String
+
+        formLoad(e as WindowLoadEvent) {
+          var id as String or Null = e.arg
+          _id = id == null ? "" : id
+          versions.set(Cal.book.versions(_id))
+        }
+
+        keepClick(e as PressSample(of Button), item as EventVersion, index as Num) {
+          var fiber = Fiber.new { Cal.book.keepVersion(_id, item.path) }
+          fiber.try()
+          if (fiber.error != null) {
+            Dialog.alert("Calendar could not keep that version: %(fiber.error)", {"title": "Choose Event Version"})
+            return
+          }
+          close(true)
+        }
+
+        closeClick(e as PressSample(of Button)) { close(false) }
+      }
+modules:
+  - id: m_view
+    name: CalendarModel
+    code: |
+      import "gui/drawing" for Paint, Painter
+      import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor, EventForm
+      import "std/color" for Color
+      import "std/font" for Font
+
+      // How an editor window is opened: an event (its id, the occurrence
+      // opened and its times) or a new one on a day.
+      record EditorArgs {
+        id as String
+        occurrence as Num
+        day as Num
+        start as Num
+        end as Num
+      }
+
+      // What the Publish sheet answers.
+      record PublishChoice { busyOnly as Bool, notes as Bool }
+
+      // eventsBetween's arguments.
+      record SpanArgs { from as String, to as String }
+
+      // The time Find a Time answers.
+      record TimeChoice { start as Num, end as Num }
+
+      // The program's one calendar, opened the first time a form or a verb
+      // needs it; it closes when the program ends.
+      class Cal {
+        __book as CalendarBook or Null
+        __timing as EventForm or Null
+
+        // The event Find a Time is choosing a time for, while it is open.
+        static timing as EventForm or Null { __timing }
+        static timing=(form as EventForm or Null) { __timing = form }
+
+        static book as CalendarBook {
+          var book = __book
+          if (book == null) {
+            book = Calendar.open()
+            __book = book
+          }
+          return book
+        }
+      }
+
+      // What the main window shows, as pure functions of the service's values.
+      class CalendarView {
+        // A view's name, from its own name or the label the view switch shows.
+        static viewName(v as String) as "month" or "week" or "day" or "agenda" {
+          if (v == "week" || v == "Week") return "week"
+          if (v == "day" || v == "Day") return "day"
+          if (v == "agenda" || v == "Agenda") return "agenda"
+          return "month"
+        }
+
+        static viewLabel(v as String) as String {
+          if (v == "week") return "Week"
+          if (v == "day") return "Day"
+          if (v == "agenda") return "Agenda"
+          return "Month"
+        }
+
+        static trayLabel(n as Num) as String {
+          if (n == 0) return "Calendar"
+          return n == 1 ? "Calendar — 1 event today" : "Calendar — %(n) events today"
+        }
+
+        static status(n as Num) as String {
+          if (n == 0) return "No events today"
+          return n == 1 ? "1 event today" : "%(n) events today"
+        }
+
+        static toggled(list as List(of String), key as String, on as Bool) as List(of String) {
+          var out = list.where {|k| k != key }.toList
+          if (on) out.add(key)
+          return out
+        }
+
+        static findCalendar(list as List(of CalendarInfo), id as String) as CalendarInfo or Null {
+          for (info in list) if (info.id == id) return info
+          return null
+        }
+
+        static calendarTip(info as CalendarInfo) as String {
+          return info.detail != "" ? info.detail : info.name
+        }
+
+        static isMailKey(key as String) as Bool {
+          if (key.count != 64) return false
+          for (c in key) {
+            if (!"0123456789abcdefABCDEF".contains(c)) return false
+          }
+          return true
+        }
+
+        // ── The month ────────────────────────────────────────────────────
+        static dayInk(day as CalendarDay or Null) as Color {
+          if (day == null) return Color.foreground
+          if (day.today) return Color.accent
+          return day.outside ? Color.foreground.withOpacity(0.35) : Color.foreground.withOpacity(0.85)
+        }
+
+        static dayFont(day as CalendarDay or Null) as Font {
+          if (day == null) return Font.default().withSize(12)
+          return Font.default().withSize(12).withBold(day.today)
+        }
+
+        static dayFill(day as CalendarDay or Null) as Color {
+          if (day == null) return Color.transparent
+          if (day.focused) return Color.accent.withOpacity(0.1)
+          return day.outside ? Color.foreground.withOpacity(0.03) : Color.transparent
+        }
+
+        static chip(day as CalendarDay or Null, j as Num) as CalendarChip or Null {
+          if (day == null) return null
+          return j < day.chips.count ? day.chips[j] : null
+        }
+
+        static chipLabel(day as CalendarDay or Null, j as Num) as String {
+          var chip = CalendarView.chip(day, j)
+          return chip == null ? "" : chip.label
+        }
+
+        static chipTip(day as CalendarDay or Null, j as Num) as String {
+          var chip = CalendarView.chip(day, j)
+          return chip == null ? "" : chip.tooltip
+        }
+
+        // A chip is its category's colour with white text; one whose event
+        // two desktops changed at once is the danger colour.
+        static chipInk(day as CalendarDay or Null, j as Num) as Color { Color.white }
+
+        static chipFill(day as CalendarDay or Null, j as Num) as Color {
+          var chip = CalendarView.chip(day, j)
+          if (chip == null) return Color.transparent
+          return chip.conflict ? Color.danger : chip.color
+        }
+
+        // ── The mini month ───────────────────────────────────────────────
+        static miniInk(day as CalendarDay) as Color {
+          if (day.today) return Color.accent
+          return day.outside ? Color.foreground.withOpacity(0.3) : Color.foreground.withOpacity(0.85)
+        }
+
+        static miniFont(day as CalendarDay) as Font { Font.default().withSize(12).withBold(day.busy || day.today) }
+
+        // ── The timeline's column heads ──────────────────────────────────
+        static hasColumn(t as CalendarTimeline or Null, k as Num) as Bool {
+          return t != null && k < t.columns.count
+        }
+
+        static columnLabel(t as CalendarTimeline or Null, k as Num) as String {
+          if (t == null || k >= t.columns.count) return ""
+          var column = t.columns[k]
+          return "%(column.weekday) %(column.date)"
+        }
+
+        static columnFont(t as CalendarTimeline or Null, k as Num) as Font {
+          var today = t != null && k < t.columns.count && t.columns[k].today
+          return Font.default().withSize(12).withBold(today)
+        }
+
+        static columnInk(t as CalendarTimeline or Null, k as Num) as Color {
+          var today = t != null && k < t.columns.count && t.columns[k].today
+          return today ? Color.accent : Color.foreground.withOpacity(0.7)
+        }
+
+        // ── The agenda ───────────────────────────────────────────────────
+        static agendaFont(row as CalendarAgendaRow) as Font { Font.default().withBold(row.kind == "day") }
+
+        static agendaInk(row as CalendarAgendaRow) as Color {
+          if (row.kind == "day") return row.today ? Color.accent : Color.foreground
+          return Color.foreground.withOpacity(0.7)
+        }
+
+        static agendaColor(row as CalendarAgendaRow) as Color {
+          var chip = row.chip
+          return chip == null ? Color.transparent : chip.color
+        }
+      }
+
+      // The week and day timeline: an hour is 30 pixels, a gutter of hour
+      // labels at the left, then a column per day with its timed events.
+      class TimelinePaint {
+        static gutter as Num { 44 }
+        static hourHeight as Num { 30 }
+        static stripRow as Num { 18 }
+
+        static columnWidth(t as CalendarTimeline, width as Num) as Num {
+          return (width - TimelinePaint.gutter) / (t.columns.count > 0 ? t.columns.count : 1)
+        }
+
+        static columnAt(t as CalendarTimeline, width as Num, x as Num) as Num {
+          if (x < TimelinePaint.gutter) return -1
+          var k = ((x - TimelinePaint.gutter) / TimelinePaint.columnWidth(t, width)).floor
+          return k < t.columns.count ? k : -1
+        }
+
+        static blockAt(t as CalendarTimeline, width as Num, x as Num, y as Num) as CalendarChip or Null {
+          var column = TimelinePaint.columnAt(t, width, x)
+          if (column < 0) return null
+          for (block in t.blocks) {
+            if (block.column == column && y >= block.top && y < block.top + block.height) return block.chip
+          }
+          return null
+        }
+
+        static allDayAt(t as CalendarTimeline, column as Num, y as Num) as CalendarChip or Null {
+          var k = ((y - 2) / TimelinePaint.stripRow).floor
+          var chips = t.columns[column].allDay
+          return k >= 0 && k < chips.count ? chips[k] : null
+        }
+
+        static hourLabel(h as Num) as String {
+          if (h == 0) return "12 AM"
+          if (h == 12) return "12 PM"
+          return h < 12 ? "%(h) AM" : "%(h - 12) PM"
+        }
+
+        static hours(p as Painter, t as CalendarTimeline or Null) {
+          var width = p.width
+          var gutter = TimelinePaint.gutter
+          var line = Paint.new().color(Color.foreground.withOpacity(0.12))
+          var ink = Paint.new().color(Color.foreground.withOpacity(0.55))
+          var small = Font.new("", 11)
+          if (t != null) {
+            var w = TimelinePaint.columnWidth(t, width)
+            for (k in 0...t.columns.count) {
+              if (t.columns[k].today) p.drawRect(gutter + k * w, 0, w, 24 * TimelinePaint.hourHeight, Paint.new().color(Color.accent.withOpacity(0.05)))
+            }
+          }
+          for (h in 0...24) {
+            var y = h * TimelinePaint.hourHeight
+            p.drawLine(gutter, y + 0.5, width, y + 0.5, line)
+            if (h > 0) p.drawText(TimelinePaint.hourLabel(h), 4, y + 4, ink, small)
+          }
+          if (t == null) return
+          var w = TimelinePaint.columnWidth(t, width)
+          for (k in 0...t.columns.count) {
+            var x = gutter + k * w
+            p.drawLine(x + 0.5, 0, x + 0.5, 24 * TimelinePaint.hourHeight, line)
+          }
+          var text = Paint.new().color(Color.foreground.withOpacity(0.9))
+          for (block in t.blocks) {
+            var chip = block.chip
+            var color = chip.calendarColor == null ? chip.color : chip.calendarColor
+            var x = gutter + block.column * w + 2
+            var bw = w - 4
+            p.drawRoundRect(x, block.top + 1, bw, block.height - 2, 3, Paint.new().color(color.withOpacity(0.25)))
+            p.drawRect(x, block.top + 1, 3, block.height - 2, Paint.new().color(chip.conflict ? Color.danger : color))
+            p.save()
+            p.clipRect(x, block.top, bw, block.height)
+            p.drawText(chip.label, x + 6, block.top + 13, text, small)
+            p.restore()
+          }
+          if (t.nowTop >= 0) p.drawLine(gutter, t.nowTop, width, t.nowTop, Paint.new().stroke(1.5).color(Color.danger))
+        }
+
+        static allDay(p as Painter, t as CalendarTimeline or Null) {
+          if (t == null) return
+          var width = p.width
+          var w = TimelinePaint.columnWidth(t, width)
+          var small = Font.new("", 11)
+          var text = Paint.new().color(Color.foreground.withOpacity(0.9))
+          var more = Paint.new().color(Color.accent)
+          p.drawLine(0, p.height - 0.5, width, p.height - 0.5, Paint.new().color(Color.foreground.withOpacity(0.15)))
+          for (k in 0...t.columns.count) {
+            var column = t.columns[k]
+            var x = TimelinePaint.gutter + k * w + 2
+            var y = 2
+            for (chip in column.allDay) {
+              var color = chip.calendarColor == null ? chip.color : chip.calendarColor
+              p.drawRoundRect(x, y, w - 4, TimelinePaint.stripRow - 2, 3, Paint.new().color(color.withOpacity(0.25)))
+              p.save()
+              p.clipRect(x, y, w - 4, TimelinePaint.stripRow - 2)
+              p.drawText(chip.label, x + 4, y + 12, text, small)
+              p.restore()
+              y = y + TimelinePaint.stripRow
+            }
+            if (column.moreAllDay > 0 && column.allDay.count < 2) p.drawText("+ %(column.moreAllDay) more", x + 4, y + 12, more, small)
+          }
+        }
+      }
+
+      // Find a Time's chart: a row per person, names at the left, their
+      // busy times across 7 AM to 9 PM, and the proposed time outlined.
+      class LanePaint {
+        static names as Num { 130 }
+        static row as Num { 26 }
+
+        static fraction(width as Num, x as Num) as Num {
+          if (x < LanePaint.names) return -1
+          var f = (x - LanePaint.names) / (width - LanePaint.names)
+          return f > 1 ? 1 : f
+        }
+
+        static paint(p as Painter, a as CalendarAvailability or Null) {
+          if (a == null) return
+          var width = p.width
+          var left = LanePaint.names
+          var span = width - left
+          var line = Paint.new().color(Color.foreground.withOpacity(0.12))
+          var ink = Paint.new().color(Color.foreground.withOpacity(0.85))
+          var dim = Paint.new().color(Color.foreground.withOpacity(0.5))
+          var small = Font.new("", 11)
+          for (h in 0..14) {
+            var x = left + span * h / 14
+            p.drawLine(x + 0.5, 0, x + 0.5, a.lanes.count * LanePaint.row + 16, line)
+            if (h % 2 == 0) p.drawText(TimelinePaint.hourLabel(7 + h), x + 2, a.lanes.count * LanePaint.row + 14, dim, small)
+          }
+          var y = 0
+          for (lane in a.lanes) {
+            p.drawText(lane.name, 4, y + 12, ink, small)
+            if (lane.state != "") p.drawText(lane.state, 4, y + 23, dim, Font.new("", 10))
+            var busy = Paint.new().color(lane.stale ? Color.foreground.withOpacity(0.25) : Color.accent.withOpacity(0.55))
+            for (s in lane.busy) {
+              p.drawRect(left + span * s.from, y + 4, span * (s.to - s.from), LanePaint.row - 8, busy)
+            }
+            p.drawLine(0, y + LanePaint.row + 0.5, width, y + LanePaint.row + 0.5, line)
+            y = y + LanePaint.row
+          }
+          var c = a.chosen
+          if (c.to > c.from) p.drawRect(left + span * c.from, 1, span * (c.to - c.from), y - 2, Paint.new().stroke(2).color(Color.success))
+        }
+      }
+
+      // What the editor shows, as pure functions of its fields.
+      class EditorView {
+        static banner(editor as EventEditor or Null) as String {
+          if (editor == null) return ""
+          if (editor.readOnly) return editor.readOnlyNote != "" ? editor.readOnlyNote : "This event comes from a subscribed calendar."
+          if (editor.conflict) return "Two desktops changed this event at once. Choose a version to keep."
+          return editor.organizer
+        }
+
+        static repeatLabel(code as String) as String {
+          if (code == "WEEKLY") return "Weekly"
+          if (code == "MONTHLY") return "Monthly"
+          if (code == "YEARLY") return "Yearly"
+          return "Does not repeat"
+        }
+
+        static repeatCode(label as String or Null) as String {
+          if (label == "Weekly") return "WEEKLY"
+          if (label == "Monthly") return "MONTHLY"
+          if (label == "Yearly") return "YEARLY"
+          return "none"
+        }
+
+        static unit(label as String or Null) as String {
+          if (label == "Weekly") return "weeks"
+          if (label == "Monthly") return "months"
+          return "years"
+        }
+
+        static endsLabel(code as String) as String {
+          if (code == "on") return "A date"
+          if (code == "after") return "A number of times"
+          return "Forever"
+        }
+
+        static endsCode(label as String or Null) as String {
+          if (label == "A date") return "on"
+          if (label == "A number of times") return "after"
+          return "never"
+        }
+
+        static category(list as List(of CalendarCategory), key as String) as CalendarCategory or Null {
+          for (c in list) if (c.key == key) return c
+          return list.count > 0 ? list[list.count - 1] : null
+        }
+
+        static rsvp(status as String) as String {
+          if (status == "accepted") return "Accepted"
+          if (status == "declined") return "Declined"
+          return "Invited"
+        }
+
+        static personLabel(person as CalendarPerson) as String {
+          return person.online ? "%(person.name) · online" : person.name
+        }
+      }
+
+      // What the Publish sheet says about File Sharing.
+      class PublishView {
+        static sharingNote(state as PublishState or Null) as String {
+          if (state == null || (state.fileSharing && state.sharedFolders > 0)) return ""
+          return state.sharedFolders > 0 ? "File Sharing is off. Continue to turn it on." : "No folder is shared. Continue to turn on File Sharing and share /Shared."
+        }
+
+        static okLabel(state as PublishState or Null) as String {
+          if (state == null || (state.fileSharing && state.sharedFolders > 0)) return "Publish"
+          return state.fileSharing ? "Share /Shared & Publish" : "Turn On File Sharing & Publish"
+        }
+      }
+
+      // What other programs may ask Calendar.
+      class Verbs {
+        static addEvent(args as CalendarEventSpec) as String { Cal.book.addEvent(args) }
+        static eventsBetween(args as SpanArgs) as List(of CalendarEventSummary) { Cal.book.eventsBetween(args["from"], args["to"]) }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Calendar
+
+      Keep track of events and reminders, in month, week, day, or agenda views.
+
+      ## Views
+
+      - Switch between **Month**, **Week**, **Day**, and **Agenda** with the
+        view buttons in the toolbar.
+      - The mini-month in the sidebar jumps you to any date; **Today** returns to
+        the current day.
+
+      ## Publish to Neighbors
+
+      - Right-click a calendar in the Calendars list, including My Calendar, and choose
+        **Publish to Neighbors…**. Calendar writes an `.ics` snapshot into the
+        `Calendars` subfolder of a shared folder. If File Sharing is off, the dialog
+        asks before turning it on and sharing `/Shared`.
+      - **Every neighbor on YoreNet who can see this desktop under `/Neighbors` can
+        read the file.** There is no per-person list. The default includes titles,
+        times and places. Notes are off by default; you can opt in. **Busy times
+        only** replaces every title with “Busy” and omits places and notes.
+      - Private notes, invitees, organizer names and addresses, and Buzz room names
+        and passwords are never published. Invite copies organized by someone else
+        are omitted. Publishing a synced shared calendar asks for a second confirmation
+        because it may include other people's events.
+      - Calendar updates the file while it runs and catches up the next time it opens.
+        **Stop Publishing** moves the file to Trash. Renaming a calendar leaves its
+        published filename in place until you stop and publish it again. If its
+        folder is no longer shared, the file stays local and the sidebar says
+        “not shared.”
+
+      ## Subscribe from Neighbors
+
+      - In Filer, browse a neighbor's shared folder under `/Neighbors`, right-click
+        an `.ics` file, and choose **Subscribe in Calendar**. Calendar asks before
+        it subscribes. The calendar appears
+        in the Calendars list with its own color. Its events are read-only and do not
+        affect your availability or meeting presence.
+      - Calendar checks for updates when it opens, every 15 minutes, on **Refresh**,
+        and when a Neighbors folder change reaches this desktop. To read the file it
+        mounts the publisher's shared folder when it opens and on **Refresh**
+        (it shows in Filer's sidebar while Calendar runs) and lets go when it quits.
+        If you eject that folder, updates pause until you open Calendar or choose
+        **Refresh**. If the publisher is offline or removes the file, Calendar keeps
+        the last good copy and shows when it was fetched. **Unsubscribe…** moves
+        only your cached folder to Trash.
+      - A subscription follows the publisher's computer name and file path. If they
+        rename the computer or move the file, subscribe to the new path again.
+
+      ## Events
+
+      - Choose **New Event…** (the plus button, Ctrl+N), or double-click a day or
+        a time slot, to create an event.
+      - An event has a title, start and end time (end defaults to one hour after
+        the start), an optional all-day flag, location, and notes.
+      - Each event has a **category** — work, personal, birthday, holiday,
+        travel, or other — and the **Categories** list in the sidebar lets you
+        show or hide them.
+      - Click an existing event to edit or delete it.
+
+      ## Reminders
+
+      - The tray shows how many events you have today. An invited event with a Buzz
+        room gets a notice five minutes before it starts, with **Join** and **Later**.
+        Calendar must be running for the notice to appear; it stays in the tray after
+        you close its window. Other events do not yet have advance reminders.
+
+      ## Meeting presence
+
+      - While Calendar is running, an in-progress timed event in **My Calendar** with
+        an invitee or a Buzz room can show **In a meeting until 3:00 PM** in Buzz.
+        Shared-calendar events, all-day events, declined invitations, and personal
+        events with no invitees or room do not count. Closing Calendar's window leaves
+        its tray running; quitting Calendar stops the announcement.
+      - Buzz sends this status to **everyone signed on to the Buzz lobby on YoreNet**,
+        including people outside your Contacts. By default it sends only the end time:
+        the title, location, attendees, notes, and room details stay hidden.
+      - Tick **Show title to buddies** in the event editor to include that event's
+        title. This choice stays on your desktop, even when an invitation is updated.
+        Turn off **Share my meetings** in Buzz Preferences or use the meeting row under
+        your name in Buzz. Invisible status also omits the meeting.
+
+      ## Meeting rooms
+
+      - Add at least one invitee, then choose **Meet in: Buzz room**. Saving gives
+        that event a Buzz room and includes its password in each YorePost invite.
+        Invitees see **Meet in: Buzz room** in Mail, without the password displayed.
+      - **Join Room** opens the room in Buzz before or during the meeting. The
+        five-minute notice also has **Join**. Member names appear in Buzz after you
+        join; private room names are not announced in public presence.
+      - YorePost seals the invitation. The room password hides the room itself,
+        including its members and activity, and protects live lines, topic, presence,
+        and history replies. The room name alone no longer leads to the room.
+      - Removing an attendee or marking them declined does not rotate the password
+        they already received. To replace the key for newly broadcast lines, remove
+        that person, turn **Meet in** to **None** and save, then choose **Buzz room**
+        and save again. This mints a new password; everyone who should continue must
+        leave the old room and rejoin with the updated invitation. The old password
+        is cut off from the new room entirely. Rotation does not erase earlier messages.
+      - After the event ends, **Minutes** opens the same room. Each desktop keeps
+        the messages it saw; when joining later, it can receive at most 100 lines
+        from the last 24 hours from people currently inside. The complete history
+        is not guaranteed to be available to a newcomer.
+
+      ## Scripting
+
+      Calendar can be driven from scripts — see the
+      [Scripting Reference](help://scripting-ref) for its `addEvent` and
+      `eventsBetween` verbs.
+
+      ## Invitations over YorePost
+
+      - Add invitees to an event to send each person an invitation through YorePost.
+        Online buddies appear first in the picker; people known from Mail follow.
+      - Accept or decline an invitation in Mail. The organizer sees each person's
+        response beside their name: a check for accepted, a close icon for declined,
+        and a clock for pending.
+      - Changes to an invited event reach attendees as update cards. Cancelling the
+        series removes accepted copies from their calendars. Deleting one occurrence
+        sends an update to the series.
+      - An attendee's copy says who organized it. The organizer's title, location,
+        recurrence and shared notes are read-only. You can keep a **Private note**
+        that stays on your desktop, change your RSVP, or adjust the time and save to
+        offer a **Propose new time** message. The organizer can accept or decline that
+        proposal in Mail. Accepting sends the changed time to all attendees.
+      - Mail cards remain visible even if the related event has since been deleted.
+
+      ## Finding a time
+
+      - In an event you organize, choose **Find a Time…** beside the time fields. Each person's lane shows busy blocks for the day. Click a place on the strip to move the event, or choose **Next time everyone's free**. Save in the editor when you're ready.
+      - Calendar shares busy blocks from **My Calendar** only. Each event rounds outward to 15 minutes before nearby blocks merge. Shared-calendar events, titles, locations, categories, and notes are never sent in an availability answer. All-day events do not block time.
+      - The **Availability** commands in Calendar's title palette control who gets answers: **Nobody**, **My Buddies and People I've Met** (the default), or **Anyone**. Blocked Buzz buddies get a signed refusal. Choosing Nobody leaves the Calendar room while idle; opening Find a Time can join briefly to ask and leaves again when the requests finish.
+      - To answer while Calendar runs, your desktop announces that it runs Calendar in a YoreNet room. This exposes the same kind of app presence as the Buzz lobby. Opening Find a Time may connect YoreNet to ask; simply opening Calendar does not connect it for this feature.
+      - A person's last answer stays cached on this desktop for up to 30 days. If they are offline, the lighter lane says **as of** followed by when that answer was fetched. A refusal stays a refusal when cached.
+
+      ## Shared calendars
+
+      - **My Calendar** stays private in Calendar's folder in your Library
+        (Home ▸ Library ▸ calendar). Create another calendar with **New Calendar…**
+        in Calendar's title palette. Its folder is visible in Filer inside that
+        folder, under the calendar's name; its event files are the calendar.
+      - Right-click a calendar to share it through YorePost, copy its invite link,
+        change its color or name, or stop sharing. A recipient opens the YorePost
+        card and chooses **Add to Calendar**. The folder then syncs over YoreNet,
+        including changes made while either desktop was offline.
+      - Everyone with the calendar can add, edit, and remove its events. Shared
+        calendars have no individual invitees. An event with invitees stays in
+        My Calendar. Moving an event out of a shared calendar removes it from that
+        calendar on everyone else's desktop.
+      - A share link is the calendar's key. Anyone who gets it can read and write
+        the calendar; there is no way to revoke one person's access except by
+        making a new calendar. YorePost seals the link to its recipient, but
+        anyone who later obtains the link can join.
+      - If two desktops edit the same event while apart, Calendar shows one event
+        with a warning badge. Open it and choose **Changed on two desktops —
+        Choose…**, then **Keep This One** for the version to keep. The other file
+        is deleted and that choice syncs to the group.
+      - Uncheck a calendar in the sidebar to hide it only on this desktop. Leaving
+        a shared calendar stops sync here; you can keep its files as a local
+        calendar or move its folder to Trash.
+tests:
+  - id: t_1
+    name: CalendarTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "lib/calendar" for Calendar
+      import "system/testing" for Fake, TestRun
+
+      Testie.test("The month") {|it|
+        it.should("show an event added by a verb on its day") {
+          TestRun.open("CalendarWindow")
+          var id = TestRun.tell("addEvent", {"title": "Lunch with Ada", "start": "2003-06-11T12:00"})
+          Expect.value(id is String).toEqual(true)
+          var found = Cal.book.eventsBetween("2003-06-11T00:00", "2003-06-12T00:00")
+          Expect.value(found.count).toEqual(1)
+          Expect.value(found[0].title).toEqual("Lunch with Ada")
+        }
+        it.should("show the calendar first on a phone, the Calendars panel a step away") {
+          var form = TestRun.open("CalendarWindow")
+          Expect.value(form["dock"].phonePane).toEqual("center")
+        }
+        it.should("count today's events in the status bar") {
+          var form = TestRun.open("CalendarWindow")
+          Expect.value(form["statusText"].text).toEqual("No events today")
+        }
+        it.should("switch views, and the view switch follows") {
+          var form = TestRun.open("CalendarWindow")
+          Expect.value(form["monthView"].visible).toEqual(true)
+          form.run("viewAgenda")
+          Expect.value(form["monthView"].visible).toEqual(false)
+          Expect.value(form["agendaList"].visible).toEqual(true)
+          Expect.value(form.command("viewAgenda").isChecked()).toEqual(true)
+          Expect.value(form["viewTabs"].value).toEqual("Agenda")
+        }
+      }
+
+      Testie.test("What the window shows") {|it|
+        it.should("say how many events today has") {
+          Expect.value(CalendarView.status(0)).toEqual("No events today")
+          Expect.value(CalendarView.status(1)).toEqual("1 event today")
+          Expect.value(CalendarView.trayLabel(3)).toEqual("Calendar — 3 events today")
+        }
+        it.should("toggle a key in a list") {
+          Expect.value(CalendarView.toggled(["a", "b"], "a", false)).toEqual(["b"])
+          Expect.value(CalendarView.toggled(["b"], "a", true)).toEqual(["b", "a"])
+        }
+        it.should("map repeat choices to the form's codes") {
+          Expect.value(EditorView.repeatCode(EditorView.repeatLabel("WEEKLY"))).toEqual("WEEKLY")
+          Expect.value(EditorView.repeatCode("Does not repeat")).toEqual("none")
+          Expect.value(EditorView.endsCode(EditorView.endsLabel("after"))).toEqual("after")
+        }
+        it.should("recognise a Mail address") {
+          Expect.value(CalendarView.isMailKey("a" * 64)).toEqual(true)
+          Expect.value(CalendarView.isMailKey("g" * 64)).toEqual(false)
+          Expect.value(CalendarView.isMailKey("abc")).toEqual(false)
+        }
+        it.should("label the hours") {
+          Expect.value(TimelinePaint.hourLabel(0)).toEqual("12 AM")
+          Expect.value(TimelinePaint.hourLabel(13)).toEqual("1 PM")
+        }
+      }
+
+      Testie.test("Events") {|it|
+        it.should("save a new event from the editor's fields") {
+          var editor = Cal.book.draft(0)
+          Expect.value(editor.isNew).toEqual(true)
+          var form = editor.form
+          var id = Cal.book.save({"id": "", "title": "Standup", "location": "", "notes": "", "privateNote": "",
+            "category": "work", "calendarId": "mine", "startDate": form.startDate, "startTime": "09:00",
+            "endDate": form.endDate, "endTime": "09:15", "allDay": false, "repeat": "none", "interval": "1",
+            "weekdays": [], "ends": "never", "until": form.until, "count": "10", "people": [], "meeting": false,
+            "showTitleToBuddies": false, "occurrence": 0})
+          var saved = Cal.book.edit(id, 0)
+          if (saved == null) Fiber.abort("the event was not saved")
+          Expect.value(saved.form.title).toEqual("Standup")
+          Expect.value(saved.isNew).toEqual(false)
+        }
+        it.should("delete an event") {
+          var id = Cal.book.addEvent({"title": "Dentist", "start": "2003-06-12T10:00"})
+          Cal.book.remove(id, 0, true)
+          Expect.value(Cal.book.edit(id, 0)).toEqual(null)
+        }
+      }

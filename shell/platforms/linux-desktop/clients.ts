@@ -140,13 +140,18 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   grouped?: boolean;
   /** That group, by the name the desktop knows it by. */
   group?: string;
-  fullscreen: { readonly frame: WaylandRect; readonly maximized: boolean } | null;
+  /** What its window was before it covered the screen. */
+  fullscreen: {
+    readonly frame: WaylandRect;
+    readonly body: WaylandSize | undefined;
+    readonly maximized: boolean;
+  } | null;
   /** The state and size the program was last told. */
   told: string;
   toldSize: string;
   settle: ReturnType<typeof setTimeout> | undefined;
   /** The size of its window's body, once the desktop has changed it. */
-  body?: WaylandSize;
+  body?: WaylandSize | undefined;
   /** Its window is passing through sizes, and the program hears each. */
   passing?: boolean;
   /** The size its window came to rest at, until the program has drawn that:
@@ -470,11 +475,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return (top.ownFrame ?? top.spare) && (top.spare || "no-shadow");
   };
 
-  function tellSize(top: Toplevel, now: boolean, size?: WaylandSize) {
-    const rect = size ?? top.surface?.clientRect();
-    if (!rect) return;
-    const width = Math.round(rect.width);
-    const height = Math.round(rect.height);
+  function tellSize(top: Toplevel, now: boolean, size: WaylandSize) {
+    const width = Math.round(size.width);
+    const height = Math.round(size.height);
     if (width < 1 || height < 1) return;
     const next = `${String(width)}x${String(height)}${now ? "~" : ""}`;
     if (next === top.toldSize) return;
@@ -517,12 +520,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Its window has the size it keeps: the program is told so. */
   function comeToRest(top: Toplevel) {
     const { body, passing } = top;
+    // A size it was given at once is told by itself (`onContentResize`).
+    if (!passing || !body) return;
     top.passing = false;
     clearTimeout(top.settle);
-    if (!passing || !body) {
-      tellSize(top, false);
-      return;
-    }
     tellSize(top, false, body);
     if (Math.round(body.width) === top._bufW && Math.round(body.height) === top._bufH) {
       top.passed.clear();
@@ -750,7 +751,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         top.passing = true;
         top.due = undefined;
         tellSize(top, true, top.body);
-      }
+      } else if (top.due) top.due = top.body;
       fit(top);
       if (held) return;
       top.settle = setTimeout(() => {
@@ -1012,7 +1013,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   function fullscreen(top: Toplevel, on: boolean) {
     if (!top.win || !top.surface || on === (top.fullscreen !== null)) return;
     if (on) {
-      top.fullscreen = { frame: top.win.frame(), maximized: host.frameState(top.win).maximized };
+      top.fullscreen = {
+        frame: top.win.frame(),
+        body: top.body,
+        maximized: host.frameState(top.win).maximized,
+      };
       if (top.fullscreen.maximized) host.unmaximize(top.win);
       host.setCoversScreen(top.win, true);
       top.win.setClientDecorated(true);
@@ -1029,6 +1034,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const before = top.fullscreen;
       top.fullscreen = null;
       host.setCoversScreen(top.win, false);
+      // Its last pictures as large as the screen may still come: they are not
+      // the size it wants its window back at.
+      if (top._bufW !== undefined && top._bufH !== undefined)
+        top.passed.add(`${String(top._bufW)}x${String(top._bufH)}`);
+      top.passing = true;
+      top.body = before?.body;
       top.win.setClientDecorated(top.clientDecorated);
       top.surface.setDragBlocked(top.clientDecorated !== false);
       if (before?.maximized) host.maximize(top.win);

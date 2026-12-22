@@ -60,6 +60,7 @@ function rig() {
       settled: () => {},
     };
     bodies.set(key, body);
+    let picture: { width: number; height: number } | null = null;
     const heard: ((active: boolean) => void)[] = [];
     let listening: ((active: boolean) => void) | null = null;
     const window = partial<WaylandWindow>("window", {
@@ -85,13 +86,13 @@ function rig() {
     names.set(window, key);
     const surface = partial<WaylandSurfaceView>("surface", {
       setDragBlocked: nothing,
-      clientRect: () => body.frame,
-      hold: (picture) => {
+      // The picture's own place, which is not the window's while it is held.
+      clientRect: () => (picture ? { ...body.frame, ...picture } : body.frame),
+      hold: (next) => {
+        picture = next && { width: next.width, height: next.height };
         held.set(
           key,
-          picture
-            ? `${String(picture.width)}x${String(picture.height)} ${picture.end} ${picture.side}`
-            : "fills",
+          next ? `${String(next.width)}x${String(next.height)} ${next.end} ${next.side}` : "fills",
         );
       },
       onPointer: (handler) => pointers.set(key, handler),
@@ -688,6 +689,19 @@ test("a program hears every size its window passes through on its way to another
   expect(framed).toEqual([]);
 });
 
+test("a program is told a size the desktop gives its window at once", async () => {
+  const { calls, appear, make, step, settled } = rig();
+  appear(1);
+  await make();
+  calls.length = 0;
+  // Back from the whole screen, or fitted to a smaller one: neither dragged
+  // nor animated.
+  step({ width: 300, height: 200 });
+  settled();
+  await quiet();
+  expect(calls).toEqual(["size 1 300x200"]);
+});
+
 test("a picture that comes late does not take its window back a step", async () => {
   const { calls, appear, make, draw, resizing, held, framed, step, settled } = rig();
   appear(1);
@@ -711,6 +725,30 @@ test("a picture that comes late does not take its window back a step", async () 
   // From then on its size is its own again.
   draw(1, 90, 90);
   expect(framed).toEqual(["90x90"]);
+});
+
+test("a window back from the full screen is not pulled up to its last picture there", async () => {
+  const { calls, say, appear, make, draw, framed, step, settled } = rig();
+  appear(1);
+  await make();
+  say({ type: "fullscreen", id: 1, on: true });
+  step({ width: 1000, height: 700 });
+  settled();
+  await quiet();
+  draw(1, 1000, 700);
+  calls.length = framed.length = 0;
+  say({ type: "fullscreen", id: 1, on: false });
+  // Drawn before it knew, once before its window's new size is reported and
+  // once after.
+  draw(1, 1000, 700);
+  step({ width: 100, height: 100 });
+  draw(1, 1000, 700);
+  settled();
+  await quiet();
+  expect(framed).toEqual([]);
+  expect(calls.filter((call) => call.startsWith("size"))).toEqual(["size 1 100x100"]);
+  draw(1, 100, 100);
+  expect(framed.filter((size) => size !== "100x100")).toEqual([]);
 });
 
 test("a window is as large as its program made it for the size it was given", async () => {

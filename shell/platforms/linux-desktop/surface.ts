@@ -522,6 +522,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           for (const listener of suspendListeners) listener();
           return;
         }
+        // Nested, it is a window that waits for a frame of its own.
+        if (event.values[0] === 40) {
+          unshown = true;
+          continue;
+        }
         dispatch(event);
       }
       const before = performance.now();

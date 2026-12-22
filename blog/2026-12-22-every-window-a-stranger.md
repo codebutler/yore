@@ -152,7 +152,7 @@ frame the desktop shows.
 Numbers looked good after that, so I filmed it, and the film was not good. A
 growing window was see-through where its old picture ended. A maximize told the
 program its final size first and the starting size after. A picture that came late
-pulled the finished window back eleven pixels. None of that was in the count of
+pulled the finished window back a few pixels. None of that was in the count of
 redraws.
 
 ## What isn't there

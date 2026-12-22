@@ -3,6 +3,7 @@
 // binds them. The running package is session.test.ts's.
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +26,7 @@ import {
   scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
+  webAssemblyImage,
   writeAppPackage,
 } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
@@ -208,6 +210,77 @@ test("--aot is offered only by a Bun whose build help lists it", () => {
     bunCompilesAheadOfTime("      --aot-huge-heap   With --aot: remove the 32 GB heap limit\n"),
   ).toBe(false);
 });
+
+test("an executable compiled ahead of time names the WebAssembly its program names, and only that", async () => {
+  const work = join(folder, "image-names");
+  await mkdir(join(work, "source"), { recursive: true });
+  await mkdir(join(work, "resources/vendor/engine"), { recursive: true });
+  await writeFile(join(work, "resources/vendor/engine/engine.wasm"), "\0asm\x01\0\0\0");
+  await writeFile(join(work, "resources/top.wasm"), "\0asm\x01\0\0\0");
+  // Staged with a content folder, but named by no code: left out, as the
+  // desktop's QEMU, whose compile alone took a 17.9 GB footprint, must be.
+  await writeFile(join(work, "resources/unnamed.wasm"), "\0asm\x01\0\0\0");
+  const image = webAssemblyImage(join(work, "source"), join(work, "resources"), [
+    "vendor/engine/engine.wasm",
+    "top.wasm",
+    "notes.txt",
+    "top.wasm",
+  ]);
+  // A relative string literal ending in .wasm, in code that runs, is what
+  // Bun's compiler takes as a module to put in the image.
+  expect(image.lines[0]).toBe(
+    'const __yoreImageWebAssembly = ["../resources/top.wasm","../resources/vendor/engine/engine.wasm"];',
+  );
+  expect(image.lines[1]).toContain("__yoreImageWebAssembly");
+  expect(image).toMatchObject({ modules: 2, bytes: 16 });
+  expect(webAssemblyImage(join(work, "source"), join(work, "resources"), ["notes.txt"])).toEqual({
+    lines: [],
+    modules: 0,
+    bytes: 0,
+  });
+});
+
+/** Whether this Bun compiles ahead of time (bun-ios's; CI's does not). */
+const compilesAheadOfTime = bunCompilesAheadOfTime(
+  execFileSync(process.execPath, ["build", "--help"], { encoding: "utf8" }),
+);
+
+test.skipIf(!compilesAheadOfTime)(
+  "a named WebAssembly module that only the resources hold is compiled into the image",
+  async () => {
+    const work = join(folder, "image-compile");
+    await mkdir(join(work, "source"), { recursive: true });
+    await mkdir(join(work, "resources/vendor"), { recursive: true });
+    // (module (func (export "one") (result i32) i32.const 1))
+    const wasm = Uint8Array.from([
+      0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 127, 3, 2, 1, 0, 7, 7, 1, 3, 111, 110, 101, 0,
+      0, 10, 6, 1, 4, 0, 65, 1, 11,
+    ]);
+    await writeFile(join(work, "resources/vendor/one.wasm"), wasm);
+    await writeFile(join(work, "source/main.ts"), 'console.log("main");\n');
+    await writeFile(
+      join(work, "build.ts"),
+      [
+        `import { compileWithBun } from ${JSON.stringify(fileURLToPath(new URL("./build-app.ts", import.meta.url)))};`,
+        `await compileWithBun(${JSON.stringify(join(work, "source/main.ts"))}, [], ${JSON.stringify(join(work, "out"))}, true, new Map(), undefined, { resources: ${JSON.stringify(join(work, "resources"))}, staged: ["vendor/one.wasm"] });`,
+        "",
+      ].join("\n"),
+    );
+    const map = join(work, "map.txt");
+    const built = spawnSync(process.execPath, [join(work, "build.ts")], {
+      env: { ...process.env, BUN_JSC_aotMapFilePath: map },
+      encoding: "utf8",
+    });
+    expect(built.stderr).not.toContain("error");
+    expect(built.status).toBe(0);
+    // The compiler's map lists each module it put in the image as a WM line.
+    const modules = (await readFile(map, "utf8"))
+      .split("\n")
+      .filter((line) => line.startsWith("WM\t"));
+    expect(modules).toHaveLength(1);
+  },
+  120_000,
+);
 
 test("--loop appkit needs a Bun build whose runtime exports the idle-wait hook", async () => {
   // dyld_info -exports lists a stripped release Bun's exports (nm does not).

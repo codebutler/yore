@@ -149,6 +149,8 @@ export interface BootMessage {
   cursorDebug?: boolean;
   /** settings.ts wineKeyDebug: trace keyboard routing ([wine-keys]). */
   keyDebug?: boolean;
+  /** settings.ts winePerfDebug: report guest blocks per second ([wine-perf]). */
+  perfDebug?: boolean;
   /** Input-routing and USER trace categories (settings.ts wineUserTrace); 0 = off. */
   userTrace?: number;
   /** The dropdown-menu float surface (transferred). */

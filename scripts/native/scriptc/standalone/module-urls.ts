@@ -37,6 +37,13 @@ export function valueGraph(entries: readonly string[], root: string) {
   };
 }
 
+/** Whether `text` is a relative URL reference: "./x", "../x", or a bare
+ *  "x" (Emscripten's glue names its wasm and its pthread program so). An
+ *  absolute path, a scheme ("data:", "https:") or a fragment is not. */
+export function isRelativeReference(text: string): boolean {
+  return text !== "" && !/^[/?#]/.test(text) && !/^[a-z][a-z0-9+.-]*:/i.test(text);
+}
+
 /** `new URL("<relative>", import.meta.url)`'s literal, or null. */
 export function relativeUrl(node: ts.Node): string | null {
   if (
@@ -51,7 +58,7 @@ export function relativeUrl(node: ts.Node): string | null {
     !path ||
     !base ||
     !ts.isStringLiteralLike(path) ||
-    !path.text.startsWith(".") ||
+    !isRelativeReference(path.text) ||
     !ts.isPropertyAccessExpression(base) ||
     !ts.isMetaProperty(base.expression) ||
     base.expression.keywordToken !== ts.SyntaxKind.ImportKeyword ||

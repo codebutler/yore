@@ -502,3 +502,30 @@ test("unclaimed content releases shared text-area and code-editor editing owners
     }
   }
 });
+
+// Closing, moving or resizing a window is not a press on its content: the
+// caret stays where it was, so a sheet the close button opened gives the
+// keyboard back to the editor.
+test("a press on the window's own chrome leaves the caret in its content", () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const content = new Box();
+  const titlebar = new TestWidgetNode("window-titlebar");
+  const body = new TestWidgetNode("window-body");
+  body.append(new Box().children([field, content]));
+  const root = new TestWidgetNode("box");
+  root.append(titlebar);
+  root.append(body);
+  const mounted = root.mount(renderer, "chrome-focus");
+  mounted.selectInputLead(true);
+  try {
+    const inputs = requiredFixtureValue(renderer.mounts[0], "chrome focus mount").inputs;
+    inputs.observeFocus({ id: field.id, focused: true });
+    press(inputs, titlebar.id);
+    expect(renderer.focusRequests).toEqual([]);
+    press(inputs, content.id);
+    expect(renderer.focusRequests.map((request) => request.id)).toEqual([null]);
+  } finally {
+    mounted.dispose();
+  }
+});

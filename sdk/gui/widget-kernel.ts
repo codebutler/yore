@@ -5232,6 +5232,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return false;
   }
 
+  #inWindowBody(target: WidgetNode): boolean {
+    for (let node: WidgetNode | null = target; node; node = node.parent)
+      if (node.kind === "window-body") return true;
+    return false;
+  }
+
   /** A primary press takes the focus for the nearest focus stop around the
    *  pressed widget: one that declares `pressFocus: "take"` (an editing
    *  surface such as a drawing), or a container stop (a list, grid, tree or
@@ -5272,8 +5278,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       const owner = this.#inputScope?.focus.current();
       if (owner?.root === this) {
         const node = this.#find(owner.id);
-        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id)))
+        if (node && (this.textEditState(node) !== null || this.#richEditors.has(owner.id))) {
+          // The window's own chrome is not content: closing, moving or
+          // resizing it leaves the caret in the content.
+          if (this.#inWindowBody(node) && !this.#inWindowBody(pressed)) return;
           this.#requestFocus(null, false, true);
+        }
       }
     }
   }

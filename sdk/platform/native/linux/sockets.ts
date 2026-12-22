@@ -2,8 +2,11 @@
 // listens is reached from this computer only: a script that opens a port must
 // not put it on the network it happens to be on.
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
+import { lookup } from "node:dns/promises";
 import { connect as connectTcp, createServer, isIPv6, type Socket } from "node:net";
-import type { HostSocket, SocketHost } from "../../sockets.ts";
+import type { HostSocket, LocalReach, SocketHost } from "../../sockets.ts";
+import { guardedFetch } from "./guarded-fetch.ts";
+import { isInternetAddress } from "./internet-address.ts";
 
 const LOOPBACK = "127.0.0.1";
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -45,6 +48,30 @@ function tcp(socket: Socket): HostSocket {
     held.onClose?.(failed);
   });
   return held;
+}
+
+const addressesOf = async (host: string) =>
+  (await lookup(host, { all: true })).map((each) => each.address);
+
+/** The addresses of `host`, once `mayReachLocal` has agreed to them. Who
+ *  connects uses these and never the name again: it could answer with
+ *  another address the second time. */
+async function resolved(host: string, mayReachLocal?: LocalReach): Promise<string[]> {
+  const addresses = await addressesOf(host);
+  if (mayReachLocal && !addresses.every(isInternetAddress)) await mayReachLocal();
+  return addresses;
+}
+
+/** Tries each address in turn; the last failure is the one told. */
+async function firstOf<T>(addresses: readonly string[], open: (address: string) => Promise<T>) {
+  let failure: unknown = new Error("The name has no address");
+  for (const address of addresses)
+    try {
+      return await open(address);
+    } catch (error) {
+      failure = error;
+    }
+  throw failure;
 }
 
 function connect(host: string, port: number): Promise<HostSocket> {
@@ -109,8 +136,13 @@ function reply(socket: UdpSocket, host: string, port: number, bytes: Uint8Array)
 }
 
 export const linuxSocketHost: SocketHost = {
-  connect,
-  connectUdp,
+  async connect(host, port, mayReachLocal) {
+    return firstOf(await resolved(host, mayReachLocal), (address) => connect(address, port));
+  },
+  fetch: (url, init, mayReachLocal) => guardedFetch(url, init, mayReachLocal, addressesOf),
+  async connectUdp(host, port, mayReachLocal) {
+    return firstOf(await resolved(host, mayReachLocal), (address) => connectUdp(address, port));
+  },
   listen(port, onConnection) {
     const server = createServer((socket) => {
       onConnection(tcp(socket));

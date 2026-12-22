@@ -19,9 +19,16 @@ export interface HostDatagram {
   reply(bytes: Uint8Array): Promise<void>;
 }
 
+/** Asked before a connection to an address that is not on the Internet (this
+ *  computer, the local network): it rejects to refuse. The connection then
+ *  goes to the very address that was looked at. */
+export type LocalReach = () => Promise<void>;
+
 export interface SocketHost {
-  connect(host: string, port: number): Promise<HostSocket>;
-  connectUdp(host: string, port: number): Promise<HostSocket>;
+  connect(host: string, port: number, mayReachLocal?: LocalReach): Promise<HostSocket>;
+  connectUdp(host: string, port: number, mayReachLocal?: LocalReach): Promise<HostSocket>;
+  /** A web request, asked about like a connection, at each redirect. */
+  fetch(url: string, init: RequestInit, mayReachLocal: LocalReach): Promise<Response>;
   /** Listens until the returned function is called. Throws when the port
    *  cannot be had. */
   listen(port: number, onConnection: (socket: HostSocket) => void): () => void;

@@ -25,7 +25,10 @@
  * @wren-service
  */
 
+import { socketHost } from "../platform/sockets.ts";
 import type { JsonValue } from "../std/json-value.ts";
+import type { Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 
 /** How to make a request: its method and headers. */
 export interface RequestOptions {
@@ -35,6 +38,8 @@ export interface RequestOptions {
   readonly headers?: Readonly<Record<string, string>>;
   /** Cancels the request when aborted (its owner ended). */
   readonly signal?: AbortSignal;
+  /** The program asking (the caller supplies it). */
+  readonly program?: Program;
 }
 
 /** How `fetch` makes a request: its method, headers and a text body. */
@@ -157,14 +162,19 @@ function request(
   method: string,
   options: RequestOptions,
 ): Promise<HttpResponse> {
-  return globalThis
-    .fetch(resolveUrl(url), {
-      method: options.method ?? method,
-      ...(options.headers ? { headers: { ...options.headers } } : {}),
-      ...(body !== undefined ? { body } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    })
-    .then(response);
+  const init: RequestInit = {
+    method: options.method ?? method,
+    ...(options.headers ? { headers: { ...options.headers } } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  };
+  // On a computer of its own no browser keeps a page to its own site: a
+  // program is asked before it reaches this computer or its network.
+  const own = options.program ? socketHost() : null;
+  const reply = own
+    ? own.fetch(resolveUrl(url), init, () => checkProgramMay(options.program, "local-network"))
+    : globalThis.fetch(resolveUrl(url), init);
+  return reply.then(response);
 }
 
 /**

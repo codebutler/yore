@@ -226,6 +226,10 @@ export const PROGRAM_ACTIONS = {
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
   news: { title: "Read and Post News as You", doing: "read your YoreNews feeds and post to yours" },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  "local-network": {
+    title: "Reach Your Local Network",
+    doing: "connect to programs on this computer and devices on your network",
+  },
   network: {
     title: "Change Network Settings",
     doing: "change your network settings and what this desktop shares",

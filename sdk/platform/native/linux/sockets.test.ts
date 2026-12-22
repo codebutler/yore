@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { bindSocketHost } from "../../sockets.ts";
 import { linuxSocketHost } from "./sockets.ts";
+import { makeProgram } from "../../../system/program/internal/program.ts";
 import { connect, connectUdp, listen, listenUdp } from "../../../net/socket.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -67,6 +68,36 @@ test("a datagram is answered through the port it was sent to", async () => {
     });
     client.send(bytes("ping"));
     expect(await answer).toBe("ping!");
+  } finally {
+    lifetime.abort();
+    release();
+  }
+});
+
+test("a program is asked before it reaches this computer, and refused stays out", async () => {
+  const release = bindSocketHost(linuxSocketHost);
+  const lifetime = new AbortController();
+  try {
+    const at = port();
+    let reached = 0;
+    listen(at, { signal: lifetime.signal }).onConnection(() => {
+      reached += 1;
+    });
+    // One with no name cannot be asked about, so it is refused.
+    const nameless = makeProgram({ title: "", path: "" });
+    for (const host of ["127.0.0.1", "localhost"]) {
+      const answer = await connect(host, at, { program: nameless }).then(
+        () => "connected",
+        (error: unknown) => String(error),
+      );
+      expect(answer).toContain("cannot be allowed to connect to programs on this computer");
+    }
+    await Bun.sleep(30);
+    expect(reached).toBe(0);
+    const shipped = makeProgram({ title: "Telnet", path: "", shipped: true });
+    (await connect("127.0.0.1", at, { program: shipped })).close();
+    await Bun.sleep(30);
+    expect(reached).toBe(1);
   } finally {
     lifetime.abort();
     release();

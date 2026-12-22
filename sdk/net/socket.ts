@@ -6,7 +6,9 @@
 // inside the stack (shell-server, guest-ctl, the 9P server, the kernel's WASI
 // net backend) keep importing sdk/system/vnet/internal directly: a service
 // does not depend on a library above it. Wren's Socket is generated from it.
-// Where the host has sockets of its own (the Linux apps), a program gets those.
+// Where the host has sockets of its own (the Linux apps), a program gets
+// those, and is asked before it reaches anything that is not on the Internet
+// (`local-network`): the user's own services trust whoever is this close.
 
 /**
  * TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
@@ -33,6 +35,8 @@
  */
 
 import { socketHost, type HostDatagram } from "../platform/sockets.ts";
+import type { Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
 import {
   registerService,
@@ -44,6 +48,8 @@ import {
 export interface SocketOptions {
   /** Closes the socket when aborted (its program ended). */
   readonly signal?: AbortSignal;
+  /** The program connecting (the caller supplies it). */
+  readonly program?: Program;
 }
 
 /** How to listen on a port. */
@@ -351,7 +357,9 @@ export class UdpListener {
  * Connects to `host` (a name or an address) on TCP `port`.
  *
  * Fails when the network is down, the name does not resolve or nothing
- * answers in time.
+ * answers in time. Where Yore runs on a computer of its own, a program is
+ * asked once before it reaches this computer's programs or the devices on
+ * its network.
  *
  * @wren-int port
  */
@@ -362,7 +370,7 @@ export async function connect(
 ): Promise<Connection> {
   const own = socketHost();
   const socket = own
-    ? await own.connect(host, port)
+    ? await own.connect(host, port, () => checkProgramMay(options.program, "local-network"))
     : await (await stack()).hostConnect(host, port);
   return makeConnection(socket, options.signal);
 }
@@ -379,7 +387,7 @@ export async function connectUdp(
 ): Promise<Connection> {
   const own = socketHost();
   const socket = own
-    ? await own.connectUdp(host, port)
+    ? await own.connectUdp(host, port, () => checkProgramMay(options.program, "local-network"))
     : await (await stack()).hostUdpConnect(host, port);
   return makeConnection(socket, options.signal);
 }

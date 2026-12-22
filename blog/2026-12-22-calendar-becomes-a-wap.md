@@ -199,10 +199,10 @@ share of the list's height to fill. The first fix avoided the Repeater:
 six static weeks, 252 controls and 252 handlers generated into the YAML. The
 app's VM then failed to start ("bootstrap failed"), and Wrench went Not
 Responding when the project was started from it (the designer itself
-opened the form). The likely cause was found later. A form's build method
-declares one Wren local for each control, and the VM allows 256 locals in
-one function. The static month added 252 controls to a form that already
-had about a hundred. That limit is now a listed gap. The fix went into the Repeater
+opened the form). The suspected cause, not yet measured: a form's build
+method declares one Wren local for each control, and the VM allows 256
+locals in one function. The static month added 252 controls to a form that
+already had about a hundred. It is listed as a gap. The fix went into the Repeater
 instead. A new `rowsFill` row builds every row in flow and gives each an
 equal share. The `@wren-template` tag gained `fills=` so the Wrench runtime
 lets the row box Fill rather than fixing it to the template's height. With

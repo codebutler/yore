@@ -1,13 +1,17 @@
 // Stored Skia programs warm up from the moment the Metal context exists, on
 // every loop: the app below never runs the native idle wait (it is how a
 // standalone app's polling loop looks to the native side), and the stored
-// programs are still compiled before it draws (#2927, #2928). Needs
+// programs are still compiled before it draws (#2927, #2928). A packaged seed
+// does the same for a fresh install, and a bad one does no harm. Needs
 // YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1.
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
+import { fileURLToPath } from "node:url";
+import { editPrograms, readProgramFile } from "./program-seed.ts";
+import { PROGRAM_SEED } from "./scriptc/standalone/build-app.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -46,11 +50,12 @@ if (import.meta.main && process.argv[2] === "child") {
   process.exit(0);
 }
 
-async function child(args: string[], file: string) {
+async function child(args: string[], file: string, seed = "0") {
   const proc = Bun.spawn([process.execPath, import.meta.path, "child", ...args], {
     env: {
       ...process.env,
       YORE_SKIA_PROGRAM_CACHE: file,
+      YORE_SKIA_PROGRAM_SEED: seed,
       YORE_SKIA_PROGRAM_CACHE_DEBUG: "1",
     },
     stdout: "pipe",
@@ -80,7 +85,9 @@ gpuTest(
       // Ten seconds for the warm-up under load; the child ends after it.
       const warmed = await child(["wait", "10000"], file);
       expect(warmed).toContain(`[skia-programs] loaded ${String(count)} from`);
-      expect(warmed).toMatch(new RegExp(`warming ${String(count)} programs on \\d+ threads`));
+      expect(warmed).toMatch(
+        new RegExp(`warming ${String(count)} programs \\(0 from the seed\\) on \\d+ threads`),
+      );
       const done = [...warmed.matchAll(/warm thread \d+: (\d+) programs/g)].map((m) =>
         Number(m[1]),
       );
@@ -96,4 +103,58 @@ gpuTest(
     }
   },
   60_000,
+);
+
+const seedFile = fileURLToPath(new URL("../../" + PROGRAM_SEED, import.meta.url));
+
+gpuTest(
+  "a fresh install warms its package's seed, and a bad seed is harmless",
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), "yore-program-seed-"));
+    try {
+      const seed = await readFile(seedFile);
+      const count = readProgramFile(seed).programs.length;
+      const fresh = await child(["wait", "10000"], join(dir, "none.bin"), seedFile);
+      expect(fresh).toContain(
+        `warming ${String(count)} programs (${String(count)} from the seed) on`,
+      );
+      expect(fresh).toContain("(the last)");
+      // Warmed only: what the app stores is what it drew.
+      expect(await stat(join(dir, "none.bin")).catch(() => null)).toBeNull();
+
+      // Another Skia's seed is refused whole, and left where it is.
+      const other = Buffer.from(seed);
+      other.writeUInt32LE((other.readUInt32LE(12) ^ 1) >>> 0, 12);
+      const otherFile = join(dir, "other.bin");
+      await writeFile(otherFile, other);
+      const refused = await child(["store"], join(dir, "refused.bin"), otherFile);
+      expect(refused).toContain("another build's seed: ignored");
+      expect(refused).toContain("warming 0 programs");
+      expect((await readFile(otherFile)).equals(other)).toBe(true);
+
+      // Shaders this GPU cannot compile, pipelines it cannot build, and a
+      // file cut short: the app still draws and ends cleanly.
+      const broken = editPrograms(seed, (data) =>
+        Buffer.from(data.toString("latin1").replaceAll("vertexMain", "vertex-ain"), "latin1"),
+      );
+      const brokenFile = join(dir, "broken.bin");
+      await writeFile(brokenFile, broken);
+      const missing = await child(["wait", "8000"], join(dir, "a.bin"), brokenFile);
+      expect(missing).toContain("(the last)");
+      expect(missing.match(/does not compile here: skipped/g)?.length).toBe(count);
+      const cut = join(dir, "cut.bin");
+      await writeFile(cut, seed.subarray(0, Math.floor(seed.length / 2)));
+      expect(await child(["store"], join(dir, "b.bin"), cut)).toMatch(/stored #/);
+      // Damaged pipeline descriptions behind right lengths: read no further.
+      const damaged = Buffer.from(seed);
+      damaged.fill(0xff, damaged.length - 200);
+      const damagedFile = join(dir, "damaged.bin");
+      await writeFile(damagedFile, damaged);
+      const upTo = await child(["wait", "3000"], join(dir, "c.bin"), damagedFile);
+      expect(upTo).toContain(`warming ${String(count - 1)} programs`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  90_000,
 );

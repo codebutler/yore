@@ -15,6 +15,7 @@ const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test
 
 if (import.meta.main && process.argv[2] === "child") {
   // `store`: draw, so the programs it needs are written to the file.
+  // `quit`: make the app and dispose it at once, mid warm-up.
   // `wait`: make the app and only wait; never draw, never idle-wait.
   const phase = process.argv[3];
   const owner = createNativeSkia(required(library, "program-warm-gpu: library"));
@@ -35,9 +36,10 @@ if (import.meta.main && process.argv[2] === "child") {
     paint.delete();
     frame.present();
     frame.release();
-  } else {
+  } else if (phase === "wait") {
     Bun.sleepSync(Number(process.argv[4] ?? "5000"));
   }
+  // `quit`: dispose at once, while the warm-up threads still compile.
   app.dispose();
   owner.dispose();
   console.log("PROGRAM_WARM_CHILD_DONE");
@@ -84,6 +86,11 @@ gpuTest(
       );
       expect(done.reduce((sum, n) => sum + n, 0)).toBe(count);
       expect(warmed).toContain("(the last)");
+      // An app that quits while the warm-up runs still ends cleanly.
+      for (let run = 0; run < 3; run++) {
+        const quit = await child(["quit"], file);
+        expect(quit).toMatch(new RegExp(`warming ${String(count)} programs`));
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -40,9 +40,17 @@ export function trackTokens(make: () => string, now: () => number = () => perfor
   };
 }
 
+/** The screen as Yore's own programs may use it. */
+export interface DesktopScreen {
+  lock(): void;
+  /** Plays a saver, as a preview or as the idle desktop would; whether it did. */
+  playSaver(id: string, preview: boolean): boolean;
+}
+
 export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
+  screen: DesktopScreen,
 ): Promise<() => void> {
   const stop = bus.serve(DESKTOP_PATH, [
     {
@@ -55,6 +63,19 @@ export async function serveDesktop(
             const pid = await senderPid(bus, sender);
             return [pid > 0 && pid === focus.focusedPid() ? focus.activationToken() : ""];
           },
+        },
+        Lock: {
+          in: "",
+          out: "",
+          call() {
+            screen.lock();
+            return undefined;
+          },
+        },
+        PlaySaver: {
+          in: "sb",
+          out: "b",
+          call: ([id, preview]) => [screen.playSaver(text(id), preview === true)],
         },
         Programs: { in: "", out: "as", call: () => [[...new Set(focus.programs())]] },
         Raise: {

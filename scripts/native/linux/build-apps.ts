@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { APP_TABLE as DESKTOP_APPS } from "../../../shell/app-table.ts";
 import { LINUX_PROGRAMS } from "../../../shell/platforms/linux-programs/table.ts";
+import { VISUALS } from "../../../shell/platforms/linux-programs/wallpaper/visuals.ts";
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { madeAppDictionary } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
@@ -50,6 +51,7 @@ import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
 import {
   appDesktopFile,
   applicationName,
+  visualDesktopFile,
   mimePackage,
   parseGlobs,
   type LinuxManifest,
@@ -62,7 +64,6 @@ const APP_TABLE: Readonly<Record<string, AppManifest>> = { ...DESKTOP_APPS, ...L
  *  it cannot work, or show settings that change nothing on this computer. */
 export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   linux: "an emulated Linux, on a Linux: the Terminal is the system's own",
-  "settings-screensaver": "there are no screen savers until yore-lock draws them",
   tic80: "its engine draws with WebGL, which a standalone app has none of",
   classicube: "its engine draws with WebGL, which a standalone app has none of",
   tuxracer: "its engine draws with WebGL, which a standalone app has none of",
@@ -70,8 +71,8 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   cam: "no camera is read yet",
 };
 
-/** Every app that can be packaged: not the wallpapers and savers, which run
- *  in the desktop's own background (yore-wallpaper, yore-lock). */
+/** Every app that can be packaged: not the wallpapers and savers, which are
+ *  one program, `yore-wallpaper`, told which to run. */
 export function packagedAppIds(): string[] {
   const native = Object.entries(APP_TABLE)
     .filter(([, manifest]) => manifest.kind === "app" || manifest.kind === "game")
@@ -291,6 +292,15 @@ async function main(args: readonly string[]) {
           system,
         ),
       );
+      if (id === "wallpaper")
+        for (const each of Object.keys(VISUALS)) {
+          const visual = DESKTOP_APPS[each];
+          if (!visual) throw new Error(`${each} is no wallpaper of Yore's`);
+          writeFileSync(
+            join(share, "applications", `${applicationName(each)}.desktop`),
+            visualDesktopFile(each, visual),
+          );
+        }
       if (library)
         await writeHicolorIcon(manifest.icon, name, join(share, "icons/hicolor"), resolve(library));
       console.log(`[linux] ${id} ${((performance.now() - began) / 1000).toFixed(1)}s`);

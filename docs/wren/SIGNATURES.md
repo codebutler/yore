@@ -9084,11 +9084,13 @@ A right click on the bare desktop, as Screen.onRightClick reports it.
 The screen saver: its pool of savers, its idle wait, preview and lock.
 
 - `static active` → `system/screensaver.Screensaver.active` — `active as Bool (read-only)`. Whether a screen saver has the screen now.
+- `static asksForPassword()` → `system/screensaver.Screensaver.asksForPassword` — `asksForPassword() as Bool`. Whether locking the screen asks for a password here: where Yore is the computer's own desktop.
 - `static savers()` → `system/screensaver.Screensaver.savers` — `savers() as List(of SaverInfo)`. Every screen saver the desktop has, by name, and whether each is in the pool.
 - `static getConfig()` → `system/screensaver.Screensaver.getConfig` — `getConfig() as SaverConfig`. How the screen saver is set up now.
 - `static setIdleTimeout()` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout()`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setIdleTimeout(_)` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout(seconds as Num)`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setSaverEnabled(_,_)` → `system/screensaver.Screensaver.setSaverEnabled` — `setSaverEnabled(id as String, on as Bool)`. Puts the saver `id` in the idle pool or takes it out (remembered).
+- `static setSaverLocks(_)` → `system/screensaver.Screensaver.setSaverLocks` — `setSaverLocks(on as Bool)`. Whether the screen is locked once a saver has played for a minute (remembered; only where Yore is the computer's own desktop).
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
 - `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).
@@ -9108,6 +9110,7 @@ How the screen saver is set up.
 
 - `timeoutSec` — `timeoutSec as Num or Null`. Seconds of idle before a saver plays, or null for never.
 - `enabled` — `enabled as Map(of String, Bool)`. Which savers are in the pool, by id (one missing from here is in it).
+- `locks` — `locks as Bool`. Whether the screen is locked once a saver has played for a minute, where Yore is the computer's own desktop.
 
 ## ActiveChangeEvent (value, import "system/screensaver")
 

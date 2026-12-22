@@ -1,0 +1,154 @@
+// The screen when nobody is at it: a saver plays once the desktop has been
+// idle, and one that has played for a minute locks the screen behind it. A
+// locked screen shows a saver too, over the password; the first touch takes
+// that away and is spent on it.
+import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import {
+  activateSaver,
+  getConfig,
+  holdSaver,
+  limitSaverWait,
+  previewSaver,
+} from "../../../sdk/system/screensaver/internal/policy.ts";
+import type { DesktopScreen } from "./desktop-service.ts";
+import type { ScreenLock } from "./lock.ts";
+import type { ObservedInput } from "./observed-input.ts";
+import type { StayAwake } from "./stay-awake.ts";
+
+const LOCK_AFTER_MS = 60_000;
+/** How soon a saver covers a locked screen. */
+const LOCKED_WAIT_SEC = 30;
+/** How far the pointer goes before it was the user and not the table. */
+const NUDGE = 5;
+/** How often clients that wait for idleness are told of activity. */
+const TELL_MS = 500;
+const LOOK_MS = 1000;
+
+export interface ScreenOptions {
+  readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;
+  readonly observed: Pick<ObservedInput, "event" | "touched">;
+  /** The Wayland clients' side of it. */
+  readonly clients: {
+    activeNow(): void;
+    keepAwake(on: boolean): void;
+    /** Whether one that shows asks for the screen to stay on. */
+    ask(): boolean;
+  };
+  readonly now?: () => number;
+}
+
+export interface Screen extends DesktopScreen, StayAwake {
+  /** Takes an event of the window's, or leaves it to the desktop. */
+  take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
+  lockChanged(locked: boolean): void;
+  dispose(): void;
+}
+
+export function createScreen(options: ScreenOptions): Screen {
+  const { lock, observed, clients } = options;
+  const now = options.now ?? (() => performance.now());
+  let toldAt = -Infinity;
+  let travelled = 0;
+  /** The text of a key that only took the saver away. */
+  let spent = false;
+  let holds = 0;
+  let releaseSaver: (() => void) | null = null;
+  let lockTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const hold = () => {
+    holds++;
+    if (holds === 1) {
+      releaseSaver = holdSaver();
+      clients.keepAwake(true);
+    }
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      holds--;
+      if (holds) return;
+      releaseSaver?.();
+      releaseSaver = null;
+      clients.keepAwake(false);
+    };
+  };
+
+  const unfollow = screensaverActive.on((playing) => {
+    clearTimeout(lockTimer);
+    travelled = 0;
+    if (playing && !lock.locked() && getConfig().locks)
+      lockTimer = setTimeout(() => {
+        if (screensaverActive.get()) lock.lock();
+      }, LOCK_AFTER_MS);
+  });
+  let asked: (() => void) | null = null;
+  const look = setInterval(() => {
+    const wanted = clients.ask();
+    if (wanted && !asked) asked = hold();
+    else if (!wanted && asked) {
+      asked();
+      asked = null;
+    }
+  }, LOOK_MS);
+
+  /** Whether the event is the user's doing. */
+  const touches = (values: NativeSkiaEvent["values"]): boolean => {
+    const kind = values[0] ?? 0;
+    if (kind === 3 || kind === 5 || kind === 6) return true;
+    if (kind !== 2) return false;
+    travelled += Math.abs(values[6] ?? 0) + Math.abs(values[7] ?? 0);
+    if (travelled < NUDGE) return false;
+    travelled = 0;
+    return true;
+  };
+
+  return {
+    hold,
+    lock() {
+      lock.lock();
+    },
+    active: () => screensaverActive.get() || lock.locked(),
+    playSaver(id, preview) {
+      if (preview) return previewSaver(id);
+      activateSaver(id);
+      return screensaverActive.get();
+    },
+    take(event) {
+      const { values } = event;
+      const kind = values[0] ?? 0;
+      const touched = touches(values);
+      if (touched && now() - toldAt > TELL_MS) {
+        toldAt = now();
+        clients.activeNow();
+      }
+      if (!lock.locked()) {
+        observed.event(event);
+        return lock.take(event);
+      }
+      if (kind === 6) spent = false;
+      if (kind === 8 && spent) return true;
+      if (touched) {
+        const covered = screensaverActive.get();
+        // What is done to a locked screen is nobody else's to hear, only that
+        // something was.
+        observed.touched();
+        if (covered) {
+          spent = kind === 6;
+          return true;
+        }
+      }
+      return lock.take(event);
+    },
+    lockChanged(locked) {
+      limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
+    },
+    dispose() {
+      clearInterval(look);
+      clearTimeout(lockTimer);
+      unfollow();
+      asked?.();
+      limitSaverWait(null);
+    },
+  };
+}

@@ -27,14 +27,26 @@ export interface Look {
 }
 
 export interface PortalOptions {
-  pick(request: PickRequest): Promise<readonly string[] | null>;
+  /** `parent` is the window of the asking program it is for, by the name that
+   *  program gave it (`wayland:<handle>`), and `app` who that says it is:
+   *  either may be empty. */
+  pick(
+    request: PickRequest,
+    asker: { readonly parent: string; readonly app: string },
+  ): Promise<readonly string[] | null>;
   cancel(id: string): Promise<void>;
+  /** Keeps the screen on until released. */
+  stayAwake(): () => void;
   look(): Look;
   onLook(changed: () => void): () => void;
 }
 
 const bytes = (value: DBusValue | undefined): string =>
   value instanceof Uint8Array ? (new TextDecoder().decode(value).split("\0", 1)[0] ?? "") : "";
+
+/** Whether `name` is a file's own name, not a path. */
+const isFileName = (name: string): boolean =>
+  name !== "" && name !== "." && name !== ".." && !name.includes("/");
 
 const uri = (path: string): string => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
@@ -88,6 +100,7 @@ export async function servePortal(
   const picking = async (
     handle: string,
     request: PickRequest,
+    asker: { readonly parent: string; readonly app: string },
     answer: (paths: readonly string[]) => ReadonlyMap<string, Variant>,
   ): Promise<readonly DBusValue[]> => {
     const stop = bus.serve(handle, [
@@ -106,7 +119,7 @@ export async function servePortal(
       },
     ]);
     try {
-      const paths = await options.pick(request);
+      const paths = await options.pick(request, asker);
       return paths?.length ? [DONE, answer(paths)] : [CANCELLED, new Map()];
     } catch (error) {
       console.warn("[portal] no file was picked:", String(error));
@@ -118,6 +131,8 @@ export async function servePortal(
   const uris = (paths: readonly string[]) => new Map([["uris", new Variant("as", paths.map(uri))]]);
   const base = (
     handle: DBusValue | undefined,
+    app: DBusValue | undefined,
+    parent: DBusValue | undefined,
     title: DBusValue | undefined,
     given: DBusValue | undefined,
   ) => {
@@ -126,6 +141,7 @@ export async function servePortal(
     const okLabel = plainLabel(text(asked["accept_label"]));
     return {
       asked,
+      asker: { app: text(app), parent: text(parent) },
       request: {
         id: text(handle),
         ...(text(title) ? { title: text(title) } : {}),
@@ -154,6 +170,7 @@ export async function servePortal(
     };
   };
 
+  const holds = new Set<() => void>();
   const stop = bus.serve(PATH, [
     {
       name: "org.freedesktop.impl.portal.FileChooser",
@@ -162,8 +179,8 @@ export async function servePortal(
         OpenFile: {
           in: "osssa{sv}",
           out: "ua{sv}",
-          call([handle, , , title, given]) {
-            const { asked, request } = base(handle, title, given);
+          call([handle, app, parent, title, given]) {
+            const { asked, asker, request } = base(handle, app, parent, title, given);
             const filters = filtersOf(asked);
             const mode =
               asked["directory"] === true
@@ -174,6 +191,7 @@ export async function servePortal(
             return picking(
               text(handle),
               { ...request, mode, ...(filters.length ? { filters } : {}) },
+              asker,
               uris,
             );
           },
@@ -181,8 +199,8 @@ export async function servePortal(
         SaveFile: {
           in: "osssa{sv}",
           out: "ua{sv}",
-          call([handle, , , title, given]) {
-            const { asked, request } = base(handle, title, given);
+          call([handle, app, parent, title, given]) {
+            const { asked, asker, request } = base(handle, app, parent, title, given);
             // A file saved before says both, in one path.
             const file = bytes(asked["current_file"]);
             const slash = file.lastIndexOf("/");
@@ -195,6 +213,7 @@ export async function servePortal(
                 ...(name ? { name } : {}),
                 mode: "save",
               },
+              asker,
               uris,
             );
           },
@@ -202,14 +221,49 @@ export async function servePortal(
         SaveFiles: {
           in: "osssa{sv}",
           out: "ua{sv}",
-          call([handle, , , title, given]) {
-            const { asked, request } = base(handle, title, given);
-            const names = list(asked["files"]).map((each) =>
-              bytes(each).slice(bytes(each).lastIndexOf("/") + 1),
-            );
-            return picking(text(handle), { ...request, mode: "folder" }, ([folder = "/"]) =>
+          call([handle, app, parent, title, given]) {
+            const { asked, asker, request } = base(handle, app, parent, title, given);
+            const names = list(asked["files"]).map(bytes);
+            // Each is a name in the folder the user picks, and nothing that
+            // leads out of it.
+            if (!names.length || !names.every(isFileName)) return [FAILED, new Map()];
+            return picking(text(handle), { ...request, mode: "folder" }, asker, ([folder = "/"]) =>
               uris(names.map((name) => `${folder === "/" ? "" : folder}/${name}`)),
             );
+          },
+        },
+      },
+    },
+    {
+      name: "org.freedesktop.impl.portal.Inhibit",
+      properties: { version: { signature: "u", read: () => 1 } },
+      methods: {
+        // Only idleness is held off (8): a log off asks nobody's leave.
+        Inhibit: {
+          in: "ossua{sv}",
+          out: "",
+          call([handle, , , flags]) {
+            if ((number(flags) & 8) === 0) return undefined;
+            const release = options.stayAwake();
+            const stopHold = bus.serve(text(handle), [
+              {
+                name: REQUEST,
+                methods: {
+                  Close: {
+                    in: "",
+                    out: "",
+                    call() {
+                      stopHold();
+                      holds.delete(stopHold);
+                      release();
+                      return undefined;
+                    },
+                  },
+                },
+              },
+            ]);
+            holds.add(stopHold);
+            return undefined;
           },
         },
       },
@@ -266,6 +320,7 @@ export async function servePortal(
   return () => {
     bus.disown(NAME);
     quiet();
+    for (const each of holds) each();
     stop();
   };
 }

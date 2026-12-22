@@ -30,6 +30,9 @@ export interface WindowManifest {
   /** A tool window its maker will own (a dock panel's float): a host with
    *  real OS windows keeps it above its owner as a utility window. */
   toolWindow?: boolean;
+  /** What is behind it shows where it draws nothing. Only for a window that
+   *  is an OS window of its own; elsewhere its background decides. */
+  seeThrough?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;

@@ -158,6 +158,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/quick-launch.ts",
     linuxOnly: true,
   },
+  // The desktop plays the savers, whichever app sets them up.
+  {
+    service: "sdk/system/screensaver/internal/policy.ts",
+    binding: "shell/platforms/linux-app/services/screensaver.ts",
+    linuxOnly: true,
+  },
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().
   { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },

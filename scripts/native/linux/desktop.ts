@@ -32,7 +32,7 @@ import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
-import { installScreens } from "../../../sdk/platform/screens.ts";
+import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
@@ -52,7 +52,10 @@ import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
-import { skiaControlBounds } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
+import {
+  skiaControlBounds,
+  skiaDesktopBackgroundAt,
+} from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindSessionHost, type SessionAction } from "../../../sdk/platform/session.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
@@ -104,6 +107,17 @@ import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-pre
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
+import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
+import { observeInput } from "../../../shell/platforms/linux-desktop/observed-input.ts";
+import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
+import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
+import type { Taken } from "../../../shell/platforms/linux-programs/wallpaper/feed.ts";
+import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import {
+  activeSemanticWindow,
+  reserveStrut,
+  workingArea,
+} from "../../../sdk/system/windows/internal/index.ts";
 import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
 import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
@@ -418,8 +432,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             surface.onGeometry(() => {
               const { geometry } = surface.geometry();
               running().output(geometry, geometry.scale);
+              clients?.displayChanged();
             }),
           );
+          const typing = () => surface.desktop.renderer.editingTarget() !== null;
+          const observed = observeInput({
+            background: (x, y) => skiaDesktopBackgroundAt(surface.desktop, x, y),
+            inText: typing,
+          });
+          releases.push(bindInputObservers(observed.observers));
+          let clients: LinuxClients | null = null;
+          let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
           const marker = join(
             process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`,
@@ -439,7 +462,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 password,
                 end.signal,
               ),
-            changed: (locked) => tellLogin?.(locked),
+            changed: (locked) => {
+              tellLogin?.(locked);
+              screen?.lockChanged(locked);
+            },
           });
           releases.push(() => {
             lock.dispose();
@@ -459,6 +485,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(() => {
             programIcons.dispose();
           });
+          const shown = () => {
+            if (!clients) throw new Error("The desktop shows no programs yet");
+            return clients;
+          };
           const tokens = trackTokens(() => running().activationToken());
           let programs: LinuxPrograms | null = null;
           const installed = () => {
@@ -500,6 +530,19 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
                     activationToken: () => tokens.make(),
+                    visual: (kind, launch) =>
+                      createVisual(
+                        {
+                          showAs: (pid, layer) => shown().showAs(pid, layer),
+                          obstacles: getObstacleRects,
+                          taken: roomTaken,
+                          onInput(heard: (sample: RawInputSample) => void) {
+                            return observed.observers.onInput(heard);
+                          },
+                        },
+                        kind,
+                        launch,
+                      ),
                     changed: () => {
                       if (programs) programIcons.update(programs.all());
                     },
@@ -542,31 +585,58 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           // Before it boots, so before anything is shown.
           if (wasLocked(marker)) lock.lock();
           if (!surfaces) throw new Error("The clients' surfaces were not made");
-          const clients: LinuxClients = createLinuxClients({
+          const made: LinuxClients = createLinuxClients({
             server: running(),
             surfaces,
             host: waylandWindowHost,
             display: () => surface.geometry().geometry,
+            screen: primaryScreen,
+            free: workingArea,
+            bare: () => activeSemanticWindow() === null && !typing(),
+            reserve: (edge, size) => reserveStrut({ edge, size }),
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
             dropped: (paths, at, own) => {
               surface.drop(paths, at, own);
             },
           });
+          clients = made;
           releases.push(() => {
-            clients.dispose();
+            made.dispose();
           });
+          const watched = createScreen({
+            lock,
+            observed,
+            clients: {
+              activeNow: () => {
+                running().activeNow();
+              },
+              keepAwake: (on) => {
+                running().keepAwake(on);
+              },
+              ask: () => made.keepsAwake(),
+            },
+          });
+          screen = watched;
+          releases.push(() => {
+            watched.dispose();
+          });
+          if (lock.locked()) watched.lockChanged(true);
           const apps = bindDesktopApps({
             installed,
             token: () => tokens.make(),
-            openOver: (app) => clients.openOver(app),
+            openOver(parent, app) {
+              const handle = /^wayland:(.+)$/.exec(parent)?.[1];
+              const id = handle ? running().exported(handle) : 0;
+              return id ? made.openOver(id, app) : null;
+            },
           });
           releases.push(() => {
             apps.dispose();
           });
           const services = startBusServices({
             portal: {
-              pick: (request) => apps.pick(request),
+              pick: (request, asker) => apps.pick(request, asker),
               cancel: (id) => apps.cancel(id),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
@@ -581,13 +651,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             focus: {
               tokens,
               activationToken: () => tokens.make(),
-              focusedPid: () => clients.focusedPid(),
-              programs: () => clients.programs(),
+              focusedPid: () => made.focusedPid(),
+              programs: () => made.programs(),
               raise: (pid) => {
-                clients.raise(pid);
+                made.raise(pid);
               },
             },
             lock,
+            screen: watched,
             shown: () => surface.shown(),
           });
           tellLogin = (locked) => {
@@ -625,24 +696,24 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                   : () => Promise.resolve(),
               }),
             pump: () => {
-              clients.pump();
+              made.pump();
             },
-            take: (event) => lock.take(event),
+            take: (event) => watched.take(event),
             typing: () => lock.locked(),
             key: (evdev, down, repeat, route) => {
-              if (!services.key(evdev, down)) clients.key(evdev, down, repeat, route);
+              if (!services.key(evdev, down)) made.key(evdev, down, repeat, route);
             },
             press: (route) => {
-              clients.press(route);
+              made.press(route);
             },
             release: (at, route) => {
-              clients.release(at, route);
+              made.release(at, route);
             },
             moved: (at) => {
-              clients.moved(at);
+              made.moved(at);
             },
-            dragPaths: (paths, x, y) => clients.covers(x, y) && clients.dragFiles(paths),
-            dragging: () => clients.dragging(),
+            dragPaths: (paths, x, y) => made.covers(x, y) && made.dragFiles(paths),
+            dragging: () => made.dragging(),
             dispose: release,
           };
         } catch (error) {
@@ -666,6 +737,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
       }
     if (failures.length) console.error("[linux-desktop] teardown failed", failures);
   }
+}
+
+/** What the taskbar and panels take of the screen they are on, by edge. */
+function roomTaken(): readonly Taken[] {
+  const screen = primaryScreen();
+  const free = workingArea();
+  return [
+    { edge: "left", size: free.left - screen.left },
+    { edge: "top", size: free.top - screen.top },
+    { edge: "right", size: screen.left + screen.width - free.right },
+    { edge: "bottom", size: screen.top + screen.height - free.bottom },
+  ].filter((each) => each.size > 0);
 }
 
 function never(): never {

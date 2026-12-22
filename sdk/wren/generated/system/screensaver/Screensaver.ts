@@ -14,6 +14,11 @@ export const Screensaver = defineService("Screensaver", {
   docs: "When the desktop has been idle for `timeoutSec`, a saver from the pool\nplays full-screen until the user moves or types. These are the user's\npreferences, so a program may change them without asking. `lockScreen`\nstarts one now, the way the Start menu's Lock Screen does.\n\n```wren\nimport \"system/screensaver\" for Screensaver\nScreensaver.setIdleTimeout(300)\nSystem.print(Screensaver.getConfig().timeoutSec) //> 300\nSystem.print(Screensaver.active) //> false\n```",
   props: { active: prop(t.bool, "Whether a screen saver has the screen now.", { readOnly: true }) },
   methods: {
+    asksForPassword: method(
+      {},
+      t.bool,
+      "Whether locking the screen asks for a password here: where Yore is the computer's own desktop.",
+    ),
     savers: method(
       {},
       t.list(t.value(SaverInfo)),
@@ -29,6 +34,11 @@ export const Screensaver = defineService("Screensaver", {
       { id: t.string, on: t.bool },
       t.void,
       "Puts the saver `id` in the idle pool or takes it out (remembered).",
+    ),
+    setSaverLocks: method(
+      { on: t.bool },
+      t.void,
+      "Whether the screen is locked once a saver has played for a minute (remembered; only where Yore is the computer's own desktop).",
     ),
     previewSaver: method(
       { id: t.string },

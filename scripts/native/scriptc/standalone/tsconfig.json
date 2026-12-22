@@ -8,6 +8,8 @@
     "../../../../shell/platforms/linux-app/root.ts",
     "../../linux/desktop.ts",
     "../../../../shell/platforms/linux-netd/daemon.ts",
+    "../../../../shell/platforms/linux-programs/table.ts",
+    "../../../../shell/platforms/linux-app/services/screensaver.ts",
     "../../linux/instance.ts",
     "../../linux/desktop-files.ts",
     "wren.ts",

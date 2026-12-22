@@ -579,6 +579,9 @@ export interface SurfaceDrawResult {
 export interface SurfaceFrame {
   readonly bufferAge: 0 | 1;
   readonly displayPeriodMs?: number;
+  /** Where nothing is drawn the surface is clear, not the theme's
+   *  background: what is behind an OS window shows there. */
+  readonly seeThrough?: boolean;
   /** Where the surface's top-left corner lies in the roots' coordinates,
    *  CSS px, when it is not (0, 0): the surface shows part of a larger
    *  plane (a standalone app's popup window shows its menu at the place the
@@ -586,6 +589,8 @@ export interface SurfaceFrame {
    *  composes whole, and takes no window effects. */
   readonly origin?: { readonly left: number; readonly top: number };
 }
+
+const CLEAR: ThemePalette["background"] = { rgb: [0, 0, 0], opacity: 0 };
 
 const UNDRAWN: SurfaceDrawResult = Object.freeze({ drawn: false, damage: NO_DAMAGE });
 
@@ -9032,7 +9037,8 @@ export class SkiaWidgetRenderer
     const size = { width: surface.width(), height: surface.height() };
     const debug = outputDamageDebug();
     const record = this.#surfaces.get(surface);
-    const backgroundKey = `${palette.background.rgb.join(",")}/${String(palette.background.opacity)}`;
+    const ground = frame?.seeThrough ? CLEAR : palette.background;
+    const backgroundKey = `${ground.rgb.join(",")}/${String(ground.opacity)}`;
     const age = frame?.bufferAge ?? 0;
     // The plane point the surface's top-left corner shows (`SurfaceFrame`).
     const origin =
@@ -9177,7 +9183,7 @@ export class SkiaWidgetRenderer
       );
 
       const background = this.#backgroundPaint(kit);
-      background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
+      background.setColor(kit.Color(...ground.rgb, ground.opacity));
       const blitted = new Set<SkiaTree>();
       /** The shown roots wholly under opaque roots above them on screen, as
        *  the last compose found them: not drawn, so not presented, and their
@@ -9357,8 +9363,7 @@ export class SkiaWidgetRenderer
           pass = rect;
           canvas.save();
           try {
-            if (rect === null)
-              canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+            if (rect === null) canvas.clear(kit.Color(...ground.rgb, ground.opacity));
             else {
               // Whole device pixels, not antialiased: the damage edges never
               // blend a fringe into the pixels kept around them.
@@ -9545,7 +9550,7 @@ export class SkiaWidgetRenderer
                 for (const tree of only) if (tree.visible) paint(tree, canvas);
               };
               if (!clip) {
-                canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+                canvas.clear(kit.Color(...ground.rgb, ground.opacity));
                 draw();
               } else
                 for (const r of clip) {

@@ -107,7 +107,9 @@ int main(int argc, char **argv) {
       return 64;
     }
   }
-  if (strcmp(kind, "apps") == 0 && hand_over(app, argc, argv)) return 0;
+  // A wallpaper the desktop starts is told what to do through its own input,
+  // which the one before it, still ending, does not read.
+  if (strcmp(kind, "apps") == 0 && !getenv("YORE_WALLPAPER") && hand_over(app, argc, argv)) return 0;
   // SDL gives its windows this app_id, which names the `.desktop` file.
   char app_id[NAME_MAX + 40];
   snprintf(app_id, sizeof app_id, "computer.yore.%s", app);

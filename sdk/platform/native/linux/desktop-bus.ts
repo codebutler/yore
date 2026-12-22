@@ -3,6 +3,7 @@
 // program the user is in to the one it starts. On another desktop nobody
 // answers, and its own rules decide.
 import type { DBusConnection } from "./dbus/connection.ts";
+import type { DBusValue } from "./dbus/wire.ts";
 import { number, text } from "./dbus/objects.ts";
 
 export const DESKTOP_BUS = "computer.yore.Desktop";
@@ -36,6 +37,24 @@ export async function requestActivationToken(bus: DBusConnection): Promise<strin
   } catch {
     return "";
   }
+}
+
+/** Asks something of the desktop that has no answer, or a yes or no. */
+export async function askDesktop(
+  bus: DBusConnection,
+  member: "Lock" | "PlaySaver",
+  signature = "",
+  body: readonly DBusValue[] = [],
+): Promise<boolean> {
+  const [answer] = await bus.call({
+    destination: DESKTOP_BUS,
+    path: DESKTOP_PATH,
+    interface: DESKTOP_BUS,
+    member,
+    signature,
+    body,
+  });
+  return answer === true;
 }
 
 /** Brings this program's window forward, and the next it opens, with the

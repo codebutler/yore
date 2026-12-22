@@ -33,6 +33,8 @@
     "shell/platforms/linux-app/**",
     "shell/platforms/linux-desktop/**",
     "shell/platforms/linux-netd/**",
+    "shell/platforms/linux-programs/table.ts",
+    "shell/platforms/linux-programs/wallpaper/**",
     "shell/platforms/surface-input.ts",
     "sdk/platform/native/real-files.ts",
     "sdk/platform/native/real-file-attributes.ts",

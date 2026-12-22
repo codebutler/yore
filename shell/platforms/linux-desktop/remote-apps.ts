@@ -17,10 +17,14 @@ export function bindDesktopApps(options: {
   installed(): LinuxPrograms;
   /** Leave for a program to bring its window forward. */
   token(): string;
-  /** Until released, `app`'s windows open over the one the user is in. */
-  openOver(app: string): () => void;
+  /** Until released, `app`'s windows open over window `parent`, as the
+   *  program it is of named it; null when no window has that name. */
+  openOver(parent: string, app: string): (() => void) | null;
 }): {
-  pick(request: PickRequest): Promise<readonly string[] | null>;
+  pick(
+    request: PickRequest,
+    asker: { readonly parent: string; readonly app: string },
+  ): Promise<readonly string[] | null>;
   cancel(id: string): Promise<void>;
   dispose(): void;
 } {
@@ -36,16 +40,23 @@ export function bindDesktopApps(options: {
     start: (id, told) => options.installed().start(id, {}, told),
   });
   const unbind = bindSeam("bindRemoteAppsHost", () => bindRemoteAppsHost(apps));
+  const nameOf = (app: string) =>
+    (app ? options.installed().identify(app, 0).label : "") || "another program";
   const picker = (verb: string, args: unknown, forward: boolean) =>
     apps.call(PICKER, { operation: "tell", args: [verb, args, null] }, forward);
   return {
-    async pick(request) {
-      const release = options.openOver(PICKER);
+    async pick(asked, { parent, app }) {
+      // A picker over no window of the asker's says whose it is instead: over
+      // the one in front it would look like that program's.
+      const release = options.openOver(parent, PICKER);
+      const request = release
+        ? asked
+        : { ...asked, title: `${asked.title ?? "Pick a File"} (for ${nameOf(app)})` };
       try {
         if (!(await apps.running([PICKER])).has(PICKER)) await apps.start(PICKER, true);
         return (await picker("choose", request, true)).value as readonly string[] | null;
       } finally {
-        release();
+        release?.();
       }
     },
     async cancel(id) {

@@ -91,6 +91,7 @@ function setup() {
     },
     mountToplevel: mock(() => Promise.resolve({ window: win, surface })),
     mountPopup: () => popup,
+    mountLayer: () => popup,
     setCloseAction: (_: unknown, fn: () => void) => {
       close = fn;
     },

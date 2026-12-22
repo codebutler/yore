@@ -40,6 +40,7 @@ const WINDOW_UTILITY: c_int = 1 << 2;
 const WINDOW_POPUP_MENU: c_int = 1 << 3;
 const WINDOW_TOOLTIP: c_int = 1 << 4;
 const WINDOW_HIDDEN: c_int = 1 << 5;
+const WINDOW_SEE_THROUGH: c_int = 1 << 6;
 
 // SDL_GLAttr
 const GL_RED_SIZE: c_int = 0;
@@ -823,6 +824,9 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
     hint(c"SDL_MOUSE_FOCUS_CLICKTHROUGH", c"1", SDL_HINT_OVERRIDE);
     // Mouse capture is the frame's own (popups grab through Wayland).
     hint(c"SDL_MOUSE_AUTO_CAPTURE", c"0", SDL_HINT_OVERRIDE);
+    // SDL is made for games and keeps the screen on for every window; an app
+    // that shows a film says so itself.
+    hint(c"SDL_VIDEO_ALLOW_SCREENSAVER", c"1", SDL_HINT_OVERRIDE);
     // Raising a window asks for activation, as every app's window does.
     hint(c"SDL_WINDOW_ACTIVATE_WHEN_RAISED", c"1", SDL_HINT_DEFAULT);
     let owns_display = display::is_open();
@@ -882,7 +886,7 @@ fn make_window(
     (offset_x, offset_y): (c_int, c_int),
 ) -> Result<u32, String> {
     require(w > 0 && h > 0, "invalid window dimensions")?;
-    require((flags & !0x3f) == 0, "unknown window flags")?;
+    require((flags & !0x7f) == 0, "unknown window flags")?;
     let popup = (flags & (WINDOW_POPUP_MENU | WINDOW_TOOLTIP)) != 0;
     require(
         (flags & WINDOW_POPUP_MENU) == 0 || (flags & WINDOW_TOOLTIP) == 0,
@@ -903,6 +907,7 @@ fn make_window(
         (WINDOW_POPUP_MENU, SDL_WINDOW_POPUP_MENU),
         (WINDOW_TOOLTIP, SDL_WINDOW_TOOLTIP),
         (WINDOW_HIDDEN, SDL_WINDOW_HIDDEN),
+        (WINDOW_SEE_THROUGH, SDL_WINDOW_TRANSPARENT),
     ] {
         if (flags & flag) != 0 {
             sdl_flags |= sdl;

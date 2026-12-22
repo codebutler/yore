@@ -794,6 +794,7 @@ export function createNativeWindowHost(
       // owner and out of the Dock's window list. An app's own utility-framed
       // window (`utility`: Yore's compact frame) is an ordinary window.
       ...(presentation?.toolWindow ? { kind: "utility" as const } : {}),
+      ...(presentation?.seeThrough ? { seeThrough: true } : {}),
       hidden: true,
     });
     let record: WindowRecord | undefined;
@@ -851,6 +852,7 @@ export function createNativeWindowHost(
         windowSystem(win).frameId(),
         os,
         placement(() => created),
+        presentation?.seeThrough,
       );
     } catch (error) {
       if (record) forget(record);

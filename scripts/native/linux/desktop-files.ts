@@ -73,6 +73,23 @@ export function openedTypes(manifest: LinuxManifest, system: SystemTypes): strin
   ];
 }
 
+/** The `.desktop` file of a wallpaper or a screen saver, which is
+ *  `yore-wallpaper` told which to run. No menu shows it; the desktop's own
+ *  list of them does. */
+export function visualDesktopFile(id: string, visual: AppManifest): string {
+  return desktopEntryText({
+    name: visual.label,
+    exec: ["yore-wallpaper", `--run=${id}`],
+    icon: applicationName("wallpaper"),
+    noDisplay: true,
+    categories: menuCategories("system"),
+    keywords: [],
+    mimeTypes: [],
+    startupWmClass: applicationName(id),
+    extra: { "X-Yore-Icon": visual.icon ?? "px-image", "X-Yore-Kind": visual.kind },
+  });
+}
+
 /** The app's `.desktop` file. Its glyph and Start menu category ride along
  *  (`X-Yore-…`): Yore's own shell draws the pixel glyph rather than the tile
  *  other desktops show. */

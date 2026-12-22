@@ -240,11 +240,12 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
   return guest;
 }
 
-function popupView(stack: number): WaylandPopupView {
+function layerView(z: number, input = true): WaylandPopupView {
   const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline();
   const surface = new Surface({ shadow: false })
     .fixed()
-    .z(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1))
+    .z(z)
+    .pointerEvents(input ? null : "none")
     .left(0)
     .top(0)
     .w(1)
@@ -353,7 +354,8 @@ export const waylandWindowHost: WaylandWindowHost = {
     });
     return currentMount() ?? { window: waylandWindowFor(mountedWindow), surface };
   },
-  mountPopup: ({ stack }) => popupView(stack),
+  mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),
+  mountLayer: ({ z, input }) => layerView(z, input),
   maximize: (frame) => {
     maximizeWindow(windowOf(frame));
   },

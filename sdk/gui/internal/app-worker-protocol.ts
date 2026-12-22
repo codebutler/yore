@@ -568,6 +568,7 @@ export interface WorkerScreensaverState {
   readonly config: {
     readonly timeoutSec: number | null;
     readonly enabled: Readonly<Record<string, boolean>>;
+    readonly locks: boolean;
   };
   readonly active: boolean;
 }

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type {
   WaylandMountedWindow,
+  WaylandPopupView,
   WaylandSurfaceView,
   WaylandWindow,
   WaylandWindowHost,
@@ -72,7 +73,8 @@ function rig() {
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
       state: nothing,
-      resize: nothing,
+      resize: (id, { width, height }) =>
+        calls.push(`size ${String(id)} ${String(width)}x${String(height)}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
       leave: () => calls.push("over nothing"),
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
@@ -81,6 +83,17 @@ function rig() {
     }),
     surfaces: { claim: nothing, drawn: nothing },
     host: partial<WaylandWindowHost>("host", {
+      mountLayer: ({ input }) => {
+        calls.push(`layer${input ? "" : " without input"}`);
+        return partial<WaylandPopupView>("layer", {
+          place: ({ left, top, width, height }) =>
+            calls.push(`at ${String(left)},${String(top)} ${String(width)}x${String(height)}`),
+          setBacking: nothing,
+          onPointer: nothing,
+          onWheel: nothing,
+          dispose: () => calls.push("layer gone"),
+        });
+      },
       mountToplevel: ({ instanceKey }) =>
         new Promise((resolve) => {
           making.push(() => {
@@ -103,6 +116,13 @@ function rig() {
       minimize: (window) => calls.push(`minimize ${name(window)}`),
     }),
     display: () => ({ width: 1000, height: 700 }),
+    screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
+    free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
+    bare: () => active === null,
+    reserve(edge, size) {
+      calls.push(`keep ${edge} ${String(size)}`);
+      return nothing;
+    },
     identify: () => ({ app: "program", label: "Program" }),
     dropped: (paths, at, own) =>
       calls.push(`dropped ${paths.join()} ${String(at.x)},${String(at.y)} ${own ? "own" : "copy"}`),
@@ -134,7 +154,20 @@ function rig() {
     for (const ready of making.splice(0)) ready();
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { calls, say, appear, make, clients };
+  const draw = (id: number, width: number, height: number) => {
+    say({
+      type: "content",
+      id,
+      parent: 0,
+      dx: 0,
+      dy: 0,
+      width,
+      height,
+      geometry: { x: 0, y: 0, width, height },
+      buffer: { width, height },
+    });
+  };
+  return { calls, say, appear, draw, make, clients };
 }
 
 test("a window that asked for the front before it was made comes forward once it is", async () => {
@@ -152,7 +185,7 @@ test("what a program asked of its window meanwhile is done in the order it asked
   appear(1);
   say({ type: "maximize", id: 1, on: true }, { type: "minimize", id: 1 });
   await make();
-  expect(calls).toEqual(["maximize wayland-1", "minimize wayland-1"]);
+  expect(calls).toEqual(["maximize wayland-1", "size 1 1000x700", "minimize wayland-1"]);
 });
 
 test("a dialog has the keyboard when its window had it, and only then", async () => {
@@ -246,11 +279,11 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   const { calls, say, appear, make, clients } = rig();
   appear(1);
   await make();
-  // Nobody is in a window: there is nothing to open over.
-  clients.openOver("program")();
+  // There is no such window to open over.
+  clients.openOver(7, "program")();
   say({ type: "focus-requested", id: 1 });
   calls.length = 0;
-  const release = clients.openOver("program");
+  const release = clients.openOver(1, "program");
   appear(2);
   await make();
   expect(calls).toEqual(["active wayland-2", "keyboard 2"]);
@@ -259,4 +292,55 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   appear(3);
   await make();
   expect(calls).toEqual([]);
+});
+
+test("Yore's own wallpaper is no window: it shows once it fills the display, and hears no pointer", () => {
+  const { calls, say, draw, clients } = rig();
+  const release = clients.showAs(9, "wallpaper");
+  say({ type: "created", id: 1, client: 1, pid: 9 });
+  draw(1, 960, 600);
+  expect(calls).toEqual(["size 1 1000x700"]);
+  calls.length = 0;
+  draw(1, 1000, 700);
+  // The bare desktop's keys are the wallpaper's.
+  expect(calls).toEqual(["layer without input", "at 0,0 1000x700", "keyboard 1"]);
+  calls.length = 0;
+  say({ type: "destroyed", id: 1 });
+  expect(calls).toEqual(["layer gone"]);
+  release();
+});
+
+test("a launcher has the keyboard while it is up, and gives it back to the window", async () => {
+  const { calls, say, appear, draw, make } = rig();
+  appear(1);
+  await make();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  say({
+    type: "layer",
+    id: 2,
+    pid: 3,
+    level: "overlay",
+    edges: { top: false, bottom: false, left: false, right: false },
+    zone: 0,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    keys: "always",
+    size: { width: 200, height: 100 },
+  });
+  draw(2, 200, 100);
+  expect(calls).toEqual(["size 2 200x100", "layer", "at 400,285 200x100", "keyboard 2"]);
+  calls.length = 0;
+  say({ type: "destroyed", id: 2 });
+  expect(calls).toEqual(["layer gone", "keyboard 1"]);
+});
+
+test("the screen stays on only for a window that shows", async () => {
+  const { say, appear, make, clients } = rig();
+  say({ type: "inhibit", id: 1, on: true });
+  expect(clients.keepsAwake()).toBe(false);
+  appear(1);
+  await make();
+  expect(clients.keepsAwake()).toBe(true);
+  say({ type: "inhibit", id: 1, on: false });
+  expect(clients.keepsAwake()).toBe(false);
 });

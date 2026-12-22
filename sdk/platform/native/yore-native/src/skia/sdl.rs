@@ -56,6 +56,9 @@ pub const SDL_WINDOW_MINIMIZED: SDL_WindowFlags = 0x0000_0040;
 pub const SDL_WINDOW_INPUT_FOCUS: SDL_WindowFlags = 0x0000_0200;
 pub const SDL_WINDOW_HIGH_PIXEL_DENSITY: SDL_WindowFlags = 0x0000_2000;
 pub const SDL_WINDOW_UTILITY: SDL_WindowFlags = 0x0002_0000;
+/// Its alpha is kept: what is behind the window shows through.
+#[cfg(target_os = "linux")]
+pub const SDL_WINDOW_TRANSPARENT: SDL_WindowFlags = 0x4000_0000;
 pub const SDL_WINDOW_TOOLTIP: SDL_WindowFlags = 0x0004_0000;
 pub const SDL_WINDOW_POPUP_MENU: SDL_WindowFlags = 0x0008_0000;
 pub const SDL_WINDOW_METAL: SDL_WindowFlags = 0x2000_0000;

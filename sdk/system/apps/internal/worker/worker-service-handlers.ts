@@ -585,6 +585,7 @@ export function createWorkerServiceHandlers(
         partial as {
           readonly enabled?: { readonly [id: string]: boolean };
           readonly timeoutSec?: number | null;
+          readonly locks?: boolean;
         },
       );
     },

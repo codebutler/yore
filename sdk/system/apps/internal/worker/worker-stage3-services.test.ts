@@ -485,7 +485,11 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
   const configCalls: unknown[] = [];
   const previewCalls: unknown[] = [];
   const releaseSaver = setScreensaverWorkerTransport({
-    getConfig: () => ({ timeoutSec: 120, enabled: { "bouncing-logo": true, pipes: true } }),
+    getConfig: () => ({
+      timeoutSec: 120,
+      enabled: { "bouncing-logo": true, pipes: true },
+      locks: true,
+    }),
     setConfig: (patch) => {
       configCalls.push(patch);
     },

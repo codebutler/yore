@@ -224,7 +224,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [LINUX_DESKTOP],
     unbound: PROBED,
@@ -733,15 +733,29 @@ export const SEAMS = [
     unbound: QUIET,
   },
   {
+    seam: "bindDesktopObstacleHost",
+    module: "sdk/platform/desktop-obstacles.ts",
+    // Bound by the Linux program that runs a wallpaper outside the desktop's
+    // process; everywhere else the obstacles are this process's own windows.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "unavailable",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindInputObservers",
     module: "sdk/platform/input.ts",
     owner: {
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
+      // An app; the program that runs a wallpaper binds what the desktop tells it.
       "linux-app": "unavailable",
     },
-    adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP],
+    adapters: ["sdk/platform/renderer/dom/browser-input.ts", BUN_DESKTOP, LINUX_DESKTOP],
     unbound: PROBED,
   },
   {

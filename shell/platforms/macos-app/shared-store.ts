@@ -48,6 +48,8 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.fx.cyber",
   "yore.fx.cyberSounds",
   "yore.fx.burn",
+  // The screen saver
+  "yore.saver",
   // Monitors (where the desktop drives them)
   "yore.monitors.connected",
   "yore.monitors.chosen",

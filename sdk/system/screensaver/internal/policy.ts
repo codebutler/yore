@@ -10,11 +10,16 @@ import { eligibleSaverIds } from "../../apps.ts";
 import { saverIdleSuppressed, saverOptedOut } from "../../environment/internal/boot-flags.ts";
 import { onIdleResetActivity } from "../../../platform/input.ts";
 import { isPageHidden, onVisibilityChange } from "../../../platform/lifecycle.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import {
+  onLocalStorageKeyChange,
+  readLocalStorage,
+  writeLocalStorage,
+} from "../../../platform/storage.ts";
 
 // ── Tunables ─────────────────────────────────────────────────────────
 const DEFAULT_TIMEOUT_SEC = 120;
-const STORAGE_KEY = "yore.saver";
+/** Where the settings are kept. */
+export const SAVER_KEY = "yore.saver";
 // ─────────────────────────────────────────────────────────────────────
 
 // Policy lives in sdk/system/environment/internal/boot-flags.ts (bun-tested leaf). Two layers:
@@ -51,14 +56,20 @@ const isSaverActive = () => runner?.isActive() ?? false;
 interface SaverState {
   timeoutSec: number | null;
   enabled: Record<string, boolean>; // filled at init from registry
+  locks: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 let state: SaverState = {
   timeoutSec: DEFAULT_TIMEOUT_SEC,
   enabled: {},
+  locks: true,
   idleTimer: null,
 };
+/** The longest wait while a host says so (`limitSaverWait`). */
+let waitLimitSec: number | null = null;
+/** What keeps every saver away: a film playing. */
+const holds = new Set<object>();
 
 // ── Pool selection ───────────────────────────────────────────────────
 
@@ -83,7 +94,7 @@ function pickRandomSaver() {
 
 function loadConfig() {
   try {
-    const raw = readLocalStorage(STORAGE_KEY);
+    const raw = readLocalStorage(SAVER_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -95,12 +106,42 @@ function loadConfig() {
 
 function saveConfig() {
   writeLocalStorage(
-    STORAGE_KEY,
+    SAVER_KEY,
     JSON.stringify({
       timeoutSec: state.timeoutSec,
       enabled: state.enabled,
+      locks: state.locks,
     }),
   );
+}
+
+/** What was kept, into the state: only savers there are, and what is known. */
+function adoptConfig() {
+  state.timeoutSec = DEFAULT_TIMEOUT_SEC;
+  state.enabled = defaultsEnabledMap();
+  state.locks = true;
+  const stored = loadConfig();
+  if (!stored) return;
+  if (
+    "timeoutSec" in stored &&
+    (stored.timeoutSec === null || typeof stored.timeoutSec === "number")
+  )
+    state.timeoutSec = stored.timeoutSec;
+  if ("locks" in stored && typeof stored.locks === "boolean") state.locks = stored.locks;
+  if ("enabled" in stored && stored.enabled && typeof stored.enabled === "object") {
+    // Only adopt entries whose ids are still in the registry; unknown ids
+    // from older versions get dropped silently.
+    const known = new Set(eligibleSaverIds());
+    for (const [id, on] of Object.entries(stored.enabled)) {
+      if (known.has(id)) state.enabled[id] = !!on;
+    }
+  }
+}
+
+/** The kept settings as they are now, for a process that runs no saver. */
+export function readSaverConfig(): SaverConfig {
+  adoptConfig();
+  return { timeoutSec: state.timeoutSec, enabled: { ...state.enabled }, locks: state.locks };
 }
 
 // ── Idle timer ───────────────────────────────────────────────────────
@@ -114,6 +155,8 @@ function clearIdleTimer() {
 
 function armIdleTimer() {
   clearIdleTimer();
+  // Before the desktop is up there is nothing to play one.
+  if (!runner) return;
   if (isSaverActive()) {
     dbg("armIdleTimer: skip, saver already active");
     return;
@@ -134,8 +177,31 @@ function armIdleTimer() {
     dbg("armIdleTimer: skip, document hidden");
     return;
   }
-  dbg("armIdleTimer: armed", state.timeoutSec, "s");
-  state.idleTimer = setTimeout(onIdleFired, state.timeoutSec * 1000);
+  if (holds.size) {
+    dbg("armIdleTimer: skip, held off");
+    return;
+  }
+  const seconds = Math.min(state.timeoutSec, waitLimitSec ?? Infinity);
+  dbg("armIdleTimer: armed", seconds, "s");
+  state.idleTimer = setTimeout(onIdleFired, seconds * 1000);
+}
+
+/** While `seconds` is given, a saver waits no longer than that (a locked
+ *  screen shows one soon); null ends it. "Never" stays never. */
+export function limitSaverWait(seconds: number | null): void {
+  waitLimitSec = seconds;
+  armIdleTimer();
+}
+
+/** Keeps every saver from starting until released: something on the screen is
+ *  being watched. */
+export function holdSaver(): () => void {
+  const hold = {};
+  holds.add(hold);
+  clearIdleTimer();
+  return () => {
+    if (holds.delete(hold)) armIdleTimer();
+  };
 }
 
 function onIdleFired() {
@@ -189,25 +255,13 @@ function installIdleListeners() {
 
 export function initScreensaver(takeover: SaverRunner) {
   runner = takeover;
-  state.timeoutSec = DEFAULT_TIMEOUT_SEC;
-  state.enabled = defaultsEnabledMap();
-  const stored = loadConfig();
-  if (stored) {
-    if (
-      "timeoutSec" in stored &&
-      (stored.timeoutSec === null || typeof stored.timeoutSec === "number")
-    )
-      state.timeoutSec = stored.timeoutSec;
-    if ("enabled" in stored && stored.enabled && typeof stored.enabled === "object") {
-      // Only adopt entries whose ids are still in the registry; unknown ids
-      // from older versions get dropped silently.
-      const known = new Set(eligibleSaverIds());
-      for (const [id, on] of Object.entries(stored.enabled)) {
-        if (known.has(id)) state.enabled[id] = !!on;
-      }
-    }
-  }
+  adoptConfig();
   const stopIdle = installIdleListeners();
+  // Another program of the same system (its Settings panel) changed them.
+  const stopStorage = onLocalStorageKeyChange(SAVER_KEY, () => {
+    adoptConfig();
+    armIdleTimer();
+  });
   dbg("initScreensaver", {
     timeoutSec: state.timeoutSec,
     idleSuppressed: saverIdleSuppressed(),
@@ -220,6 +274,7 @@ export function initScreensaver(takeover: SaverRunner) {
     disposed = true;
     try {
       stopIdle();
+      stopStorage();
     } finally {
       if (runner === takeover) runner = null;
       takeover.dispose?.();
@@ -233,6 +288,9 @@ export interface SaverConfig {
   readonly timeoutSec: number | null;
   /** Which savers are in the pool, by id (one missing from here is in it). */
   readonly enabled: { readonly [id: string]: boolean };
+  /** Whether the screen is locked once a saver has played for a minute, where
+   *  Yore is the computer's own desktop. */
+  readonly locks: boolean;
 }
 
 export interface ScreensaverWorkerTransport {
@@ -240,6 +298,7 @@ export interface ScreensaverWorkerTransport {
   setConfig(partial: {
     readonly enabled?: { readonly [id: string]: boolean };
     readonly timeoutSec?: number | null;
+    readonly locks?: boolean;
   }): void;
   previewSaver(id: string): boolean;
   activateSaver(id: string): void;
@@ -262,6 +321,7 @@ export function getConfig(): SaverConfig {
   return {
     timeoutSec: state.timeoutSec,
     enabled: { ...state.enabled },
+    locks: state.locks,
   };
 }
 
@@ -275,15 +335,22 @@ export function setSaverEnabled(id: string, on: boolean): void {
   setConfig({ enabled: { [id]: on } });
 }
 
+/** Whether the screen is locked once a saver has played for a minute (remembered; only where Yore is the computer's own desktop). */
+export function setSaverLocks(on: boolean): void {
+  setConfig({ locks: on });
+}
+
 export function setConfig(partial: {
   readonly enabled?: { readonly [id: string]: boolean };
   readonly timeoutSec?: number | null;
+  readonly locks?: boolean;
 }): void {
   if (screensaverTransport) {
     screensaverTransport.setConfig(partial);
     return;
   }
   if (partial.timeoutSec !== undefined) state.timeoutSec = partial.timeoutSec;
+  if (partial.locks !== undefined) state.locks = partial.locks;
   if (partial.enabled) {
     for (const [id, on] of Object.entries(partial.enabled)) state.enabled[id] = on;
   }

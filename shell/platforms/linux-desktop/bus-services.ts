@@ -22,7 +22,9 @@ import {
   followLoginSession,
   type LoginSession,
 } from "../../../sdk/platform/native/linux/login-session.ts";
-import { serveDesktop } from "./desktop-service.ts";
+import { serveDesktop, type DesktopScreen } from "./desktop-service.ts";
+import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
+import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { ScreenLock } from "./lock.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
@@ -86,7 +88,8 @@ export interface BusServicesOptions {
   activationToken(): string;
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
-  readonly portal: PortalOptions;
+  readonly portal: Omit<PortalOptions, "stayAwake">;
+  readonly screen: DesktopScreen & StayAwake;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -140,11 +143,14 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
-  start("desktop", session, (bus) => serveDesktop(bus, options.focus));
+  start("desktop", session, (bus) => serveDesktop(bus, options.focus, options.screen));
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
-  start("portal", session, (bus) => servePortal(bus, options.portal));
+  start("portal", session, (bus) =>
+    servePortal(bus, { ...options.portal, stayAwake: () => options.screen.hold() }),
+  );
+  start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
       async icon(name, folder) {
@@ -258,6 +264,15 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     ],
   ]);
+  let play: Promise<(member: string) => Promise<void>> | null = null;
+  for (const [evdev, member] of PLAY_KEYS)
+    keys.set(evdev, () => {
+      (play ??= session.then(createMediaKeys))
+        .then((ask) => ask(member))
+        .catch((error: unknown) => {
+          console.warn("[linux-desktop] the player was not asked:", String(error));
+        });
+    });
   return {
     lockChanged(locked) {
       login?.setLocked(locked);

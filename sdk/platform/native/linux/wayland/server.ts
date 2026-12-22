@@ -17,6 +17,7 @@ const symbols = {
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_x11: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -32,6 +33,7 @@ interface Calls {
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
   ys_wl_x11(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
+  ys_wl_exported(handle: Buffer, bytes: Buffer): number;
   ys_error(): unknown;
 }
 
@@ -94,7 +96,38 @@ export type WaylandServerEvent =
   | { readonly type: "drag-ended"; readonly taken: boolean }
   /** Files let go on the desktop (`dropHere`), as a `text/uri-list`; `own`
    *  when a Yore app dragged them. */
-  | { readonly type: "dropped"; readonly list: string; readonly own: boolean };
+  | { readonly type: "dropped"; readonly list: string; readonly own: boolean }
+  /** A panel, a launcher or a wallpaper asks for a place outside any window;
+   *  its content follows once it has a size (`resize`). */
+  | ({ readonly type: "layer"; readonly id: number; readonly pid: number } & LayerRequest)
+  /** The screen is to stay on while window `id` shows, or no more. */
+  | { readonly type: "inhibit"; readonly id: number; readonly on: boolean };
+
+/** What a surface outside any window asks (`zwlr_layer_shell_v1`). */
+export interface LayerRequest {
+  readonly level: "background" | "bottom" | "top" | "overlay";
+  /** The edges of the screen it holds on to. */
+  readonly edges: {
+    readonly top: boolean;
+    readonly bottom: boolean;
+    readonly left: boolean;
+    readonly right: boolean;
+  };
+  /** The room it keeps for itself at its edge; -1: it goes under others'. */
+  readonly zone: number;
+  readonly margin: {
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly left: number;
+  };
+  readonly keys: "none" | "always" | "pressed";
+  /** 0 on an axis it leaves to the desktop. */
+  readonly size: WaylandSize;
+}
+
+const LEVELS = ["background", "bottom", "top", "overlay"] as const;
+const LAYER_KEYS = ["none", "always", "pressed"] as const;
 
 /** One picture of a surface: a part of a client's buffer, and where on the
  *  surface it shows. */
@@ -153,6 +186,12 @@ export interface WaylandServer {
   layers(id: number): WaylandLayer[];
   /** A layer's picture as a native image of window `host`'s Skia context. */
   image(host: number, layer: WaylandLayer): number;
+  /** The user did something: programs waiting for them to be away wait on. */
+  activeNow(): void;
+  /** The screen is kept on (a video plays), or no more. */
+  keepAwake(on: boolean): void;
+  /** The window a program calls `handle` (`xdg_foreign`), or 0. */
+  exported(handle: string): number;
   /** For a program the desktop starts (`$XDG_ACTIVATION_TOKEN`). */
   activationToken(): string;
   dispose(): void;
@@ -175,6 +214,8 @@ const COMMAND = {
   output: 14,
   repeat: 15,
   drop: 17,
+  activeNow: 18,
+  keepAwake: 19,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -258,6 +299,25 @@ export function decodeWaylandEvent(
       return { type: "drag-ended", taken: v(4) !== 0 };
     case 22:
       return { type: "dropped", list: string(), own: v(4) !== 0 };
+    case 23:
+      return {
+        type: "layer",
+        id,
+        pid: v(14),
+        level: LEVELS[v(4)] ?? "top",
+        edges: {
+          top: (v(5) & 1) !== 0,
+          bottom: (v(5) & 2) !== 0,
+          left: (v(5) & 4) !== 0,
+          right: (v(5) & 8) !== 0,
+        },
+        zone: v(6),
+        margin: { top: v(7), right: v(8), bottom: v(9), left: v(10) },
+        keys: LAYER_KEYS[v(11)] ?? "none",
+        size: { width: v(12), height: v(13) },
+      };
+    case 24:
+      return { type: "inhibit", id, on: v(4) !== 0 };
     default:
       return null;
   }
@@ -374,6 +434,16 @@ export function startWaylandServer(
       });
     },
     image: (host, layer) => check(s.ys_wl_image(host, layer.picture, layer.opaque ? 1 : 0), 0),
+    activeNow() {
+      command(COMMAND.activeNow);
+    },
+    keepAwake(on) {
+      command(COMMAND.keepAwake, 0, on ? 1 : 0);
+    },
+    exported(handle) {
+      const bytes = new TextEncoder().encode(handle);
+      return bytes.length ? check(s.ys_wl_exported(bytes, bytes)) : 0;
+    },
     activationToken() {
       const out = new Uint8Array(256);
       return new TextDecoder().decode(out.subarray(0, check(s.ys_wl_activation_token(out, out))));

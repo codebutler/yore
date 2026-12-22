@@ -20,13 +20,17 @@ async function desktop(focused: number) {
   } as unknown as DBusConnection;
   let made = 0;
   const tokens = trackTokens(() => `t${String(++made)}`);
-  await serveDesktop(bus, {
-    tokens,
-    activationToken: () => tokens.make(),
-    focusedPid: () => focused,
-    raise: (pid) => void raised.push(pid),
-    programs: () => ["text", "firefox", "text"],
-  });
+  await serveDesktop(
+    bus,
+    {
+      tokens,
+      activationToken: () => tokens.make(),
+      focusedPid: () => focused,
+      raise: (pid) => void raised.push(pid),
+      programs: () => ["text", "firefox", "text"],
+    },
+    { lock: () => {}, playSaver: () => false },
+  );
   const call = (member: string, pid: number, ...args: string[]) =>
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),

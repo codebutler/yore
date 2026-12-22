@@ -52,7 +52,6 @@ use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
-use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
 
 use super::{Client, Kind, Role, State, root_of, surfaces};
 
@@ -86,7 +85,7 @@ impl State {
                     .and_then(|parent| self.id_of(&parent.surface))
                     .unwrap_or(0),
             ),
-            Role::Icon | Role::Toplevel(_) => (Point::default(), 0),
+            Role::Icon | Role::Toplevel(_) | Role::Layer(_) => (Point::default(), 0),
         };
         let first = !shown.announced;
         let same = !first && shown.size == geometry.size && shown.place == place;
@@ -153,11 +152,13 @@ impl State {
         if let Some(shown) = self.shown.get_mut(&id) {
             shown.announced = false;
             shown.placing = false;
+            shown.asked = None;
             shown.limits = (Size::default(), Size::default());
             match &shown.role {
                 Role::Toplevel(toplevel) => toplevel.reset_initial_configure_sent(),
                 Role::Popup(popup) => popup.reset_initial_configure_sent(),
-                Role::Candidates(_) | Role::Icon => {}
+                // Smithay starts one over by itself.
+                Role::Layer(_) | Role::Candidates(_) | Role::Icon => {}
             }
         }
     }
@@ -331,6 +332,7 @@ impl CompositorHandler for State {
                 }
             }
             Some(Role::Candidates(popup)) => self.draw_candidates(id, &popup),
+            Some(Role::Layer(layer)) => self.commit_layer(id, &layer),
             Some(_) => self.publish(id),
             None => {}
         }
@@ -385,11 +387,17 @@ impl XdgShellHandler for State {
     }
 
     /// A popup holds the keyboard only when the user's own input opened it, in
-    /// the active window's program; any other is told it is over.
+    /// the active window's program or from a panel; any other is told it is over.
     fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
         if let Some(id) = self.id_of(surface.wl_surface()) {
             let client = self.client_of(surface.wl_surface());
-            if !self.answers_input(serial, surface.wl_surface()) || !self.is_active_client(client) {
+            let panel = self
+                .shown
+                .values()
+                .any(|shown| shown.client == client && matches!(shown.role, Role::Layer(_)));
+            if !self.answers_input(serial, surface.wl_surface())
+                || !(panel || self.is_active_client(client))
+            {
                 surface.send_popup_done();
                 return;
             }
@@ -654,12 +662,6 @@ impl ExtDataControlHandler for State {
     }
 }
 
-impl XdgForeignHandler for State {
-    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
-        &mut self.xdg_foreign_state
-    }
-}
-
 impl OutputHandler for State {}
 
 smithay::delegate_compositor!(State);
@@ -676,7 +678,6 @@ smithay::delegate_primary_selection!(State);
 smithay::delegate_data_control!(State);
 smithay::delegate_ext_data_control!(State);
 smithay::delegate_xdg_activation!(State);
-smithay::delegate_xdg_foreign!(State);
 smithay::delegate_viewporter!(State);
 smithay::delegate_fractional_scale!(State);
 smithay::delegate_presentation!(State);

@@ -6,7 +6,7 @@
 // Yore's own programs keep the ids they have on every platform (`calc`,
 // `filer`), so what the shell opens by id opens them; any other goes by its
 // desktop file's.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
@@ -224,6 +224,23 @@ export interface LinuxProgramsOptions {
   unregister(id: string): void;
   /** The programs changed. */
   changed?(): void;
+  /** Runs a wallpaper or a screen saver: a program of the desktop's own
+   *  picture, not of a window. `launch` starts it with a pipe to tell it
+   *  things by. None: this process shows no desktop. */
+  visual?(kind: "wallpaper" | "saver", launch: () => Promise<ChildProcess>): DesktopVisualProgram;
+}
+
+/** A wallpaper or a screen saver, as the app runtime starts and stops it. */
+export interface DesktopVisualProgram {
+  start(): Promise<void>;
+  stop(): void;
+  isActive(): boolean;
+}
+
+/** What a `.desktop` file of Yore's says its program is, beside an app. */
+function visualKind(entry: DesktopEntry): "wallpaper" | "saver" | null {
+  const kind = entry.id.startsWith(YORE) ? entry.extra["X-Yore-Kind"] : undefined;
+  return kind === "wallpaper" || kind === "saver" ? kind : null;
 }
 
 export interface LinuxPrograms {
@@ -259,10 +276,11 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function spawnCommand(
     entry: DesktopEntry,
     command: readonly string[],
-    told: boolean,
-  ): Promise<void> {
+    { told = false, piped = false }: { readonly told?: boolean; readonly piped?: boolean } = {},
+  ): Promise<ChildProcess> {
     const environment = options.environment();
     if (told) environment["YORE_TOLD"] = "1";
+    if (piped) environment["YORE_WALLPAPER"] = "1";
     const path = environment["PATH"] ?? "/usr/local/bin:/usr/bin";
     let [program = "", ...args] = command;
     const found = findExecutable(program, path);
@@ -274,7 +292,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       args = [...terminal.slice(1), program, ...args];
       program = terminal[0] ?? "";
     }
-    const token = told ? "" : await options.activationToken();
+    const token = told || piped ? "" : await options.activationToken();
     const runtime = environment["XDG_RUNTIME_DIR"];
     // The user's service manager gives the program a scope of its own, so a
     // program that runs away takes nothing else with it.
@@ -297,12 +315,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       ];
       program = "systemd-run";
     }
-    await new Promise<void>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const child = spawn(program, args, {
         cwd: entry.path && existsSync(entry.path) ? entry.path : homedir(),
         detached: true,
         // What it prints goes where the session's own does (the journal).
-        stdio: ["ignore", "inherit", "inherit"],
+        stdio: [piped ? "pipe" : "ignore", "inherit", "inherit"],
         env: token
           ? { ...environment, XDG_ACTIVATION_TOKEN: token, DESKTOP_STARTUP_ID: token }
           : environment,
@@ -318,7 +336,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
           });
         }
         child.unref();
-        resolve();
+        resolve(child);
       });
     });
   }
@@ -332,7 +350,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function run(entry: DesktopEntry, target: LaunchTarget = {}, told = false): Promise<void> {
     const commands = launchCommands(entry, target);
     if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
-    for (const command of commands) await spawnCommand(entry, command, told);
+    for (const command of commands) await spawnCommand(entry, command, { told });
   }
 
   function manifest(id: string, entry: DesktopEntry): AppManifest {
@@ -345,6 +363,25 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       if (typeof path !== "string") throw new TypeError("A file to open has no path");
       return path;
     };
+    const visual = visualKind(entry);
+    if (visual)
+      return {
+        label: entry.name,
+        kind: visual,
+        icon: entry.extra["X-Yore-Icon"] ?? "px-image",
+        startMenu: false,
+        module: () =>
+          Promise.resolve({
+            create() {
+              if (!options.visual) throw new Error("Only the desktop shows a wallpaper.");
+              return options.visual(visual, () => {
+                const [command] = launchCommands(entry);
+                if (!command) throw new Error(`“${entry.name}” does not say how it is started.`);
+                return spawnCommand(entry, command, { piped: true });
+              });
+            },
+          }),
+      };
     return {
       label: entry.name,
       kind: "app",

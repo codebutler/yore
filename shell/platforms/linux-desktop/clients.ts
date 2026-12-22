@@ -28,11 +28,14 @@ import type {
   WaylandWindowHost,
 } from "../../../sdk/platform/vendors/wayland/contract.ts";
 import type {
+  LayerRequest,
   WaylandServer,
   WaylandServerEvent,
   WaylandSize,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
+import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
+import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
 
 /** How long a size the desktop gave a window must hold before its program is
  *  told: a maximize passes through a dozen. */
@@ -62,6 +65,15 @@ export interface LinuxClientsOptions {
   readonly host: WaylandWindowHost;
   /** The whole display, the taskbar's part included. */
   display(): WaylandSize;
+  /** The screen the taskbar is on. */
+  screen(): WaylandRect;
+  /** What the taskbar, and what `reserve` keeps, leave of it. */
+  free(): WaylandRect;
+  /** Whether the user is on the bare desktop: no window is active, and
+   *  nothing is typed into. */
+  bare(): boolean;
+  /** Keeps room at an edge of that screen, for a panel. */
+  reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
   identify(appId: string, pid: number): ClientIdentity;
   /** How long ago process `pid` started, in ms; null when nobody knows. */
@@ -110,6 +122,32 @@ interface Popup {
   rect: WaylandRect;
   bound: boolean;
 }
+
+/** A surface outside any window: another program's panel, launcher or
+ *  picture, or a wallpaper or saver of Yore's own. */
+interface Layer {
+  readonly id: number;
+  /** What it asks; null for Yore's own, which gets the whole display. */
+  asked: LayerRequest | null;
+  readonly z: number;
+  readonly input: boolean;
+  view: WaylandPopupView | null;
+  rect: WaylandRect;
+  /** The size it was last told. */
+  told: string;
+  /** Its picture's. */
+  size: WaylandSize;
+  bound: boolean;
+}
+
+export type OwnLayer = "wallpaper" | "saver";
+
+/** The saver is over the lock screen too: a locked one shows it, and hears
+ *  nothing (desktop.ts). */
+const OWN_Z: Readonly<Record<OwnLayer, number>> = {
+  wallpaper: Z_LAYERS.background,
+  saver: Z_LAYERS.lock + 1,
+};
 
 /** A window following the pointer: a program asked, from a press on it, to be
  *  moved or resized. */
@@ -172,9 +210,16 @@ export interface LinuxClients {
   windows(): readonly { readonly window: WaylandWindow; readonly pid: number }[];
   /** The process of the active window; 0 when that is no client's. */
   focusedPid(): number;
-  /** Until released, the windows program `app` opens belong to the window the
-   *  user is in now: over it, without a taskbar button. */
-  openOver(app: string): () => void;
+  /** Until released, the windows program `app` opens belong to window
+   *  `parent` of the server's: over it, without a taskbar button. */
+  openOver(parent: number, app: string): () => void;
+  /** Until released, what process `pid` shows is no window: it is the
+   *  desktop's own picture, or over everything. */
+  showAs(pid: number, layer: OwnLayer): () => void;
+  /** The display, or the room on it, changed. */
+  displayChanged(): void;
+  /** Whether a window that shows asks for the screen to stay on. */
+  keepsAwake(): boolean;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -186,6 +231,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The windows other programs open windows for, by those programs. */
   const askers = new Map<string, number>();
   const popups = new Map<number, Popup>();
+  const layers = new Map<number, Layer>();
+  /** Yore's own programs that show no window, by process. */
+  const pictures = new Map<number, OwnLayer>();
+  /** The room panels keep now. */
+  let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
+  let struts: (() => void)[] = [];
+  /** The panel or launcher that has the keyboard, in place of any window. */
+  let keyed = 0;
+  /** The windows the screen is to stay on for. */
+  const inhibitors = new Set<number>();
   let disposed = false;
   let grab: Grab | null = null;
   let lastInput = 0;
@@ -205,13 +260,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let cursor: WaylandCursor = { name: "default" };
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
-    toplevels.get(id)?.surface ?? popups.get(id)?.view ?? null;
+    toplevels.get(id)?.surface ?? popups.get(id)?.view ?? layers.get(id)?.view ?? null;
   const rectOf = (id: number): WaylandRect | null =>
-    toplevels.get(id)?.surface?.clientRect() ?? popups.get(id)?.rect ?? null;
+    toplevels.get(id)?.surface?.clientRect() ??
+    popups.get(id)?.rect ??
+    layers.get(id)?.rect ??
+    null;
   const resizing = (top: Toplevel): boolean =>
     (grab?.id === top.id && grab.edges !== 0) || (top.win !== null && host.isResizing(top.win));
 
-  function bind(id: number, target: Toplevel | Popup, size: WaylandSize) {
+  function bind(id: number, target: Toplevel | Popup | Layer, size: WaylandSize) {
     const view = viewOf(id);
     if (!view || target.bound) return;
     target.bound = true;
@@ -419,7 +477,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const active = (on: boolean) => {
       if (on) {
         surface.focus();
-        server.activate(top.id);
+        if (!keyed) server.activate(top.id);
         return;
       }
       // Between two programs' windows the old one goes before the new one
@@ -428,7 +486,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (disposed) return;
         for (const other of toplevels.values())
           if (other.win && host.frameState(other.win).active) return;
-        server.activate(null);
+        focusDesktop();
       });
     };
     win.onActiveChange(active);
@@ -487,8 +545,137 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
   }
 
+  // --- outside any window ----------------------------------------------------
+  /** No surface has taken the key now being told. */
+  const unheard = () => {
+    heard = false;
+  };
+
+  /** The keyboard with no window active: the panel's that has it, else the
+   *  wallpaper's, which hears what is pressed on the bare desktop. */
+  function focusDesktop() {
+    if (!keyed) server.activate(wallpaper()?.id ?? null);
+  }
+
+  const wallpaper = () =>
+    [...layers.values()].find((layer) => !layer.asked && layer.z === OWN_Z.wallpaper && layer.view);
+
+  /** Gives the keyboard to panel `id`, or back to the active window (0). */
+  function giveKeys(id: number) {
+    if (keyed === id) return;
+    keyed = id;
+    if (id) {
+      server.activate(id);
+      return;
+    }
+    const active = [...toplevels.values()].find(
+      (top) => top.win && host.frameState(top.win).active,
+    );
+    if (active) server.activate(active.id);
+    else focusDesktop();
+  }
+
+  function tellLayer(layer: Layer, rect: WaylandRect) {
+    layer.rect = rect;
+    const told = `${String(rect.width)}x${String(rect.height)}`;
+    if (told === layer.told) return;
+    layer.told = told;
+    server.resize(layer.id, sizeOf(rect));
+  }
+
+  function arrange() {
+    const asked = new Map<Layer, LayerRequest>();
+    for (const layer of layers.values()) {
+      if (layer.asked) asked.set(layer, layer.asked);
+      else tellLayer(layer, { left: 0, top: 0, ...options.display() });
+    }
+    // The room they keep themselves is not taken from what they share.
+    let { left, top, width, height } = options.free();
+    for (const { edge, size } of kept) {
+      if (edge === "top" || edge === "bottom") height += size;
+      else width += size;
+      if (edge === "top") top -= size;
+      if (edge === "left") left -= size;
+    }
+    const placed = arrangeLayers(asked, options.screen(), { left, top, width, height });
+    const keeps: { edge: Edge; size: number }[] = [];
+    for (const [layer, { rect, strut }] of placed) {
+      tellLayer(layer, rect);
+      if (strut && layer.view) keeps.push(strut);
+      placeLayer(layer);
+    }
+    if (JSON.stringify(keeps) === JSON.stringify(kept)) return;
+    kept = keeps;
+    for (const release of struts) release();
+    struts = keeps.map(({ edge, size }) => options.reserve(edge, size));
+  }
+
+  /** Shows it at its own size: one that has not yet drawn at the size it was
+   *  told is not stretched to it. */
+  function placeLayer(layer: Layer) {
+    const { rect, size, view, asked } = layer;
+    if (!view) return;
+    const edges = asked?.edges;
+    view.place({
+      left: edges?.right && !edges.left ? rect.left + rect.width - size.width : rect.left,
+      top: edges?.bottom && !edges.top ? rect.top + rect.height - size.height : rect.top,
+      width: size.width,
+      height: size.height,
+    });
+    placePopups(layer.id);
+  }
+
+  function addLayer(id: number, asked: LayerRequest | null, z: number, input: boolean): Layer {
+    const layer: Layer = {
+      id,
+      asked,
+      z,
+      input,
+      view: null,
+      rect: { left: 0, top: 0, width: 1, height: 1 },
+      told: "",
+      size: { width: 1, height: 1 },
+      bound: false,
+    };
+    layers.set(id, layer);
+    return layer;
+  }
+
+  function layerContent(layer: Layer, size: WaylandSize) {
+    // Yore's own shows nothing until it fills the display.
+    if (!layer.asked && `${String(size.width)}x${String(size.height)}` !== layer.told) return;
+    const first = !layer.view;
+    layer.size = size;
+    if (first) {
+      const view = host.mountLayer({ z: layer.z, input: layer.input });
+      layer.view = view;
+      if (layer.input)
+        wirePointer(layer.id, view, () => {
+          if (layer.asked?.keys === "pressed") giveKeys(layer.id);
+        });
+    }
+    if (layer.asked) arrange();
+    else placeLayer(layer);
+    bind(layer.id, layer, size);
+    surfaces.drawn(layer.id, size);
+    if (first && layer.asked?.keys === "always") giveKeys(layer.id);
+    if (first && !layer.asked && options.bare()) focusDesktop();
+  }
+
+  function removeLayer(layer: Layer) {
+    layers.delete(layer.id);
+    layer.view?.dispose();
+    if (keyed === layer.id) giveKeys(0);
+    if (layer.asked) arrange();
+  }
+
   function content(event: ContentEvent) {
     const size = { width: event.width, height: event.height };
+    const layer = layers.get(event.id);
+    if (layer) {
+      layerContent(layer, size);
+      return;
+    }
     const top = toplevels.get(event.id);
     if (top) {
       top._bufW = size.width;
@@ -509,7 +696,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
     let popup = popups.get(event.id);
     if (!popup) {
-      const view = host.mountPopup({ stack: popups.size });
+      const over = layers.get(event.parent);
+      const view = over
+        ? host.mountLayer({ z: over.z + 1, input: true })
+        : host.mountPopup({ stack: popups.size });
       popup = {
         id: event.id,
         view,
@@ -582,7 +772,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   // --- events ----------------------------------------------------------------
   function handle(event: WaylandServerEvent) {
     switch (event.type) {
-      case "created":
+      case "created": {
+        const as = pictures.get(event.pid);
+        if (as) {
+          addLayer(event.id, null, OWN_Z[as], false);
+          arrange();
+          return;
+        }
         toplevels.set(event.id, {
           id: event.id,
           pid: event.pid,
@@ -604,6 +800,20 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           stop: () => {},
         });
         return;
+      }
+      case "layer": {
+        const known = layers.get(event.id);
+        if (known) known.asked = event;
+        else addLayer(event.id, event, LAYER_Z[event.level], true);
+        arrange();
+        if (known?.view && event.keys === "always") giveKeys(event.id);
+        if (keyed === event.id && event.keys === "none") giveKeys(0);
+        return;
+      }
+      case "inhibit":
+        if (event.on) inhibitors.add(event.id);
+        else inhibitors.delete(event.id);
+        return;
       case "content":
         content(event);
         return;
@@ -613,6 +823,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (top?.surface && top._bufW !== undefined && top._bufH !== undefined)
           surfaces.drawn(event.id, { width: top._bufW, height: top._bufH });
         else if (popup) surfaces.drawn(event.id, popup.size);
+        else {
+          const layer = layers.get(event.id);
+          if (layer?.view) surfaces.drawn(event.id, layer.size);
+        }
         return;
       }
       case "destroyed":
@@ -731,6 +945,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   }
 
   function destroy(id: number) {
+    inhibitors.delete(id);
+    const layer = layers.get(id);
+    if (layer) {
+      removeLayer(layer);
+      return;
+    }
     if (hovered === id) hovered = 0;
     if (dragIcon === id) dragIcon = 0;
     if (grab?.id === id) grab = null;
@@ -761,6 +981,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       lastInput = performance.now();
       pressed = 0;
       route();
+      if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
     release(at, route) {
@@ -798,9 +1019,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     key(evdev, down, repeat, route) {
       if (down) lastInput = performance.now();
-      heard = false;
+      unheard();
+      if (keyed) {
+        if (!repeat && evdev > 0) server.key(evdev, down, true);
+        return;
+      }
       route();
-      if (!repeat && evdev > 0) server.key(evdev, down, heard);
+      // On the bare desktop its picture hears them too.
+      const its = options.bare() && wallpaper() !== undefined;
+      if (!repeat && evdev > 0) server.key(evdev, down, heard || its);
     },
     programs: () =>
       [...toplevels.values()].flatMap((top) =>
@@ -812,16 +1039,27 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       ),
     focusedPid: () =>
       [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active)?.pid ?? 0,
-    openOver(app) {
-      const asker = [...toplevels.values()].find(
-        (top) => top.win && host.frameState(top.win).active,
-      )?.id;
-      if (asker === undefined) return () => {};
+    openOver(asker, app) {
+      if (!toplevels.get(asker)?.win) return () => {};
       askers.set(app, asker);
       return () => {
         if (askers.get(app) === asker) askers.delete(app);
       };
     },
+    showAs(pid, as) {
+      pictures.set(pid, as);
+      return () => {
+        if (pictures.get(pid) === as) pictures.delete(pid);
+      };
+    },
+    displayChanged() {
+      if (layers.size) arrange();
+    },
+    keepsAwake: () =>
+      [...inhibitors].some((id) => {
+        const top = toplevels.get(id);
+        return top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null;
+      }),
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };
@@ -830,7 +1068,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     dispose() {
       disposed = true;
-      for (const id of [...popups.keys(), ...toplevels.keys()]) destroy(id);
+      for (const id of [...popups.keys(), ...toplevels.keys(), ...layers.keys()]) destroy(id);
     },
   };
 }

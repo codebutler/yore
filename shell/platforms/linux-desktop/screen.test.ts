@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import { createScreen, type Screen } from "./screen.ts";
+
+let screen: Screen;
+let locked: boolean;
+let asked: boolean;
+let calls: string[];
+
+const event = (kind: number, dx = 0) => {
+  const values = new Float64Array(20);
+  values[0] = kind;
+  values[6] = dx;
+  return { values, text: "" } as Pick<NativeSkiaEvent, "values" | "text">;
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  locked = false;
+  asked = false;
+  calls = [];
+  screen = createScreen({
+    lock: {
+      locked: () => locked,
+      lock() {
+        locked = true;
+        calls.push("lock");
+      },
+      take: ({ values }) => {
+        if (locked) calls.push(`password ${String(values[0])}`);
+        return locked;
+      },
+    },
+    observed: {
+      event: ({ values }) => calls.push(`heard ${String(values[0])}`),
+      touched: () => calls.push("touched"),
+    },
+    clients: {
+      activeNow: () => calls.push("active"),
+      keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
+      ask: () => asked,
+    },
+    now: () => 0,
+  });
+});
+afterEach(() => {
+  screensaverActive.set(false);
+  screen.dispose();
+  jest.useRealTimers();
+});
+
+test("a saver that has played a minute locks the screen, and one touched before does not", () => {
+  screensaverActive.set(true);
+  jest.advanceTimersByTime(59_000);
+  screensaverActive.set(false);
+  jest.advanceTimersByTime(5000);
+  expect(calls).not.toContain("lock");
+  screensaverActive.set(true);
+  jest.advanceTimersByTime(60_000);
+  expect(calls).toContain("lock");
+});
+
+test("over a locked screen the first key only takes the saver away", () => {
+  locked = true;
+  screensaverActive.set(true);
+  expect(screen.take(event(6))).toBe(true);
+  screensaverActive.set(false);
+  // The letter that key made is not part of the password.
+  expect(screen.take(event(8))).toBe(true);
+  expect(calls).toEqual(["active", "touched"]);
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls).toEqual(["active", "touched", "touched", "password 6", "password 8"]);
+});
+
+test("what is typed on a locked screen is told to nobody", () => {
+  locked = true;
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+});
+
+test("a table that is knocked does not wake it", () => {
+  locked = true;
+  screensaverActive.set(true);
+  screen.take(event(2, 1));
+  screen.take(event(2, 1));
+  expect(calls).not.toContain("touched");
+  screen.take(event(2, 4));
+  expect(calls).toContain("touched");
+});
+
+test("a program that shows a film keeps the screen on while it asks", () => {
+  asked = true;
+  jest.advanceTimersByTime(1000);
+  const release = screen.hold();
+  asked = false;
+  jest.advanceTimersByTime(1000);
+  expect(calls).toEqual(["stay on"]);
+  release();
+  release();
+  expect(calls).toEqual(["stay on", "may go off"]);
+});

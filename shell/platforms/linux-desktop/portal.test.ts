@@ -81,6 +81,7 @@ test("a file chosen for another program comes back as an address", async () => {
     cancel: () => Promise.resolve(),
     look: () => ({ dark: true, accent: [0, 0, 0] }),
     onLook: () => () => {},
+    stayAwake: () => () => {},
   });
   const options = new Map<string, Variant>([
     ["accept_label", new Variant("s", "_Upload")],
@@ -152,6 +153,7 @@ test("a caller that closes its request takes the picker away", async () => {
     },
     look: () => ({ dark: true, accent: [0, 0, 0] }),
     onLook: () => () => {},
+    stayAwake: () => () => {},
   });
   const open = call(DESKTOP, "OpenFile", ["/r/9", "", "", "", new Map()]);
   await call("/r/9", "Close", []);
@@ -185,4 +187,64 @@ test("the look is told as it is, and again when it changes", async () => {
   changed();
   expect(told.map((each) => each.body[1])).toEqual(["color-scheme", "color-scheme", "gtk-theme"]);
   expect(told[0]?.body[2]).toEqual(new Variant("u", 2));
+});
+
+test("names that lead out of the folder the user picks are refused before they are asked", async () => {
+  const { bus, call } = fakeBus();
+  const askers: unknown[] = [];
+  await servePortal(bus, {
+    pick(_request, asker) {
+      askers.push(asker);
+      return Promise.resolve(["/home/ada/Pictures"]);
+    },
+    cancel: () => Promise.resolve(),
+    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    onLook: () => () => {},
+    stayAwake: () => () => {},
+  });
+  const save = async (...names: string[]) => {
+    const files = new Variant(
+      "aay",
+      names.map((name) => new TextEncoder().encode(`${name}\0`)),
+    );
+    const answer = await call(DESKTOP, "SaveFiles", [
+      "/r/1",
+      "org.example.Shots",
+      "wayland:abc",
+      "",
+      new Map([["files", files]]),
+    ]);
+    return [answer?.[0], (answer?.[1] as Map<string, Variant> | undefined)?.get("uris")?.value];
+  };
+  for (const bad of ["../.bashrc", "/etc/passwd", "..", ".", "", "a/b"])
+    expect(await save("one.png", bad)).toEqual([2, undefined]);
+  expect(askers).toEqual([]);
+  expect(await save("one.png", "two..png")).toEqual([
+    0,
+    ["file:///home/ada/Pictures/one.png", "file:///home/ada/Pictures/two..png"],
+  ]);
+  // Who asks, and for which of its windows, goes with it.
+  expect(askers).toEqual([{ app: "org.example.Shots", parent: "wayland:abc" }]);
+});
+
+test("a program that keeps the screen on does so until it closes its request", async () => {
+  const { bus, call, served } = fakeBus();
+  let held = 0;
+  await servePortal(bus, {
+    pick: () => Promise.resolve(null),
+    cancel: () => Promise.resolve(),
+    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    onLook: () => () => {},
+    stayAwake() {
+      held++;
+      return () => void held--;
+    },
+  });
+  await call(DESKTOP, "Inhibit", ["/r/1", "app", "", 4, new Map()]);
+  expect(held).toBe(0);
+  await call(DESKTOP, "Inhibit", ["/r/2", "app", "", 8, new Map()]);
+  expect(held).toBe(1);
+  await call("/r/2", "Close", []);
+  expect(held).toBe(0);
+  expect(served.has("/r/2")).toBe(false);
 });

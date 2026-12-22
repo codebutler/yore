@@ -74,6 +74,8 @@ export interface NativeWindowRenderer {
     frameId: WidgetId,
     os: NativeSkiaWindow,
     placement: NativeWindowPlacement,
+    /** What is behind the OS window shows where the window draws nothing. */
+    seeThrough?: boolean,
   ): UiMount;
   /** A pointer, wheel, key, text or focus event for `win`'s OS window. */
   input(win: Window, event: NativeSkiaAppEvent): void;
@@ -229,6 +231,8 @@ type Surface = SkiaTarget["surface"];
  *  (`skia-desktop-environment.ts`); with the host's output texture that
  *  surface keeps the last frame, so a frame recomposes only its damage. */
 interface FrameState {
+  /** Whether what is behind the window shows where it draws nothing. */
+  readonly seeThrough: boolean;
   /** The surface of the frame being drawn: the target's, from acquire to
    *  release, null otherwise. */
   surface: Surface | null;
@@ -247,8 +251,9 @@ interface FrameState {
   owed: boolean;
 }
 
-function frameState(): FrameState {
+function frameState(seeThrough = false): FrameState {
   return {
+    seeThrough,
     surface: null,
     shown: null,
     generation: 0,
@@ -665,6 +670,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     frameId: WidgetId,
     os: NativeSkiaWindow,
     placement: NativeWindowPlacement,
+    seeThrough = false,
   ): UiMount {
     const status = os.poll();
     const layoutEnvironment = {
@@ -699,7 +705,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       ),
       layoutEnvironment,
       status,
-      frame: frameState(),
+      frame: frameState(seeThrough),
       overlays: [],
       popups: [],
       textInput: { rect: null, active: false },
@@ -1341,12 +1347,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
             : 0;
         state.surface = frame.surface;
         const result = nativePhase("drawSurface", () =>
-          renderer.drawSurface(
-            into.target,
-            trees,
-            undefined,
-            origin ? { bufferAge: 0, origin } : { bufferAge: age },
-          ),
+          renderer.drawSurface(into.target, trees, undefined, {
+            seeThrough: state.seeThrough,
+            ...(origin ? { bufferAge: 0, origin } : { bufferAge: age }),
+          }),
         );
         touched = result.drawn || !isEmpty(result.damage);
         if (!result.drawn) {

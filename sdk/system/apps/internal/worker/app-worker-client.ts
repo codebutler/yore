@@ -1019,11 +1019,11 @@ export function spawnAppWorker(
     try {
       const cfg = getScreensaverConfig();
       return {
-        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled } },
+        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled }, locks: cfg.locks },
         active: screensaverActive.get(),
       };
     } catch {
-      return { config: { timeoutSec: 120, enabled: {} }, active: false };
+      return { config: { timeoutSec: 120, enabled: {}, locks: true }, active: false };
     }
   };
 

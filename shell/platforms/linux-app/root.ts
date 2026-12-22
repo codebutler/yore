@@ -43,7 +43,10 @@ import {
   registerProvidedApp,
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
-import { requestActivationToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
+import {
+  askDesktop,
+  requestActivationToken,
+} from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
@@ -64,6 +67,7 @@ import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
+import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
@@ -276,6 +280,17 @@ export function bindLinuxAppSeams(options: {
     () => {
       void storage?.dispose();
     },
+    bindSeam("bindScreenLockHost", () =>
+      bindScreenLockHost({
+        lock() {
+          sessionBus()
+            .then((bus) => askDesktop(bus, "Lock"))
+            .catch((error: unknown) => {
+              console.warn("[lock] the desktop was not asked:", String(error));
+            });
+        },
+      }),
+    ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),

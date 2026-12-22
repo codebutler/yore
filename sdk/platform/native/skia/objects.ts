@@ -367,6 +367,9 @@ export interface NativeSkiaWindowOptions {
   readonly parent?: NativeSkiaWindow;
   readonly offset?: { readonly x: number; readonly y: number };
   readonly hidden?: boolean;
+  /** Its alpha is kept: what is behind it shows where it draws nothing
+   *  (Linux only). */
+  readonly seeThrough?: boolean;
 }
 /** An app event and the window it belongs to (null: app-wide, such as quit
  *  or a gamepad). */
@@ -2797,7 +2800,8 @@ export function createNativeSkiaFromBindings(
           (options.borderless ? 1 : 0) |
           (options.resizable ? 2 : 0) |
           windowKinds[kind] |
-          (options.hidden ? 32 : 0);
+          (options.hidden ? 32 : 0) |
+          (options.seeThrough ? 64 : 0);
         const handle = allocated(
           s.ys_window_create(
             a,

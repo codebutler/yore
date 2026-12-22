@@ -12,8 +12,11 @@
 
 mod dmabuf;
 mod drag;
+mod foreign;
 mod handlers;
+mod idle;
 mod ime;
+mod layers;
 mod surfaces;
 mod x11;
 
@@ -49,6 +52,8 @@ use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Size, Tr
 use smithay::wayland::compositor::{CompositorClientState, CompositorState, get_parent};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
+use smithay::wayland::idle_notify::IdleNotifierState;
 use smithay::wayland::input_method::{InputMethodManagerState, PopupSurface as CandidatesSurface};
 use smithay::wayland::output::OutputManagerState;
 use smithay::wayland::presentation::PresentationState;
@@ -58,6 +63,7 @@ use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataCo
 use smithay::wayland::selection::primary_selection::PrimarySelectionState;
 use smithay::wayland::selection::wlr_data_control::DataControlState as WlrDataControlState;
 use smithay::wayland::shell::kde::decoration::KdeDecorationState;
+use smithay::wayland::shell::wlr_layer::{LayerSurface, WlrLayerShellState};
 use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
 use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface, XdgShellState};
 use smithay::wayland::shm::ShmState;
@@ -67,7 +73,6 @@ use smithay::wayland::text_input::TextInputManagerState;
 use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::xdg_activation::XdgActivationState;
-use smithay::wayland::xdg_foreign::XdgForeignState;
 
 use crate::skia::bridge::*;
 
@@ -123,6 +128,15 @@ enum Kind {
     /// Files let go on the desktop: `[4]` 1 when they are Yore's, the text is
     /// their list of URIs.
     Dropped = 22,
+    /// What a surface outside any window asks (`layers.rs`): `[4]` how high
+    /// (0 the background, 3 over everything), `[5]` the edges it holds on to
+    /// (1 top, 2 bottom, 4 left, 8 right), `[6]` the room it keeps, `[7..11]`
+    /// its margins, `[11]` whether it takes keys (1 always, 2 when pressed),
+    /// `[12,13]` its size (0: the desktop's choice), `[14]` its process.
+    /// Answer with `SIZE`.
+    Layer = 23,
+    /// `[4]` 1: the screen stays on while this window shows, 0: no more.
+    Inhibit = 24,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -144,6 +158,8 @@ mod command {
     pub const REPEAT: i32 = 15;
     pub const FLUSH: i32 = 16;
     pub const DROP: i32 = 17;
+    pub const ACTIVE_NOW: i32 = 18;
+    pub const KEEP_AWAKE: i32 = 19;
 }
 
 struct Event {
@@ -190,6 +206,8 @@ impl ClientData for Client {
 enum Role {
     Toplevel(ToplevelSurface),
     Popup(PopupSurface),
+    /// A panel, a launcher or a wallpaper: outside any window.
+    Layer(LayerSurface),
     /// What an input method offers for the text being composed.
     Candidates(CandidatesSurface),
     /// What is shown at the pointer while something is dragged.
@@ -213,6 +231,8 @@ struct Shown {
     limits: (Size<i32, Logical>, Size<i32, Logical>),
     /// Whether the client draws its own frame; none while it has not said.
     own_frame: Option<bool>,
+    /// What a layer surface asks, as last said.
+    asked: Option<layers::Asked>,
 }
 
 pub struct State {
@@ -263,7 +283,9 @@ pub struct State {
     wlr_data_control_state: WlrDataControlState,
     ext_data_control_state: ExtDataControlState,
     xdg_activation_state: XdgActivationState,
-    xdg_foreign_state: XdgForeignState,
+    foreign: foreign::Foreign,
+    layer_shell_state: WlrLayerShellState,
+    idle_notifier_state: IdleNotifierState<State>,
 }
 
 struct Server {
@@ -361,10 +383,12 @@ impl Server {
         // What reads every key and types in any window: no sandbox's.
         InputMethodManagerState::new::<State, _>(&dh, unsandboxed);
         VirtualKeyboardManagerState::new::<State, _>(&dh, unsandboxed);
+        IdleInhibitManagerState::new::<State>(&dh);
         let gpu_buffers = dmabuf::GpuBuffers::start(&dh)
             .inspect_err(|error| eprintln!("[wayland] programs draw in memory: {error}"))
             .ok();
         let x11 = x11::X11::start(&handle, &name);
+        let idle_loop = handle.clone();
         let mut state = State {
             handle,
             started: Instant::now(),
@@ -411,7 +435,10 @@ impl Server {
             ),
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
-            xdg_foreign_state: XdgForeignState::new::<State>(&dh),
+            foreign: foreign::Foreign::start(&dh),
+            // Over or under every window: no sandbox's.
+            layer_shell_state: WlrLayerShellState::new_with_filter::<State, _>(&dh, unsandboxed),
+            idle_notifier_state: IdleNotifierState::new(&dh, idle_loop),
             display: dh,
         };
         state.await_x11();
@@ -507,6 +534,7 @@ impl State {
                 place: Point::default(),
                 limits: (Size::default(), Size::default()),
                 own_frame: None,
+                asked: None,
             },
         );
         id
@@ -708,8 +736,19 @@ impl State {
     }
 
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
-        let Some(Role::Toplevel(toplevel)) = self.shown.get(&id).map(|shown| &shown.role) else {
-            return;
+        let toplevel = match self.shown.get(&id).map(|shown| &shown.role) {
+            Some(Role::Toplevel(toplevel)) => toplevel,
+            Some(Role::Layer(layer)) => {
+                layer.with_pending_state(|pending| pending.size = Some(size.into()));
+                // One that shows nothing waits to be told, whatever it was before.
+                if self.shown.get(&id).is_some_and(|shown| shown.announced) {
+                    layer.send_pending_configure();
+                } else {
+                    layer.send_configure();
+                }
+                return;
+            }
+            _ => return,
         };
         toplevel.with_pending_state(|pending| {
             pending.size = (size.0 > 0 && size.1 > 0).then(|| size.into());
@@ -750,6 +789,7 @@ impl State {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
             Some(Role::Popup(popup)) => popup.send_popup_done(),
+            Some(Role::Layer(layer)) => layer.send_close(),
             Some(Role::Candidates(_) | Role::Icon) | None => {}
         }
     }
@@ -841,6 +881,8 @@ impl State {
             command::STATE => self.window_state(id, a as i32),
             command::OUTPUT => self.set_output(a as i32, b as i32, c),
             command::DROP => self.drop_here()?,
+            command::ACTIVE_NOW => self.active_now(),
+            command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
@@ -1058,6 +1100,27 @@ pub unsafe extern "C" fn ys_wl_drag(list: *const u8, bytes: usize) -> c_int {
         with_server(|server| {
             server.state.drag_files(list);
             Ok(1)
+        })
+    })
+}
+
+/// The window a program named with `handle` (`xdg_foreign`), told to the
+/// desktop by another way than Wayland: a portal's `parent_window`. 0: none.
+///
+/// # Safety
+/// `handle` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_exported(handle: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!handle.is_null(), "no handle")?;
+        let handle = unsafe { std::slice::from_raw_parts(handle, bytes) };
+        with_server(|server| {
+            let state = &server.state;
+            Ok(std::str::from_utf8(handle)
+                .ok()
+                .and_then(|handle| state.foreign.named(handle))
+                .and_then(|surface| state.id_of(surface))
+                .map_or(0, |id| id as c_int))
         })
     })
 }

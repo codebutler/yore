@@ -2,7 +2,9 @@
 // programs' notifications and tray icons, and shows the network and battery
 // in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { userInfo } from "node:os";
 import {
   connectDBus,
   sessionBusAddress,
@@ -10,6 +12,12 @@ import {
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import type { IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
+import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
+import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
+import { stat } from "../../../sdk/system/files.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
@@ -17,12 +25,51 @@ import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { bindSeam } from "../seams.ts";
+import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
+import { permissionPrompt } from "./permission-dialog.ts";
 import { serveNotifications } from "./notifications.ts";
 import { serveStatusItems } from "./status-items.ts";
 import { showBattery, showNetwork } from "./status-tray.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
+
+/** A user's name, from wherever this computer keeps its users. */
+const userName = (uid: number) =>
+  new Promise<string | null>((resolve) => {
+    execFile("getent", ["passwd", String(uid)], { timeout: 5000 }, (_error, line) => {
+      resolve(line.split(":")[0] || null);
+    });
+  });
+
+/** Says when a drive is plugged in, and offers to open it. */
+function tellDrives(drives: DriveHost): () => void {
+  // Those there when the desktop starts are nothing new.
+  let started = false;
+  setTimeout(() => {
+    started = true;
+  }, 3000);
+  return drives.subscribe((came) => {
+    if (!started) return;
+    for (const path of came) {
+      const drive = drives.mounted().find((each) => each.path === path);
+      if (!drive) continue;
+      notify(
+        "Its files are ready.",
+        { title: drive.label, actions: ["Open", "Eject"] },
+        (action) => {
+          const done =
+            action === "Eject"
+              ? drives.eject(path)
+              : stat(path).then((entry) => (entry ? openEntry(entry) : undefined));
+          done.catch((error: unknown) => {
+            notify(error instanceof Error ? error.message : String(error), { title: drive.label });
+          });
+        },
+      );
+    }
+  });
+}
 
 export interface BusServicesOptions {
   readonly icons: IconTheme;
@@ -90,6 +137,15 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     }),
   );
+  start("permission", system, (bus) =>
+    servePolkitAgent(bus, {
+      session: process.env["XDG_SESSION_ID"] ?? "",
+      uid: userInfo().uid,
+      userName,
+      prompt: permissionPrompt,
+      locale: process.env["LANG"] ?? "C",
+    }),
+  );
   start("network", system, (bus) => {
     const network = openNetworkManager(bus);
     const unbind = bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network));
@@ -99,6 +155,22 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       network.dispose();
+    };
+  });
+  start("drives", system, (bus) => {
+    const drives = openDrives({
+      bus: () => Promise.resolve(bus),
+      uid: userInfo().uid,
+      automount: true,
+    });
+    const unbind = bindSeam("bindDriveHost", () => bindDriveHost(drives));
+    const quiet = announceDrives(drives);
+    const told = tellDrives(drives);
+    return () => {
+      told();
+      quiet();
+      unbind();
+      drives.dispose();
     };
   });
   start("battery", system, (bus) => {

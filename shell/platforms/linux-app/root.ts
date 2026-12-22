@@ -12,6 +12,9 @@ import {
   systemBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
+import { bindDriveHost } from "../../../sdk/platform/drives.ts";
+import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import {
   bindSystemNetworkHost,
@@ -24,7 +27,7 @@ import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
-import { networkInterfaces } from "node:os";
+import { networkInterfaces, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
@@ -59,15 +62,15 @@ export function linuxNetwork(peerConnection: () => typeof RTCPeerConnection): Ne
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
-function lazyNetwork(): SystemNetworkHost & { dispose(): void } {
+function lazyNetwork(
+  system: () => Promise<DBusConnection>,
+): SystemNetworkHost & { dispose(): void } {
   type Manager = ReturnType<typeof openNetworkManager>;
   const listeners = new Set<() => void>();
   let opened: Promise<Manager> | null = null;
   let manager: Manager | null = null;
-  let bus: DBusConnection | null = null;
   const open = () =>
-    (opened ??= connectDBus(systemBusAddress()).then((made) => {
-      bus = made;
+    (opened ??= system().then((made) => {
       manager = openNetworkManager(made);
       manager.subscribe(() => {
         for (const listener of listeners) listener();
@@ -97,7 +100,6 @@ function lazyNetwork(): SystemNetworkHost & { dispose(): void } {
     dispose() {
       listeners.clear();
       manager?.dispose();
-      bus?.close();
     },
   };
 }
@@ -112,7 +114,11 @@ export function bindLinuxAppSeams(options: {
   readonly app: { readonly id: string; readonly name: string };
 }): () => void {
   const volume = openLinuxVolume({ follow: false });
-  const network = lazyNetwork();
+  // Opened by the first that needs it: most apps never do.
+  let systemBus: Promise<DBusConnection> | null = null;
+  const system = () => (systemBus ??= connectDBus(systemBusAddress()));
+  const network = lazyNetwork(system);
+  const drives = openDrives({ bus: system, uid: userInfo().uid, automount: false });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
@@ -125,9 +131,18 @@ export function bindLinuxAppSeams(options: {
     ),
     showStatusIcons(sessionBusAddress, options.app.id),
     () => {
-      void session?.then((bus) => {
-        bus.close();
-      });
+      for (const opened of [session, systemBus])
+        opened?.then(
+          (bus) => {
+            bus.close();
+          },
+          () => {},
+        );
+    },
+    bindSeam("bindDriveHost", () => bindDriveHost(drives)),
+    announceDrives(drives),
+    () => {
+      drives.dispose();
     },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {

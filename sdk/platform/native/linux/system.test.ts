@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { Properties } from "./dbus/objects.ts";
 import { Variant } from "./dbus/wire.ts";
 import { createIconTheme } from "./icon-theme.ts";
+import { readVolumes } from "./drives.ts";
 import { isInternetAddress } from "./internet-address.ts";
 import { readNetwork } from "./network-manager.ts";
 import { readBattery } from "./power.ts";
@@ -169,6 +170,65 @@ test("an icon is found in the user's theme, those it builds on, then anywhere", 
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("the drives that come and go are read, and the system's own are not", () => {
+  const UD = "org.freedesktop.UDisks2";
+  const zero = (value: string) => bytes(`${value}\0`);
+  const block = (device: string, label: string, more: Properties, folder = "") => ({
+    [`${UD}.Block`]: {
+      Device: zero(device),
+      IdLabel: label,
+      Drive: "/",
+      HintSystem: false,
+      HintIgnore: false,
+      ReadOnly: false,
+      ...more,
+    },
+    [`${UD}.Filesystem`]: { MountPoints: folder ? [zero(folder)] : [] },
+  });
+  const objects = new Map<string, Record<string, Properties>>([
+    ["/vda2", block("/dev/vda2", "root", { HintSystem: true, Drive: "/disk" }, "/")],
+    ["/sdb1", block("/dev/sdb1", "HOLIDAY", { Drive: "/stick" }, "/run/media/me/HOLIDAY")],
+    ["/sdc1", block("/dev/sdc1", "", { Drive: "/other" })],
+    // A disc image of the user's, whose files are in a partition of it.
+    [
+      "/loop0",
+      {
+        [`${UD}.Block`]: { Device: zero("/dev/loop0"), HintSystem: true },
+        [`${UD}.Loop`]: { SetupByUID: 1000 },
+      },
+    ],
+    [
+      "/loop0p1",
+      {
+        ...block("/dev/loop0p1", "DISC", { HintSystem: true, ReadOnly: true }),
+        [`${UD}.Partition`]: { Table: "/loop0" },
+      },
+    ],
+    // The system's own image.
+    ["/loop1", { ...block("/dev/loop1", "snap", {}), [`${UD}.Loop`]: { SetupByUID: 0 } }],
+  ]);
+  const volume = { readOnly: false, folders: [] };
+  expect(readVolumes(objects, 1000)).toEqual([
+    {
+      ...volume,
+      object: "/sdb1",
+      holder: "/stick",
+      device: "/dev/sdb1",
+      label: "HOLIDAY",
+      folders: ["/run/media/me/HOLIDAY"],
+    },
+    { ...volume, object: "/sdc1", holder: "/other", device: "/dev/sdc1", label: "sdc1" },
+    {
+      ...volume,
+      object: "/loop0p1",
+      holder: "/loop0",
+      device: "/dev/loop0p1",
+      label: "DISC",
+      readOnly: true,
+    },
+  ]);
 });
 
 test("only an address out on the Internet is one", () => {

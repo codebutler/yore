@@ -134,6 +134,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindDriveHost",
+    module: "sdk/platform/drives.ts",
+    // The Linux desktop's, which mounts what is plugged in, and its apps'.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemNetworkHost",
     module: "sdk/platform/system-network.ts",
     // The Linux desktop's (its tray) and its apps' (the Network panel).

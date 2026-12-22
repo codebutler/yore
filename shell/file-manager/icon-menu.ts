@@ -47,6 +47,7 @@ import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
 import {
+  hasQuickLaunch,
   isPinned as isQlPinned,
   pinToQuickLaunch,
   unpinFromQuickLaunch,
@@ -281,7 +282,8 @@ export async function openIconMenu(
   // Pin / Unpin row. Async-pre-compute pinned state so the label is
   // accurate at menu-open time. Skipped for trashed items and types
   // we don't pin in v1.
-  const pinTarget = !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
+  const pinTarget =
+    hasQuickLaunch() && !inTrash && PINNABLE_TYPES.has(entry.type) ? pinTargetFor(entry) : null;
   const alreadyPinned = pinTarget ? await isQlPinned(pinTarget) : false;
   const pinItem = pinTarget
     ? alreadyPinned
@@ -392,13 +394,16 @@ export async function openIconMenu(
 
   const ejectItem =
     isVolumeRoot || (sessionVolume && entry.mounted === true)
-      ? new Menu("Eject")
-          .icon("eject")
-          .onClick(() =>
-            import("../../sdk/system/files/internal/mounters.ts").then(({ ejectVolume }) =>
-              ejectVolume(entry.path),
+      ? new Menu("Eject").icon("eject").onClick(() =>
+          import("../../sdk/system/files/internal/mounters.ts")
+            .then(({ ejectVolume }) => ejectVolume(entry.path))
+            .catch((error: unknown) =>
+              alertDialog(error instanceof Error ? error.message : String(error), {
+                title: "Eject",
+                parent,
+              }),
             ),
-          )
+        )
       : null;
 
   const syncItems = buildSyncMenuItems(

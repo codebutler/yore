@@ -33,7 +33,7 @@ import { APPS, openApp } from "../../apps.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import type { DialogParent } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
-import { MountableEntry } from "./iso-mount.ts";
+import type { VfsFileLike } from "./mounters.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { entryName, openWithApp, showOpenError, type OpenableEntry } from "./open-with-app.ts";
@@ -165,9 +165,9 @@ async function mountAndOpenIso(
   entry: OpenableEntry,
   parent: DialogParent = null,
 ): Promise<unknown> {
-  const { mountIso } = await import("./iso-mount.ts");
+  const { mountEntry } = await import("./mounters.ts");
   try {
-    const volPath = await mountIso(entry as MountableEntry);
+    const volPath = await mountEntry(entry as VfsFileLike);
     const vol = await vfsStat(volPath);
     if (vol) return await openEntry(vol, parent);
   } catch (err) {

@@ -39,6 +39,8 @@
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
+// | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
+// |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
 // | beginExternalDropImports        | none: external-files copies nothing   |
 // |                                 |   into the desktop's records          |
@@ -67,6 +69,9 @@ export interface ServiceBinding {
   readonly bunOnly?: true;
   /** Only a TypeScript app gets it: a Wrench package has its own. */
   readonly typescriptOnly?: true;
+  /** Only the Linux build has it: something of Yore's own desktop, which an
+   *  app shares with it there. */
+  readonly linuxOnly?: true;
   /** Files the binding reads by a path that no source names
    *  (repo-relative). */
   readonly assets?: () => readonly string[];
@@ -75,9 +80,16 @@ export interface ServiceBinding {
 /** The rows a package of `kind` built by Bun or by ScriptC is given. */
 export function packageRows(
   rows: readonly ServiceBinding[],
-  { kind, bun }: { readonly kind: "manifest" | "wap"; readonly bun: boolean },
+  {
+    kind,
+    bun,
+    linux = false,
+  }: { readonly kind: "manifest" | "wap"; readonly bun: boolean; readonly linux?: boolean },
 ): ServiceBinding[] {
-  return rows.filter((row) => (bun || !row.bunOnly) && (kind !== "wap" || !row.typescriptOnly));
+  return rows.filter(
+    (row) =>
+      (bun || !row.bunOnly) && (linux || !row.linuxOnly) && (kind !== "wap" || !row.typescriptOnly),
+  );
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
@@ -133,6 +145,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
+  },
+  // The taskbar's pins, which the icon menu (Filer's) changes.
+  {
+    service: "shell/taskbar/quick-launch.ts",
+    binding: "shell/platforms/linux-app/services/quick-launch.ts",
+    linuxOnly: true,
   },
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().

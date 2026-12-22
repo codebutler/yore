@@ -431,6 +431,7 @@ export async function mainEntrySource(
       packageRows(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS), {
         kind: written.kind,
         bun,
+        linux: layout === "linux",
       }).map((row) => join(repository, row.binding)),
     ),
   ];
@@ -774,6 +775,7 @@ export async function writeSource(
   const services = packageRows(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS), {
     kind: selected.kind,
     bun,
+    linux: layout === "linux",
   });
   const graph = [...selected.bindingEntries, ...services.map((row) => row.binding)];
   // The painter worker's programs: every app has one at least (the

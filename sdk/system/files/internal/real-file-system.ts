@@ -37,6 +37,7 @@ import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { mimeForName } from "./mime.ts";
+import { driveHost } from "../../../platform/drives.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
@@ -1527,11 +1528,18 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // Permissions are the host's: a write that is refused rejects with its error.
     isWritablePath: () => true,
     isSharedPath: () => false,
-    listMounts: () => [],
+    listMounts: () =>
+      (driveHost()?.mounted() ?? []).map((drive) => ({
+        path: drive.path,
+        backend: "drive",
+        writable: drive.readOnly ? ("no" as const) : ("yes" as const),
+      })),
     unmount: (path: string) => {
       throw new YoreError(`Not an ejectable mount: ${path}`, "EINVAL");
     },
-    isEjectable: () => false,
+    isEjectable: (path) =>
+      typeof path === "string" &&
+      (driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)),
     write: (path: string, record: WriteRecord) =>
       inOrder(order, [normalize(path)], () => write(path, record)),
     openWrite,

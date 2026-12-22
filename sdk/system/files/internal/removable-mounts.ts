@@ -328,7 +328,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     isEjectable(path) {
       if (typeof path !== "string") return false;
       const p = normalize(path);
-      return mounts.some((m) => m.path === p && m.removable);
+      return mounts.some((m) => m.path === p && m.removable) || base.isEjectable(p);
     },
   };
 }

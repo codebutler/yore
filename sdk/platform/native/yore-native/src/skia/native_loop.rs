@@ -740,6 +740,9 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         // Stored GPU programs are built while idle, a short step at a time
         // with input checked between steps, so no frame meets them unbuilt
         // (#2905). While any are left the run below only turns the loop.
+        // Launch has already warmed Metal's cache for them on background
+        // threads (`ProgramCache::warm`, bindings.cc, #2927), so each step
+        // is cheap; until that warm-up ends a step does nothing.
         let programs_left = super::metal::precompile_programs(PRECOMPILE_STEP_MS);
         if programs_left > 0 && objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
             reason = "input";

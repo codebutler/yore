@@ -189,6 +189,8 @@ export interface CompositorOpts {
   group: string;
   appLabel: string;
   appIcon: string;
+  /** Told the title of each guest window as it is mounted (boot timing). */
+  onWindowMounted?: (title: string) => void;
 }
 
 // Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
@@ -456,6 +458,7 @@ export function createRootlessCompositor(
   }
 
   function mountView(hwnd: number, title: string, w: number, h: number, shell: boolean): GuestView {
+    opts.onWindowMounted?.(title);
     const view: GuestView = {
       hwnd,
       window: null,

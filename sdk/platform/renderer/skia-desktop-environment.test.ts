@@ -1933,6 +1933,46 @@ test("persistent geometry updates require no drawable and unchanged geometry doe
   }
 });
 
+// #2930: a rotation can move iOS's safe area without changing the size. That
+// is a geometry change: the listeners (the viewport, the work area, the
+// taskbar) hear it, and the geometry carries the insets.
+test("a geometry update that moves only the safe area notifies and carries it", async () => {
+  const current = await acquiredHostFixture();
+  try {
+    const sized = {
+      geometry: { width: 10, height: 6, scale: 2 },
+      surfacePixels: { width: 20, height: 12 },
+    };
+    let notifications = 0;
+    current.host.environment.services.geometry.subscribe(() => notifications++);
+    current.host.updateGeometry(sized);
+    expect(notifications).toBe(1);
+    const insets = { top: 2, right: 0, bottom: 1, left: 0 };
+    current.host.updateGeometry({ ...sized, geometry: { ...sized.geometry, safeArea: insets } });
+    expect(notifications).toBe(2);
+    expect(current.host.environment.services.geometry.read().safeArea).toEqual(insets);
+    // The same insets again are no change.
+    current.host.updateGeometry({
+      ...sized,
+      geometry: { ...sized.geometry, safeArea: { ...insets } },
+    });
+    expect(notifications).toBe(2);
+    // Bad values are no inset.
+    current.host.updateGeometry({
+      ...sized,
+      geometry: { ...sized.geometry, safeArea: { top: -4, right: Number.NaN, bottom: 1, left: 0 } },
+    });
+    expect(current.host.environment.services.geometry.read().safeArea).toEqual({
+      top: 0,
+      right: 0,
+      bottom: 1,
+      left: 0,
+    });
+  } finally {
+    current.dispose();
+  }
+});
+
 test("failed acquisition owns no renderer receipt and never attempts presentation", async () => {
   const failure = new Error("acquire failed before returning a receipt");
   const current = await acquiredHostFixture({

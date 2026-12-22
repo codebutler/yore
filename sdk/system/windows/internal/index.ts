@@ -5,7 +5,7 @@ import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { desktopWindowSystem, hasDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
-import { viewport, onViewportResize } from "../../../platform/viewport.ts";
+import { viewport, viewportSafeArea, onViewportResize } from "../../../platform/viewport.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import { installDesktopArea } from "../../../platform/desktop-area.ts";
@@ -61,12 +61,16 @@ export interface WorkingArea {
   readonly width: number;
   readonly height: number;
 }
+/** The viewport less the host's safe area (`viewportSafeArea()`: iOS's
+ *  status bar, home indicator, notch) and every strut (the taskbar). A strut
+ *  is measured from the safe area's edge, not the screen's. */
 export function workingArea(): WorkingArea {
   const size = viewport();
-  let top = 0,
-    left = 0,
-    right = size.width,
-    bottom = size.height;
+  const safe = viewportSafeArea();
+  let top = safe.top,
+    left = safe.left,
+    right = size.width - safe.right,
+    bottom = size.height - safe.bottom;
   for (const strut of struts) {
     const px = typeof strut.size === "function" ? strut.size() : strut.size;
     if (strut.edge === "top") top += px;

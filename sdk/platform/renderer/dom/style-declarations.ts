@@ -160,6 +160,20 @@ export function layoutDeclarations(
       base === undefined ? undefined : `calc(${String(base)}px + env(safe-area-inset-bottom))`,
     ]);
   }
+  if ("paddingRightSafeArea" in changes) {
+    const base = changes.paddingRightSafeArea;
+    out.push([
+      "padding-right",
+      base === undefined ? undefined : `calc(${String(base)}px + env(safe-area-inset-right))`,
+    ]);
+  }
+  if ("paddingLeftSafeArea" in changes) {
+    const base = changes.paddingLeftSafeArea;
+    out.push([
+      "padding-left",
+      base === undefined ? undefined : `calc(${String(base)}px + env(safe-area-inset-left))`,
+    ]);
+  }
   if ("margin" in changes) out.push(["margin", changes.margin && insets(changes.margin)]);
   if ("marginLeft" in changes)
     out.push(["margin-left", changes.marginLeft && length(changes.marginLeft)]);

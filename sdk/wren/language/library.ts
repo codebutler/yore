@@ -518,6 +518,24 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
   return { classes, records, twins, modules };
 }
 
+/** What `loadWrenLibrary` reads (`librarySourcePaths`), named by URL: a
+ *  packaged app whose code reaches this module carries every file and
+ *  folder named so (build-app.ts, module-workers.ts), and the library reads
+ *  them by path, which no build can follow. library.test.ts holds the two
+ *  lists together. */
+export const LIBRARY_CONTENT: readonly URL[] = [
+  new URL("../../../vendor/wren-docs/src/", import.meta.url),
+  new URL("../typing/core.wren", import.meta.url),
+  new URL("../stdlib/", import.meta.url),
+  new URL("../../std/json.wren", import.meta.url),
+  new URL("../../std/mirror.wren", import.meta.url),
+  new URL("../../std/signal.wren", import.meta.url),
+  new URL("../../lib/store.wren", import.meta.url),
+  new URL("../../lib/share.wren", import.meta.url),
+  new URL("../../../docs/wren/core/", import.meta.url),
+  new URL("../../../docs/wren/desktop/", import.meta.url),
+];
+
 /** Every file `loadWrenLibrary` reads, relative to the site root. */
 export function librarySourcePaths(): {
   core: { c: string; wren: string; optional: string[] };

@@ -11,8 +11,9 @@
 //
 // The window follows the screen: a rotation or an iPad's Split View resizes
 // it, and the desktop's geometry follows. The safe area (the notch, the
-// status bar, the home indicator) is reserved as struts, so a maximized
-// window (a phone's) fills what is left. In the background the window is
+// status bar, the home indicator) travels with that geometry: the desktop
+// draws its wallpaper under it and keeps its windows and taskbar out of it,
+// so a maximized window (a phone's) fills what is left. In the background the window is
 // hidden: no frame is drawn (iOS forbids GPU work there), and the app's
 // lifecycle reports it hidden.
 //
@@ -63,7 +64,7 @@ import { createRealFileSystem } from "../../../sdk/system/files/internal/real-fi
 import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
-import { reserveStrut, workingArea } from "../../../sdk/system/windows/internal/index.ts";
+import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import { windowSystem as frameSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
@@ -214,6 +215,15 @@ function safeInsets(peer: NativeSkiaWindow, status: NativeSkiaStatus) {
     left: Math.max(0, safe.x),
     right: Math.max(0, width - (safe.x + safe.width)),
     bottom: Math.max(0, height - (safe.y + safe.height)),
+  };
+}
+
+/** The window's geometry as the desktop is told it: its size and scale, and
+ *  the safe area. */
+function presentedGeometry(peer: NativeSkiaWindow, status: NativeSkiaStatus) {
+  return {
+    ...status.geometry,
+    geometry: { ...status.geometry.geometry, safeArea: safeInsets(peer, status) },
   };
 }
 
@@ -444,7 +454,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       },
     },
     presentation: {
-      geometry: status.geometry,
+      geometry: presentedGeometry(peer, status),
       acquireFrame(geometry) {
         if (deviceLost || status.hidden) return null;
         // Two frames already wait on the GPU and the native host refuses a
@@ -542,19 +552,9 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       },
     });
     const session = owner;
-    // The safe area, reserved at each edge: a maximized window keeps out of
-    // the notch, the status bar and the home indicator.
+    // The safe area, for the layout trace (the desktop has it from the
+    // geometry).
     let insets = safeInsets(peer, status);
-    const struts: Array<() => void> = [];
-    const reserveInsets = () => {
-      for (const edge of ["top", "left", "right", "bottom"] as const)
-        struts.push(reserveStrut({ edge, size: () => insets[edge] }));
-    };
-    const releaseInsets = () => {
-      for (const release of struts.splice(0).reverse()) release();
-    };
-    reserveInsets();
-    releases.push(releaseInsets);
     const router = new DesktopInputRouter(
       host.inputRoots,
       session.windows,
@@ -651,20 +651,13 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       preferences.updateOs(next);
       if (next.revision !== status.revision) {
         status = next;
-        const nextInsets = safeInsets(peer, status);
-        const insetsChanged = (["top", "left", "right", "bottom"] as const).some(
-          (edge) => nextInsets[edge] !== insets[edge],
-        );
-        insets = nextInsets;
+        insets = safeInsets(peer, status);
+        // A safe area that moved alone (a rotation the size did not show) is
+        // a geometry change too: the desktop's working area and its taskbar
+        // follow it.
         router.recoverGeometry(() => {
-          host.updateGeometry(status.geometry);
+          host.updateGeometry(presentedGeometry(peer, status));
         });
-        // The struts are read when the viewport changes; a safe area that
-        // moved alone (a rotation the size did not show) re-reserves them.
-        if (insetsChanged) {
-          releaseInsets();
-          reserveInsets();
-        }
         traceLayout("geometry");
       } else status = next;
       if (status.hidden !== hidden) {

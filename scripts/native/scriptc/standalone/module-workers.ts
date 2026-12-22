@@ -243,7 +243,7 @@ function holds(folder: string, file: string): boolean {
 }
 
 /** `folder` with every file under it. */
-function folderContents(folder: string, root: string): NamedFolder {
+export function folderContents(folder: string, root: string): NamedFolder {
   const files: string[] = [];
   let bytes = 0;
   for (const entry of readdirSync(join(root, folder), { withFileTypes: true, recursive: true })) {

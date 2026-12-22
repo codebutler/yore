@@ -264,6 +264,16 @@ export const SplitViewDesign: DesignerControl = {
       default: "horizontal",
     },
     {
+      key: "phoneCommands",
+      label: "Phone Commands",
+      description:
+        'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      kind: "list",
+      setter: "phoneCommands",
+      reader: "getPhoneCommands",
+      default: "",
+    },
+    {
       key: "mobileBehavior",
       label: "Phone Layout",
       description:

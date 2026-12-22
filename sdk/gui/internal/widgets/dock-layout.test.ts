@@ -52,6 +52,9 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
   dock.floating();
 }
 import { DockPanelFrame } from "./dock-panel-frame.ts";
+import { Sidebar } from "./sidebar.ts";
+import { Tree } from "./tree.ts";
+import { Text } from "./text.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, menuOpening, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
@@ -2632,43 +2635,130 @@ test("D6 ignores peers with a different key and Escape cancels a cross-window dr
   }
 });
 
-test("narrow DockLayout projects docked panels to collapsed auto-hide drawers without mutating persisted state", () => {
+test("a phone shows the open panels as one screen, then the center, without changing the arrangement", () => {
   const saved = store();
   const env = hostEnvironment(800);
   const { dock, props, layers, center } = fixture({ persistKey: "compact.test" });
   const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
   try {
-    // Desktop: docked frames render beside center.
     expect(dock._isCompact()).toBe(false);
     expect(frames(dock).length).toBe(2);
-    expect(within(center, dock)).toBe(true);
-    expect(saved.size).toBe(0);
+    expect(dock._phoneSplit()).toBeNull();
 
-    // Narrow to 390px: panels project to collapsed edge strips, center gets full stage,
-    // canonical desktop layout and persisted store remain untouched.
+    // Narrower than a phone: one frame of every open panel, the center beside
+    // it as the next screen of a drill. Nothing is persisted.
     env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
     expect(dock._isCompact()).toBe(true);
-    expect(dock.value().root.kind).toBe("split");
-    expect(saved.size).toBe(0);
-    // Open a projected panel via show(): slides out as an overlay drawer.
-    dock.show("props");
-    expect(dock.slidOut()).toBe("props");
+    const split = requiredFixtureValue(dock._phoneSplit(), "phone split");
+    expect(frames(dock).length).toBe(1);
     expect(within(props, dock)).toBe(true);
-    expect(saved.size).toBe(0);
-
-    // Unpin on a projected panel closes the drawer without mutating canonical layout.
-    dock.unpin("props");
-    expect(dock.slidOut()).toBeNull();
+    expect(within(center, split.paneB)).toBe(true);
+    expect(dock.getPhonePane()).toBe("panels");
+    expect(split.paneA.isHidden()).toBe(false);
+    expect(split.paneB.isHidden()).toBe(true);
     expect(dock.value().root.kind).toBe("split");
     expect(saved.size).toBe(0);
 
-    // Widen back to desktop (> 600px): exact desktop docked frames restore with content intact.
+    // The forward bar goes to the center; its back bar names the panel.
+    const bar = split.childNodes[0] as Box;
+    const toggle = bar.childNodes[0] as Button;
+    expect(bar.isHidden()).toBe(false);
+    expect(toggle.getAriaLabel()).toBe("Next");
+    toggle.activate();
+    expect(dock.getPhonePane()).toBe("center");
+    expect(split.paneA.isHidden()).toBe(true);
+    expect(split.paneB.isHidden()).toBe(false);
+    expect(toggle.getAriaLabel()).toBe("Properties");
+    dock.backLabel("Tools");
+    expect(toggle.getAriaLabel()).toBe("Tools");
+    toggle.activate();
+    expect(dock.getPhonePane()).toBe("panels");
+    dock.centerLabel("Canvas");
+    expect(toggle.getAriaLabel()).toBe("Canvas");
+
+    // show() brings a panel to the front of the panels screen.
+    dock.phonePane("center");
+    dock.show("layers");
+    expect(dock.getPhonePane()).toBe("panels");
+    expect(requiredFixtureValue(frames(dock)[0], "phone frame").activePanel()).toBe("layers");
+    expect(within(layers, dock)).toBe(true);
+
+    // A panel configured after the phone screen was built shows its new header.
+    dock.configurePanel({ id: "layers", title: "Stack" });
+    const phoneFrame = requiredFixtureValue(frames(dock)[0], "phone frame");
+    expect(phoneFrame.activePanel()).toBe("layers");
+    expect(
+      findAll(phoneFrame, (node) => node instanceof Text && node.getText() === "Stack").length,
+    ).toBeGreaterThan(0);
+    expect(within(layers, dock)).toBe(true);
+
+    // Wide again: the desktop arrangement, content intact.
     env.renderer.emit({ type: "resize", id: dock.id, width: 800, height: 600 });
     expect(dock._isCompact()).toBe(false);
+    expect(dock._phoneSplit()).toBeNull();
     expect(frames(dock).length).toBe(2);
     expect(within(props, dock)).toBe(true);
     expect(within(layers, dock)).toBe(true);
+    expect(within(center, dock)).toBe(true);
     expect(saved.size).toBe(0);
+  } finally {
+    mounted.dispose();
+    env.environment.dispose();
+  }
+});
+
+test("on a phone, a pick in a panel's sidebar opens the center", () => {
+  const env = hostEnvironment(800);
+  const rail = new Sidebar([
+    {
+      items: [
+        { id: "inbox", label: "Inbox" },
+        { id: "sent", label: "Sent" },
+      ],
+    },
+  ]).value("inbox");
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["folders"]), dockCenter()], [160, 1])),
+  })
+    .panel({ id: "folders", title: "Folders", content: rail })
+    .center(new Box());
+  const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
+  try {
+    env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
+    expect(dock.getPhonePane()).toBe("panels");
+    // The row already picked counts: a phone opens what it shows.
+    const inbox = findAll(rail, (node) => node instanceof Box && node.getText() === "Inbox");
+    press(env.renderer, requiredFixtureValue(inbox[0], "inbox row").id);
+    expect(rail.getValue()).toBe("inbox");
+    expect(dock.getPhonePane()).toBe("center");
+  } finally {
+    mounted.dispose();
+    env.environment.dispose();
+  }
+});
+
+test("on a phone, a branch picked in a panel's tree opens in place; a leaf opens the center", () => {
+  const env = hostEnvironment(800);
+  const tree = new Tree()
+    .nodes([{ id: "guide", label: "Guide", children: [{ id: "intro", label: "Intro" }] }])
+    .expanded(["guide"]);
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["contents"]), dockCenter()], [160, 1])),
+  })
+    .panel({ id: "contents", title: "Contents", content: tree })
+    .center(new Box());
+  const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
+  try {
+    env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
+    const row = (label: string) =>
+      requiredFixtureValue(
+        tree.childNodes.find((node) => widgetKernel(node).state.semantics.label === label),
+        `${label} row`,
+      ).id;
+    press(env.renderer, row("Guide"));
+    expect(dock.getPhonePane()).toBe("panels");
+    press(env.renderer, row("Intro"));
+    expect(dock.getPhonePane()).toBe("center");
   } finally {
     mounted.dispose();
     env.environment.dispose();

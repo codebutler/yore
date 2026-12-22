@@ -276,10 +276,20 @@ export function mobilePreviewItems(
       sizing: modesOf(control.props),
       flow,
       control,
+      hidden: offSurface(control),
       locked: true,
       resizable: false,
     };
   });
+}
+
+/** Whether a control stays off the design surface: hidden with the
+ *  Outline's eye, or its Visible row is off (in the shown variant, so a
+ *  phone-only control is drawn in the mobile preview and not on the
+ *  desktop form). The Outline still lists it and Properties edits it. A
+ *  Visible bound to a formula is drawn: its value is the run's. */
+export function offSurface(control: ControlSpec): boolean {
+  return control.hidden === true || (control.props.visible === false && !control.binds?.visible);
 }
 
 /** The form's undo history, named steps included (the History panel reads
@@ -1076,7 +1086,7 @@ export function createWrenchStore(
           minHeight: min.height,
           resizable,
           locked: isLocked(next, control),
-          hidden: control.hidden === true,
+          hidden: offSurface(control),
           ...(parent ? { parent } : {}),
           ...(slot !== undefined ? { slot } : {}),
           ...(container ? { container } : {}),
@@ -1092,7 +1102,7 @@ export function createWrenchStore(
         item.width = control.width;
         item.height = control.height;
         item.locked = isLocked(next, control);
-        item.hidden = control.hidden === true;
+        item.hidden = offSurface(control);
         item.parent = parent;
         item.slot = slot;
         item.container = container || undefined;

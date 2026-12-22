@@ -762,6 +762,14 @@ class ListView is Repeater {
   // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress=(value as Bool)
 
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled as Bool
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled=(value as Bool)
+
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
   bordered as Bool
@@ -834,6 +842,17 @@ class ListView is Repeater {
   // Whether a row is picked when the button goes down on it
   // (`selectOnPress`).
   isSelectOnPress() as Bool
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled() as ListView
+
+  // Draws a hairline under every row (a row's own `rule` wins): rows that are
+  // several lines tall read as separate items.
+  ruled(value as Bool) as ListView
+
+  // Whether every row draws a hairline under it (`ruled`).
+  isRuled() as Bool
 
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.

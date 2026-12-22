@@ -175,6 +175,24 @@ describe("Command", () => {
     expect(command.isChecked()).toBe(true);
   });
 
+  test("a hidden command does not run, and its button and menu row hide", async () => {
+    const log: string[] = [];
+    const shown = signal(false);
+    const command = new Command("go", "Go").bindVisible(shown);
+    command.onRun(() => void log.push("ran"));
+    const button = command.toolButton();
+    const menu = new Menu("").add(command.menuItem());
+    expect(command.isVisible()).toBe(false);
+    expect(button.isVisible()).toBe(false);
+    expect(await sourceRows(menu)).toHaveLength(0);
+    expect(command.run()).toBe(false);
+    shown.set(true);
+    expect(button.isVisible()).toBe(true);
+    expect(await sourceRows(menu)).toHaveLength(1);
+    expect(command.run()).toBe(true);
+    expect(log).toEqual(["ran"]);
+  });
+
   test("toolButton follows the command", () => {
     const log: string[] = [];
     const command = new Command("go", "Go").shortcut("mod+p");

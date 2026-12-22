@@ -1105,6 +1105,7 @@ describe("Wrench collaboration — commands, toolbar, title list, popups", () =>
               toggle: false,
               checked: false,
               enabled: true,
+              visible: true,
               handler: null,
             },
           ],

@@ -13,7 +13,8 @@ import { itemAt } from "../../std/array.ts";
 // - Type arguments are compared covariantly, and a bare class (no
 //   arguments) matches any arguments (§ 3.4).
 // - A `Map` and a record are interchangeable (§ 3.5): a Map's keys are not
-//   known, so they are not checked.
+//   known, so they are not checked. A Map also fits a value class whose
+//   twin record a binding takes (`SidebarGroup`).
 // - `Int` is checked as `Num` except that a fractional literal is not an
 //   Int; `FilePath` and `Bytes` are `String`.
 
@@ -83,6 +84,18 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
       (t.name === "Map" || (f.name !== undefined && f.name === t.name))
     );
 
+  // A Map passes where a value class with a twin record is declared: the
+  // binding takes it as that record (a SidebarGroup built from a literal),
+  // and its keys are checked against the record where it is written.
+  if (
+    f.kind === "class" &&
+    t.kind === "class" &&
+    !f.static &&
+    !t.static &&
+    f.name === "Map" &&
+    env.classDecl(t.name)?.record
+  )
+    return true;
   if (f.kind === "class" && t.kind === "class") return classAssignable(f, t, env);
   return false;
 }

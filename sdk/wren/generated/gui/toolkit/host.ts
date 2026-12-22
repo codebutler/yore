@@ -2848,6 +2848,13 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
         o.phonePane(a.pane);
       },
       getPhonePane: (_a, _c) => o.getPhonePane(),
+      phoneCommands: (a, _c) => {
+        o.phoneCommands([...a.names]);
+      },
+      getPhoneCommands: (_a, _c) => {
+        const r = o.getPhoneCommands();
+        return [...r];
+      },
       showA: (a, _c) => {
         o.showA(opt(a.on));
       },

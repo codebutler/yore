@@ -500,6 +500,10 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
         o.selectOnPress(opt(a.value));
       },
       isSelectOnPress: (_a, _c) => o.isSelectOnPress(),
+      ruled: (a, _c) => {
+        o.ruled(opt(a.value));
+      },
+      isRuled: (_a, _c) => o.isRuled(),
       bordered: (a, _c) => {
         o.bordered(a.value);
       },

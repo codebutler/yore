@@ -739,6 +739,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  given inline (a binding's) is its own. */
   function recordFields(type: Type): Readonly<Record<string, Field>> | null {
     const t = nonNull(type) ?? type;
+    // A value class a binding also takes as a record: its twin's keys.
+    if (t.kind === "class" && !t.static && classNamed(t.name)?.origin !== "user") {
+      const twin = opts.library()?.twins?.get(t.name);
+      return twin?.kind === "record" ? twin.fields : null;
+    }
     if (t.kind !== "record") return null;
     if (Object.keys(t.fields).length || !t.name) return t.fields;
     const found = recordTable().get(t.name);
@@ -900,6 +905,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         name,
         ...(c.typeParams?.length ? { params: c.typeParams } : {}),
         ...(superclass ? { superclass } : {}),
+        ...(c.origin !== "user" && opts.library()?.twins?.has(name) ? { record: true } : {}),
       };
     },
   };

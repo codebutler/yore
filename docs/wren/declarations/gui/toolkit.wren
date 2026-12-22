@@ -5285,7 +5285,19 @@ class SplitView is Widget {
   // layout): "first", or "second" under its back bar. The user moves between
   // them: a back bar goes to the first, and a list split (`ListDetail`) goes
   // to the second when a row is picked.
-  phonePane=(value as "first" or "second")
+  phonePane=(value as "first" or "second" or Signal(of "first" or "second") or Computed(of "first" or "second") or (Fn() as "first" or "second"))
+
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands as List(of String)
+
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands=(value as List(of String))
 
   // Shows or hides pane A (the divider hides with it).
   showA as Bool
@@ -5344,8 +5356,22 @@ class SplitView is Widget {
   // to the second when a row is picked.
   phonePane(pane as "first" or "second") as SplitView
 
+  // `phonePane()` that follows a signal: each change moves a phone to that
+  // pane (a New Post shows its editor), and the user still moves between them
+  // until the signal changes again.
+  bindPhonePane(signal as Signal(of "first" or "second") or Computed(of "first" or "second") or (Fn() as "first" or "second")) as SplitView
+
   // The pane a phone shows when it shows one at a time: "first" or "second".
   getPhonePane() as "first" or "second"
+
+  // Commands the back bar offers while a phone shows the second pane (the
+  // "drill" layout), by name: a reader's Reply and Delete beside its Back.
+  // Each is a tool button that follows its command; a name the window has no
+  // command for shows nothing.
+  phoneCommands(names as List(of String)) as SplitView
+
+  // The commands the phone's back bar offers, by name.
+  getPhoneCommands() as List(of String)
 
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView

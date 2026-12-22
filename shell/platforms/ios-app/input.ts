@@ -1,23 +1,23 @@
 // The iOS app's input: the native window's events, routed through the
 // desktop's input router like the Bun desktop's (scripts/native/desktop.ts).
-// Each pointer sample is also observed first, as the Bun desktop observes
-// it, so a program watching the whole desktop's pointer (an emulator
-// following a drag past its window) sees touches and the trackpad alike.
 // A finger on the screen (app event 39) goes through the touch gestures
 // (sdk/platform/touch-gestures.ts): a tap is a primary press, a swipe
-// scrolls. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
+// scrolls, a flick flings and a long press is a secondary press. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
 // text input arrive as on the Mac.
+//
+// Each event is reported to the desktop's input observers (`observe`, bound
+// to sdk/platform/input.ts by the session) before it is routed, as the Bun
+// desktop reports SDL's: the idle timer, awareness and the screensaver hear
+// input only that way. Input an observer took (the tap that wakes the saver,
+// while `shielded()` says so) is not routed on to the desktop underneath.
 //
 // `YORE_IOS_INPUT_DEBUG=1` logs each touch, the gesture it made and what the
 // router answered, as `[ios-input]`.
 
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
-import type {
-  DesktopInputAdmission,
-  DesktopPointerSample as RoutedPointer,
-} from "../../../sdk/platform/desktop-input-routing.ts";
-import type { RawInputSample } from "../../../sdk/platform/input.ts";
+import type { DesktopInputAdmission } from "../../../sdk/platform/desktop-input-routing.ts";
+import type { DesktopPointerSample, RawInputSample } from "../../../sdk/platform/input.ts";
 import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
@@ -27,7 +27,11 @@ import {
   mapSdlShortcutKey,
   nativeShortcutModifiers,
 } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
-import { createTouchGestures, type TouchPoint } from "../../../sdk/platform/touch-gestures.ts";
+import {
+  createTouchGestures,
+  type TouchClock,
+  type TouchPoint,
+} from "../../../sdk/platform/touch-gestures.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
 
 /** The SDL app event a finger reports (metal.rs): [2..3] window points,
@@ -43,8 +47,12 @@ function debug(...values: unknown[]) {
 
 /** What the input needs from the presentation around it. */
 export interface IosInputHost {
-  readonly router: DesktopInputRouter;
+  readonly router: Pick<DesktopInputRouter, "pointer" | "wheel" | "key" | "cancelPointer">;
   readonly admission: DesktopInputAdmission;
+  /** The desktop's frames and timers, for a fling and a long press. */
+  readonly clock: TouchClock;
+  /** Whether the user asked for less motion (no fling). */
+  reducedMotion(): boolean;
   /** Whether a point is the bare desktop (a press there deactivates windows). */
   background(x: number, y: number): boolean;
   /** Holds or lets go of the pointer stream (SDL's mouse capture). */
@@ -56,9 +64,12 @@ export interface IosInputHost {
       | { type: "preedit"; text: string; start: number; length: number },
   ): void;
   focus(focused: boolean): void;
-  /** Hears each pointer sample before the router does (the desktop's input
-   *  observers). */
-  observe?(input: RawInputSample): void;
+  /** Reports one raw observation to the desktop's input observers. */
+  observe(sample: RawInputSample): void;
+  /** Whether the observers took the input just reported (a saver it woke). */
+  shielded(): boolean;
+  /** The text being edited, for a key's `inText` and `composing`. */
+  editing(): { readonly composing: boolean } | null;
 }
 
 export interface IosInput {
@@ -70,43 +81,16 @@ export interface IosInput {
   cancel(): void;
 }
 
-/** A routed pointer sample as the desktop's input observers hear it. */
-export function observedPointer(
-  sample: RoutedPointer,
-  background: (x: number, y: number) => boolean,
-): RawInputSample {
-  const modifiers = sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false };
-  return {
-    type: "pointer",
-    movementX: sample.movementX ?? 0,
-    movementY: sample.movementY ?? 0,
-    sample: {
-      phase: sample.type,
-      button: sample.type === "move" ? -1 : (sample.button ?? 0),
-      buttons: sample.buttons ?? 0,
-      pointerId: sample.pointerId ?? 1,
-      pointerType: sample.pointerType ?? "unknown",
-      detail: 0,
-      x: sample.x,
-      y: sample.y,
-      overChrome: !background(sample.x, sample.y),
-      shift: modifiers.shift,
-      ctrl: modifiers.ctrl,
-      alt: modifiers.alt,
-      meta: modifiers.meta,
-    },
-  };
-}
-
 export function createIosInput(host: IosInputHost): IosInput {
   const { router, admission } = host;
-  const observe = (sample: RoutedPointer) => {
-    if (!host.observe) return;
-    const input = observedPointer(sample, (x, y) => host.background(x, y));
-    host.observe(input);
-    if (input.type === "pointer") host.observe({ ...input, type: "mouse-pointer" });
-  };
   let buttons = 0;
+  /** Where the primary button went down, and whether it moved past a click. */
+  let clickDown: { x: number; y: number; moved: boolean } | null = null;
+  /** Fingers that pressed while the observers held the input: none of their
+   *  events reach the desktop until they lift. */
+  const shieldedFingers = new Set<number>();
+  /** Each finger's last point, for a move's distance. */
+  const fingerAt = new Map<number, { x: number; y: number }>();
   /** Whether SDL holds the mouse stream for us: only a capture that was
    *  taken is let go (SDL on iOS has none, and refuses both). */
   let captured = false;
@@ -118,7 +102,6 @@ export function createIosInput(host: IosInputHost): IosInput {
   const gestures = createTouchGestures(
     {
       pointer(sample) {
-        observe(sample);
         const taken = router.pointer(
           sample.type === "down"
             ? { ...sample, background: host.background(sample.x, sample.y) }
@@ -138,13 +121,17 @@ export function createIosInput(host: IosInputHost): IosInput {
         router.cancelPointer(id);
       },
     },
-    DEBUG
-      ? {
-          debug: (...values) => {
-            debug("gesture", ...values);
-          },
-        }
-      : {},
+    {
+      clock: host.clock,
+      reducedMotion: () => host.reducedMotion(),
+      ...(DEBUG
+        ? {
+            debug: (...values: unknown[]) => {
+              debug("gesture", ...values);
+            },
+          }
+        : {}),
+    },
   );
 
   function mouse(kind: number, value: (index: number) => number) {
@@ -153,6 +140,63 @@ export function createIosInput(host: IosInputHost): IosInput {
     if (kind === 2) buttons = (value(5) & 1) | ((value(5) & 2) << 1) | ((value(5) & 4) >> 1);
     if (kind === 3) buttons |= bit;
     if (kind === 4) buttons &= ~bit;
+    const at = { x: value(2), y: value(3) };
+    const mods = nativeShortcutModifiers(value(8));
+    if (kind === 3 && button === 0) clickDown = { ...at, moved: false };
+    if (kind === 2 && clickDown && Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) > 4)
+      clickDown.moved = true;
+    const observed: DesktopPointerSample = {
+      phase: kind === 2 ? "move" : kind === 3 ? "down" : "up",
+      ...at,
+      button: kind === 2 ? -1 : button,
+      buttons,
+      pointerId: 1,
+      pointerType: "mouse",
+      detail: 0,
+      overChrome: !host.background(at.x, at.y),
+      ...mods,
+    };
+    const movement = {
+      movementX: kind === 2 ? value(6) : 0,
+      movementY: kind === 2 ? value(7) : 0,
+    };
+    host.observe({ type: "pointer", sample: observed, ...movement });
+    host.observe({ type: "mouse-pointer", sample: observed, ...movement });
+    let clickConsumed = false;
+    // Read through a call: an observer's consume() sets it.
+    const wasClickConsumed = () => clickConsumed;
+    if (
+      kind === 4 &&
+      button === 0 &&
+      clickDown &&
+      !clickDown.moved &&
+      Math.abs(at.x - clickDown.x) + Math.abs(at.y - clickDown.y) <= 4
+    )
+      host.observe({
+        type: "pointer",
+        movementX: 0,
+        movementY: 0,
+        sample: { ...observed, phase: "click", detail: 1 },
+        consume() {
+          clickConsumed = true;
+        },
+      });
+    if (kind === 4 && button === 0) clickDown = null;
+    if (kind === 3 && button === 2)
+      host.observe({
+        type: "contextmenu",
+        sample: { ...at, ...mods },
+        background: host.background(at.x, at.y),
+        // There is no OS context menu behind it to suppress.
+        consume() {},
+      });
+    // The observers may have just dismissed the saver: its waking press,
+    // release or motion is not the restored desktop's.
+    if (host.shielded()) {
+      router.cancelPointer(1);
+      if (kind === 4 && buttons === 0) release();
+      return;
+    }
     let capture: "confirmed" | "refused" | undefined;
     if (kind === 3) {
       try {
@@ -163,7 +207,6 @@ export function createIosInput(host: IosInputHost): IosInput {
         capture = "refused";
       }
     }
-    const mods = nativeShortcutModifiers(value(8));
     const pointer = decodeNativePointer({
       kind: 3,
       phase: kind === 2 ? 1 : kind === 3 ? 2 : 3,
@@ -185,11 +228,12 @@ export function createIosInput(host: IosInputHost): IosInput {
       deltaY: kind === 2 ? value(7) : 0,
       sampleCount: 1,
     });
-    observe(pointer);
-    router.pointer(
-      kind === 3 ? { ...pointer, background: host.background(value(2), value(3)) } : pointer,
-      admission,
-    );
+    if (wasClickConsumed()) router.cancelPointer(1);
+    else
+      router.pointer(
+        kind === 3 ? { ...pointer, background: host.background(value(2), value(3)) } : pointer,
+        admission,
+      );
     if (kind === 4 && buttons === 0) release();
   }
 
@@ -210,14 +254,75 @@ export function createIosInput(host: IosInputHost): IosInput {
       debug("key dropped", mapped.reason);
       return;
     }
-    router.key({ ...mapped.value, composing: false }, admission);
+    const editing = host.editing();
+    let stopped = false;
+    const wasStopped = () => stopped;
+    host.observe({
+      type: "key",
+      sample: {
+        ...mapped.value,
+        ...mapped.value.modifiers,
+        composing: editing?.composing ?? false,
+        inText: editing !== null,
+        preventDefault() {},
+        stopPropagation() {
+          stopped = true;
+        },
+        consume() {
+          stopped = true;
+        },
+      },
+    });
+    if (!wasStopped()) router.key({ ...mapped.value, composing: false }, admission);
+  }
+
+  /** One finger's report: a touch contact and a touch pointer to the
+   *  observers (as a browser reports a finger), then the gestures, unless
+   *  the observers took the finger's press. */
+  function finger(point: TouchPoint) {
+    const last = fingerAt.get(point.finger);
+    if (point.phase === "down") host.observe({ type: "touch-start" });
+    const held = point.phase === "down" || point.phase === "move";
+    host.observe({
+      type: "pointer",
+      movementX: last && point.phase === "move" ? point.x - last.x : 0,
+      movementY: last && point.phase === "move" ? point.y - last.y : 0,
+      sample: {
+        phase: point.phase,
+        button: point.phase === "move" ? -1 : 0,
+        buttons: held ? 1 : 0,
+        pointerId: point.finger,
+        pointerType: "touch",
+        detail: 0,
+        x: point.x,
+        y: point.y,
+        overChrome: !host.background(point.x, point.y),
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+      },
+    });
+    if (held) fingerAt.set(point.finger, { x: point.x, y: point.y });
+    else fingerAt.delete(point.finger);
+    if (point.phase === "down" && host.shielded()) shieldedFingers.add(point.finger);
+    if (shieldedFingers.has(point.finger)) {
+      if (!held) shieldedFingers.delete(point.finger);
+      debug("touch shielded", point.phase, point.finger);
+      return;
+    }
+    gestures.touch(point);
   }
 
   function cancel() {
     gestures.cancel();
     if (buttons) router.cancelPointer(1);
     buttons = 0;
+    clickDown = null;
+    shieldedFingers.clear();
+    fingerAt.clear();
     release();
+    host.observe({ type: "blur" });
   }
 
   return {
@@ -237,7 +342,7 @@ export function createIosInput(host: IosInputHost): IosInput {
           pressure: value(6),
         };
         debug("touch", point.phase, point.finger, point.x, point.y);
-        gestures.touch(point);
+        finger(point);
         return true;
       }
       if (kind >= 2 && kind <= 4) {
@@ -245,7 +350,8 @@ export function createIosInput(host: IosInputHost): IosInput {
         return true;
       }
       if (kind === 5) {
-        router.wheel(decodeNativeSdlWheelRecord(value, 16), admission);
+        host.observe({ type: "wheel" });
+        if (!host.shielded()) router.wheel(decodeNativeSdlWheelRecord(value, 16), admission);
         return true;
       }
       if (kind === 6 || kind === 7) {
@@ -268,6 +374,7 @@ export function createIosInput(host: IosInputHost): IosInput {
         return true;
       }
       if (kind === 10 || kind === 11) {
+        // cancel() reports the blur to the observers.
         if (kind === 10) cancel();
         host.focus(kind === 11);
         return true;

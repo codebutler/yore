@@ -59,6 +59,24 @@
     <content type="text/markdown" src="2026-12-21-one-pdf-engine.md"/>
   </entry>
   <entry>
+    <title>A flick, a long press, and a loop that learned to sleep</title>
+    <id>2026-12-21-ios-touch-and-an-idle-loop</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-ios-touch-and-an-idle-loop.md"/>
+    <published>2026-12-21T17:11:29Z</published>
+    <updated>2026-12-21T17:11:29Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="touch"/>
+    <category term="native"/>
+    <category term="measurement"/>
+    <category term="idle"/>
+    <category term="simulator"/>
+    <summary>The iOS desktop could scroll by finger but never glided, had no way to open a context menu, and polled every 16 ms with nothing to do. Fling and long press became shared, clock-injected gesture code; the loop now sleeps in UIKit&#39;s run loop. The idle number refused to move until a 2×2 showed the Simulator&#39;s own game controller was polling it awake 125 times a second.</summary>
+    <link rel="related" href="2908" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-ios-touch-and-an-idle-loop.md"/>
+  </entry>
+  <entry>
     <title>A window at y 0 and a chart at double size</title>
     <id>2026-12-21-a-window-at-y-zero-and-a-chart-at-double-size</id>
     <link rel="alternate" type="text/markdown" href="2026-12-21-a-window-at-y-zero-and-a-chart-at-double-size.md"/>

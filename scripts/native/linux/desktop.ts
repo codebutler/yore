@@ -492,11 +492,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName()),
-            check: (password) =>
+            check: (password, given) =>
               checkPassword(
                 join(dirname(process.execPath), "yore-pam-helper"),
                 password,
-                end.signal,
+                AbortSignal.any([end.signal, given]),
               ),
             changed: (locked) => {
               tellLogin?.(locked);

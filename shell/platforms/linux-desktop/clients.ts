@@ -577,7 +577,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.stop = host.onPresentationChange(win, () => {
       tellState(top);
     });
-    tellState(top);
+    // What it asked for meanwhile is done below: it is not told first that it
+    // has none of that.
+    if (!top.asked.length) tellState(top);
     // It may have drawn again while its window was made.
     const size = { width: top._bufW ?? content.width, height: top._bufH ?? content.height };
     surface.setBacking(size.width, size.height);
@@ -600,6 +602,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     )
       win.activate();
     for (const event of top.asked.splice(0)) handle(event);
+    tellState(top);
   }
 
   function applySize(top: Toplevel, size: WaylandSize) {

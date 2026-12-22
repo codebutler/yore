@@ -41,3 +41,24 @@ test("the pointer says which buttons are held, as a browser does, and whether it
   ]);
   expect(samples[1]?.movementX).toBe(-150);
 });
+
+test("a finger is told as a touch, with how far it went", () => {
+  const { say, heard } = rig();
+  const finger = (phase: number, x: number) => {
+    say(39, { 2: x, 3: 5, 4: phase, 5: 2 });
+  };
+  finger(1, 10);
+  finger(2, 14);
+  finger(3, 14);
+  expect(heard.map((sample) => sample.type)).toEqual([
+    "touch-start",
+    "pointer",
+    "pointer",
+    "pointer",
+  ]);
+  expect(heard[2]).toMatchObject({
+    movementX: 4,
+    sample: { phase: "move", pointerType: "touch", pointerId: 2, buttons: 1 },
+  });
+  expect(heard[3]).toMatchObject({ sample: { phase: "up", buttons: 0 } });
+});

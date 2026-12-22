@@ -509,6 +509,8 @@ impl State {
     /// The screens changed: so has the desktop, unless there are none, when it
     /// keeps the size it had.
     fn measure(&mut self) {
+        // What refused the pointer's picture may have gone with a screen.
+        self.cursor_failed = false;
         let places = self.places();
         if let Some(first) = self.gpu.screens.first() {
             let (width, height, scale) = extent(&places);

@@ -24,6 +24,8 @@ const NUDGE = 5;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
+/** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
+const FINGER = 39;
 
 export interface ScreenOptions {
   readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;
@@ -52,6 +54,8 @@ export function createScreen(options: ScreenOptions): Screen {
   let travelled = 0;
   /** The text of a key that only took the saver away. */
   let spent = false;
+  /** Fingers that only took the saver away: theirs is nothing else. */
+  const spentFingers = new Set<number>();
   let holds = 0;
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +100,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const touches = (values: NativeSkiaEvent["values"]): boolean => {
     const kind = values[0] ?? 0;
     if (kind === 3 || kind === 5 || kind === 6) return true;
+    if (kind === FINGER) return values[4] === 1;
     if (kind !== 2) return false;
     travelled += Math.abs(values[6] ?? 0) + Math.abs(values[7] ?? 0);
     if (travelled < NUDGE) return false;
@@ -121,6 +126,17 @@ export function createScreen(options: ScreenOptions): Screen {
       if (touched && now() - toldAt > TELL_MS) {
         toldAt = now();
         clients.activeNow();
+      }
+      if (kind === FINGER) {
+        const id = values[5] ?? 0;
+        if (values[4] === 1) {
+          if (screensaverActive.get()) spentFingers.add(id);
+          else spentFingers.delete(id);
+        }
+        if (spentFingers.has(id)) {
+          if (values[4] === 1) observed.touched();
+          return true;
+        }
       }
       if (!lock.locked()) {
         observed.event(event);

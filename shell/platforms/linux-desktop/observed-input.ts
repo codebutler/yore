@@ -11,6 +11,7 @@ import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.
 /** How far a press may stray and still be a click. */
 const CLICK_REACH = 4;
 const nothing = () => {};
+const FINGER_PHASES = ["down", "move", "up", "cancel"] as const;
 
 export interface ObservedInput {
   readonly observers: InputObservers;
@@ -68,6 +69,39 @@ export function observeInput(options: {
     down = null;
   }
 
+  /** Where each finger is. */
+  const fingers = new Map<number, { x: number; y: number }>();
+  function finger(value: (slot: number) => number) {
+    const phase = FINGER_PHASES[value(4) - 1];
+    if (!phase) return;
+    const [x, y, id] = [value(2), value(3), value(5)];
+    const last = phase === "move" ? fingers.get(id) : undefined;
+    const held = phase === "down" || phase === "move";
+    if (held) fingers.set(id, { x, y });
+    else fingers.delete(id);
+    if (phase === "down") tell({ type: "touch-start" });
+    tell({
+      type: "pointer",
+      movementX: last ? x - last.x : 0,
+      movementY: last ? y - last.y : 0,
+      sample: {
+        phase,
+        x,
+        y,
+        button: phase === "move" ? -1 : 0,
+        buttons: held ? 1 : 0,
+        pointerId: id,
+        pointerType: "touch",
+        detail: 0,
+        overChrome: !options.background(x, y),
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+      },
+    });
+  }
+
   function key(kind: number, value: (slot: number) => number) {
     const mapped = mapSdlShortcutKey({
       phase: kind === 6 ? 1 : 2,
@@ -111,9 +145,11 @@ export function observeInput(options: {
       if (kind >= 2 && kind <= 4) pointer(kind, value);
       else if (kind === 5) tell({ type: "wheel" });
       else if (kind === 6 || kind === 7) key(kind, value);
+      else if (kind === 39) finger(value);
       else if (kind === 10) {
         buttons = 0;
         down = null;
+        fingers.clear();
         tell({ type: "blur" });
       }
     },

@@ -131,3 +131,28 @@ test("a password cannot smuggle a second line in", async () => {
   expect(await it.begin("c1", [1000])).not.toBe("allowed");
   expect(told).toEqual([["ada", "c1"]]);
 });
+
+test("a helper that ends without a question is not asked again and again", async () => {
+  helper.removeAllListeners("connection");
+  let times = 0;
+  helper.on("connection", (socket) => {
+    times += 1;
+    socket.end("FAILURE\n");
+  });
+  const it = await agent([]);
+  expect(await it.begin("c1", [1000])).toBe("org.freedesktop.PolicyKit1.Error.Failed");
+  expect(times).toBe(1);
+});
+
+test("one called off while another is asked is never asked", async () => {
+  const it = await agent([]);
+  const first = it.begin("c1", [1000]);
+  while (it.refusals.length < 1) await Bun.sleep(5);
+  const second = it.begin("c2", [1000]);
+  await Bun.sleep(5);
+  await it.invoke("CancelAuthentication", ["c2"]);
+  await it.invoke("CancelAuthentication", ["c1"]);
+  expect(await first).toBe("org.freedesktop.PolicyKit1.Error.Cancelled");
+  expect(await second).toBe("org.freedesktop.PolicyKit1.Error.Cancelled");
+  expect(it.requests).toHaveLength(1);
+});

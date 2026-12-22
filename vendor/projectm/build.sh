@@ -20,7 +20,7 @@
 # Requires emcc + emcmake + cmake on PATH. If emcc isn't there but $EMSDK
 # points at an emsdk install, we source its env for you. On macOS with
 # Homebrew's emscripten, point EM_CACHE at a writable real path:
-#   EM_CACHE=/private/tmp/emcache bash vendor/projectm/build.sh
+#   EM_CACHE=$HOME/.cache/emcache bash vendor/projectm/build.sh
 
 set -euo pipefail
 
@@ -174,7 +174,7 @@ surface \`shim.c\`.
 Built by \`vendor/projectm/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
 
 **Do not hand-edit \`projectm.mjs\` / \`projectm.wasm\` — rebuild with
-\`EM_CACHE=/private/tmp/emcache bash vendor/projectm/build.sh\`.** \`shim.c\` IS
+\`EM_CACHE=\$HOME/.cache/emcache bash vendor/projectm/build.sh\`.** \`shim.c\` IS
 source: edit it, then rebuild.
 
 The upstream repository is read-only provenance: never open issues, PRs or
@@ -275,7 +275,7 @@ ENABLE_INSTALL=OFF ENABLE_DEBUG_POSTFIX=OFF USE_PTHREADS=OFF\`, Release.
 
 Reproduce:
 \`\`\`
-EM_CACHE=/private/tmp/emcache PROJECTM_REF=$BUILD_SHA bash vendor/projectm/build.sh
+EM_CACHE=\$HOME/.cache/emcache PROJECTM_REF=$BUILD_SHA bash vendor/projectm/build.sh
 \`\`\`
 EOF
 

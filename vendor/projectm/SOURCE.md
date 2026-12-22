@@ -7,7 +7,7 @@ surface `shim.c`.
 Built by `vendor/projectm/build.sh` on 2026-10-26T02:41:59Z.
 
 **Do not hand-edit `projectm.mjs` / `projectm.wasm` — rebuild with
-`EM_CACHE=/private/tmp/emcache bash vendor/projectm/build.sh`.** `shim.c` IS
+`EM_CACHE=$HOME/.cache/emcache bash vendor/projectm/build.sh`.** `shim.c` IS
 source: edit it, then rebuild.
 
 The upstream repository is read-only provenance: never open issues, PRs or
@@ -108,7 +108,7 @@ ENABLE_INSTALL=OFF ENABLE_DEBUG_POSTFIX=OFF USE_PTHREADS=OFF`, Release.
 
 Reproduce:
 ```
-EM_CACHE=/private/tmp/emcache PROJECTM_REF=4967dc003e5206d7df3ff447287f7609c47d2343 bash vendor/projectm/build.sh
+EM_CACHE=$HOME/.cache/emcache PROJECTM_REF=4967dc003e5206d7df3ff447287f7609c47d2343 bash vendor/projectm/build.sh
 ```
 
 ## Presets

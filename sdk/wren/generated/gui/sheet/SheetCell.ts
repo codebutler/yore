@@ -25,4 +25,5 @@ export const SheetCell = defineValue("SheetCell", {
     align: 'How the cell\'s text is aligned: "left", "center" or "right".',
     fmt: 'How a number shows: "number", "currency" or "percent".',
   },
+  record: { keys: ["f", "v", "bold", "italic", "align", "fmt"], required: [] },
 });

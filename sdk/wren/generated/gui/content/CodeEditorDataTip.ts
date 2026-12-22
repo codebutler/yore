@@ -24,4 +24,5 @@ export const CodeEditorDataTip = defineValue("CodeEditorDataTip", {
     detail: "A second paragraph under `text` (documentation under a signature).",
     link: 'A link at the foot of the tip, by its label ("Open in Help"). A click reports a data-tip-link event; the app knows which tip it showed.',
   },
+  record: { keys: ["line", "col", "text", "detail", "link"], required: ["line", "col", "text"] },
 });

@@ -24,4 +24,8 @@ export const WindowFramePaperPalette = defineValue("WindowFramePaperPalette", {
     lineColor: "The ruled lines.",
     thumb: "The scroll bar's thumb.",
   },
+  record: {
+    keys: ["accent", "paper", "ink", "lineColor", "thumb"],
+    required: ["accent", "paper", "ink", "lineColor", "thumb"],
+  },
 });

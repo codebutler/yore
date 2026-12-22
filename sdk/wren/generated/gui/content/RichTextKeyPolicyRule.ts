@@ -19,4 +19,5 @@ export const RichTextKeyPolicyRule = defineValue("RichTextKeyPolicyRule", {
     when: "Condition evaluated synchronously against the editor's live state.",
     response: "Synchronous verdict returned before the key event is relayed.",
   },
+  record: { keys: ["key", "when", "response"], required: ["key", "response"] },
 });

@@ -20,6 +20,7 @@ class Object {
 class Class {
   name as String
   supertype as Class or Null
+  admits(value as Any) as Bool
   toString as String
 }
 

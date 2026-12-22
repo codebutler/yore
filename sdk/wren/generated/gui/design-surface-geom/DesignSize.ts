@@ -11,4 +11,5 @@ export const DesignSize = defineValue("DesignSize", {
   docs: "",
   fields: { width: t.num, height: t.num },
   fieldDocs: { width: "The width, in pixels.", height: "The height, in pixels." },
+  record: { keys: ["width", "height"], required: ["width", "height"] },
 });

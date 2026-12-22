@@ -33,4 +33,19 @@ export const SidebarItemSpec = defineValue("SidebarItemSpec", {
     disabled: "A placeholder row that cannot be picked.",
     stacked: "Stack the label and what follows it top to bottom (name over host).",
   },
+  record: {
+    keys: [
+      "id",
+      "label",
+      "count",
+      "badgeCount",
+      "leadingDot",
+      "leadingDotTooltip",
+      "trailingIcon",
+      "trailing",
+      "disabled",
+      "stacked",
+    ],
+    required: ["id", "label"],
+  },
 });

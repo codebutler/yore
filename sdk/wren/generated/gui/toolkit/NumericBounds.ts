@@ -15,4 +15,5 @@ export const NumericBounds = defineValue("NumericBounds", {
     max: "The largest number the field takes.",
     step: "How far one step moves the number.",
   },
+  record: { keys: ["min", "max", "step"], required: [] },
 });

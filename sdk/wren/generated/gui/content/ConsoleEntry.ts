@@ -22,4 +22,5 @@ export const ConsoleEntry = defineValue("ConsoleEntry", {
     link: "An app-defined target (an error's source line, say). A linked entry is clickable, and `onLinkActivate` reports the entry back.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
+  record: { keys: ["kind", "text", "link"], required: ["kind", "text"] },
 });

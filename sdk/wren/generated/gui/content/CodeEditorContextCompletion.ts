@@ -25,4 +25,8 @@ export const CodeEditorContextCompletion = defineValue("CodeEditorContextComplet
     exclusive: "Only these; otherwise they lead the scope's own names.",
     options: "The values offered.",
   },
+  record: {
+    keys: ["line", "col", "inString", "exclusive", "options"],
+    required: ["line", "col", "inString", "exclusive", "options"],
+  },
 });

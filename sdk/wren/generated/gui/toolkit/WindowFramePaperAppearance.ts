@@ -15,4 +15,5 @@ export const WindowFramePaperAppearance = defineValue("WindowFramePaperAppearanc
     colorId: 'The id of the paper\'s colour ("yellow"), or null for none.',
     palette: "The colours it is drawn in.",
   },
+  record: { keys: ["colorId", "palette"], required: ["palette"] },
 });

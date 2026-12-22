@@ -14,4 +14,5 @@ export const CodeEditorTestMark = defineValue("CodeEditorTestMark", {
     line: "The 1-based line the ▶ sits on.",
     status: "The test's last result: not run, passed, failed, skipped, or a new snapshot.",
   },
+  record: { keys: ["line", "status"], required: ["line", "status"] },
 });

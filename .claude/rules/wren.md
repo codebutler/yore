@@ -270,9 +270,10 @@ lookup, and never hand-builds a completion list.
   a value class that has a twin (`ClassDecl.record`; the library keeps the
   twins in `WrenLibrary.twins`), and a Map literal where one is declared is
   checked by the twin's keys (unknown-key, missing-key): `groups as
-  List(of SidebarGroup)` may return literals. Known gap: a run with Check
-  types (`checkAnnotations`) still tests the class, so such a return
-  fails there. The library's `records` map lets
+  List(of SidebarGroup)` may return literals. A run with Check types
+  agrees: the value class's generated `static admits(value)` (the fork's
+  `Class.admits`) admits a Map with only the twin's keys and every
+  required one (`ValueDesc.record`, `Refs_.admitsRecord_`). The library's `records` map lets
   an annotation name one with no import; hover shows its keys and Go to
   Definition opens its `record` declaration. `build:wren-bindings` writes
   `docs/wren/declarations/<module>.wren` (records, then classes with typed
@@ -285,7 +286,9 @@ lookup, and never hand-builds a completion list.
   return, and a mismatch aborts the fiber with `TypeError: expected String
   for 'who', got Num`. Only classes in scope where the method compiles are
   tested (`List(of T)` as List, `A or B`); literals, `Any`, records, type
-  parameters, refinements, later classes and block parameters are not.
+  parameters, refinements, later classes and block parameters are not. A
+  test asks the class, `A.admits(value)`: `value is A` unless the class
+  defines `static admits(_)` (a value class with a record twin does).
   Wrench turns it on for an IDE run when `project.checkTypes` is set
   (Project Properties ▸ Check types while running in Wrench), never in a
   made app.

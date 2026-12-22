@@ -27,4 +27,8 @@ export const BoxShadow = defineValue("BoxShadow", {
     spread: "How far it grows past the box.",
     inset: "It falls inside the box, not outside.",
   },
+  record: {
+    keys: ["color", "offsetX", "offsetY", "blur", "spread", "inset"],
+    required: ["color", "offsetX", "offsetY", "blur", "spread"],
+  },
 });

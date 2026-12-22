@@ -20,4 +20,5 @@ export const TextSelection = defineValue("TextSelection", {
     end: "Where it ends (exclusive), a character offset.",
     direction: 'Which end the caret is at: "forward", "backward" or "none".',
   },
+  record: { keys: ["start", "end", "direction"], required: ["start", "end"] },
 });

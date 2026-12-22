@@ -28,4 +28,8 @@ export const ListViewItem = defineValue("ListViewItem", {
     shortcut: "A key hint after the detail.",
     marks: "The label's matched characters, bolded (a filter's hits).",
   },
+  record: {
+    keys: ["id", "label", "leading", "muted", "detail", "shortcut", "marks"],
+    required: ["id", "label"],
+  },
 });

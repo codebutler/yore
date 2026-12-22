@@ -16,4 +16,8 @@ export const DocumentLayoutValue = defineValue("DocumentLayoutValue", {
     root: "The groups, split side by side or stacked.",
     focusedGroup: "The group new tabs land in and the commands act on.",
   },
+  record: {
+    keys: ["version", "root", "focusedGroup"],
+    required: ["version", "root", "focusedGroup"],
+  },
 });

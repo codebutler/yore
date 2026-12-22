@@ -29,4 +29,8 @@ export const DesignFlow = defineValue("DesignFlow", {
     justify: "Where the children sit along the flow.",
     align: "Where the children sit across the flow.",
   },
+  record: {
+    keys: ["direction", "columns", "rowSizes", "gap", "padding", "justify", "align"],
+    required: ["direction", "gap", "padding", "justify", "align"],
+  },
 });

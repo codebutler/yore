@@ -41,6 +41,38 @@ System.print(Crustacean.supertype)  //> Object
 System.print(Object.supertype)      //> null
 ```
 
+### admits(value)
+
+Whether a type annotation naming this class admits `value`: by default,
+whether `value` is an instance of the class or of a subclass, the same as
+`value is` the class. A Wrench run with Check types tests each annotated
+parameter and result with it.
+
+```wren
+class Crustacean {
+  construct new() {}
+}
+class Crab is Crustacean {
+  construct new() {}
+}
+
+System.print(Crustacean.admits(Crab.new()))  //> true
+System.print(Crab.admits(1))                 //> false
+```
+
+A class can admit more by defining `static admits(value)`. A desktop value
+class that has a record twin (a `SidebarGroup`) admits a Map with the
+record's keys, so a method declared `as SidebarGroup` may return a Map
+literal.
+
+```wren
+class Point {
+  static admits(value) { value is Point || value is Map }
+}
+
+System.print(Point.admits({"x": 1}))  //> true
+```
+
 ### toString
 
 The name of the class — the same string as `name`, so printing a class prints

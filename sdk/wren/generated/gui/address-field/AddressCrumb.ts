@@ -24,4 +24,5 @@ export const AddressCrumb = defineValue("AddressCrumb", {
     pinned:
       "Kept in view however long the rest is (a web address's origin, so a long path cannot hide whose page it is). Only leading crumbs may be pinned.",
   },
+  record: { keys: ["label", "address", "joined", "pinned"], required: ["label"] },
 });

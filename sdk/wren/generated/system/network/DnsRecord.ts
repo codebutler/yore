@@ -11,4 +11,5 @@ export const DnsRecord = defineValue("DnsRecord", {
   docs: "",
   fields: { name: t.string, ip: t.string },
   fieldDocs: { name: "The name.", ip: "Its IPv4 address." },
+  record: { keys: ["name", "ip"], required: ["name", "ip"] },
 });

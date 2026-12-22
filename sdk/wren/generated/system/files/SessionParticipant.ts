@@ -11,4 +11,5 @@ export const SessionParticipant = defineValue("SessionParticipant", {
   docs: "",
   fields: { name: t.string, pubkey: t.optional(t.string) },
   fieldDocs: { name: "Their screen name.", pubkey: "Their public key, when known." },
+  record: { keys: ["name", "pubkey"], required: ["name"] },
 });

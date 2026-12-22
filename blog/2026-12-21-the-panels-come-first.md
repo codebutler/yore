@@ -198,6 +198,43 @@ tests. The trace stays in the tree for the next report.
 - The bindings' `gui/toolkit` module is at 7,491 of its 7,500-line budget.
   The next SplitView row probably moves a widget family to its own module.
 
+## The follow-ups
+
+Review of the first PR asked for every item on that list, and each one
+turned out to have a generic shape.
+
+- **Which presses open something is the widget's to say.** The drill no
+  longer recognizes ListView, Tree and Sidebar by type. Each widget declares
+  its picks once in its constructor (`declarePickSource`), and the layouts
+  ask. ToolPalette declares its tools and actions but not its toggles, so a
+  tool picked in Burst goes to the canvas and Snap stays put. A Tree leaves
+  out a row whose check box is a setting (Atlas's Layers), and in a tree
+  with `onActivate` (Wrench's Project Explorer) a double-click or Enter
+  opens a row and a click only selects it. Help's own close-the-panels code
+  is gone: it now gets a back bar to Contents like every other dock. Filer
+  keeps its code, because its Places rows are folders the drill treats as
+  branches.
+- **A one-shot belongs in the handler.** A binding cannot follow an open
+  that changes nothing it reads. Beacon's `open_` now moves a phone to the
+  reader, beside the line that scrolls the post to its top. Testing it
+  needed a way to hand a program a URL, so `TestApp.openUrl` joined
+  `system/testing`.
+- **The run-time check asks the class.** With Check types on, a method
+  declared `as SidebarGroup` that returned a Map literal failed: the
+  fork's check emitted `value is SidebarGroup`. The fix went to the fork
+  first (codebutler/wren#22). The check now emits `SidebarGroup.admits(value)`,
+  a new `Class` method that is `value is` the class unless the class defines
+  `static admits(_)`. Each value class with a record twin generates one that
+  admits a Map with only the twin's keys and every required one.
+- **The zero size needed a condition.** The status-bar fix applied in every
+  row, so a row sized by older layout calls came out 0 wide instead of its
+  text's 100. Measured on the old rule, the new rule and four row shapes, it
+  now applies only where the row's size comes from outside it: Fixed, or
+  Fill without a Hug container around it.
+- **The toolkit module got room.** SplitView, ListDetail, TabbedPane, Frame,
+  FormRow and Spacer moved to `gui/layout`, as the Bars, Status and Lists
+  groups did before. `gui/toolkit` went from 7,491 lines to 6,976.
+
 ## Lessons
 
 - **Share the policy, then extend it.** Most of the phone layout was already

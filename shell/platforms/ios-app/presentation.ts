@@ -65,7 +65,7 @@ import { unavailable } from "../unavailable.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
-import { createIosInput } from "./input.ts";
+import { createSurfaceInput } from "../surface-input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 
 /** The screen as the window last read it, for the mobile host's layout
@@ -457,7 +457,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       router.dispose();
     });
     const admission = { current: () => !restart.signal.aborted && !session.signal.aborted };
-    const input = createIosInput({
+    const input = createSurfaceInput({
       router,
       admission,
       background: (x, y) => skiaDesktopBackgroundAt(host, x, y),

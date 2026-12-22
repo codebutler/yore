@@ -327,3 +327,15 @@ test("original default manifests use host assets, retry failed reads and preserv
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a home that is the user's own is left as it is", async () => {
+  // Nothing is bound: a read or a write of any file would throw.
+  await seedSystemDefaults(
+    {
+      read() {
+        throw new Error("a kept home read an asset");
+      },
+    },
+    "kept",
+  );
+});

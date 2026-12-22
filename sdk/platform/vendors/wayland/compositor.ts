@@ -762,6 +762,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     });
     surface.onKey((ev) => {
       send({ type: "key", code: ev.code, down: ev.kind === "down" });
+      return false;
     });
   }
 

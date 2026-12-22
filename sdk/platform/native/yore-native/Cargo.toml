@@ -48,6 +48,8 @@ skia = [
   "dep:serde",
   "dep:serde_json",
 ]
+# The Linux desktop's own compositor: Wayland server, KMS output, libinput.
+compositor = ["skia", "dep:smithay"]
 probe-text-ax = ["dep:objc2"]
 probes = [
   "probe-text-ax",
@@ -69,6 +71,16 @@ objc2 = { version = "0.6", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+smithay = { version = "=0.7.1", default-features = false, optional = true, features = [
+  "wayland_frontend",
+  "desktop",
+  "backend_drm",
+  "backend_gbm",
+  "backend_libinput",
+  "backend_udev",
+  "backend_session_libseat",
+  "xwayland",
+] }
 
 [profile.release]
 panic = "abort"

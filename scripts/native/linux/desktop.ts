@@ -1,0 +1,412 @@
+// Yore's desktop as a Linux session: the taskbar, the Start menu, the desktop
+// folder and the window manager in one process that is also the Wayland
+// compositor. No app runs in it. What the Start menu, a double click or a link
+// opens is a program with a process of its own, and its windows come back as
+// Wayland clients (shell/platforms/linux-desktop/clients.ts).
+//
+// This is a YoreOS host adapter, like the Bun and iOS desktops. Its files are
+// the user's own: nothing is seeded into the home folder. What a program does
+// for itself (YoreNet, mail, the virtual network, disc packages) is not here.
+import { networkInterfaces, userInfo } from "node:os";
+import { pathToFileURL } from "node:url";
+import { bindAudioHost } from "../../../sdk/platform/audio-host.ts";
+import { bindAudioAssets } from "../../../sdk/platform/audio-assets.ts";
+import { bindAudioTasks } from "../../../sdk/platform/audio-task.ts";
+import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
+import { bindCanvasImageHost } from "../../../sdk/platform/canvas.ts";
+import { bindClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import { bindCompressionHost } from "../../../sdk/platform/compression.ts";
+import { bindDisplayHost } from "../../../sdk/platform/display.ts";
+import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
+import { bindAudioMedia } from "../../../sdk/platform/media.ts";
+import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
+import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
+import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
+import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
+import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
+import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import {
+  startWaylandServer,
+  type WaylandServer,
+} from "../../../sdk/platform/native/linux/wayland/server.ts";
+import {
+  createClientSurfaces,
+  type ClientSurfaces,
+} from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
+import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
+import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
+import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
+import { nativeWorkerHost } from "../../../sdk/platform/native/worker-host.ts";
+import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { bindPreferences } from "../../../sdk/platform/preferences.ts";
+import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { skiaControlBounds } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
+import { bindSessionHost, type SessionAction } from "../../../sdk/platform/session.ts";
+import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
+import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
+import { bindWasmHost } from "../../../sdk/platform/wasm.ts";
+import { bindWorkerHost } from "../../../sdk/platform/worker-host.ts";
+import {
+  registerAppProvider,
+  registerProvidedApp,
+  unregisterProvidedApp,
+} from "../../../sdk/system/apps.ts";
+import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
+import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
+import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
+import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
+import { waylandWindowHost } from "../../../sdk/lib/linux/internal/wayland-window-host.ts";
+import { composeDesktopHostServices } from "../../../shell/desktop-host-service-composition.ts";
+import {
+  bindDesktopWorkerFactories,
+  type DesktopWorkerFactories,
+} from "../../../shell/desktop-worker-factories.ts";
+import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
+import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
+import {
+  createLinuxClients,
+  type LinuxClients,
+} from "../../../shell/platforms/linux-desktop/clients.ts";
+import {
+  startLinuxPrograms,
+  type LinuxPrograms,
+} from "../../../shell/platforms/linux-desktop/programs.ts";
+import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
+import { presentLinuxSurface } from "../../../shell/platforms/linux-desktop/surface.ts";
+import {
+  openPackagedStorage,
+  type PackagedAppPlatform,
+} from "../../../shell/platforms/macos-app/run.ts";
+import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
+import { provideStartMenuItems } from "../../../shell/taskbar/start-menu.ts";
+import { createDesktopSession } from "../desktop-composition.ts";
+import { nativeFaultHost } from "../faults.ts";
+
+export interface LinuxDesktopOptions {
+  readonly platform: PackagedAppPlatform;
+  /** The native library, the Wayland server's. */
+  readonly library: string;
+  /** The folder of what the desktop reads (fonts, icons, sounds). */
+  readonly resources: string;
+  readonly folders: XdgFolders;
+  readonly workers: DesktopWorkerFactories;
+  /** The window's size when it is nested in another session. */
+  readonly size: { readonly width: number; readonly height: number };
+}
+
+/** The signed-in user's own name, or their account's. */
+function userName(): string {
+  return userInfo().username;
+}
+
+/** Runs the session; how it ended. */
+export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<SessionAction> {
+  const { platform, folders } = options;
+  const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
+  const cleanups: Array<() => void | Promise<void>> = [];
+  const push = (release: () => void | Promise<void>) => {
+    cleanups.push(release);
+  };
+  let ended: SessionAction = "logoff";
+  try {
+    const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
+    push(() => {
+      stored.dispose();
+    });
+    push(bindStorageHost(stored.storage));
+    push(bindStoragePersistence(nativeStoragePersistence));
+    push(bindIdentityPersistence(stored.identity));
+    push(bindWorkerHost(nativeWorkerHost));
+    push(bindDesktopWorkerFactories(options.workers));
+    push(bindWasmHost(engineWasmHost));
+    push(bindCompressionHost(streamCompressionHost));
+
+    const ops = bunRealFileOperations(platform.inodePath, {
+      attributes: platform.attributes,
+      openHeld: platform.openHeld,
+      ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
+    });
+    push(bindRealFileOperations(ops));
+    const files = createRealFileSystem({
+      ops,
+      appDataRoot: root.appData,
+      records: stored.files,
+      ...root.present?.files,
+    });
+    push(bindFileSystem(files));
+
+    const assets: AssetReader = (path) => platform.readAsset(path);
+    if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
+    if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
+
+    if (platform.audio) {
+      const audio = platform.audio();
+      push(() => {
+        audio.dispose();
+      });
+      const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
+      push(bindAudioHost(audio.output));
+      push(
+        bindAudioMedia(
+          nativeAudioMedia(audio.output, {
+            read: async (path) => new Uint8Array(await platform.readAsset(path)),
+          }),
+        ),
+      );
+      const tasks = nativeAudioTasks(audio.output, resources);
+      push(() => tasks.dispose());
+      push(bindAudioTasks(tasks.create));
+      push(bindAudioAssets(nativeAudioAssets(resources)));
+      restoreAudioPreferences();
+    }
+    push(
+      bindNetworkHost(
+        createNativeNetwork(() =>
+          Object.values(networkInterfaces()).some((addresses) =>
+            addresses?.some((address) => !address.internal),
+          ),
+        ),
+      ),
+    );
+    push(bindMobileHost({ coarsePointer: () => false, initializeShell: () => false }));
+
+    const native = platform.native();
+    push(() => {
+      native.dispose();
+    });
+    push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
+    push(bindImageScalingHost(createNativeImageScaling(native.kit)));
+    push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
+
+    let server: WaylandServer | null = null;
+    let surfaces: ClientSurfaces | null = null;
+    const running = () => {
+      if (!server) throw new Error("The Wayland server is not running");
+      return server;
+    };
+    push(() => {
+      server?.dispose();
+    });
+
+    await presentLinuxSurface({
+      native,
+      layout: platform.layout,
+      readAsset: assets,
+      size: options.size,
+      workerSurfaces(_app, window) {
+        const { geometry } = window.poll().geometry;
+        // It draws clients with the window's GL context, so it starts once
+        // there is one.
+        server = startWaylandServer(options.library, geometry, geometry.scale);
+        console.log(`[linux-desktop] WAYLAND_DISPLAY=${server.socket}`);
+        const made = createClientSurfaces({
+          native,
+          window,
+          server: running,
+          rest: createNativePixelWorkerSurfaces(native.kit),
+        });
+        surfaces = made;
+        return made.surfaces;
+      },
+      async startSession(surface) {
+        const releases: Array<() => void | Promise<void>> = [];
+        const end = new AbortController();
+        const release = async () => {
+          const failures: unknown[] = [];
+          for (const stop of releases.splice(0).reverse())
+            try {
+              await stop();
+            } catch (error) {
+              failures.push(error);
+            }
+          if (failures.length)
+            throw new AggregateError(failures, "Linux desktop session cleanup failed");
+        };
+        const endSession = (action: SessionAction): Promise<void> => {
+          if (action === "reset")
+            return Promise.reject(new Error("The home folder is yours: there is nothing to reset"));
+          ended = action;
+          end.abort();
+          return Promise.resolve();
+        };
+        try {
+          releases.push(bindPreferences(surface.preferences));
+          releases.push(
+            bindLifecycleHost({
+              onUnhandledRejection(callback) {
+                process.on("unhandledRejection", callback);
+                return () => {
+                  process.off("unhandledRejection", callback);
+                };
+              },
+              onPageHide: (callback) => surface.onSuspend(callback),
+              isPageHidden: () => false,
+              onVisibilityChange: () => () => {},
+            }),
+          );
+          releases.push(
+            bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])),
+          );
+          releases.push(bindClipboardHost(nativeClipboardHost(() => surface.peer)));
+          releases.push(
+            bindDisplayHost({
+              onWindowResize: (callback) =>
+                surface.environment.services.geometry.subscribe(callback),
+              controlBounds: (id) => skiaControlBounds(surface.desktop, id),
+            }),
+          );
+          releases.push(bindSessionHost({ endSession }));
+          releases.push(
+            surface.onGeometry(() => {
+              const { geometry } = surface.geometry();
+              running().output(geometry, geometry.scale);
+            }),
+          );
+          let programs: LinuxPrograms | null = null;
+          const installed = () => {
+            if (!programs) throw new Error("The programs have not been read yet");
+            return programs;
+          };
+          const environment = (): Record<string, string> => {
+            const env: Record<string, string> = {};
+            for (const [key, value] of Object.entries(process.env))
+              if (value !== undefined) env[key] = value;
+            // The desktop's own display is not its programs'.
+            delete env["DISPLAY"];
+            delete env["SDL_VIDEODRIVER"];
+            return {
+              ...env,
+              WAYLAND_DISPLAY: running().socket,
+              XDG_SESSION_TYPE: "wayland",
+              XDG_CURRENT_DESKTOP: "Yore",
+            };
+          };
+          releases.push(
+            provideStartMenuItems(() =>
+              Promise.resolve(linuxStartMenuItems(installed(), folders.home)),
+            ),
+          );
+          const session = await createDesktopSession({
+            bootServices: [],
+            backgroundServices: [],
+            services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
+            bundledWaps: [],
+            appProviders: () =>
+              registerAppProvider({
+                id: "linux-programs",
+                start() {
+                  const started = startLinuxPrograms({
+                    dataFolders: [folders.data, ...folders.dataDirs],
+                    locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
+                    environment,
+                    activationToken: () => running().activationToken(),
+                    register: (id, manifest) => {
+                      registerProvidedApp(id, manifest, "linux-programs");
+                    },
+                    unregister: (id) => {
+                      unregisterProvidedApp(id, "linux-programs");
+                    },
+                  });
+                  programs = started;
+                  return () => {
+                    started.dispose();
+                  };
+                },
+              }),
+            environment: surface.environment,
+            vfs: files,
+            platform: {
+              isApple: false,
+              portableLinkBase: "https://yore.computer/",
+              filePanels: root.present?.filePanels(() => null) ?? never(),
+              faults: nativeFaultHost(() => {
+                void endSession("restart");
+              }),
+              launchLink: () => null,
+              // A web address goes to the program that opens them.
+              openHttp: async (url) => {
+                await openWeb(installed(), url);
+                return Object.freeze({ disposition: "delegated", target: "external-os" });
+              },
+              desktop: PLAIN_DESKTOP_PRESENTATION,
+            },
+            onSuspend: (callback) => surface.onSuspend(callback),
+          });
+          releases.push(() => session.dispose());
+          if (!surfaces) throw new Error("The clients' surfaces were not made");
+          const clients: LinuxClients = createLinuxClients({
+            server: running(),
+            surfaces,
+            host: waylandWindowHost,
+            display: () => surface.geometry().geometry,
+            identify: (appId, pid) => installed().identify(appId, pid),
+          });
+          releases.push(() => {
+            clients.dispose();
+          });
+          const terminate = () => {
+            void endSession("logoff");
+          };
+          for (const name of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+            process.on(name, terminate);
+            releases.push(() => {
+              process.off(name, terminate);
+            });
+          }
+          return {
+            windows: session.owner.windows,
+            signal: end.signal,
+            start: () =>
+              session.boot({ user: userName(), homeSeedScope: "kept", signal: end.signal }),
+            pump: () => {
+              clients.pump();
+            },
+            key: (evdev, down, repeat, route) => {
+              clients.key(evdev, down, repeat, route);
+            },
+            press: (route) => {
+              clients.press(route);
+            },
+            dispose: release,
+          };
+        } catch (error) {
+          try {
+            await release();
+          } catch (cleanupError) {
+            throw new AggregateError([error, cleanupError], "The Linux session failed to start");
+          }
+          throw error;
+        }
+      },
+    });
+    return ended;
+  } finally {
+    const failures: unknown[] = [];
+    for (const release of cleanups.splice(0).reverse())
+      try {
+        await release();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) console.error("[linux-desktop] teardown failed", failures);
+  }
+}
+
+function never(): never {
+  throw new Error("The Linux root has no file panels");
+}
+
+/** Opens a web address in the program that takes them: Surf where it is
+ *  installed, else the first that says it does. */
+async function openWeb(programs: LinuxPrograms, url: string): Promise<void> {
+  const id = programs.opener("x-scheme-handler/https");
+  if (!id) throw new Error("No web browser is installed.");
+  await programs.start(id, { urls: [url] });
+}

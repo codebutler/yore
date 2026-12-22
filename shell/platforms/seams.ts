@@ -61,6 +61,7 @@ const BROWSER_DOM_UI = "shell/bootstrap-ui.ts";
 const BROWSER_SKIA_UI = "shell/bootstrap-canvas-ui.ts";
 const BUN_DESKTOP = "scripts/native/desktop.ts";
 const IOS_DESKTOP = "scripts/native/desktop-ios.ts";
+const LINUX_DESKTOP = "scripts/native/linux/desktop.ts";
 
 const PROBED =
   "a probe or a nullable accessor reads it, so a stub would turn a quiet absence into a throw";
@@ -116,7 +117,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindStoragePersistence",
@@ -127,7 +128,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindStorageHost",
@@ -138,7 +139,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
 
   // YoreOS's host adapters bind these; the macOS app binds them to
@@ -168,6 +169,7 @@ export const SEAMS = [
       "sdk/platform/renderer/dom/browser-display.ts",
       BUN_DESKTOP,
       IOS_DESKTOP,
+      LINUX_DESKTOP,
     ],
   },
   {
@@ -179,7 +181,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindMidiSynthFactory",
@@ -201,7 +203,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindPixelEncodingHost",
@@ -212,7 +214,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindServiceStorageHost",
@@ -331,7 +333,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
     unbound: QUIET,
   },
   {
@@ -346,7 +348,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindAudioAssets",
@@ -359,7 +361,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindAudioHost",
@@ -372,7 +374,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindAudioMedia",
@@ -385,7 +387,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindAudioTasks",
@@ -398,7 +400,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindRuntimeBundles",
@@ -435,7 +437,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
     unbound: PROBED,
   },
   {
@@ -521,7 +523,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindGamepadHost",
@@ -570,7 +572,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-identity.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindIdleSchedulerHost",
@@ -606,7 +608,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindMobileHost",
@@ -619,7 +621,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "unavailable",
     },
-    adapters: [BROWSER_HOST, IOS_DESKTOP],
+    adapters: [BROWSER_HOST, IOS_DESKTOP, LINUX_DESKTOP],
     unbound: PROBED,
   },
   {
@@ -802,7 +804,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-preferences.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindProgramDiscInstaller",
@@ -816,13 +818,15 @@ export const SEAMS = [
     seam: "bindRealFileOperations",
     module: "sdk/platform/real-files.ts",
     // The macOS root binds the Bun real file operations its files are built
-    // over. YoreOS reads files through its own VFS and never binds it.
+    // over, and so does YoreOS as a Linux desktop. Its other hosts read files
+    // through their own VFS and never bind it.
     owner: {
-      yoreos: "unavailable",
+      yoreos: "platform",
       "macos-app": "platform",
       "ios-app": "platform",
       "linux-app": "platform",
     },
+    adapters: [LINUX_DESKTOP],
   },
   {
     seam: "bindSerializationHost",
@@ -845,7 +849,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/browser-desktop.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
     unbound: QUIET,
   },
   {
@@ -893,7 +897,7 @@ export const SEAMS = [
       "ios-app": "unavailable",
       "linux-app": "unavailable",
     },
-    adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
     // A Wrench package's Wren worker binds its own realm's
     // (scriptc/standalone/bun-wren-worker.ts, or ScriptC's wren-worker.ts).
     unbound: PROBED,
@@ -909,7 +913,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-workers.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-workers.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
 ] as const satisfies readonly SeamEntry[];
 

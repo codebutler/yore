@@ -31,6 +31,8 @@
     "shell/platforms/macos-app/**",
     "shell/platforms/ios-app/**",
     "shell/platforms/linux-app/**",
+    "shell/platforms/linux-desktop/**",
+    "shell/platforms/surface-input.ts",
     "sdk/platform/native/real-files.ts",
     "sdk/platform/native/real-file-attributes.ts",
     "sdk/platform/native/real-file-attributes-core.ts",

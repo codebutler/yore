@@ -1,0 +1,133 @@
+// Builds the desktop itself for Linux, beside the apps (build-apps.ts), into
+// the same tree:
+//   bun scripts/native/linux/build-desktop.ts --out <root>
+//
+//   usr/lib/yore/session/compositor/   main.mjs and its workers
+//   usr/lib/yore/assets/               what it reads, shared with the apps
+//   usr/bin/yore-compositor            a link to yore-launch
+//
+// Its graph holds no app: they are other programs' (check below).
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
+import { audioTaskModules } from "../scriptc/standalone/audio-tasks.ts";
+import {
+  AUDIO_GRAPH_WORKER,
+  audioGraphWorkerEntry,
+  bundleBunModuleWorkers,
+  bundleBunPainterWorker,
+  bundleBunSvgRasterWorker,
+  packagedResourceRootLines,
+  sharedUiAssets,
+  stageBundleAssets,
+} from "../scriptc/standalone/build-app.ts";
+import { repository } from "../scriptc/standalone/build.ts";
+import { moduleWorkerEntryName, packagedWorkers } from "../scriptc/standalone/module-workers.ts";
+import { painterWorkerModules } from "../scriptc/standalone/painter-workers.ts";
+
+const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
+const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
+
+/** The folders of what the shell names at run time, not from its code. */
+const CONTENT = ["fonts", "img", "sounds"];
+
+function contentFiles(): string[] {
+  return CONTENT.filter((folder) => existsSync(join(repository, folder))).flatMap((folder) =>
+    readdirSync(join(repository, folder), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
+      .map((entry) => relative(repository, join(entry.parentPath, entry.name))),
+  );
+}
+
+export async function buildLinuxDesktop(root: string): Promise<void> {
+  const usr = join(resolve(root), "usr");
+  const lib = join(usr, "lib/yore");
+  const out = join(lib, "session/compositor");
+  const work = mkdtempSync(join(tmpdir(), "yore-linux-desktop-"));
+  try {
+    const source = join(work, "source");
+    const resources = join(work, "resources");
+    mkdirSync(source, { recursive: true });
+    mkdirSync(resources, { recursive: true });
+    const painters = painterWorkerModules(DESKTOP);
+    const tasks = audioTaskModules(DESKTOP);
+    const packaged = packagedWorkers(DESKTOP, [...painters, ...tasks]);
+    const workers: ReadonlyMap<string, string> = new Map(
+      packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
+    );
+    console.log(
+      `[linux-desktop] ${String(painters.length)} painter programs, ${String(tasks.length)} audio tasks, ${String(workers.size)} module workers`,
+    );
+    stageBundleAssets(repository, resources, [
+      ...sharedUiAssets(),
+      ...contentFiles(),
+      ...packaged.files,
+      ...packaged.folders.flatMap((folder) => folder.files),
+    ]);
+    await bundleBunSvgRasterWorker(source);
+    await bundleBunPainterWorker(source, painters, workers, "linux");
+    await bundleBunModuleWorkers(
+      source,
+      workers,
+      repository,
+      new Map([[AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)]]),
+      "linux",
+    );
+    const entry = join(source, "main.ts");
+    writeFileSync(
+      entry,
+      [
+        ...packagedResourceRootLines("linux"),
+        `const { runLinuxDesktopProcess } = await import(${JSON.stringify(join(repository, LAUNCHER))});`,
+        "await runLinuxDesktopProcess();",
+        "",
+      ].join("\n"),
+    );
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    const build = await Bun.build({
+      entrypoints: [entry],
+      target: "bun",
+      format: "esm",
+      outdir: out,
+      naming: "main.mjs",
+      metafile: true,
+      plugins: [compiledResourcePaths(repository, workers)],
+    });
+    if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+    if (build.outputs.length !== 1)
+      throw new Error(`The desktop bundled to ${String(build.outputs.length)} files, not one`);
+    for (const name of ["svg-raster-worker.mjs", "painter-worker.mjs", ...workers.values()])
+      cpSync(join(source, name), join(out, name));
+    cpSync(resources, join(lib, "assets"), { recursive: true, dereference: true });
+    symlinkSync("../../bun", join(out, "yore-compositor"));
+    mkdirSync(join(usr, "bin"), { recursive: true });
+    const command = join(usr, "bin/yore-compositor");
+    rmSync(command, { force: true });
+    symlinkSync("../lib/yore/yore-launch", command);
+    const inputs = Object.keys(build.metafile?.inputs ?? {});
+    const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
+    if (apps.length)
+      throw new Error(`The desktop carries app code: ${apps.slice(0, 5).join(", ")}`);
+    console.log(`[linux-desktop] ${String(inputs.length)} modules`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const out = args[args.indexOf("--out") + 1];
+  if (!args.includes("--out") || !out) throw new Error("Expected --out <root>");
+  await buildLinuxDesktop(out);
+}

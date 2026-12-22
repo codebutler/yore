@@ -6,6 +6,7 @@
     "../../../../shell/platforms/macos-app/launch.ts",
     "../../../../shell/platforms/ios-app/run.ts",
     "../../../../shell/platforms/linux-app/root.ts",
+    "../../linux/desktop.ts",
     "../../linux/instance.ts",
     "../../linux/desktop-files.ts",
     "wren.ts",

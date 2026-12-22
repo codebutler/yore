@@ -47,13 +47,13 @@ ffi() {
   local skia="$cache/skia-cache/skia" out="$cache/skia-cache/skia/out/NativeLinux"
   export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target"
   cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \
-    --no-default-features --features input,skia -j "$jobs"
+    --no-default-features --features input,skia,compositor -j "$jobs"
   clang++ -std=c++20 -O2 -DNDEBUG -fPIC -shared -fvisibility=hidden \
     -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
     "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \
     -Wl,--whole-archive "$CARGO_TARGET_DIR/release/libyore_native.a" -Wl,--no-whole-archive \
     -Wl,--start-group "$out"/*.a -Wl,--end-group \
-    -L"$native/lib" -lSDL3 -lwayland-client -lEGL -lGLESv2 -lfontconfig -lpthread -ldl -lm \
+    -L"$native/lib" -lSDL3 -lwayland-client -linput -ludev -lseat -lgbm -lxkbcommon -lEGL -lGLESv2 -lfontconfig -lpthread -ldl -lm \
     -Wl,--no-undefined -Wl,-soname,libyore-skia.so '-Wl,-rpath,$ORIGIN' \
     -o "$native/lib/libyore-skia.so.tmp"
   mv "$native/lib/libyore-skia.so.tmp" "$native/lib/libyore-skia.so"

@@ -1,0 +1,662 @@
+//! What clients ask through each protocol, turned into the desktop's events.
+
+use std::os::fd::OwnedFd;
+
+use smithay::backend::input::TabletToolDescriptor;
+use smithay::backend::renderer::utils::on_commit_buffer_handler;
+use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
+use smithay::input::{Seat, SeatHandler, SeatState};
+use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as XdgMode;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::{
+    ResizeEdge, State as WindowState,
+};
+use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{
+    Mode as KdeMode, OrgKdeKwinServerDecoration,
+};
+pub use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDefaultMode;
+use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
+use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
+use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Client as WaylandClient, Resource, WEnum};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial, Size};
+use smithay::wayland::buffer::BufferHandler;
+use smithay::wayland::compositor::{
+    CompositorClientState, CompositorHandler, CompositorState, is_sync_subsurface,
+    send_surface_state, with_states, with_surface_tree_downward, TraversalAction,
+};
+use smithay::wayland::fractional_scale::{FractionalScaleHandler, with_fractional_scale};
+use smithay::wayland::output::OutputHandler;
+use smithay::wayland::selection::SelectionHandler;
+use smithay::wayland::selection::data_device::{
+    ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+    set_data_device_focus,
+};
+use smithay::wayland::selection::ext_data_control::{
+    DataControlHandler as ExtDataControlHandler, DataControlState as ExtDataControlState,
+};
+use smithay::wayland::selection::primary_selection::{
+    PrimarySelectionHandler, PrimarySelectionState, set_primary_focus,
+};
+use smithay::wayland::selection::wlr_data_control::{
+    DataControlHandler as WlrDataControlHandler, DataControlState as WlrDataControlState,
+};
+use smithay::wayland::shell::kde::decoration::{KdeDecorationHandler, KdeDecorationState};
+use smithay::wayland::shell::xdg::decoration::XdgDecorationHandler;
+use smithay::wayland::shell::xdg::{
+    PopupSurface, PositionerState, SurfaceCachedState, ToplevelSurface, XdgShellHandler,
+    XdgShellState, XdgToplevelSurfaceData,
+};
+use smithay::wayland::shm::{ShmHandler, ShmState};
+use smithay::wayland::tablet_manager::TabletSeatHandler;
+use smithay::wayland::xdg_activation::{
+    XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
+};
+use smithay::wayland::xdg_foreign::{XdgForeignHandler, XdgForeignState};
+
+use super::{Client, Kind, Role, State, root_of, surfaces};
+
+impl State {
+    /// A surface tree has a new picture, or its first, or none any more.
+    fn publish(&mut self, id: u32) {
+        let Some(shown) = self.shown.get(&id) else {
+            return;
+        };
+        let surface = shown.surface.clone();
+        let Some(buffer) = surfaces::root_size(&surface) else {
+            if shown.announced {
+                self.withdraw(id);
+            }
+            return;
+        };
+        let role = shown.role.clone();
+        let geometry = surfaces::geometry(&surface);
+        let (place, parent) = match &role {
+            Role::Popup(popup) => (
+                popup.with_pending_state(|state| state.geometry.loc),
+                popup
+                    .get_parent_surface()
+                    .and_then(|parent| self.id_of(&parent))
+                    .unwrap_or(0),
+            ),
+            Role::Toplevel(_) => (Point::default(), 0),
+        };
+        let first = !shown.announced;
+        let same = !first && shown.size == geometry.size && shown.place == place;
+        if let Some(shown) = self.shown.get_mut(&id) {
+            shown.announced = true;
+            shown.size = geometry.size;
+            shown.place = place;
+        }
+        if first {
+            self.enter_output(&surface);
+            if let Role::Toplevel(toplevel) = &role {
+                self.announce(id, toplevel);
+            }
+        }
+        if let Role::Toplevel(_) = &role {
+            self.publish_limits(id, &surface, first);
+        }
+        if same {
+            self.emit(Kind::Drawn, id, &[], &[]);
+            return;
+        }
+        let own = [
+            geometry.size.w,
+            geometry.size.h,
+            parent as i32,
+            place.x,
+            place.y,
+            geometry.loc.x,
+            geometry.loc.y,
+            geometry.size.w,
+            geometry.size.h,
+            buffer.0,
+            buffer.1,
+        ]
+        .map(f64::from);
+        self.emit(Kind::Content, id, &own, &[]);
+    }
+
+    /// Everything known of a toplevel that has just got something to show.
+    fn announce(&mut self, id: u32, toplevel: &ToplevelSurface) {
+        // First: the rest is about a window the desktop knows.
+        let process = toplevel
+            .wl_surface()
+            .client()
+            .and_then(|client| client.get_credentials(&self.display).ok())
+            .map_or(0, |credentials| credentials.pid);
+        self.emit(Kind::Created, id, &[f64::from(process)], &[]);
+        self.publish_title(id, toplevel);
+        self.publish_app_id(id, toplevel);
+        self.publish_parent(id, toplevel);
+        if let Some(own_frame) = self.shown.get(&id).and_then(|shown| shown.own_frame) {
+            self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
+        }
+    }
+
+    /// The client took its window's picture away; it may map it again.
+    fn withdraw(&mut self, id: u32) {
+        self.emit(Kind::Destroyed, id, &[], &[]);
+        self.grabs.retain(|&grab| grab != id);
+        if self.active == Some(id) {
+            self.active = None;
+        }
+        self.focus_keyboard();
+        if let Some(shown) = self.shown.get_mut(&id) {
+            shown.announced = false;
+            shown.placing = false;
+            shown.limits = (Size::default(), Size::default());
+            match &shown.role {
+                Role::Toplevel(toplevel) => toplevel.reset_initial_configure_sent(),
+                Role::Popup(popup) => popup.reset_initial_configure_sent(),
+            }
+        }
+    }
+
+    fn enter_output(&self, surface: &WlSurface) {
+        let scale = self.output.current_scale();
+        with_surface_tree_downward(
+            surface,
+            (),
+            |_, _, ()| TraversalAction::DoChildren(()),
+            |surface, states, ()| {
+                self.output.enter(surface);
+                send_surface_state(
+                    surface,
+                    states,
+                    scale.integer_scale(),
+                    self.output.current_transform(),
+                );
+                with_fractional_scale(states, |fractional| {
+                    fractional.set_preferred_scale(scale.fractional_scale());
+                });
+            },
+            |_, _, ()| true,
+        );
+    }
+
+    fn announced(&self, surface: &WlSurface) -> Option<u32> {
+        self.id_of(surface)
+            .filter(|id| self.shown.get(id).is_some_and(|shown| shown.announced))
+    }
+
+    fn toplevel_text(
+        toplevel: &ToplevelSurface,
+        read: impl FnOnce(&smithay::wayland::shell::xdg::XdgToplevelSurfaceRoleAttributes) -> Option<String>,
+    ) -> Option<String> {
+        with_states(toplevel.wl_surface(), |states| {
+            states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .and_then(|data| data.lock().ok().and_then(|data| read(&data)))
+        })
+    }
+
+    fn publish_title(&mut self, id: u32, toplevel: &ToplevelSurface) {
+        if let Some(title) = Self::toplevel_text(toplevel, |data| data.title.clone()) {
+            self.emit(Kind::Title, id, &[], title.as_bytes());
+        }
+    }
+
+    fn publish_app_id(&mut self, id: u32, toplevel: &ToplevelSurface) {
+        if let Some(app) = Self::toplevel_text(toplevel, |data| data.app_id.clone()) {
+            self.emit(Kind::AppId, id, &[], app.as_bytes());
+        }
+    }
+
+    fn publish_parent(&mut self, id: u32, toplevel: &ToplevelSurface) {
+        let parent = toplevel
+            .parent()
+            .and_then(|parent| self.id_of(&parent))
+            .unwrap_or(0);
+        self.emit(Kind::Parent, id, &[f64::from(parent)], &[]);
+    }
+
+    fn publish_limits(&mut self, id: u32, surface: &WlSurface, first: bool) {
+        let limits: (Size<i32, Logical>, Size<i32, Logical>) = with_states(surface, |states| {
+            let mut cached = states.cached_state.get::<SurfaceCachedState>();
+            let current = cached.current();
+            (current.min_size, current.max_size)
+        });
+        let Some(shown) = self.shown.get_mut(&id) else {
+            return;
+        };
+        if shown.limits == limits && !(first && limits != Default::default()) {
+            return;
+        }
+        shown.limits = limits;
+        let own = [limits.0.w, limits.0.h, limits.1.w, limits.1.h].map(f64::from);
+        self.emit(Kind::Limits, id, &own, &[]);
+    }
+
+    fn set_own_frame(&mut self, surface: &WlSurface, own_frame: bool) {
+        let Some(id) = self.id_of(surface) else {
+            return;
+        };
+        let Some(shown) = self.shown.get_mut(&id) else {
+            return;
+        };
+        if shown.own_frame.replace(own_frame) != Some(own_frame) && shown.announced {
+            self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
+        }
+    }
+
+    fn set_xdg_mode(&mut self, toplevel: &ToplevelSurface, mode: XdgMode) {
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+        self.set_own_frame(toplevel.wl_surface(), mode == XdgMode::ClientSide);
+    }
+
+    fn ask_popup_place(&mut self, popup: &PopupSurface) {
+        let Some(id) = self.id_of(popup.wl_surface()) else {
+            return;
+        };
+        let parent = popup
+            .get_parent_surface()
+            .and_then(|parent| self.id_of(&parent))
+            .unwrap_or(0);
+        self.emit(Kind::PopupPlace, id, &[f64::from(parent)], &[]);
+    }
+
+    /// The desktop moves or sizes the window from here: the pointer is taken
+    /// from the client until the button is let go.
+    fn take_pointer(&mut self) {
+        let time = self.time();
+        let pointer = self.pointer.clone();
+        pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+        self.leave();
+    }
+
+    fn show_cursor_surface(&mut self, surface: &WlSurface) {
+        let hotspot = with_states(surface, |states| {
+            states
+                .data_map
+                .get::<CursorImageSurfaceData>()
+                .and_then(|data| data.lock().ok().map(|data| data.hotspot))
+                .unwrap_or_default()
+        });
+        if let Some((width, height, pixels)) = surfaces::cursor_pixels(surface) {
+            let own = [width, height, hotspot.x, hotspot.y].map(f64::from);
+            self.emit(Kind::CursorImage, 0, &own, &pixels);
+        }
+    }
+}
+
+impl CompositorHandler for State {
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.compositor_state
+    }
+
+    fn client_compositor_state<'a>(&self, client: &'a WaylandClient) -> &'a CompositorClientState {
+        client
+            .get_data::<Client>()
+            .map(|client| &client.compositor)
+            .expect("every client is inserted with its data")
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        on_commit_buffer_handler::<Self>(surface);
+        if is_sync_subsurface(surface) {
+            return;
+        }
+        let root = root_of(surface);
+        let Some(id) = self.id_of(&root) else {
+            if self.cursor.as_ref() == Some(&root) {
+                self.show_cursor_surface(&root);
+            }
+            // Nothing is drawn for it, so nothing else would let it go on.
+            self.send_frames(&root);
+            return;
+        };
+        match self.shown.get(&id).map(|shown| shown.role.clone()) {
+            Some(Role::Toplevel(toplevel)) if !toplevel.is_initial_configure_sent() => {
+                toplevel.send_configure();
+            }
+            Some(Role::Popup(popup)) if !popup.is_initial_configure_sent() => {
+                if let Some(shown) = self.shown.get_mut(&id)
+                    && !std::mem::replace(&mut shown.placing, true)
+                {
+                    self.ask_popup_place(&popup);
+                }
+            }
+            Some(_) => self.publish(id),
+            None => {}
+        }
+    }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        if self.cursor.as_ref() == Some(surface) {
+            self.cursor = None;
+        }
+        if let Some(id) = self.id_of(surface) {
+            self.unshow(id);
+        }
+    }
+}
+
+impl BufferHandler for State {
+    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+}
+
+impl ShmHandler for State {
+    fn shm_state(&self) -> &ShmState {
+        &self.shm_state
+    }
+}
+
+impl XdgShellHandler for State {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg_shell_state
+    }
+
+    fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        self.show(&surface.wl_surface().clone(), Role::Toplevel(surface));
+    }
+
+    fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        surface.with_pending_state(|state| state.geometry = positioner.get_geometry());
+        self.show(&surface.wl_surface().clone(), Role::Popup(surface));
+    }
+
+    fn reposition_request(
+        &mut self,
+        surface: PopupSurface,
+        positioner: PositionerState,
+        token: u32,
+    ) {
+        surface.with_pending_state(|state| {
+            state.geometry = positioner.get_geometry();
+            state.positioner = positioner;
+        });
+        surface.send_repositioned(token);
+        self.ask_popup_place(&surface);
+    }
+
+    fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, _serial: Serial) {
+        if let Some(id) = self.id_of(surface.wl_surface()) {
+            self.grabs.retain(|&grab| grab != id);
+            self.grabs.push(id);
+            self.focus_keyboard();
+        }
+    }
+
+    fn move_request(&mut self, surface: ToplevelSurface, _seat: WlSeat, _serial: Serial) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.take_pointer();
+            self.emit(Kind::Move, id, &[], &[]);
+        }
+    }
+
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        edges: ResizeEdge,
+    ) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.take_pointer();
+            self.emit(Kind::Resize, id, &[f64::from(edges as u32)], &[]);
+        }
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        surface.with_pending_state(|state| state.states.set(WindowState::Maximized));
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.emit(Kind::Maximize, id, &[1.0], &[]);
+        }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        surface.with_pending_state(|state| state.states.unset(WindowState::Maximized));
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.emit(Kind::Maximize, id, &[0.0], &[]);
+        }
+    }
+
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<WlOutput>) {
+        surface.with_pending_state(|state| state.states.set(WindowState::Fullscreen));
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.emit(Kind::Fullscreen, id, &[1.0], &[]);
+        }
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        surface.with_pending_state(|state| state.states.unset(WindowState::Fullscreen));
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.emit(Kind::Fullscreen, id, &[0.0], &[]);
+        }
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.emit(Kind::Minimize, id, &[], &[]);
+        }
+    }
+
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        location: Point<i32, Logical>,
+    ) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            let own = [f64::from(location.x), f64::from(location.y)];
+            self.emit(Kind::WindowMenu, id, &own, &[]);
+        }
+    }
+
+    fn title_changed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.publish_title(id, &surface);
+        }
+    }
+
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.publish_app_id(id, &surface);
+        }
+    }
+
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.announced(surface.wl_surface()) {
+            self.publish_parent(id, &surface);
+        }
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        if let Some(id) = self.id_of(surface.wl_surface()) {
+            self.unshow(id);
+        }
+    }
+
+    fn popup_destroyed(&mut self, surface: PopupSurface) {
+        if let Some(id) = self.id_of(surface.wl_surface()) {
+            self.unshow(id);
+        }
+    }
+}
+
+impl XdgDecorationHandler for State {
+    /// The desktop's own frame, unless the client asks to draw one.
+    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        self.set_xdg_mode(&toplevel, XdgMode::ServerSide);
+    }
+
+    fn request_mode(&mut self, toplevel: ToplevelSurface, mode: XdgMode) {
+        self.set_xdg_mode(&toplevel, mode);
+    }
+
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        self.set_xdg_mode(&toplevel, XdgMode::ServerSide);
+    }
+}
+
+/// GTK 3's way of asking the same.
+impl KdeDecorationHandler for State {
+    fn kde_decoration_state(&self) -> &KdeDecorationState {
+        &self.kde_decoration_state
+    }
+
+    fn request_mode(
+        &mut self,
+        surface: &WlSurface,
+        decoration: &OrgKdeKwinServerDecoration,
+        mode: WEnum<KdeMode>,
+    ) {
+        if let WEnum::Value(mode) = mode {
+            decoration.mode(mode);
+            self.set_own_frame(surface, mode != KdeMode::Server);
+        }
+    }
+}
+
+impl SeatHandler for State {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<Self> {
+        &mut self.seat_state
+    }
+
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|surface| self.display.get_client(surface.id()).ok());
+        set_data_device_focus(&self.display, seat, client.clone());
+        set_primary_focus(&self.display, seat, client);
+    }
+
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        self.cursor = None;
+        match image {
+            CursorImageStatus::Hidden => self.emit(Kind::Cursor, 0, &[], b"none"),
+            CursorImageStatus::Named(icon) => {
+                self.emit(Kind::Cursor, 0, &[], icon.name().as_bytes());
+            }
+            CursorImageStatus::Surface(surface) => {
+                self.show_cursor_surface(&surface);
+                self.cursor = Some(surface);
+            }
+        }
+    }
+}
+
+impl TabletSeatHandler for State {
+    fn tablet_tool_image(&mut self, _tool: &TabletToolDescriptor, _image: CursorImageStatus) {}
+}
+
+impl XdgActivationHandler for State {
+    fn activation_state(&mut self) -> &mut XdgActivationState {
+        &mut self.xdg_activation_state
+    }
+
+    /// A client hands on the focus it has: its token must come from input it
+    /// got since it was last entered.
+    fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
+        data.serial.is_some_and(|(serial, seat)| {
+            Seat::from_resource(&seat).as_ref() == Some(&self.seat)
+                && self
+                    .keyboard
+                    .last_enter()
+                    .is_some_and(|entered| serial.is_no_older_than(&entered))
+        })
+    }
+
+    fn request_activation(
+        &mut self,
+        token: XdgActivationToken,
+        data: XdgActivationTokenData,
+        surface: WlSurface,
+    ) {
+        self.xdg_activation_state.remove_token(&token);
+        if data.timestamp.elapsed().as_secs() < 60
+            && let Some(id) = self.announced(&root_of(&surface))
+        {
+            self.emit(Kind::FocusRequested, id, &[], &[]);
+        }
+    }
+}
+
+impl FractionalScaleHandler for State {
+    fn new_fractional_scale(&mut self, surface: WlSurface) {
+        let scale = self.output.current_scale().fractional_scale();
+        with_states(&surface, |states| {
+            with_fractional_scale(states, |fractional| fractional.set_preferred_scale(scale));
+        });
+    }
+}
+
+impl SelectionHandler for State {
+    type SelectionUserData = ();
+}
+
+impl DataDeviceHandler for State {
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
+    }
+}
+
+impl ClientDndGrabHandler for State {
+    fn started(
+        &mut self,
+        _source: Option<WlDataSource>,
+        _icon: Option<WlSurface>,
+        _seat: Seat<Self>,
+    ) {
+    }
+}
+
+impl ServerDndGrabHandler for State {
+    fn send(&mut self, _mime_type: String, _fd: OwnedFd, _seat: Seat<Self>) {}
+}
+
+impl PrimarySelectionHandler for State {
+    fn primary_selection_state(&self) -> &PrimarySelectionState {
+        &self.primary_selection_state
+    }
+}
+
+impl WlrDataControlHandler for State {
+    fn data_control_state(&self) -> &WlrDataControlState {
+        &self.wlr_data_control_state
+    }
+}
+
+impl ExtDataControlHandler for State {
+    fn data_control_state(&self) -> &ExtDataControlState {
+        &self.ext_data_control_state
+    }
+}
+
+impl XdgForeignHandler for State {
+    fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
+        &mut self.xdg_foreign_state
+    }
+}
+
+impl OutputHandler for State {}
+
+smithay::delegate_compositor!(State);
+smithay::delegate_shm!(State);
+smithay::delegate_xdg_shell!(State);
+smithay::delegate_xdg_decoration!(State);
+smithay::delegate_kde_decoration!(State);
+smithay::delegate_seat!(State);
+smithay::delegate_tablet_manager!(State);
+smithay::delegate_cursor_shape!(State);
+smithay::delegate_output!(State);
+smithay::delegate_data_device!(State);
+smithay::delegate_primary_selection!(State);
+smithay::delegate_data_control!(State);
+smithay::delegate_ext_data_control!(State);
+smithay::delegate_xdg_activation!(State);
+smithay::delegate_xdg_foreign!(State);
+smithay::delegate_viewporter!(State);
+smithay::delegate_fractional_scale!(State);
+smithay::delegate_presentation!(State);
+smithay::delegate_single_pixel_buffer!(State);

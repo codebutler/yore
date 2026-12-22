@@ -32,6 +32,8 @@
     "shell/platforms/macos-app/**",
     "shell/platforms/ios-app/**",
     "shell/platforms/linux-app/**",
+    "shell/platforms/linux-desktop/**",
+    "shell/platforms/surface-input.ts",
     "apps/**/*.test.ts",
     "apps/**/*.test.tsx",
     "shell/**/*.test.ts",

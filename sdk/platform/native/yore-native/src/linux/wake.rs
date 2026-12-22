@@ -1,5 +1,5 @@
 //! The idle wait on Linux. Bun's own loop stays Bun's: a thread sleeps in
-//! `poll` on the connection input arrives on, and wakes JavaScript when there
+//! `poll` on the connections input arrives on, and wakes JavaScript when there
 //! is something to read. It never reads itself. After a wake it sleeps until
 //! the main thread has read the connection (`arm`), so one arrival is one
 //! wake however long the main thread takes to come to it.
@@ -32,8 +32,8 @@ pub struct FdWake {
 }
 
 impl FdWake {
-    /// Watches `fd`, which must stay open until the watch is dropped.
-    pub fn start(fd: RawFd, wake: Wake) -> Result<Self, String> {
+    /// Watches `fds`, which must stay open until the watch is dropped.
+    pub fn start(fds: Vec<RawFd>, wake: Wake) -> Result<Self, String> {
         let raw = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
         if raw < 0 {
             return Err(format!("eventfd: {}", std::io::Error::last_os_error()));
@@ -49,7 +49,7 @@ impl FdWake {
         let watched = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("yore-wake".into())
-            .spawn(move || watch(&watched, fd, wake))
+            .spawn(move || watch(&watched, &fds, wake))
             .map_err(|error| error.to_string())?;
         Ok(Self {
             shared,
@@ -87,7 +87,7 @@ impl Drop for FdWake {
     }
 }
 
-fn watch(shared: &Shared, fd: RawFd, wake: Wake) {
+fn watch(shared: &Shared, watched: &[RawFd], wake: Wake) {
     loop {
         {
             let Ok(state) = shared.state.lock() else {
@@ -103,13 +103,18 @@ fn watch(shared: &Shared, fd: RawFd, wake: Wake) {
                 return;
             }
         }
-        let mut fds = [fd, shared.stop.as_raw_fd()].map(|fd| libc::pollfd {
-            fd,
-            events: libc::POLLIN,
-            revents: 0,
-        });
-        let ready: c_int = unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) };
-        if fds[1].revents != 0 {
+        // The stop comes first, whatever else is watched.
+        let mut fds: Vec<libc::pollfd> = std::iter::once(shared.stop.as_raw_fd())
+            .chain(watched.iter().copied())
+            .map(|fd| libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            })
+            .collect();
+        let ready: c_int =
+            unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) };
+        if fds[0].revents != 0 {
             return;
         }
         if ready < 0 {
@@ -123,8 +128,9 @@ fn watch(shared: &Shared, fd: RawFd, wake: Wake) {
             state.wakes += 1;
         }
         wake();
-        // The connection is gone: the main thread finds out from its own read.
-        if fds[0].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+        // A connection is gone: the main thread finds out from its own read.
+        let gone = libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
+        if fds.iter().any(|each| each.revents & gone != 0) {
             return;
         }
     }
@@ -145,7 +151,7 @@ mod tests {
     fn one_arrival_is_one_wake_until_it_is_read() {
         let mut ends = [0; 2];
         assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0);
-        let wake = FdWake::start(ends[0], count).unwrap();
+        let wake = FdWake::start(vec![ends[0]], count).unwrap();
         let settle = || std::thread::sleep(Duration::from_millis(30));
         settle();
         assert_eq!(WAKES.load(Ordering::SeqCst), 0);

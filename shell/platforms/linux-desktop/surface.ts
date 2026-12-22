@@ -1,0 +1,398 @@
+// The Linux desktop's surface: one native window the size of the display,
+// holding everything the desktop draws, its clients' windows included. The
+// window is the display itself, or a window of another session the desktop
+// runs nested in (the native library decides; the calls are the same).
+//
+// A turn of the loop reads the window's input and the clients' requests,
+// advances the clock (which draws the frames the desktop scheduled) and
+// flushes the clients. Between turns the process sleeps: input, a client or
+// a timer wakes it.
+import { promiseFrom } from "../../../sdk/std/promise.ts";
+import { loadCoreFontAssets, requireNativeFontRoles } from "../../../sdk/platform/font-assets.ts";
+import {
+  NativeSkiaDeviceLost,
+  NativeSkiaGeometryChanged,
+  type createNativeSkiaFromBindings,
+  type NativeSkiaApp,
+  type NativeSkiaEvent,
+  type NativeSkiaStatus,
+  type NativeSkiaWindow,
+} from "../../../sdk/platform/native/skia/objects.ts";
+import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
+import type { SkiaWorkerSurfaces } from "../../../sdk/platform/renderer/skia-renderer.ts";
+import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import {
+  createSkiaDesktopEnvironment,
+  type SkiaDesktopEnvironment,
+} from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
+import {
+  skiaDesktopBackgroundAt,
+  skiaKeyboardIngress,
+  skiaPointerCursorAt,
+} from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
+import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
+import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
+import { openLink } from "../../../sdk/platform/link-opener.ts";
+import { requiredValue } from "../../../sdk/platform/required-value.ts";
+import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
+import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
+import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
+import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
+import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
+import { createSurfaceInput } from "../surface-input.ts";
+import { assetService, type AssetReader } from "../macos-app/window.ts";
+import {
+  createDisplayPeriod,
+  createLoopWake,
+  IDLE_TURN_MS,
+  nextTurnDue,
+  turnWait,
+  waitWhileIdle,
+} from "../macos-app/loop-pacing.ts";
+
+type NativeSkia = ReturnType<typeof createNativeSkiaFromBindings>;
+
+/** A session on the surface: the windows its input goes to, and its life. */
+export interface LinuxSurfaceSession {
+  readonly windows: DesktopWindowSystem;
+  /** Aborted when the session ends. */
+  readonly signal: AbortSignal;
+  /** Starts the desktop; a failure ends the process with it. */
+  start(): Promise<void>;
+  /** What clients asked since the last turn. */
+  pump(): void;
+  /** Hands on a key or a press, `route` being the desktop's own handling. */
+  key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
+  press(route: () => void): void;
+  dispose(): Promise<void>;
+}
+
+/** What the surface gives the session it starts. */
+export interface LinuxSurfaceHost {
+  readonly environment: UiEnvironment;
+  readonly desktop: SkiaDesktopEnvironment;
+  readonly peer: NativeSkiaWindow;
+  readonly preferences: ReturnType<typeof createAppearancePreferences>;
+  /** The display as the window has it now. */
+  geometry(): NativeSkiaStatus["geometry"];
+  /** Hears each change of the display. */
+  onGeometry(listener: () => void): () => void;
+  /** Hears the session leaving. */
+  readonly onSuspend: (callback: () => void) => () => void;
+}
+
+export interface LinuxSurfaceOptions {
+  readonly native: NativeSkia;
+  readonly layout: SkiaLayoutProvider;
+  readonly readAsset: AssetReader;
+  /** The size of the window, where the display does not decide it. */
+  readonly size: { readonly width: number; readonly height: number };
+  /** The canvases other programs draw into. */
+  workerSurfaces(
+    app: NativeSkiaApp,
+    display: NativeSkiaWindow,
+  ): SkiaWorkerSurfaces & { dispose(): void };
+  startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
+}
+
+/** Runs one desktop session on the display. */
+export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise<void> {
+  const { native } = options;
+  const fonts = await loadCoreFontAssets(options.readAsset);
+  const text = new SkiaText(native.kit, fonts);
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const assets = assetService(options.readAsset);
+  const app = native.createApp();
+  const peer = app.createWindow({ ...options.size, resizable: true });
+  const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
+  const wake = createLoopWake();
+  const releases: Array<() => void> = [scheduler.onSchedule(wake.wake)];
+  let status = peer.poll();
+  const preferences = createAppearancePreferences(storageHost(), app.status());
+  const workerSurfaces = options.workerSurfaces(app, peer);
+  // A frame the display refused is drawn again once it can take one.
+  let unshown = false;
+  const takeUnshown = () => {
+    const was = unshown;
+    unshown = false;
+    return was;
+  };
+  const host = await createSkiaDesktopEnvironment({
+    kit: native.kit,
+    pictureContext: native.kit,
+    effects: native.effects,
+    workerSurfaces,
+    layout: options.layout,
+    editingHost: {
+      keyboardPlatform: "other",
+      readClipboard: () => peer.readClipboardText(),
+      writeClipboard: (value) => peer.writeClipboardText(value),
+      textInput: (rect, active, textEntry) => {
+        peer.textInput(rect, active, textEntry);
+      },
+    },
+    text: { ownership: "supplied", value: text },
+    services: {
+      ownership: "supplied",
+      value: {
+        textInput: true,
+        preferences: {
+          read: () => preferences.read(),
+          subscribe: (listener) => preferences.subscribe(listener),
+        },
+        links: {
+          open(url) {
+            openLink(url);
+          },
+        },
+        assets,
+        scheduler,
+        keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+        fonts: {
+          ready: (roles) =>
+            promiseFrom(() => {
+              requireNativeFontRoles<string>(fonts, roles);
+            }),
+        },
+      },
+    },
+    presentation: {
+      geometry: status.geometry,
+      acquireFrame(geometry) {
+        if (peer.poll().inFlight >= 2) {
+          unshown = true;
+          return null;
+        }
+        let frame;
+        try {
+          frame = peer.acquireFrame(geometry);
+        } catch (error) {
+          if (error instanceof NativeSkiaGeometryChanged) return null;
+          if (error instanceof NativeSkiaDeviceLost)
+            throw new Error("The GPU was lost", { cause: error });
+          throw error;
+        }
+        return {
+          surface: frame.surface,
+          bufferAge: frame.bufferAge,
+          present(damage) {
+            try {
+              unshown = !frame.present(damage);
+            } catch (error) {
+              if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
+              unshown = true;
+            }
+          },
+          release() {
+            frame.release();
+          },
+        };
+      },
+    },
+  });
+  let previousTime = performance.now();
+  const advance = () => {
+    const now = performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
+    previousTime = now;
+  };
+  // While the session starts or ends no turn runs, and a ticker keeps time.
+  let ticker: ReturnType<typeof setInterval> | null = setInterval(advance, 8);
+  const stopTicker = () => {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  };
+  const geometryListeners = new Set<() => void>();
+  const suspendListeners = new Set<() => void>();
+  let session: LinuxSurfaceSession | null = null;
+  let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
+  try {
+    session = await options.startSession({
+      environment: host.environment,
+      desktop: host,
+      peer,
+      preferences,
+      geometry: () => status.geometry,
+      onGeometry(listener) {
+        geometryListeners.add(listener);
+        return () => {
+          geometryListeners.delete(listener);
+        };
+      },
+      onSuspend(callback) {
+        suspendListeners.add(callback);
+        return () => {
+          suspendListeners.delete(callback);
+        };
+      },
+    });
+    const { signal } = session;
+    const running = session;
+    const router = new DesktopInputRouter(
+      host.inputRoots,
+      running.windows,
+      skiaKeyboardIngress(host, keyboard),
+    );
+    releases.push(() => {
+      router.dispose();
+    });
+    let focused = status.focused;
+    const pointer = { x: 0, y: 0, known: false, stale: false };
+    const input = createSurfaceInput({
+      router,
+      admission: { current: () => !signal.aborted },
+      background: (x, y) => skiaDesktopBackgroundAt(host, x, y),
+      capture(value) {
+        peer.capture(value);
+      },
+      text(value) {
+        if (focused) host.renderer.textInput(value);
+      },
+      focus(value) {
+        focused = value;
+        host.renderer.textInput({ type: "focus", focused: value });
+        if (!value) {
+          peer.textInput(null);
+          router.blur();
+        }
+      },
+    });
+    const dispatch = (event: NativeSkiaEvent) => {
+      const value = (index: number) =>
+        requiredValue(event.values[index], `native event slot ${String(index)}`);
+      const kind = value(0);
+      if (kind >= 2 && kind <= 5) {
+        pointer.x = value(2);
+        pointer.y = value(3);
+        pointer.known = true;
+        pointer.stale = true;
+      }
+      const route = () => {
+        input.dispatch(event);
+      };
+      if (kind === 3) running.press(route);
+      else if (kind === 6 || kind === 7) running.key(value(13), kind === 6, value(9) !== 0, route);
+      else route();
+    };
+    releases.push(
+      preferences.subscribe(() => {
+        pointer.stale = true;
+      }),
+    );
+    let failure: { error: unknown } | null = null;
+    running.start().catch((error: unknown) => {
+      failure = { error };
+      wake.wake();
+    });
+    const started = () => {
+      const failed = failure as { error: unknown } | null;
+      if (failed && !signal.aborted) throw failed.error;
+    };
+    signal.addEventListener("abort", wake.wake, { once: true });
+    // The input and the clients each wake the sleeping loop.
+    loopWait = app.installLoopWait(wake.wake);
+    const wait = loopWait;
+    const period = createDisplayPeriod(() => peer.displayBounds().refreshRate ?? null);
+    let shown = -1;
+    let due = performance.now();
+    stopTicker();
+    while (!signal.aborted) {
+      started();
+      let busy = false;
+      const next = peer.poll();
+      preferences.updateOs(app.status());
+      const changed = next.revision !== status.revision;
+      status = next;
+      if (changed) {
+        busy = true;
+        router.recoverGeometry(() => {
+          host.updateGeometry(status.geometry);
+        });
+        for (const listener of geometryListeners) listener();
+      }
+      // Before the window's events: reading them has the next arrival wake
+      // the loop, from a client too.
+      running.pump();
+      const editing = focused ? host.renderer.editingTarget() : null;
+      peer.textInput(editing?.caret ?? null, editing !== null, editing?.textEntry);
+      for (const event of app.events()) {
+        busy = true;
+        if (event.values[0] === 1 || event.values[0] === 37) {
+          // The session it is nested in closed its window.
+          for (const listener of suspendListeners) listener();
+          return;
+        }
+        dispatch(event);
+      }
+      if (status.inFlight < 2 && takeUnshown()) host.drawNow();
+      advance();
+      // What was shown lets clients draw again, and may put another cursor
+      // under a pointer that has not moved.
+      if (status.presentedFrame !== shown) {
+        shown = status.presentedFrame;
+        pointer.stale = true;
+      }
+      if (pointer.known && pointer.stale) {
+        pointer.stale = false;
+        cursor.apply(skiaPointerCursorAt(host, pointer.x, pointer.y));
+      }
+      // Answers written this turn go out before the loop sleeps.
+      running.pump();
+      const now = performance.now();
+      const nextDueMs = scheduler.nextDue();
+      busy ||= nextDueMs === 0 || unshown;
+      if (busy) {
+        due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
+        const delay = Math.max(0, due - now);
+        await new Promise<void>((done) => {
+          if (turnWait(delay, true) === "timer") setTimeout(done, delay);
+          else setImmediate(done);
+        });
+        continue;
+      }
+      let woken = false;
+      await waitWhileIdle({
+        sleep: async (ms) => {
+          const before = performance.now();
+          await wake.sleep(ms);
+          woken = performance.now() - before < ms;
+        },
+        check: () => woken || scheduler.nextDue() === 0 || app.pending() > 0,
+        nextDueMs: () => scheduler.nextDue(),
+        closed: () => signal.aborted,
+        now: () => performance.now(),
+        checkMs: wait.stats().installed ? IDLE_TURN_MS : 8,
+      });
+      due = performance.now();
+    }
+    started();
+  } finally {
+    loopWait?.close();
+    ticker ??= setInterval(advance, 8);
+    try {
+      for (const listener of suspendListeners) listener();
+      for (const release of releases.splice(0).reverse()) release();
+    } finally {
+      try {
+        await session?.dispose();
+      } finally {
+        stopTicker();
+        host.dispose();
+        workerSurfaces.dispose();
+        preferences.dispose();
+        peer.dispose();
+        app.dispose();
+        scheduler.dispose();
+        keyboard.dispose();
+        try {
+          await text.layoutsSettled();
+        } finally {
+          text.dispose();
+        }
+      }
+    }
+  }
+}

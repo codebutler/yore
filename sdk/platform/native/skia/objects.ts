@@ -3022,6 +3022,17 @@ export function createNativeSkiaFromBindings(
       live();
       return handleOfWindow(window);
     },
+    /** Takes over an image the native library made for its caller (a Wayland
+     *  client's picture, `ys_wl_image`). */
+    adoptImage(image: number): API.SkiaImage {
+      live();
+      return new Image(allocated(image));
+    },
+    /** A surface on the GPU, in the Skia context `window` is drawn with. */
+    makeGpuSurface(window: NativeSkiaWindow, width: number, height: number): API.SkiaSurface {
+      live();
+      return makeSurface(allocated(s.ys_surface_gpu(handleOfWindow(window), width, height)));
+    },
     /** Starts an Open or Save panel for a JSON request (built by
      *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window
      *  whose host handle is `host`, or free-standing when it is 0. One panel

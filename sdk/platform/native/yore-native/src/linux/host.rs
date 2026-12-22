@@ -231,6 +231,16 @@ impl LinuxApp {
         Ok(unsafe { wl_display_get_fd(display) })
     }
 
+    /// What input arrives on: the session's connection, and the desktop's own
+    /// clients'.
+    fn watched(&self) -> Result<Vec<RawFd>, String> {
+        #[cfg(feature = "compositor")]
+        if let Some(server) = super::server::descriptor() {
+            return Ok(self.connection().into_iter().chain([server]).collect());
+        }
+        Ok(vec![self.connection()?])
+    }
+
     fn translate(&self, e: &SDL_Event) -> Result<Option<Event>, String> {
         let mut out = Event::new();
         let kind = unsafe { e.event_type };
@@ -653,6 +663,13 @@ unsafe fn retained<T>(raw: *mut c_void) -> Result<Rc<T>, String> {
 
 fn get_app(h: u32) -> Result<Rc<LinuxApp>, String> {
     unsafe { retained(yore_skia_foreign_get(h, TAG_LINUX_APP)) }
+}
+
+/// The live app's Skia context, for what draws beside its windows.
+pub fn skia_context() -> Result<*mut c_void, String> {
+    let app = live_app()?;
+    app.make_current(app.anchor.get())?;
+    Ok(app.context.get())
 }
 
 fn get_host(h: u32) -> Result<Rc<LinuxHost>, String> {
@@ -2077,7 +2094,7 @@ pub extern "C" fn ys_loop_install(wake: Option<Wake>) -> c_int {
         let wake = wake.ok_or("no wake to call")?;
         let app = live_app()?;
         require(app.wake.borrow().is_none(), "the idle wait is installed")?;
-        let watch = FdWake::start(app.connection()?, wake)?;
+        let watch = FdWake::start(app.watched()?, wake)?;
         *app.wake.borrow_mut() = Some(watch);
         Ok(1)
     })

@@ -22,6 +22,16 @@ const TEXTURE_WRAP_S: u32 = 0x2802;
 const TEXTURE_WRAP_T: u32 = 0x2803;
 const CLAMP_TO_EDGE: u32 = 0x812F;
 const RENDERER: u32 = 0x1F01;
+/// 8-bit BGRA, the byte order of `wl_shm`'s own formats
+/// (`EXT_texture_format_BGRA8888`).
+pub const BGRA8: u32 = 0x93A1;
+const BGRA: u32 = 0x80E1;
+const RGBA: u32 = 0x1908;
+const UNSIGNED_BYTE: u32 = 0x1401;
+const UNPACK_ROW_LENGTH: u32 = 0x0CF2;
+const UNPACK_SKIP_PIXELS: u32 = 0x0CF4;
+const UNPACK_SKIP_ROWS: u32 = 0x0CF3;
+const UNPACK_ALIGNMENT: u32 = 0x0CF5;
 
 macro_rules! table {
     ($($field:ident: $name:literal, fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
@@ -45,6 +55,8 @@ table! {
     delete_textures: c"glDeleteTextures", fn(c_int, *const u32);
     bind_texture: c"glBindTexture", fn(u32, u32);
     tex_storage_2d: c"glTexStorage2D", fn(u32, c_int, u32, c_int, c_int);
+    tex_sub_image_2d: c"glTexSubImage2D", fn(u32, c_int, c_int, c_int, c_int, c_int, u32, u32, *const c_void);
+    pixel_storei: c"glPixelStorei", fn(u32, c_int);
     tex_parameteri: c"glTexParameteri", fn(u32, u32, c_int);
     gen_framebuffers: c"glGenFramebuffers", fn(c_int, *mut u32);
     delete_framebuffers: c"glDeleteFramebuffers", fn(c_int, *const u32);
@@ -139,6 +151,95 @@ impl Drop for Output {
                 (gl.delete_framebuffers)(1, &self.framebuffer);
                 (gl.delete_textures)(1, &self.texture);
             }
+        }
+    }
+}
+
+/// A picture uploaded from memory: one client surface's shared-memory buffer.
+pub struct Picture {
+    pub texture: u32,
+    pub format: u32,
+    pub width: c_int,
+    pub height: c_int,
+}
+
+impl Picture {
+    /// An empty picture; `format` is `BGRA8` or `RGBA8`.
+    pub fn new(width: c_int, height: c_int, format: u32) -> Result<Self, String> {
+        let gl = gl()?;
+        let mut texture = 0;
+        unsafe {
+            while (gl.get_error)() != 0 {}
+            (gl.gen_textures)(1, &mut texture);
+            (gl.bind_texture)(TEXTURE_2D, texture);
+            (gl.tex_storage_2d)(TEXTURE_2D, 1, format, width, height);
+            for (name, value) in [
+                (TEXTURE_MIN_FILTER, NEAREST),
+                (TEXTURE_MAG_FILTER, NEAREST),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+            ] {
+                (gl.tex_parameteri)(TEXTURE_2D, name, value as c_int);
+            }
+            (gl.bind_texture)(TEXTURE_2D, 0);
+            let picture = Self {
+                texture,
+                format,
+                width,
+                height,
+            };
+            match (gl.get_error)() {
+                0 => Ok(picture),
+                code => Err(format!("a {width}x{height} client texture: GL {code:#x}")),
+            }
+        }
+    }
+
+    /// Replaces the rectangles `(x, y, width, height)` from `pixels`, whose
+    /// rows are `stride` bytes apart.
+    ///
+    /// # Safety
+    /// `pixels` must cover `stride` bytes for every one of the picture's rows.
+    pub unsafe fn upload(
+        &self,
+        pixels: *const c_void,
+        stride: c_int,
+        rects: impl Iterator<Item = (c_int, c_int, c_int, c_int)>,
+    ) -> Result<(), String> {
+        let gl = gl()?;
+        let order = if self.format == BGRA8 { BGRA } else { RGBA };
+        unsafe {
+            (gl.bind_texture)(TEXTURE_2D, self.texture);
+            (gl.pixel_storei)(UNPACK_ALIGNMENT, 4);
+            (gl.pixel_storei)(UNPACK_ROW_LENGTH, stride / 4);
+            for (x, y, w, h) in rects {
+                (gl.pixel_storei)(UNPACK_SKIP_PIXELS, x);
+                (gl.pixel_storei)(UNPACK_SKIP_ROWS, y);
+                (gl.tex_sub_image_2d)(
+                    TEXTURE_2D,
+                    0,
+                    x,
+                    y,
+                    w,
+                    h,
+                    order,
+                    UNSIGNED_BYTE,
+                    pixels,
+                );
+            }
+            for name in [UNPACK_ROW_LENGTH, UNPACK_SKIP_PIXELS, UNPACK_SKIP_ROWS] {
+                (gl.pixel_storei)(name, 0);
+            }
+            (gl.bind_texture)(TEXTURE_2D, 0);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        if let Ok(gl) = gl() {
+            unsafe { (gl.delete_textures)(1, &self.texture) };
         }
     }
 }

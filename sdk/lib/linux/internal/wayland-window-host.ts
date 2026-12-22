@@ -159,8 +159,8 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
         });
       });
     },
-    onKey(handler: (sample: WaylandKeySample) => void) {
-      widgetKernel(canvas).onKeyEvent((event) => {
+    onKey(handler: (sample: WaylandKeySample) => boolean) {
+      widgetKernel(canvas).onKeyEvent((event) =>
         handler({
           kind: event.kind,
           key: event.key,
@@ -168,8 +168,10 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
           location: event.location ?? 0,
           repeat: event.repeat,
           modifiers: event.modifiers,
-        });
-      });
+        })
+          ? { type: "consume" }
+          : undefined,
+      );
     },
     focus: () => canvas.focus(),
     capturePointer: (pointerId) => canvas.capturePointer(pointerId),
@@ -330,8 +332,13 @@ export const waylandWindowHost: WaylandWindowHost = {
       app: options.app ?? "linux",
       instanceKey: options.instanceKey,
       title: options.title,
-      width: 320,
-      height: 240,
+      ...(options.bodySize
+        ? {
+            contentWidth: options.bodySize.width,
+            contentHeight: options.bodySize.height,
+            rememberGeom: false,
+          }
+        : { width: 320, height: 240 }),
       noTitlebar: options.clientDecorated,
       noResize: options.clientDecorated,
       noTaskButton: options.hideFromTaskbar,

@@ -96,7 +96,8 @@ export interface WaylandSurfaceView extends WaylandCanvasView {
   readonly setBacking: (width: number, height: number) => void;
   readonly blitPixels: (pixels: CanvasPixels, x?: number, y?: number) => void;
   readonly onPointer: (handler: (sample: WaylandPointerSample) => void) => void;
-  readonly onKey: (handler: (sample: WaylandKeySample) => void) => void;
+  /** Answers whether the key is kept from the desktop's own chords. */
+  readonly onKey: (handler: (sample: WaylandKeySample) => boolean) => void;
   readonly focus: () => void;
   readonly capturePointer: (pointerId: number) => void;
   readonly releasePointer: (pointerId: number) => void;
@@ -123,11 +124,16 @@ export interface WaylandWindowHost {
   /** Calls `fn` whenever `isPresented(window)` may have changed. Returns a stop. */
   readonly onPresentationChange: (window: WaylandWindow, fn: () => void) => () => void;
   readonly mountToplevel: (options: {
-    readonly app?: "linux";
+    /** The app the window is one of, on the taskbar and in the switcher
+     *  ("linux", the guest's own, when absent). */
+    readonly app?: string;
     readonly instanceKey: string;
     readonly title: string;
     readonly clientDecorated: boolean;
     readonly hideFromTaskbar: boolean;
+    /** The size its client drew it at: it is placed and shown at that size,
+     *  and where it was is not kept for a later window. */
+    readonly bodySize?: { readonly width: number; readonly height: number };
   }) => Promise<WaylandMountedWindow>;
   /** A popup over every window; `stack` orders popups among themselves. */
   readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;

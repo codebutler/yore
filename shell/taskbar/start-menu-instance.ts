@@ -49,7 +49,7 @@ interface FileEntry {
   target?: string;
   appId?: string;
 }
-interface StartMenuItem {
+export interface StartMenuItem {
   separator?: boolean;
   label?: string;
   icon?: GlyphSpec | null;
@@ -110,6 +110,9 @@ export interface StartMenuDependencies {
   ) => { left: number; top: number; right: number; bottom: number } | null;
   scheduleFrame: (callback: () => void) => Dispose;
   onStartMenuCloseRequest: (callback: () => void) => Dispose;
+  /** The programs and places at the top, from a platform that has its own;
+   *  null for Yore's (/Apps, the droplets, the computer, Settings). */
+  platformItems?: () => Promise<StartMenuItem[]> | null;
 }
 export function createStartMenu(dependencies: StartMenuDependencies) {
   const {
@@ -143,6 +146,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     controlBounds,
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
+    platformItems,
   } = dependencies;
   // Keyboard, hover and tray notification ports discard callback results.
   // Capture their desktop owner before a callback can close its own surface.
@@ -921,6 +925,17 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     return { row, kb };
   }
 
+  async function yoreItems(): Promise<StartMenuItem[]> {
+    const items = await buildItems("/Apps", { openOnClick: true });
+    if (hasStartMenuDroplets()) items.push(await folderShortcut(dropletsDir(), "Droplets"));
+    if (items.length) items.push({ separator: true });
+    items.push(
+      await folderShortcut("/", "Yore Computer"),
+      await folderShortcut("/System/Settings", "Settings"),
+    );
+    return items;
+  }
+
   async function toggleStartMenu() {
     if (disposed) return;
     if (openState.get()) {
@@ -929,14 +944,8 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     }
     closeOtherTaskbarOverlays(desktopEnvironment(), "start-menu");
     const token = ++openToken;
-    const items = await buildItems("/Apps", { openOnClick: true });
+    const items = await (platformItems?.() ?? yoreItems());
     if (token !== openToken) return;
-    if (hasStartMenuDroplets()) items.push(await folderShortcut(dropletsDir(), "Droplets"));
-    if (items.length) items.push({ separator: true });
-    items.push(
-      await folderShortcut("/", "Yore Computer"),
-      await folderShortcut("/System/Settings", "Settings"),
-    );
     items.push(
       { label: "Run…", icon: "px-terminal", activate: () => openRunDialog() },
       { separator: true },

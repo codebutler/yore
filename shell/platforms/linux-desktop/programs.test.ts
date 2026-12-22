@@ -1,0 +1,150 @@
+import { afterEach, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  parseDesktopEntry,
+  type DesktopEntry,
+} from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
+import {
+  entryOfWindow,
+  programCategory,
+  programId,
+  readDesktopEntries,
+  scopeName,
+  startLinuxPrograms,
+} from "./programs.ts";
+
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+function folder(): string {
+  const made = mkdtempSync(join(tmpdir(), "yore-programs-"));
+  folders.push(made);
+  return made;
+}
+function entryText(fields: Record<string, string>): string {
+  return `[Desktop Entry]\nType=Application\n${Object.entries(fields)
+    .map(([key, value]) => `${key}=${value}\n`)
+    .join("")}`;
+}
+function entry(id: string, fields: Record<string, string> = {}): DesktopEntry {
+  const parsed = parseDesktopEntry(id, entryText({ Name: id, Exec: id, ...fields }));
+  if (!parsed) throw new Error("not an entry");
+  return parsed;
+}
+function write(root: string, path: string, text: string) {
+  const file = join(root, "applications", path);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, text);
+}
+
+test("the first applications folder with an id decides, a hidden one included", () => {
+  const user = folder();
+  const system = folder();
+  write(user, "foot.desktop", entryText({ Name: "My foot", Exec: "foot" }));
+  write(system, "foot.desktop", entryText({ Name: "Foot", Exec: "foot" }));
+  write(user, "gone.desktop", entryText({ Name: "Gone", Exec: "gone", Hidden: "true" }));
+  write(system, "gone.desktop", entryText({ Name: "Gone", Exec: "gone" }));
+  write(system, "kde/okular.desktop", entryText({ Name: "Okular", Exec: "okular" }));
+  const entries = readDesktopEntries([join(user, "applications"), join(system, "applications")]);
+  expect(entries.map(({ id, name }) => [id, name])).toEqual([
+    ["foot", "My foot"],
+    ["kde-okular", "Okular"],
+  ]);
+});
+
+test("Yore's programs keep their ids and folders; others go by their categories", () => {
+  expect(programId("computer.yore.calc")).toBe("calc");
+  expect(programId("org.gnome.Nautilus")).toBe("org.gnome.Nautilus");
+  expect(programCategory(entry("a", { "X-Yore-Category": "personal", Categories: "Game;" }))).toBe(
+    "personal",
+  );
+  expect(programCategory(entry("a", { Categories: "GTK;Network;WebBrowser;" }))).toBe("internet");
+  expect(programCategory(entry("a"))).toBe("accessories");
+});
+
+test("a window is matched to its program by app_id, then by the class the file names", () => {
+  const entries = [
+    entry("computer.yore.calc"),
+    entry("firefox", { StartupWMClass: "firefox-esr" }),
+    entry("org.gnome.Nautilus"),
+  ];
+  expect(entryOfWindow(entries, "computer.yore.calc")?.id).toBe("computer.yore.calc");
+  expect(entryOfWindow(entries, "firefox-esr")?.id).toBe("firefox");
+  expect(entryOfWindow(entries, "Firefox")?.id).toBe("firefox");
+  expect(entryOfWindow(entries, "nautilus")?.id).toBe("org.gnome.Nautilus");
+  expect(entryOfWindow(entries, "")).toBeNull();
+  expect(entryOfWindow(entries, "xterm")).toBeNull();
+});
+
+test("a scope's name escapes what systemd reads as a separator", () => {
+  expect(scopeName("my-app", "1234")).toBe("app-yore-my\\x2dapp-1234.scope");
+});
+
+test("a program starts in a process of its own, with the file, the display and a token", async () => {
+  const data = folder();
+  const bin = folder();
+  const said = join(bin, "said");
+  const program = join(bin, "probe");
+  writeFileSync(
+    program,
+    `#!/bin/sh\nprintf '%s|%s|%s' "$1" "$WAYLAND_DISPLAY" "$XDG_ACTIVATION_TOKEN" > "${said}.part"\nmv "${said}.part" "${said}"\n`,
+  );
+  chmodSync(program, 0o755);
+  write(
+    data,
+    "computer.yore.probe.desktop",
+    entryText({
+      Name: "Probe",
+      Exec: "probe %f",
+      MimeType: "text/plain;inode/directory;x-scheme-handler/https;",
+    }),
+  );
+  const registered = new Map<string, AppManifest>();
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    environment: () => ({ PATH: `${bin}:/usr/bin:/bin`, WAYLAND_DISPLAY: "wayland-7" }),
+    activationToken: () => "token-1",
+    register: (id, manifest) => void registered.set(id, manifest),
+    unregister: (id) => void registered.delete(id),
+  });
+  try {
+    const manifest = registered.get("probe");
+    expect(manifest).toMatchObject({
+      label: "Probe",
+      opens: ["folder"],
+      openMimes: ["text/plain", "inode/directory"],
+      schemes: ["https"],
+    });
+    expect(programs.opener("x-scheme-handler/https")).toBe("probe");
+    const module = await manifest?.module();
+    const instance = module?.create?.(null as never);
+    await instance?.openFile?.({ path: "/tmp/a file.txt" });
+    for (let i = 0; i < 100 && !(await Bun.file(said).exists()); i++) await Bun.sleep(10);
+    expect(readFileSync(said, "utf8")).toBe("/tmp/a file.txt|wayland-7|token-1");
+  } finally {
+    programs.dispose();
+  }
+  expect(registered.size).toBe(0);
+});
+
+test("a program that is not installed says so", async () => {
+  const data = folder();
+  write(data, "ghost.desktop", entryText({ Name: "Ghost", Exec: "no-such-program" }));
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    environment: () => ({ PATH: "/usr/bin" }),
+    activationToken: () => "",
+    register() {},
+    unregister() {},
+  });
+  let message = "";
+  await programs.start("ghost").catch((error: unknown) => {
+    message = String(error);
+  });
+  programs.dispose();
+  expect(message).toContain("“Ghost” is not installed");
+});

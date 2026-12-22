@@ -966,7 +966,9 @@ async function migrateRenamedAppAliases(versions: SeedVersions) {
   await versions.set(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
 }
 
-export type HomeSeedScope = "legacy" | "existing-tree" | "new-tree";
+/** Whose the home folder's contents are. `kept`: the user's own (a Linux home):
+ *  nothing is written into it at boot, and nothing in it replaced. */
+export type HomeSeedScope = "legacy" | "existing-tree" | "new-tree" | "kept";
 interface SeedVersions {
   get(key: string): string | null;
   set(key: string, version: string): void | Promise<void>;
@@ -979,7 +981,7 @@ const localSeedVersions: SeedVersions = {
   },
 };
 
-async function homeSeedVersions(scope: HomeSeedScope): Promise<SeedVersions> {
+async function homeSeedVersions(scope: Exclude<HomeSeedScope, "kept">): Promise<SeedVersions> {
   if (scope === "legacy") return localSeedVersions;
   const home = folder("home");
   const record = await stat(home);
@@ -1032,6 +1034,7 @@ async function homeSeedVersions(scope: HomeSeedScope): Promise<SeedVersions> {
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
 export async function seedSystemDefaults(assets: SeedAssets, scope?: HomeSeedScope) {
+  if (scope === "kept") return;
   const versions = await homeSeedVersions(scope ?? "legacy");
   await migrateTypes(versions);
   await migrateRenamedAppAliases(versions);

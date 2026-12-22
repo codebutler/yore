@@ -4,7 +4,9 @@
 //
 // The shared Bun is started through the app's own link to it
 // (`/usr/lib/yore/apps/<id>/yore-<id>`), so the process carries the app's name
-// in ps, top and the session's scopes.
+// in ps, top and the session's scopes. The session's own programs (the
+// desktop, `yore-compositor`) are in `/usr/lib/yore/session/<id>` instead, and
+// each start of one is a process of its own.
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -65,13 +67,18 @@ int main(int argc, char **argv) {
     return 64;
   }
   const char *id = name + 5;
-  if (hand_over(id, argc, argv)) return 0;
   char runtime[PATH_MAX], program[PATH_MAX];
-  if (snprintf(runtime, sizeof runtime, "%s/apps/%s/%s", YORE_LIB, id, name) >= (int)sizeof runtime ||
-      snprintf(program, sizeof program, "%s/apps/%s/main.mjs", YORE_LIB, id) >= (int)sizeof program) {
-    fprintf(stderr, "%s: the name is too long\n", name);
-    return 64;
+  const char *kinds[] = {"session", "apps"};
+  const char *kind = NULL;
+  for (size_t i = 0; i < 2 && (!kind || access(program, F_OK) != 0); i++) {
+    kind = kinds[i];
+    if (snprintf(runtime, sizeof runtime, "%s/%s/%s/%s", YORE_LIB, kind, id, name) >= (int)sizeof runtime ||
+        snprintf(program, sizeof program, "%s/%s/%s/main.mjs", YORE_LIB, kind, id) >= (int)sizeof program) {
+      fprintf(stderr, "%s: the name is too long\n", name);
+      return 64;
+    }
   }
+  if (strcmp(kind, "apps") == 0 && hand_over(id, argc, argv)) return 0;
   // SDL gives its windows this app_id, which names the `.desktop` file.
   char app_id[NAME_MAX + 32];
   snprintf(app_id, sizeof app_id, "computer.yore.%s", id);

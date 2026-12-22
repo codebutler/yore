@@ -6,7 +6,7 @@
 // platform root binds it. This gate fails, naming the file and function, when
 // - an exported `bind*` has no entry (and is not excluded below);
 // - an entry or exclusion names a function that no longer exists;
-// - a YoreOS host adapter (shell/, scripts/native/desktop*.ts) binds a seam
+// - a YoreOS host adapter (shell/, scripts/native/desktop*.ts, scripts/native/linux/desktop.ts) binds a seam
 //   its entry does not list it for, or a listed adapter no longer binds it;
 // - a platform root (shell/platforms/) binds a seam other than through
 //   `bindSeam("<seam>", …)`, or binds one that YoreOS's adapters bind too
@@ -277,7 +277,9 @@ export function checkSeams({ root, seams, excluded, tools }) {
   const byName = new Map(seams.map((entry) => [entry.seam, entry]));
   const hostFiles = [
     ...sources(root, "shell"),
-    ...sources(root, "scripts").filter((file) => /^scripts\/native\/desktop[^/]*\.ts$/.test(file)),
+    ...sources(root, "scripts").filter((file) =>
+      /^scripts\/native\/(?:desktop[^/]*|linux\/desktop)\.ts$/.test(file),
+    ),
   ];
   const isRoot = (/** @type {string} */ file) => file.startsWith(ROOTS);
   /** @type {Map<string, Set<string>>} seam → host files that call it */

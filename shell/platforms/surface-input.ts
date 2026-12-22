@@ -1,5 +1,6 @@
-// The iOS app's input: the native window's events, routed through the
-// desktop's input router like the Bun desktop's (scripts/native/desktop.ts).
+// The input of a desktop drawn into one native window (iOS, Linux): the
+// window's events, routed through the desktop's input router like the Bun
+// desktop's (scripts/native/desktop.ts).
 // A finger on the screen (app event 39) goes through the touch gestures
 // (sdk/platform/touch-gestures.ts): a tap is a primary press, a swipe
 // scrolls. A pointer (an iPad's trackpad or mouse), a hardware keyboard and
@@ -8,20 +9,20 @@
 // `YORE_IOS_INPUT_DEBUG=1` logs each touch, the gesture it made and what the
 // router answered, as `[ios-input]`.
 
-import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
-import type { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
-import type { DesktopInputAdmission } from "../../../sdk/platform/desktop-input-routing.ts";
+import type { NativeSkiaEvent } from "../../sdk/platform/native/skia/objects.ts";
+import type { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
+import type { DesktopInputAdmission } from "../../sdk/platform/desktop-input-routing.ts";
 import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
-} from "../../../sdk/platform/native/native-input-decoder.ts";
+} from "../../sdk/platform/native/native-input-decoder.ts";
 import {
   isUnnamedKey,
   mapSdlShortcutKey,
   nativeShortcutModifiers,
-} from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
-import { createTouchGestures, type TouchPoint } from "../../../sdk/platform/touch-gestures.ts";
-import { requiredValue } from "../../../sdk/platform/required-value.ts";
+} from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import { createTouchGestures, type TouchPoint } from "../../sdk/platform/touch-gestures.ts";
+import { requiredValue } from "../../sdk/platform/required-value.ts";
 
 /** The SDL app event a finger reports (metal.rs): [2..3] window points,
  *  [4] phase 1 down / 2 move / 3 up / 4 cancel, [5] the finger, [6] pressure. */
@@ -35,7 +36,7 @@ function debug(...values: unknown[]) {
 }
 
 /** What the input needs from the presentation around it. */
-export interface IosInputHost {
+export interface SurfaceInputHost {
   readonly router: DesktopInputRouter;
   readonly admission: DesktopInputAdmission;
   /** Whether a point is the bare desktop (a press there deactivates windows). */
@@ -51,7 +52,7 @@ export interface IosInputHost {
   focus(focused: boolean): void;
 }
 
-export interface IosInput {
+export interface SurfaceInput {
   /** Routes one native event; false for one it does not handle (quit, a
    *  window event: the presentation's). */
   dispatch(event: NativeSkiaEvent): boolean;
@@ -60,7 +61,7 @@ export interface IosInput {
   cancel(): void;
 }
 
-export function createIosInput(host: IosInputHost): IosInput {
+export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
   const { router, admission } = host;
   let buttons = 0;
   /** Whether SDL holds the mouse stream for us: only a capture that was

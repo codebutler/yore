@@ -1,0 +1,948 @@
+//! The desktop's Wayland server: Smithay's protocol state behind a small C
+//! ABI, on the thread and GL context the desktop draws with.
+//!
+//! It keeps no window layout. The desktop maps each toplevel, popup and layer
+//! surface to a window of its own, and drives this side with commands: which
+//! surface the pointer is over and where, which one has the keyboard, what
+//! size it gets. This side answers with events. The desktop draws a surface
+//! by taking its layers (`ys_wl_layers`): the textures of its subsurface tree.
+//!
+//! A surface's origin, everywhere across the ABI, is the corner of its window
+//! geometry, in logical pixels: a client's own shadow is outside it.
+
+mod handlers;
+mod surfaces;
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::ffi::{c_int, c_void};
+use std::mem::size_of;
+use std::os::fd::{AsRawFd, RawFd};
+use std::ptr;
+use std::rc::Weak;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
+use smithay::desktop::WindowSurfaceType;
+use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
+use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
+use smithay::input::{Seat, SeatState};
+use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+use smithay::reexports::calloop::generic::Generic;
+use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode as Trigger, PostAction};
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as WindowState;
+use smithay::reexports::wayland_server::backend::{
+    ClientData, ClientId, DisconnectReason, GlobalId, ObjectId,
+};
+use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource};
+use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size, Transform};
+use smithay::wayland::compositor::{CompositorClientState, CompositorState, get_parent};
+use smithay::wayland::cursor_shape::CursorShapeManagerState;
+use smithay::wayland::fractional_scale::FractionalScaleManagerState;
+use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::selection::data_device::DataDeviceState;
+use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
+use smithay::wayland::selection::primary_selection::PrimarySelectionState;
+use smithay::wayland::selection::wlr_data_control::DataControlState as WlrDataControlState;
+use smithay::wayland::shell::kde::decoration::KdeDecorationState;
+use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
+use smithay::wayland::shell::xdg::{PopupSurface, ToplevelSurface, XdgShellState};
+use smithay::wayland::shm::ShmState;
+use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
+use smithay::wayland::socket::ListeningSocketSource;
+use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::xdg_activation::XdgActivationState;
+use smithay::wayland::xdg_foreign::XdgForeignState;
+
+use crate::skia::bridge::*;
+
+use super::gl::Picture;
+use surfaces::Layer;
+
+/// What an event says (its first value). The rest of the values follow it:
+/// `[1]` the surface, `[2]` its client, `[3]` the text's length, `[4..]` the
+/// event's own.
+#[derive(Clone, Copy)]
+#[repr(i32)]
+enum Kind {
+    /// A toplevel with something to show: `[4]` its client's process.
+    Created = 1,
+    /// `[4,5]` its size; for a popup `[6]` its parent and `[7,8]` its place
+    /// in the parent; `[9..13]` the window geometry inside a buffer of
+    /// `[13,14]` that leaves room around it (a client's own shadow).
+    Content = 2,
+    Title = 3,
+    AppId = 4,
+    /// Something outside asked for this window to come forward.
+    FocusRequested = 5,
+    /// `[4]` 1: the client draws its own frame.
+    Decoration = 6,
+    Move = 7,
+    /// `[4]` 1: maximize, 0: restore.
+    Maximize = 8,
+    Minimize = 9,
+    /// `[4..8]` min width and height, max width and height (0: unbounded).
+    Limits = 10,
+    /// `[4]` the `xdg_toplevel` edges.
+    Resize = 11,
+    Destroyed = 12,
+    /// The text names a CSS cursor (`none` hides it).
+    Cursor = 13,
+    /// `[4..8]` width, height and hotspot; the text is its RGBA pixels.
+    CursorImage = 14,
+    /// The surface's picture changed at the size it already had.
+    Drawn = 15,
+    /// `[4]` 1: cover the display, 0: go back.
+    Fullscreen = 16,
+    /// A popup wants a place: answer with `PlacePopup`. `[4]` its parent.
+    PopupPlace = 17,
+    /// The titlebar menu, at `[4,5]`.
+    WindowMenu = 18,
+    /// `[4]` the toplevel it belongs to (0: none).
+    Parent = 19,
+}
+
+/// What the desktop asks (`ys_wl_command`).
+mod command {
+    pub const MOTION: i32 = 1;
+    pub const BUTTON: i32 = 2;
+    pub const LEAVE: i32 = 3;
+    pub const AXIS: i32 = 4;
+    pub const KEY: i32 = 5;
+    pub const ACTIVATE: i32 = 6;
+    pub const DEACTIVATE: i32 = 7;
+    pub const SIZE: i32 = 8;
+    pub const CLOSE: i32 = 9;
+    pub const FRAME: i32 = 10;
+    pub const PLACE_POPUP: i32 = 11;
+    pub const DISMISS_POPUPS: i32 = 12;
+    pub const STATE: i32 = 13;
+    pub const OUTPUT: i32 = 14;
+    pub const REPEAT: i32 = 15;
+    pub const FLUSH: i32 = 16;
+}
+
+struct Event {
+    values: [f64; 16],
+    text: Vec<u8>,
+}
+
+static NEXT_CLIENT: AtomicU32 = AtomicU32::new(1);
+
+struct Client {
+    id: u32,
+    compositor: CompositorClientState,
+}
+
+impl Client {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
+            compositor: CompositorClientState::default(),
+        })
+    }
+}
+
+impl ClientData for Client {
+    fn initialized(&self, _client: ClientId) {}
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+}
+
+#[derive(Clone)]
+enum Role {
+    Toplevel(ToplevelSurface),
+    Popup(PopupSurface),
+}
+
+/// A surface the desktop shows in a window of its own.
+struct Shown {
+    surface: WlSurface,
+    role: Role,
+    client: u32,
+    /// The desktop has been told of it.
+    announced: bool,
+    /// Its picture's size, as last said.
+    size: Size<i32, Logical>,
+    /// The popup was asked to be placed.
+    placing: bool,
+    /// Its place in its parent, as last said.
+    place: Point<i32, Logical>,
+    /// Its smallest and largest size, as last said.
+    limits: (Size<i32, Logical>, Size<i32, Logical>),
+    /// Whether the client draws its own frame; none while it has not said.
+    own_frame: Option<bool>,
+}
+
+pub struct State {
+    display: DisplayHandle,
+    #[allow(dead_code)]
+    handle: LoopHandle<'static, State>,
+    started: Instant,
+    /// Skia's context, told whenever GL state was changed beside it.
+    skia: *mut c_void,
+    events: VecDeque<Event>,
+    shown: HashMap<u32, Shown>,
+    ids: HashMap<ObjectId, u32>,
+    next_id: u32,
+    /// Client pictures by the number `ys_wl_layers` gives them.
+    pictures: HashMap<u32, Weak<Picture>>,
+    next_picture: u32,
+    /// Popups holding the keyboard, outermost first.
+    grabs: Vec<u32>,
+    /// The surface with the keyboard when no popup holds it.
+    active: Option<u32>,
+    /// Keys whose press went to a client, so its release must too.
+    pressed: HashSet<u32>,
+    cursor: Option<WlSurface>,
+
+    output: Output,
+    output_global: GlobalId,
+    seat: Seat<State>,
+    keyboard: KeyboardHandle<State>,
+    pointer: PointerHandle<State>,
+
+    compositor_state: CompositorState,
+    shm_state: ShmState,
+    xdg_shell_state: XdgShellState,
+    #[allow(dead_code)]
+    xdg_decoration_state: XdgDecorationState,
+    kde_decoration_state: KdeDecorationState,
+    seat_state: SeatState<State>,
+    data_device_state: DataDeviceState,
+    primary_selection_state: PrimarySelectionState,
+    wlr_data_control_state: WlrDataControlState,
+    ext_data_control_state: ExtDataControlState,
+    xdg_activation_state: XdgActivationState,
+    xdg_foreign_state: XdgForeignState,
+}
+
+struct Server {
+    events: EventLoop<'static, State>,
+    state: State,
+}
+
+thread_local! {
+    static SERVER: RefCell<Option<Server>> = const { RefCell::new(None) };
+}
+
+/// The server's one descriptor, readable when a client or a timer needs
+/// `ys_wl_dispatch`; none while there is no server.
+pub fn descriptor() -> Option<RawFd> {
+    SERVER.with_borrow(|server| server.as_ref().map(|server| server.events.as_raw_fd()))
+}
+
+fn output_mode(width: i32, height: i32, scale: f64) -> (Mode, Scale) {
+    let pixels = |size: i32| (f64::from(size) * scale).round() as i32;
+    let mode = Mode {
+        size: (pixels(width), pixels(height)).into(),
+        refresh: 60_000,
+    };
+    let scale = if scale.fract() == 0.0 {
+        Scale::Integer(scale as i32)
+    } else {
+        Scale::Fractional(scale)
+    };
+    (mode, scale)
+}
+
+impl Server {
+    fn start(skia: *mut c_void, size: (i32, i32), scale: f64) -> Result<(Self, String), String> {
+        let events: EventLoop<'static, State> =
+            EventLoop::try_new().map_err(|error| error.to_string())?;
+        let handle = events.handle();
+        let display: Display<State> = Display::new().map_err(|error| error.to_string())?;
+        let dh = display.handle();
+
+        let socket = ListeningSocketSource::new_auto().map_err(|error| error.to_string())?;
+        let name = socket.socket_name().to_string_lossy().into_owned();
+        handle
+            .insert_source(socket, |stream, (), state| {
+                if let Err(error) = state.display.insert_client(stream, Client::new()) {
+                    eprintln!("[wayland] a client could not connect: {error}");
+                }
+            })
+            .map_err(|error| error.to_string())?;
+        handle
+            .insert_source(
+                Generic::new(display, Interest::READ, Trigger::Level),
+                |_, display, state| {
+                    // Safety: the display is not dropped here.
+                    unsafe { display.get_mut().dispatch_clients(state) }?;
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(|error| error.to_string())?;
+
+        let output = Output::new(
+            "Yore-1".into(),
+            PhysicalProperties {
+                size: (0, 0).into(),
+                subpixel: Subpixel::Unknown,
+                make: "Yore".into(),
+                model: "Desktop".into(),
+            },
+        );
+        let (mode, output_scale) = output_mode(size.0, size.1, scale);
+        output.change_current_state(
+            Some(mode),
+            Some(Transform::Normal),
+            Some(output_scale),
+            Some((0, 0).into()),
+        );
+        output.set_preferred(mode);
+        OutputManagerState::new_with_xdg_output::<State>(&dh);
+        let output_global = output.create_global::<State>(&dh);
+
+        let mut seat_state = SeatState::new();
+        let mut seat = seat_state.new_wl_seat(&dh, "seat0");
+        let pointer = seat.add_pointer();
+        let keyboard = seat
+            .add_keyboard(XkbConfig::default(), 400, 30)
+            .map_err(|error| format!("no keyboard layout: {error}"))?;
+
+        let primary_selection_state = PrimarySelectionState::new::<State>(&dh);
+        ViewporterState::new::<State>(&dh);
+        SinglePixelBufferState::new::<State>(&dh);
+        FractionalScaleManagerState::new::<State>(&dh);
+        CursorShapeManagerState::new::<State>(&dh);
+        PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
+        let state = State {
+            handle,
+            started: Instant::now(),
+            skia,
+            events: VecDeque::new(),
+            shown: HashMap::new(),
+            ids: HashMap::new(),
+            next_id: 1,
+            pictures: HashMap::new(),
+            next_picture: 1,
+            grabs: Vec::new(),
+            active: None,
+            pressed: HashSet::new(),
+            cursor: None,
+            output,
+            output_global,
+            keyboard,
+            pointer,
+            compositor_state: CompositorState::new_v6::<State>(&dh),
+            shm_state: ShmState::new::<State>(&dh, vec![]),
+            xdg_shell_state: XdgShellState::new::<State>(&dh),
+            xdg_decoration_state: XdgDecorationState::new::<State>(&dh),
+            kde_decoration_state: KdeDecorationState::new::<State>(
+                &dh,
+                handlers::KdeDefaultMode::Server,
+            ),
+            seat_state,
+            data_device_state: DataDeviceState::new::<State>(&dh),
+            wlr_data_control_state: WlrDataControlState::new::<State, _>(
+                &dh,
+                Some(&primary_selection_state),
+                |_| true,
+            ),
+            ext_data_control_state: ExtDataControlState::new::<State, _>(
+                &dh,
+                Some(&primary_selection_state),
+                |_| true,
+            ),
+            primary_selection_state,
+            xdg_activation_state: XdgActivationState::new::<State>(&dh),
+            xdg_foreign_state: XdgForeignState::new::<State>(&dh),
+            seat,
+            display: dh,
+        };
+        Ok((Self { events, state }, name))
+    }
+
+    fn dispatch(&mut self) -> Result<(), String> {
+        self.events
+            .dispatch(Some(Duration::ZERO), &mut self.state)
+            .map_err(|error| error.to_string())?;
+        self.flush();
+        Ok(())
+    }
+
+    fn flush(&mut self) {
+        if let Err(error) = self.state.display.flush_clients() {
+            eprintln!("[wayland] flush: {error}");
+        }
+    }
+}
+
+/// The top of a subsurface tree.
+fn root_of(surface: &WlSurface) -> WlSurface {
+    let mut root = surface.clone();
+    while let Some(parent) = get_parent(&root) {
+        root = parent;
+    }
+    root
+}
+
+/// The evdev button a DOM button number stands for.
+const fn button_code(button: i32) -> Option<u32> {
+    Some(match button {
+        0 => 0x110,
+        1 => 0x112,
+        2 => 0x111,
+        3 => 0x113,
+        4 => 0x114,
+        _ => return None,
+    })
+}
+
+impl State {
+    fn time(&self) -> u32 {
+        self.started.elapsed().as_millis() as u32
+    }
+
+    fn emit(&mut self, kind: Kind, id: u32, own: &[f64], text: &[u8]) {
+        let mut values = [0.0; 16];
+        values[0] = f64::from(kind as i32);
+        values[1] = f64::from(id);
+        values[2] = self
+            .shown
+            .get(&id)
+            .map_or(0.0, |shown| f64::from(shown.client));
+        values[3] = text.len() as f64;
+        values[4..4 + own.len()].copy_from_slice(own);
+        self.events.push_back(Event {
+            values,
+            text: text.to_vec(),
+        });
+    }
+
+    fn id_of(&self, surface: &WlSurface) -> Option<u32> {
+        self.ids.get(&surface.id()).copied()
+    }
+
+    fn client_of(&self, surface: &WlSurface) -> u32 {
+        surface
+            .client()
+            .and_then(|client| client.get_data::<Client>().map(|data| data.id))
+            .unwrap_or(0)
+    }
+
+    fn show(&mut self, surface: &WlSurface, role: Role) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.ids.insert(surface.id(), id);
+        self.shown.insert(
+            id,
+            Shown {
+                surface: surface.clone(),
+                role,
+                client: self.client_of(surface),
+                announced: false,
+                size: Size::default(),
+                placing: false,
+                place: Point::default(),
+                limits: (Size::default(), Size::default()),
+                own_frame: None,
+            },
+        );
+        id
+    }
+
+    /// The surface is gone, or has nothing to show any more.
+    fn unshow(&mut self, id: u32) {
+        let Some(shown) = self.shown.get(&id) else {
+            return;
+        };
+        if shown.announced {
+            self.emit(Kind::Destroyed, id, &[], &[]);
+        }
+        if let Some(shown) = self.shown.remove(&id) {
+            self.ids.remove(&shown.surface.id());
+        }
+        if self.grabs.contains(&id) {
+            self.grabs.retain(|&grab| grab != id);
+            self.focus_keyboard();
+        }
+        if self.active == Some(id) {
+            self.active = None;
+            self.focus_keyboard();
+        }
+    }
+
+    /// The keyboard goes to the innermost popup that asked for it, else to
+    /// the desktop's active window.
+    fn focus_keyboard(&mut self) {
+        let surface = self
+            .grabs
+            .last()
+            .copied()
+            .or(self.active)
+            .and_then(|id| self.shown.get(&id))
+            .map(|shown| shown.surface.clone());
+        let keyboard = self.keyboard.clone();
+        if keyboard.current_focus() != surface {
+            keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn activate(&mut self, id: Option<u32>) {
+        self.active = id;
+        for (&other, shown) in &self.shown {
+            let Role::Toplevel(toplevel) = &shown.role else {
+                continue;
+            };
+            let changed = toplevel.with_pending_state(|pending| {
+                if Some(other) == id {
+                    pending.states.set(WindowState::Activated)
+                } else {
+                    pending.states.unset(WindowState::Activated)
+                }
+            });
+            if changed && toplevel.is_initial_configure_sent() {
+                toplevel.send_pending_configure();
+            }
+        }
+        self.focus_keyboard();
+    }
+
+    fn motion(&mut self, id: u32, x: f64, y: f64) {
+        let Some(shown) = self.shown.get(&id) else {
+            return;
+        };
+        let location: Point<f64, Logical> = (x, y).into();
+        let origin = surfaces::geometry(&shown.surface).loc;
+        let under = under_from_surface_tree(
+            &shown.surface,
+            location,
+            (-origin.x, -origin.y),
+            WindowSurfaceType::ALL,
+        )
+        .map(|(surface, at)| (surface, at.to_f64()));
+        let event = MotionEvent {
+            location,
+            serial: SERIAL_COUNTER.next_serial(),
+            time: self.time(),
+        };
+        let pointer = self.pointer.clone();
+        pointer.motion(self, under, &event);
+        pointer.frame(self);
+    }
+
+    fn leave(&mut self) {
+        let event = MotionEvent {
+            location: (-1.0, -1.0).into(),
+            serial: SERIAL_COUNTER.next_serial(),
+            time: self.time(),
+        };
+        let pointer = self.pointer.clone();
+        pointer.motion(self, None, &event);
+        pointer.frame(self);
+    }
+
+    fn button(&mut self, button: i32, released: bool) {
+        let Some(button) = button_code(button) else {
+            return;
+        };
+        let event = ButtonEvent {
+            serial: SERIAL_COUNTER.next_serial(),
+            time: self.time(),
+            button,
+            state: if released {
+                ButtonState::Released
+            } else {
+                ButtonState::Pressed
+            },
+        };
+        let pointer = self.pointer.clone();
+        pointer.button(self, &event);
+        pointer.frame(self);
+    }
+
+    /// `dx, dy` in logical pixels; `steps` in 120ths of a wheel click.
+    fn axis(&mut self, (dx, dy): (f64, f64), (steps_x, steps_y): (f64, f64)) {
+        let mut frame = AxisFrame::new(self.time()).source(if steps_x != 0.0 || steps_y != 0.0 {
+            AxisSource::Wheel
+        } else {
+            AxisSource::Finger
+        });
+        for (axis, value, steps) in [
+            (Axis::Horizontal, dx, steps_x),
+            (Axis::Vertical, dy, steps_y),
+        ] {
+            if value != 0.0 {
+                frame = frame.value(axis, value);
+                if steps != 0.0 {
+                    frame = frame.v120(axis, steps.round() as i32);
+                }
+            }
+        }
+        let pointer = self.pointer.clone();
+        pointer.axis(self, frame);
+        pointer.frame(self);
+    }
+
+    /// Every key of the session comes here, so the modifiers a client is told
+    /// are always right; `forward` says whether the focused client gets the
+    /// key itself or the desktop kept it.
+    fn key(&mut self, evdev: u32, down: bool, forward: bool) {
+        let forward = if down {
+            forward && self.pressed.insert(evdev)
+        } else {
+            self.pressed.remove(&evdev)
+        };
+        let time = self.time();
+        let keyboard = self.keyboard.clone();
+        keyboard.input::<(), _>(
+            self,
+            Keycode::new(evdev + 8),
+            if down {
+                KeyState::Pressed
+            } else {
+                KeyState::Released
+            },
+            SERIAL_COUNTER.next_serial(),
+            time,
+            |_, _, _| {
+                if forward {
+                    FilterResult::Forward
+                } else {
+                    FilterResult::Intercept(())
+                }
+            },
+        );
+    }
+
+    fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
+        let Some(Role::Toplevel(toplevel)) = self.shown.get(&id).map(|shown| &shown.role) else {
+            return;
+        };
+        toplevel.with_pending_state(|pending| {
+            pending.size = (size.0 > 0 && size.1 > 0).then(|| size.into());
+            if resizing {
+                pending.states.set(WindowState::Resizing);
+            } else {
+                pending.states.unset(WindowState::Resizing);
+            }
+        });
+        toplevel.send_pending_configure();
+    }
+
+    /// What the window is now, however it came to be: bit 0 maximized,
+    /// bit 1 fullscreen, bit 2 out of sight.
+    fn window_state(&mut self, id: u32, bits: i32) {
+        let Some(Role::Toplevel(toplevel)) = self.shown.get(&id).map(|shown| &shown.role) else {
+            return;
+        };
+        toplevel.with_pending_state(|pending| {
+            for (bit, state) in [
+                (1, WindowState::Maximized),
+                (2, WindowState::Fullscreen),
+                (4, WindowState::Suspended),
+            ] {
+                if bits & bit != 0 {
+                    pending.states.set(state);
+                } else {
+                    pending.states.unset(state);
+                }
+            }
+        });
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+    }
+
+    fn close(&mut self, id: u32) {
+        match self.shown.get(&id).map(|shown| shown.role.clone()) {
+            Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
+            Some(Role::Popup(popup)) => popup.send_popup_done(),
+            None => {}
+        }
+    }
+
+    /// The desktop has shown the surface's last picture: its client may draw
+    /// the next.
+    fn presented(&mut self, id: u32) {
+        if let Some(shown) = self.shown.get(&id) {
+            self.send_frames(&shown.surface);
+        }
+    }
+
+    fn send_frames(&self, surface: &WlSurface) {
+        let output = self.output.clone();
+        send_frames_surface_tree(
+            surface,
+            &self.output,
+            Duration::from_millis(u64::from(self.time())),
+            None,
+            |_, _| Some(output.clone()),
+        );
+    }
+
+    /// Places a popup within `room`, the part of its parent's coordinates it
+    /// may use, and tells its client.
+    fn place_popup(&mut self, id: u32, room: Rectangle<i32, Logical>) {
+        let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| shown.role.clone()) else {
+            return;
+        };
+        popup.with_pending_state(|pending| {
+            pending.geometry = pending.positioner.get_unconstrained_geometry(room);
+        });
+        if popup.is_initial_configure_sent() {
+            let _ = popup.send_pending_configure();
+        } else if let Err(error) = popup.send_configure() {
+            eprintln!("[wayland] popup configure: {error}");
+        }
+    }
+
+    /// Takes down every popup that holds input, but those of the client whose
+    /// surface `inside` was pressed: it takes down its own.
+    fn dismiss_popups(&mut self, inside: u32) {
+        let client = self.shown.get(&inside).map(|shown| shown.client);
+        for id in self.grabs.clone().into_iter().rev() {
+            let Some(shown) = self.shown.get(&id) else {
+                continue;
+            };
+            if Some(shown.client) == client {
+                continue;
+            }
+            if let Role::Popup(popup) = &shown.role {
+                popup.send_popup_done();
+            }
+        }
+    }
+
+    fn set_output(&mut self, width: i32, height: i32, scale: f64) {
+        let (mode, scale) = output_mode(width, height, scale);
+        self.output
+            .change_current_state(Some(mode), None, Some(scale), None);
+        self.output.set_preferred(mode);
+    }
+
+    fn command(&mut self, op: i32, id: u32, [a, b, c, d]: [f64; 4]) -> Result<(), String> {
+        match op {
+            command::MOTION => self.motion(id, a, b),
+            command::BUTTON => self.button(a as i32, b != 0.0),
+            command::LEAVE => self.leave(),
+            command::AXIS => self.axis((a, b), (c, d)),
+            command::KEY => self.key(a as u32, b != 0.0, c != 0.0),
+            command::ACTIVATE => self.activate(Some(id)),
+            command::DEACTIVATE => self.activate(None),
+            command::SIZE => self.resize(id, (a as i32, b as i32), c != 0.0),
+            command::CLOSE => self.close(id),
+            command::FRAME => self.presented(id),
+            command::PLACE_POPUP => self.place_popup(
+                id,
+                Rectangle::new(
+                    (a as i32, b as i32).into(),
+                    (c as i32, d as i32).into(),
+                ),
+            ),
+            command::DISMISS_POPUPS => self.dismiss_popups(id),
+            command::STATE => self.window_state(id, a as i32),
+            command::OUTPUT => self.set_output(a as i32, b as i32, c),
+            command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
+            _ => return Err(format!("unknown Wayland command {op}")),
+        }
+        Ok(())
+    }
+}
+
+fn with_server<T>(run: impl FnOnce(&mut Server) -> Result<T, String>) -> Result<T, String> {
+    SERVER.with_borrow_mut(|server| {
+        run(server
+            .as_mut()
+            .ok_or_else(|| "no Wayland server is running".to_string())?)
+    })
+}
+
+/// Starts the server for a display of `width × height` logical pixels, drawing
+/// with `host`'s GL context. Writes the socket's name to `out` and returns its
+/// length.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_start(
+    width: c_int,
+    height: c_int,
+    scale: f64,
+    out: *mut u8,
+    bytes: usize,
+) -> c_int {
+    main_boundary(-1, || {
+        require(width > 0 && height > 0 && scale > 0.0, "invalid display")?;
+        require(
+            SERVER.with_borrow(Option::is_none),
+            "a Wayland server is already running",
+        )?;
+        let (server, name) = Server::start(super::host::skia_context()?, (width, height), scale)?;
+        require(!out.is_null() && bytes >= name.len(), "short socket name")?;
+        unsafe { ptr::copy_nonoverlapping(name.as_ptr(), out, name.len()) };
+        SERVER.with_borrow_mut(|cell| *cell = Some(server));
+        Ok(name.len() as c_int)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_stop() -> c_int {
+    main_boundary(-1, || {
+        let server = SERVER.with_borrow_mut(Option::take);
+        if let Some(server) = &server {
+            let dh = &server.state.display;
+            dh.remove_global::<State>(server.state.output_global.clone());
+        }
+        drop(server);
+        Ok(1)
+    })
+}
+
+/// Reads what clients sent and returns how many events wait.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_dispatch() -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            server.dispatch()?;
+            Ok(c_int::try_from(server.state.events.len()).unwrap_or(c_int::MAX))
+        })
+    })
+}
+
+/// The next event: 1 and it is taken, 2 and `text` was too short for it
+/// (its length is in `[3]`), 0 for none.
+///
+/// # Safety
+/// `out` must be valid for 16 doubles and `text` for `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_event(
+    out: *mut f64,
+    bytes: usize,
+    text: *mut u8,
+    length: usize,
+) -> c_int {
+    main_boundary(-1, || {
+        require(
+            !out.is_null() && bytes >= 16 * size_of::<f64>(),
+            "short event result",
+        )?;
+        with_server(|server| {
+            let events = &mut server.state.events;
+            let Some(front) = events.front() else {
+                return Ok(0);
+            };
+            unsafe { ptr::copy_nonoverlapping(front.values.as_ptr(), out, 16) };
+            if length < front.text.len() {
+                return Ok(2);
+            }
+            if !front.text.is_empty() {
+                require(!text.is_null(), "missing event text buffer")?;
+                unsafe { ptr::copy_nonoverlapping(front.text.as_ptr(), text, front.text.len()) };
+            }
+            events.pop_front();
+            Ok(1)
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_command(op: c_int, id: u32, a: f64, b: f64, c: f64, d: f64) -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            if op == command::FLUSH {
+                server.flush();
+            } else {
+                server.state.command(op, id, [a, b, c, d])?;
+            }
+            Ok(1)
+        })
+    })
+}
+
+/// The surface's pictures, lowest first: 12 numbers each (the picture, 1 when
+/// it is opaque, its size in pixels, the part of it shown, and where on the
+/// surface). Returns how many there are.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_layers(id: u32, out: *mut f64, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            let state = &mut server.state;
+            let Some(shown) = state.shown.get(&id) else {
+                return Ok(0);
+            };
+            let layers = surfaces::layers(&shown.surface.clone(), state);
+            let room = bytes / (Layer::VALUES * size_of::<f64>());
+            for (index, layer) in layers.iter().take(room).enumerate() {
+                let values = layer.values();
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        values.as_ptr(),
+                        out.add(index * Layer::VALUES),
+                        Layer::VALUES,
+                    );
+                }
+            }
+            Ok(layers.len() as c_int)
+        })
+    })
+}
+
+unsafe extern "C" fn release_picture(picture: *mut c_void) {
+    if !picture.is_null() {
+        unsafe { drop(std::rc::Rc::from_raw(picture.cast::<Picture>())) };
+    }
+}
+
+/// A layer's picture as an image of `host`'s Skia context.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
+    main_boundary(0, || {
+        with_server(|server| {
+            let picture = server
+                .state
+                .pictures
+                .get(&picture)
+                .and_then(Weak::upgrade)
+                .ok_or_else(|| "the client picture is gone".to_string())?;
+            let (texture, format) = (picture.texture, picture.format);
+            let (width, height) = (picture.width, picture.height);
+            let image = unsafe {
+                yore_skia_borrow_gl_texture(
+                    host,
+                    texture,
+                    super::gl::TEXTURE_2D,
+                    format,
+                    width,
+                    height,
+                    opaque,
+                    0,
+                    Some(release_picture),
+                    std::rc::Rc::into_raw(picture) as *mut c_void,
+                )
+            };
+            if image == 0 {
+                Err(last_error_already_set())
+            } else {
+                Ok(image)
+            }
+        })
+    })
+}
+
+/// A token a program started by the desktop may use once to come forward.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_activation_token(out: *mut u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            let activation = &mut server.state.xdg_activation_state;
+            activation.retain_tokens(|_, data| data.timestamp.elapsed().as_secs() < 60);
+            let token = activation.create_external_token(None).0.as_str().to_owned();
+            require(!out.is_null() && bytes >= token.len(), "short token")?;
+            unsafe { ptr::copy_nonoverlapping(token.as_ptr(), out, token.len()) };
+            Ok(token.len() as c_int)
+        })
+    })
+}

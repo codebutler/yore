@@ -1,0 +1,349 @@
+// The desktop's Wayland server (yore-native's src/linux/server/), behind the
+// C calls `ys_wl_*` of the native library. It speaks the protocols; the
+// desktop decides everything about windows, and is told what clients did as
+// values. Coordinates are logical pixels from the corner of a surface's
+// window geometry.
+// @ts-expect-error -- bun:ffi is provided only by the native runtime.
+import * as runtimeFFI from "bun:ffi";
+
+const symbols = {
+  ys_wl_start: { args: ["i32", "i32", "f64", "buffer", "buffer_length"], returns: "i32" },
+  ys_wl_stop: { args: [], returns: "i32" },
+  ys_wl_dispatch: { args: [], returns: "i32" },
+  ys_wl_event: { args: ["buffer", "buffer_length", "buffer", "buffer_length"], returns: "i32" },
+  ys_wl_command: { args: ["i32", "u32", "f64", "f64", "f64", "f64"], returns: "i32" },
+  ys_wl_layers: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
+  ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_error: { args: [], returns: "cstring" },
+} as const;
+
+type Buffer = Uint8Array | Float64Array;
+interface Calls {
+  ys_wl_start(width: number, height: number, scale: number, name: Buffer, bytes: Buffer): number;
+  ys_wl_stop(): number;
+  ys_wl_dispatch(): number;
+  ys_wl_event(values: Buffer, bytes: Buffer, text: Buffer, length: Buffer): number;
+  ys_wl_command(op: number, id: number, a: number, b: number, c: number, d: number): number;
+  ys_wl_layers(id: number, rows: Buffer, bytes: Buffer): number;
+  ys_wl_image(host: number, picture: number, opaque: number): number;
+  ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
+  ys_error(): unknown;
+}
+
+export interface WaylandSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What a client did. `id` names one of its windows or popups. */
+export type WaylandServerEvent =
+  /** A toplevel that has something to show; its content follows. */
+  | { readonly type: "created"; readonly id: number; readonly client: number; readonly pid: number }
+  | ({
+      readonly type: "content";
+      readonly id: number;
+      /** A popup's parent (0: a toplevel) and place in it. */
+      readonly parent: number;
+      readonly dx: number;
+      readonly dy: number;
+      /** The window geometry in the whole buffer: a client's own shadow is
+       *  what the buffer has around it. */
+      readonly geometry: { x: number; y: number; width: number; height: number };
+      readonly buffer: WaylandSize;
+    } & WaylandSize)
+  | { readonly type: "title"; readonly id: number; readonly title: string }
+  | { readonly type: "app-id"; readonly id: number; readonly appId: string }
+  | { readonly type: "focus-requested"; readonly id: number }
+  | { readonly type: "decoration"; readonly id: number; readonly client: boolean }
+  | { readonly type: "move"; readonly id: number }
+  | { readonly type: "resize"; readonly id: number; readonly edges: number }
+  | { readonly type: "maximize"; readonly id: number; readonly on: boolean }
+  | { readonly type: "fullscreen"; readonly id: number; readonly on: boolean }
+  | { readonly type: "minimize"; readonly id: number }
+  | {
+      readonly type: "limits";
+      readonly id: number;
+      readonly minWidth: number;
+      readonly minHeight: number;
+      readonly maxWidth: number;
+      readonly maxHeight: number;
+    }
+  | { readonly type: "destroyed"; readonly id: number }
+  | { readonly type: "cursor"; readonly name: string }
+  | ({
+      readonly type: "cursor-image";
+      readonly hotspotX: number;
+      readonly hotspotY: number;
+      readonly rgba: Uint8ClampedArray;
+    } & WaylandSize)
+  /** The surface has a new picture of the size it had. */
+  | { readonly type: "drawn"; readonly id: number }
+  /** A popup is to be placed (`placePopup`). */
+  | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
+  | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
+  | { readonly type: "parent"; readonly id: number; readonly parent: number };
+
+/** One picture of a surface: a part of a client's buffer, and where on the
+ *  surface it shows. */
+export interface WaylandLayer {
+  readonly picture: number;
+  readonly opaque: boolean;
+  readonly size: WaylandSize;
+  readonly from: { x: number; y: number; width: number; height: number };
+  readonly to: { x: number; y: number; width: number; height: number };
+}
+
+export interface WaylandServer {
+  /** What clients find it by (`$WAYLAND_DISPLAY`). */
+  readonly socket: string;
+  /** Reads what clients sent, and sends what is waiting for them; how many
+   *  events there are. */
+  dispatch(): number;
+  events(): WaylandServerEvent[];
+  motion(id: number, x: number, y: number): void;
+  button(button: 0 | 1 | 2 | 3 | 4, released: boolean): void;
+  leave(): void;
+  /** `steps` in 120ths of a wheel's click; none for a touchpad. */
+  axis(dx: number, dy: number, stepsX?: number, stepsY?: number): void;
+  /** Every key of the session, by its evdev code; `forward` gives it to the
+   *  focused client. */
+  key(evdev: number, down: boolean, forward: boolean): void;
+  activate(id: number | null): void;
+  /** Null lets the client choose. */
+  resize(id: number, size: WaylandSize | null, resizing?: boolean): void;
+  state(
+    id: number,
+    state: {
+      readonly maximized: boolean;
+      readonly fullscreen: boolean;
+      readonly suspended: boolean;
+    },
+  ): void;
+  close(id: number): void;
+  /** The surface's last picture was shown: its client may draw the next. */
+  presented(id: number): void;
+  /** Places a popup in `room`, a part of its parent's coordinates. */
+  placePopup(id: number, room: { x: number; y: number; width: number; height: number }): void;
+  /** A press landed on surface `inside` (0: on none): menus it is outside of
+   *  go. */
+  dismissPopups(inside: number): void;
+  output(size: WaylandSize, scale: number): void;
+  keyRepeat(rate: number, delay: number): void;
+  layers(id: number): WaylandLayer[];
+  /** A layer's picture as a native image of window `host`'s Skia context. */
+  image(host: number, layer: WaylandLayer): number;
+  /** For a program the desktop starts (`$XDG_ACTIVATION_TOKEN`). */
+  activationToken(): string;
+  dispose(): void;
+}
+
+const COMMAND = {
+  motion: 1,
+  button: 2,
+  leave: 3,
+  axis: 4,
+  key: 5,
+  activate: 6,
+  deactivate: 7,
+  size: 8,
+  close: 9,
+  frame: 10,
+  placePopup: 11,
+  dismissPopups: 12,
+  state: 13,
+  output: 14,
+  repeat: 15,
+} as const;
+
+const EVENT_VALUES = 16;
+const LAYER_VALUES = 12;
+
+/** The event `values` and `text` hold, or null for one this side does not
+ *  know. */
+export function decodeWaylandEvent(
+  values: Float64Array,
+  text: Uint8Array,
+): WaylandServerEvent | null {
+  const v = (index: number) => values[index] ?? 0;
+  const string = () => new TextDecoder().decode(text);
+  const id = v(1);
+  switch (v(0)) {
+    case 1:
+      return { type: "created", id, client: v(2), pid: v(4) };
+    case 2:
+      return {
+        type: "content",
+        id,
+        width: v(4),
+        height: v(5),
+        parent: v(6),
+        dx: v(7),
+        dy: v(8),
+        geometry: { x: v(9), y: v(10), width: v(11), height: v(12) },
+        buffer: { width: v(13), height: v(14) },
+      };
+    case 3:
+      return { type: "title", id, title: string() };
+    case 4:
+      return { type: "app-id", id, appId: string() };
+    case 5:
+      return { type: "focus-requested", id };
+    case 6:
+      return { type: "decoration", id, client: v(4) !== 0 };
+    case 7:
+      return { type: "move", id };
+    case 8:
+      return { type: "maximize", id, on: v(4) !== 0 };
+    case 9:
+      return { type: "minimize", id };
+    case 10:
+      return {
+        type: "limits",
+        id,
+        minWidth: v(4),
+        minHeight: v(5),
+        maxWidth: v(6),
+        maxHeight: v(7),
+      };
+    case 11:
+      return { type: "resize", id, edges: v(4) };
+    case 12:
+      return { type: "destroyed", id };
+    case 13:
+      return { type: "cursor", name: string() };
+    case 14:
+      return {
+        type: "cursor-image",
+        width: v(4),
+        height: v(5),
+        hotspotX: v(6),
+        hotspotY: v(7),
+        rgba: new Uint8ClampedArray(text),
+      };
+    case 15:
+      return { type: "drawn", id };
+    case 16:
+      return { type: "fullscreen", id, on: v(4) !== 0 };
+    case 17:
+      return { type: "place-popup", id, parent: v(4) };
+    case 18:
+      return { type: "window-menu", id, x: v(4), y: v(5) };
+    case 19:
+      return { type: "parent", id, parent: v(4) };
+    default:
+      return null;
+  }
+}
+
+/** Starts the server, drawing with the GL context of the native app `library`
+ *  has running. */
+export function startWaylandServer(
+  library: string,
+  size: WaylandSize,
+  scale: number,
+): WaylandServer {
+  const { symbols: s } = (
+    runtimeFFI as { dlopen(path: string, calls: typeof symbols): { symbols: Calls } }
+  ).dlopen(library, symbols);
+  const check = (value: number, failed = -1): number => {
+    if (value === failed) throw new Error(`Wayland server: ${String(s.ys_error())}`);
+    return value;
+  };
+  const command = (op: number, id = 0, a = 0, b = 0, c = 0, d = 0) => {
+    check(s.ys_wl_command(op, id, a, b, c, d));
+  };
+  const name = new Uint8Array(256);
+  const socket = new TextDecoder().decode(
+    name.subarray(0, check(s.ys_wl_start(size.width, size.height, scale, name, name))),
+  );
+  const values = new Float64Array(EVENT_VALUES);
+  let text = new Uint8Array(4096);
+  let rows = new Float64Array(LAYER_VALUES * 8);
+  return {
+    socket,
+    dispatch: () => check(s.ys_wl_dispatch()),
+    events() {
+      const events: WaylandServerEvent[] = [];
+      for (;;) {
+        const taken = check(s.ys_wl_event(values, values, text, text));
+        if (taken === 0) return events;
+        const length = values[3] ?? 0;
+        if (taken === 2) {
+          text = new Uint8Array(length);
+          continue;
+        }
+        const event = decodeWaylandEvent(values, text.slice(0, length));
+        if (event) events.push(event);
+      }
+    },
+    motion(id, x, y) {
+      command(COMMAND.motion, id, x, y);
+    },
+    button(button, released) {
+      command(COMMAND.button, 0, button, released ? 1 : 0);
+    },
+    leave() {
+      command(COMMAND.leave);
+    },
+    axis(dx, dy, stepsX = 0, stepsY = 0) {
+      command(COMMAND.axis, 0, dx, dy, stepsX, stepsY);
+    },
+    key(evdev, down, forward) {
+      command(COMMAND.key, 0, evdev, down ? 1 : 0, forward ? 1 : 0);
+    },
+    activate(id) {
+      if (id === null) command(COMMAND.deactivate);
+      else command(COMMAND.activate, id);
+    },
+    resize(id, target, resizing = false) {
+      command(COMMAND.size, id, target?.width ?? 0, target?.height ?? 0, resizing ? 1 : 0);
+    },
+    state(id, { maximized, fullscreen, suspended }) {
+      command(COMMAND.state, id, (maximized ? 1 : 0) | (fullscreen ? 2 : 0) | (suspended ? 4 : 0));
+    },
+    close(id) {
+      command(COMMAND.close, id);
+    },
+    presented(id) {
+      command(COMMAND.frame, id);
+    },
+    placePopup(id, room) {
+      command(COMMAND.placePopup, id, room.x, room.y, room.width, room.height);
+    },
+    dismissPopups(inside) {
+      command(COMMAND.dismissPopups, inside);
+    },
+    output(target, density) {
+      command(COMMAND.output, 0, target.width, target.height, density);
+    },
+    keyRepeat(rate, delay) {
+      command(COMMAND.repeat, 0, rate, delay);
+    },
+    layers(id) {
+      let count = check(s.ys_wl_layers(id, rows, rows));
+      if (count * LAYER_VALUES > rows.length) {
+        rows = new Float64Array(LAYER_VALUES * count);
+        count = check(s.ys_wl_layers(id, rows, rows));
+      }
+      return Array.from({ length: count }, (_, index) => {
+        const v = (field: number) => rows[index * LAYER_VALUES + field] ?? 0;
+        return {
+          picture: v(0),
+          opaque: v(1) !== 0,
+          size: { width: v(2), height: v(3) },
+          from: { x: v(4), y: v(5), width: v(6), height: v(7) },
+          to: { x: v(8), y: v(9), width: v(10), height: v(11) },
+        };
+      });
+    },
+    image: (host, layer) => check(s.ys_wl_image(host, layer.picture, layer.opaque ? 1 : 0), 0),
+    activationToken() {
+      const out = new Uint8Array(256);
+      return new TextDecoder().decode(out.subarray(0, check(s.ys_wl_activation_token(out, out))));
+    },
+    dispose() {
+      check(s.ys_wl_stop());
+    },
+  };
+}

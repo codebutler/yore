@@ -23,4 +23,5 @@ export const ToolPaletteGroup = defineValue("ToolPaletteGroup", {
     label:
       "A caption over its buttons, under the rule: whose tools these are (Wrench's Toolbox names each library's UserControls by its pack).",
   },
+  record: { keys: ["items", "id", "own", "label"], required: ["items"] },
 });

@@ -3,16 +3,16 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "./Box.ts";
+import { Box } from "../toolkit/Box.ts";
 import { Color } from "../../std/color/Color.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const SplitView = defineClass("SplitView", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.SplitView",
+  module: "gui/layout",
+  wire: "gui/layout.SplitView",
   description:
     "A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.",
-  docs: 'A split **self-grows**: it claims the flexible remainder of its parent and\nresets both automatic minimums, because a split whose panes scroll must be\nfree to shrink below their content. Every call site used to chain that by\nhand (`.grow().minW(0).minH(0)`); overriding it afterwards still works\n(`file-picker.ts` wants `growAuto()`).\n\n`showA`/`showB` hide a pane (and the divider with it). With\n`persistShown`, the split remembers them; `storedShown` reads the\nremembered state back so the app can start its own toggle from it.\n\n```wren\nimport "gui/toolkit" for SplitView, Text\nvar split = SplitView.new(Text.new("Outline"), Text.new("Body"), {"defaultPx": 180})\nsplit.showA = false\nSystem.print(split.showA) //> false\n```',
+  docs: 'A split **self-grows**: it claims the flexible remainder of its parent and\nresets both automatic minimums, because a split whose panes scroll must be\nfree to shrink below their content. Every call site used to chain that by\nhand (`.grow().minW(0).minH(0)`); overriding it afterwards still works\n(`file-picker.ts` wants `growAuto()`).\n\n`showA`/`showB` hide a pane (and the divider with it). With\n`persistShown`, the split remembers them; `storedShown` reads the\nremembered state back so the app can start its own toggle from it.\n\n```wren\nimport "gui/toolkit" for Text\nimport "gui/layout" for SplitView\nvar split = SplitView.new(Text.new("Outline"), Text.new("Body"), {"defaultPx": 180})\nsplit.showA = false\nSystem.print(split.showA) //> false\n```',
   extends: Widget,
   constructors: {
     new: ctor(
@@ -57,7 +57,7 @@ export const SplitView = defineClass("SplitView", {
       {
         wren: { get: "return this.getOrientation()", set: "this.orientation(value)" },
         reads: t.enum(["horizontal", "vertical"]),
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
       },
     ),
     mobileBehavior: prop(
@@ -66,7 +66,7 @@ export const SplitView = defineClass("SplitView", {
       {
         wren: { get: "return this.getMobileBehavior()", set: "this.mobileBehavior(value)" },
         reads: t.enum(["drawer", "drill", "stack", "none"]),
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
       },
     ),
     backLabel: prop(
@@ -83,8 +83,17 @@ export const SplitView = defineClass("SplitView", {
       'Which pane a phone shows when it shows one at a time (the "drill" layout): "first", or "second" under its back bar. The user moves between them: a back bar goes to the first, and a list split (`ListDetail`) goes to the second when a row is picked.',
       {
         wren: { get: "return this.getPhonePane()", set: "this.phonePane(value)" },
+        bind: "bindPhonePane",
         reads: t.enum(["first", "second"]),
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+      },
+    ),
+    phoneCommands: prop(
+      t.list(t.string),
+      'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      {
+        wren: { get: "return this.getPhoneCommands()", set: "this.phoneCommands(value)" },
+        reads: t.list(t.string),
       },
     ),
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
@@ -115,7 +124,7 @@ export const SplitView = defineClass("SplitView", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nsplit.orientation("vertical")\nSystem.print(split.getOrientation()) //> vertical\n```',
       },
     ),
     getOrientation: method(
@@ -130,7 +139,7 @@ export const SplitView = defineClass("SplitView", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nSystem.print(split.getMobileBehavior()) //> drawer\nsplit.mobileBehavior("drill")\nSystem.print(split.getMobileBehavior()) //> drill\n```',
       },
     ),
     getMobileBehavior: method(
@@ -161,13 +170,33 @@ export const SplitView = defineClass("SplitView", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+        docs: '```wren\nimport "gui/layout" for SplitView\nvar split = SplitView.new()\nsplit.phonePane("second")\nSystem.print(split.getPhonePane()) //> second\n```',
+      },
+    ),
+    bindPhonePane: method(
+      { signal: t.follows(t.enum(["first", "second"])) },
+      t.void,
+      "`phonePane()` that follows a signal: each change moves a phone to that pane (a New Post shows its editor), and the user still moves between them until the signal changes again.",
+      {
+        wren: 'Signal.bind_(this, "phonePane", signal) {|v| this.phonePane(v) }\nreturn this',
+        fluent: true,
       },
     ),
     getPhonePane: method(
       {},
       t.enum(["first", "second"]),
       'The pane a phone shows when it shows one at a time: "first" or "second".',
+    ),
+    phoneCommands: method(
+      { names: t.list(t.string) },
+      t.void,
+      'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      { fluent: true, nowait: true },
+    ),
+    getPhoneCommands: method(
+      {},
+      t.list(t.string),
+      "The commands the phone's back bar offers, by name.",
     ),
     showA: method(
       { on: t.optional(t.bool) },

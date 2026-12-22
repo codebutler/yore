@@ -6,18 +6,23 @@
 #   SDL3 (static)          the window, Metal view, touches and lifecycle (UIKit backend)
 #   Skia (static)          the macOS native configuration (vendor/skia/native.gn), for iOS
 #   libyore-skia.a         sdk/platform/native/skia/{bindings,svg}.cc
-#   libyore_native.a       sdk/platform/native/yore-native (features input,skia)
+#   libyore_native.a       sdk/platform/native/yore-native (features input,skia,rtc)
+#   WebRTC (static)        libdatachannel, libjuice, usrsctp and Mbed TLS, as scripts/native/build-rtc.mjs
+#                          builds them for the macOS host's libyore-rtc.dylib: YoreNet's peers
 #   libyore-yoga.a         the pinned Yoga source plus scripts/native/scriptc/yoga/bridge.cpp
 #   entry.c                SDL_RunApp as the executable's entry
 #
 # usage: build-natives.sh --target sim|device --out <dir>
 #            --skia <checkout> --sdl-source <SDL3 source> --yoga-source <Yoga source>
-#            --bun <bun-ios checkout> --bun-build <its build dir> [--prebuilt-skia] [--prebuilt-sdl]
+#            --bun <bun-ios checkout> --bun-build <its build dir> --rtc-source <dir>
+#            [--prebuilt-skia] [--prebuilt-sdl]
 #   --skia         a Skia checkout prepared by scripts/native/build-skia-dependencies.mjs (pinned
 #                  commit, patches applied, dependencies synced); out/Ios-<target> is built in it.
 #   --sdl-source   SDL3 3.4.16's source.
 #   --yoga-source  the patched source scripts/native/scriptc/yoga/build-dylib.mjs extracts
 #                  (<its output>/yoga-<revision>).
+#   --rtc-source   the pinned libdatachannel and Mbed TLS checkouts (vendor/libdatachannel/manifest.json)
+#                  as `build-rtc.mjs --fetch` leaves them: <its cache>/src. They are built into <out>/rtc.
 #   --bun, --bun-build  the codebutler/bun `bun-ios` checkout and the directory its
 #                  `--profile=ios-simulator|ios` build ran in (docs/superpowers/specs/
 #                  2026-12-17-bun-ios-phase1.md).
@@ -33,7 +38,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-target="" out="" skia="" sdl_source="" yoga_source="" bun_src="" bun_build=""
+target="" out="" skia="" sdl_source="" yoga_source="" bun_src="" bun_build="" rtc_source=""
 prebuilt_skia=false prebuilt_sdl=false
 while (($#)); do
   case "$1" in
@@ -46,17 +51,19 @@ while (($#)); do
     --yoga-source) yoga_source="$2" ;;
     --bun) bun_src="$2" ;;
     --bun-build) bun_build="$2" ;;
+    --rtc-source) rtc_source="$2" ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift 2
 done
-for v in target out skia sdl_source yoga_source bun_src bun_build; do
+for v in target out skia sdl_source yoga_source bun_src bun_build rtc_source; do
   [[ -n "${!v}" ]] || { echo "missing --${v//_/-}" >&2; exit 2; }
 done
 case "$target" in
   sim) sdk=iphonesimulator triple=arm64-apple-ios18.0-simulator rust=aarch64-apple-ios-sim \
-    profile=ios-simulator simulator=true ;;
-  device) sdk=iphoneos triple=arm64-apple-ios18.0 rust=aarch64-apple-ios profile=ios simulator=false ;;
+    profile=ios-simulator simulator=true rtc_target=ios-sim ;;
+  device) sdk=iphoneos triple=arm64-apple-ios18.0 rust=aarch64-apple-ios profile=ios simulator=false \
+    rtc_target=ios ;;
   *) echo "--target is sim or device" >&2; exit 2 ;;
 esac
 mkdir -p "$out"
@@ -132,19 +139,25 @@ done
 wait
 rm -f "$out/libyore-yoga.a" && ar rcs "$out/libyore-yoga.a" "$out/yoga"/*.o
 
+step "WebRTC ($rtc_target)"
+rtc_archives=()
+while IFS= read -r archive; do [[ -n "$archive" ]] && rtc_archives+=("$archive"); done < <(
+  bun "$repo/scripts/native/build-rtc.mjs" --cache "$out/rtc" --source "$rtc_source" --target "$rtc_target")
+((${#rtc_archives[@]})) || { echo "build-rtc.mjs built no archives" >&2; exit 1; }
+
 step "libyore_native.a ($rust)"
 (cd "$repo/sdk/platform/native/yore-native" &&
   IPHONEOS_DEPLOYMENT_TARGET=18.0 CARGO_TARGET_DIR="$out/cargo" \
-    cargo build --release --locked --no-default-features --features input,skia --target "$rust" >/dev/null)
+    cargo build --release --locked --no-default-features --features input,skia,rtc --target "$rust" >/dev/null)
 
 step "template"
 archives=("$out/libyore-entry.a" "$out/libyore-skia.a" "$out/cargo/$rust/release/libyore_native.a"
-  "$skia/$gn_out"/*.a "$out/libyore-yoga.a" "$out/sdl/lib/libSDL3.a")
+  "$skia/$gn_out"/*.a "$out/libyore-yoga.a" "$out/sdl/lib/libSDL3.a" "${rtc_archives[@]}")
 # Every default-visibility entry point bun:ffi may reach. A hidden definition is internal to its
 # library (bindings.cc's helpers the Rust half calls) and cannot be exported.
 { nm -gUm "${archives[@]}" 2>/dev/null || true; } | awk '$3=="private" {print $5}' | sort -u >"$out/hidden.txt"
 llvm-nm -gU --defined-only "${archives[@]}" 2>/dev/null | awk 'NF==3 && ($2=="T") {print $3}' |
-  grep -E '^_(ys_|yore_|yp_|YG|SDL_)' | sort -u | comm -23 - "$out/hidden.txt" >"$out/exports.txt"
+  grep -E '^_(ys_|yore_|yp_|YG|SDL_|yrtc_|rtc[A-Z])' | sort -u | comm -23 - "$out/hidden.txt" >"$out/exports.txt"
 # The runtime's own entry the app's loop waits through (bun-ios).
 echo _us_loop_set_idle_wait_v2 >>"$out/exports.txt"
 flags=(-Wl,-e,_ios_entry)

@@ -35,4 +35,19 @@ export const QuickOpenItem = defineValue("QuickOpenItem", {
     disabled: "Dims the row: it is listed but cannot be picked.",
     opens: "A chevron at the row's end: picking it opens a list.",
   },
+  record: {
+    keys: [
+      "id",
+      "label",
+      "detail",
+      "keywords",
+      "icon",
+      "shortcut",
+      "checked",
+      "indicator",
+      "disabled",
+      "opens",
+    ],
+    required: ["id", "label"],
+  },
 });

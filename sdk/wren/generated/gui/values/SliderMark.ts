@@ -21,4 +21,5 @@ export const SliderMark = defineValue("SliderMark", {
     label: "Text drawn under the track, centred on the mark.",
     pageStop: "Whether PageUp/PageDown stop at it (true when left out).",
   },
+  record: { keys: ["value", "tone", "label", "pageStop"], required: ["value"] },
 });

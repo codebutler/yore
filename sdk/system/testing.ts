@@ -932,6 +932,22 @@ export class TestApp {
   async open(name: string): Promise<TestWindow> {
     return makeTestWindow(await this.driver.open(name));
   }
+
+  /**
+   * Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.open("BeaconWindow")
+   *   form.app.openUrl("beacon:post?id=abc")
+   * }
+   * ```
+   */
+  openUrl(url: string): Promise<void> {
+    return this.driver.openUrl(url);
+  }
 }
 
 /**

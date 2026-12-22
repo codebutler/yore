@@ -14,4 +14,5 @@ export const RgbColor = defineValue("RgbColor", {
     rgb: "Red, green and blue, each from 0 to 255.",
     opacity: "How opaque, from 0 to 1.",
   },
+  record: { keys: ["rgb", "opacity"], required: ["rgb", "opacity"] },
 });

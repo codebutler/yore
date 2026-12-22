@@ -3503,7 +3503,8 @@ Testie.test("Main") {|it|
 describe("a test run has its own UI environment", () => {
   const PROBES = String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for Fake
-import "gui/toolkit" for Window, Box, SplitView
+import "gui/toolkit" for Window, Box
+import "gui/layout" for SplitView
 import "gui/pictures" for Image
 import "gui/tools" for DockLayout
 Testie.test("Sandbox") {|it|
@@ -3553,7 +3554,8 @@ Testie.test("Sandbox") {|it|
       const program = setModuleCode(
         codeOnlyProject(),
         "m_main",
-        String.raw`import "gui/toolkit" for Window, Box, SplitView
+        String.raw`import "gui/toolkit" for Window, Box
+import "gui/layout" for SplitView
 import "gui/pictures" for Image
 import "gui/tools" for DockLayout
 class Main {

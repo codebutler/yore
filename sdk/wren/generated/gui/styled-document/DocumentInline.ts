@@ -23,4 +23,5 @@ export const DocumentInline = defineValue("DocumentInline", {
     alt: "The image description, retained in the text-only projection.",
     href: "An enclosing link's address, when the image is clickable.",
   },
+  record: { keys: ["kind", "text", "source", "alt", "href"], required: ["kind"] },
 });

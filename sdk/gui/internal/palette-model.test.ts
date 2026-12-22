@@ -300,3 +300,21 @@ test("app.about sits directly at the foot of the palette root, never in a group 
     "About Text",
   ]);
 });
+
+test("a hidden command is in no page and no search, and comes back when shown", () => {
+  const card = cmd("card", "Card", "Card").submenu([
+    cmd("card.new", "New Card", "Card"),
+    cmd("card.del", "Delete Card", "Card").visible(false),
+  ]);
+  const post = cmd("post.delete", "Delete Post", "Post").visible(false);
+  const win = windowOf([...windowCommands(), card, post], ["post.delete"]);
+  expect(searchRows("delete", "everything", win)).toEqual([]);
+  expect(shapes(submenuList(card))).toContain("command:card.new");
+  expect(shapes(submenuList(card))).not.toContain("command:card.del");
+  expect(shapes(curatedList(win))).not.toContain("command:post.delete");
+  post.visible(true);
+  expect(shapes(curatedList(win))).toContain("command:post.delete");
+  expect(searchRows("delete post", "everything", win).map((hit) => hit.label)).toEqual([
+    "Delete Post",
+  ]);
+});

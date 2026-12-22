@@ -50,7 +50,8 @@ import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { HandlerSlot } from "../listeners.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
+import { declarePickSource, type OpeningPick } from "../pick-sources.ts";
 
 /** What pressing a palette item does. */
 export type ToolPaletteItemKind = "tool" | "action" | "toggle";
@@ -216,6 +217,8 @@ export class ToolPalette<T extends string = string> extends Widget {
   readonly #onAction = new HandlerSlot<(id: string) => void>();
   readonly #onToggle = new HandlerSlot<(id: string) => void>();
   readonly #onLock = new HandlerSlot<(tool: T) => void>();
+  /** The layouts that follow this palette's picks (`declarePickSource`). */
+  readonly #pickListeners = new Listeners<(pick: OpeningPick) => void>();
   /** Whether the tools drag out (`dragTools`). */
   readonly #toolDrag = signal(false);
   /** The roving tab stop: the last cell the keyboard or a click landed on,
@@ -229,6 +232,11 @@ export class ToolPalette<T extends string = string> extends Widget {
   /** An empty palette; give it `groups`. */
   constructor(options: ToolPaletteOptions = {}) {
     super("box");
+    // A tool picked (or an action run) is used on the work area: on a phone,
+    // the layout shows it. A toggle is a setting and opens nothing.
+    declarePickSource(this, (listener) => {
+      this.#pickListeners.add(listener);
+    });
     const fixedColumns = Math.max(1, Math.round(options.columns ?? 2));
     const views = options.views ?? null;
     const viewKey = views ? `yore-tool-palette.${views.persistKey}.view` : "";
@@ -738,10 +746,14 @@ export class ToolPalette<T extends string = string> extends Widget {
     const cell = this.#cells[index];
     if (!cell) return;
     const { item, run } = cell;
+    if (item.kind === "toggle") {
+      this.#onToggle.get()?.(item.id);
+      return;
+    }
     if (item.kind === "action") this.#onAction.get()?.(item.id);
-    else if (item.kind === "toggle") this.#onToggle.get()?.(item.id);
     else if (run.selection === null) this.#onPick.get()?.(item.id as T);
     else this.#onGroupPick.get()?.({ group: run.selection, tool: item.id });
+    for (const listener of this.#pickListeners.values()) listener({ branch: false });
   }
 
   /** The cell a navigation key moves to, `index` itself at an edge, or null

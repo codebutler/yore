@@ -3336,7 +3336,15 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
           problems.push(
             `record ${o.name}: its fields differ from the value class ${o.name}'s (a record taken and a value given share a name only as twins); make them agree or rename one.`,
           );
-        }
+        } else
+          Object.assign(twin, {
+            twinRecord: {
+              keys: fields.map((f) => f.name),
+              required: fields
+                .filter((f) => !("optional" in f.type && f.type.optional))
+                .map((f) => f.name),
+            },
+          });
       } else if (typeNames.has(o.name) || RESERVED_TYPE_NAMES.has(o.name))
         problems.push(
           `record ${o.name}: a class or a reserved type has that name; rename the TypeScript type or give it @wren-name.`,

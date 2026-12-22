@@ -306,6 +306,46 @@ test("Fill text cut with an ellipsis has no content floor across, whichever is s
   expect(minWidth(after)).toEqual({ unit: "min-content" });
 });
 
+test("layout: a row holding a Fill ellipsis text keeps the controls after it in view", () => {
+  // Mail's status bar: a long address cut with an ellipsis, then a copy
+  // button. The address's whole line must not become the bar's minimum.
+  const address = new Text("x".repeat(50)).nowrap().ellipsis().widthSizing("fill");
+  const copy = new Box().widthSizing(Sizing.fixed(28)).heightSizing(Sizing.fixed(20));
+  const bar = new Box().flexRow().widthSizing("fill").child(address).child(copy);
+  const root = new Box().flexCol().w(200).h(100).child(bar);
+  const [barRect, copyRect] = laidOut(root, [bar, copy]);
+  expect(barRect).toMatchObject({ w: 200 });
+  expect(copyRect).toMatchObject({ x: 172, w: 28 });
+  // In a row that Hugs, the text Hugs too and keeps its whole line.
+  const hugged = new Text("x".repeat(10)).nowrap().ellipsis().widthSizing("fill");
+  const hugRow = new Box().flexRow().widthSizing("hug").child(hugged);
+  const column = new Box().flexCol().items("start").w(400).h(100).child(hugRow);
+  expect(laidOut(column, [hugRow])[0]).toMatchObject({ w: 100 });
+});
+
+test("layout: a Fill ellipsis text keeps its line in a row its content sizes", () => {
+  // Only a row sized from outside (a declared Fill or Fixed) takes nothing
+  // from the text; a row sized by older layout calls, or a Fill row whose
+  // column Hugs, follows its content as it did before Sizing existed.
+  const text = () => new Text("x".repeat(10)).nowrap().ellipsis().widthSizing("fill");
+  const legacy = new Box().flexRow().child(text());
+  const start = new Box().flexCol().items("start").w(400).h(100).child(legacy);
+  expect(laidOut(start, [legacy])[0]).toMatchObject({ w: 100 });
+  const fillRow = new Box().flexRow().widthSizing("fill").child(text());
+  const hugColumn = new Box().flexCol().widthSizing("hug").child(fillRow);
+  const outer = new Box().flexCol().items("start").w(400).h(100).child(hugColumn);
+  expect(laidOut(outer, [hugColumn, fillRow])).toMatchObject([{ w: 100 }, { w: 100 }]);
+  // A row stretched by its column without sizing keeps the copy button too.
+  const copy = new Box().widthSizing(Sizing.fixed(28)).heightSizing(Sizing.fixed(20));
+  const long = new Text("x".repeat(50)).nowrap().ellipsis().widthSizing("fill");
+  const stretched = new Box().flexRow().child(long).child(copy);
+  const bar = new Box().flexCol().w(200).h(100).child(stretched);
+  expect(laidOut(bar, [stretched, copy])).toMatchObject([{ w: 200 }, { x: 172, w: 28 }]);
+  // The column's sizing changes after the fact: the text follows it.
+  hugColumn.widthSizing("fill");
+  expect(laidOut(outer, [hugColumn, fillRow])).toMatchObject([{ w: 400 }, { w: 400 }]);
+});
+
 test("A Fill web view has no content floor: its page scrolls inside it", () => {
   // A browser's iframe is 300 pixels wide at min-content, which pushed
   // Beacon's composer past a narrower reader pane.

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ListDetailDesign: DesignerControl = {
   widget: "ListDetail",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/list-detail.ts",
   category: "Layout",
   icon: "library",
@@ -262,6 +262,16 @@ export const ListDetailDesign: DesignerControl = {
       setter: "orientation",
       reader: "getOrientation",
       default: "horizontal",
+    },
+    {
+      key: "phoneCommands",
+      label: "Phone Commands",
+      description:
+        'Commands the back bar offers while a phone shows the second pane (the "drill" layout), by name: a reader\'s Reply and Delete beside its Back. Each is a tool button that follows its command; a name the window has no command for shows nothing.',
+      kind: "list",
+      setter: "phoneCommands",
+      reader: "getPhoneCommands",
+      default: "",
     },
     {
       key: "mobileBehavior",

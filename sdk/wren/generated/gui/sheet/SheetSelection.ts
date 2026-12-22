@@ -15,4 +15,5 @@ export const SheetSelection = defineValue("SheetSelection", {
     start: "Where the selection started (the anchor).",
     end: "Where it ends (the active cell's corner).",
   },
+  record: { keys: ["start", "end"], required: ["start", "end"] },
 });

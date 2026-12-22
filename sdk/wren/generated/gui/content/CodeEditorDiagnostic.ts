@@ -24,4 +24,8 @@ export const CodeEditorDiagnostic = defineValue("CodeEditorDiagnostic", {
     message: "What is wrong, shown when the pointer rests on it.",
     severity: 'How bad it is: "error", "warning" or "info".',
   },
+  record: {
+    keys: ["line", "col", "endCol", "message", "severity"],
+    required: ["line", "message", "severity"],
+  },
 });

@@ -26,4 +26,8 @@ export const SheetDocument = defineValue("SheetDocument", {
     rows: "Row heights in pixels, by row number; others are the default.",
     images: "Images floating over the cells.",
   },
+  record: {
+    keys: ["version", "cells", "cols", "rows", "images"],
+    required: ["version", "cells", "cols", "rows", "images"],
+  },
 });

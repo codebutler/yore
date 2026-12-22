@@ -17,4 +17,5 @@ export const PageSetup = defineValue("PageSetup", {
     orientation: "Portrait (the default) or landscape.",
     margin: "The page margin: the browser's normal one, narrow, or none.",
   },
+  record: { keys: ["orientation", "margin"], required: [] },
 });

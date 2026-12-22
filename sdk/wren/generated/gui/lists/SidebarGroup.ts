@@ -20,4 +20,5 @@ export const SidebarGroup = defineValue("SidebarGroup", {
     items: "The group's rows.",
     extra: "A widget after the rows, such as an empty-state hint.",
   },
+  record: { keys: ["header", "items", "extra"], required: ["items"] },
 });

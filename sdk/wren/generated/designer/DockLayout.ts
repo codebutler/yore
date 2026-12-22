@@ -63,6 +63,16 @@ export const DockLayoutDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "backLabel",
+      label: "Back Label",
+      description:
+        "The back bar's text over the work area on a phone (\"\" for the shown panel's title).",
+      kind: "text",
+      setter: "backLabel",
+      reader: "getBackLabel",
+      default: "",
+    },
+    {
       key: "background",
       label: "Background",
       description:
@@ -72,6 +82,16 @@ export const DockLayoutDesign: DesignerControl = {
       setter: "background",
       reader: "getBackground",
       default: null,
+    },
+    {
+      key: "centerLabel",
+      label: "Center Label",
+      description:
+        "The work area's name on the phone's forward bar over the panels (\"\" for the window's title): the folder a mail list shows, say.",
+      kind: "text",
+      setter: "centerLabel",
+      reader: "getCenterLabel",
+      default: "",
     },
     {
       key: "cursor",
@@ -262,6 +282,26 @@ export const DockLayoutDesign: DesignerControl = {
       setter: "panelNames",
       reader: "getPanelNames",
       default: "",
+    },
+    {
+      key: "phonePane",
+      label: "Phone Pane",
+      description:
+        'Which screen a phone shows first: "panels" (the open panels, as tabs, with a bar forward to the work area) or "center" (the work area, with a bar back to the panels). Set while a phone shows the layout, it moves there. A pick in a panel\'s list, tree or sidebar goes to the center.',
+      kind: "enum",
+      options: [
+        {
+          value: "panels",
+          label: "Panels",
+        },
+        {
+          value: "center",
+          label: "Center",
+        },
+      ],
+      setter: "phonePane",
+      reader: "getPhonePane",
+      default: "panels",
     },
     {
       key: "tag",

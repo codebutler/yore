@@ -11,4 +11,5 @@ export const DesignSizing = defineValue("DesignSizing", {
   docs: "",
   fields: { width: t.enum(["fixed", "hug", "fill"]), height: t.enum(["fixed", "hug", "fill"]) },
   fieldDocs: { width: "The width's mode.", height: "The height's mode." },
+  record: { keys: ["width", "height"], required: ["width", "height"] },
 });

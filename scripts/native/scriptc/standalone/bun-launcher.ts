@@ -42,6 +42,10 @@ import type {
   PackagedAudio,
 } from "../../../../shell/platforms/macos-app/run.ts";
 import type { AppPackage } from "./package.ts";
+import type {
+  Request as WrenRequest,
+  Response as WrenResponse,
+} from "../../../../sdk/wren/worker-protocol.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
 /** Ends the app with the reason when the compiled-in `worker`'s code is not
@@ -127,34 +131,62 @@ export async function runBunPackagedApp(
    *  bindPackagedWren), and returns the release. None for a native app,
    *  whose graph then holds nothing of Wren's. */
   bindWren?: (createWorker: () => Worker) => () => Promise<void>,
+  /** Where the native code is: the bundle's dylibs unless given (a
+   *  single-file executable's are `linkedLibraries()`). */
+  libraries: BunPackagedLibraries = bundleLibraries(),
 ) {
-  const contents = resolve(dirname(process.execPath), "..");
-  await withBunPackagedPlatform(
-    {
-      library: join(contents, "Resources/native/libyore-skia.dylib"),
-      yoga: join(contents, "Resources/native/libyore-yoga.dylib"),
-      sdl: join(contents, "Resources/native/libSDL3.0.dylib"),
-      inodePath: macInodePath,
-    },
-    bindWren,
-    (platform, library) =>
-      runPackagedAppOn(
-        pkg,
-        () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
-        platform,
-        // The bundle's native library, for a binding whose worker loads it
-        // (the PDF engine's).
-        bindings.map(
-          (bind): SingleAppBinding =>
-            (host) =>
-              bind({ ...host, ffiLibrary: library }),
-        ),
+  await withBunPackagedPlatform(libraries, bindWren, (platform, library) =>
+    runPackagedAppOn(
+      pkg,
+      () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
+      platform,
+      // The bundle's native library, for a binding whose worker loads it
+      // (the PDF engine's).
+      bindings.map(
+        (bind): SingleAppBinding =>
+          (host) =>
+            bind({ ...host, ffiLibrary: library }),
       ),
+    ),
   );
 }
 
+/** The Wren worker compiled into the executable (`wren-worker.mjs`):
+ *  worker_threads carries no OffscreenCanvas, so its VMs draw on a command
+ *  stream. */
+export function commandStreamWrenWorker() {
+  const raw = started("wren-worker.mjs", new Worker("./wren-worker.mjs"));
+  return nodeWorker<WrenRequest, WrenResponse>(raw, (message, transfer) => {
+    if (
+      message.type === "surface" &&
+      message.op === "attach" &&
+      message.target.type !== "drawing-command-stream"
+    )
+      throw new Error("Native Wren workers require a command-stream drawing target");
+    raw.postMessage(message, [...transfer]);
+  });
+}
+
+/** A macOS bundle's native libraries (`Contents/Resources/native`). */
+function bundleLibraries(): BunPackagedLibraries {
+  const contents = resolve(dirname(process.execPath), "..");
+  return {
+    library: join(contents, "Resources/native/libyore-skia.dylib"),
+    yoga: join(contents, "Resources/native/libyore-yoga.dylib"),
+    sdl: join(contents, "Resources/native/libSDL3.0.dylib"),
+    inodePath: macInodePath,
+  };
+}
+
+/** A single-file macOS executable's native libraries (`build-app.ts
+ *  --single`): Skia, Yoga and SDL are linked into the executable itself. */
+export function linkedLibraries(): BunPackagedLibraries {
+  const self = process.execPath;
+  return { library: self, yoga: self, sdl: self, inodePath: macInodePath };
+}
+
 /** Where a Bun-compiled app's native code is: the macOS bundle's dylibs, or
- *  the executable itself where they are linked into it (iOS). */
+ *  the executable itself where they are linked into it (iOS, single file). */
 export interface BunPackagedLibraries {
   /** The Skia library (windows, the kit, the PDF engine's FFI). */
   readonly library: string;

@@ -1398,8 +1398,8 @@ export class Window extends WindowBody {
           if (exact !== (parsed.shift === sample.shift)) continue;
           if (!chordMatches(parsed, sample)) continue;
           exactMatch ||= exact;
-          // A disabled command leaves its key for whoever is next.
-          if (!command.isEnabled()) continue;
+          // A disabled or hidden command leaves its key for whoever is next.
+          if (!command.isEnabled() || !command.isVisible()) continue;
           return command;
         }
       }

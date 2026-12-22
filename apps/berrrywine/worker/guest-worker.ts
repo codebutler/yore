@@ -26,7 +26,6 @@ interface WorkerScope {
   onmessage: ((e: MessageEvent<unknown>) => void) | null;
   onerror: ((e: ErrorEvent) => void) | null;
   postMessage(msg: { type: "fatal"; message: string }): unknown;
-  readonly location?: unknown;
 }
 
 const rawScope: unknown = self;
@@ -62,25 +61,12 @@ scope.onerror = (e: ErrorEvent) => {
   }
 };
 
-// Bun workers do not expose WorkerGlobalScope.location. Their entrypoint is
-// available as Bun.main; keep the classic browser script free of import.meta
-// so it can still be parsed before the dynamic import below.
-const bun: unknown = Reflect.get(globalThis, "Bun");
-const rawMain =
-  bun !== null && (typeof bun === "object" || typeof bun === "function") && "main" in bun
-    ? bun.main
-    : undefined;
-const nativeMain = typeof rawMain === "string" ? rawMain : undefined;
-const location = scope.location;
-const rawHref =
-  location !== null && typeof location === "object" && "href" in location
-    ? location.href
-    : undefined;
-const href = typeof rawHref === "string" ? rawHref : undefined;
-const workerBase = href ?? (nativeMain ? new URL("file://" + nativeMain).href : null);
-if (!workerBase) throw new Error("Wine worker has no script URL");
-
-import(new URL("./guest-main.ts", workerBase).href)
+// A literal specifier: a classic script may still call import(), and the
+// browser resolves it against this worker's own URL. A packaged desktop
+// compiles guest-main.ts into this worker's entry; an executable compiled
+// ahead of time (iOS) runs no module read from disk, so the computed URL
+// this once was ("/$bunfs/root/guest-main.ts") was refused there.
+import("./guest-main.ts")
   .then((namespace: unknown) => {
     if (
       namespace === null ||

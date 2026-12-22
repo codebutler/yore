@@ -506,7 +506,7 @@ export const SEAMS = [
     seam: "bindPeerConnectionProvider",
     module: "sdk/platform/webrtc-host.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable", "ios-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
     unbound: PROBED,
   },
   {

@@ -15,4 +15,5 @@ export const CodeEditorSignatureParameter = defineValue("CodeEditorSignaturePara
     start: "Where the parameter starts in the signature's label (a string offset).",
     end: "Where the parameter ends in the label (exclusive).",
   },
+  record: { keys: ["start", "end"], required: ["start", "end"] },
 });

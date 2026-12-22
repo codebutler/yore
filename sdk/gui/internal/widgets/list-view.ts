@@ -34,6 +34,7 @@ import { Text } from "./text.ts";
 import { type DesignRows, type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Listeners, subscribed, uncaptured } from "../listeners.ts";
+import { declarePickSource } from "../pick-sources.ts";
 
 export type { IndexRange, ListVirtualOptions } from "./repeater.ts";
 
@@ -308,6 +309,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #value: ListKey | null = null;
   #fillRow: ((request: ListViewRowRequest) => void) | null = null;
   #selectOnPress = false;
+  #ruled = false;
   /** The list took the window's size for a program's rows. */
   #programFace = false;
   /** The text size the list last gave itself (its face). A size the program
@@ -349,6 +351,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     });
     this.onSelectionChange(() => {
       this.#picked();
+    });
+    // A row the user picks opens it: on a phone, the layout shows it.
+    declarePickSource(this, (listener) => {
+      this.#keyChanges.add(() => {
+        listener({ branch: false });
+      });
     });
     this.#setItems(items);
   }
@@ -554,6 +562,8 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     const item = this.#itemAt(index, key);
     const handler = this.#fillRow;
     let end: (() => void) | null = null;
+    // Before the program fills it, so a row's own `rule` wins.
+    if (this.#ruled && row instanceof ListViewRow) row.rule(true);
     if (handler && row instanceof ListViewRow) {
       // The program fills it in a reactive scope of its own, untracked: the
       // list's render must not come to depend on what the program reads.
@@ -648,6 +658,25 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   /** Whether a row is picked when the button goes down on it (`selectOnPress`). */
   isSelectOnPress(): boolean {
     return this.#selectOnPress;
+  }
+
+  /**
+   * Draws a hairline under every row (a row's own `rule` wins): rows that
+   * are several lines tall read as separate items.
+   *
+   * @wren-design
+   */
+  ruled(value = true): this {
+    if (this.#ruled === value) return this;
+    this.#ruled = value;
+    for (const { row } of this.#built.values())
+      if (row instanceof ListViewRow) row.rule(value ? true : null);
+    return this;
+  }
+
+  /** Whether every row draws a hairline under it (`ruled`). */
+  isRuled(): boolean {
+    return this.#ruled;
   }
 
   /** Shows the list's border (the default). Turn it off inside an already

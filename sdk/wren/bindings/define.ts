@@ -477,6 +477,14 @@ export interface TypeParamDesc {
   readonly bound?: string;
 }
 
+/** A value class's record twin, as a run-time check reads it. */
+export interface ValueRecordTwin {
+  /** Every key the record has. */
+  readonly keys: readonly string[];
+  /** The keys a Map must have. */
+  readonly required: readonly string[];
+}
+
 export interface ValueDesc<
   F extends Params = Params,
   A extends Params = Params,
@@ -506,6 +514,10 @@ export interface ValueDesc<
   readonly fields: F;
   /** Inherited fields first, then these. */
   readonly allFields: A;
+  /** The keys of the record named like the class (its twin, T9b), and
+   *  which of them are required: a Map with those keys stands for the value
+   *  where one is declared, so a checked annotation admits it too. */
+  readonly record?: ValueRecordTwin;
   /** Static methods on the value's class the host answers (`Date.now()`):
    *  how code gets a value it cannot build itself. Not inherited. */
   readonly statics: S;
@@ -683,6 +695,7 @@ export function defineValue<
     readonly module?: string;
     readonly docs?: string;
     readonly thread?: "vm";
+    readonly record?: ValueRecordTwin;
   },
 ): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M, SP> & {
   readonly extends: X;
@@ -707,6 +720,7 @@ export function defineValue<
     methods: (spec.methods ?? {}) as M,
     wren: spec.wren ?? "",
     ...(spec.thread ? { thread: spec.thread } : {}),
+    ...(spec.record ? { record: spec.record } : {}),
   };
 }
 

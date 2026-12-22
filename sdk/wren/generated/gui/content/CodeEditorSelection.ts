@@ -20,4 +20,5 @@ export const CodeEditorSelection = defineValue("CodeEditorSelection", {
     col: "The column, from 1.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
+  record: { keys: ["line", "col"], required: ["line", "col"] },
 });

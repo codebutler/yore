@@ -187,6 +187,14 @@ class Refs_ {
     return out.join()
   }
   // A Map literal with some fields converted (a record's handles, values).
+  // A Map a value class's record twin describes: only the record's keys,
+  // and every required one.
+  static admitsRecord_(value, keys, required) {
+    if (!(value is Map)) return false
+    for (key in value.keys) if (!keys.contains(key)) return false
+    for (key in required) if (!value.containsKey(key)) return false
+    return true
+  }
   static record(m, fns) {
     // A generated value standing for the record: its fields, as they cross.
     if (m is Value_) return m.toMap_
@@ -434,6 +442,11 @@ function fnDecoder(params: Params): string {
   if (!types.some(coded)) return "null";
   const items = types.map((ty, i) => decode(`a[${String(i)}]`, ty));
   return `Fn.new {|a| [${items.join(", ")}] }`;
+}
+
+/** A Wren list literal of strings. */
+function wrenList(items: readonly string[]): string {
+  return `[${items.map(wrenString).join(", ")}]`;
 }
 
 export function wrenString(text: string): string {
@@ -1112,6 +1125,12 @@ function valueSource(v: ValueDesc): string {
     lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, self, false, local));
   for (const [name, m] of Object.entries(v.methods))
     lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, self, false, local));
+  // A record twin's Map stands for the value: a checked annotation naming
+  // the class admits it (the fork's Class.admits).
+  if (v.record)
+    lines.push(
+      `  static admits(value) { value is ${v.name} || Refs_.admitsRecord_(value, ${wrenList(v.record.keys)}, ${wrenList(v.record.required)}) }`,
+    );
   if (!v.extends && !Object.hasOwn(v.props, "toString"))
     lines.push(`  toString { "%(type.name)%(JSON_.stringify(toMap_))" }`);
   // A value is its fields: two are equal when their fields are.

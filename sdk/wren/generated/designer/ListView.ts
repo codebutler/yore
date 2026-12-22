@@ -234,6 +234,16 @@ export const ListViewDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "ruled",
+      label: "Ruled",
+      description:
+        "Draws a hairline under every row (a row's own `rule` wins): rows that are several lines tall read as separate items.",
+      kind: "boolean",
+      setter: "ruled",
+      reader: "isRuled",
+      default: false,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

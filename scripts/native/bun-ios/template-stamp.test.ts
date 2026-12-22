@@ -129,11 +129,11 @@ test("a Simulator template is refused for a device build", () => {
 
 test("every module left out of the stamp is one an iOS template never compiles", () => {
   // lib.rs gates each on macOS or on a feature build-natives.sh's iOS build
-  // (`--features input,skia`) does not enable; the binaries need `probes`.
+  // (`--features input,skia,rtc`) does not enable; the binaries need `probes`.
   const crate = join(import.meta.dir, "../../../sdk/platform/native/yore-native");
   const lib = readFileSync(join(crate, "src/lib.rs"), "utf8");
   const natives = readFileSync(join(import.meta.dir, "build-natives.sh"), "utf8");
-  expect(natives).toContain("--no-default-features --features input,skia ");
+  expect(natives).toContain("--no-default-features --features input,skia,rtc ");
   for (const module of MACOS_ONLY_MODULES) {
     if (module === "src/bin") {
       const cargo = readFileSync(join(crate, "Cargo.toml"), "utf8");
@@ -147,7 +147,7 @@ test("every module left out of the stamp is one an iOS template never compiles",
     expect(gate, `lib.rs declares ${name} behind a cfg`).not.toBeNull();
     const cfg = gate?.[1] ?? "";
     const macOnly = /target_os = "macos"/.test(cfg) && !/any\([^)]*target_os = "ios"/.test(cfg);
-    const offFeature = /^feature = "(?:rtc|pdfkit|webgl|probes)"$/.test(cfg.trim());
+    const offFeature = /^feature = "(?:pdfkit|webgl|probes)"$/.test(cfg.trim());
     expect(macOnly || offFeature, `${name} is gated off iOS: ${cfg}`).toBe(true);
   }
 });

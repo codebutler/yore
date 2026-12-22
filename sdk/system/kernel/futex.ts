@@ -691,6 +691,26 @@ export class SyncVfsClient {
     return this._v.capacity;
   }
 
+  /** The last round as this side saw it: how many wakes came before the
+   *  servicer's answer, and the reply. For a debug trace to print when a
+   *  reply does not decode. */
+  lastRound: { op: number; earlyWakes: number; status: number; bytes: Uint8Array } | null = null;
+
+  /** Parks until the servicer hands the turn back, and returns how many wakes
+   *  came before it did. `Atomics.wait` returns on any notify of the slot, and
+   *  on iOS it returned "ok" with the turn still the servicer's; reading the
+   *  reply then reads this side's own request (Executor's System Folder stat
+   *  parsed "/home/web_user/…" as JSON, and the guest crashed or lost its
+   *  System file). So the turn, not the wake, says the reply is there. */
+  _awaitServicer(): number {
+    let early = -1;
+    do {
+      Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+      early++;
+    } while (Atomics.load(this._v.ctrl, I_TURN) === TURN_SERVICER);
+    return early;
+  }
+
   /** One synchronous request/response round-trip. */
   _round(
     op: number,
@@ -700,8 +720,9 @@ export class SyncVfsClient {
     encodeRequest(this._v, op, args);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    const earlyWakes = this._awaitServicer();
     const res = decodeResponse(this._v);
+    this.lastRound = { op, earlyWakes, status: res.status, bytes: res.bytes };
     if (res.status !== 0) {
       throw new VfsError((ERRNO_NAME[res.status] as keyof typeof ERRNO | undefined) ?? "EIO", path);
     }
@@ -727,16 +748,22 @@ export class SyncVfsClient {
     return bytes;
   }
 
+  /** Writes all of `bytes` at `offset`, in as many rounds as it takes: each
+   *  round carries the path and a slice of the data in the same region. */
   write(path: string, offset: number, bytes: Uint8Array) {
-    if (bytes.length > this.capacity) {
-      // The Fd layer chunks writes under capacity; guard anyway.
-      throw new VfsError("EMSGSIZE", path);
+    const room = this.capacity - enc.encode(path).length;
+    if (room < 1) throw new VfsError("EMSGSIZE", path);
+    if (bytes.length <= room)
+      return this._round(OP.WRITE, { path, offset, argLen: bytes.length, data: bytes }, path).wrote;
+    let wrote = 0;
+    for (let at = 0; at < bytes.length; at += room) {
+      const data = bytes.subarray(at, Math.min(at + room, bytes.length));
+      wrote += this._round(
+        OP.WRITE,
+        { path, offset: offset + at, argLen: data.length, data },
+        path,
+      ).wrote;
     }
-    const { wrote } = this._round(
-      OP.WRITE,
-      { path, offset, argLen: bytes.length, data: bytes },
-      path,
-    );
     return wrote;
   }
 
@@ -790,7 +817,7 @@ export class SyncVfsClient {
     encodeRequest(this._v, OP.POLL_STDIN, { argLen: 0 });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     return decodeResponse(this._v).wrote;
   }
 
@@ -805,7 +832,7 @@ export class SyncVfsClient {
     encodeRequest(this._v, OP.GET_WINSIZE, { argLen: 0 });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     return decodeResponse(this._v).wrote;
   }
 
@@ -819,7 +846,7 @@ export class SyncVfsClient {
     encodeRequest(this._v, OP.TTY_MODE, { argLen: lflag });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
   }
 
   /**
@@ -833,7 +860,7 @@ export class SyncVfsClient {
     encodeRequest(this._v, OP.POLL_STDIN_MS, { argLen: ms });
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     return decodeResponse(this._v).wrote;
   }
 
@@ -849,7 +876,7 @@ export class SyncVfsClient {
     encodeSpawn(this._v, argbufBytes, argc);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     const res = decodeResponse(this._v);
     if (res.status !== 0) {
       // Servicer reported an error (e.g. runner unavailable); treat as command-not-found
@@ -870,7 +897,7 @@ export class SyncVfsClient {
     encodeSpawnPipeline(this._v, pipelineBuf, nstages);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     const res = decodeResponse(this._v);
     if (res.status !== 0) {
       return 127;
@@ -891,7 +918,7 @@ export class SyncVfsClient {
     encodeSpawnRedirect(this._v, buf, argc, nredirs);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     const res = decodeResponse(this._v);
     if (res.status !== 0) return 127;
     return decodeSpawnResult(this._v);
@@ -913,7 +940,7 @@ export class SyncVfsClient {
     encodeSpawnCapture(this._v, argbufBytes, argc);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     if (control(this._v, I_STATUS) !== 0) return { error: true };
     const capturedBytes = control(this._v, I_WROTE);
     // Return a view into the SAB data region (caller must copy immediately
@@ -949,7 +976,7 @@ export class SyncVfsClient {
     this._v.ctrl[I_REQ_LEN] = bytes.length;
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     return decodeResponse(this._v).wrote;
   }
 
@@ -965,7 +992,7 @@ export class SyncVfsClient {
     encodeFork(this._v, OP.FORK_RUN, blockBytes, bg);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     const res = decodeResponse(this._v);
     if (res.status !== 0) return -1;
     return decodeSpawnResult(this._v);
@@ -983,7 +1010,7 @@ export class SyncVfsClient {
     encodeFork(this._v, OP.FORK_CAPTURE, blockBytes, 0);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     if (control(this._v, I_STATUS) !== 0) return { error: true };
     const capturedBytes = control(this._v, I_WROTE);
     return {
@@ -1005,7 +1032,7 @@ export class SyncVfsClient {
     encodeFork(this._v, OP.FORK_PIPELINE, buf, bg);
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
     const res = decodeResponse(this._v);
     if (res.status !== 0) return -1;
     return decodeSpawnResult(this._v);
@@ -1019,7 +1046,7 @@ export class SyncVfsClient {
   private _netRound(): void {
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
-    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._awaitServicer();
   }
 
   /** connect(fd, host, port) → 0 on success, or a negative errno. */

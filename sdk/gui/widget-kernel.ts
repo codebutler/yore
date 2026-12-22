@@ -79,7 +79,7 @@ import {
   type RootKeyRoute,
 } from "./internal/input-routing-scope.ts";
 import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
-import { resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
+import { effectiveMode, resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
 import {
   placementAxis,
   projectAxis,
@@ -1163,8 +1163,13 @@ export class WidgetNode {
   protected sizing(value: WidgetSizing): this {
     this.#sizing = { ...this.#sizing, ...value };
     this.#resolveSizing();
-    // A child that Fills an axis this box now Hugs Hugs too.
-    for (const child of this.childNodes) child.#resolveSizing();
+    // A child that Fills an axis this box now Hugs Hugs too, and whether a
+    // child's size comes from outside (its children's `containerSized`)
+    // follows this box's sizing.
+    for (const child of this.childNodes) {
+      child.#resolveSizing();
+      for (const grandchild of child.childNodes) grandchild.#resolveSizing();
+    }
     return this;
   }
 
@@ -1311,12 +1316,33 @@ export class WidgetNode {
     const parent = this.parent;
     if (!parent) return { container: "block", ...scrolls };
     const { mode, align } = parent.state.layout;
+    const sized = parent.#sizedFromOutside();
     return {
       ...scrolls,
       container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
+      ...(sized ? { containerSized: sized } : {}),
     };
+  }
+
+  /** The axes on which this box's size comes from outside it: its sizing
+   *  is Fixed, or Fill while its own container does not Hug that axis
+   *  (`SizingContext.containerSized`). Null when it has no sizing. */
+  #sizedFromOutside(): { width: boolean; height: boolean } | null {
+    const own = this.#sizing;
+    if (!own) return null;
+    const outer = this.parent ? this.parent.#sizing : null;
+    const sized = (axis: "width" | "height"): boolean => {
+      const value = own[axis];
+      if (!value) return false;
+      const context: SizingContext = {
+        container: "block",
+        ...(outer ? { containerSizing: outer } : {}),
+      };
+      return effectiveMode(value, axis, context) !== "hug";
+    };
+    return { width: sized("width"), height: sized("height") };
   }
 
   /**
@@ -2003,7 +2029,11 @@ export class WidgetNode {
     if (at === this.childNodes.length) this.childNodes.push(child);
     else this.childNodes.splice(at, 0, child);
     child.parent = this;
-    if (oldParent !== this) child.#resolveSizing();
+    if (oldParent !== this) {
+      child.#resolveSizing();
+      // Whether the child is sized from outside depends on this box.
+      if (child.#sizing) for (const grandchild of child.childNodes) grandchild.#resolveSizing();
+    }
 
     if (oldParent !== this) bumpAttachmentGeneration(child);
 

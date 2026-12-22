@@ -26,7 +26,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
-import { activeWindowGroup, workingArea } from "../../sdk/system/windows/state.ts";
+import { activeWindowGroup, TOPIC_EDGE, workingArea } from "../../sdk/system/windows/state.ts";
+import { on as onBus } from "../../sdk/system/bus.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../sdk/system/environment/host.ts";
@@ -189,6 +190,8 @@ export interface CompositorOpts {
   group: string;
   appLabel: string;
   appIcon: string;
+  /** Told the title of each guest window as it is mounted (boot timing). */
+  onWindowMounted?: (title: string) => void;
 }
 
 // Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
@@ -294,6 +297,23 @@ export function createRootlessCompositor(
   const ringW = ringByte >> 2;
 
   const views = new Map<number, GuestView>();
+  // Where the Mac screen's (0, 0) sits on the desktop: the working area's
+  // top-left. The guest screen is sized to the working area, so it starts
+  // there too, below whatever reserves the top or left edge (a taskbar
+  // docked there, the iOS status bar). Guest global coordinates are this
+  // offset from desktop coordinates; everything placed on the desktop or
+  // read from it adds or subtracts it.
+  const screenOrigin = { x: 0, y: 0 };
+  const readScreenOrigin = (): boolean => {
+    const wa = workingArea();
+    const x = Math.max(0, wa.left);
+    const y = Math.max(0, wa.top);
+    if (x === screenOrigin.x && y === screenOrigin.y) return false;
+    screenOrigin.x = x;
+    screenOrigin.y = y;
+    return true;
+  };
+  readScreenOrigin();
   let raf = 0;
   let disposed = false;
   const isDisposed = (): boolean => disposed;
@@ -456,6 +476,7 @@ export function createRootlessCompositor(
   }
 
   function mountView(hwnd: number, title: string, w: number, h: number, shell: boolean): GuestView {
+    opts.onWindowMounted?.(title);
     const view: GuestView = {
       hwnd,
       window: null,
@@ -634,7 +655,7 @@ export function createRootlessCompositor(
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
-    window.setGeometry({ left: vis.x, top: vis.y });
+    window.setGeometry({ left: vis.x + screenOrigin.x, top: vis.y + screenOrigin.y });
     if (view.canvas) {
       view.canvas.left(-view.cropLeft).top(-view.cropTop);
     }
@@ -818,7 +839,7 @@ export function createRootlessCompositor(
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
       // Raster app icons ride `data-icon-img`; a px-* class rides `icon`.
       st.window?.appearance(appIcon.startsWith("px-") ? { icon: appIcon } : { iconImage: appIcon });
-      st.window?.setGeometry({ left: 0, top: 0 });
+      st.window?.setGeometry({ left: screenOrigin.x, top: screenOrigin.y });
       if (st.canvas) {
         // Same click-to-raise/keyboard wiring as a content window, over a
         // hand-shaped GuestView carrying only what wireInput reads.
@@ -918,7 +939,12 @@ export function createRootlessCompositor(
     const inputOf = { down: IN_DOWN, move: IN_MOVE, up: IN_UP } as const;
     host.onPointer((p) => {
       if (p.phase !== "down" && p.phase !== "move" && p.phase !== "up") return;
-      pushInput(inputOf[p.phase], Math.round(p.clientX), Math.round(p.clientY), 0);
+      pushInput(
+        inputOf[p.phase],
+        Math.round(p.clientX - screenOrigin.x),
+        Math.round(p.clientY - screenOrigin.y),
+        0,
+      );
       return { type: "prevent-default" };
     });
     host.onRightClick(() => ({ type: "prevent-default" }));
@@ -965,7 +991,12 @@ export function createRootlessCompositor(
         if (c) c.canvas.dispose();
         const canvas = new Canvas();
         canvas.backing(w, h);
-        canvas.absolute().left(l).top(t).w(w).h(h);
+        canvas
+          .absolute()
+          .left(l + screenOrigin.x)
+          .top(t + screenOrigin.y)
+          .w(w)
+          .h(h);
         overlay.host.child(canvas);
         c = { canvas, l, t, w, h };
         overlay.canvases[i] = c;
@@ -1023,8 +1054,8 @@ export function createRootlessCompositor(
     if (rect === lastGrowRect) return;
     lastGrowRect = rect;
     growOutline
-      .left(l)
-      .top(t)
+      .left(l + screenOrigin.x)
+      .top(t + screenOrigin.y)
       .w(r - l)
       .h(b - t);
     if (rootlessDebug) console.log("[executor-rootless] grow-preview", { hwnd, l, t, r, b });
@@ -1079,10 +1110,19 @@ export function createRootlessCompositor(
   // filling it as the window resizes.
 
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  // The working area moved (a taskbar re-docked, a safe area changed):
+  // the strip, the content windows and the open menus follow the screen.
+  const placeAll = (): void => {
+    strip?.window?.setGeometry({ left: screenOrigin.x, top: screenOrigin.y });
+    for (const view of views.values()) positionView(view);
+    dropOverlay();
+    dropGrowOutline();
+  };
   const onDesktopResize = (): void => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (disposed) return;
+      if (readScreenOrigin()) placeAll();
       const U = u32();
       const curW = wordAt(U, tableW + H_SCREENW) | 0;
       const curH = wordAt(U, tableW + H_SCREENH) | 0;
@@ -1233,8 +1273,8 @@ export function createRootlessCompositor(
         const sw = frame.width;
         const sh = frame.height;
         if (
-          Math.abs(frame.left - vis.x) > 0.5 ||
-          Math.abs(frame.top - vis.y) > 0.5 ||
+          Math.abs(frame.left - (vis.x + screenOrigin.x)) > 0.5 ||
+          Math.abs(frame.top - (vis.y + screenOrigin.y)) > 0.5 ||
           Math.abs(sw - vis.w) > 4 ||
           Math.abs(sh - vis.h) > 4
         ) {
@@ -1321,7 +1361,12 @@ export function createRootlessCompositor(
   return {
     start() {
       if (!raf && !disposed) raf = requestFrame(tick);
-      disposeResize = onWindowResize(onDesktopResize);
+      const stopResize = onWindowResize(onDesktopResize);
+      const stopEdge = onBus(TOPIC_EDGE, onDesktopResize);
+      disposeResize = () => {
+        stopResize();
+        stopEdge();
+      };
       // Rootless windows are renderer-backed surfaces. Their host semantic
       // window owns browser focus after activation, so a canvas-local key
       // listener is not a reliable route. Forward global transitions only

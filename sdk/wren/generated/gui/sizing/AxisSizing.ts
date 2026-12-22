@@ -24,4 +24,5 @@ export const AxisSizing = defineValue("AxisSizing", {
     max: "The largest size, in pixels.",
     share: "A Fill child's share of the free space (2 takes twice what 1 takes).",
   },
+  record: { keys: ["mode", "size", "min", "max", "share"], required: ["mode"] },
 });

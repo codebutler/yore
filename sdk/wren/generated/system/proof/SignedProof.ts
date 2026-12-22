@@ -15,4 +15,8 @@ export const SignedProof = defineValue("SignedProof", {
     payload: "Encoded original payload bytes.",
     signature: "Encoded BIP-340 signature.",
   },
+  record: {
+    keys: ["protected", "payload", "signature"],
+    required: ["protected", "payload", "signature"],
+  },
 });

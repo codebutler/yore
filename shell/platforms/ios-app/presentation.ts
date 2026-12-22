@@ -76,7 +76,7 @@ import { unavailable } from "../unavailable.ts";
 import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
-import type { RawInputSample } from "../../../sdk/platform/input.ts";
+import { desktopPointerActionService, type RawInputSample } from "../../../sdk/platform/input.ts";
 import { createIosInput } from "./input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
@@ -433,6 +433,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
         assets: run.assets,
         scheduler,
         keyboard: { push: keyboard.push, pushRoute: keyboard.pushRoute },
+        pointerAction: desktopPointerActionService(),
         fonts: {
           ready(roles) {
             return promiseFrom(() => {

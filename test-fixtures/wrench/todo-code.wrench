@@ -13,7 +13,8 @@ modules:
       // given a formula (a Computed) follows it, and a Checkbox linked to a
       // Todo's done cell writes it back when ticked. Todo is the project's
       // Record (the Explorer's Records folder): its text and done are cells.
-      import "gui/toolkit" for Window, Box, Input, Button, Checkbox, Text, Spacer
+      import "gui/toolkit" for Window, Box, Input, Button, Checkbox, Text
+      import "gui/layout" for Spacer
       import "std/signal" for Signal
 
       class Main {

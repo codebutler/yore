@@ -22,4 +22,5 @@ export const CodeEditorHighlight = defineValue("CodeEditorHighlight", {
     endCol: "The 1-based column it ends before.",
     kind: "Whether it is the declaration, a write or a read.",
   },
+  record: { keys: ["line", "col", "endCol", "kind"], required: ["line", "col", "endCol", "kind"] },
 });

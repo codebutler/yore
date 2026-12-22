@@ -271,7 +271,8 @@ describe("keyed slots", () => {
 
 describe("containers made in code", () => {
   test("a SplitView or ListDetail takes controls in its panes, a TabbedPane in its pages", async () => {
-    const code = `import "gui/toolkit" for Button, SplitView, ListDetail, TabbedPane, Window
+    const code = `import "gui/toolkit" for Button, Window
+import "gui/layout" for SplitView, ListDetail, TabbedPane
 class Window1 is Window {
   Window_Load() {
     var split = SplitView.new()

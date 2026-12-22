@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const TabbedPaneChangeEvent = defineValue("TabbedPaneChangeEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.TabbedPaneChangeEvent",
+  module: "gui/layout",
+  wire: "gui/layout.TabbedPaneChangeEvent",
   description: "What a TabbedPane's Change event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "TabbedPane" }],

@@ -304,6 +304,9 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** A value class's record twin (a record of its name, T9b): its keys and
+   *  the required ones. Set while the records are checked. */
+  readonly twinRecord?: { readonly keys: readonly string[]; readonly required: readonly string[] };
   /** Type parameters (`PressSample(of T as Widget)`): the editor's, never
    *  the wire's. */
   readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];

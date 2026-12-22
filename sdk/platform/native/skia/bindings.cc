@@ -1616,14 +1616,102 @@ struct RustSurface : Surface {
 #include "include/core/SkMilestone.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#include <objc/message.h>
+#include <objc/runtime.h>
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <memory>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
+extern "C" void *objc_autoreleasePoolPush(void);
+extern "C" void objc_autoreleasePoolPop(void *pool);
+
 namespace {
+
+// --- Warming the OS's Metal cache at launch (#2927) --------------------------
+//
+// The idle precompile below runs only once the loop is idle, and a launch has
+// no idle time before its first frames: they compiled every program cold (the
+// iPad Simulator's first frame took 854 ms). Metal keeps what it compiles per
+// executable, keyed by the source and the pipeline description, so a compile
+// any thread made answers the same compile on another at once. So at launch,
+// background threads each make a Ganesh context of their own on the app's
+// device and precompile the stored programs into it, as the idle step does
+// (the MSL libraries, then the pipeline build that Ganesh starts and does not
+// wait for). Those contexts are thrown away; Metal's cache is what they
+// leave. They work while the launch runs JavaScript and lays out, so the app's
+// own context meets warm compiles in its first frames, whatever loop runs it
+// (#2928). A context is never shared across threads: each thread has its own.
+//
+// The records go in the order the file holds them, which is the order a
+// previous run first drew with them, so the first frame's programs are warmed
+// first. `YORE_SKIA_PROGRAM_WARM=<threads>` sets the thread count (0 turns
+// the warm-up off); `YORE_SKIA_PROGRAM_CACHE_DEBUG=1` logs it.
+//
+// Measured on standalone Glyphs (M-series Mac, OS Metal cache cleared, the
+// program file kept): the first frame's submit fell from ~400-450 ms to
+// ~18 ms with four threads (~180-240 ms with one), and the scroll stalls
+// #2928 reported (submits of 90-110 ms) went away.
+
+// Wall-clock milliseconds, to line debug lines up with the launch trace's
+// `wallMs` (YORE_NATIVE_LAUNCH_TRACE).
+double wallMs() {
+  return std::chrono::duration<double, std::milli>(
+             std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
+struct WarmJob {
+  std::vector<std::pair<sk_sp<SkData>, sk_sp<SkData>>> records;
+  std::atomic<size_t> next{0};
+  std::atomic<size_t> warmed{0};
+  std::atomic<int> running{0};
+  std::atomic<bool> cancelled{false};
+  std::chrono::steady_clock::time_point start;
+  bool debug = false;
+};
+
+// `[device newCommandQueue]` (+1), from C++.
+void *newCommandQueue(void *device) {
+  using Send = void *(*)(void *, SEL);
+  return reinterpret_cast<Send>(objc_msgSend)(device, sel_registerName("newCommandQueue"));
+}
+
+void warmPrograms(std::shared_ptr<WarmJob> job, void *device, int thread) {
+  // `device` is retained for this thread; the backend context releases it.
+  GrMtlBackendContext backend;
+  backend.fDevice.reset(device);
+  backend.fQueue.reset(newCommandQueue(device));
+  size_t mine = 0;
+  if (backend.fQueue) {
+    sk_sp<GrDirectContext> ctx = GrDirectContexts::MakeMetal(backend);
+    while (ctx && !job->cancelled.load(std::memory_order_acquire)) {
+      size_t index = job->next.fetch_add(1, std::memory_order_acq_rel);
+      if (index >= job->records.size()) break;
+      void *pool = objc_autoreleasePoolPush();
+      ctx->precompileShader(*job->records[index].first, *job->records[index].second);
+      objc_autoreleasePoolPop(pool);
+      job->warmed.fetch_add(1, std::memory_order_acq_rel);
+      mine++;
+    }
+    if (ctx) ctx->releaseResourcesAndAbandonContext();
+  }
+  bool last = job->running.fetch_sub(1, std::memory_order_acq_rel) == 1;
+  if (job->debug) {
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                          job->start)
+                    .count();
+    fprintf(stderr,
+            "[skia-programs] warm thread %d: %zu programs, done at %.1f ms%s (wall %.0f)\n",
+            thread, mine, ms, last ? " (the last)" : "", wallMs());
+  }
+}
 
 class ProgramCache final : public GrContextOptions::PersistentCache {
  public:
@@ -1640,9 +1728,49 @@ class ProgramCache final : public GrContextOptions::PersistentCache {
     read();
   }
 
+  ~ProgramCache() override {
+    if (warm_) warm_->cancelled.store(true, std::memory_order_release);
+  }
+
+  /** Starts warming Metal's cache with the stored programs on background
+   *  threads (see WarmJob), each with a context of its own on `device`. */
+  void warm(const void *device) {
+    if (pending_.empty() || !device) return;
+    unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+    int threads = static_cast<int>(std::clamp(cores / 2, 1u, 4u));
+    if (const char *value = getenv("YORE_SKIA_PROGRAM_WARM")) threads = atoi(value);
+    threads = std::min(threads, static_cast<int>(pending_.size()));
+    if (threads <= 0) return;
+    auto job = std::make_shared<WarmJob>();
+    job->records.assign(pending_.begin(), pending_.end());
+    job->start = std::chrono::steady_clock::now();
+    job->debug = debug_;
+    job->running.store(threads, std::memory_order_release);
+    for (int i = 0; i < threads; i++) {
+      // Each thread's context holds the device; the thread outlives nothing
+      // of this cache's but the job it shares.
+      void *retained = const_cast<void *>(SkCFSafeRetain(device));
+      std::thread(warmPrograms, job, retained, i).detach();
+    }
+    warm_ = job;
+    if (debug_)
+      fprintf(stderr, "[skia-programs] warming %zu programs on %d threads (wall %.0f)\n",
+              job->records.size(), threads, wallMs());
+  }
+
+  // Skia asks only when a frame needs a program its context has not
+  // compiled: a hit is a stored program compiled inside that frame.
   sk_sp<SkData> load(const SkData &key) override {
     auto it = entries_.find(keyString(key));
-    return it == entries_.end() ? nullptr : it->second;
+    if (it == entries_.end()) return nullptr;
+    if (debug_) {
+      loaded_++;
+      size_t warmed = warm_ ? warm_->warmed.load(std::memory_order_acquire) : 0;
+      fprintf(stderr,
+              "[skia-programs] a frame compiled stored program %zu (warmed %zu, wall %.0f)\n",
+              loaded_, warmed, wallMs());
+    }
+    return it->second;
   }
 
   void store(const SkData &key, const SkData &data, const SkString &description) override {
@@ -1663,6 +1791,10 @@ class ProgramCache final : public GrContextOptions::PersistentCache {
    *  are left. */
   int precompile(GrDirectContext *ctx, double budgetMs) {
     if (pending_.empty()) return 0;
+    // While the warm-up threads compile, this would only compile the same
+    // programs again on the main thread: the idle step waits for them, and
+    // then costs little.
+    if (warm_ && warm_->running.load(std::memory_order_acquire) > 0) return 0;
     auto start = std::chrono::steady_clock::now();
     size_t done = 0;
     while (!pending_.empty()) {
@@ -1782,6 +1914,8 @@ class ProgramCache final : public GrContextOptions::PersistentCache {
   size_t stored_ = 0;
   std::unordered_map<std::string, sk_sp<SkData>> entries_;
   std::deque<std::pair<sk_sp<SkData>, sk_sp<SkData>>> pending_;
+  std::shared_ptr<WarmJob> warm_;
+  size_t loaded_ = 0;
 };
 
 // Each context's cache, deleted when Skia destroys the context.
@@ -1892,7 +2026,10 @@ void *yore_skia_mtl_context_create(const void *mtlDevice, const void *mtlQueue,
     if (!ctx) delete cache;
     require(bool(ctx), "Skia Metal unavailable");
     ctx->setResourceCacheLimit(256 * 1024 * 1024);
-    if (cache) programCaches[ctx.get()] = cache;
+    if (cache) {
+      programCaches[ctx.get()] = cache;
+      cache->warm(mtlDevice);
+    }
     return static_cast<void *>(ctx.release());
   });
 }

@@ -177,6 +177,32 @@ test("a vendored module the app names by URL is staged as data, unless a worker 
   );
 });
 
+test("a vendored engine the app imports as code is read: the workers it starts and the files it names", async () => {
+  // Emscripten's glue names itself and its wasm without "./"; a pthread is
+  // the glue started again as a module worker.
+  const root = await fixture("vendored-code", {
+    "apps/probe/main.ts": 'export const load = () => import("../../vendor/engine/engine.mjs");\n',
+    "vendor/engine/engine.mjs": [
+      "export default async function create() {",
+      '  const wasm = new URL("engine.wasm", import.meta.url).href;',
+      '  const pthread = new Worker(new URL("engine.mjs", import.meta.url), { type: "module" });',
+      "  // A name tried in case another is missing (ghostty's fallback), and a",
+      "  // start the build cannot read, are the engine's own business.",
+      '  const fallback = new URL("../gone.wasm", import.meta.url).href;',
+      "  const other = (url) => new Worker(url);",
+      "  return { wasm, fallback, pthread, other };",
+      "}",
+      "",
+    ].join("\n"),
+    "vendor/engine/engine.wasm": "\0asm",
+  });
+  expect(packagedWorkers(["apps/probe/main.ts"], [], root)).toEqual({
+    programs: ["vendor/engine/engine.mjs"],
+    files: ["vendor/engine/engine.wasm"],
+    folders: [],
+  });
+});
+
 test("the renderer's workers, started by a factory its binder is handed, are carried", () => {
   // bindRendererWebWorkers(create) starts them as create(new URL(…)): before
   // a parameter's call was read, an app reaching it carried none of them.
@@ -423,3 +449,28 @@ test("a packaged app speaks with MacinTalk: its synthesis worker reads the voice
   expect(spoken.length / spoken.rate).toBeGreaterThan(1);
   expect(spoken.peak).toBeGreaterThan(0.05);
 }, 180_000);
+
+test("a bundled worker carries no path of the build machine's checkout", async () => {
+  // A CommonJS module's __dirname and __filename (canvaskit.cjs's shim) are
+  // otherwise written into the bundle as the checkout's absolute path.
+  const root = await fixture("dirname", {
+    "lib/where.cjs": "module.exports = { dir: __dirname, file: __filename };\n",
+    "apps/where/worker.ts": 'import where from "../../lib/where.cjs";\nself.postMessage(where);\n',
+  });
+  const source = join(root, "build");
+  await mkdir(source, { recursive: true });
+  const entries = await bundleBunModuleWorkers(
+    source,
+    new Map([["apps/where/worker.ts", "where-worker.mjs"]]),
+    root,
+  );
+  // The bundler's module path comments are not code: compiling the worker
+  // into the executable drops them.
+  expect(entries).toHaveLength(1);
+  const code = (await Bun.file(entries.join("")).text())
+    .split("\n")
+    .filter((line) => !line.startsWith("// "))
+    .join("\n");
+  expect(code).not.toContain(root);
+  expect(code).toContain("/$bunfs/root");
+});

@@ -274,6 +274,13 @@ const COMMAND_SPECS = (shortcutNote: string | null): PropertySection[] => [
         description: "A disabled command is greyed and its shortcut does nothing.",
       },
       {
+        key: "visible",
+        label: "Visible",
+        kind: "boolean",
+        description:
+          "A hidden command is left out of the palette, the toolbar and every menu, and its shortcut does nothing. Bind it to show a command only where it applies.",
+      },
+      {
         key: "handler",
         label: "Handler",
         kind: "text",
@@ -847,6 +854,7 @@ export function buildCommandsEditor(
         toggle: c.toggle,
         checked: c.checked,
         enabled: c.enabled,
+        visible: c.visible,
         handler: c.handler ?? "",
         tag: c.tag,
       };

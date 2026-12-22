@@ -92,6 +92,7 @@ export class Command {
   readonly #tooltip = signal<string | null>(null);
   readonly #chords = signal<readonly string[]>([]);
   readonly #enabled = signal(true);
+  readonly #visible = signal(true);
   readonly #checked = signal<boolean | null>(null);
   readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
@@ -99,6 +100,7 @@ export class Command {
   #tag: JsonValue = null;
   // The effects that follow a bound signal; binding again replaces them.
   #enabledBinding: Dispose | null = null;
+  #visibleBinding: Dispose | null = null;
   #checkedBinding: Dispose | null = null;
   #labelBinding: Dispose | null = null;
   #iconBinding: Dispose | null = null;
@@ -236,6 +238,36 @@ export class Command {
     return this;
   }
 
+  /**
+   * Offers the command, or leaves it out where it does not apply: a hidden
+   * command is in no palette, menu or toolbar, and its keys and `run` do
+   * nothing (a disabled one is shown greyed).
+   *
+   * @example
+   * ```wren
+   * import "gui/commands" for Command
+   * var delete = Command.new("delete", "Delete").visible(false)
+   * delete.onRun {|e| System.print("deleted") }
+   * System.print(delete.run()) //> false
+   * ```
+   */
+  visible(value: boolean): this {
+    this.#visible.set(value);
+    return this;
+  }
+
+  /** Whether the command is offered. */
+  isVisible(): boolean {
+    return this.#visible.get();
+  }
+
+  /** `visible()` that follows a signal; binding again replaces the earlier signal. */
+  bindVisible(value: ReadSignal<boolean>): this {
+    this.#visibleBinding?.();
+    this.#visibleBinding = effect(() => this.visible(value.get()));
+    return this;
+  }
+
   /** Marks the command on or off, as a toggle; null makes it no toggle. */
   checked(value: boolean | null): this {
     this.#checked.set(value);
@@ -325,10 +357,10 @@ export class Command {
     return this;
   }
 
-  /** Runs the command; false when it is disabled or nothing handles it. */
+  /** Runs the command; false when it is disabled, hidden or nothing handles it. */
   run(): boolean {
     return untrack(() => {
-      if (!this.#enabled.get() || this.#handlers.size === 0) return false;
+      if (!this.#enabled.get() || !this.#visible.get() || this.#handlers.size === 0) return false;
       const event: CommandRunEvent = { command: this };
       const owner = commandCompletionOwner(this);
       const admitted = new Set<Promise<unknown>>();
@@ -395,6 +427,7 @@ export class Command {
       row.icon(this.#icon.get());
       row.shortcutHint(this.shortcutHint());
       row.enabled(this.#enabled.get());
+      row.visible(this.#visible.get());
       // A radio row draws its dot on or off; a check row (no indicator) a
       // check mark only while it is on.
       row.indicator(this.#indicator.get() === "radio" ? "radio" : null);
@@ -466,6 +499,7 @@ export class Command {
     );
     button.own(effect(() => void button.pressed(this.#checked.get() === true)));
     button.own(effect(() => void button.enabled(this.#enabled.get())));
+    button.own(effect(() => void button.hidden(!this.#visible.get())));
     if (submenu instanceof Menu) button.menu(submenu);
     else if (submenu) button.menu(new Menu().replaceItems(submenu.map((c) => c.menuItem())));
     else button.onClick(() => this.#runForSurface());

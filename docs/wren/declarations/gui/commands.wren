@@ -50,6 +50,16 @@ class Command {
   // Lets the command run, or greys it out.
   enabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Offers the command, or leaves it out where it does not apply: a hidden
+  // command is in no palette, menu or toolbar, and its keys and `run` do
+  // nothing (a disabled one is shown greyed).
+  visible as Bool
+
+  // Offers the command, or leaves it out where it does not apply: a hidden
+  // command is in no palette, menu or toolbar, and its keys and `run` do
+  // nothing (a disabled one is shown greyed).
+  visible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
   // Marks the command on or off, as a toggle; null makes it no toggle.
   checked as Bool or Null
 
@@ -152,6 +162,18 @@ class Command {
   // signal.
   bindEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Command
 
+  // Offers the command, or leaves it out where it does not apply: a hidden
+  // command is in no palette, menu or toolbar, and its keys and `run` do
+  // nothing (a disabled one is shown greyed).
+  visible(value as Bool) as Command
+
+  // Whether the command is offered.
+  isVisible() as Bool
+
+  // `visible()` that follows a signal; binding again replaces the earlier
+  // signal.
+  bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Command
+
   // Marks the command on or off, as a toggle; null makes it no toggle.
   checked() as Command
 
@@ -195,7 +217,8 @@ class Command {
   // The value kept with `tag`, or null.
   getTag() as Any
 
-  // Runs the command; false when it is disabled or nothing handles it.
+  // Runs the command; false when it is disabled, hidden or nothing handles
+  // it.
   run() as Bool
 
   // A menu row that follows the command (its label, glyph, hint, enabled and

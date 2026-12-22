@@ -24,4 +24,8 @@ export const SlideCard = defineValue("SlideCard", {
     transition: 'How it comes in when played ("none", "dissolve", "wipe-left"…).',
     objects: "Its objects, back to front.",
   },
+  record: {
+    keys: ["id", "backgroundId", "paint", "transition", "objects"],
+    required: ["id", "backgroundId", "transition", "objects"],
+  },
 });

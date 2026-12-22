@@ -20,11 +20,34 @@ import {
   windowColor,
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Window } from "./window.ts";
+import type { Command } from "../../commands.ts";
 
 /** How a horizontal split adapts when narrower than `compactBelowPx`. */
 export type SplitViewMobileBehavior = "drawer" | "drill" | "stack" | "none";
 
-const DEFAULT_COMPACT_BELOW_PX = 520;
+/** Below this width (px) a split, and a DockLayout, take their phone layout. */
+export const PHONE_BELOW_PX = 520;
+const DEFAULT_COMPACT_BELOW_PX = PHONE_BELOW_PX;
+
+/**
+ * Whether a widget `width` pixels wide takes its phone layout: narrower than
+ * `below`. Before it is measured (`width` null) a phone shell answers from
+ * the screen's width, so the first frame is already the phone's. One rule for
+ * SplitView and DockLayout, so a layout and the split inside it agree.
+ */
+export function phoneLayoutAt(
+  width: number | null,
+  screenWidth: () => number,
+  below: number = PHONE_BELOW_PX,
+): boolean {
+  let measured = width;
+  if (measured === null && initializeMobileShell()) {
+    const screen = screenWidth();
+    measured = screen > 0 ? screen : below - 1;
+  }
+  return measured !== null && measured > 0 && measured < below;
+}
 const COMPACT_BAR_PX = 38;
 
 type PaneLayoutSnapshot = Pick<
@@ -126,7 +149,8 @@ export type SplitViewOpts = SplitViewOptions;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for SplitView, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for SplitView
  * var split = SplitView.new(Text.new("Outline"), Text.new("Body"), {"defaultPx": 180})
  * split.showA = false
  * System.print(split.showA) //> false
@@ -154,11 +178,23 @@ export class SplitView extends Widget {
   /** `mobileBehavior()` and `backLabel()` given after construction (they win over the options). */
   #behaviorSet: SplitViewMobileBehavior | null = null;
   #backLabelSet: string | null = null;
+  /** The commands the drill's back bar offers, by name (`phoneCommands`). */
+  #phoneCommands: readonly string[] = [];
+  /** The tool buttons made for them, kept while their command is. */
+  readonly #commandButtons = new Map<
+    string,
+    { readonly command: Command; readonly button: Button }
+  >();
+  /** A forward bar over the first pane, to the second (`_forwardLabel`). */
+  #forwardLabel = "";
+  /** Compact whatever the width (a DockLayout's phone layout decides it). */
+  #forced = false;
   #compactChrome: {
     readonly bar: Box;
     readonly toggle: Button;
     readonly glyph: Icon;
     readonly caption: Text;
+    readonly commands: Box;
     readonly backdrop: Box;
     readonly backing: Box;
   } | null = null;
@@ -224,6 +260,8 @@ export class SplitView extends Widget {
     this.own(() => {
       this.#releaseCompactEscape?.();
       this.#releaseCompactEscape = null;
+      for (const { button } of this.#commandButtons.values()) button.dispose();
+      this.#commandButtons.clear();
     });
     this.own(
       effect(() => {
@@ -296,7 +334,7 @@ export class SplitView extends Widget {
    * @wren-default horizontal
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * split.orientation("vertical")
    * System.print(split.getOrientation()) //> vertical
@@ -339,7 +377,7 @@ export class SplitView extends Widget {
    * @wren-default auto
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * System.print(split.getMobileBehavior()) //> drawer
    * split.mobileBehavior("drill")
@@ -398,20 +436,70 @@ export class SplitView extends Widget {
    * @wren-default first
    * @example
    * ```wren
-   * import "gui/toolkit" for SplitView
+   * import "gui/layout" for SplitView
    * var split = SplitView.new()
    * split.phonePane("second")
    * System.print(split.getPhonePane()) //> second
    * ```
    */
   phonePane(pane: "first" | "second"): this {
-    this._setCompactPane(pane === "second" ? "b" : "a");
+    // Untracked: a binding follows its own signal, never the pane it moves.
+    untrack(() => {
+      this._setCompactPane(pane === "second" ? "b" : "a");
+    });
     return this;
+  }
+
+  /** `phonePane()` that follows a signal: each change moves a phone to that
+   *  pane (a New Post shows its editor), and the user still moves between
+   *  them until the signal changes again. */
+  bindPhonePane(pane: ReadSignal<"first" | "second">): this {
+    return this.own(effect(() => this.phonePane(pane.get())));
   }
 
   /** The pane a phone shows when it shows one at a time: "first" or "second". */
   getPhonePane(): "first" | "second" {
     return this.#drillPane.get() === "b" ? "second" : "first";
+  }
+
+  /**
+   * Commands the back bar offers while a phone shows the second pane (the
+   * "drill" layout), by name: a reader's Reply and Delete beside its Back.
+   * Each is a tool button that follows its command; a name the window has no
+   * command for shows nothing.
+   *
+   * @wren-design row=list label=Phone_Commands
+   */
+  phoneCommands(names: readonly string[]): this {
+    this.#phoneCommands = names.filter((name) => name.trim() !== "");
+    untrack(() => {
+      if (this.#compact.get()) this.#applyCompactState();
+    });
+    return this;
+  }
+
+  /** The commands the phone's back bar offers, by name. */
+  getPhoneCommands(): string[] {
+    return [...this.#phoneCommands];
+  }
+
+  /** @internal Takes the phone layout whatever the split's width (or leaves
+   *  it): a DockLayout decides for its own split. */
+  _forceCompact(on: boolean): this {
+    if (this.#forced === on) return this;
+    this.#forced = on;
+    this.#syncCompact();
+    return this;
+  }
+
+  /** @internal A bar over the first pane on a phone that goes to the second
+   *  ("" for none): a DockLayout's way from its panels to its work area. */
+  _forwardLabel(text: string): this {
+    this.#forwardLabel = text;
+    untrack(() => {
+      if (this.#compact.get()) this.#applyCompactState();
+    });
+    return this;
   }
 
   /** @internal Whether compact single-pane mode is currently active. */
@@ -675,6 +763,12 @@ export class SplitView extends Widget {
   }
 
   #syncCompact(): void {
+    if (this.#forced) {
+      if (untrack(() => this.#compact.get())) return;
+      this.#compact.set(true);
+      this.#syncCompactEscape();
+      return;
+    }
     if (this.#behavior() === "none") {
       if (untrack(() => this.#compact.get())) {
         this.#setDrawerOpen(false);
@@ -682,13 +776,11 @@ export class SplitView extends Widget {
       }
       return;
     }
-    const threshold = this.#compactThreshold();
-    let width = this.#hostWidth;
-    if (width === null && initializeMobileShell()) {
-      const envWidth = this.environment?.services.geometry.read().width ?? 0;
-      width = envWidth > 0 ? envWidth : threshold - 1;
-    }
-    const narrow = width !== null && width > 0 && width < threshold;
+    const narrow = phoneLayoutAt(
+      this.#hostWidth,
+      () => this.environment?.services.geometry.read().width ?? 0,
+      this.#compactThreshold(),
+    );
     if (narrow === untrack(() => this.#compact.get())) return;
     if (!narrow) this.#setDrawerOpen(false);
     this.#compact.set(narrow);
@@ -766,7 +858,7 @@ export class SplitView extends Widget {
       .rounded(3)
       .onClick(() => {
         if (this.#behavior() === "drill") {
-          this._setCompactPane("a");
+          this._setCompactPane(untrack(() => this.#drillPane.get()) === "b" ? "a" : "b");
         } else {
           this.#setDrawerOpen(!untrack(() => this.#drawerOpen.get()));
         }
@@ -776,6 +868,8 @@ export class SplitView extends Widget {
     const glyph = new Icon("chevron-left").w(14).h(14).flexNone();
     const caption = new Text("").style("inline");
     toggle.children([glyph, caption]);
+    // The back bar's commands (`phoneCommands`), at its far end.
+    const commands = new Box().flexRow().items("center").justify("end").gap(2).grow().minW(0);
     const bar = new Box()
       .flexRow()
       .flexNone()
@@ -788,6 +882,7 @@ export class SplitView extends Widget {
       .background(buttonColor())
       .borderBottom(accentColor(0.22))
       .child(toggle)
+      .child(commands)
       .hidden();
     const backdrop = new Box()
       .absolute()
@@ -812,7 +907,7 @@ export class SplitView extends Widget {
     this.insert(bar, 0);
     this.child(backdrop);
     this.child(backing);
-    this.#compactChrome = { bar, toggle, glyph, caption, backdrop, backing };
+    this.#compactChrome = { bar, toggle, glyph, caption, commands, backdrop, backing };
     return this.#compactChrome;
   }
 
@@ -820,10 +915,50 @@ export class SplitView extends Widget {
     chrome: { readonly toggle: Button; readonly glyph: Icon; readonly caption: Text },
     icon: string,
     label: string,
+    glyphAfter = false,
   ): void {
     chrome.glyph.name(icon);
     chrome.caption.text(label);
     chrome.toggle.ariaLabel(label);
+    // Back reads "‹ Inbox"; forward reads "Inbox ›".
+    const order = glyphAfter ? [chrome.caption, chrome.glyph] : [chrome.glyph, chrome.caption];
+    if (chrome.toggle.childNodes[0] !== order[0]) chrome.toggle.children(order);
+  }
+
+  /** The back bar's command buttons: one per `phoneCommands` name the
+   *  window has a command for (none over the first pane). */
+  #syncCommandButtons(commands: Box, show: boolean): void {
+    const win = show ? this.#window() : null;
+    const wanted: Button[] = [];
+    for (const name of show ? this.#phoneCommands : []) {
+      const command = win ? untrack(() => win.command(name)) : null;
+      const held = this.#commandButtons.get(name);
+      if (held && held.command !== command) {
+        held.button.dispose();
+        this.#commandButtons.delete(name);
+      }
+      if (!command) continue;
+      let entry = this.#commandButtons.get(name);
+      if (!entry) {
+        entry = { command, button: command.toolButton() };
+        this.#commandButtons.set(name, entry);
+      }
+      wanted.push(entry.button);
+    }
+    for (const child of commands.childNodes.slice()) {
+      if (!wanted.includes(child as Button)) commands.remove(child);
+    }
+    wanted.forEach((button, index) => {
+      if (commands.childNodes[index] !== button) commands.insert(button, index);
+    });
+    commands.hidden(wanted.length === 0);
+  }
+
+  #window(): Window | null {
+    for (let node = this.parent; node; node = node.parent) {
+      if (node instanceof Window) return node;
+    }
+    return null;
   }
 
   #applyCompactState(): void {
@@ -888,10 +1023,15 @@ export class SplitView extends Widget {
       chrome.backdrop.hidden(true);
       chrome.backing.hidden(true);
       // One back bar at a time: a split drilled into its second pane inside
-      // this one's second pane shows its own, and goes back first.
-      chrome.bar.justify("start").hidden(!onDetail || this.#drilledInside(this.paneB));
-      const backLabel = this.getBackLabel();
-      this.#setToggle(chrome, "chevron-left", backLabel);
+      // this one's second pane shows its own, and goes back first. Over the
+      // first pane, a forward bar when one is asked for (`_forwardLabel`).
+      const forward = !onDetail && this.#forwardLabel !== "";
+      chrome.bar
+        .justify(forward ? "end" : "start")
+        .hidden(onDetail ? this.#drilledInside(this.paneB) : !forward);
+      if (forward) this.#setToggle(chrome, "chevron-right", this.#forwardLabel, true);
+      else this.#setToggle(chrome, "chevron-left", this.getBackLabel());
+      this.#syncCommandButtons(chrome.commands, onDetail);
       widgetKernel(this.paneA).layout(fillPane);
       widgetKernel(this.paneB).layout(fillPane);
       this.paneA.hidden(onDetail);
@@ -907,6 +1047,7 @@ export class SplitView extends Widget {
     const label = this.#secondaryLabel();
 
     chrome.bar.justify(rightSide ? "end" : "start").hidden(false);
+    this.#syncCommandButtons(chrome.commands, false);
     if (open) {
       this.#setToggle(chrome, "close", `Close ${label}`);
     } else {

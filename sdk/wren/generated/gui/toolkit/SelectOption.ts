@@ -22,4 +22,5 @@ export const SelectOption = defineValue("SelectOption", {
     muted:
       "Shown dimmed: still picked like any other, but not what the list suggests (a binding source that does not fit its row).",
   },
+  record: { keys: ["value", "label", "trailingIcon", "muted"], required: ["value", "label"] },
 });

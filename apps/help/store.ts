@@ -10,6 +10,7 @@ import { type Block, type StyledDocument, type TreeNode } from "../../sdk/gui/to
 import {
   appsWithHelp,
   appIndexMarkdown,
+  listedApps,
   scriptingRefMarkdown,
   welcomeMarkdown,
   type VerbSpec,
@@ -287,7 +288,7 @@ export async function loadMarkdown(
   wren?: WrenCatalog,
   readText: (path: string) => Promise<string> = fetchText,
 ): Promise<string> {
-  if (value === "welcome") return welcomeMarkdown(appsWithHelp(apps).length);
+  if (value === "welcome") return welcomeMarkdown(listedApps(apps).length);
   if (value === REFERENCE_OVERVIEW || value.startsWith("ref:")) {
     if (!catalog) return referenceMissingMarkdown();
     return (

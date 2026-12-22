@@ -51,6 +51,15 @@ export function wineKeyDebug(): boolean {
   return readLocalStorage("yore.berrrywine.keyDebug") === "1";
 }
 
+// localStorage["yore.berrrywine.perfDebug"] = "1" → a [wine-perf] line every
+// two seconds from the guest worker: guest blocks run per second and the share
+// of slices that hit their deadline. The emulator's speed on a host, for
+// comparing one (an iOS executable interprets the JavaScript around the
+// engine) with another.
+export function winePerfDebug(): boolean {
+  return readLocalStorage("yore.berrrywine.perfDebug") === "1";
+}
+
 // localStorage["yore.berrrywine.userTrace"] = "1" (or a category mask) → narrate a
 // press from the renderer's routing decision ([wine-input] lines: which
 // window, which branch, which hit code) through USER inside the engine

@@ -182,7 +182,9 @@ export class MeshView extends Widget {
         this.#canvas,
         Math.max(1, Math.round(width * dpr)),
         Math.max(1, Math.round(height * dpr)),
-        { context: "webgl" },
+        // The mesh worker draws in software where the host has no worker
+        // WebGL (the iOS desktop; a native desktop without ANGLE).
+        { context: "webgl-or-software" },
       );
       this.#host = createMeshHost(
         transfer,

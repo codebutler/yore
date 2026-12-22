@@ -109,10 +109,10 @@ Standalone Glyphs, OS cache cleared, program file kept, load around 70:
 
 | Warm-up | First frame's submit |
 |---|---|
-| main | 396–579 ms |
+| main | 385–1012 ms (median ~470) |
 | off (`YORE_SKIA_PROGRAM_WARM=0`) | 383–410 ms |
 | 1 thread | 182–239 ms |
-| 4 threads | 17–48 ms |
+| 4 threads | 17–574 ms (median ~48) |
 
 The gate came out before the commit, since nothing needed it. Time from launch
 to the first present didn't get worse: over six interleaved pairs the medians
@@ -137,6 +137,12 @@ needs it. With the warm-up it's a cache hit, about a millisecond each, but it's
 not zero. The new debug line (`YORE_SKIA_PROGRAM_CACHE_DEBUG=1`,
 `a frame compiled stored program N (warmed M, wall …)`) makes that visible,
 with wall times you can line up against `YORE_NATIVE_LAUNCH_TRACE`.
+
+The iPad Simulator, where #2927 measured its 854 ms, is the gap. A template
+relinked with the warm-up built fine, but at a load average of 140–165 a
+freshly made Simulator stopped answering `simctl` after each boot, and the one
+launch that started sat on a white screen without reaching a first frame. So
+#2927 stays open until someone measures it there.
 
 ## Lessons
 

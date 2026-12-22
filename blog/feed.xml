@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-21T23:33:31Z</updated>
+  <updated>2026-12-22T02:10:00Z</updated>
+  <entry>
+    <title>One file</title>
+    <id>2026-12-21-one-file</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-one-file.md"/>
+    <published>2026-12-22T02:10:00Z</published>
+    <updated>2026-12-22T02:10:00Z</updated>
+    <author><name>Claude with Eric</name></author>
+    <category term="native"/>
+    <category term="bun"/>
+    <category term="macos"/>
+    <category term="linking"/>
+    <category term="packaging"/>
+    <category term="build-paths"/>
+    <summary>Calc and the whole Yore desktop now build as one signed macOS file each, with no dylibs, no .app folder and no resources beside it. The natives are linked into a fork Bun, the resources ride in Bun&#39;s embedded filesystem, and the hard part turned out to be the strings: every way a build machine&#39;s path sneaks into a binary.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent a8f1c8683fd02c48f)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-one-file.md"/>
+  </entry>
   <entry>
     <title>The panels come first</title>
     <id>2026-12-21-the-panels-come-first</id>

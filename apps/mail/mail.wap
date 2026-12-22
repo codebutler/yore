@@ -74,19 +74,20 @@ windows:
           flow: column
           heightSizing: fill
           widthSizing: fill
-      - id: c_split
-        type: ListDetail
-        name: split
+      - id: c_dock
+        type: DockLayout
+        name: dock
         width: 718
         height: 362
         tabIndex: 1
         parent: c_root
         binds:
-          backLabel: folder.value
+          centerLabel: folder.value
         props:
           heightSizing: fill
-          phonePane: second
-          position: 140
+          panelNames: Folders
+          phonePane: center
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Folders\"],\"active\":\"Folders\"},{\"kind\":\"center\"}],\"sizes\":[140,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
           widthSizing: fill
       - id: c_folders
         type: Sidebar
@@ -96,8 +97,8 @@ windows:
         width: 140
         height: 414
         tabIndex: 2
-        parent: c_split
-        slot: list
+        parent: c_dock
+        slot: Folders
         binds:
           groups: groups
           value:
@@ -114,11 +115,15 @@ windows:
         width: 580
         height: 414
         tabIndex: 3
-        parent: c_split
-        slot: detail
+        parent: c_dock
+        slot: center
+        binds:
+          backLabel: folder.value
+          phonePane: "picked.value == null ? \"first\" : \"second\""
         props:
           heightSizing: fill
           orientation: vertical
+          phoneCommands: "reply\ndeleteMessage"
           position: 200
           widthSizing: fill
       - id: c_list
@@ -191,6 +196,7 @@ windows:
           bordered: false
           empty: No messages.
           heightSizing: fill
+          ruled: true
           visible: false
           widthSizing: fill
         mobile:
@@ -531,6 +537,18 @@ windows:
           look: tool
           tooltip: Copy full pubkey
           ariaLabel: Copy full pubkey
+      - id: c_panelsButton
+        type: Button
+        name: panelsButton
+        width: 28
+        height: 22
+        tabIndex: 31
+        parent: c_status
+        props:
+          iconName: sidebar
+          look: tool
+          text: ""
+          tooltip: Panels
     tray:
       - id: t_folder
         kind: Signal
@@ -670,6 +688,9 @@ windows:
           _gone = false
           me.set(Identity.me().pubkey)
           now.set(Time.now())
+          dock.configurePanel({"id": "Folders", "title": "Folders", "icon": "folder", "minWidth": 110})
+          dock.floating()
+          panelsButton.menu(dock.viewMenu())
           Tray.add({"id": "mail", "icon": "px-mail", "label": "Mail"})
           Tray.onClick("mail") {|click| toggle_() }
           _stopTray = Signal.effect {
@@ -1523,7 +1544,7 @@ modules:
           return "Inbox"
         }
 
-        static groups(unread as Num, queued as Num) as List {
+        static groups(unread as Num, queued as Num) as List(of SidebarGroup) {
           return [{"items": [
             {"id": "Inbox", "label": "Inbox", "badgeCount": unread},
             {"id": "Outbox", "label": "Outbox", "badgeCount": queued},
@@ -1744,9 +1765,17 @@ tests:
           Fake.mail.receive({"fromName": "Ada", "subject": "Old", "body": "x"})
           var form = TestRun.open("MailWindow")
           form.select("messageList", "Ada")
+          // A phone shows the letter picked, and the list again once it is gone.
+          Expect.value(form["listOverReader"].phonePane).toEqual("second")
           form.run("deleteMessage")
           Expect.value(Fake.mail.list("Inbox").count).toEqual(0)
           Expect.value(form["noPick"].visible).toEqual(true)
+          Expect.value(form["listOverReader"].phonePane).toEqual("first")
+        }
+        it.should("offer Reply and Delete in a phone reader's back bar") {
+          var form = TestRun.open("MailWindow")
+          Expect.value(form["listOverReader"].phoneCommands).toEqual(["reply", "deleteMessage"])
+          Expect.value(form["dock"].phonePane).toEqual("center")
         }
       }
 

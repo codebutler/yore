@@ -297,6 +297,9 @@ export interface CommandSpec {
   readonly toggle: boolean;
   readonly checked: boolean;
   readonly enabled: boolean;
+  /** Whether it is offered at all (palette, toolbar, menus, keys); false
+   *  leaves it out where it does not apply. */
+  readonly visible: boolean;
   /** The method on the form that handles this command's run; it gets a
    *  CommandRunEvent whose `command` is the command, so several commands
    *  can share one (the convention is `<name>Run`). null = none: running
@@ -304,7 +307,7 @@ export interface CommandSpec {
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
-  /** Its bound rows (F16 § 5): `enabled`, `checked`, `text` and `icon`
+  /** Its bound rows (F16 § 5): `enabled`, `visible`, `checked`, `text` and `icon`
    *  follow a formula, one way, as a control's rows do. */
   readonly binds?: Readonly<Record<string, BindSpec>>;
 }
@@ -1687,7 +1690,7 @@ export function formRecord(doc: WindowDoc): YamlRecord {
 
 /** One command in stable key order; the fields only when they differ from
  *  a new command's (no icon or group, no shortcut, not a toggle, unchecked,
- *  enabled, no handler, no tag). */
+ *  enabled, visible, no handler, no tag). */
 export function commandRecord(c: CommandSpec): YamlRecord {
   return {
     id: c.id,
@@ -1700,6 +1703,7 @@ export function commandRecord(c: CommandSpec): YamlRecord {
     ...(c.toggle ? { toggle: true } : {}),
     ...(c.checked ? { checked: true } : {}),
     ...(c.enabled ? {} : { enabled: false }),
+    ...(c.visible ? {} : { visible: false }),
     ...(c.handler ? { handler: c.handler } : {}),
     ...(c.tag ? { tag: c.tag } : {}),
     ...(c.binds && Object.keys(c.binds).length

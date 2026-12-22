@@ -773,6 +773,32 @@ describe("Outline panel", () => {
     expect(a).toMatchObject({ locked: false });
   });
 
+  test("a control whose Visible is off is not drawn on the surface, in the variant shown", () => {
+    const store = three();
+    const doc = store.doc.get();
+    const off = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_b"
+          ? { ...c, props: { ...c.props, visible: false }, mobile: { visible: true } }
+          : c.id === "c_c"
+            ? { ...c, props: { ...c.props, visible: false }, binds: { visible: "true" } }
+            : c,
+      ),
+    };
+    store.load(off);
+    const hiddenOf = (items: readonly { id: string; hidden?: boolean }[], id: string) =>
+      items.find((item) => item.id === id)?.hidden;
+    expect(hiddenOf(store.items.get(), "c_a")).toBe(false);
+    expect(hiddenOf(store.items.get(), "c_b")).toBe(true);
+    // A bound Visible is the run's to decide: drawn.
+    expect(hiddenOf(store.items.get(), "c_c")).toBe(false);
+    // The phone preview shows the phone's variant.
+    expect(hiddenOf(mobilePreviewItems(store.items.get(), withMobileOverrides(off)), "c_b")).toBe(
+      false,
+    );
+  });
+
   test("a live Run refuses outline edits without leaving an undo step", () => {
     const store = three();
     store.running.set(true);

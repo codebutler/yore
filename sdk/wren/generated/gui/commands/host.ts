@@ -53,6 +53,10 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
         o.enabled(a.value);
       },
       isEnabled: (_a, _c) => o.isEnabled(),
+      visible: (a, _c) => {
+        o.visible(a.value);
+      },
+      isVisible: (_a, _c) => o.isVisible(),
       checked: (a, _c) => {
         o.checked(nul(a.value));
       },

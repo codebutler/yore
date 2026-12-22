@@ -266,7 +266,13 @@ lookup, and never hand-builds a completion list.
   interface (an `Omit`/`Partial` parameter an alias of its own). A record
   named like a VALUE class is its twin (fields equal; the value may carry
   more optional ones): a value passes where the record is taken, and class
-  `X` fits the record `X` (`assign.ts`). The library's `records` map lets
+  `X` fits the record `X` (`assign.ts`). The other way round, a Map fits
+  a value class that has a twin (`ClassDecl.record`; the library keeps the
+  twins in `WrenLibrary.twins`), and a Map literal where one is declared is
+  checked by the twin's keys (unknown-key, missing-key): `groups as
+  List(of SidebarGroup)` may return literals. Known gap: a run with Check
+  types (`checkAnnotations`) still tests the class, so such a return
+  fails there. The library's `records` map lets
   an annotation name one with no import; hover shows its keys and Go to
   Definition opens its `record` declaration. `build:wren-bindings` writes
   `docs/wren/declarations/<module>.wren` (records, then classes with typed

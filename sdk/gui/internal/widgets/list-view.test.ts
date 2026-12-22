@@ -544,3 +544,20 @@ test("string-key and indexed sources preserve their actual selection keys", () =
   expect(named.keyAt(1)).toBe("two");
   expect(named.indexOfKey("two")).toBe(1);
 });
+
+test("a ruled list draws a hairline under every row, and a row's own rule wins", () => {
+  const rows: ListViewRow[] = [];
+  const list = new ListView<string>()
+    .ruled()
+    .onRowNeeded(({ key, row }) => {
+      rows.push(row);
+      if (key === "b") row.rule(false);
+      row.child(new Text(key));
+    })
+    .rows(["a", "b"].map((id) => ({ id, label: id })));
+  list.mount(new RecordingRenderer(), "root");
+  expect(list.isRuled()).toBe(true);
+  expect(rows.map((row) => row.isRule())).toEqual([true, false]);
+  list.ruled(false);
+  expect(rows.map((row) => row.isRule())).toEqual([null, null]);
+});

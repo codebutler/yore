@@ -952,9 +952,11 @@ function mapLiteralFor(
   return true;
 }
 
-/** A record's name for a message: its declaration's, else "This record". */
+/** A record's name for a message: its declaration's (or its twin value
+ *  class's), else "This record". */
 function recordName(type: Type): string {
   const t = nonNull(type) ?? type;
+  if (t.kind === "class") return t.name;
   return t.kind === "record" && t.name ? t.name : "This record";
 }
 

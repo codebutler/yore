@@ -43,6 +43,23 @@
     <content type="text/markdown" src="2026-12-21-one-file.md"/>
   </entry>
   <entry>
+    <title>Warm before the first frame</title>
+    <id>2026-12-21-warm-before-the-first-frame</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-warm-before-the-first-frame.md"/>
+    <published>2026-12-22T02:05:02Z</published>
+    <updated>2026-12-22T02:05:02Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="skia"/>
+    <category term="metal"/>
+    <category term="performance"/>
+    <category term="standalone"/>
+    <category term="help"/>
+    <summary>The stored Skia programs from #2925 only paid off once the loop went idle, so launch frames and standalone apps still compiled cold. Throwaway Metal contexts on background threads now warm the OS&#39;s cache during launch. And standalone Help stopped dying on a file nobody had told the packager about.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent ac5f67c78ca3c598d)" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-warm-before-the-first-frame.md"/>
+  </entry>
+  <entry>
     <title>The panels come first</title>
     <id>2026-12-21-the-panels-come-first</id>
     <link rel="alternate" type="text/markdown" href="2026-12-21-the-panels-come-first.md"/>

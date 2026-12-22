@@ -103,7 +103,9 @@ import {
 import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
+import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
+import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
 import {
   createLinuxClients,
@@ -554,7 +556,25 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(() => {
             clients.dispose();
           });
+          const apps = bindDesktopApps({
+            installed,
+            token: () => tokens.make(),
+            openOver: (app) => clients.openOver(app),
+          });
+          releases.push(() => {
+            apps.dispose();
+          });
           const services = startBusServices({
+            portal: {
+              pick: (request) => apps.pick(request),
+              cancel: (id) => apps.cancel(id),
+              look: () => {
+                const { colorScheme, accent } = surface.preferences.read();
+                const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);
+                return { dark: colorScheme === "dark", accent: swatch?.rgb ?? [0, 0, 0] };
+              },
+              onLook: (changed) => surface.preferences.subscribe(changed),
+            },
             icons,
             decode,
             activationToken: () => tokens.make(),

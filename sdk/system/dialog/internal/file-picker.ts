@@ -105,6 +105,14 @@ function selectableTypesFor(mode: string, accept: string[] | undefined) {
 /** The kinds of file a picker can offer. */
 export type FileKind = "note" | "image" | "music" | "movie" | "file";
 
+/** One choice of the files a picker offers. */
+export interface FileFilter {
+  /** Its name in the picker's list ("Pictures"). */
+  label: string;
+  /** Comma-separated extensions or MIME types; "" for any file. */
+  accept: string;
+}
+
 /** How `openFileDialog` looks. */
 export interface OpenFileOptions {
   /** The picker's title ("Open" when it has none). */
@@ -115,6 +123,8 @@ export interface OpenFileOptions {
   kinds?: readonly FileKind[];
   /** Comma-separated extensions or MIME types, as in an HTML file input. */
   fileAccept?: string;
+  /** Choices of files the user can switch between; it starts with the first. */
+  filters?: readonly FileFilter[];
   /** The OK button's label ("Open" when it has none). */
   okLabel?: string;
   /** The window the picker is a sheet on; none: a centered screen modal. */
@@ -152,6 +162,7 @@ export async function openFileDialog(opts: OpenFileOptions = {}): Promise<string
     title: opts.title || "Open",
     mode: "file",
     fileAccept: opts.fileAccept,
+    ...(opts.filters?.length ? { filters: opts.filters } : {}),
     startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
@@ -173,6 +184,7 @@ export async function openFilesDialog(opts: OpenFileOptions = {}): Promise<strin
     title: opts.title || "Open Files",
     mode: "file",
     fileAccept: opts.fileAccept,
+    ...(opts.filters?.length ? { filters: opts.filters } : {}),
     multi: true,
     startPath: opts.folder || folder("documents"),
     okLabel: opts.okLabel || "Open",
@@ -289,6 +301,7 @@ export interface PickPathOpts {
   okLabel?: string;
   accept?: string[];
   fileAccept?: string;
+  filters?: readonly FileFilter[];
   multi?: boolean;
   defaultName?: string;
   parent?: Window | null;
@@ -321,12 +334,14 @@ const FILE_KINDS: readonly string[] = ["note", "image", "music", "movie", "file"
 /** A picker's options as the request every host's panels answer. Nothing is
  *  lost: `yorePickerOptions` turns it back into the same options. */
 export function panelRequest(opts: PickPathOpts): FilePanelRequest {
-  const types = [
-    ...(opts.accept ?? []),
-    ...(opts.fileAccept ?? "")
+  const listed = (accept: string) =>
+    accept
       .split(",")
       .map((type) => type.trim())
-      .filter(Boolean),
+      .filter(Boolean);
+  const types = [
+    ...(opts.accept ?? []),
+    ...listed(opts.filters?.[0]?.accept ?? opts.fileAccept ?? ""),
   ];
   const mode =
     opts.mode === "file" || opts.mode === "directory" || opts.mode === "save" ? opts.mode : "any";
@@ -339,6 +354,9 @@ export function panelRequest(opts: PickPathOpts): FilePanelRequest {
     ...(opts.startPath ? { startPath: opts.startPath } : {}),
     ...(opts.defaultName ? { defaultName: opts.defaultName } : {}),
     ...(types.length ? { types } : {}),
+    ...(opts.filters?.length
+      ? { filters: opts.filters.map(({ label, accept }) => ({ label, types: listed(accept) })) }
+      : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
   };
 }
@@ -358,6 +376,14 @@ export function yorePickerOptions(request: FilePanelRequest, signal?: AbortSigna
     ...(request.defaultName ? { defaultName: request.defaultName } : {}),
     ...(kinds.length ? { accept: kinds } : {}),
     ...(accept.length ? { fileAccept: accept.join(",") } : {}),
+    ...(request.filters?.length
+      ? {
+          filters: request.filters.map((each) => ({
+            label: each.label,
+            accept: each.types.join(","),
+          })),
+        }
+      : {}),
     ...(request.parent ? { parent: request.parent } : {}),
     ...(signal ? { signal } : {}),
   };
@@ -388,7 +414,8 @@ async function yorePickPath({
   startPath = "/",
   okLabel = "Choose",
   accept,
-  fileAccept,
+  fileAccept: accepted,
+  filters = [],
   multi = false,
   defaultName = "",
   parent,
@@ -403,6 +430,7 @@ async function yorePickPath({
   ]);
   const { Box, Input, accentColor, foregroundColor, inputColor } = tk;
 
+  let fileAccept = accepted;
   let selectedPaths = new Set<string>();
   let lastSelectedEntry: { path: string | null } | null = null;
   // In 'save' mode, the typed filename — the OK button keys off this
@@ -543,7 +571,28 @@ async function yorePickPath({
   wrap.child(view.root);
   if (savebar && !mobile) wrap.child(savebar);
   if (description) wrap.child(new tk.Text().text(description).flexNone().padX(8).padY(4));
-  if (fileAccept) wrap.child(new tk.Text().text(`File types: ${fileAccept}`).padX(8).padY(4));
+  if (filters.length > 1)
+    wrap.child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .gap(8)
+        .padX(12)
+        .padY(4)
+        .child(new Box().text("Show:").foreground(foregroundColor(0.85)).flexNone())
+        .child(
+          new tk.Select(filters.map((filter, i) => ({ value: String(i), label: filter.label })))
+            .value("0")
+            .ariaLabel("Files to show")
+            .minW(0)
+            .onChange((value) => {
+              fileAccept = filters[Number(value)]?.accept || undefined;
+              view.setFileAccept(fileAccept);
+            }),
+        ),
+    );
+  else if (fileAccept) wrap.child(new tk.Text().text(`File types: ${fileAccept}`).padX(8).padY(4));
 
   // Navigation and prefix keys navigate tiles in the listing. Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own

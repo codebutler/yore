@@ -34,6 +34,7 @@ import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { serveNotifications } from "./notifications.ts";
+import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems } from "./status-items.ts";
 import { showBattery, showNetwork } from "./status-tray.ts";
 
@@ -85,6 +86,7 @@ export interface BusServicesOptions {
   activationToken(): string;
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
+  readonly portal: PortalOptions;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -142,6 +144,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
+  start("portal", session, (bus) => servePortal(bus, options.portal));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
       async icon(name, folder) {

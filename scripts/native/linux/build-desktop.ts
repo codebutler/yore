@@ -152,6 +152,8 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
     for (const [name, to] of [
       ["yore-session", "bin/yore-session"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
+      ["yore.portal", "share/xdg-desktop-portal/portals/yore.portal"],
+      ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],

@@ -26,7 +26,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
-import { APP_TABLE } from "../../../shell/app-table.ts";
+import { APP_TABLE as DESKTOP_APPS } from "../../../shell/app-table.ts";
+import { LINUX_PROGRAMS } from "../../../shell/platforms/linux-programs/table.ts";
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { madeAppDictionary } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
@@ -54,6 +55,8 @@ import {
   type LinuxManifest,
 } from "./desktop-files.ts";
 import { shareAssets } from "./share-assets.ts";
+
+const APP_TABLE: Readonly<Record<string, AppManifest>> = { ...DESKTOP_APPS, ...LINUX_PROGRAMS };
 
 /** Apps a Linux system does not get yet, and why. Each would open only to say
  *  it cannot work, or show settings that change nothing on this computer. */

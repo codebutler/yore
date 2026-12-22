@@ -241,3 +241,22 @@ test("files of the desktop's own go to the program under the pointer, or back to
   clients.release({ x: 300, y: 10 }, () => undefined);
   expect(calls).toEqual(["offered file:///a", "dropped /a 300,10 own", "button 0 up"]);
 });
+
+test("a program asked for on a window's behalf opens over it, while it is asked", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  // Nobody is in a window: there is nothing to open over.
+  clients.openOver("program")();
+  say({ type: "focus-requested", id: 1 });
+  calls.length = 0;
+  const release = clients.openOver("program");
+  appear(2);
+  await make();
+  expect(calls).toEqual(["active wayland-2", "keyboard 2"]);
+  release();
+  calls.length = 0;
+  appear(3);
+  await make();
+  expect(calls).toEqual([]);
+});

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import {
@@ -24,7 +25,7 @@ import { repository } from "./build.ts";
 /** What the bundle shows of app `id`: its label, icon and the files it
  *  opens, from the same catalog its package is built from. */
 export function bundleManifest(id: string): PlistManifest & { readonly icon: string } {
-  const manifest = APP_TABLE[id];
+  const manifest = LINUX_PROGRAMS[id] ?? APP_TABLE[id];
   if (manifest)
     return {
       id,

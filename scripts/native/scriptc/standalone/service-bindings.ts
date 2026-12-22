@@ -142,6 +142,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: `${SERVICES}/runtime-bundles.ts`,
   },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
+  // Yore's own picker, which the Linux root gives every dialog, shows files.
+  {
+    service: "sdk/system/dialog/internal/file-picker.ts",
+    binding: `${SERVICES}/magic.ts`,
+    linuxOnly: true,
+  },
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,

@@ -3,7 +3,8 @@
 # environment every program of it starts with, and the desktop, started again
 # when it asks to be (Restart) or fails. Leaves when the user logs off.
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Yore XDG_SESSION_DESKTOP=yore
-export MOZ_ENABLE_WAYLAND=1 GTK_CSD=0 QT_WAYLAND_DISABLE_WINDOWDECORATION=0
+# GTK_USE_PORTAL: GTK 3 and Firefox pick files and learn dark mode through Yore.
+export MOZ_ENABLE_WAYLAND=1 GTK_USE_PORTAL=1 GTK_CSD=0 QT_WAYLAND_DISABLE_WINDOWDECORATION=0
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}" SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-wayland,x11}"
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}" _JAVA_AWT_WM_NONREPARENTING=1
 export PATH="$HOME/.local/bin:$PATH"

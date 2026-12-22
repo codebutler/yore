@@ -55,6 +55,11 @@ record DialogResize {
   minHeight as Num
 }
 
+record FileFilter {
+  label as String
+  accept as String
+}
+
 record MessageBoxOptions {
   title as String or Null
   buttons as List(of String) or Null
@@ -73,6 +78,7 @@ record OpenFileOptions {
   folder as String or Null
   kinds as List(of "note" or "image" or "music" or "movie" or "file") or Null
   fileAccept as String or Null
+  filters as List(of FileFilter) or Null
   okLabel as String or Null
 }
 

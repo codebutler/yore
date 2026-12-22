@@ -196,6 +196,8 @@ export interface RemoteAppsOptions {
   readonly place: RemoteAppsHost["place"];
   /** Starts the app's program, telling it so when it is not to open a window. */
   start(id: string, told: boolean): Promise<void>;
+  /** Leave to come forward, for the program asked; none: asked of the desktop. */
+  readonly token?: () => string;
   readonly trusts?: (bus: DBusConnection, sender: string | undefined) => Promise<boolean>;
 }
 
@@ -269,7 +271,7 @@ export function linuxRemoteApps(options: RemoteAppsOptions): RemoteAppsHost {
       const bus = await options.bus();
       const destination = await peer(bus, id);
       if (!destination) throw new RemoteAppGone(`${id} is not running`);
-      const token = forward ? await requestActivationToken(bus) : "";
+      const token = !forward ? "" : (options.token?.() ?? (await requestActivationToken(bus)));
       let body: readonly DBusValue[];
       try {
         body = await bus.call({

@@ -195,6 +195,9 @@ export const Dialog = defineService("Dialog", {
               folder: t.optional(t.string),
               kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
               fileAccept: t.optional(t.string),
+              filters: t.optional(
+                t.list(t.record({ label: t.string, accept: t.string }, "FileFilter")),
+              ),
               okLabel: t.optional(t.string),
             },
             "OpenFileOptions",
@@ -216,6 +219,9 @@ export const Dialog = defineService("Dialog", {
               folder: t.optional(t.string),
               kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
               fileAccept: t.optional(t.string),
+              filters: t.optional(
+                t.list(t.record({ label: t.string, accept: t.string }, "FileFilter")),
+              ),
               okLabel: t.optional(t.string),
             },
             "OpenFileOptions",

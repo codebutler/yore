@@ -172,6 +172,9 @@ export interface LinuxClients {
   windows(): readonly { readonly window: WaylandWindow; readonly pid: number }[];
   /** The process of the active window; 0 when that is no client's. */
   focusedPid(): number;
+  /** Until released, the windows program `app` opens belong to the window the
+   *  user is in now: over it, without a taskbar button. */
+  openOver(app: string): () => void;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -180,6 +183,8 @@ export interface LinuxClients {
 export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const { server, surfaces, host } = options;
   const toplevels = new Map<number, Toplevel>();
+  /** The windows other programs open windows for, by those programs. */
+  const askers = new Map<string, number>();
   const popups = new Map<number, Popup>();
   let disposed = false;
   let grab: Grab | null = null;
@@ -367,6 +372,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.mounting = true;
     const identity = options.identify(top.appId, top.pid);
     top.clientDecorated = decorated(top, content);
+    // One opened on behalf of another program's window is that window's dialog.
+    const asker = askers.get(identity.app);
+    if (!top.parent && asker !== undefined && toplevels.has(asker)) top.parent = asker;
     const title = top.title.trim();
     const mounted = await host.mountToplevel({
       app: identity.app,
@@ -804,6 +812,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       ),
     focusedPid: () =>
       [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active)?.pid ?? 0,
+    openOver(app) {
+      const asker = [...toplevels.values()].find(
+        (top) => top.win && host.frameState(top.win).active,
+      )?.id;
+      if (asker === undefined) return () => {};
+      askers.set(app, asker);
+      return () => {
+        if (askers.get(app) === asker) askers.delete(app);
+      };
+    },
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

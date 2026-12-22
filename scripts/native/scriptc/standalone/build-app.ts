@@ -12,6 +12,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
 import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
@@ -214,6 +215,10 @@ export function companionApps(manifest: AppManifest): string[] {
   return manifest.packages?.length ? ["installer"] : [];
 }
 
+/** Where app `id`'s manifest is, in the repository. */
+const manifestPath = (id: string) =>
+  `${id in LINUX_PROGRAMS ? "shell/platforms/linux-programs" : "apps"}/${id}/manifest.ts`;
+
 /** Writes the package module of app `id` to `destination`: a native app's
  *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
  *  `waps`, the shipped ones unless given). */
@@ -223,9 +228,9 @@ export async function writeAppPackage(
   { waps = SHIPPED_WRAP_PROJECTS }: { waps?: readonly PackagedWapFile[] } = {},
 ): Promise<WrittenPackage> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("Invalid app ID: " + id);
-  const manifest = APP_TABLE[id];
+  const manifest = LINUX_PROGRAMS[id] ?? APP_TABLE[id];
   if (manifest) {
-    const source = join(repository, "apps", id, "manifest.ts");
+    const source = join(repository, manifestPath(id));
     const candidate: unknown = await import(pathToFileURL(source).href);
     if (
       !candidate ||
@@ -260,7 +265,7 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets: creditAssets,
-      bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
+      bindingEntries: [id, ...companions].map(manifestPath),
     };
   }
   if (id === WAP_RUNNER) return writeWapRunner(destination);

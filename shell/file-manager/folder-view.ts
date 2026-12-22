@@ -99,6 +99,8 @@ export interface FolderViewHandle {
   currentPath: () => string;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
+  /** The files that can be picked from now on (`fileAccept`). */
+  setFileAccept: (accept: string | undefined) => void;
   /** The icon view's picture size, in pixels (glyphs and thumbnails). */
   setIconSize: (px: number) => void;
   getSelection: () => Set<string>;
@@ -808,12 +810,20 @@ export function createFolderView(opts: {
     if (!same) notifySelection();
   }
 
+  let fileAccept = opts.fileAccept;
+  function setFileAccept(next: string | undefined): void {
+    if (next === fileAccept) return;
+    fileAccept = next;
+    setSelection([]);
+    refresh();
+  }
+
   function isGridEntrySelectable(entry: FolderEntry): boolean {
     if (entry.type === "folder") return acceptFolders;
     return (
       (!selectableTypes || selectableTypes.includes(entry.type)) &&
       acceptsFile(
-        opts.fileAccept,
+        fileAccept,
         entry.name || entry.path.slice(entry.path.lastIndexOf("/") + 1),
         typeof entry.mime === "string" ? entry.mime : undefined,
       )
@@ -1669,6 +1679,7 @@ export function createFolderView(opts: {
     currentPath: () => currentPath,
     navigate,
     setViewMode,
+    setFileAccept,
     setIconSize,
     getSelection,
     setSelection,

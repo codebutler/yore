@@ -358,7 +358,9 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
       ...dictionaryOf(entry),
-      opens: types.includes("inode/directory") ? ["folder"] : [],
+      ...(types.includes("inode/directory")
+        ? { opens: ["folder"], fileIcon: "px-folder" }
+        : { opens: [] }),
       openMimes: types,
       schemes,
       module: () =>

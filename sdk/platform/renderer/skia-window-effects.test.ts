@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box } from "../../gui/toolkit.ts";
+import { Box, Window } from "../../gui/toolkit.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
@@ -180,14 +180,13 @@ test("a wobble leaves out companions that are not shown, and drops one that clos
   }
 });
 
-function mountTree(width = 100, height = 100) {
+function mountTree(width = 100, height = 100, root: Box | Window = new Box().w(width).h(height)) {
   const surface = requireFixture(
     kit.MakeSurface(width, height),
     "skia-window-effects.test.ts:168: expected kit.MakeSurface(width, height)",
   );
   const text = new SkiaText(kit, { ui: face });
   const renderer = new SkiaWidgetRenderer();
-  const root = new Box().w(width).h(height);
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -207,7 +206,7 @@ function mountTree(width = 100, height = 100) {
       },
     },
   });
-  const tree = renderer.tree(root.id);
+  const tree = renderer.tree(root instanceof Window ? root.frameId() : root.id);
   tree.flush();
   return {
     surface,
@@ -298,6 +297,64 @@ test("a paced window's animation goes on until its last picture is there", () =>
     paint();
     expect({ running: effects.animating, ended }).toEqual({ running: false, ended: 1 });
     expect(view.tree.effectGeometry).toBeNull();
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a paced window's animation takes no leap while its program draws", () => {
+  const win = new Window({
+    frame: { name: "paced", noTitlebar: true, left: 0, top: 0, width: 100, height: 100 },
+  });
+  const view = mountTree(100, 100, win);
+  win.reveal(false);
+  // Nobody holds its first paint back here.
+  view.tree.noteShown(false);
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { effects } = effectsFor(view.tree, clock);
+  const paint = () => {
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) => {
+      tree.paintCached(canvas);
+    });
+  };
+  // A program that takes 133 ms to its first picture and 33 to each other.
+  let picture = { left: 0, top: 0, width: 100, height: 100 };
+  let ask: { frame: typeof picture; due: number } | null = null;
+  let pictures = 0;
+  view.tree.pacer = {
+    frame: (wanted) => {
+      if (ask && clock.now >= ask.due) {
+        picture = ask.frame;
+        ask = null;
+        pictures++;
+      }
+      if (!ask && wanted.width !== picture.width)
+        ask = { frame: { ...wanted }, due: clock.now + (pictures ? 33 : 133) };
+      return { frame: picture, waiting: ask !== null };
+    },
+    end() {},
+  };
+  try {
+    paint();
+    void effects.morphResize(win.frameId(), () => {
+      win.setGeometry({ width: 50, height: 50 });
+    });
+    let last = 100;
+    let leap = 0;
+    while (clock.now === 0 || effects.animating) {
+      paint();
+      const width = view.tree.effectGeometry?.width ?? (effects.animating ? last : 50);
+      leap = Math.max(leap, last - width);
+      last = width;
+      clock.now += 16;
+      expect(clock.now).toBeLessThan(600);
+    }
+    expect(last).toBe(50);
+    // No more than a quarter of its 50 pixels' way at once.
+    expect(leap).toBeLessThan(12.5);
+    expect(pictures).toBeGreaterThan(7);
   } finally {
     effects.dispose();
     view.dispose();

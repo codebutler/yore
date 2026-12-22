@@ -530,8 +530,8 @@ export type WindowFrameEvent =
  *  renderer's; the DOM renderer refuses one. */
 export interface WindowFramePacer {
   /** The window is wanted at `frame`: pulled by `edge`, or (null) by an
-   *  animation. Answers where it is now; `waiting`: an animation at its end
-   *  goes on until it is there. */
+   *  animation. Answers where it is now; `waiting`: its next picture is still
+   *  to come, and an animation goes no further until it is there. */
   frame(
     frame: WindowFrameRect,
     edge: WindowResizeEdge | null,

@@ -22,9 +22,9 @@ export const STALL_MS = 1000;
 /** How far from the size it was asked for a program's own choice may be: a
  *  terminal draws whole characters. Its window waits for no more than that. */
 const CHOICE = 32;
-/** How long an animation waits at its end for a last picture that is only a
- *  program's own choice away: it may be the last already. */
-export const ARRIVE_MS = 300;
+/** How long an animation waits for a picture so little different from the one
+ *  there is that the program may not draw it. */
+export const ARRIVE_MS = 100;
 /** How long a program's own choice of a size must hold before it is taken for
  *  the answer to the last one. */
 export const ANSWER_MS = 120;
@@ -53,6 +53,8 @@ export class FramePace {
   #edge: WindowResizeEdge | null = null;
   #wanted: PaceRect | null = null;
   #askedAt = 0;
+  /** It has drawn since it was asked last. */
+  #answered = true;
   /** The window for the picture there is; none until one was drawn. */
   #shown: PaceRect | null = null;
   #ahead = false;
@@ -87,6 +89,7 @@ export class FramePace {
     if (!this.#wanted || !same(this.#room(this.#wanted), size)) {
       this.#asks.push({ size, frame: wanted });
       this.#askedAt = performance.now();
+      this.#answered = false;
       this.host.tell(size, true);
       if (!same(size, this.picture) && !this.#ahead)
         this.#stall ??= setTimeout(() => {
@@ -104,6 +107,7 @@ export class FramePace {
     return {
       frame: this.#shown ?? this.host.frame(),
       waiting:
+        !this.#answered &&
         performance.now() - this.#askedAt < (near(size, this.picture) ? ARRIVE_MS : STALL_MS),
     };
   }
@@ -120,6 +124,7 @@ export class FramePace {
     clearTimeout(this.#stall);
     this.#stall = undefined;
     this.#ahead = false;
+    this.#answered = true;
     this.picture = size;
     // The ask it answers: that size, or the nearest when it chose its own (a
     // terminal draws whole characters).

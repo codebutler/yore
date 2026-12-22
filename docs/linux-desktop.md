@@ -46,8 +46,8 @@ its program is told every size on the way, as an interactive resize
 as large as the picture the program has drawn, so the two change in one frame
 and neither shows without the other (`FramePace`, `pace.ts`): the edges that are
 not pulled stay where they are, and the pulled one trails the pointer by as long
-as the program takes. An animation goes on past its end until the last picture
-is there. A program that draws no other size for `STALL_MS` no longer holds its
+as the program takes. An animation goes on with the pictures and not with time,
+one step for each (`windowPacedStep`), so that it never leaps to catch up. A program that draws no other size for `STALL_MS` no longer holds its
 window back: it goes ahead, with the old picture at the corner that stays put,
 never stretched, on the window's own colour (`fit`). The renderer asks for all of
 this through `WindowFramePacer`, which only a Wayland client's window has. A

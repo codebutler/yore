@@ -36,6 +36,8 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
   let worst = 0;
   let pictures = 0;
   let stalls = 0;
+  let last: Size | null = null;
+  let jump = 0;
   return {
     asked(size) {
       if (!told.has(key(size))) told.set(key(size), now());
@@ -47,6 +49,13 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
     },
     shown(picture, room, wanted) {
       frames++;
+      if (last)
+        jump = Math.max(
+          jump,
+          Math.abs(room.width - last.width),
+          Math.abs(room.height - last.height),
+        );
+      last = room;
       const off = Math.max(
         Math.abs(picture.width - room.width),
         Math.abs(picture.height - room.height),
@@ -61,6 +70,7 @@ export function resizeMeter(now: () => number = () => performance.now()): Resize
     stalled: () => void stalls++,
     report: () =>
       `[resize] ${String(Math.round(now() - started))} ms, ${String(frames)} frames, ` +
+      `jumps of up to ${String(Math.round(jump))} px, ` +
       `${String(wrong)} with the wrong picture (by up to ${String(Math.round(worst))} px), ` +
       `${String(pictures)} pictures, ${String(Math.round(middle(took)))} ms from size to picture ` +
       `(at most ${String(Math.round(Math.max(0, ...took)))}), window ${String(Math.round(middle(behind)))} px ` +

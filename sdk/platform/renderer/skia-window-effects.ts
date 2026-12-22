@@ -1,5 +1,11 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
-import { windowMorphProgress } from "./window-motion.ts";
+import {
+  PACED_STEP_MS,
+  WINDOW_PACED_MORPH_MS,
+  windowMorphProgress,
+  windowMoveProgress,
+  windowPacedStep,
+} from "./window-motion.ts";
 import {
   FULL_DAMAGE,
   NO_DAMAGE,
@@ -70,8 +76,9 @@ type Run = {
    *  oracle) moves nothing again. */
   steppedAt?: number;
   morphedAt?: number;
-  /** A morph at its end waits for a window's last picture. */
-  waiting?: boolean;
+  /** A morph of a paced window: how far its clock is, and when it last went
+   *  on. It goes on with the window's pictures, not with time. */
+  paced?: { at: number; steppedAt: number; waiting: boolean };
   /** What the last paint that drew this run covered, desktop CSS px
    *  (`"full"`: unknown, or its windows were left out without a bounded
    *  draw). Null until a paint met it. */
@@ -862,19 +869,42 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       if (run.kind !== "morph" || run.start === null || run.morphedAt === now) continue;
       run.morphedAt = now;
       const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
-      const t = windowMorphProgress(elapsed);
-      run.waiting = false;
-      for (const [tree, { from, to }] of run.morph) {
-        if (tree.stopped || !trees.includes(tree)) continue;
-        const wanted = {
+      const paced = [...run.morph.keys()].some((tree) => tree.pacer)
+        ? (run.paced ??= {
+            at: run.duration === 0 ? WINDOW_PACED_MORPH_MS : 0,
+            // The first picture takes a program longest: it is a whole step.
+            steppedAt: run.start - PACED_STEP_MS,
+            waiting: false,
+          })
+        : null;
+      const wanted = (
+        tree: SkiaTree,
+        { from, to }: { from: WindowEffectRect; to: WindowEffectRect },
+      ) => {
+        const t = paced
+          ? windowMoveProgress(Math.min(1, paced.at / WINDOW_PACED_MORPH_MS))
+          : windowMorphProgress(elapsed);
+        const frame = {
           left: from.left + (to.left - from.left) * t,
           top: from.top + (to.top - from.top) * t,
           width: from.width + (to.width - from.width) * t,
           height: from.height + (to.height - from.height) * t,
         };
-        const paced = tree.pacer?.frame(wanted, null);
-        if (paced?.waiting) run.waiting = true;
-        tree.effectGeometry = { ...(paced?.frame ?? wanted) };
+        return tree.pacer?.frame(frame, null) ?? { frame, waiting: false };
+      };
+      const shown = [...run.morph].filter(([tree]) => !tree.stopped && trees.includes(tree));
+      if (paced) {
+        const waits = () => shown.some(([tree, way]) => wanted(tree, way).waiting);
+        paced.waiting = waits();
+        // Its picture is there: on to the next size, in this frame.
+        if (!paced.waiting && paced.at < WINDOW_PACED_MORPH_MS) {
+          paced.at += windowPacedStep(now - paced.steppedAt);
+          paced.steppedAt = now;
+          paced.waiting = waits();
+        }
+      }
+      for (const [tree, way] of shown) {
+        tree.effectGeometry = { ...wanted(tree, way).frame };
         const started = morphDebugging() ? performance.now() : 0;
         tree.exactLayout(() => {
           tree.flush();
@@ -1094,7 +1124,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         // Drawing can finish the run through a reentrant callback; read its current state.
         const stillStarted = () => run.start !== null;
         if (stillStarted()) run.drawn = unbounded ? "full" : drawn;
-        if (elapsed === 1 && !run.waiting) {
+        const there = !run.paced || (run.paced.at >= WINDOW_PACED_MORPH_MS && !run.paced.waiting);
+        if (elapsed === 1 && there) {
           overflow();
           this.#finish(run, true);
         }

@@ -54,6 +54,7 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { Sidebar } from "./sidebar.ts";
 import { Tree } from "./tree.ts";
+import { ToolPalette } from "./tool-palette.ts";
 import { Text } from "./text.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
 import { Menu, menuOpening, sourceRows } from "../menu-tree.ts";
@@ -2762,5 +2763,102 @@ test("on a phone, a branch picked in a panel's tree opens in place; a leaf opens
   } finally {
     mounted.dispose();
     env.environment.dispose();
+  }
+});
+
+/** A dock with one panel holding `content` and an empty center, mounted at
+ *  a phone's width, showing the panels. */
+function phoneDock(content: Widget) {
+  const env = hostEnvironment(800);
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(dockSplit("x", [dockTabs(["side"]), dockCenter()], [160, 1])),
+  })
+    .panel({ id: "side", title: "Side", content })
+    .center(new Box());
+  const mounted = widgetKernel(dock).mount(env.renderer, "root", env.environment);
+  env.renderer.emit({ type: "resize", id: dock.id, width: 390, height: 844 });
+  expect(dock.getPhonePane()).toBe("panels");
+  const labelled = (label: string) =>
+    requiredFixtureValue(
+      findAll(content, (node) => widgetKernel(node).state.semantics.label === label)[0],
+      `${label} widget`,
+    ).id;
+  return {
+    env,
+    dock,
+    labelled,
+    dispose: () => {
+      mounted.dispose();
+      env.environment.dispose();
+    },
+  };
+}
+
+test("on a phone, a tool picked in a panel's palette goes to the work area; a toggle stays", () => {
+  let picked = "";
+  const palette = new ToolPalette()
+    .groups([
+      { items: [{ id: "pen", icon: "pencil", label: "Pen" }] },
+      {
+        items: [
+          { kind: "toggle", id: "snap", icon: "grid-2x2", label: "Snap" },
+          { kind: "action", id: "place", icon: "image", label: "Place image" },
+        ],
+      },
+    ])
+    .value("pen")
+    .onPick((tool) => {
+      picked = tool;
+    });
+  const { env, dock, labelled, dispose } = phoneDock(palette);
+  try {
+    press(env.renderer, labelled("Snap"));
+    expect(dock.getPhonePane()).toBe("panels");
+    // The tool already active counts too, and the app's own handler still runs.
+    press(env.renderer, labelled("Pen"));
+    expect(picked).toBe("pen");
+    expect(dock.getPhonePane()).toBe("center");
+    dock.phonePane("panels");
+    press(env.renderer, labelled("Place image"));
+    expect(dock.getPhonePane()).toBe("center");
+  } finally {
+    dispose();
+  }
+});
+
+test("on a phone, a tree row whose check box is a setting stays; Space and its box too", () => {
+  const checks: string[] = [];
+  const tree = new Tree()
+    .nodes([
+      { id: "roads", label: "Roads", check: "on" },
+      { id: "rivers", label: "Rivers", check: "off" },
+    ])
+    .onCheck((id, on) => checks.push(`${id}:${String(on)}`));
+  const { env, dock, labelled, dispose } = phoneDock(tree);
+  try {
+    press(env.renderer, labelled("Rivers"));
+    expect(tree.getValue()).toBe("rivers");
+    pressKey(env.renderer, tree.id, " ");
+    expect(checks).toEqual(["rivers:true"]);
+    expect(dock.getPhonePane()).toBe("panels");
+  } finally {
+    dispose();
+  }
+});
+
+test("on a phone, a tree whose rows open on activation opens on a double-click, not a click", () => {
+  const opened: string[] = [];
+  const tree = new Tree()
+    .nodes([{ id: "form", label: "Form1" }])
+    .onActivate((id) => opened.push(id));
+  const { env, dock, labelled, dispose } = phoneDock(tree);
+  try {
+    press(env.renderer, labelled("Form1"));
+    expect(dock.getPhonePane()).toBe("panels");
+    pressKey(env.renderer, tree.id, "Enter");
+    expect(opened).toEqual(["form"]);
+    expect(dock.getPhonePane()).toBe("center");
+  } finally {
+    dispose();
   }
 });

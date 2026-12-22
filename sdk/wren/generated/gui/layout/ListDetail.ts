@@ -5,14 +5,14 @@ import { ctor, defineClass, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
 import { SplitView } from "./SplitView.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const ListDetail = defineClass("ListDetail", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ListDetail",
+  module: "gui/layout",
+  wire: "gui/layout.ListDetail",
   description:
     "A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.",
-  docs: '```wren\nimport "gui/toolkit" for ListDetail, Text\nvar md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})\n```',
+  docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/layout" for ListDetail\nvar md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})\n```',
   extends: SplitView,
   constructors: {
     new: ctor(

@@ -30,4 +30,8 @@ export const SheetImage = defineValue("SheetImage", {
     alt: "A picture's description, for screen readers.",
     markup: "A drawing's SVG markup.",
   },
+  record: {
+    keys: ["id", "kind", "anchor", "w", "h", "src", "alt", "markup"],
+    required: ["id", "kind", "anchor", "w", "h"],
+  },
 });

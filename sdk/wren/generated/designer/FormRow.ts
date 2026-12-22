@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const FormRowDesign: DesignerControl = {
   widget: "FormRow",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/form-row.ts",
   category: "Layout",
   icon: "align-left",

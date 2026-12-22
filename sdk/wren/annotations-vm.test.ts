@@ -114,6 +114,36 @@ Book.add(3)
     expect(plain.errors()[0]?.message).toContain("Num does not implement 'name'");
   });
 
+  test("with checkAnnotations, a value class's record twin admits a Map with its keys", async () => {
+    // SidebarGroup is a value class with a record twin (T9b): the editor lets
+    // a method declared `as SidebarGroup` return a Map literal, and so does
+    // the run-time check (the class's generated `static admits`).
+    const checked = await createVMForTest({ thread, stdlib: true, checkAnnotations: true });
+    vms.push(checked);
+    const source = `import "gui/lists" for SidebarGroup
+class Shelf {
+  static group(label as String) as SidebarGroup { {"header": label, "items": []} }
+  static stray() as SidebarGroup { {"label": "x", "items": []} }
+  static short() as SidebarGroup { {"header": "x"} }
+  static number() as SidebarGroup { 3 }
+}
+System.print(Shelf.group("Feeds")["header"])
+System.print(Fiber.new { Shelf.stray() }.try())
+System.print(Fiber.new { Shelf.short() }.try())
+System.print(Fiber.new { Shelf.number() }.try())
+`;
+    expect(await checked.interpret(source)).toBe(0);
+    expect(checked.output()).toBe(
+      [
+        "Feeds",
+        "TypeError: expected SidebarGroup from stray(), got Map",
+        "TypeError: expected SidebarGroup from short(), got Map",
+        "TypeError: expected SidebarGroup from number(), got Num",
+        "",
+      ].join("\n"),
+    );
+  });
+
   test("a malformed annotation is a compile error naming the gap", async () => {
     const vm = await createTestVM();
     expect(await vm.interpret("var total as List(Num) = []")).toBe(1);

@@ -40,6 +40,7 @@ import {
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
 import { Listeners } from "../listeners.ts";
+import { declarePickSource, type OpeningPick } from "../pick-sources.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -660,6 +661,8 @@ export class Tree extends Widget {
   readonly #keyCallbacks = new Listeners<(key: TreeKey) => void>();
   readonly #renameCallbacks = new Listeners<(id: string, name: string) => void>();
   readonly #activateCallbacks = new Listeners<(id: string) => void>();
+  /** The layouts that follow this tree's picks (`declarePickSource`). */
+  readonly #pickListeners = new Listeners<(pick: OpeningPick) => void>();
   readonly #rowToggleCallbacks = new Listeners<(id: string, toggle: string, on: boolean) => void>();
   readonly #checkCallbacks = new Listeners<(id: string, on: boolean) => void>();
   #hasChecks = false;
@@ -676,6 +679,9 @@ export class Tree extends Widget {
   /** An empty tree. */
   constructor() {
     super("tree", "scroll-region");
+    declarePickSource(this, (listener) => {
+      this.#pickListeners.add(listener);
+    });
     this.scroll()
       .thinScrollbar()
       .uiFont()
@@ -1184,6 +1190,7 @@ export class Tree extends Widget {
           if (this.#multi && (modifiers.toggle || modifiers.range)) return undefined;
           if (this.#activateCallbacks.size) {
             for (const callback of this.#activateCallbacks.values()) callback(id);
+            this.#opened(id, "activate");
             return { type: "consume" };
           }
           return this.beginRename(id) ? { type: "consume" } : undefined;
@@ -1303,6 +1310,7 @@ export class Tree extends Widget {
       this.#selectRow(selected.id);
       this.#reveal(selected.id);
       for (const callback of this.#activateCallbacks.values()) callback(selected.id);
+      this.#opened(selected.id, "activate");
       return true;
     }
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return false;
@@ -1430,7 +1438,22 @@ export class Tree extends Widget {
     this.#setSelected(id);
     for (const callback of this.#selectCallbacks.values())
       callback(id, node.children !== undefined ? "branch" : "leaf");
+    this.#opened(id, "select");
     this.#reveal(id);
+  }
+
+  /** Tells the layouts following this tree's picks that a row opened. A
+   *  tree whose rows open on activation (a double-click or Enter: a project
+   *  explorer) opens nothing by selecting one; one without opens by
+   *  selecting. A row with a check box is a setting (Atlas's Layers): its
+   *  press toggles or selects it and opens nothing. */
+  #opened(id: string, how: "select" | "activate"): void {
+    if (!this.#pickListeners.size) return;
+    if ((how === "activate") !== this.#activateCallbacks.size > 0) return;
+    const node = this.#find(id);
+    if (!node || node.check !== undefined) return;
+    const pick = { branch: how === "select" && node.children !== undefined };
+    for (const listener of this.#pickListeners.values()) listener(pick);
   }
 
   /** Collapsing an ancestor hides the selected row. Point the highlight at
@@ -1619,6 +1642,7 @@ export class Tree extends Widget {
     const branch = node.children !== undefined;
     this.#setSelected(id);
     for (const callback of this.#selectCallbacks.values()) callback(id, branch ? "branch" : "leaf");
+    this.#opened(id, "select");
     if (branch && !this.#expanded.has(id)) this.#toggle(node);
     return { type: "consume" };
   }

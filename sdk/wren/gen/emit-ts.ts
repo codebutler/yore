@@ -466,6 +466,7 @@ function classFileCode(
       c.typeParams?.length ? `typeParams: ${JSON.stringify(c.typeParams)},` : "",
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
+      c.twinRecord ? `record: ${JSON.stringify(c.twinRecord)},` : "",
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",
       c.staticProps.length
         ? `staticProps: ${members(c.staticProps, (p) => propCode({ ...p, readOnly: true }, refs))},`

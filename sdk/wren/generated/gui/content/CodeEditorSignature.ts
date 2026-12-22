@@ -20,4 +20,5 @@ export const CodeEditorSignature = defineValue("CodeEditorSignature", {
     parameters: "Where each parameter is written in the label.",
     documentation: "A paragraph under the list while this signature is the active one.",
   },
+  record: { keys: ["label", "parameters", "documentation"], required: ["label", "parameters"] },
 });

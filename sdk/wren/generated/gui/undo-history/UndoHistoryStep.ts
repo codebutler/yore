@@ -15,4 +15,5 @@ export const UndoHistoryStep = defineValue("UndoHistoryStep", {
     label: "What the step did.",
     icon: "A glyph for it (an icon name), if any.",
   },
+  record: { keys: ["id", "label", "icon"], required: ["id", "label"] },
 });

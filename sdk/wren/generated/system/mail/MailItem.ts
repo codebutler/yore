@@ -15,4 +15,5 @@ export const MailItem = defineValue("MailItem", {
     id: "Its id in the mailbox (the file's id in mail's data folder).",
     envelope: "The letter.",
   },
+  record: { keys: ["id", "envelope"], required: ["id", "envelope"] },
 });

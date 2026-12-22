@@ -27,7 +27,8 @@ export type FrameLook = "group" | "panel" | "section" | "plain";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Frame, Checkbox
+ * import "gui/toolkit" for Checkbox
+ * import "gui/layout" for Frame
  * var options = Frame.new("Options").children([Checkbox.new("Wrap lines")])
  * System.print(options.title) //> Options
  * var network = Frame.new().section("globe", "Network")

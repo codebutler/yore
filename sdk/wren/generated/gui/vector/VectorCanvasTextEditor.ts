@@ -36,4 +36,20 @@ export const VectorCanvasTextEditor = defineValue("VectorCanvasTextEditor", {
     lineHeight: "The text's line height.",
     color: "The text's colour.",
   },
+  record: {
+    keys: [
+      "key",
+      "value",
+      "x",
+      "y",
+      "width",
+      "height",
+      "multiline",
+      "fontFamily",
+      "fontSize",
+      "lineHeight",
+      "color",
+    ],
+    required: ["key", "value", "x", "y", "width", "height"],
+  },
 });

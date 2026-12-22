@@ -86,6 +86,13 @@ export interface SizingContext {
    *  does not fit is scrolled or cut (CSS's own rule for a scroll
    *  container's automatic minimum). */
   readonly shrinks?: { readonly width?: boolean; readonly height?: boolean };
+  /** The axes on which the container's size comes from outside it: its
+   *  sizing is Fixed, or Fill while its own container does not Hug that
+   *  axis. Only there does a Fill that shrinks add nothing to the
+   *  container's content minimum; a container that Hugs, or that is sized
+   *  by older layout calls (no sizing), takes its size from its content, so
+   *  the Fill keeps its content's size there. */
+  readonly containerSized?: { readonly width?: boolean; readonly height?: boolean };
 }
 
 const px = (value: number): Length => ({ unit: "px", value });
@@ -130,10 +137,13 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
         out.shrink = 1;
         out.basis = px(0);
         // A Fill that shrinks (cut with an ellipsis, or scrolling) adds
-        // nothing to its container's content minimum either: a zero size
-        // (the basis decides its laid-out size) keeps a long line from
-        // pushing the controls after it out of a bar.
-        out[axis] = context.shrinks?.[axis] && value.min === undefined ? px(0) : AUTO;
+        // nothing to the content minimum of a container sized from outside
+        // either: a zero size (the basis decides its laid-out size) keeps a
+        // long line from pushing the controls after it out of a bar. A
+        // container sized by its content keeps the line's size.
+        const zero =
+          context.shrinks?.[axis] && context.containerSized?.[axis] && value.min === undefined;
+        out[axis] = zero ? px(0) : AUTO;
         out[min] = value.min !== undefined ? px(value.min) : fillFloor;
       } else {
         out.grow = 0;

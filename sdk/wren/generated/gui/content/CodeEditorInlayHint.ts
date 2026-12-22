@@ -25,4 +25,8 @@ export const CodeEditorInlayHint = defineValue("CodeEditorInlayHint", {
     insert:
       "Double-clicking the hint writes this into the text at its place, as one ordinary edit (a type hint's annotation); absent, the hint is only drawn.",
   },
+  record: {
+    keys: ["line", "col", "kind", "label", "insert"],
+    required: ["line", "col", "kind", "label"],
+  },
 });

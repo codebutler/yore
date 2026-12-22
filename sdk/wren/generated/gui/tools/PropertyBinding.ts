@@ -23,4 +23,5 @@ export const PropertyBinding = defineValue("PropertyBinding", {
     stale:
       "Why the formula's last read failed (one line naming the error), when the value shown elsewhere is an older one: the row is dimmed and the reason is its tooltip.",
   },
+  record: { keys: ["key", "formula", "twoWay", "stale"], required: ["key", "formula"] },
 });

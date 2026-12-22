@@ -16,4 +16,5 @@ export const VectorCanvasBounds = defineValue("VectorCanvasBounds", {
     width: "Its width.",
     height: "Its height.",
   },
+  record: { keys: ["x", "y", "width", "height"], required: ["x", "y", "width", "height"] },
 });

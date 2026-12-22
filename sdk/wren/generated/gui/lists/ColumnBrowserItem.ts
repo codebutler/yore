@@ -23,4 +23,5 @@ export const ColumnBrowserItem = defineValue("ColumnBrowserItem", {
     landable: "The arrow keys may land on it (true unless false).",
     muted: "Dims the row (an entry that cannot be chosen).",
   },
+  record: { keys: ["id", "label", "branch", "landable", "muted"], required: ["id", "label"] },
 });

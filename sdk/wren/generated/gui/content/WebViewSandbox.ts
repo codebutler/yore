@@ -20,4 +20,5 @@ export const WebViewSandbox = defineValue("WebViewSandbox", {
       "The page keeps its own origin, so it can read its own storage and its document can be reached (`postMessage`); off, it is a unique origin.",
     forms: "The page may submit forms (reported through `onForm`).",
   },
+  record: { keys: ["scripts", "sameOrigin", "forms"], required: [] },
 });

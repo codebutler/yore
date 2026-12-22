@@ -3,15 +3,15 @@
 
 import { ctor, defineClass, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Text } from "./Text.ts";
-import { Widget } from "./Widget.ts";
+import { Text } from "../toolkit/Text.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const FormRow = defineClass("FormRow", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.FormRow",
+  module: "gui/layout",
+  wire: "gui/layout.FormRow",
   description: "A form row: a fixed-width, right-aligned label beside one or more controls.",
-  docs: '```wren\nimport "gui/toolkit" for FormRow, Input\nvar row = FormRow.new("Name", Input.new())\n```',
+  docs: '```wren\nimport "gui/toolkit" for Input\nimport "gui/layout" for FormRow\nvar row = FormRow.new("Name", Input.new())\n```',
   extends: Widget,
   constructors: {
     new: ctor(

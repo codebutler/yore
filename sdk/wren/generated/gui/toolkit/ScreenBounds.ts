@@ -17,4 +17,8 @@ export const ScreenBounds = defineValue("ScreenBounds", {
     right: "The right edge, in client pixels.",
     bottom: "The bottom edge, in client pixels.",
   },
+  record: {
+    keys: ["left", "top", "right", "bottom"],
+    required: ["left", "top", "right", "bottom"],
+  },
 });

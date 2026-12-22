@@ -23,7 +23,8 @@ export interface FormRowOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for FormRow, Input
+ * import "gui/toolkit" for Input
+ * import "gui/layout" for FormRow
  * var row = FormRow.new("Name", Input.new())
  * ```
  *

@@ -25,4 +25,5 @@ export const MessageStyle = defineValue("MessageStyle", {
     themeColor:
       "The colour's `Color` text when it is a theme token or a light/dark pair (`accent`, `#336699/#88aadd`), which a current reader prefers over `color` so it paints in the reader's theme. Absent for a fixed hex.",
   },
+  record: { keys: ["bold", "italic", "underline", "color", "themeColor"], required: [] },
 });

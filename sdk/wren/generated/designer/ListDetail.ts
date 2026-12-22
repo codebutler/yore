@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ListDetailDesign: DesignerControl = {
   widget: "ListDetail",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/list-detail.ts",
   category: "Layout",
   icon: "library",

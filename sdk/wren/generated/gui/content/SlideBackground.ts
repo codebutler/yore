@@ -16,4 +16,5 @@ export const SlideBackground = defineValue("SlideBackground", {
     paint: "Its painting, as a PNG data URL (none: blank).",
     objects: "Its objects, back to front.",
   },
+  record: { keys: ["id", "paint", "objects"], required: ["id", "objects"] },
 });

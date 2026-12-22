@@ -4,16 +4,16 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
-import { Text } from "./Text.ts";
-import { Widget } from "./Widget.ts";
+import { Text } from "../toolkit/Text.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Frame = defineClass("Frame", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Frame",
+  module: "gui/layout",
+  wire: "gui/layout.Frame",
   description:
     "A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.",
-  docs: '```wren\nimport "gui/toolkit" for Frame, Checkbox\nvar options = Frame.new("Options").children([Checkbox.new("Wrap lines")])\nSystem.print(options.title) //> Options\nvar network = Frame.new().section("globe", "Network")\nSystem.print(network.look) //> section\n```',
+  docs: '```wren\nimport "gui/toolkit" for Checkbox\nimport "gui/layout" for Frame\nvar options = Frame.new("Options").children([Checkbox.new("Wrap lines")])\nSystem.print(options.title) //> Options\nvar network = Frame.new().section("globe", "Network")\nSystem.print(network.look) //> section\n```',
   extends: Widget,
   constructors: {
     new: ctor(

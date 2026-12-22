@@ -25,4 +25,8 @@ export const SlideDocument = defineValue("SlideDocument", {
     backgrounds: "The backgrounds cards are drawn over.",
     cards: "The cards, in order.",
   },
+  record: {
+    keys: ["version", "width", "height", "backgrounds", "cards"],
+    required: ["version", "width", "height", "backgrounds", "cards"],
+  },
 });

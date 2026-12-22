@@ -21,4 +21,5 @@ export const AddressCompletion = defineValue("AddressCompletion", {
     detail: "Dim text after the label (a page's title, a full address).",
     icon: "The row's glyph, a `px-` icon name.",
   },
+  record: { keys: ["address", "label", "detail", "icon"], required: ["address", "label"] },
 });

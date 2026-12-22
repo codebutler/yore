@@ -2,12 +2,10 @@
 
 import type { Color } from "../../../std/color.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import { pickSourcesUnder } from "../pick-sources.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
-import { ListView } from "./list-view.ts";
-import { Sidebar } from "./sidebar.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
-import { Tree } from "./tree.ts";
 import { Widget } from "./widget.ts";
 
 /** A master/detail split's options: the split's, plus pane headers and a tint. */
@@ -24,26 +22,15 @@ export interface ListDetailOptions extends SplitViewOptions {
 
 export type ListDetailOpts = ListDetailOptions;
 
-function findSelectionWidgets(
-  root: WidgetNode,
-  out: Array<ListView | Tree | Sidebar> = [],
-): Array<ListView | Tree | Sidebar> {
-  if (root instanceof ListView || root instanceof Tree || root instanceof Sidebar) {
-    out.push(root);
-    return out;
-  }
-  for (const child of root.childNodes) findSelectionWidgets(child, out);
-  return out;
-}
-
 /**
- * Calls `pick` whenever the user picks a row in a list, tree or sidebar
- * under `root` (a sidebar's pick of the row already picked included): on a
- * phone, a pick goes to what it opens. `wired` keeps a control from being
- * wired twice when its tree is scanned again. With `leavesOnly`, a tree's
- * branch is not a pick (it opens in place): a navigation tree in a dock
- * panel (Help's Contents) is browsed before anything is opened, where a
- * list split's master tree (a registry's keys) shows each branch's detail.
+ * Calls `pick` whenever the user picks something in a pick source under
+ * `root` (a list's row, a sidebar's row, a tool palette's tool, a tree's
+ * row that opens something: `declarePickSource`): on a phone, a pick goes
+ * to what it opens. `wired` keeps a widget from being wired twice when its
+ * tree is scanned again. With `leavesOnly`, a tree's branch is not a pick
+ * (it opens in place): a navigation tree in a dock panel (Help's Contents)
+ * is browsed before anything is opened, where a list split's master tree
+ * (a registry's keys) shows each branch's detail.
  */
 export function wirePicks(
   root: WidgetNode,
@@ -52,15 +39,13 @@ export function wirePicks(
   leavesOnly = false,
 ): number {
   let count = 0;
-  for (const control of findSelectionWidgets(root)) {
-    if (wired.has(control)) continue;
-    wired.add(control);
+  for (const [widget, subscribe] of pickSourcesUnder(root)) {
+    if (wired.has(widget)) continue;
+    wired.add(widget);
     count++;
-    if (control instanceof ListView || control instanceof Sidebar) control.onChange(pick);
-    else
-      control.onSelect((_id, kind) => {
-        if (!leavesOnly || kind === "leaf") pick();
-      });
+    subscribe((p) => {
+      if (!leavesOnly || !p.branch) pick();
+    });
   }
   return count;
 }
@@ -73,7 +58,8 @@ export function wirePicks(
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListDetail, Text
+ * import "gui/toolkit" for Text
+ * import "gui/layout" for ListDetail
  * var md = ListDetail.new(Text.new("list"), Text.new("detail"), {"defaultPx": 200})
  * ```
  *

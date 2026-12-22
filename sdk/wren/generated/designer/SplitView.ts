@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const SplitViewDesign: DesignerControl = {
   widget: "SplitView",
-  module: "gui/toolkit",
+  module: "gui/layout",
   file: "sdk/gui/internal/widgets/split-view.ts",
   category: "Layout",
   icon: "blocks",

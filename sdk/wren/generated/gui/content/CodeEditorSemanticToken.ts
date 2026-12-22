@@ -36,4 +36,8 @@ export const CodeEditorSemanticToken = defineValue("CodeEditorSemanticToken", {
     type: "What the name is (a class, a method, a field…).",
     modifiers: "How it is drawn beyond its type (declaration, static, library…).",
   },
+  record: {
+    keys: ["line", "col", "endCol", "type", "modifiers"],
+    required: ["line", "col", "endCol", "type", "modifiers"],
+  },
 });

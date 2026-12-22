@@ -24,4 +24,5 @@ export const DataTableRow = defineValue("DataTableRow", {
     selected: "The row shows as selected (the keys then move the selection).",
     muted: "The row is dimmed.",
   },
+  record: { keys: ["id", "cells", "sortKeys", "selected", "muted"], required: ["id", "cells"] },
 });

@@ -22,4 +22,8 @@ export const RichTextPastePolicy = defineValue("RichTextPastePolicy", {
       "When plain text (without HTML or Shift) is a portable link wrapper (`…#link=<encoded>`), unwrap it to the inner URL if its scheme is in this lowercase list.",
     requireEditable: 'When true, return `"default"` while the editor is read-only.',
   },
+  record: {
+    keys: ["mode", "plainTextOnShift", "unwrapLinkSchemes", "requireEditable"],
+    required: ["mode"],
+  },
 });

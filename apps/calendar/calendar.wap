@@ -2976,8 +2976,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_titleRCap
         type: Text
         name: titleRCaption
@@ -3016,8 +3018,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_locRCap
         type: Text
         name: locRCaption
@@ -3055,8 +3059,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_calRCap
         type: Text
         name: calRCaption
@@ -3177,8 +3183,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_whenRCap
         type: Text
         name: whenRCaption
@@ -3244,8 +3252,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_endRCap
         type: Text
         name: endRCaption
@@ -3297,8 +3307,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_repRCap
         type: Text
         name: repRCaption
@@ -3379,8 +3391,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_wdRCap
         type: Text
         name: wdRCaption
@@ -3503,8 +3517,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_endsRCap
         type: Text
         name: endsRCaption
@@ -3668,8 +3684,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_person
         type: Select
         name: personSelect
@@ -3744,8 +3762,10 @@ windows:
         props:
           flow: "row"
           gap: 6
+          heightSizing: "hug"
           items: "center"
           widthSizing: "fill"
+          wrapping: true
       - id: e_meeting
         type: Checkbox
         name: meetingBox
@@ -3789,6 +3809,7 @@ windows:
           enabled: "editor.value != null && !editor.value.readOnly"
         props:
           text: "Let buddies see the title when I'm busy"
+          widthSizing: "fill"
       - id: e_notesCap
         type: Text
         name: notesCaption

@@ -41,6 +41,7 @@ export interface DBusCall {
 }
 
 export interface DBusMatch {
+  /** The program it must come from, by either of its names. */
   readonly sender?: string;
   readonly path?: string;
   /** Any object at or under this path. */
@@ -201,6 +202,10 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     { resolve(body: readonly DBusValue[]): void; reject(error: Error): void }
   >();
   const subscriptions = new Set<{ match: DBusMatch; listener(message: DBusMessage): void }>();
+  /** Who has each well-known name a subscription listens to. The bus checks a
+   *  match rule's sender only for signals sent to everyone: one addressed to
+   *  this connection, or let in by another rule, comes from anybody. */
+  const senders = new Map<string, { owner: string; uses: number }>();
   const objects = new Map<string, readonly DBusInterface[]>();
   const lost = new Set<() => void>();
 
@@ -329,8 +334,36 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     }
   };
 
+  const ownerRule = (wanted: string) =>
+    `type='signal',sender='${BUS}',interface='${BUS}',member='NameOwnerChanged',arg0='${wanted}'`;
+  /** Learns who has `wanted` while something listens to it; returns its stop. */
+  const followSender = (wanted: string): (() => void) => {
+    // The bus's own name, and a connection's (`:1.42`), are never another's.
+    if (wanted === BUS || wanted.startsWith(":")) return () => {};
+    let held = senders.get(wanted);
+    if (!held) {
+      const made = (held = { owner: "", uses: 0 });
+      senders.set(wanted, made);
+      bus("AddMatch", "s", [ownerRule(wanted)])
+        .then(() => bus("GetNameOwner", "s", [wanted]))
+        .then(([owner]) => {
+          made.owner = asText(owner);
+        })
+        // Nobody has it yet: the bus says when somebody does.
+        .catch(() => {});
+    }
+    held.uses++;
+    return () => {
+      if (--held.uses > 0) return;
+      senders.delete(wanted);
+      if (!closed) bus("RemoveMatch", "s", [ownerRule(wanted)]).catch(() => {});
+    };
+  };
+
   const matches = (match: DBusMatch, message: DBusMessage) =>
     match.interface === message.interface &&
+    (match.sender === undefined ||
+      message.sender === (senders.get(match.sender)?.owner ?? match.sender)) &&
     (match.member === undefined || match.member === message.member) &&
     (match.path === undefined || match.path === message.path) &&
     (match.pathNamespace === undefined ||
@@ -343,6 +376,10 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
       return;
     }
     if (message.type === MESSAGE.signal) {
+      if (message.sender === BUS && message.member === "NameOwnerChanged") {
+        const changed = senders.get(asText(message.body?.[0]));
+        if (changed) changed.owner = asText(message.body?.[2]);
+      }
       for (const held of subscriptions)
         if (matches(held.match, message))
           try {
@@ -410,13 +447,15 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     subscribe(match, listener) {
       const entry = { match, listener };
       subscriptions.add(entry);
+      const unfollow = match.sender === undefined ? () => {} : followSender(match.sender);
       const wanted = rule(match);
       bus("AddMatch", "s", [wanted]).catch((error: unknown) => {
         if (!closed) console.warn(`[dbus] ${wanted} is not heard`, error);
       });
       return () => {
-        if (subscriptions.delete(entry) && !closed)
-          bus("RemoveMatch", "s", [wanted]).catch(() => {});
+        if (!subscriptions.delete(entry)) return;
+        unfollow();
+        if (!closed) bus("RemoveMatch", "s", [wanted]).catch(() => {});
       };
     },
     emit(path, iface, member, body = { signature: "", body: [] }) {

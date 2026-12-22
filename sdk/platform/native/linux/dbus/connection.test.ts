@@ -140,6 +140,36 @@ test.skipIf(address === null)("two programs call, answer and signal each other",
   await client.call({ ...at, member: "Later" });
   expect(heard).toEqual(["once"]);
 
+  // A signal said to be another's is not heard, though it reaches us.
+  const stranger = await connectDBus(address ?? "");
+  open.push(stranger);
+  const ring = async (from: DBusConnection, word: string) => {
+    from.emit("/org/yore/Test", "org.yore.Test", "Rang", { signature: "s", body: [word] });
+    await from.call({ ...at, member: "Later" });
+    await client.call({ ...at, member: "Later" });
+  };
+  const from: DBusValue[] = [];
+  const all: DBusValue[] = [];
+  const rang = { interface: "org.yore.Test", member: "Rang" };
+  const stops = [
+    client.subscribe(rang, ({ body = [] }) => void all.push(body[0] ?? "")),
+    client.subscribe({ ...rang, sender: "org.yore.Test" }, ({ body = [] }) => {
+      from.push(body[0] ?? "");
+    }),
+    client.subscribe({ ...rang, sender: "org.yore.Later" }, ({ body = [] }) => {
+      from.push(`later ${String(body[0])}`);
+    }),
+  ];
+  await client.call({ ...at, member: "Later" });
+  await ring(stranger, "forged");
+  await ring(server, "real");
+  // The name's next owner is heard from when it has it.
+  await stranger.own("org.yore.Later");
+  await ring(stranger, "owned");
+  for (const each of stops) each();
+  expect(all).toEqual(["forged", "real", "owned"]);
+  expect(from).toEqual(["real", "later owned"]);
+
   const ended = new Promise<void>((resolve) => {
     client.onLost(resolve);
   });

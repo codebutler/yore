@@ -827,7 +827,12 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
     });
     const path = join(home, "Documents", "note.txt");
     await withAttributes.write(path, { type: "file", body: "one" });
+    const heard: string[] = [];
+    const watch = withAttributes.watch(dirname(path), (event) => heard.push(event.path));
     const patched = await withAttributes.patch(path, { icon: "px-note", x: 40, y: 80 });
+    watch.cancel();
+    // Nothing on the disk's side reports an attribute.
+    expect(heard).toContain(path);
     expect(patched).toMatchObject({ icon: "px-note", x: 40, y: 80, type: "file" });
     await withAttributes.write(path, { type: "file", body: "two" });
     await withAttributes.rename(path, join(home, "Documents", "renamed.txt"));

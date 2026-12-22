@@ -207,10 +207,8 @@ function createDesktop(services: DesktopBackgroundServices) {
             const source = paths[index];
             if (source === undefined)
               throw new RangeError(`Desktop drop path ${String(index)} is missing`);
-            const name = source.slice(source.lastIndexOf("/") + 1);
-            const desktopFolder = folder("desktop");
-            const moved = await dropOnFolder(source, desktopFolder, dropKeys(point));
-            if (moved) {
+            const landed = await dropOnFolder(source, folder("desktop"), dropKeys(point));
+            if (landed) {
               const area = iconArea();
               const position = snapToCell(
                 {
@@ -219,8 +217,8 @@ function createDesktop(services: DesktopBackgroundServices) {
                 },
                 area,
               );
-              await vfsPatch(`${desktopFolder}/${name}`, savedPosition(position, area)).catch(
-                (error: unknown) => console.warn("[desktop] drop position patch failed:", error),
+              await vfsPatch(landed, savedPosition(position, area)).catch((error: unknown) =>
+                console.warn("[desktop] drop position patch failed:", error),
               );
             }
           }

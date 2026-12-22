@@ -641,14 +641,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** Stores `partial`'s Yore-only fields for the file at `path`, merged with
    *  those it has (null or undefined removes one): in its Yore attribute
    *  where the volume keeps them, else in its record. Any other failure is
-   *  the caller's error; nothing is reported stored that was not. */
-  async function storeFields(path: string, stat: RealStat, partial: FileRecord): Promise<void> {
+   *  the caller's error; nothing is reported stored that was not. False when
+   *  `partial` holds none. */
+  async function storeFields(path: string, stat: RealStat, partial: FileRecord): Promise<boolean> {
     const fields = Object.entries(partial).filter(
       ([key, value]) =>
         key in STORED_FIELD_TYPES &&
         (value === null || value === undefined || STORED_FIELD_TYPES[key]?.(value) === true),
     );
-    if (!fields.length) return;
+    if (!fields.length) return false;
     const next = new Map(Object.entries(await storedFields(path, stat)));
     for (const [key, value] of fields)
       if (value === null || value === undefined) next.delete(key);
@@ -664,7 +665,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           );
         else await attributes.remove(path, STORED_FIELDS);
         if (record?.fields) records.put({ ...record, fields: null });
-        return;
+        return true;
       } catch (error) {
         if (errorCode(error) !== "ENOTSUP") throw error;
         noAttributes.add(stat.device);
@@ -679,6 +680,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         record?.receipt ?? null,
       ),
     );
+    return true;
   }
 
   /** Records that the file at `path` is the document `id` before a save
@@ -1223,8 +1225,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const at = entry.path ?? path;
     const info = await ops.stat(at);
     if (!info) throw notFound(at);
-    await storeFields(at, info, partial);
+    const stored = await storeFields(at, info, partial);
     storeReceipt(at, info, partial);
+    // No watcher of the disk hears of an attribute.
+    if (stored) notify(at, { id: entry.id });
     return { ...entry, ...(await storedFields(at, info)), ...receiptFields(at, info) };
   }
 

@@ -42,7 +42,7 @@ test("Alt forces copy in dropOnFolder", async () => {
   const { vfs, files, calls } = fakeFiles(["/Home/Documents/a.txt", "/Home/Desktop"]);
   expect(
     await dropOnFolder("/Home/Documents/a.txt", "/Home/Desktop", { copy: true, files: vfs }),
-  ).toBe(true);
+  ).toBe("/Home/Desktop/a.txt");
   // Same backend, and the source is still there.
   expect(files.has("/Home/Documents/a.txt")).toBe(true);
   expect(files.has("/Home/Desktop/a.txt")).toBe(true);
@@ -51,12 +51,14 @@ test("Alt forces copy in dropOnFolder", async () => {
 
 test("same backend moves, cross backend copies", async () => {
   const { vfs, files, calls } = fakeFiles(["/Home/Documents/a.txt", "/Home/Documents/b.txt"]);
-  expect(await dropOnFolder("/Home/Documents/a.txt", "/Home/Desktop", { files: vfs })).toBe(true);
+  expect(await dropOnFolder("/Home/Documents/a.txt", "/Home/Desktop", { files: vfs })).toBe(
+    "/Home/Desktop/a.txt",
+  );
   expect(files.has("/Home/Documents/a.txt")).toBe(false);
   expect(files.has("/Home/Desktop/a.txt")).toBe(true);
   expect(
     await dropOnFolder("/Home/Documents/b.txt", "/Neighbors/peer/Shared", { files: vfs }),
-  ).toBe(true);
+  ).toBe("/Neighbors/peer/Shared/b.txt");
   expect(files.has("/Home/Documents/b.txt")).toBe(true);
   expect(files.has("/Neighbors/peer/Shared/b.txt")).toBe(true);
   expect(calls).toEqual([
@@ -70,6 +72,6 @@ test("a copy forced onto the file's own folder still does nothing", async () => 
   const { vfs, calls } = fakeFiles(["/Home/Documents/a.txt"]);
   expect(
     await dropOnFolder("/Home/Documents/a.txt", "/Home/Documents", { copy: true, files: vfs }),
-  ).toBe(false);
+  ).toBeNull();
   expect(calls).toEqual([]);
 });

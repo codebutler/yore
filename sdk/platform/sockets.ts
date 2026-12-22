@@ -1,0 +1,44 @@
+// Sockets of the computer Yore runs on. A host that has them binds them (the
+// Linux apps): `Socket` (sdk/net/socket.ts) then opens real connections. In a
+// browser, which has none, it uses the desktop's own TCP/IP stack
+// (sdk/system/vnet.ts), and asks `socketHost()` which it is.
+
+/** One open connection, TCP or UDP to a single host. */
+export interface HostSocket {
+  send(bytes: Uint8Array): void;
+  close(): void;
+  onData: ((bytes: Uint8Array) => void) | null;
+  onClose: ((error: boolean) => void) | null;
+}
+
+export interface HostDatagram {
+  readonly host: string;
+  readonly port: number;
+  readonly data: Uint8Array;
+  /** Answers the sender through the port it wrote to. */
+  reply(bytes: Uint8Array): Promise<void>;
+}
+
+export interface SocketHost {
+  connect(host: string, port: number): Promise<HostSocket>;
+  connectUdp(host: string, port: number): Promise<HostSocket>;
+  /** Listens until the returned function is called. Throws when the port
+   *  cannot be had. */
+  listen(port: number, onConnection: (socket: HostSocket) => void): () => void;
+  listenUdp(port: number, onDatagram: (datagram: HostDatagram) => void): () => void;
+}
+
+let current: SocketHost | null = null;
+
+export function bindSocketHost(host: SocketHost): () => void {
+  if (current) throw new Error("Sockets are already bound");
+  current = host;
+  return () => {
+    if (current === host) current = null;
+  };
+}
+
+/** The computer's sockets, or null where there are none (a browser). */
+export function socketHost(): SocketHost | null {
+  return current;
+}

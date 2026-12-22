@@ -51,6 +51,19 @@ import {
   type LinuxManifest,
 } from "./desktop-files.ts";
 
+/** Apps a Linux system does not get yet, and why. Each would open only to say
+ *  it cannot work, or show settings that change nothing on this computer. */
+export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
+  linux: "an emulated Linux, on a Linux: the Terminal is the system's own",
+  "settings-network": "it sets up Yore's own TCP/IP stack, which nothing here uses",
+  "settings-screensaver": "there are no screen savers until yore-lock draws them",
+  tic80: "its engine draws with WebGL, which a standalone app has none of",
+  classicube: "its engine draws with WebGL, which a standalone app has none of",
+  tuxracer: "its engine draws with WebGL, which a standalone app has none of",
+  butler: "its models run on WebGPU, which a standalone app has none of",
+  cam: "no camera is read yet",
+};
+
 /** Every app that can be packaged: not the wallpapers and savers, which run
  *  in the desktop's own background (yore-wallpaper, yore-lock). */
 export function packagedAppIds(): string[] {
@@ -62,7 +75,7 @@ export function packagedAppIds(): string[] {
       (entry) => entry.kind === "app",
     ),
   ).map((entry) => entry.id);
-  return [...new Set([...native, ...waps])].sort();
+  return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX)).sort();
 }
 
 export function linuxManifest(id: string): LinuxManifest {

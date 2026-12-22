@@ -61,6 +61,8 @@ import {
   registerProvidedApp,
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
+import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
@@ -233,6 +235,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
     if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
     if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
 
+    const volume = openLinuxVolume({ follow: true });
+    push(() => {
+      volume.dispose();
+    });
+    push(bindSystemVolumeHost(volume));
+    push(volume.subscribe(restoreAudioPreferences));
     if (platform.audio) {
       const audio = platform.audio();
       push(() => {
@@ -251,8 +259,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
       push(() => tasks.dispose());
       push(bindAudioTasks(tasks.create));
       push(bindAudioAssets(nativeAudioAssets(resources)));
-      restoreAudioPreferences();
     }
+    restoreAudioPreferences();
     push(
       bindNetworkHost(
         createNativeNetwork(() =>

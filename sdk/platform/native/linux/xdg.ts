@@ -15,7 +15,10 @@ export interface XdgFolders {
   readonly runtime: string | null;
   /** The user's own folders. */
   readonly user: Readonly<
-    Record<"desktop" | "documents" | "music" | "movies" | "pictures" | "downloads", string>
+    Record<
+      "desktop" | "documents" | "music" | "movies" | "pictures" | "downloads" | "shared",
+      string
+    >
   >;
 }
 
@@ -70,6 +73,7 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
       movies: named["VIDEOS"] ?? join(home, "Videos"),
       pictures: named["PICTURES"] ?? join(home, "Pictures"),
       downloads: named["DOWNLOAD"] ?? join(home, "Downloads"),
+      shared: named["PUBLICSHARE"] ?? join(home, "Public"),
     },
   };
 }

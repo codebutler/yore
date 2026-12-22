@@ -2,7 +2,7 @@ import { PLAIN_DESKTOP_PRESENTATION } from "../desktop-presentation.ts";
 import { nativeExternalLinks } from "../../../scripts/native/external-links.ts";
 import { nativeFaultHost } from "../../../scripts/native/faults.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
-import { startPackagedSession } from "./session.ts";
+import { startPackagedSession, type PackagedSessionOptions } from "./session.ts";
 import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
@@ -74,6 +74,8 @@ export interface StandaloneRoot {
   readonly inputWakes?: boolean;
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<RealFileSystemOptions, "folders" | "trash">;
+  /** Whether the app's windows are hidden, where the root says. */
+  readonly visibility?: PackagedSessionOptions["visibility"];
   /** Runs while a session does (a second launch's hand-off, a signal that
    *  asks the app to quit); returns its stop. */
   attach?(app: {
@@ -249,6 +251,7 @@ export async function presentPackage(
             clipboard,
             audio: audio ?? null,
             preferences,
+            ...(root.visibility ? { visibility: root.visibility } : {}),
             onSuspend: (callback) => {
               suspendListeners.add(callback);
               return () => {

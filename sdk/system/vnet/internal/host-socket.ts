@@ -2,12 +2,8 @@
 // Address resolution happens in vnet/index.ts and routing stays entirely in
 // tcpip.js/lwIP's forwarding table.
 
-export interface HostSocket {
-  send(bytes: Uint8Array): void;
-  close(): void;
-  onData: ((bytes: Uint8Array) => void) | null;
-  onClose: ((error: boolean) => void) | null;
-}
+import type { HostSocket } from "../../../platform/sockets.ts";
+export type { HostSocket };
 
 export interface ByteDuplex {
   readable: ReadableStream<Uint8Array>;

@@ -125,7 +125,7 @@ function kindTag(text: string): Text {
     .lineAlign("middle");
 }
 
-function processButton(label: string): CellButton {
+export function processButton(label: string): CellButton {
   return new CellButton()
     .text(label)
     .minW(0)
@@ -139,7 +139,7 @@ function processButton(label: string): CellButton {
     .active(new Style().background(accent(0.34)));
 }
 
-function processKillButton(label: string): CellButton {
+export function processKillButton(label: string): CellButton {
   return processButton(label)
     .border(danger(0.7))
     .background(danger(0.12))

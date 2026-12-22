@@ -3,23 +3,81 @@
 // a Linux session has instead: the XDG folders and Trash, Yore's own file
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
+import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
+import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
+import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
 import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { dirname, join } from "node:path";
+import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
+import { bindNetworkHost, type NetworkHost } from "../../../sdk/platform/network-host.ts";
+import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
+import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
+import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
+import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
+import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
 
+/** The computer's network, and whether YoreNet's peers can be reached on it.
+ *  The WebRTC library loads with the first probe. */
+export function linuxNetwork(peerConnection: () => typeof RTCPeerConnection): NetworkHost {
+  const online = () =>
+    Object.values(networkInterfaces()).some((addresses) =>
+      addresses?.some((address) => !address.internal),
+    );
+  return {
+    ...createNativeNetwork(online),
+    probe: (...args) => createNativeNetwork(online, peerConnection()).probe(...args),
+  };
+}
+
 /** What a Linux app has that no other standalone app does. */
-export function bindLinuxAppSeams(): () => void {
+export function bindLinuxAppSeams(options: {
+  /** The folder of the records services keep, which every app shares. */
+  readonly records: string;
+  /** The bundle's WebRTC library. */
+  readonly rtc: string;
+}): () => void {
+  const volume = openLinuxVolume({ follow: false });
+  // Opened by the first service that keeps a record, not by every app.
+  let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
+  let peers: typeof RTCPeerConnection | null = null;
+  const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   const releases = [
     useComputerCalendar(),
+    bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))),
+    bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)),
+    bindSeam("bindServiceStorageHost", () =>
+      bindServiceStorageHost({
+        transaction(...args) {
+          mkdirSync(options.records, { recursive: true });
+          return (storage ??= createNativeServiceStorage(options.records)).transaction(...args);
+        },
+      }),
+    ),
+    () => {
+      void storage?.dispose();
+    },
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
+    bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
+    bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
+    bindSeam("bindSystemVolumeHost", () => bindSystemVolumeHost(volume)),
+    volume.subscribe(restoreAudioPreferences),
+    () => {
+      volume.dispose();
+    },
   ];
   return () => {
     for (const release of releases.reverse()) release();
@@ -36,13 +94,20 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: join(folders.data, "yore/apps"),
     settings: join(folders.config, "yore"),
-    bind: bindLinuxAppSeams,
+    bind: () =>
+      bindLinuxAppSeams({
+        records: join(folders.data, "yore/services"),
+        rtc: join(dirname(process.execPath), "libyore-rtc.so"),
+      }),
     present: {
       platformName: "linux-app",
       isApple: false,
       menuBar: false,
       osFrameGestures: true,
       inputWakes: true,
+      // The compositor does not say when a window is covered or minimized:
+      // an app here never counts as hidden, so it stays in touch.
+      visibility: { hidden: () => false, onChange: () => () => {} },
       filePanels: () => {
         providePickerBrowseView(() =>
           import("../../file-manager/file-browse-view.ts").then(
@@ -60,6 +125,9 @@ export function linuxAppRoot(
           pictures: folders.user.pictures,
           games: join(folders.home, "Games"),
           trash: join(folders.data, "Trash/files"),
+          shared: folders.user.shared,
+          site: join(folders.home, "Site"),
+          sync: join(folders.home, "Sync"),
         },
         trash,
       },

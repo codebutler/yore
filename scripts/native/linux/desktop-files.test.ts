@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { parseDesktopEntry } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import { linuxManifest, packagedAppIds } from "./build-apps.ts";
+import { linuxManifest, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
+import { APP_TABLE } from "../../../shell/app-table.ts";
 import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
 
 const SYSTEM = parseGlobs(
@@ -51,4 +52,13 @@ test("wallpapers and savers are not packaged as apps", () => {
   const ids = packagedAppIds();
   expect(ids).not.toContain("matrix");
   expect(ids).not.toContain("starfield");
+});
+
+test("what is left out of Linux names an app there is, and says why", () => {
+  const ids = packagedAppIds();
+  for (const [id, reason] of Object.entries(NOT_ON_LINUX)) {
+    expect(ids).not.toContain(id);
+    expect(APP_TABLE[id]?.label).toBeString();
+    expect(reason.length).toBeGreaterThan(20);
+  }
 });

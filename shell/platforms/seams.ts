@@ -110,6 +110,43 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSocketHost",
+    module: "sdk/platform/sockets.ts",
+    // Elsewhere a program's sockets are on Yore's own network (the vnet).
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindProcessHost",
+    module: "sdk/platform/processes.ts",
+    // Elsewhere Internals lists Yore's own apps.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSystemVolumeHost",
+    module: "sdk/platform/system-volume.ts",
+    // The Linux desktop's and its apps'. Elsewhere Yore keeps a volume of its own.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
     seam: "bindPortableLinkBase",
     module: "sdk/platform/portable-link-base.ts",
     owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared", "linux-app": "shared" },
@@ -214,7 +251,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
@@ -236,7 +273,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP, IOS_DESKTOP],
   },
@@ -801,7 +838,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,

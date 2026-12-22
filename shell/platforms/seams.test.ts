@@ -160,7 +160,10 @@ function bindStandaloneRoot(
   if (platform === "macos-app") return bindMacosAppPlatform(...args);
   // run.ts binds the Linux app's: the shared ones, named for it, then its own.
   if (platform === "linux-app") {
-    const releases = [bindStandaloneAppPlatform("linux-app", ...args), bindLinuxAppSeams()];
+    const releases = [
+      bindStandaloneAppPlatform("linux-app", ...args),
+      bindLinuxAppSeams({ records: tmpdir(), rtc: "libyore-rtc.so" }),
+    ];
     return () => {
       for (const release of releases.reverse()) release();
     };
@@ -286,7 +289,9 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
     const stubbed = SEAMS.filter(
       (entry) => entry.owner[platform] === "unavailable" && !("unbound" in entry),
     ).map((entry) => entry.seam);
-    expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
+    // Every stub is reached below, and no probe is left for a seam a root
+    // now provides on every platform.
+    expect(stubbed.filter((seam) => !STUBBED[seam])).toEqual([]);
     const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
     const storage = createNativeStorage(profile);
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);

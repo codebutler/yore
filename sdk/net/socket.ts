@@ -6,6 +6,7 @@
 // inside the stack (shell-server, guest-ctl, the 9P server, the kernel's WASI
 // net backend) keep importing sdk/system/vnet/internal directly: a service
 // does not depend on a library above it. Wren's Socket is generated from it.
+// Where the host has sockets of its own (the Linux apps), a program gets those.
 
 /**
  * TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
@@ -31,6 +32,7 @@
  * @wren-service
  */
 
+import { socketHost, type HostDatagram } from "../platform/sockets.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
 import {
   registerService,
@@ -215,15 +217,19 @@ export class Listener {
   private constructor(port: number, options: ListenOptions) {
     this.#port = port;
     this.#signal = options.signal;
-    const { unregister } = registerService({
-      port,
-      label: options.label ?? "",
-      onConnection: (conn) => {
-        const connection = makeConnection(adaptByteStream(conn), this.#signal);
-        for (const fn of this.#onConnection) fn({ connection });
-      },
-    });
-    this.#unregister = unregister;
+    const accept = (socket: HostSocket) => {
+      const connection = makeConnection(socket, this.#signal);
+      for (const fn of this.#onConnection) fn({ connection });
+    };
+    this.#unregister =
+      socketHost()?.listen(port, accept) ??
+      registerService({
+        port,
+        label: options.label ?? "",
+        onConnection: (conn) => {
+          accept(adaptByteStream(conn));
+        },
+      }).unregister;
     closeWith(options.signal, () => {
       this.close();
     });
@@ -283,15 +289,13 @@ export class UdpListener {
 
   private constructor(port: number, options: ListenOptions) {
     this.#port = port;
-    const { unregister } = registerUdpService({
-      port,
-      label: options.label ?? "",
-      onDatagram: (d: UdpServiceDatagram) => {
-        this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
-        for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
-      },
-    });
-    this.#unregister = unregister;
+    const hear = (d: HostDatagram | UdpServiceDatagram) => {
+      this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
+      for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
+    };
+    this.#unregister =
+      socketHost()?.listenUdp(port, hear) ??
+      registerUdpService({ port, label: options.label ?? "", onDatagram: hear }).unregister;
     closeWith(options.signal, () => {
       this.close();
     });
@@ -356,8 +360,11 @@ export async function connect(
   port: number,
   options: SocketOptions = {},
 ): Promise<Connection> {
-  const { hostConnect } = await stack();
-  return makeConnection(await hostConnect(host, port), options.signal);
+  const own = socketHost();
+  const socket = own
+    ? await own.connect(host, port)
+    : await (await stack()).hostConnect(host, port);
+  return makeConnection(socket, options.signal);
 }
 
 /**
@@ -370,8 +377,11 @@ export async function connectUdp(
   port: number,
   options: SocketOptions = {},
 ): Promise<Connection> {
-  const { hostUdpConnect } = await stack();
-  return makeConnection(await hostUdpConnect(host, port), options.signal);
+  const own = socketHost();
+  const socket = own
+    ? await own.connectUdp(host, port)
+    : await (await stack()).hostUdpConnect(host, port);
+  return makeConnection(socket, options.signal);
 }
 
 /**

@@ -5,6 +5,9 @@
 #   build-natives.sh yoga   libyore-yoga.so, the pinned Yoga and its bridge
 #   build-natives.sh ffi    libyore-skia.so: yore-native, bindings.cc and the
 #                           Skia archives of build-skia.sh
+#   build-natives.sh rtc    libyore-rtc.so: libdatachannel with Mbed TLS, at the
+#                           commits vendor/libdatachannel/manifest.json pins,
+#                           and yore-native's shim (as build-rtc.mjs builds it)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -59,7 +62,50 @@ ffi() {
   mv "$native/lib/libyore-skia.so.tmp" "$native/lib/libyore-skia.so"
 }
 
+# Clones source <name> of the WebRTC manifest at its pinned commit.
+rtc_source() {
+  local manifest="$here/vendor/libdatachannel/manifest.json" directory="$native/src/$1" url tag commit
+  read -r url tag commit < <(python3 -c '
+import json, sys
+pin = json.load(open(sys.argv[1]))["sources"][sys.argv[2]]
+print(pin["url"], pin["tag"], pin["commit"])' "$manifest" "$1")
+  if [ ! -d "$directory" ]; then
+    git -c advice.detachedHead=false clone --quiet --branch "$tag" --depth 1 "$url" "$directory"
+    git -C "$directory" submodule update --quiet --init --depth 1
+  fi
+  # The submodules are part of the commit, so a clean tree at it is all of it.
+  [ "$(git -C "$directory" rev-parse HEAD)" = "$commit" ] || { echo "$directory is not at $commit" >&2; exit 1; }
+  [ -z "$(git -C "$directory" status --porcelain)" ] || { echo "$directory has changes" >&2; exit 1; }
+}
+
+rtc() {
+  local build="$native/rtc-build"
+  local prefix="$build/prefix" data="$build/libdatachannel" config="$build/yore-mbedtls-config.h"
+  mkdir -p "$native/src" "$build"
+  rtc_source mbedtls
+  rtc_source libdatachannel
+  echo '#define MBEDTLS_SSL_DTLS_SRTP' > "$config"
+  local flags="-DMBEDTLS_USER_CONFIG_FILE='\"$config\"'"
+  local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+    "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags" "-DCMAKE_PREFIX_PATH=$prefix"
+    "-DCMAKE_INSTALL_PREFIX=$prefix" -DCMAKE_INSTALL_LIBDIR=lib -Wno-deprecated)
+  cmake -S "$native/src/mbedtls" -B "$build/mbedtls" "${common[@]}" -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF
+  ninja -C "$build/mbedtls" -j "$jobs" install > /dev/null
+  cmake -S "$native/src/libdatachannel" -B "$data" "${common[@]}" -DUSE_MBEDTLS=ON -DNO_MEDIA=ON \
+    -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF
+  ninja -C "$data" -j "$jobs"
+  export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target-rtc"
+  cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \
+    --no-default-features --features rtc -j "$jobs"
+  clang++ -O2 -shared -Wl,--whole-archive "$CARGO_TARGET_DIR/release/libyore_native.a" \
+    "$data/libdatachannel.a" -Wl,--no-whole-archive -Wl,--start-group \
+    "$data/deps/libjuice/libjuice.a" "$data/deps/usrsctp/usrsctplib/libusrsctp.a" \
+    "$prefix/lib/libmbedtls.a" "$prefix/lib/libmbedx509.a" "$prefix/lib/libmbedcrypto.a" -Wl,--end-group \
+    -lpthread -ldl -lm -Wl,--no-undefined -Wl,-soname,libyore-rtc.so -o "$native/lib/libyore-rtc.so.tmp"
+  mv "$native/lib/libyore-rtc.so.tmp" "$native/lib/libyore-rtc.so"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

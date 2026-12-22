@@ -3,7 +3,10 @@ import { Glob } from "bun";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "../../../..");
-/** Remaining raw signing has an external format or a separate migration owner. */
+/**
+ * Remaining raw signing has an external format or a separate migration owner,
+ * or is a test fixture that signs only with keys it has just generated.
+ */
 const RAW_SIGNERS: Record<string, string> = {
   "sdk/system/identity.ts": "public Identity.sign, guarded against system transcripts",
   "sdk/system/identity/internal/system-signature.ts": "the sole system signing helper",
@@ -12,6 +15,8 @@ const RAW_SIGNERS: Record<string, string> = {
   "sdk/system/chat/internal/protocol.ts": "canonical.ts, chat envelope sigv 2",
   "sdk/system/sync/internal/sign.ts": "canonical.ts, sync protocol v2",
   "sdk/system/mail/internal/protocol.ts": "canonical.ts, Mail envelope and proof",
+  "sdk/net/yorenews/internal/testing.ts":
+    "test fixture: signs as Identity.sign with a keypair it just generated, never the desktop identity",
 };
 
 const KEY_IMPL = "sdk/system/identity/internal/keys.ts";

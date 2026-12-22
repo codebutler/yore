@@ -46,8 +46,8 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     maxShaped = 0,
     loadingPaints = 0,
     failQuery = false,
-    failMeasure = false,
-    stopped = false;
+    failMeasure = false;
+  const stop = new AbortController();
   // The fake worker answers on the test's own thread, so every wait below is
   // on a real signal: the replies it still owes (`workerIdle`), and `events`,
   // which counts posts, replies and editor invalidations. A wall-clock sleep
@@ -195,7 +195,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
     ),
     canvas = surface.getCanvas();
   const cleanup = registerCleanup(async () => {
-    stopped = true;
+    stop.abort();
     releaseReplies();
     try {
       editor.dispose();
@@ -212,7 +212,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
   });
   const draw = () => {
     // A timed-out body still running after cleanup unwinds here.
-    if (stopped) throw new Error("test cleaned up");
+    if (stop.signal.aborted) throw new Error("test cleaned up");
     text.beginFrame();
     canvas.clear(kit.WHITE);
     editor.draw(
@@ -353,7 +353,7 @@ test("long editor frames defer shaping, publish tiles, and replay selection, com
   } catch (error) {
     // After a timeout, afterEach has already cleaned up and failed the test;
     // the orphaned body must not report a second, unrelated error.
-    if (!stopped) throw error;
+    if (!stop.signal.aborted) throw error;
   } finally {
     await cleanup();
   }

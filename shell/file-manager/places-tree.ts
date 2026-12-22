@@ -17,6 +17,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // promotes the volume itself; its synthetic /Discs container is hidden from
 // PC's children.
 
+import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -42,7 +43,7 @@ import {
   volumeAt,
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
-import { effect } from "../../sdk/std/signal.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -251,7 +252,7 @@ export function createTreeStore(opts: {
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
-      items = await vfsList(path);
+      items = shownEntries(await vfsList(path));
     } catch {
       return [];
     }
@@ -276,7 +277,7 @@ export function createTreeStore(opts: {
         };
         let hasSub = false;
         try {
-          hasSub = (await vfsList(e.path as string)).some((c) => c.type === "folder");
+          hasSub = shownEntries(await vfsList(e.path as string)).some((c) => c.type === "folder");
         } catch {
           /* ignore */
         }
@@ -309,7 +310,7 @@ export function createTreeStore(opts: {
     }
     let hasSub = false;
     try {
-      hasSub = (await vfsList(path)).some((c) => c.type === "folder");
+      hasSub = shownEntries(await vfsList(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }
@@ -502,6 +503,14 @@ export function createTreeStore(opts: {
     }, 120);
   }
 
+  let hiddenShown = untrack(() => hiddenFilesShown().get());
+  const hiddenEffect = effect(() => {
+    const now = hiddenFilesShown().get();
+    if (now === hiddenShown) return;
+    hiddenShown = now;
+    scheduleReload();
+  });
+
   const treeWatch = vfsWatch("/", async (evt) => {
     if (destroyed) return;
     // Mounts/unmounts change the top-level root forest — always rebuild,
@@ -540,6 +549,7 @@ export function createTreeStore(opts: {
       clearTimeout(reloadTimer);
       reloadTimer = null;
     }
+    hiddenEffect();
     treeWatch.cancel();
   }
 

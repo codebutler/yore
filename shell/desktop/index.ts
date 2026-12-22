@@ -1,4 +1,5 @@
 import { builtinPosition, parseBuiltinPositions } from "./builtin-positions.ts";
+import { shownEntries } from "../../sdk/system/files/hidden.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { startBackgroundServices } from "../background-service-lifetime.ts";
 import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
@@ -491,7 +492,7 @@ function createDesktop(services: DesktopBackgroundServices) {
     // reposition doesn't drop the user's multi-select. Restored by id
     // after re-mounting; icons that no longer exist (moved to trash etc.)
     // naturally fall out of the set.
-    const entries = (await vfsList(folder("desktop"))) as DesktopEntry[];
+    const entries = shownEntries((await vfsList(folder("desktop"))) as DesktopEntry[], false);
     if (isDisposed() || myGen !== rerenderGen) return;
 
     // Stable order for auto-flowed icons (those without a saved position):

@@ -80,6 +80,8 @@ export type PackageEntry = PackageKind & {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
+  /** Useful with no app that asks for it: a disc to browse in Filer. */
+  alone?: boolean;
   manifest?: () => Promise<{ default: FilesManifest }>;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
@@ -184,6 +186,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   sample: {
     pkgId: "sample",
     title: "Sample Disc",
+    alone: true,
     isoName: "sample.iso",
     url: "https://pc-previews.eric-c6b.workers.dev/packages/sample/1.iso",
     bytes: 59392,

@@ -1,4 +1,6 @@
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
+import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import { isMobile, isTouch } from "../../sdk/system/environment.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { commitFileTileRename, fileTileWidth, makeFileTile } from "../../sdk/gui/desktop.ts";
@@ -539,7 +541,7 @@ export function createFolderView(opts: {
   }
 
   async function listFolderEntries(path: string): Promise<FolderEntry[]> {
-    const entries = (await vfsList(path)) as unknown as FolderEntry[];
+    const entries = shownEntries((await vfsList(path)) as unknown as FolderEntry[]);
     // Neighbors is a sibling of Yore Computer in the places sidebar.
     return path === "/" ? entries.filter((entry) => entry.path !== "/Neighbors") : entries;
   }
@@ -1635,9 +1637,19 @@ export function createFolderView(opts: {
     render();
   }
 
+  // Showing or hiding hidden files changes what every folder holds.
+  let hiddenShown = untrack(() => hiddenFilesShown().get());
+  const hiddenEffect = effect(() => {
+    const now = hiddenFilesShown().get();
+    if (now === hiddenShown) return;
+    hiddenShown = now;
+    untrack(refresh);
+  });
+
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    hiddenEffect();
     renderGeneration += 1;
     iconGrid = null;
     resetColumns();

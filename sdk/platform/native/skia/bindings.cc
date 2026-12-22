@@ -1623,6 +1623,7 @@ struct RustSurface : Surface {
 #include "src/sksl/ir/SkSLProgram.h"
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <TargetConditionals.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1732,10 +1733,10 @@ bool programDebug() {
 // frame's own source, so a seed can cost a wasted compile and nothing else.
 //
 // The first program goes alone. Metal's compiler sets itself up on its first
-// compile (hundreds of milliseconds with a cold cache, and a module cache it
-// writes once): threads that all start there each pay for it, and the frame
-// waits behind them. Measured on the iPad Simulator with four such threads,
-// the first frame took 1.1-1.6 s against 0.7 s with no warm-up at all.
+// compile (hundreds of milliseconds with a cold cache), and threads that all
+// start there make the frame wait behind each of them. On the iPad Simulator
+// four such threads made a cold first frame 1.1-1.6 s, against 0.7 s with no
+// warm-up at all.
 //
 // The records go in file order, which is the order a run first drew with
 // them. The iOS executable starts this before UIKit (entry.c), so it runs
@@ -1888,7 +1889,14 @@ void startWarmJob(const void *device, const char *cachePath, const char *seedPat
   if (!device || !cachePath || !*cachePath) return;
   if (warmJob && !warmJob->cancelled.load(std::memory_order_acquire)) return;
   unsigned cores = std::max(1u, std::thread::hardware_concurrency());
-  int threads = static_cast<int>(std::clamp(cores / 2, 1u, 4u));
+#if TARGET_OS_IPHONE
+  // More threads finish sooner but keep the frame's own compiles waiting:
+  // four made the Simulator's first frame half as long again as two did.
+  constexpr unsigned kMostThreads = 2;
+#else
+  constexpr unsigned kMostThreads = 4;
+#endif
+  int threads = static_cast<int>(std::clamp(cores / 2, 1u, kMostThreads));
   if (const char *value = getenv("YORE_SKIA_PROGRAM_WARM")) threads = atoi(value);
   if (threads <= 0) return;
   auto job = std::make_shared<WarmJob>();

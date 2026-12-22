@@ -3,7 +3,8 @@
 // publishing ask "network", sharing, joining, stopping and leaving ask
 // "sync". Every letter it sends as the user (invitations, updates,
 // cancellations, answers, proposals, share cards) asks "mail", as Mail does,
-// and Find a Time's signed requests ask "sign". A program that ships
+// Find a Time's signed requests ask "sign", and opening an event's Buzz
+// room asks "chat". A program that ships
 // with the desktop (Calendar itself) is not asked. The prompt is the dialog
 // service, stubbed here to refuse.
 import { expect, mock, test } from "bun:test";
@@ -113,6 +114,32 @@ test("asking invitees when they are free asks an unshipped program to sign as th
   };
   expect(await book.ask(0, form).catch((e: unknown) => e)).toBeInstanceOf(Error);
   expect(asked).toEqual(["Sign as You"]);
+  book.close();
+});
+
+test("opening an event's Buzz room asks an unshipped program to chat as the user", async () => {
+  asked.length = 0;
+  const memory = memoryCalendar(() => 0, me);
+  const event = await memory.core.create(
+    {
+      title: "Standup",
+      location: "",
+      notes: "",
+      category: "work",
+      allDay: false,
+      dtStart: 3_600_000,
+      dtEnd: 7_200_000,
+      recur: null,
+      exdates: [],
+      overrides: {},
+      meeting: { kind: "buzz-room", room: "standup", password: "x" },
+    },
+    "mine",
+  );
+  if (!event) throw new Error("the event was not stored");
+  const book = bookFor(memory.core, undefined, stranger());
+  expect(await book.openRoom(event.id, 0, 0).catch((e: unknown) => e)).toBeInstanceOf(Error);
+  expect(asked).toEqual(["Chat as You"]);
   book.close();
 });
 

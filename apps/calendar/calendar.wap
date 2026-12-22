@@ -2776,7 +2776,7 @@ windows:
       name: EventWindow
       text: Event
       width: 520
-      height: 520
+      height: 620
       handlers:
         Load: formLoad
     controls:

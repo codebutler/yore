@@ -476,8 +476,9 @@ export interface CalendarOpenOptions {
  * Sharing does ("Change Network Settings"), since it changes what the
  * desktop shows its neighbors. Every letter the calendar sends as the user
  * (invitations, updates, cancellations, answers, proposed times, share
- * cards) asks as Mail does ("Send Mail as You"), and Find a Time's signed
- * requests ask as signing does ("Sign as You").
+ * cards) asks as Mail does ("Send Mail as You"), Find a Time's signed
+ * requests ask as signing does ("Sign as You"), and opening an event's Buzz
+ * room asks as Chat does ("Chat as You").
  *
  * @example
  * ```wren

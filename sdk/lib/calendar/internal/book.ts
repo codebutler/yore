@@ -452,6 +452,8 @@ export class CalendarBook {
   async openRoom(id: string, start: number, end: number): Promise<void> {
     const event = this.#core.event(id);
     if (!event?.meeting) return;
+    // Buzz joins the room as the user.
+    await checkProgramMay(this.#program, "chat");
     await this.#core.openRoom(event, start || event.dtStart, end || event.dtEnd);
   }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the guest of run-vm.sh over QMP ($YORE_LINUX_QMP).
 
-  vm-ctl.py shot out.png            a screenshot of the display
+  vm-ctl.py shot out.png [monitor]  a screenshot of a monitor (0: the first)
   vm-ctl.py key ctrl-alt-f2 a ret   key chords (QEMU key names)
   vm-ctl.py type "text"             text, as a US keyboard types it
   vm-ctl.py move X Y | click X Y [left|right] | dblclick X Y
@@ -54,7 +54,9 @@ def main(command, *args):
     qmp = Qmp()
     at = [int(float(each)) for each in args if each.replace(".", "").isdigit()]
     if command == "shot":
-        qmp.run("screendump", filename=os.path.abspath(args[0]), format="png")
+        # A second argument is the monitor, from 0.
+        head = {"device": "gpu", "head": int(args[1])} if len(args) > 1 else {}
+        qmp.run("screendump", filename=os.path.abspath(args[0]), format="png", **head)
     elif command == "key":
         for chord in args: qmp.chord(chord)
     elif command == "type":

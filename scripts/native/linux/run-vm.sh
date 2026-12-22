@@ -15,7 +15,7 @@ exec qemu-system-aarch64 -name Yore -M virt,highmem=on -accel hvf -cpu host \
   -kernel "$vm/Image" -initrd "$vm/yore-initramfs.img" \
   -append "root=/dev/vda rw console=ttyAMA0 console=tty0 vt.default_utf8=1 quiet loglevel=3" \
   -drive "file=$vm/root.img,if=virtio,format=raw,cache=writeback" \
-  -device "virtio-gpu-pci,xres=${WIDTH:-1440},yres=${HEIGHT:-900},max_outputs=${OUTPUTS:-1}" \
+  -device "virtio-gpu-pci,id=gpu,xres=${WIDTH:-1440},yres=${HEIGHT:-900},max_outputs=${OUTPUTS:-1}" \
   -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-rng-pci \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
   -device qemu-xhci \

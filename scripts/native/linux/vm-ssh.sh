@@ -9,8 +9,9 @@ guest=(ssh -F /dev/null -p 2222 -i "$vm/ssh-key" -o IdentitiesOnly=yes -o Identi
   -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 yore@127.0.0.1)
 if [ "${1:-}" = --sync ]; then
   docker run --rm -v "${YORE_LINUX_VOLUME:-yore-linux-build}":/b:ro yore-linux-build:latest \
-    tar -C /b/stage --owner=0 --group=0 -cf - . | "${guest[@]}" 'sudo tar -C / --keep-directory-symlink -xf - &&
-      sudo update-desktop-database -q && sudo update-mime-database /usr/share/mime && sudo gtk-update-icon-cache -qf /usr/share/icons/hicolor 2>/dev/null; true'
+    tar -C /b/stage --owner=0 --group=0 -cf - . | "${guest[@]}" 'set -e; sudo tar -C / --keep-directory-symlink -xf -
+      sudo update-desktop-database -q; sudo update-mime-database /usr/share/mime
+      ! command -v gtk-update-icon-cache >/dev/null || sudo gtk-update-icon-cache -qf /usr/share/icons/hicolor'
 else
   exec "${guest[@]}" "$@"
 fi

@@ -5,7 +5,27 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-21T19:40:00Z</updated>
+  <updated>2026-12-21T23:01:12Z</updated>
+  <entry>
+    <title>Two clocks that kept the iPad awake, and one that made it stutter</title>
+    <id>2026-12-21-two-wakeups-and-a-stutter</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-21-two-wakeups-and-a-stutter.md"/>
+    <published>2026-12-21T23:01:12Z</published>
+    <updated>2026-12-21T23:01:12Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="ios"/>
+    <category term="native"/>
+    <category term="measurement"/>
+    <category term="idle"/>
+    <category term="metal"/>
+    <category term="skia"/>
+    <category term="tcpip"/>
+    <category term="simulator"/>
+    <summary>The work that taught the iOS loop to sleep left three tickets behind. An idle desktop still woke for a game controller nobody touched, and for a network stack with nothing to send. The first scroll of a Help article was reported to stall for about a second. Each guess about the causes was wrong in a way only a measurement could show: a 100 ms timer in a vendored TCP/IP stack, and Metal compiling shaders in the middle of a frame.</summary>
+    <link rel="related" href="2925" title="Pull request"/>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a" title="Session"/>
+    <content type="text/markdown" src="2026-12-21-two-wakeups-and-a-stutter.md"/>
+  </entry>
   <entry>
     <title>The template that forgot a merge</title>
     <id>2026-12-21-the-template-that-forgot</id>

@@ -37,8 +37,8 @@ export function valueGraph(entries: readonly string[], root: string) {
   };
 }
 
-/** `new URL("<relative>", import.meta.url)`'s literal, or null. */
-export function relativeUrl(node: ts.Node): string | null {
+/** The path of a `new URL(path, import.meta.url)`, or null. */
+function modulesOwnUrl(node: ts.Node): ts.Expression | null {
   if (
     !ts.isNewExpression(node) ||
     !ts.isIdentifier(node.expression) ||
@@ -50,15 +50,27 @@ export function relativeUrl(node: ts.Node): string | null {
   if (
     !path ||
     !base ||
-    !ts.isStringLiteralLike(path) ||
-    !path.text.startsWith(".") ||
     !ts.isPropertyAccessExpression(base) ||
     !ts.isMetaProperty(base.expression) ||
     base.expression.keywordToken !== ts.SyntaxKind.ImportKeyword ||
     base.name.text !== "url"
   )
     return null;
-  return path.text;
+  return path;
+}
+
+/** `new URL("<relative>", import.meta.url)`'s literal, or null. */
+export function relativeUrl(node: ts.Node): string | null {
+  const path = modulesOwnUrl(node);
+  return path && ts.isStringLiteralLike(path) && path.text.startsWith(".") ? path.text : null;
+}
+
+/** The folder of a file named at run time
+ *  (`new URL(`./icons/${id}.png`, import.meta.url)` → `./icons/`), or null. */
+function relativeFolderUrl(node: ts.Node): string | null {
+  const path = modulesOwnUrl(node);
+  if (!path || !ts.isTemplateExpression(path) || !path.head.text.startsWith(".")) return null;
+  return path.head.text.slice(0, path.head.text.lastIndexOf("/") + 1) || null;
 }
 
 /** `new URL("<relative module>", import.meta.url)`'s literal, or null. */
@@ -73,7 +85,8 @@ export const repoPath = (file: string, url: string, root: string) =>
 
 /** The files `file` names with `new URL("<relative>", import.meta.url)`,
  *  repo-relative and without a query: `modules` (TypeScript and JavaScript)
- *  and `others` (data, wasm, folders). */
+ *  and `others` (data, wasm, folders). A name made at run time is its whole
+ *  folder: which of its files the code reads is not in the source. */
 export function urlsIn(file: string, source: string, root: string) {
   const modules: string[] = [];
   const others: string[] = [];
@@ -83,6 +96,8 @@ export function urlsIn(file: string, source: string, root: string) {
     const url = relativeUrl(node);
     if (url !== null)
       (MODULE.test(modulePath(url)) ? modules : others).push(repoPath(file, url, root));
+    const folder = relativeFolderUrl(node);
+    if (folder !== null) others.push(repoPath(file, folder, root));
     ts.forEachChild(node, visit);
   };
   visit(tree);

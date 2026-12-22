@@ -449,3 +449,28 @@ test("a packaged app speaks with MacinTalk: its synthesis worker reads the voice
   expect(spoken.length / spoken.rate).toBeGreaterThan(1);
   expect(spoken.peak).toBeGreaterThan(0.05);
 }, 180_000);
+
+test("a bundled worker carries no path of the build machine's checkout", async () => {
+  // A CommonJS module's __dirname and __filename (canvaskit.cjs's shim) are
+  // otherwise written into the bundle as the checkout's absolute path.
+  const root = await fixture("dirname", {
+    "lib/where.cjs": "module.exports = { dir: __dirname, file: __filename };\n",
+    "apps/where/worker.ts": 'import where from "../../lib/where.cjs";\nself.postMessage(where);\n',
+  });
+  const source = join(root, "build");
+  await mkdir(source, { recursive: true });
+  const entries = await bundleBunModuleWorkers(
+    source,
+    new Map([["apps/where/worker.ts", "where-worker.mjs"]]),
+    root,
+  );
+  // The bundler's module path comments are not code: compiling the worker
+  // into the executable drops them.
+  expect(entries).toHaveLength(1);
+  const code = (await Bun.file(entries.join("")).text())
+    .split("\n")
+    .filter((line) => !line.startsWith("// "))
+    .join("\n");
+  expect(code).not.toContain(root);
+  expect(code).toContain("/$bunfs/root");
+});

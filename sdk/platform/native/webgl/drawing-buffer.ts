@@ -62,6 +62,8 @@ export interface NativeDrawingBuffer {
 
 export function openDrawingBuffer(options: {
   library: string;
+  /** ANGLE's libEGL/libGLESv2 directory, or "" where ANGLE is linked into
+   *  `library` (a single-file executable). */
   angleDirectory: string;
   surface: number;
   /** The size the desktop opened the surface with. */
@@ -117,7 +119,10 @@ export function openDrawingBuffer(options: {
     return token;
   };
   const buffer: NativeDrawingBuffer = {
-    glesLibrary: `${options.angleDirectory}/libGLESv2.dylib`,
+    // An empty ANGLE directory: ANGLE is linked into the bridge library.
+    glesLibrary: options.angleDirectory
+      ? `${options.angleDirectory}/libGLESv2.dylib`
+      : options.library,
     attributes: a,
     get width() {
       return width;

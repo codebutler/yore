@@ -57,6 +57,7 @@ and on the iOS Simulator. Every host uses the same shell, apps and toolkit.
 | [Standalone Mac app](#standalone-mac-app) | In development | The native setup and a Skia FFI library |
 | [Standalone app, AOT](#standalone-mac-app) | Experimental | The above and the [fork Bun](vendor/bun/README.md) |
 | [Packaged desktop](#packaged-desktop) | In development | The native setup and WebRTC |
+| [Single executable](#single-executable) | Experimental | The above and a fork-Bun template with the natives linked in |
 | [iOS Simulator](#ios) | Experimental | Xcode, iOS builds of the Bun and WebKit forks |
 | [iOS device](#ios) | Experimental, never run | The above, a device and a signing identity |
 
@@ -137,6 +138,37 @@ open <out>/Yore.app
 
 See [packaging the native desktop](docs/native-desktop-packaging.md) for the
 FFI build, signing and the smoke test.
+
+### Single executable
+
+Calc, or the whole desktop, as one signed macOS file. There are no dylibs, no
+`.app` folder and no resources beside it. The natives (Skia, SDL, Yoga,
+WebRTC, ANGLE and the Rust core) are linked into a
+[fork Bun](vendor/bun/README.md) runtime, the "template". The build appends
+the program and every resource to that runtime. bun:ffi finds the natives
+in the executable itself, and the resources are read from Bun's embedded
+filesystem.
+
+```sh
+# Once: the natives and the template (a release relink of the fork, ~1 h).
+scripts/native/bun-single-file/build-template.sh --out <natives> --skia <skia> --skia-out <skia out> \
+  --sdl-source <SDL3> --yoga-source <Yoga> --rtc <build-rtc cache> --angle <angle work dir> \
+  --bun <codebutler/bun checkout> --bun-build <its release build dir>
+T=<natives>/template
+"$T" scripts/native/scriptc/standalone/build-app.ts calc --bun --version 0.1.0 \
+  --single "$T" --output <out>/Calc --sign - <work dir>
+"$T" scripts/native/scriptc/standalone/build-single-desktop.ts --template "$T" \
+  --output <out>/Yore --sign - <work dir>
+<out>/Yore --profile <directory>   # or --app calc
+```
+
+`--sign` takes a codesign identity, or `-` for ad hoc. Either way the file is
+signed with the hardened runtime and the desktop's entitlements, and carries
+an embedded `Info.plist` with the bundle ID and the camera and microphone
+prompts. Check a build with `scripts/native/bun-single-file/acceptance.sh`.
+It verifies the signature and `otool -L`, then runs the file alone in an
+empty directory, with every write outside a fresh profile denied. It also
+looks for `/Users/` paths.
 
 ### iOS
 

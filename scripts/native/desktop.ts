@@ -250,7 +250,8 @@ export async function createNativeRenderer(options: {
     | UiEnvironmentServices["preferences"]
     | ((window: NativeSkiaWindow) => UiEnvironmentServices["preferences"]);
   links: UiEnvironmentServices["links"];
-  /** Verified ANGLE libraries; enables worker WebGL canvases. */
+  /** Verified ANGLE libraries, or "" where ANGLE is linked into `library`
+   *  (a single-file executable); enables worker WebGL canvases. */
   angleDirectory?: string;
   /** Save every print to this PDF path instead of showing the print panel
    *  (tests: there is no one to answer the panel). */
@@ -459,7 +460,7 @@ export async function createNativeRenderer(options: {
     let workerSurfaces: SkiaWorkerSurfaces = pixelSurfaces;
     // Worker WebGL shares the SDL window's GPU context: a headless desktop
     // has none, so its canvases are all pixel surfaces.
-    if (options.angleDirectory && !headless) {
+    if (options.angleDirectory !== undefined && !headless) {
       const { createNativeWorkerSurfaces } =
         await import("../../sdk/platform/native/webgl/worker-surfaces.ts");
       const surfaces = createNativeWorkerSurfaces({
@@ -804,6 +805,10 @@ export async function startNativeDesktop(options: {
   /** The WebRTC library (build-rtc.mjs); default YORE_RTC_LIBRARY or the
    *  build's cache. Without it YoreNet is unavailable. */
   rtcLibrary?: string;
+  /** Every native library (Skia, SDL, ANGLE, WebRTC) is linked into
+   *  `library`, a single-file executable (build-single-desktop.ts): there is
+   *  no manifest.json beside it to read. */
+  linked?: boolean;
   /** No window: see createNativeRenderer. Audio goes to SDL's dummy driver
    *  and the pointer cursor is a value the recorder draws. */
   headless?: { readonly scale?: number };
@@ -914,10 +919,13 @@ export async function startNativeDesktop(options: {
     const vfs = applicationVfs(files);
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createAppearancePreferences>;
-    const libraryManifest = JSON.parse(
-      await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
-    ) as { angle?: { cache?: string } };
-    let angleDirectory: string | undefined;
+    const libraryManifest = options.linked
+      ? {}
+      : (JSON.parse(await readFile(join(dirname(options.library), "manifest.json"), "utf8")) as {
+          angle?: { cache?: string };
+        });
+    // A linked ANGLE has no directory: its entry points are `library`'s.
+    let angleDirectory: string | undefined = options.linked ? "" : undefined;
     if (libraryManifest.angle?.cache) {
       const { verifyAngleArtifacts } = await import("../../sdk/platform/native/webgl/artifacts.ts");
       angleDirectory = await verifyAngleArtifacts(
@@ -1087,12 +1095,18 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),
     ]);
-    const audioManifest = parseSdlBuildManifest(
-      await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
-    );
+    // SDL is the library itself where it is linked in.
+    const sdlLibrary = options.linked
+      ? options.library
+      : resolve(
+          dirname(options.library),
+          parseSdlBuildManifest(
+            await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
+          ).sdl.path,
+        );
     // A headless desktop makes no sound on this machine's speakers.
     if (options.headless) process.env.SDL_AUDIODRIVER ??= "dummy";
-    const audio = createSdlAudio(resolve(dirname(options.library), audioManifest.sdl.path));
+    const audio = createSdlAudio(sdlLibrary);
     cleanups.push(() => {
       audio.dispose();
     });
@@ -1107,7 +1121,7 @@ export async function startNativeDesktop(options: {
           },
           dispose() {},
         }
-      : createSdlCursor(audioManifest.sdl.path, skiaCursorDecoder(kit));
+      : createSdlCursor(sdlLibrary, skiaCursorDecoder(kit));
     cleanups.push(() => {
       cursor.dispose();
     });
@@ -1243,7 +1257,10 @@ export async function startNativeDesktop(options: {
     const { bindPeerConnectionProvider } = await import("../../sdk/platform/webrtc-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
     const { nativeRtcLibrary } = await import("./rtc-library.ts");
-    const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
+    // A linked WebRTC is the executable's own, built with it: nothing to verify.
+    const rtc = options.linked
+      ? { path: options.library }
+      : nativeRtcLibrary(repository, options.rtcLibrary);
     let peerConnection: typeof RTCPeerConnection | null = null;
     if ("path" in rtc)
       peerConnection = (

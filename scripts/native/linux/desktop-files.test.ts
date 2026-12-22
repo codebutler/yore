@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { parseDesktopEntry } from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import {
+  menuCategories,
+  parseDesktopEntry,
+} from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import { appFolder } from "../../../sdk/system/apps/internal/app-categories.ts";
 import { linuxManifest, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
@@ -61,4 +65,17 @@ test("what is left out of Linux names an app there is, and says why", () => {
     expect(APP_TABLE[id]?.label).toBeString();
     expect(reason.length).toBeGreaterThan(20);
   }
+});
+
+test("every packaged app has a folder of its own on the Start menu", () => {
+  const strays = packagedAppIds().filter(
+    (id) => appFolder(linuxManifest(id).category ?? "") === "/Apps",
+  );
+  expect(strays).toEqual([]);
+  expect(linuxManifest("tetris").category).toBe("game");
+  expect(linuxManifest("tasks").category).toBe("personal");
+});
+
+test("the office apps say so to other desktops", () => {
+  expect(menuCategories("desk")).toEqual(["Office"]);
 });

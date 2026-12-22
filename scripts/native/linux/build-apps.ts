@@ -30,9 +30,9 @@ import { APP_TABLE as DESKTOP_APPS } from "../../../shell/app-table.ts";
 import { LINUX_PROGRAMS } from "../../../shell/platforms/linux-programs/table.ts";
 import { VISUALS } from "../../../shell/platforms/linux-programs/wallpaper/visuals.ts";
 import type { AppManifest } from "../../../sdk/system/apps.ts";
+import { folderCategory } from "../../../sdk/system/apps/internal/app-categories.ts";
 import { madeAppDictionary } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
-import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
-import { parseProject, projectResource } from "../../../sdk/wren/runtime/project-model.ts";
+import { projectResource } from "../../../sdk/wren/runtime/project-model.ts";
 import {
   WAP_RUNNER,
   launcherWorkers,
@@ -46,7 +46,7 @@ import {
   valueGraph,
 } from "../scriptc/standalone/module-urls.ts";
 import { repository } from "../scriptc/standalone/build.ts";
-import { bundleManifest } from "../scriptc/standalone/bundle.ts";
+import { bundleManifest, shippedProjects } from "../scriptc/standalone/bundle.ts";
 import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
 import {
   appDesktopFile,
@@ -77,11 +77,9 @@ export function packagedAppIds(): string[] {
   const native = Object.entries(APP_TABLE)
     .filter(([, manifest]) => manifest.kind === "app" || manifest.kind === "game")
     .map(([id]) => id);
-  const waps = SHIPPED_WRAP_PROJECTS.flatMap((wap) =>
-    parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project.app.entries.filter(
-      (entry) => entry.kind === "app",
-    ),
-  ).map((entry) => entry.id);
+  const waps = shippedProjects()
+    .flatMap(({ file }) => file.project.app.entries.filter((entry) => entry.kind === "app"))
+    .map((entry) => entry.id);
   return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX)).sort();
 }
 
@@ -90,8 +88,8 @@ export function packagedAppIds(): string[] {
 export function appDictionary(id: string): Record<string, unknown> | null {
   let fields: Pick<AppManifest, "verbs" | "events" | "scriptClass"> | undefined = APP_TABLE[id];
   if (!fields)
-    for (const wap of SHIPPED_WRAP_PROJECTS) {
-      const { app } = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;
+    for (const { file } of shippedProjects()) {
+      const { app } = file.project;
       if (app.entries.some((entry) => entry.id === id)) fields = madeAppDictionary(app, id);
     }
   const { verbs, events, scriptClass } = fields ?? {};
@@ -116,16 +114,14 @@ export function linuxManifest(id: string): LinuxManifest {
       ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
       ...(manifest.packages ? { packages: manifest.packages } : {}),
     };
-  const wap = SHIPPED_WRAP_PROJECTS.find((each) =>
-    parseProject(readFileSync(fileURLToPath(each.url), "utf8")).project.app.entries.some(
-      (entry) => entry.id === id,
-    ),
-  );
-  // A shipped `.wap`'s folder under /Apps is its category.
-  const folder = wap?.path.split("/")[2]?.toLowerCase();
+  const wap = shippedProjects().find(({ file }) =>
+    file.project.app.entries.some((entry) => entry.id === id),
+  )?.wap;
+  // A shipped `.wap` names no category: the folder it ships in does.
+  const category = wap && folderCategory(dirname(wap.path));
   return {
     ...base,
-    ...(folder ? { category: folder } : {}),
+    ...(category ? { category } : {}),
     ...(helpText(id) ? { help: `apps/${id}/help.md` } : {}),
     ...(wap ? { project: projectPath(id) } : {}),
   };
@@ -138,8 +134,7 @@ const projectPath = (id: string) => `/usr/lib/yore/assets/apps/${id}/${id}.wap`;
 function helpText(id: string): Uint8Array | null {
   const page = APP_TABLE[id]?.help;
   if (page) return readFileSync(join(repository, page));
-  for (const wap of SHIPPED_WRAP_PROJECTS) {
-    const file = parseProject(readFileSync(fileURLToPath(wap.url), "utf8"));
+  for (const { file } of shippedProjects()) {
     if (file.project.app.entries.some((entry) => entry.id === id))
       return projectResource(file, "Help.md") ?? null;
   }
@@ -269,11 +264,9 @@ async function main(args: readonly string[]) {
       // The process is named for the app, though it runs the shared Bun.
       link("../../bun", join(lib, "apps", id, `yore-${id}`));
       link("../lib/yore/yore-launch", join(usr, "bin", `yore-${id}`));
-      const project = SHIPPED_WRAP_PROJECTS.find((wap) =>
-        parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project.app.entries.some(
-          (entry) => entry.id === id,
-        ),
-      );
+      const project = shippedProjects().find(({ file }) =>
+        file.project.app.entries.some((entry) => entry.id === id),
+      )?.wap;
       if (project && manifest.project) {
         const to = join(resolve(out), manifest.project);
         mkdirSync(dirname(to), { recursive: true });

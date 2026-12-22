@@ -22,6 +22,17 @@ import { renderAppIcon } from "./app-icon.ts";
 import { fileURLToPath } from "node:url";
 import { repository } from "./build.ts";
 
+const readShipped = () =>
+  SHIPPED_WRAP_PROJECTS.map((wap) => ({
+    wap,
+    file: parseProject(readFileSync(fileURLToPath(wap.url), "utf8")),
+  }));
+let shipped: ReturnType<typeof readShipped> | undefined;
+
+/** Every shipped `.wap` with its project, read once: a build asks for each
+ *  app's in turn. */
+export const shippedProjects = () => (shipped ??= readShipped());
+
 /** What the bundle shows of app `id`: its label, icon and the files it
  *  opens, from the same catalog its package is built from. */
 export function bundleManifest(id: string): PlistManifest & { readonly icon: string } {
@@ -38,8 +49,8 @@ export function bundleManifest(id: string): PlistManifest & { readonly icon: str
       ...(manifest.scheme ? { scheme: manifest.scheme } : {}),
       ...(manifest.schemes ? { schemes: manifest.schemes } : {}),
     };
-  for (const wap of SHIPPED_WRAP_PROJECTS) {
-    const project = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;
+  for (const { wap, file } of shippedProjects()) {
+    const { project } = file;
     const entry = project.app.entries.find((each) => each.id === id);
     if (!entry) continue;
     const icon = project.icon

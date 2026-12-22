@@ -272,7 +272,7 @@ const CATEGORIES: Readonly<Record<string, readonly string[]>> = {
   system: ["System"],
   service: ["System"],
   setting: ["Settings"],
-  games: ["Game"],
+  desk: ["Office"],
   game: ["Game"],
 };
 

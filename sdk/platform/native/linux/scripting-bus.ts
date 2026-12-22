@@ -39,11 +39,19 @@ export function appBusName(id: string): string {
   return PREFIX + (/^[0-9]/.test(element) ? `_${element}` : element);
 }
 
-/** The program process `pid` runs; "" for one that is gone. An upgrade under
- *  a running program marks its old file so. */
+/** The program process `pid` runs, and the file tree it runs it from (a
+ *  sandbox may have a file of its own at any path); "" for one that is gone.
+ *  An upgrade under a running program marks its old file so. */
 async function programOf(pid: number | "self"): Promise<string> {
-  const path = await readlink(`/proc/${String(pid)}/exe`).catch(() => "");
-  return path.replace(/ \(deleted\)$/, "");
+  try {
+    const [path, tree] = await Promise.all([
+      readlink(`/proc/${String(pid)}/exe`),
+      readlink(`/proc/${String(pid)}/ns/mnt`),
+    ]);
+    return `${tree} ${path.replace(/ \(deleted\)$/, "")}`;
+  } catch {
+    return "";
+  }
 }
 
 /** Whether the program at the other end of `sender` is Yore's own. */

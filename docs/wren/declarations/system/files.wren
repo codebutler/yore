@@ -7,6 +7,11 @@ record CheckpointOptions {
   label as String or Null
 }
 
+record FileBase {
+  modifiedAt as Num or Null
+  size as Num or Null
+}
+
 record FileRecord {
   id as String or Null
   parentId as String or Null
@@ -50,6 +55,7 @@ record OpenWriteOpts {
 record PatchOptions {
   bookkeeping as Bool or Null
   session as String or Null
+  base as FileBase or Null
 }
 
 record RenameOptions {
@@ -64,6 +70,7 @@ record SessionOptions {
 
 record WriteOptions {
   session as String or Null
+  base as FileBase or Null
 }
 
 // Reads and writes files on the desktop's filesystem, the same one Filer

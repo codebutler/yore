@@ -2,6 +2,8 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
+import type { FileBase } from "../../sdk/system/files.ts";
+import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
@@ -411,6 +413,9 @@ export function createBrushDriver(
   }
 
   // ── persistence ───────────────────────────────────────────────────────
+  /** The file as this window last read or wrote it. */
+  let onDisk: FileBase | undefined;
+
   async function loadInto(): Promise<void> {
     let body = "";
     let bytes: Uint8Array | null = null;
@@ -421,6 +426,7 @@ export function createBrushDriver(
           ? Promise.reject(new TypeError("Brush document has no file id"))
           : vfs.readById(id);
       const rec = await reading;
+      onDisk = rec;
       body = rec.body || "";
       if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
     } catch {
@@ -493,18 +499,20 @@ export function createBrushDriver(
     const accepted = previous
       .then(async () => {
         const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-        await vfs.writeById(
+        onDisk = await vfs.writeById(
           id,
           { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
-          { window: entry.win },
+          { window: entry.win, ...(onDisk ? { base: onDisk } : {}) },
         );
       })
       .then(
         () => {
           if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
+          documentSaved(entry.win);
         },
         (error: unknown) => {
           recordSaveFailure(revision, error);
+          documentSaveFailed(entry.win, error);
           throw error;
         },
       );

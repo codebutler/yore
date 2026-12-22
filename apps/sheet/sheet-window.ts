@@ -2,6 +2,8 @@
 // widget; this module owns formulas, persistence, history, collaboration, and
 // application-shaped image records. No app DOM or renderer internals leak here.
 
+import { documentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import {
   Menu,
   Sheet,
@@ -457,12 +459,19 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   }
 
+  const saves = documentSaves(entry.win, (body, to) => {
+    if (!entry.id) throw new TypeError("Sheet document has no file id");
+    return writeById(entry.id, { type: "sheet", creator: "sheet", body }, to);
+  });
+
   async function loadInto(): Promise<void> {
+    let file: FileBase | null = null;
     try {
       const id = entry.id;
       const reading =
         id == null ? Promise.reject(new TypeError("Sheet document has no file id")) : readById(id);
       const rec = await reading;
+      file = rec;
       entry.state = normalizeState(JSON.parse(rec.body || emptyBodyJson()));
     } catch (err) {
       console.error("[sheet] body parse failed:", err);
@@ -473,6 +482,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch (err) {
       console.error("[sheet] recalc on load failed:", err);
     }
+    saves.loaded(file, serializeBody());
   }
 
   function flushSave(): Promise<unknown> | undefined {
@@ -481,21 +491,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.writable) return;
-    return writeById(
-      entry.id,
-      { type: "sheet", creator: "sheet", body: serializeBody() },
-      { window: entry.win },
-    ).catch((err: unknown) => {
-      const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
-      notify(
-        err !== null &&
-          (typeof err === "object" || typeof err === "function") &&
-          "code" in err &&
-          err.code === "EROFS"
-          ? `"${label}" is read-only — changes not saved.`
-          : `Could not save "${label}".`,
-        { title: "Sheet", timeout: 5000 },
-      );
+    return saves.save(serializeBody()).catch((err: unknown) => {
+      console.error("[sheet] save failed:", err);
     });
   }
 

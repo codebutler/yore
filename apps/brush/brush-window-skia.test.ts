@@ -1,6 +1,7 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as documents from "../../sdk/system/documents.ts";
 import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -400,6 +401,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     ).data,
   ).toEqual(beforeRejectedHandleResize);
 
+  const told = spyOn(documents, "documentSaveFailed").mockImplementation(() => {});
   const firstWrite = deferred<object>();
   const secondWrite = deferred<object>();
   const firstWriteEntered = deferred<undefined>();
@@ -443,6 +445,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   )();
   await timerWriteEntered.promise;
   expect(driver.flushSave()).rejects.toBe(timerFailure);
+  expect(told.mock.calls.map(([, error]) => error)).toEqual([firstFailure, timerFailure]);
   await Promise.resolve();
   writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();

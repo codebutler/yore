@@ -104,6 +104,7 @@ function newEntry(
     // The driver fills this after its asynchronous file read.
     doc: null,
     panels: null,
+    saves: null,
     tool: "select",
     snap: true,
     selectedId: null,

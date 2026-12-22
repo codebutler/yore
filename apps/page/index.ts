@@ -1,3 +1,4 @@
+import type { PageFile } from "./driver.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
@@ -118,7 +119,7 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
   };
 }
 
-function attachDriver(entry: PageEntry, initial?: string): Promise<void> {
+function attachDriver(entry: PageEntry, initial?: PageFile): Promise<void> {
   entry.driver = createPageDriver(entry, initial);
   return entry.driver.ready;
 }
@@ -479,7 +480,7 @@ export function create() {
       setWindowInstance(mountedWin, pageWindowInstanceKey, entry);
       entryRef = entry;
       try {
-        await attachDriver(entry, initial);
+        await attachDriver(entry, { file: record, body: initial });
         wireOwnerWindow(entry);
       } catch (error) {
         try {

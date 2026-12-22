@@ -9,6 +9,8 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 import {
@@ -33,8 +35,6 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import {
-  documentSaved,
-  documentSaveFailed,
   documentSaveFailing,
   markDocumentEdited,
   noteDocumentParticipants,
@@ -104,7 +104,6 @@ interface TextEntryBase {
   previewFrozen: boolean;
   lastPreview: string | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
-  savePending?: Promise<void>;
   previewTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
@@ -114,6 +113,7 @@ interface TextEntryBase {
 
 interface DocumentTextEntry extends TextEntryBase {
   readonly isPeer?: false;
+  readonly saves: DocumentSaves;
   id: string;
   path: string;
 }
@@ -366,7 +366,7 @@ export function create() {
     }
     // Acquire bytes before publishing a window: a failed read must never leave
     // an empty buffer that close/autosave could write over the original file.
-    const initial = await readFileBody(id, startPath);
+    const { file, body: initial } = await readFileBody(id, startPath);
     const initialPreviewNotice =
       previewKindForPath(startPath) === "md" ? markdownPreviewNotice(initial) : null;
     // Preview files default to a wider window so the split has room (first mount
@@ -401,11 +401,17 @@ export function create() {
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
       if (view.editor.getValue() !== initial) view.editor.setValue(initial);
-      const entry: TextEntry = {
+      const entry: DocumentTextEntry = {
         win: mountedWin,
         view,
         editor: view.editor,
         id,
+        saves: documentSaves(mountedWin, async (body, to) => {
+          lifecycleTrace("save-start", { id, path: entry.path });
+          const saved = await patchById(id, { body }, to);
+          lifecycleTrace("save-complete", { id });
+          return saved;
+        }),
         path: startPath,
         previewOn: initialPreviewNotice == null,
         previewNotice: initialPreviewNotice,
@@ -421,6 +427,7 @@ export function create() {
         length: initial.length,
         reason: entry.previewNotice,
       });
+      entry.saves.loaded(file, view.editor.getValue());
       setWindowInstance(mountedWin, textWindowInstanceKey, entry);
       entryRef = entry;
       wireOwnerWindow(entry);
@@ -516,8 +523,9 @@ export function create() {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path),
       flush: () => flushSave(entry),
       apply: async () => {
-        const body = await readFileBody(entry.id, entry.path);
+        const { file, body } = await readFileBody(entry.id, entry.path);
         entry.view.editor.setValue(body);
+        entry.saves.loaded(file, entry.view.editor.getValue());
         entry.previewFrozen = false;
         applyPreviewPolicy(entry, body);
         // setValue suppresses onChange — tell the History panel directly.
@@ -669,42 +677,24 @@ export function create() {
     // deleted its draft. Retained closed windows must not write it again.
     if (entry.win.isClosed()) {
       lifecycleTrace("save-skipped-closed", { id: entry.id });
-      return entry.savePending;
+      return entry.isPeer ? undefined : entry.saves.settled();
     }
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path)) return;
     lifecycleTrace("save-queued", { id: entry.id, path: entry.path, closed: entry.win.isClosed() });
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    // Serialize autosave and close-time writes. A failed autosave may be retried
-    // by close, but the close's own failure must reach its awaiting caller.
-    const previous = entry.savePending ?? Promise.resolve();
-    const pending = previous
-      .catch(() => {})
-      .then(async () => {
-        lifecycleTrace("save-start", { id: entry.id, path: entry.path });
-        try {
-          await patchById(entry.id, { body }, { window: entry.win });
-          lifecycleTrace("save-complete", { id: entry.id });
-          documentSaved(entry.win);
-        } catch (error) {
-          lifecycleTrace("save-failed", { id: entry.id, error });
-          documentSaveFailed(entry.win, error);
-          throw error;
-        }
-      });
-    entry.savePending = pending;
-    return pending;
+    return entry.saves.save(body);
   }
 
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
-  async function readFileBody(id: string, path: string): Promise<string> {
+  async function readFileBody(id: string, path: string): Promise<{ file: FileBase; body: string }> {
     const rec = await readById(id);
-    if (typeof rec.body === "string") return rec.body;
+    if (typeof rec.body === "string") return { file: rec, body: rec.body };
     const blob = path ? await vfsReadBlob(path) : null;
     if (!blob) throw new YoreError(`File content unavailable: ${path}`, "ENOENT");
-    return blob.text();
+    return { file: rec, body: await blob.text() };
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────

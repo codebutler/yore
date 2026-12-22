@@ -229,6 +229,26 @@ test("a file put over a document keeping its birth and modified times is still a
   }
 });
 
+test("a save is refused over what another program wrote into the file since", async () => {
+  const path = `${home}/Documents/doc.txt`;
+  const mine = await fs.writeText(path, "mine");
+  const id = mine.id ?? "";
+  // Written in place: the same file, so its id still names it.
+  await Bun.sleep(5);
+  writeFileSync(path, "their");
+  for (const save of [
+    () => fs.writeById(id, { type: "note", body: "mine, later" }, { base: mine }),
+    () => fs.patchById(id, { body: "mine, later" }, { base: mine }),
+  ])
+    expect((await failure(save))?.code).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("their");
+  // What is not content is no save of it; and one read again may be saved.
+  await fs.patchById(id, { x: 1 }, { base: mine });
+  const saved = await fs.writeById(id, { body: "both" }, { base: await fs.readById(id) });
+  await fs.patchById(id, { body: "both, later" }, { base: saved });
+  expect(await readFile(path, "utf8")).toBe("both, later");
+});
+
 test("an atomic save that does not keep the birth time leaves the id naming nothing", async () => {
   // It cannot be told from a delete and an unrelated file made at the path:
   // the file there is opened again by its path, with an id of its own.

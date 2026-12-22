@@ -1,6 +1,6 @@
-import { fixturePromise } from "../../sdk/std/testing/promise.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { createPagePersistence } from "./persistence.ts";
+import { saveQueue } from "../saves.ts";
 
 test("unchanged admitted markup does not rewrite source; changed snapshots save in order", async () => {
   const writes: string[] = [];
@@ -8,11 +8,11 @@ test("unchanged admitted markup does not rewrite source; changed snapshots save 
   const wait = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const owner = createPagePersistence(async (html) => {
+  const owner = saveQueue(async (html) => {
     writes.push(html);
     if (html === "first") await wait;
   });
-  owner.loaded("<p>normalized</p>");
+  owner.loaded(null, "<p>normalized</p>");
   await owner.save("<p>normalized</p>");
   expect(writes).toEqual([]);
   const first = owner.save("first");
@@ -36,7 +36,7 @@ test("unchanged admitted markup does not rewrite source; changed snapshots save 
 test("failed saves retain original failure identity and can be retried", async () => {
   const failure = { code: "EROFS", cause: "test write failure" };
   let calls = 0;
-  const owner = createPagePersistence(() => {
+  const owner = saveQueue(() => {
     return fixturePromise(() => {
       // oxlint-disable-next-line typescript/only-throw-error -- Verify original non-Error write failure identity survives retry.
       if (++calls === 1) throw failure;
@@ -54,7 +54,7 @@ test("failed saves retain original failure identity and can be retried", async (
 
 test("asynchronous editor checkpoints write in request order, not completion order", async () => {
   const writes: string[] = [];
-  const owner = createPagePersistence((html) => {
+  const owner = saveQueue((html) => {
     return fixturePromise(() => {
       writes.push(html);
     });
@@ -77,12 +77,12 @@ test("asynchronous editor checkpoints write in request order, not completion ord
 test("checkpoint failure cannot write or mark bytes saved, and retains exact failure", async () => {
   const writes: string[] = [];
   const failure = { kind: "editor checkpoint failed" };
-  const owner = createPagePersistence((html) => {
+  const owner = saveQueue((html) => {
     return fixturePromise(() => {
       writes.push(html);
     });
   });
-  owner.loaded("original");
+  owner.loaded(null, "original");
   // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Verify a raw checkpoint rejection is neither wrapped nor replaced.
   const failed = owner.save(Promise.reject(failure));
   expect(await failed.catch((error: unknown) => error)).toBe(failure);

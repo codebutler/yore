@@ -159,8 +159,7 @@ export function createDocumentHost(options: {
       const deps: KindDeps = {
         taskStarted,
         readById: (id) => promiseFrom(() => (scope.aborted ? null : readById(id))),
-        writeById: (id, record) =>
-          promiseFrom(() => (scope.aborted ? undefined : writeById(id, record))),
+        writeById: (id, record) => promiseFrom(() => (scope.aborted ? {} : writeById(id, record))),
         pathFor: (id) => promiseFrom(() => pathFor(id)),
         follow: (id, on) => {
           const listeners = follows.get(id) ?? new Set();

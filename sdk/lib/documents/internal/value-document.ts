@@ -11,6 +11,7 @@
 // keeps its Undo history, restores a version, follows the file when it
 // moves and shares it in a YoreLink session.
 
+import type { FileBase } from "../../../system/files.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
@@ -67,12 +68,15 @@ export function encodeDocument(content: DocumentContent, value: JsonValue): stri
 
 /** The file system and window chrome one document uses (injected). */
 export interface DocumentFileDeps {
-  readById(id: string): Promise<{ readonly body?: unknown } | null>;
+  readById(id: string): Promise<(FileBase & { readonly body?: unknown }) | null>;
   writeById(
     id: string,
     record: Record<string, unknown>,
-    opts: { window?: Window },
-  ): Promise<unknown>;
+    opts: { window?: Window; base?: FileBase },
+  ): Promise<FileBase>;
+  /** The window's last save worked, or failed: its edits are only there. */
+  saved?(win: Window): void;
+  saveFailed?(win: Window, error: unknown): void;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
   follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
@@ -160,6 +164,7 @@ export async function openDocumentFile(
   if (!rec) throw new Error("The file is gone.");
   const body = typeof rec.body === "string" ? rec.body : "";
   const value = decodeDocument(spec.content, body);
+  let base: FileBase = rec;
   let path = (await deps.pathFor(id)) ?? "";
   let pending: unknown = null;
   let dirty = false;
@@ -178,7 +183,11 @@ export async function openDocumentFile(
   function scheduleSave(): void {
     dirty = true;
     if (pending !== null) deps.clearTimeout(pending);
-    pending = deps.setTimeout(() => void write(), DOCUMENT_SAVE_DELAY_MS);
+    pending = deps.setTimeout(() => {
+      write().catch((error: unknown) => {
+        console.warn("[documents] save failed:", error);
+      });
+    }, DOCUMENT_SAVE_DELAY_MS);
   }
 
   async function write(): Promise<void> {
@@ -187,11 +196,18 @@ export async function openDocumentFile(
     if (!dirty) return;
     dirty = false;
     const win = windowOf();
-    await deps.writeById(
-      id,
-      { type: spec.type, creator, body: encodeDocument(spec.content, doc.value) },
-      win ? { window: win } : {},
-    );
+    try {
+      base = await deps.writeById(
+        id,
+        { type: spec.type, creator, body: encodeDocument(spec.content, doc.value) },
+        { base, ...(win ? { window: win } : {}) },
+      );
+    } catch (error) {
+      dirty = true;
+      if (win) deps.saveFailed?.(win, error);
+      throw error;
+    }
+    if (win) deps.saved?.(win);
   }
 
   const doc = makeDocument(
@@ -254,6 +270,7 @@ export async function openDocumentFile(
       pending = null;
       dirty = false;
       const rec = await deps.readById(id);
+      if (rec) base = rec;
       const body = typeof rec?.body === "string" ? rec.body : "";
       replaceDocumentValue(doc, decodeDocument(spec.content, body));
       history.sync();

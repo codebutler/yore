@@ -4,6 +4,7 @@ import type { RenderSnapshot, WidgetId } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import * as files from "../../sdk/system/files.ts";
+import * as documentPolicy from "../../sdk/system/documents.ts";
 import * as mounts from "../../sdk/system/windows/mount.ts";
 import * as windows from "../../sdk/system/windows.ts";
 import * as toolkitWindows from "../../sdk/system/windows/toolkit-app.ts";
@@ -32,6 +33,8 @@ const file: files.FileEntry = {
   type: "wren",
   creator: "droplet:example",
   body: "original source",
+  modifiedAt: 7,
+  size: 15,
 };
 function fixture(
   options: {
@@ -88,8 +91,10 @@ function fixture(
     events.push("write");
     return options.write ?? Promise.resolve(file);
   });
+  const saveFailed = spyOn(documentPolicy, "documentSaveFailed").mockImplementation(() => {});
   const mocks = [
     write,
+    saveFailed,
     spyOn(files, "stat").mockResolvedValue(options.stat ?? file),
     spyOn(files, "readById").mockImplementation(() => options.read ?? Promise.resolve(file)),
     spyOn(files, "isWritablePath").mockReturnValue(true),
@@ -152,6 +157,7 @@ function fixture(
     window,
     app,
     write,
+    saveFailed,
     events,
     view: () => required(view, "Scribe view"),
     callbacks: () => required(callbacks, "Scribe callbacks"),
@@ -195,6 +201,8 @@ test("Scribe quit flushes the current editor with its original creator and waits
     expect(f.write.mock.calls[0]).toEqual([
       "scribe-fixture",
       { type: "wren", creator: "droplet:example", body: "final source" },
+      // Over the file as it was read, and no other.
+      { window: f.window, base: { modifiedAt: file.modifiedAt, size: file.size } },
     ]);
     let settled = false;
     const complete = quit.then(() => {
@@ -331,7 +339,19 @@ test("Scribe retires every cleanup step after an editor failure and preserves bo
   }
 });
 
-test("Scribe keeps the existing logged save-failure policy while awaiting the handled write", async () => {
+test("Scribe closed as it was opened writes nothing", async () => {
+  const f = fixture();
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.close();
+    await f.app.onQuit();
+    expect(f.write).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("Scribe tells of a failed save, and logs it, while awaiting the handled write", async () => {
   const pending = Promise.withResolvers<files.FileEntry>();
   const failure = { save: "failed" };
   const error = spyOn(console, "error").mockImplementation(() => {});
@@ -343,6 +363,7 @@ test("Scribe keeps the existing logged save-failure policy while awaiting the ha
     pending.reject(failure);
     await quit;
     expect(error.mock.calls[0]?.[1]).toBe(failure);
+    expect(f.saveFailed.mock.calls).toEqual([[f.window, failure]]);
   } finally {
     pending.resolve(file);
     error.mockRestore();

@@ -29,9 +29,11 @@ export function saveFailureNotice(
   const why =
     code === "ENOENT"
       ? "Its file was replaced or removed outside Yore, so they were not written over it."
-      : code === "EROFS" || code === "EACCES" || code === "EPERM"
-        ? "Its file can't be written."
-        : "The save failed.";
+      : code === "ECHANGED"
+        ? "Another program changed its file, so they were not written over that. To see the change, close the window without saving and open the file again."
+        : code === "EROFS" || code === "EACCES" || code === "EPERM"
+          ? "Its file can't be written."
+          : "The save failed.";
   const kept = "The window keeps them until it is closed.";
   if (!recovery || !formatLabel)
     return {

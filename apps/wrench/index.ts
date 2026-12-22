@@ -1,3 +1,5 @@
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
 // Wrench — a Visual Basic–style form designer and runtime. One IDE window per
 // open `.wrench` project (forms + modules in one file), keyed by VFS inode
@@ -183,6 +185,7 @@ interface WrenchEntry {
   path: string;
   /** The file's path, for the Explorer's root row and Program.title. */
   pathSignal: Signal<string>;
+  readonly saves: DocumentSaves;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   unlistenEdit: (() => void) | null;
@@ -339,26 +342,32 @@ function isWinVisible(win: WinHandle): boolean {
 // Read the record body off VFS (native docs store `body` inline; a file that
 // arrived another way — drag-in, terminal — is a generic record whose bytes
 // live in a blob).
-async function readFileBody(id: string, path: string): Promise<string> {
+async function readFileBody(id: string, path: string): Promise<{ file: FileBase; text: string }> {
   const rec = await readById(id);
-  if (typeof rec.body === "string") return rec.body;
+  if (typeof rec.body === "string") return { file: rec, text: rec.body };
   const blob = await vfsReadBlob(path);
-  return await blob.text();
+  return { file: rec, text: await blob.text() };
 }
 
 /** Read + parse, never collapsing a failed read into a blank project. */
 async function loadDocument(
   id: string,
   path: string,
-): Promise<{ ok: true; project: ProjectDoc } | { ok: false; message: string }> {
+): Promise<
+  { ok: true; project: ProjectDoc; file: FileBase | null } | { ok: false; message: string }
+> {
+  let file: FileBase | null = null;
   let outcome: { ok: true; text: string } | { ok: false; error: unknown };
   try {
-    outcome = { ok: true, text: await readFileBody(id, path) };
+    const read = await readFileBody(id, path);
+    file = read.file;
+    outcome = { ok: true, text: read.text };
   } catch (error) {
     console.error("[wrench] load failed:", error);
     outcome = { ok: false, error };
   }
-  return projectFromRead(outcome);
+  const read = projectFromRead(outcome);
+  return read.ok ? { ...read, file } : read;
 }
 
 export function create() {
@@ -658,6 +667,7 @@ export function create() {
       .find((e) => e?.id === id);
     draftDebug("mount", startPath, "id", id, cached ? "(cached entry)" : "(new entry)");
     let project: ProjectDoc = blankProject();
+    let file: FileBase | null = null;
     if (!cached) {
       // A failed read must not become a blank Form1. flushSave writes the
       // in-memory model on close, hide, and pagehide, so opening that blank
@@ -678,6 +688,7 @@ export function create() {
         return false;
       }
       project = loaded.project;
+      file = loaded.file;
     }
     const store =
       cached?.store ??
@@ -767,6 +778,7 @@ export function create() {
         pause,
         tests,
       });
+      entry.saves.loaded(file, store.serialize());
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
       draftDebug("entry set", startPath, "label", win.label());
@@ -856,6 +868,9 @@ export function create() {
       id: init.id,
       path: init.path,
       pathSignal: init.pathSignal,
+      // The body only: a made app opened on its own file keeps its launch
+      // stamp (creator), icon and Start-menu choice (F10).
+      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to)),
       saveTimer: null,
       unfollow: null,
       unlistenEdit: null,
@@ -1428,7 +1443,7 @@ export function create() {
           throw new Error(`Libraries: ${problems.map((problem) => problem.message).join("; ")}`);
         await flushSave(entry);
         entry.store.restore(packaged, "Make App");
-        await vfs.patchById(entry.id, { body: serializeProject(packaged) });
+        await entry.saves.save(serializeProject(packaged));
         const { description, keywords } = packaged.project;
         const now = await installer.install({
           id,
@@ -1469,7 +1484,7 @@ export function create() {
       await flushSave(entry);
       const body = serializeProject(packaged);
       entry.store.restore(packaged, "Make App");
-      await vfs.patchById(entry.id, { body });
+      await entry.saves.save(body);
       await ensureParentFolders(backingPath);
       await vfsWrite(backingPath, {
         type: "wap",
@@ -1615,6 +1630,7 @@ export function create() {
         const loaded = await loadDocument(entry.id, entry.path);
         if (loaded.ok) {
           entry.store.restore(loaded.project, "Restore");
+          entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else
           await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
@@ -2491,13 +2507,9 @@ export function create() {
     }
     // A peer's window has no file: the host owns (and saves) the project.
     if (entry.isPeer || !isWritablePath(entry.path)) return;
-    // The body only: a made app opened on its own file keeps its launch stamp
-    // (creator), icon and Start-menu choice (F10).
-    return patchById(entry.id, { body: entry.store.serialize() }, { window: entry.win }).catch(
-      (e: unknown) => {
-        console.error("[wrench] save failed:", e);
-      },
-    );
+    return entry.saves.save(entry.store.serialize()).catch((e: unknown) => {
+      console.error("[wrench] save failed:", e);
+    });
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────

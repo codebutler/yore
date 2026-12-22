@@ -31,7 +31,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
-import type { FolderName, MkdirOptions, WriteOptions } from "../../files.ts";
+import type { FolderName, MkdirOptions, FileBase, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
@@ -1205,9 +1205,18 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path)));
   }
 
-  async function writeById(id: string, record: FileRecord, _opts?: WriteOptions) {
+  /** Refuses new content for a file that is not as its writer knew it. */
+  async function unchangedSince(base: FileBase | undefined, path: string): Promise<void> {
+    if (base?.modifiedAt === undefined || base.size === undefined) return;
+    const now = await ops.stat(path);
+    if (now && (now.modifiedAt !== base.modifiedAt || now.size !== base.size))
+      throw new YoreError(`${path} was changed by another program`, "ECHANGED");
+  }
+
+  async function writeById(id: string, record: FileRecord, opts?: WriteOptions) {
     return atIdPath(order, id, async (path) => {
       if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
+      await unchangedSince(opts?.base, path);
       return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path), id));
     });
   }
@@ -1243,11 +1252,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return inOrder(order, to === null ? [path] : [path, to], () => patchAt(path, partial));
   }
 
-  async function patchById(id: string, partial: FileRecord) {
+  async function patchById(id: string, partial: FileRecord, opts?: WriteOptions) {
     return atIdPath(
       order,
       id,
-      (path) => patchAt(path, partial, id),
+      async (path) => {
+        if (hasContent(partial)) await unchangedSince(opts?.base, path);
+        return patchAt(path, partial, id);
+      },
       (path) => Promise.resolve(patchTarget(path, partial)),
     );
   }

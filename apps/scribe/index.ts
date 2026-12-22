@@ -18,6 +18,8 @@
 // `isWinVisible`/close-cleanup use the semantic Window frame state instead
 // of reading native classes or attributes directly.
 
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
@@ -87,6 +89,7 @@ interface ScribeEntry extends ScribeRuntimeState {
   id: string;
   path: string;
   creator: string | null;
+  readonly saves: DocumentSaves;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
@@ -331,6 +334,9 @@ export function create() {
       id,
       path: entryPath(entryStat),
       creator: entryStat.creator || null,
+      saves: documentSaves(mountedWin, (body, to) =>
+        writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+      ),
       vm: null,
       vmBusy: false,
       foregroundBusy: false,
@@ -409,9 +415,10 @@ export function create() {
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
-    const initial = await readFileBody(entry);
+    const { file, body: initial } = await readFileBody(entry);
     if (!entryIsLive(entry)) return;
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    entry.saves.loaded(file, entry.view.getEditorValue());
     entry.loaded = true;
     // Loading the file is no edit, so check it now: its problems show on open.
     entry.diagnostics.edit(initial);
@@ -437,17 +444,19 @@ export function create() {
     });
   }
 
-  async function readFileBody(entry: ScribeEntry): Promise<string> {
+  async function readFileBody(
+    entry: ScribeEntry,
+  ): Promise<{ file: FileBase | null; body: string }> {
     try {
       const rec = await readById(entry.id);
       // Remember the record's creator so saves don't clobber it — a script
       // saved as a droplet carries creator "droplet:<stem>" (drives
       // double-click → Run routing) and must keep it.
       if (rec.creator) entry.creator = rec.creator;
-      return rec.body || "";
+      return { file: rec, body: rec.body || "" };
     } catch (e) {
       console.error("[scribe] load failed:", e);
-      return "";
+      return { file: null, body: "" };
     }
   }
 
@@ -469,11 +478,9 @@ export function create() {
     if (!isWritablePath(entry.path)) return;
     const body = entry.view.getEditorValue();
     retirement.own(
-      writeById(entry.id, { type: "wren", creator: entry.creator || "scribe", body }).catch(
-        (e: unknown) => {
-          console.error("[scribe] save failed:", e);
-        },
-      ),
+      entry.saves.save(body).catch((e: unknown) => {
+        console.error("[scribe] save failed:", e);
+      }),
     );
   }
 

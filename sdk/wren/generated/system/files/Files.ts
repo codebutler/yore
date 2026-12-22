@@ -136,7 +136,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes an entry to path and returns it as stored.",
@@ -227,7 +237,13 @@ export const Files = defineService("Files", {
         ),
         opts: t.optional(
           t.record(
-            { bookkeeping: t.optional(t.bool), session: t.optional(t.string) },
+            {
+              bookkeeping: t.optional(t.bool),
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
             "PatchOptions",
           ),
         ),
@@ -296,7 +312,17 @@ export const Files = defineService("Files", {
       {
         path: t.string,
         text: t.string,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes text to path as a text file and returns the file's entry.",
@@ -308,7 +334,17 @@ export const Files = defineService("Files", {
       {
         path: t.string,
         bytes: t.bytes,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.",
@@ -377,7 +413,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Replaces the entry with id (wherever it now is) with record; returns it.",
@@ -414,7 +460,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Changes some fields of the entry with id; returns it.",
@@ -459,7 +515,17 @@ export const Files = defineService("Files", {
       {
         id: t.string,
         vid: t.num,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Puts a saved version back as the file's contents; returns the file.",

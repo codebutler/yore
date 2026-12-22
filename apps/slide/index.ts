@@ -542,6 +542,7 @@ export function create() {
         entry.driver?.abandonTextEdit();
         const rec = await readById(entry.id).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
+        entry.driver?.loaded(rec);
         entry.driver?.gotoCard(entry.stack.current);
         entry.history?.sync();
       },

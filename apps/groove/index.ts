@@ -1,3 +1,4 @@
+import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
@@ -135,6 +136,8 @@ export function create() {
       return;
     }
     const id = stat.id;
+    /** The file as this window last read or wrote it. */
+    let base: files.FileBase = stat;
     const saveStatus = signal("Saved");
     let win: Window | undefined;
     let transport: Transport | undefined;
@@ -179,13 +182,15 @@ export function create() {
                 writable: _writable,
                 ...metadata
               } = previous;
-              await files.writeById(id, { ...metadata, ...payload }, { window: win });
+              base = await files.writeById(id, { ...metadata, ...payload }, { window: win, base });
+              if (win) documentSaved(win);
               saveError = null;
               if (!dirty) saveStatus.set("Saved");
             } catch (error) {
               saveError = error;
               dirty = true;
               saveStatus.set("Save failed");
+              if (win) documentSaveFailed(win, error);
               throw error;
             }
           });
@@ -233,11 +238,12 @@ export function create() {
         enabled: () => !closed,
         flush,
         apply: async () => {
-          const current = await files.pathFor(id);
-          if (!current) return;
+          const current = await files.statById(id);
+          if (!current?.path) return;
+          base = current;
           transport.stop();
           editor.song.set(
-            parseSong(new Uint8Array(await (await files.readBlob(current)).arrayBuffer())),
+            parseSong(new Uint8Array(await (await files.readBlob(current.path)).arrayBuffer())),
           );
           editor.selection.set([]);
           editor.history.sync();

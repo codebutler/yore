@@ -39,6 +39,7 @@
  * @wren-service
  */
 
+import { documentSaved, documentSaveFailed } from "../system/documents.ts";
 import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
@@ -97,9 +98,15 @@ export function kind(program: Program, spec: DocumentKindSpec, signal: AbortSign
 /** The desktop a kind runs on. */
 function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSignal): KindDeps {
   return {
-    readById: async (id) => (await files.readById(id)) as { body?: unknown },
+    readById: (id) => files.readById(id),
     writeById: (id, record, opts) =>
       files.writeById(id, record as Parameters<typeof files.writeById>[1], opts),
+    saved: (win) => {
+      documentSaved(win);
+    },
+    saveFailed: (win, error) => {
+      documentSaveFailed(win, error);
+    },
     pathFor: (id) => files.pathFor(id),
     follow: (id, on) =>
       followById(files, id, {

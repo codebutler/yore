@@ -42,7 +42,7 @@ export function createNativeWorkerSurfaces(options: {
   return {
     open(width, height, context) {
       if (disposed) throw new Error("Native worker surfaces are disposed");
-      if (context !== "webgl" && context !== "webgl2")
+      if (context !== "webgl" && context !== "webgl2" && context !== "webgl-or-software")
         throw new Error("Native worker surfaces cannot provide an OffscreenCanvas");
       const surface = s.yw_surface_open(width, height);
       if (!surface) throw failure();

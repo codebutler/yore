@@ -3,6 +3,12 @@ import { createModuleWorker, type ModuleWorker } from "../make-worker.ts";
 import { postCanvasToWorker } from "../canvas-worker-bridge.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import type { MeshScene } from "./mesh-contract.ts";
+import { debugValue } from "../perf-debug.ts";
+
+/** `yore.mesh.renderDebug` = "1": the mesh worker reports which renderer it
+ *  drew with (WebGL or software), its buffer size and its frame times once a
+ *  second, logged as `[mesh-render]`. */
+const RENDER_DEBUG = "yore.mesh.renderDebug";
 
 import type { MeshHost } from "../../gui/internal/mesh-host.ts";
 
@@ -45,6 +51,7 @@ export function createMeshHost(
     if (dead) return;
     if (!data || typeof data !== "object" || !("type" in data)) return;
     if (data.type === "frame") committed();
+    else if (data.type === "stats") console.log("[mesh-render]", JSON.stringify(data));
     else if (data.type === "error" && "message" in data && typeof data.message === "string")
       fail(data.message);
   };
@@ -59,6 +66,7 @@ export function createMeshHost(
       height,
       dpr,
       displayPaced: transfer.displayPaced,
+      debug: debugValue(RENDER_DEBUG) === "1",
     });
   } catch (error) {
     disposeAndRetire();

@@ -44,14 +44,18 @@ try {
   await win.getByText("Did You Know…", { exact: true }).waitFor();
   const next = win.getByRole("button", { name: "Next Tip", exact: true });
   const before = await win.evaluate(async (windowElement) => {
-    const { TIPS } = await import("/apps/tips/tips.ts");
+    const { tipsHere } = await import("/apps/tips/tips.ts");
     const root = window.__pcE2E?.root(windowElement);
     if (!root) throw new Error("Tips inspection root is unavailable");
-    return TIPS.find((tip) => root.textContent.includes(tip));
+    return tipsHere({ hasApp: () => true, yoreHome: true }).find((tip) =>
+      root.textContent.includes(tip),
+    );
   });
   assert.ok(before);
   await next.click();
-  const tips = await page.evaluate(async () => (await import("/apps/tips/tips.ts")).TIPS);
+  const tips = await page.evaluate(async () =>
+    (await import("/apps/tips/tips.ts")).tipsHere({ hasApp: () => true, yoreHome: true }),
+  );
   await page.waitForFunction(
     ({ selector, previous, tips }) => {
       const root = window.__pcE2E?.root(document.querySelector(selector));

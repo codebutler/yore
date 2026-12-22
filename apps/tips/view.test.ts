@@ -35,7 +35,7 @@ test("the startup checkbox retains pending storage through view disposal", async
     release = resolve;
   });
   const save = spyOn(store, "setStartupEnabled").mockReturnValue(pending);
-  const view = buildTipsView(win, { requestClose() {} });
+  const view = buildTipsView(win, { requestClose() {}, tips: ["One."] });
   try {
     const check = required(checkbox(win), "Startup checkbox");
     host.renderer.emit({ type: "change", id: check.id, value: "", checked: true });
@@ -71,6 +71,7 @@ test("the Close button preserves the action's original native completion and fai
     rejectOperation = reject;
   });
   const view = buildTipsView(win, {
+    tips: ["One."],
     requestClose() {
       view.dispose();
       win.dispose();

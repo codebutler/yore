@@ -36,14 +36,13 @@ export interface TemplateSource {
 
 /** yore-native's modules an iOS template never compiles: lib.rs gates each on
  *  `target_os = "macos"` or on a feature build-natives.sh does not enable
- *  (it builds `input,skia`), and the binaries need `probes`. Leaving them out
+ *  (it builds `input,skia,rtc`), and the binaries need `probes`. Leaving them out
  *  keeps a macOS-only edit from marking every iOS template stale;
  *  template-stamp.test.ts holds lib.rs to it. */
 export const MACOS_ONLY_MODULES: readonly string[] = [
   "src/bin",
   "src/macos",
   "src/probes",
-  "src/rtc.rs",
   "src/webgl.rs",
 ];
 
@@ -64,6 +63,8 @@ export const TEMPLATE_SOURCES: readonly TemplateSource[] = [
   { path: "vendor/skia/manifest.json" },
   { path: "vendor/skia/native.gn" },
   { path: "vendor/yoga/manifest.json" },
+  { path: "vendor/libdatachannel/manifest.json" },
+  { path: "scripts/native/build-rtc.mjs" },
 ];
 
 /** The command that relinks a template, for the messages. */

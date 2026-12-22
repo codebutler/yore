@@ -816,6 +816,8 @@ export class Window extends WindowBody {
   // Bumped when the title or an icon changes, so a reader in an effect (a
   // taskbar button) follows them.
   readonly #presentation = signal(0);
+  /** Its content is one size only (a guest program's fixed window). */
+  readonly #oneSize = signal(false);
   readonly #frameStateTick = signal(0);
   #frameStatePublication = 0;
   #lifecyclePublication = 0;
@@ -2780,7 +2782,7 @@ export class Window extends WindowBody {
 
   /** Whether the user can maximize the window. */
   canMaximize(): boolean {
-    return !this.#frameOptions.noMaximize;
+    return !this.#frameOptions.noMaximize && !this.#oneSize.get();
   }
 
   /** The window's icon: a `px-` glyph name, or null for its app's. */
@@ -3122,6 +3124,16 @@ export class Window extends WindowBody {
    * left out stays as it is.
    */
   appearance(appearance: WindowFrameAppearance): this {
+    if (appearance.contentSizeLimits !== undefined) {
+      const limits = appearance.contentSizeLimits;
+      this.#oneSize.set(
+        limits !== null &&
+          limits.maxWidth > 0 &&
+          limits.maxHeight > 0 &&
+          limits.maxWidth <= limits.minWidth &&
+          limits.maxHeight <= limits.minHeight,
+      );
+    }
     if (appearance.independentStack !== undefined)
       this.#independentStack = appearance.independentStack;
     if (appearance.group !== undefined) this.#identityGroup = appearance.group;

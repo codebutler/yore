@@ -122,10 +122,12 @@ Berrrywine (the wine-assembly x86 interpreter) blue-screened on its first
 click with "Desktop pointer actions are unavailable". The emulator was
 fine. The iOS host had never bound two seams the browser and macOS hosts
 bind: the desktop's pointer observers, and the `pointerAction` service that
-engines use to capture and route the pointer. The iOS input layer now
-reports each routed pointer sample to the observers before routing it, and
-the presentation root binds both. Its test fails on the old input code
-because no observer ever hears the press.
+engines use to capture and route the pointer. A parallel fix (#2922) had
+already wired the iOS input layer to report every touch, pointer, wheel and
+key to the observers, for the screensaver's idle timer. This branch first
+bound the observers too, from the app root. When the two met, one binding
+stayed, #2922's, and this branch kept only what was its own: the
+`pointerAction` service in the iOS UI services.
 
 After that, PuTTY's configuration dialog came up complete on the iPad: the
 tree, every radio, every button. That is the dialog

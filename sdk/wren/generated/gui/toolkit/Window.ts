@@ -573,7 +573,7 @@ export const Window = defineClass("Window", {
       {
         appearance: t.record(
           {
-            clientDecorated: t.optional(t.bool),
+            clientDecorated: t.optional(t.oneOf(t.literals(t.string, ["no-shadow"]), t.bool)),
             independentStack: t.optional(t.bool),
             detached: t.optional(t.bool),
             group: t.optional(t.string),

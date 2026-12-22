@@ -436,6 +436,12 @@ test("a press on one program's window moves no other's, and its group is its own
   const [first, second] = calls.filter((call) => call.startsWith("group"));
   expect(first).toBe("group wayland-1 program/g");
   expect(second).toBe("group wayland-2 program/g/2");
+  // Nor by a name made to read as that one's.
+  appear(3, 3);
+  say({ type: "title", id: 3, title: "Main" });
+  clients.group(3, "Main", { ...place, group: "g/2" });
+  await make();
+  expect(calls).toContain("group wayland-3 program/g%2F2");
   pointers.get("wayland-1")?.({ phase: "down", pointerId: 7, button: 0, clientX: 5, clientY: 5 });
   say({ type: "move", id: 2 }, { type: "resize", id: 2, edges: 1 });
   expect(calls.filter((call) => call.startsWith("drag"))).toEqual([]);

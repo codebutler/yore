@@ -145,6 +145,7 @@ import type {
   SliderRendererContract,
 } from "./slider-control-contract.ts";
 import type {
+  ClientDecoration,
   PreparedWindowFrameProjection,
   WindowFrameCommand,
   WindowFrameCommandResult,
@@ -1215,7 +1216,7 @@ export class SkiaTree {
   readonly motionPalette: () => ThemePalette;
   #motionTime = 0;
   readonly painter: SkiaPainter;
-  clientDecorated = false;
+  clientDecorated: ClientDecoration = false;
   /** `appearance({ mobileClusterSeparator })`: replaces the mount option's
    *  separator (null: none); undefined until a program sets one. */
   mobileClusterSeparator: "subtle" | "strong" | null | undefined = undefined;
@@ -1362,6 +1363,12 @@ export class SkiaTree {
   focus: WidgetId | null = null;
   /** Acquisition identity; advances even when focus is reacquired by the same widget. */
   focusRevision = 0;
+  /** What had the focus when the host's keyboard left (`observeHostBlur`). */
+  blurredFocus: {
+    readonly id: WidgetId;
+    readonly visible: boolean;
+    readonly revision: number;
+  } | null = null;
   focusVisible = false;
   hover: WidgetId | null = null;
   scrollbarHover: ({ readonly id: WidgetId } & SkiaScrollbarHover) | null = null;
@@ -6086,7 +6093,7 @@ export class SkiaTree {
       },
     );
     this.painter.textPaintScope = (id) => this.#textPaintScope(id);
-    this.painter.clientDecorated = () => this.clientDecorated;
+    this.painter.clientDecorated = () => this.clientDecorated !== false;
     this.painter.paperScrollbar = () => {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
@@ -10994,7 +11001,18 @@ export class SkiaWidgetRenderer
 
   observeHostBlur(tree: SkiaTree): void {
     if (tree.stopped || tree.focus === null) return;
+    const { focus: id, focusVisible: visible } = tree;
     this.#focus(tree, null);
+    tree.blurredFocus = { id, visible, revision: tree.focusRevision };
+  }
+
+  /** The host's keyboard is back at `tree`: what had it when it left has it
+   *  again, as a page's field has when its browser window comes back. */
+  observeHostFocus(tree: SkiaTree): void {
+    const before = tree.blurredFocus;
+    tree.blurredFocus = null;
+    if (tree.stopped || !before || tree.focusRevision !== before.revision) return;
+    if (tree.scene.has(before.id)) this.#focus(tree, before.id, before.visible);
   }
 
   #geometry(tree: SkiaTree, geometry: WindowFrameGeometry, settled = true): void {

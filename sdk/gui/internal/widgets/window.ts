@@ -3147,7 +3147,7 @@ export class Window extends WindowBody {
     if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
     if (appearance.clientDecorated !== undefined)
-      this.#clientDecorated = appearance.clientDecorated;
+      this.#clientDecorated = appearance.clientDecorated !== false;
     if (
       appearance.icon !== undefined ||
       appearance.iconImage !== undefined ||

@@ -327,8 +327,10 @@ function setAppearance(element: HTMLElement, appearance: WindowFrameAppearance):
         setContentSizeLimits?: (limits: WindowFrameAppearance["contentSizeLimits"]) => void;
       }
     ).setContentSizeLimits?.(appearance.contentSizeLimits);
-  if (appearance.clientDecorated !== undefined)
-    element.classList.toggle("wl-csd", appearance.clientDecorated);
+  if (appearance.clientDecorated !== undefined) {
+    element.classList.toggle("wl-csd", appearance.clientDecorated !== false);
+    element.toggleAttribute("frame-shadow", appearance.clientDecorated === "no-shadow");
+  }
   if (appearance.independentStack !== undefined)
     element.toggleAttribute("independent-stack", appearance.independentStack);
   if (appearance.detached !== undefined) {
@@ -627,7 +629,9 @@ export class DomWindowFrameAttachment {
       options: this.options,
       active: state?.active,
       unsaved: state?.unsaved ?? false,
-      clientDecorated: this.element.classList.contains("wl-csd"),
+      clientDecorated:
+        this.element.classList.contains("wl-csd") &&
+        (this.element.hasAttribute("frame-shadow") ? "no-shadow" : true),
       maximized: state?.maximized ?? false,
       collapsed: state?.collapsed ?? false,
       touchDialog:

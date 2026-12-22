@@ -19,6 +19,7 @@ export interface NativeInputRenderer<Tree> {
   textInput(input: EditingInput): unknown;
   editingTarget(): { readonly composing: boolean; readonly multiline: boolean } | null;
   observeHostBlur(tree: Tree): void;
+  observeHostFocus(tree: Tree): void;
 }
 
 /** Where keys go (`UiKeyboard`'s calls). */
@@ -226,7 +227,7 @@ export function dispatchNativeInput<Tree>(
       if (window.buttons !== undefined) window.buttons = 0;
       keyboard.captureCancellation().finish();
       for (const tree of window.trees()) renderer.observeHostBlur(tree);
-    }
+    } else for (const tree of window.trees()) renderer.observeHostFocus(tree);
     return true;
   }
   return false;

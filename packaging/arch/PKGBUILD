@@ -5,7 +5,7 @@
 #
 # It builds the checkout it is in. The native sources (Skia, SDL, Yoga,
 # libdatachannel) are fetched at pinned commits into $YORE_LINUX_CACHE, which
-# is kept: Skia takes the better part of an hour the first time.
+# is kept, so that only the first build takes long.
 pkgname=yore-desktop
 pkgver=0.1.0
 pkgrel=1

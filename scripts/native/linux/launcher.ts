@@ -11,7 +11,7 @@ import {
   sessionBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { raiseWithToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
-import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { makeUserFolders, xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
 import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
@@ -27,6 +27,7 @@ export async function runLinuxPackagedApp(
   const app = dirname(Bun.main);
   const lib = resolve(app, "../..");
   const folders = xdgFolders(process.env, homedir());
+  makeUserFolders(folders);
   // One that runs from a file goes by that file's name (yore-launch.c).
   const name = process.env["YORE_APP"] ?? pkg.initialApp;
   delete process.env["YORE_APP"];

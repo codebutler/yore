@@ -181,7 +181,7 @@ record WindowContentSizeLimits {
 }
 
 record WindowFrameAppearance {
-  clientDecorated as Bool or Null
+  clientDecorated as "no-shadow" or Bool or Null
   independentStack as Bool or Null
   detached as Bool or Null
   group as String or Null

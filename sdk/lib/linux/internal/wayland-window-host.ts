@@ -344,8 +344,8 @@ export const waylandWindowHost: WaylandWindowHost = {
             rememberGeom: false,
           }
         : { width: 320, height: 240 }),
-      noTitlebar: options.clientDecorated,
-      noResize: options.clientDecorated,
+      noTitlebar: options.clientDecorated !== false,
+      noResize: options.clientDecorated !== false,
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
       setup(appWindow) {

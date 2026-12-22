@@ -407,3 +407,30 @@ test("a press inside the content moves the window once that is asked for", () =>
     f.dispose();
   }
 });
+
+test("a field has the focus again when the host's keyboard comes back", () => {
+  const f = fixture();
+  try {
+    const [first, second] = [new Button("one"), new Button("two")];
+    f.child.child(first).child(second);
+    f.root.flush();
+    first.focus();
+    expect(f.tree.focus).toBe(first.id);
+    f.renderer.observeHostBlur(f.tree);
+    expect(f.tree.focus).toBeNull();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBe(first.id);
+    // What took it meanwhile keeps it, and one that is gone gets nothing.
+    f.renderer.observeHostBlur(f.tree);
+    second.focus();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBe(second.id);
+    f.renderer.observeHostBlur(f.tree);
+    second.dispose();
+    f.root.flush();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBeNull();
+  } finally {
+    f.dispose();
+  }
+});

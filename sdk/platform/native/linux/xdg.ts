@@ -1,6 +1,6 @@
 // The freedesktop.org base folders and the user's named ones, read from the
 // environment and `user-dirs.dirs` as every other Linux program reads them.
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface XdgFolders {
@@ -80,4 +80,15 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
       shared: named["PUBLICSHARE"] ?? join(home, "Public"),
     },
   };
+}
+
+/** Makes the user's folders that are not there: a new account has none. One
+ *  that cannot be made (on a disk that is not in) is left out. */
+export function makeUserFolders({ user }: XdgFolders): void {
+  for (const folder of Object.values(user))
+    try {
+      mkdirSync(folder, { recursive: true });
+    } catch (error) {
+      console.warn("[linux] a folder of yours could not be made:", String(error));
+    }
 }

@@ -34,6 +34,7 @@ import type {
   WaylandServerEvent,
   WaylandSize,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
+import type { ClientDecoration } from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
@@ -103,7 +104,9 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   parent: number;
   /** What the client said of its frame; null while it has not. */
   ownFrame: boolean | null;
-  clientDecorated: boolean;
+  clientDecorated: ClientDecoration;
+  /** Its picture is larger than the window: a shadow of its own is around it. */
+  spare: boolean;
   limits: { minWidth: number; minHeight: number; maxWidth: number; maxHeight: number };
   surface: WaylandSurfaceView | null;
   mounting: boolean;
@@ -421,9 +424,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   }
 
   // --- toplevels -------------------------------------------------------------
-  const decorated = (top: Toplevel, content?: ContentEvent): boolean =>
-    top.ownFrame ??
-    clientDrawsDecorations(null, content?.geometry, content?.buffer.width, content?.buffer.height);
+  /** What the program draws around its window. A picture no bigger than the
+   *  window has no shadow in it: that is the desktop's to draw. */
+  const decorated = (top: Toplevel, content?: ContentEvent): ClientDecoration => {
+    const { width, height } = content?.buffer ?? {};
+    if (content) top.spare = clientDrawsDecorations(null, content.geometry, width, height);
+    return (top.ownFrame ?? top.spare) && (top.spare || "no-shadow");
+  };
 
   function tellSize(top: Toplevel, now: boolean, size?: WaylandSize) {
     const rect = size ?? top.surface?.clientRect();
@@ -460,7 +467,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       top.grouped = true;
       const { app } = options.identify(top.appId, top.pid);
       // A group is one process's: no other program joins it by its name.
-      const own = `${app}/${place.group}`;
+      // Written so that no name a program chose reads as another's.
+      const own = [app, place.group].map(encodeURIComponent).join("/");
       const taken = [...toplevels.values()].some(
         (each) => each.group === own && each.pid !== top.pid,
       );
@@ -769,11 +777,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     surfaces.drawn(event.id, size);
   }
 
-  function decorate(top: Toplevel, own: boolean) {
+  function decorate(top: Toplevel, own: ClientDecoration) {
     top.clientDecorated = own;
     if (top.fullscreen) return;
     top.win?.setClientDecorated(own);
-    top.surface?.setDragBlocked(own);
+    top.surface?.setDragBlocked(own !== false);
   }
 
   function fullscreen(top: Toplevel, on: boolean) {
@@ -790,7 +798,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const before = top.fullscreen;
       top.fullscreen = null;
       top.win.setClientDecorated(top.clientDecorated);
-      top.surface.setDragBlocked(top.clientDecorated);
+      top.surface.setDragBlocked(top.clientDecorated !== false);
       if (before?.maximized) host.maximize(top.win);
       else if (before) top.win.setFrame(before.frame);
     }
@@ -836,6 +844,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           parent: 0,
           ownFrame: null,
           clientDecorated: false,
+          spare: false,
           limits: { minWidth: 0, minHeight: 0, maxWidth: 0, maxHeight: 0 },
           win: null,
           surface: null,
@@ -950,7 +959,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "decoration":
         top.ownFrame = event.client;
-        if (top.win) decorate(top, event.client);
+        if (top.win) decorate(top, decorated(top));
         return;
       case "limits":
         top.limits = event;

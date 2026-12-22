@@ -34,7 +34,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
-import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
   type WaylandServer,
@@ -145,6 +145,10 @@ import {
   type LinuxPrograms,
 } from "../../../shell/platforms/linux-desktop/programs.ts";
 import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
+import {
+  outputDamageTotals,
+  setOutputDamageDebug,
+} from "../../../sdk/platform/renderer/output-damage-debug.ts";
 import { presentLinuxSurface } from "../../../shell/platforms/linux-desktop/surface.ts";
 import {
   openPackagedStorage,
@@ -253,6 +257,7 @@ function userName(): string {
 /** Runs the session; how it ended. */
 export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<SessionAction> {
   const { platform, folders } = options;
+  makeUserFolders(folders);
   const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
   const cleanups: Array<() => void | Promise<void>> = [];
   const push = (release: () => void | Promise<void>) => {
@@ -348,6 +353,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
       server?.dispose();
     });
 
+    // Every frame that draws a part of the screen is checked against one that
+    // draws all of it (scripts/e2e/linux-desktop.ts): slow, and exact.
+    if (process.env["YORE_SKIA_OUTPUT_DAMAGE_VERIFY"] === "1") {
+      setOutputDamageDebug({ verify: true });
+      push(() => {
+        const { verified, mismatches } = outputDamageTotals();
+        console.log(
+          `[skia-output-damage] ${String(verified)} frames checked, ${String(mismatches)} mismatches`,
+        );
+      });
+    }
+
     const clipboard = createLinuxClipboard(running);
     await presentLinuxSurface({
       native,
@@ -360,7 +377,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
         // It draws clients with the window's GL context, so it starts once
         // there is one.
         server = startWaylandServer(options.library, geometry, geometry.scale);
-        console.log(`[linux-desktop] WAYLAND_DISPLAY=${server.socket}`);
+        console.log(
+          `[linux-desktop] WAYLAND_DISPLAY=${server.socket}${server.x11 ? ` DISPLAY=${server.x11}` : ""}`,
+        );
         if (options.display) announceSession(server.socket, server.x11);
         const made = createClientSurfaces({
           native,

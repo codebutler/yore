@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseUserDirs, xdgFolders } from "./xdg.ts";
+import { makeUserFolders, parseUserDirs, xdgFolders } from "./xdg.ts";
 
 let home = "";
 beforeEach(async () => {
@@ -45,4 +45,16 @@ test("an escaped quote in a folder's name is part of the name", () => {
   expect(parseUserDirs('XDG_MUSIC_DIR="$HOME/My \\"Music\\""', "/home/a")).toEqual({
     MUSIC: '/home/a/My "Music"',
   });
+});
+
+test("a new account gets its folders, and what is in one stays", async () => {
+  const folders = xdgFolders({}, home);
+  makeUserFolders(folders);
+  await writeFile(join(home, "Desktop/kept"), "");
+  await writeFile(join(home, "file"), "");
+  // One that cannot be made keeps no other from being made.
+  await rm(join(home, "Public"), { recursive: true });
+  makeUserFolders({ ...folders, user: { ...folders.user, music: join(home, "file/music") } });
+  expect(await readdir(home)).toContain("Public");
+  expect(await readdir(join(home, "Desktop"))).toEqual(["kept"]);
 });

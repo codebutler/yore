@@ -1,3 +1,4 @@
+import type { ClientDecoration } from "../../renderer/window-frame-contract.ts";
 import type { WindowGroupPlace } from "../../window-group.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
@@ -33,7 +34,7 @@ export interface WaylandWindow {
   setFrame(geometry: Partial<WaylandRect>): void;
   activate(): void;
   /** The guest draws its own title bar and edges (CSD). */
-  setClientDecorated(on: boolean): void;
+  setClientDecorated(decoration: ClientDecoration): void;
   /** The guest's own min/max content size, which the resize grip keeps to. */
   setContentSizeLimits(limits: WindowContentSizeLimits | null): void;
   /** `fn` runs as the window becomes active or stops being. */
@@ -132,7 +133,7 @@ export interface WaylandWindowHost {
     readonly app?: string;
     readonly instanceKey: string;
     readonly title: string;
-    readonly clientDecorated: boolean;
+    readonly clientDecorated: ClientDecoration;
     readonly hideFromTaskbar: boolean;
     /** The size its client drew it at: it is placed and shown at that size,
      *  and where it was is not kept for a later window. */

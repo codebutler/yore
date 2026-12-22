@@ -323,7 +323,7 @@ export interface WindowContentSizeLimits {
 /** How a window's frame and taskbar button look and stack; a field left out stays as it is. */
 export interface WindowFrameAppearance {
   /** Whether the window draws its own title bar (the desktop draws none). */
-  readonly clientDecorated?: boolean;
+  readonly clientDecorated?: ClientDecoration;
   /** Whether the window stacks on its own rather than with its group. */
   readonly independentStack?: boolean;
   /** Whether the window is detached from its group's cluster. */
@@ -499,6 +499,10 @@ export type WindowFramePositionClamp = (
   readonly left: number;
   readonly top: number;
 };
+
+/** What a window draws around itself: nothing, its whole frame with the shadow,
+ *  or a frame whose shadow the desktop draws. */
+export type ClientDecoration = boolean | "no-shadow";
 
 /** A live policy source, sampled for each gesture step. */
 export type WindowFrameBooleanSource = () => boolean;

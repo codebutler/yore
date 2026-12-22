@@ -47,7 +47,7 @@ import type {
   TypographyState,
   WidgetId,
 } from "./types.ts";
-import { type WindowFrameOptions } from "./window-frame-contract.ts";
+import type { ClientDecoration, WindowFrameOptions } from "./window-frame-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import {
   frameChromeStyle,
@@ -123,7 +123,7 @@ export interface SceneLayoutEnvironment {
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
   /** The guest paints the frame and chrome into its own transparent buffer. */
-  readonly frameClientDecorated?: boolean;
+  readonly frameClientDecorated?: ClientDecoration;
   readonly frameOptions?: Pick<
     WindowFrameOptions,
     "paper" | "dialog" | "mobile" | "mobileClusterSeparator"

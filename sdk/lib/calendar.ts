@@ -470,7 +470,10 @@ export interface CalendarOpenOptions {
  * today's events and reminds the user of meetings. It closes when its
  * program ends. The first time a program opens it, the user is asked
  * whether it may read and change their calendar and send invitations as
- * them; a refusal is a `PERMISSION_DENIED` error.
+ * them; a refusal is a `PERMISSION_DENIED` error. Sharing a calendar,
+ * copying or joining its link, stopping sharing or leaving it asks once more,
+ * as Sync does ("Pair Folders"); publishing one asks as Sharing does
+ * ("Change Network Settings"), since it may turn on File Sharing.
  *
  * @example
  * ```wren
@@ -485,7 +488,7 @@ export async function open(options: CalendarOpenOptions = {}): Promise<CalendarB
   await checkProgramMay(options.program, "calendar");
   const { desktopCalendar } = await import("./calendar/internal/desktop.ts");
   const core = await desktopCalendar();
-  return bookFor(core, options.signal);
+  return bookFor(core, options.signal, options.program);
 }
 
 /**

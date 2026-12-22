@@ -26,6 +26,8 @@ import type {
 } from "../../calendar.ts";
 import { Color } from "../../../std/color.ts";
 import { YoreError } from "../../../std/errors.ts";
+import type { Program } from "../../../system/program/internal/program.ts";
+import { checkProgramMay } from "../../../system/scripting/internal/permissions.ts";
 import { parseConflictName } from "./conflicts.ts";
 import { serializeEvent } from "./calendars.ts";
 import type { CalendarCore, CoreFolder } from "./core.ts";
@@ -54,11 +56,14 @@ export interface CalendarFilter {
 
 const HALF_HOUR = 30 * 60_000;
 
-let makeBook: (core: CalendarCore, signal?: AbortSignal) => CalendarBook;
+let makeBook: (core: CalendarCore, signal?: AbortSignal, program?: Program) => CalendarBook;
 
-/** Makes a handle on `core`; it releases the core once, when it closes. */
-export function bookFor(core: CalendarCore, signal?: AbortSignal): CalendarBook {
-  return makeBook(core, signal);
+/** Makes a handle on `core` for `program`; it releases the core once, when it
+ *  closes. Changing what this desktop shares or syncs asks `program` the same
+ *  questions the Sharing and Sync services ask (`network`, `sync`); a program
+ *  that ships with the desktop, or none (the desktop's own code), is not asked. */
+export function bookFor(core: CalendarCore, signal?: AbortSignal, program?: Program): CalendarBook {
+  return makeBook(core, signal, program);
 }
 
 function clock(ms: number): string {
@@ -128,16 +133,18 @@ function infoOf(
  */
 export class CalendarBook {
   static {
-    makeBook = (core, signal) => new CalendarBook(core, signal);
+    makeBook = (core, signal, program) => new CalendarBook(core, signal, program);
   }
 
   readonly #core: CalendarCore;
+  readonly #program: Program | undefined;
   readonly #off = new Set<() => void>();
   #closed = false;
   #answers: Record<string, Answer> = {};
 
-  private constructor(core: CalendarCore, signal?: AbortSignal) {
+  private constructor(core: CalendarCore, signal?: AbortSignal, program?: Program) {
     this.#core = core;
+    this.#program = program;
     if (signal?.aborted) this.close();
     else
       signal?.addEventListener(
@@ -526,21 +533,27 @@ export class CalendarBook {
     for (const key of keys)
       if (!/^[a-f0-9]{64}$/.test(key))
         throw new YoreError("That Mail address must be 64 hexadecimal characters.", "BAD_ARGS");
-    if (keys.length) await this.#core.shareWith(id, keys);
+    if (!keys.length) return;
+    // A share link is the calendar's key: making one pairs the folder.
+    await checkProgramMay(this.#program, "sync");
+    await this.#core.shareWith(id, keys);
   }
 
   /** The link that joins calendar `id` (sharing it first when it is not shared yet). */
   async inviteLink(id: string): Promise<string> {
+    await checkProgramMay(this.#program, "sync");
     return this.#core.inviteLink(id);
   }
 
   /** Stops sharing calendar `id` (it stays on this desktop). */
   async stopSharing(id: string): Promise<void> {
+    await checkProgramMay(this.#program, "sync");
     await this.#core.stopSharing(id);
   }
 
   /** Leaves calendar `id`, which someone else shares; `trash` moves its folder to the Trash, else it stays here. */
   async leave(id: string, trash: boolean): Promise<void> {
+    await checkProgramMay(this.#program, "sync");
     await this.#core.leave(id, trash);
   }
 
@@ -558,6 +571,8 @@ export class CalendarBook {
    * events' notes.
    */
   async publish(id: string, busyOnly: boolean, notes: boolean): Promise<string> {
+    // Publishing may turn on File Sharing and share /Shared.
+    await checkProgramMay(this.#program, "network");
     return this.#core.publish(id, busyOnly, notes);
   }
 
@@ -584,6 +599,7 @@ export class CalendarBook {
 
   /** Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere". */
   async joinLink(url: string): Promise<string> {
+    await checkProgramMay(this.#program, "sync");
     return this.#core.joinLink(url);
   }
 

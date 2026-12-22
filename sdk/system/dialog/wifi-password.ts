@@ -1,8 +1,8 @@
 // Joining a Wi-Fi network, with the question it may need: shared by the
 // Network panel and the tray.
 import { Box, Checkbox, dangerColor, Input, Text, type Window } from "../../gui/toolkit.ts";
-import { joinWifi, type WifiNetwork } from "../connections.ts";
-import { alertDialog, customDialog } from "../dialog.ts";
+import { joinWifi, WifiPasswordError, type WifiNetwork } from "../connections.ts";
+import { customDialog } from "../dialog.ts";
 
 async function askPassword(
   network: string,
@@ -31,7 +31,8 @@ async function askPassword(
 }
 
 /** Joins `network`, asking for its password when it has one the computer
- *  does not know, and again while it is not right. */
+ *  does not know, and again while it is not right. Rejects with why it could
+ *  not be joined otherwise. */
 export async function joinWithPassword(
   network: WifiNetwork,
   options: { readonly parent?: Window; readonly signal?: AbortSignal } = {},
@@ -49,14 +50,10 @@ export async function joinWithPassword(
       await joinWifi(network.name, password);
       return;
     } catch (error) {
-      refused = error instanceof Error ? error.message : String(error);
-      if (network.secure) {
-        // One it knew may have changed.
-        known = false;
-        continue;
-      }
-      await alertDialog(refused, { title: network.name, ...options });
-      return;
+      if (!(error instanceof WifiPasswordError)) throw error;
+      refused = error.message;
+      // The one it knew may have changed.
+      known = false;
     }
   }
 }

@@ -8,6 +8,7 @@
 import { systemNetworkHost, type SystemNetworkState } from "../platform/system-network.ts";
 import { signal, type ReadSignal } from "../std/signal.ts";
 
+export { WifiPasswordError } from "../platform/system-network.ts";
 export type { NetworkDevice, SystemNetworkState, WifiNetwork } from "../platform/system-network.ts";
 
 /** Whether this computer's network can be set up here. */
@@ -41,7 +42,8 @@ export function setWifi(on: boolean): Promise<void> {
   return host().setWifi(on);
 }
 
-/** Joins a Wi-Fi network; resolves once on it, rejects with why not. */
+/** Joins a Wi-Fi network; resolves once on it, rejects with why not
+ *  (a `WifiPasswordError` when the password was refused). */
 export function joinWifi(network: string, password?: string): Promise<void> {
   return host().join(network, password);
 }

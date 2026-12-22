@@ -115,36 +115,43 @@ function connectionsView(cx: ViewCx): { root: Window } {
   const wifiFrame = new Frame()
     .section("wifi", "Wi-Fi")
     .child(
-      new Checkbox("Use Wi-Fi")
-        .bindChecked(computed(() => wifi.get()?.on === true))
-        .bindEnabled(idle)
-        .onChange((on) => {
-          void attempt(on ? "Turning Wi-Fi on…" : "Turning Wi-Fi off…", () => setWifi(on));
-        }),
-    )
-    .child(networks)
-    .child(
       new Box()
-        .flexRow()
-        .gap(6)
-        .justify("end")
+        .flexCol()
+        .gap(8)
+        .p(8)
         .child(
-          new Button("Forget")
-            .bindEnabled(computed(() => idle.get() && network.get()?.known === true))
-            .onClick(() => {
-              const chosen = network.get();
-              if (chosen) void attempt(`Forgetting ${chosen.name}…`, () => forgetWifi(chosen.name));
+          new Checkbox("Use Wi-Fi")
+            .bindChecked(computed(() => wifi.get()?.on === true))
+            .bindEnabled(idle)
+            .onChange((on) => {
+              void attempt(on ? "Turning Wi-Fi on…" : "Turning Wi-Fi off…", () => setWifi(on));
             }),
         )
+        .child(networks)
         .child(
-          new Button("Join")
-            .bindEnabled(
-              computed(() => {
-                const chosen = network.get();
-                return idle.get() && chosen !== null && !chosen.active;
-              }),
+          new Box()
+            .flexRow()
+            .gap(6)
+            .justify("end")
+            .child(
+              new Button("Forget")
+                .bindEnabled(computed(() => idle.get() && network.get()?.known === true))
+                .onClick(() => {
+                  const chosen = network.get();
+                  if (chosen)
+                    void attempt(`Forgetting ${chosen.name}…`, () => forgetWifi(chosen.name));
+                }),
             )
-            .onClick(join),
+            .child(
+              new Button("Join")
+                .bindEnabled(
+                  computed(() => {
+                    const chosen = network.get();
+                    return idle.get() && chosen !== null && !chosen.active;
+                  }),
+                )
+                .onClick(join),
+            ),
         ),
     )
     .bindVisible(computed(() => wifi.get() !== null));
@@ -212,29 +219,37 @@ function connectionsView(cx: ViewCx): { root: Window } {
     .section("server", "Connections")
     .grow()
     .minH(0)
-    .child(list)
-    .child(facts)
     .child(
       new Box()
-        .flexRow()
-        .justify("end")
+        .flexCol()
+        .gap(8)
+        .p(8)
+        .grow()
+        .minH(0)
+        .child(list)
+        .child(facts)
         .child(
-          new Button()
-            .bindText(computed(() => (connected.get() ? "Disconnect" : "Connect")))
-            .bindEnabled(
-              computed(() => {
-                const each = current.get();
-                return idle.get() && each !== null && each.state !== "unavailable";
-              }),
-            )
-            .onClick(() => {
-              const each = current.get();
-              if (!each) return;
-              const on = !connected.get();
-              void attempt(on ? "Connecting…" : "Disconnecting…", () =>
-                setDeviceConnected(each.name, on),
-              );
-            }),
+          new Box()
+            .flexRow()
+            .justify("end")
+            .child(
+              new Button()
+                .bindText(computed(() => (connected.get() ? "Disconnect" : "Connect")))
+                .bindEnabled(
+                  computed(() => {
+                    const each = current.get();
+                    return idle.get() && each !== null && each.state !== "unavailable";
+                  }),
+                )
+                .onClick(() => {
+                  const each = current.get();
+                  if (!each) return;
+                  const on = !connected.get();
+                  void attempt(on ? "Connecting…" : "Disconnecting…", () =>
+                    setDeviceConnected(each.name, on),
+                  );
+                }),
+            ),
         ),
     );
 

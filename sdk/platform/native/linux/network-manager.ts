@@ -1,9 +1,10 @@
 // The computer's network, as NetworkManager keeps it.
-import type {
-  NetworkDevice,
-  SystemNetworkHost,
-  SystemNetworkState,
-  WifiNetwork,
+import {
+  WifiPasswordError,
+  type NetworkDevice,
+  type SystemNetworkHost,
+  type SystemNetworkState,
+  type WifiNetwork,
 } from "../../system-network.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import {
@@ -23,8 +24,11 @@ const SETTING = `${NM}.Settings.Connection`;
 const JOIN_TIMEOUT_MS = 45_000;
 
 const KINDS: Readonly<Record<number, NetworkDevice["kind"]>> = { 1: "ethernet", 2: "wifi" };
-/** The device types nobody plugs in or joins: loopback, bridges, tunnels. */
-const HIDDEN = new Set([13, 14, 16, 17, 19, 20, 32]);
+/** The device types nobody plugs in or joins: loopback, bridges, tunnels,
+ *  Wi-Fi Direct. */
+const HIDDEN = new Set([13, 14, 16, 17, 19, 20, 30, 32]);
+/** A radio that is itself the access point (a hotspot): it joins nothing. */
+const HOTSPOT = 3;
 
 const stateOf = (state: number): NetworkDevice["state"] =>
   state === 100
@@ -75,6 +79,7 @@ export function readNetwork(
     const radio = held[`${NM}.Device.Wireless`];
     if (!radio) continue;
     hasWifi = true;
+    if (number(radio["Mode"]) === HOTSPOT) continue;
     for (const path of list(radio["AccessPoints"]).map(text)) {
       const point = objects.get(path)?.[`${NM}.AccessPoint`];
       const name = ssid(point?.["Ssid"]);
@@ -135,7 +140,8 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
           const [settings] = await call(path, SETTING, "GetSettings");
           const groups = settings instanceof Map ? settings : new Map<DBusValue, DBusValue>();
           const wifi = properties(groups.get("802-11-wireless") as DBusValue | undefined);
-          saved.set(path, { path, wifi: ssid(wifi["ssid"]) });
+          // One this computer offers itself (a hotspot) is none it joins.
+          saved.set(path, { path, wifi: text(wifi["mode"]) === "ap" ? "" : ssid(wifi["ssid"]) });
         } catch {
           // Another user's, or just removed.
         }
@@ -151,15 +157,19 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
   });
 
   const devicePath = (
-    matches: (device: Readonly<Record<string, DBusValue | undefined>>) => boolean,
+    matches: (
+      device: Readonly<Record<string, DBusValue | undefined>>,
+      radio: Readonly<Record<string, DBusValue | undefined>> | undefined,
+    ) => boolean,
   ) => {
     for (const [path, held] of objects) {
       const device = held[`${NM}.Device`];
-      if (device && matches(device)) return path;
+      if (device && matches(device, held[`${NM}.Device.Wireless`])) return path;
     }
     throw new Error("There is no such network device");
   };
-  const radio = () => devicePath((device) => number(device["DeviceType"]) === 2);
+  const radio = () =>
+    devicePath((_device, wireless) => !!wireless && number(wireless["Mode"]) !== HOTSPOT);
 
   /** Resolves when `device` is connected; rejects when it gives up. */
   const settled = (device: string) => {
@@ -177,11 +187,9 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
           // 7: no secrets; 8 and 9: the access point refused what it got.
           else if (now === 120)
             reject(
-              new Error(
-                reason === 7 || reason === 8 || reason === 9
-                  ? "The password is not right."
-                  : "It could not be connected to.",
-              ),
+              reason === 7 || reason === 8 || reason === 9
+                ? new WifiPasswordError("The password is not right.")
+                : new Error("It could not be connected to."),
             );
         },
       );

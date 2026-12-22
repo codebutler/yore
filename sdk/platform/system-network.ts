@@ -34,6 +34,11 @@ export interface SystemNetworkState {
   readonly wifi: { readonly on: boolean; readonly networks: readonly WifiNetwork[] } | null;
 }
 
+/** A Wi-Fi network needs a password, or refused the one it was given. */
+export class WifiPasswordError extends Error {
+  override readonly name = "WifiPasswordError";
+}
+
 export interface SystemNetworkHost {
   /** Null until it is first read, and while nothing manages the network. */
   read(): SystemNetworkState | null;

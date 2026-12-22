@@ -1,8 +1,18 @@
 // Finding a program's icon by name (the freedesktop.org Icon Theme
 // Specification): the theme the user picked, those it builds on, `hicolor`,
 // then loose pictures.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+
+/** No icon is this big. */
+const MOST_BYTES = 4 * 1024 * 1024;
+
+/** Whether `path` is a file that can be read to its end. Other programs name
+ *  these, and a pipe or a device would hold the desktop up for ever. */
+function isPicture(path: string): boolean {
+  const found = statSync(path, { throwIfNoEntry: false });
+  return !!found?.isFile() && found.size <= MOST_BYTES;
+}
 
 interface ThemeFolder {
   readonly path: string;
@@ -69,12 +79,14 @@ export function createIconTheme(options: {
     const known = themes.get(name);
     if (known !== undefined && !extra.length) return known;
     for (const root of [...extra, ...roots]) {
+      const index = join(root, name, "index.theme");
+      if (!isPicture(index)) continue;
       try {
-        const theme = parseTheme(readFileSync(join(root, name, "index.theme"), "utf8"));
+        const theme = parseTheme(readFileSync(index, "utf8"));
         themes.set(name, theme);
         return theme;
       } catch {
-        // Not in this folder.
+        // Not one that can be read.
       }
     }
     themes.set(name, null);
@@ -83,7 +95,7 @@ export function createIconTheme(options: {
   const inFolder = (folder: string, name: string): string | null => {
     for (const type of ["svg", "png"]) {
       const file = join(folder, `${name}.${type}`);
-      if (existsSync(file)) return file;
+      if (isPicture(file)) return file;
     }
     return null;
   };
@@ -121,9 +133,9 @@ export function createIconTheme(options: {
     /** The file of icon `name` for a picture `size` pixels wide; `folder` is
      *  one the program keeps icons of its own in. */
     find(name: string, size: number, folder = ""): string | null {
-      if (name.startsWith("/")) return existsSync(name) ? name : null;
-      if (!name) return null;
-      const extra = folder ? [folder] : [];
+      if (isAbsolute(name)) return isPicture(name) ? name : null;
+      if (!name || name.includes("/")) return null;
+      const extra = isAbsolute(folder) ? [folder] : [];
       const seen = new Set<string>();
       const themed =
         inTheme(options.theme, name, size, extra, seen) ??

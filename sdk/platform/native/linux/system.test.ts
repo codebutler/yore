@@ -94,6 +94,15 @@ test("the network is read from NetworkManager's objects", () => {
     ["/c", point("Café", 80, 0)],
     ["/d", point("", 99, 0)],
   ]);
+  // Its own hotspot is no network it has joined.
+  objects.set("/hotspot", {
+    [`${NM}.Device`]: { Interface: "wlan1", DeviceType: 2, State: 100 },
+    [`${NM}.Device.Wireless`]: { Mode: 3, AccessPoints: ["/own"], ActiveAccessPoint: "/own" },
+  });
+  objects.set("/own", point("Mine", 0, 1));
+  objects.set("/p2p", {
+    [`${NM}.Device`]: { Interface: "p2p-dev-wlan0", DeviceType: 30, State: 30 },
+  });
   const state = readNetwork(objects, [{ path: "/s/1", wifi: "Home" }]);
   expect(state?.reach).toBe("full");
   expect(state?.devices).toEqual([
@@ -108,6 +117,7 @@ test("the network is read from NetworkManager's objects", () => {
       hardware: "52:54:00:12:34:56",
     },
     expect.objectContaining({ name: "wlan0", kind: "wifi", state: "disconnected" }),
+    expect.objectContaining({ name: "wlan1", kind: "wifi", state: "connected" }),
   ]);
   expect(state?.wifi).toEqual({
     on: true,
@@ -149,6 +159,13 @@ test("an icon is found in the user's theme, those it builds on, then anywhere", 
     expect(found("tray", 32, join(home, "own"))).toBe("own/tray.png");
     expect(found("nothing", 32)).toBeNull();
     expect(icons.find(join(home, "own/tray.png"), 32)).toBe(join(home, "own/tray.png"));
+    // What another program names may be no picture at all.
+    expect(Bun.spawnSync(["mkfifo", join(home, "own/pipe.png")]).exitCode).toBe(0);
+    put("own/huge.png", "x".repeat(5 * 1024 * 1024));
+    for (const name of ["pipe", "huge"]) expect(found(name, 32, join(home, "own"))).toBeNull();
+    expect(icons.find("/dev/zero", 32)).toBeNull();
+    expect(icons.find(join(home, "own"), 32)).toBeNull();
+    expect(found("../../own/tray", 32)).toBeNull();
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -50,6 +50,7 @@ export function linuxAppInstaller(options: {
     entry: join(applications, `${PREFIX}${name}.desktop`),
     icon: join(folders.data, "icons/hicolor/scalable/apps", `${PREFIX}${name}.svg`),
     libraries: join(folders.data, "yore/wap", `${name}.libraries.json`),
+    dictionary: join(folders.data, "yore/wap", `${name}.scripting.json`),
     launcher: join(folders.user.desktop, `${label.replaceAll("/", "-")}.desktop`),
   });
   /** Writes whole or not at all: a program half written may be run. */
@@ -103,6 +104,9 @@ export function linuxAppInstaller(options: {
         throw new Error(`Another program is called ${name} here. Give the app another name.`);
       await put(at.libraries, JSON.stringify(app.libraries));
       await put(at.program, SHEBANG + app.body, 0o755);
+      const scripted = Object.keys(app.dictionary ?? {}).length > 0;
+      if (scripted) await put(at.dictionary, JSON.stringify(app.dictionary));
+      else await rm(at.dictionary, { force: true });
       const picture = await options.picture(app.icon);
       if (picture) await put(at.icon, picture);
       await put(
@@ -120,6 +124,7 @@ export function linuxAppInstaller(options: {
             "X-Yore-Icon": app.icon,
             "X-Yore-Category": app.category,
             [SOURCE]: app.source,
+            ...(scripted ? { "X-Yore-Dictionary": at.dictionary } : {}),
           },
         }),
       );
@@ -136,7 +141,7 @@ export function linuxAppInstaller(options: {
     async uninstall(id) {
       const at = files(programName(id));
       for (const launcher of await launchersOf(at.entry)) await rm(launcher, { force: true });
-      for (const path of [at.entry, at.program, at.icon, at.libraries])
+      for (const path of [at.entry, at.program, at.icon, at.libraries, at.dictionary])
         await rm(path, { force: true });
     },
   };

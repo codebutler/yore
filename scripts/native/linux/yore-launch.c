@@ -47,7 +47,8 @@ static int hand_over(const char *id, int argc, char **argv) {
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
   char cwd[PATH_MAX], answer[2];
   int taken = connect(fd, (struct sockaddr *)&address, sizeof address) == 0;
-  if (taken) {
+  // Started only to be asked something over the bus: it runs, and that is all.
+  if (taken && !getenv("YORE_TOLD")) {
     if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "/");
     const char *token = getenv("XDG_ACTIVATION_TOKEN");
     if (!token) token = "";
@@ -110,7 +111,7 @@ int main(int argc, char **argv) {
   // SDL gives its windows this app_id, which names the `.desktop` file.
   char app_id[NAME_MAX + 40];
   snprintf(app_id, sizeof app_id, "computer.yore.%s", app);
-  setenv("SDL_APP_ID", app_id, 0);
+  setenv("SDL_APP_ID", app_id, 1);
   char **args = calloc((size_t)argc + 5, sizeof *args);
   if (!args) return 71;
   int n = 0;

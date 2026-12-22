@@ -31,6 +31,8 @@ export async function runLinuxPackagedApp(
   const name = process.env["YORE_APP"] ?? pkg.initialApp;
   delete process.env["YORE_APP"];
   delete process.env["YORE_WAP"];
+  const told = process.env["YORE_TOLD"] !== undefined;
+  delete process.env["YORE_TOLD"];
   const instance = await openAppInstance(folders.runtime, name, process.argv.slice(2), (token) => {
     if (token)
       connectDBus(sessionBusAddress())
@@ -66,6 +68,7 @@ export async function runLinuxPackagedApp(
             process.getuid?.() ?? 0,
             (running) => instance.attach(running),
             name,
+            told,
           ),
         ),
     );

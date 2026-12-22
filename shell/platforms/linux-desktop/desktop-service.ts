@@ -16,6 +16,8 @@ export interface DesktopFocus {
   raise(pid: number): void;
   /** Lets the program given it bring its window forward. */
   activationToken(): string;
+  /** The programs with a window here, by the ids they are known by. */
+  programs(): readonly string[];
 }
 
 /** Keeps the tokens given out, for a program that hands one back here (one
@@ -54,6 +56,7 @@ export async function serveDesktop(
             return [pid > 0 && pid === focus.focusedPid() ? focus.activationToken() : ""];
           },
         },
+        Programs: { in: "", out: "as", call: () => [[...new Set(focus.programs())]] },
         Raise: {
           in: "s",
           out: "",

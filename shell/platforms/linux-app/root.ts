@@ -23,7 +23,7 @@ import {
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
 import { busNotices } from "./notices.ts";
 import { showStatusIcons } from "./status-icons.ts";
-import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
+import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
@@ -65,6 +65,9 @@ import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
+import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
+import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
+import { answerScripts } from "./scripts.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
@@ -131,6 +134,25 @@ function lazyNetwork(
 function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>): () => void {
   const id = "linux-programs";
   let started: LinuxPrograms | null = null;
+  /** The apps that are programs of their own: the package's own run here. */
+  const registered = new Set<string>();
+  const others = bindSeam("bindRemoteAppsHost", () =>
+    bindRemoteAppsHost(
+      linuxRemoteApps({
+        bus,
+        place: (app) =>
+          !registered.has(app)
+            ? "here"
+            : started?.entry(app)?.id.startsWith("computer.yore.")
+              ? "elsewhere"
+              : "program",
+        async start(app, told) {
+          if (!started) throw new Error("The programs are not known yet");
+          await started.start(app, {}, told);
+        },
+      }),
+    ),
+  );
   const unbind = bindSeam("bindFileOpenersHost", () =>
     bindFileOpenersHost({ openers: (file) => started?.openers(file) ?? [] }),
   );
@@ -169,17 +191,11 @@ function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>):
   const unregister = registerAppProvider({
     id,
     start() {
-      const registered = new Set<string>();
       const programs = startLinuxPrograms({
         dataFolders: [folders.data, ...folders.dataDirs],
         configFolders: [folders.config, ...folders.configDirs],
         locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
-        environment: () =>
-          Object.fromEntries(
-            Object.entries(process.env).flatMap(([key, value]) =>
-              value === undefined ? [] : [[key, value]],
-            ),
-          ),
+        environment: () => childEnvironment(process.env),
         activationToken: () => bus().then(requestActivationToken, () => ""),
         // What the package itself carries runs here: it is no program to start.
         register: (each, manifest) => {
@@ -202,6 +218,7 @@ function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>):
     unregister();
     uninstaller();
     unbind();
+    others();
   };
 }
 
@@ -284,19 +301,24 @@ export function linuxAppRoot(
   attach?: StandaloneRoot["attach"],
   /** What other programs know it by, where that is not the app's id. */
   program?: string,
+  /** Started only for a script to ask it something. */
+  told = false,
 ): PackagedAppRoot {
+  let own: { readonly id: string; readonly program: string } | null = null;
   const trash = createXdgTrash({ home: join(folders.data, "Trash"), uid });
   return {
     platformName: "linux-app",
     appData: join(folders.data, "yore/apps"),
     settings: join(folders.config, "yore"),
-    bind: (app) =>
-      bindLinuxAppSeams({
-        app: program === undefined ? app : { ...app, id: program },
+    bind: (app) => {
+      own = { id: app.id, program: program ?? app.id };
+      return bindLinuxAppSeams({
+        app: { ...app, id: own.program },
         folders,
         records: join(folders.data, "yore/services"),
         rtc: join(dirname(process.execPath), "libyore-rtc.so"),
-      }),
+      });
+    },
     present: {
       platformName: "linux-app",
       isApple: false,
@@ -332,6 +354,12 @@ export function linuxAppRoot(
           launcherAt(path, [folders.data, ...folders.dataDirs], process.env["LANG"] ?? ""),
       },
       ...(attach ? { attach } : {}),
+      opensByItself: () => !told,
+      started: () => {
+        // A session that starts again is the user's: it opens as usual.
+        told = false;
+        return own ? answerScripts(own) : () => {};
+      },
     },
   };
 }

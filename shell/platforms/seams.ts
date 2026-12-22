@@ -134,6 +134,19 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindRemoteAppsHost",
+    module: "sdk/platform/remote-apps.ts",
+    // Where each app is a program of its own. Elsewhere a script's call stays
+    // in the process every app runs in.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindDriveHost",
     module: "sdk/platform/drives.ts",
     // The Linux desktop's, which mounts what is plugged in, and its apps'.

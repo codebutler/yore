@@ -156,6 +156,13 @@ function paramRecord(v: unknown): Record<string, string | { type: string; option
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
 
+/** What a script may ask of a made app, from its stamp: its manifest's `verbs`
+ *  and `events`. */
+export function madeAppDictionary(app: unknown, appId: string) {
+  const { verbs, events } = madeAppRegistryFields(app, appId);
+  return { ...(verbs ? { verbs } : {}), ...(events ? { events } : {}) };
+}
+
 /** The registry fields a made app's stamp declares (the record is read
  *  loosely: a hand-edited record must not break registration). A file its
  *  New ▸ row makes carries the app as its creator, so opening it launches

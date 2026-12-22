@@ -33,11 +33,11 @@ declare const Bun: {
   ): BunProcess;
 };
 
-/** What this process was started with that is no business of a shell's: its
- *  own switches, and what was meant for it alone. */
+/** What this process was started with that is no business of a program it
+ *  starts: its own switches, and what was meant for it alone. */
 const OWN = /^(YORE_|SDL_|BUN_|MESA_|XDG_ACTIVATION_TOKEN$|DESKTOP_STARTUP_ID$|NOTIFY_SOCKET$)/;
 
-export function shellEnvironment(
+export function childEnvironment(
   own: Readonly<Record<string, string | undefined>>,
   added: Readonly<Record<string, string>> = {},
 ): Record<string, string> {
@@ -57,10 +57,12 @@ export function foregroundGroup(stat: string): number | null {
 
 function openShell(options: PtyOptions): Pty {
   const user = userInfo();
-  const shell = user.shell || process.env["SHELL"] || "/bin/sh";
+  // Bun says "unknown" of a user whose environment names no shell.
+  const own = user.shell === "unknown" ? "" : user.shell;
+  const shell = own || process.env["SHELL"] || "/bin/sh";
   const child = Bun.spawn(options.command ?? [shell], {
     cwd: options.cwd ?? user.homedir,
-    env: shellEnvironment(process.env, { ...options.env, SHELL: shell }),
+    env: childEnvironment(process.env, { ...options.env, SHELL: shell }),
     terminal: {
       cols: options.cols,
       rows: options.rows,

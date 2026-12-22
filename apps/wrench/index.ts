@@ -1311,7 +1311,7 @@ export function create() {
   /** Make App installs a read-only copy; the Home project remains editable. */
   async function openMakeApp(entry: WrenchEntry): Promise<void> {
     if (isRunning(entry) || entry.isPeer || !entry.store.snapshot().project.defaultTarget) return;
-    const [{ makeAppBody }, { madeAppNameProblem }] = await Promise.all([
+    const [{ makeAppBody }, { madeAppDictionary, madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/system/scripting.ts"),
     ]);
@@ -1442,6 +1442,7 @@ export function create() {
           body: serializeProject(withoutTests(packaged)),
           libraries: texts,
           source: entry.id,
+          dictionary: madeAppDictionary(packaged.project.app, id),
         });
         // Under another id it would be a second app.
         if (made && made.id !== now.id) await installer.uninstall(made.id);

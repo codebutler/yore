@@ -166,6 +166,8 @@ export interface LinuxClients {
   /** Runs `route`, which hands a key to the desktop, and gives the key to the
    *  focused program when it was for it. */
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
+  /** The apps with a window, by the ids the desktop knows them by. */
+  programs(): readonly string[];
   /** The open windows and the processes they are of. */
   windows(): readonly { readonly window: WaylandWindow; readonly pid: number }[];
   /** The process of the active window; 0 when that is no client's. */
@@ -785,6 +787,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       route();
       if (!repeat && evdev > 0) server.key(evdev, down, heard);
     },
+    programs: () =>
+      [...toplevels.values()].flatMap((top) =>
+        top.win ? [options.identify(top.appId, top.pid).app] : [],
+      ),
     windows: () =>
       [...toplevels.values()].flatMap((top) =>
         top.win ? [{ window: top.win, pid: top.pid }] : [],

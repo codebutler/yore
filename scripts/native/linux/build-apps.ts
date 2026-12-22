@@ -27,6 +27,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compiledResourcePaths } from "../compiled-resource-paths.mjs";
 import { APP_TABLE } from "../../../shell/app-table.ts";
+import type { AppManifest } from "../../../sdk/system/apps.ts";
+import { madeAppDictionary } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../shell/bundled-wap-catalog.ts";
 import { parseProject, projectResource } from "../../../sdk/wren/runtime/project-model.ts";
 import {
@@ -77,6 +79,24 @@ export function packagedAppIds(): string[] {
     ),
   ).map((entry) => entry.id);
   return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX)).sort();
+}
+
+/** What a script may ask of app `id`: its manifest's own fields, or those of
+ *  the `.wap` it is. Null when it declares nothing. */
+export function appDictionary(id: string): Record<string, unknown> | null {
+  let fields: Pick<AppManifest, "verbs" | "events" | "scriptClass"> | undefined = APP_TABLE[id];
+  if (!fields)
+    for (const wap of SHIPPED_WRAP_PROJECTS) {
+      const { app } = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;
+      if (app.entries.some((entry) => entry.id === id)) fields = madeAppDictionary(app, id);
+    }
+  const { verbs, events, scriptClass } = fields ?? {};
+  if (!verbs && !events) return null;
+  return {
+    ...(verbs ? { verbs } : {}),
+    ...(events ? { events } : {}),
+    ...(scriptClass ? { scriptClass } : {}),
+  };
 }
 
 export function linuxManifest(id: string): LinuxManifest {
@@ -256,9 +276,17 @@ async function main(args: readonly string[]) {
         cpSync(fileURLToPath(project.url), to);
       }
       const name = applicationName(id);
+      const dictionary = appDictionary(id);
+      if (dictionary)
+        writeFileSync(join(lib, "apps", id, "scripting.json"), JSON.stringify(dictionary));
       writeFileSync(
         join(share, "applications", `${name}.desktop`),
-        appDesktopFile(manifest, system),
+        appDesktopFile(
+          dictionary
+            ? { ...manifest, dictionary: `/usr/lib/yore/apps/${id}/scripting.json` }
+            : manifest,
+          system,
+        ),
       );
       if (library)
         await writeHicolorIcon(manifest.icon, name, join(share, "icons/hicolor"), resolve(library));

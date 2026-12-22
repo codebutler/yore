@@ -562,6 +562,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               tokens,
               activationToken: () => tokens.make(),
               focusedPid: () => clients.focusedPid(),
+              programs: () => clients.programs(),
               raise: (pid) => {
                 clients.raise(pid);
               },

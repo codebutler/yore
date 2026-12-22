@@ -85,6 +85,11 @@ export interface StandaloneRoot {
     quit(): Promise<boolean>;
     activate(): void;
   }): () => void;
+  /** False for an app started only to be asked something (a script's call):
+   *  it opens no window by itself. */
+  opensByItself?(): boolean;
+  /** Runs once the app has opened, to its session's end; returns its stop. */
+  started?(): (() => void) | Promise<() => void>;
 }
 
 /** The macOS app: the Mac's own panels, menu bar and keys. */
@@ -140,6 +145,7 @@ export async function presentPackage(
   // documents' close prompts run, and may cancel it. One at a time: a
   // second request while one runs gets the same answer.
   let requestQuit: (() => Promise<boolean>) | null = null;
+  let openByItself: (() => void) | null = null;
   const quit = createQuitRequests(
     async () => {
       quitDebug("request", requestQuit ? "session running" : "no session: cancelled");
@@ -183,6 +189,8 @@ export async function presentPackage(
     activate: () => {
       const win = host?.keyWindow();
       if (win) policy.activate(win);
+      // Running without one (in the tray, or only asked something so far).
+      else openByItself?.();
     },
   });
   try {
@@ -263,6 +271,15 @@ export async function presentPackage(
             },
           });
           windows = owner.windows;
+          openByItself = () => {
+            owner.openApp().catch((error: unknown) => {
+              console.error(`[${name}] the app did not open`, error);
+            });
+          };
+          let isEnded = false;
+          // Read through a call: the session may end during an await.
+          const ended = () => isEnded;
+          let stopStarted = () => {};
           // The app quit, and its session is ending for that (not a restart).
           const quit = () => !restart.signal.aborted && owner.signal.aborted;
           // A quit whose app has gone is a quit, though its last teardowns
@@ -284,28 +301,34 @@ export async function presentPackage(
             }
             return quit();
           };
+          // A launch from a document opens that document, and nothing more
+          // (no empty Draft beside it); the app opens as it does by itself
+          // when nothing came with the launch, or nothing it brought opened.
+          const open = async () => {
+            const waited = openRequests.ready();
+            openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
+            if (waited) {
+              await openRequests.idle();
+              if (owner.hasWindow()) return;
+              openDebug("nothing opened: the app opens by itself");
+            }
+            if (root.opensByItself?.() ?? true) await owner.openApp();
+          };
           return {
             closed: () => restart.signal.aborted || owner.signal.aborted,
             quit,
-            // A launch from a document opens that document, and nothing more
-            // (no empty Draft beside it); the app opens as it does by itself
-            // when nothing came with the launch, or nothing it brought opened.
             async started() {
-              const waited = openRequests.ready();
-              openDebug(
-                "launch",
-                waited ? `with ${String(waited)} to open` : "with nothing to open",
-              );
-              if (waited) {
-                await openRequests.idle();
-                if (owner.hasWindow()) return;
-                openDebug("nothing opened: the app opens by itself");
-              }
-              await owner.openApp();
+              await open();
+              const stop = await root.started?.();
+              if (stop && ended()) stop();
+              else if (stop) stopStarted = stop;
             },
             async dispose() {
               quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
               openRequests.pause();
+              isEnded = true;
+              openByItself = null;
+              stopStarted();
               try {
                 for (const listener of suspendListeners) listener();
               } finally {

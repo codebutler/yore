@@ -17,6 +17,8 @@ export type LinuxManifest = PlistManifest &
     readonly icon: string;
     /** Where the project of a Wrench app is, once installed. */
     readonly project?: string;
+    /** Where what a script may ask of it is written, once installed. */
+    readonly dictionary?: string;
   };
 
 /** The reverse-DNS name of app `id`: its `.desktop` file's, its icon's, its
@@ -92,6 +94,7 @@ export function appDesktopFile(manifest: LinuxManifest, system: SystemTypes): st
       "X-Yore-Category": category,
       ...(manifest.help ? { "X-Yore-Help": manifest.help } : {}),
       ...(manifest.project ? { "X-Yore-Project": manifest.project } : {}),
+      ...(manifest.dictionary ? { "X-Yore-Dictionary": manifest.dictionary } : {}),
       ...(manifest.packages?.length
         ? {
             "X-Yore-Packages": manifest.packages

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { foregroundGroup, linuxPtyHost, shellEnvironment } from "./pty.ts";
+import { foregroundGroup, linuxPtyHost, childEnvironment } from "./pty.ts";
 
 /** Runs the user's shell and waits for what it says. */
 function shell(cwd?: string) {
@@ -104,7 +104,7 @@ test("a large paste arrives whole", async () => {
 
 test("a shell gets the user's environment, not this program's", () => {
   expect(
-    shellEnvironment(
+    childEnvironment(
       { HOME: "/home/a", YORE_FRAME_DEBUG: "1", SDL_APP_ID: "x", XDG_ACTIVATION_TOKEN: "t" },
       { TERM: "xterm-256color" },
     ),

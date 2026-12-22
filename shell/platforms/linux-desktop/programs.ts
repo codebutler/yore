@@ -104,6 +104,31 @@ export function readDesktopEntries(roots: readonly string[], locale = ""): Deskt
   return entries;
 }
 
+/** What a script may ask of one of Yore's apps: the file its `.desktop` file
+ *  names holds its manifest's scripting fields. */
+function dictionaryOf(entry: DesktopEntry): Pick<AppManifest, "verbs" | "events" | "scriptClass"> {
+  const path = entry.extra["X-Yore-Dictionary"];
+  if (!path || !entry.id.startsWith(YORE)) return {};
+  try {
+    const { verbs, events, scriptClass } = JSON.parse(readFileSync(path, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    const table = (value: unknown) =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : undefined;
+    return {
+      ...(table(verbs) ? { verbs: table(verbs) } : {}),
+      ...(table(events) ? { events: table(events) } : {}),
+      ...(typeof scriptClass === "string" ? { scriptClass } : {}),
+    } as Pick<AppManifest, "verbs" | "events" | "scriptClass">;
+  } catch (error) {
+    console.warn(`[linux-desktop] ${path} could not be read:`, error);
+    return {};
+  }
+}
+
 /** The program a `.desktop` file on the desktop or in a folder starts: a link
  *  to an installed one, or a copy of it. One that names no installed program
  *  is a file like any other: a file that came from anywhere may run anything. */
@@ -207,7 +232,9 @@ export interface LinuxPrograms {
   entry(id: string): DesktopEntry | null;
   /** Every program, the ones no menu shows included. */
   all(): ReadonlyMap<string, DesktopEntry>;
-  start(id: string, target?: LaunchTarget): Promise<void>;
+  /** `told`: for a script to ask one of Yore's apps something, which opens no
+   *  window by itself. */
+  start(id: string, target?: LaunchTarget, told?: boolean): Promise<void>;
   /** Starts what `entry`, of any folder, says. */
   run(entry: DesktopEntry, target?: LaunchTarget): Promise<void>;
   /** The program that opens content of `type`: Yore's own before another. */
@@ -229,8 +256,13 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
-  async function spawnCommand(entry: DesktopEntry, command: readonly string[]): Promise<void> {
+  async function spawnCommand(
+    entry: DesktopEntry,
+    command: readonly string[],
+    told: boolean,
+  ): Promise<void> {
     const environment = options.environment();
+    if (told) environment["YORE_TOLD"] = "1";
     const path = environment["PATH"] ?? "/usr/local/bin:/usr/bin";
     let [program = "", ...args] = command;
     const found = findExecutable(program, path);
@@ -242,7 +274,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       args = [...terminal.slice(1), program, ...args];
       program = terminal[0] ?? "";
     }
-    const token = await options.activationToken();
+    const token = told ? "" : await options.activationToken();
     const runtime = environment["XDG_RUNTIME_DIR"];
     // The user's service manager gives the program a scope of its own, so a
     // program that runs away takes nothing else with it.
@@ -291,16 +323,16 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     });
   }
 
-  async function start(id: string, target: LaunchTarget = {}): Promise<void> {
+  async function start(id: string, target: LaunchTarget = {}, told = false): Promise<void> {
     const entry = entries.get(id);
     if (!entry) throw new Error(`There is no program ${id}.`);
-    await run(entry, target);
+    await run(entry, target, told);
   }
 
-  async function run(entry: DesktopEntry, target: LaunchTarget = {}): Promise<void> {
+  async function run(entry: DesktopEntry, target: LaunchTarget = {}, told = false): Promise<void> {
     const commands = launchCommands(entry, target);
     if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
-    for (const command of commands) await spawnCommand(entry, command);
+    for (const command of commands) await spawnCommand(entry, command, told);
   }
 
   function manifest(id: string, entry: DesktopEntry): AppManifest {
@@ -325,6 +357,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         ? { packages: entry.extra["X-Yore-Packages"].split(",") }
         : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
+      ...dictionaryOf(entry),
       opens: types.includes("inode/directory") ? ["folder"] : [],
       openMimes: types,
       schemes,

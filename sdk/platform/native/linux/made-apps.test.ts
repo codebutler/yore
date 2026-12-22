@@ -52,12 +52,20 @@ test("a made app is a program of the user's, with a launcher", async () => {
   );
   expect(entry).toContain(`Exec=yore-wap ${home}/.local/bin/my-app %U`);
   expect(readdirSync(join(home, "Desktop"))).toEqual(["My App.desktop"]);
+  const dictionary = join(home, ".local/share/yore/wap/my-app.scripting.json");
+  expect(entry).not.toContain("X-Yore-Dictionary");
+  await installer().install({ ...app, dictionary: { verbs: { add: {} } } });
+  expect(readFileSync(dictionary, "utf8")).toBe('{"verbs":{"add":{}}}');
+  expect(
+    readFileSync(join(home, ".local/share/applications/computer.yore.wap.my-app.desktop"), "utf8"),
+  ).toContain(`X-Yore-Dictionary=${dictionary}`);
   // Made again under another name, off the desktop.
   await installer(["my-app"]).install({ ...app, label: "Mine", onDesktop: false });
   expect(readdirSync(join(home, "Desktop"))).toEqual([]);
   expect((await installer().list()).map(({ label }) => label)).toEqual(["Mine"]);
   await installer().uninstall("my-app");
   expect(existsSync(made.path)).toBe(false);
+  expect(existsSync(dictionary)).toBe(false);
   expect(await installer().list()).toEqual([]);
 });
 

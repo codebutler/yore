@@ -69,8 +69,8 @@ const appPictures = new Map<string, GlyphSpec>();
 /**
  * Gives the app `appId` a picture for its icon, or takes it back (null).
  *
- * @wren-ts-only A picture is for a platform's own programs; a Wren program
- * names its glyph.
+ * For a platform's own programs: this module is no Wren service, and a Wren
+ * program names its glyph.
  */
 export function setAppPicture(appId: string, picture: GlyphSpec | null): void {
   if (picture) appPictures.set(appId, picture);

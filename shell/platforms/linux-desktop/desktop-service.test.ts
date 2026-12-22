@@ -25,6 +25,7 @@ async function desktop(focused: number) {
     activationToken: () => tokens.make(),
     focusedPid: () => focused,
     raise: (pid) => void raised.push(pid),
+    programs: () => ["text", "firefox", "text"],
   });
   const call = (member: string, pid: number, ...args: string[]) =>
     Promise.resolve(
@@ -47,4 +48,9 @@ test("only the program the user is in may pass the focus on, and once", async ()
 test("the desktop's own program is nobody's to speak for", async () => {
   const it = await desktop(0);
   expect(await it.call("ActivationToken", 0)).toEqual([""]);
+});
+
+test("the programs with a window are each named once", async () => {
+  const it = await desktop(0);
+  expect(await it.call("Programs", 5)).toEqual([["text", "firefox"]]);
 });

@@ -307,8 +307,19 @@ impl LinuxApp {
 
     /// Whether the session's compositor ended, or cut this app off.
     fn session_is_gone(&self) -> bool {
-        self.wayland_display()
-            .is_ok_and(|display| unsafe { wl_display_get_error(display) } != 0)
+        let Ok(display) = self.wayland_display() else {
+            return false;
+        };
+        if unsafe { wl_display_get_error(display) } != 0 {
+            return true;
+        }
+        // The library only learns of a hang-up when it next reads.
+        let mut socket = libc::pollfd {
+            fd: unsafe { wl_display_get_fd(display) },
+            events: 0,
+            revents: 0,
+        };
+        unsafe { libc::poll(&mut socket, 1, 0) > 0 && socket.revents & libc::POLLHUP != 0 }
     }
 
     /// The Wayland connection's descriptor.
@@ -1561,6 +1572,12 @@ pub unsafe extern "C" fn ys_frame_present(
             st.submitted += 1;
             st.last_presented = now_ms();
             return Ok(1);
+        }
+        if host.app.wayland && host.app.session_is_gone() {
+            // Mesa's swap reads a buffer that a dead connection never gave it.
+            unsafe { yore_skia_frame_set_presented(h) };
+            st.skipped += 1;
+            return Ok(2);
         }
         let height = st.height;
         match &st.output_surface {

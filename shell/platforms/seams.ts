@@ -159,6 +159,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindYoreNetServiceHost",
+    module: "sdk/platform/yorenet-service.ts",
+    // yore-netd's, as Settings ▸ YoreNet reads it.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemNetworkHost",
     module: "sdk/platform/system-network.ts",
     // The Linux desktop's (its tray) and its apps' (the Network panel).

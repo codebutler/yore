@@ -9,6 +9,7 @@ import {
   chown,
   copyFile,
   lstat,
+  open,
   mkdir,
   readdir,
   readFile,
@@ -180,6 +181,31 @@ export function bunRealFileOperations(
     },
     async read(path) {
       return new Uint8Array(await readFile(path));
+    },
+    async readRange(path, at, count) {
+      const file = await open(path, "r");
+      try {
+        const bytes = new Uint8Array(count);
+        let length = 0;
+        while (length < count) {
+          const { bytesRead } = await file.read(bytes, length, count - length, at + length);
+          if (!bytesRead) break;
+          length += bytesRead;
+        }
+        return bytes.subarray(0, length);
+      } finally {
+        await file.close();
+      }
+    },
+    async realPath(path) {
+      try {
+        return await realpath(path);
+      } catch (error) {
+        if (code(error) !== "ENOENT" && code(error) !== "ENOTDIR") throw error;
+        // A name that is there and leads nowhere is a link, and not nothing.
+        if (await lstat(path).catch(() => null)) throw error;
+        return null;
+      }
     },
     async write(path, bytes) {
       // A symlink is saved through: its target gets the bytes and the link

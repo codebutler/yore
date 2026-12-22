@@ -66,6 +66,8 @@ export interface RealFileSystemOptions {
   /** The program the file at `path` stands for, where the host has files that
    *  do (Linux's `.desktop` files): it opens that, and wears its icon. */
   readonly launcher?: (path: string) => RealLauncher | null;
+  /** The folder the neighbors' shared folders are mounted at, while it is. */
+  readonly neighbors?: () => string | null;
 }
 
 export interface RealLauncher {
@@ -1556,6 +1558,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
+    ...(ops.readRange ? { readRange: ops.readRange.bind(ops) } : {}),
+    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     openReadSource: readBlob,
     async readURL(path: string) {
       const entry = await readEntry(path);
@@ -1570,12 +1574,19 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // Permissions are the host's: a write that is refused rejects with its error.
     isWritablePath: () => true,
     isSharedPath: () => false,
-    listMounts: () =>
-      (driveHost()?.mounted() ?? []).map((drive) => ({
-        path: drive.path,
-        backend: "drive",
-        writable: drive.readOnly ? ("no" as const) : ("yes" as const),
-      })),
+    listMounts: () => {
+      const neighbors = options.neighbors?.();
+      return [
+        ...(driveHost()?.mounted() ?? []).map((drive) => ({
+          path: drive.path,
+          backend: "drive",
+          writable: drive.readOnly ? ("no" as const) : ("yes" as const),
+        })),
+        ...(neighbors
+          ? [{ path: neighbors, backend: "neighbors", writable: "partial" as const }]
+          : []),
+      ];
+    },
     unmount: (path: string) => {
       throw new YoreError(`Not an ejectable mount: ${path}`, "EINVAL");
     },

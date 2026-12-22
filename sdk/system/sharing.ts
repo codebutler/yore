@@ -67,6 +67,13 @@ export function isReserved(path: string): boolean {
   return isReservedIn(path, { folder, appDataFolder });
 }
 
+/** `path` as neighbors see it, below the home folder: `/Photos` for
+ *  that folder's full path as for `/Photos` itself. */
+function asShared(path: string): string {
+  const home = folder("home");
+  return path.startsWith(`${home}/`) ? path.slice(home.length) : path;
+}
+
 async function announce(paths: readonly string[]): Promise<void> {
   const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
     import("./neighbors/internal/lobby.ts"),
@@ -129,6 +136,9 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 /**
  * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
  *
+ * The folder is in the home folder: its full path, or the path below it that
+ * `sharedFolders` lists (`/Shared`).
+ *
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function shareFolder(
@@ -141,11 +151,13 @@ export async function shareFolder(
     await checkProgramMay(options.program, "network");
     return remote.shareFolder(path);
   }
-  if (isReserved(path)) return "reserved";
+  const shared = asShared(path);
+  if (isReserved(folder("home") + shared) || isReserved(path) || path === folder("home"))
+    return "reserved";
   const current = await getSharedPaths();
-  if (current.includes(path)) return "duplicate";
+  if (current.includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
-  await setSharedPaths([...current, path]);
+  await setSharedPaths([...current, shared]);
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
   return "added";
 }
@@ -164,7 +176,7 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
   }
   await checkProgramMay(options.program, "network");
   const current = await getSharedPaths();
-  await setSharedPaths(current.filter((p: string) => p !== path));
+  await setSharedPaths(current.filter((p: string) => p !== path && p !== asShared(path)));
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
 }
 

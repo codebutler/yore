@@ -24,18 +24,11 @@ import {
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
-import {
-  networkState,
-  peerStats,
-  ensureOnline,
-  disconnect,
-  getRelayCount,
-  getAutoConnect,
-  setAutoConnect,
-} from "../../sdk/system/yorenet.ts";
+import { getAutoConnect, setAutoConnect } from "../../sdk/system/yorenet.ts";
 import { getTurnServer, setTurnServer, clearTurnServer } from "../../sdk/system/yorenet-turn.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
+import { yoreNetConnection } from "../../sdk/system/yorenet-connection.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
@@ -54,19 +47,13 @@ export interface StatusViewHandle {
 
 export function buildStatusView(): StatusViewHandle {
   // ── fabric state (live, bus-fed) ──
-  const fabricState = signal(networkState.get());
-  const stats = signal(peerStats.get());
-  const relayCount = signal(getRelayCount());
+  const connection = yoreNetConnection();
+  const now = signal(connection.read());
+  const fabricState = computed(() => now.get().state);
+  const relayCount = computed(() => now.get().relays);
   onCleanup(
-    networkState.on((next) => {
-      fabricState.set(next);
-      relayCount.set(getRelayCount());
-    }),
-  );
-  onCleanup(
-    peerStats.on((next) => {
-      stats.set(next);
-      relayCount.set(getRelayCount());
+    connection.subscribe(() => {
+      now.set(connection.read());
     }),
   );
 
@@ -80,7 +67,7 @@ export function buildStatusView(): StatusViewHandle {
       case "connecting":
         return "Connecting…";
       default:
-        return "Offline — connects on demand";
+        return now.get().error ? `Offline — ${now.get().error}` : "Offline — connects on demand";
     }
   });
   const dotColor = computed(() => {
@@ -106,11 +93,11 @@ export function buildStatusView(): StatusViewHandle {
 
   function onConnectToggle(): void {
     if (fabricState.get() === "offline") {
-      ensureOnline().catch(() => {
-        /* narrated on the bus (tray toast) */
+      connection.connect().catch(() => {
+        /* the state says why (and the tray's toast) */
       });
     } else {
-      void disconnect();
+      void connection.disconnect();
     }
   }
 
@@ -401,7 +388,7 @@ export function buildStatusView(): StatusViewHandle {
   // ── status bar text (the ONLY place peers/rooms/traffic figures render) ──
 
   const statusBarText = computed(() => {
-    const s = stats.get();
+    const s = now.get();
     if (fabricState.get() !== "online") {
       return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
     }

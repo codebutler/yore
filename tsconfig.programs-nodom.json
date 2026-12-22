@@ -33,6 +33,7 @@
     "shell/platforms/ios-app/**",
     "shell/platforms/linux-app/**",
     "shell/platforms/linux-desktop/**",
+    "shell/platforms/linux-netd/**",
     "shell/platforms/surface-input.ts",
     "apps/**/*.test.ts",
     "apps/**/*.test.tsx",

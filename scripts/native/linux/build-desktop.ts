@@ -5,6 +5,7 @@
 //   usr/lib/yore/session/compositor/   main.mjs and its workers
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
+//   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/bin/yore-session               the login session around it
 //   usr/share/wayland-sessions/        what a login manager offers
 //
@@ -50,6 +51,35 @@ function contentFiles(): string[] {
       .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
       .map((entry) => relative(repository, join(entry.parentPath, entry.name))),
   );
+}
+
+/** YoreNet's process: one module, and no app, window or renderer in it. */
+async function buildNetd(usr: string): Promise<void> {
+  const out = join(usr, "lib/yore/session/netd");
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const build = await Bun.build({
+    entrypoints: [join(repository, "scripts/native/linux/netd-launcher.ts")],
+    target: "bun",
+    format: "esm",
+    outdir: out,
+    naming: "main.mjs",
+    metafile: true,
+    plugins: [compiledResourcePaths(repository, new Map())],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  symlinkSync("../../bun", join(out, "yore-netd"));
+  mkdirSync(join(usr, "bin"), { recursive: true });
+  const command = join(usr, "bin/yore-netd");
+  rmSync(command, { force: true });
+  symlinkSync("../lib/yore/yore-launch", command);
+  const inputs = Object.keys(build.metafile?.inputs ?? {});
+  const drawn = inputs.filter((path) =>
+    /(?:^|\/)(?:apps\/[^/]+\/(?:index|view)|renderer\/)/.test(path),
+  );
+  console.log(`[linux-desktop] yore-netd: ${String(inputs.length)} modules`);
+  if (drawn.length)
+    console.warn(`[linux-desktop] yore-netd carries ${drawn.slice(0, 5).join(", ")}`);
 }
 
 export async function buildLinuxDesktop(root: string): Promise<void> {
@@ -123,10 +153,13 @@ export async function buildLinuxDesktop(root: string): Promise<void> {
       ["yore-session", "bin/yore-session"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
+      ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
+      ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
+    await buildNetd(usr);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)

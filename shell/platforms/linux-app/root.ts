@@ -28,7 +28,7 @@ import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { networkInterfaces, userInfo } from "node:os";
+import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
@@ -57,8 +57,9 @@ import {
   startLinuxPrograms,
   type LinuxPrograms,
 } from "../linux-desktop/programs.ts";
-import { bindNetworkHost, type NetworkHost } from "../../../sdk/platform/network-host.ts";
-import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
+import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
@@ -67,23 +68,12 @@ import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
+import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
+import { linuxNetwork } from "./network.ts";
 import { answerScripts } from "./scripts.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
-
-/** The computer's network, and whether YoreNet's peers can be reached on it.
- *  The WebRTC library loads with the first probe. */
-export function linuxNetwork(peerConnection: () => typeof RTCPeerConnection): NetworkHost {
-  const online = () =>
-    Object.values(networkInterfaces()).some((addresses) =>
-      addresses?.some((address) => !address.internal),
-    );
-  return {
-    ...createNativeNetwork(online),
-    probe: (...args) => createNativeNetwork(online, peerConnection()).probe(...args),
-  };
-}
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
@@ -244,6 +234,7 @@ export function bindLinuxAppSeams(options: {
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
+  const yoreNet = linuxYoreNetService(sessionBus);
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -267,6 +258,10 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
+    },
+    bindSeam("bindYoreNetServiceHost", () => bindYoreNetServiceHost(yoreNet)),
+    () => {
+      yoreNet.dispose();
     },
     bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))),
     bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)),
@@ -304,18 +299,19 @@ export function linuxAppRoot(
   /** Started only for a script to ask it something. */
   told = false,
 ): PackagedAppRoot {
-  let own: { readonly id: string; readonly program: string } | null = null;
+  const own = linuxYoreFolders(folders);
+  let running: { readonly id: string; readonly program: string } | null = null;
   const trash = createXdgTrash({ home: join(folders.data, "Trash"), uid });
   return {
     platformName: "linux-app",
-    appData: join(folders.data, "yore/apps"),
-    settings: join(folders.config, "yore"),
+    appData: own.appData,
+    settings: own.settings,
     bind: (app) => {
-      own = { id: app.id, program: program ?? app.id };
+      running = { id: app.id, program: program ?? app.id };
       return bindLinuxAppSeams({
-        app: { ...app, id: own.program },
+        app: { ...app, id: running.program },
         folders,
-        records: join(folders.data, "yore/services"),
+        records: own.records,
         rtc: join(dirname(process.execPath), "libyore-rtc.so"),
       });
     },
@@ -337,18 +333,8 @@ export function linuxAppRoot(
         return { ...yoreFilePanelHost, trash: (path) => trash.trash(path) };
       },
       files: {
-        folders: {
-          desktop: folders.user.desktop,
-          documents: folders.user.documents,
-          music: folders.user.music,
-          movies: folders.user.movies,
-          pictures: folders.user.pictures,
-          games: join(folders.home, "Games"),
-          trash: join(folders.data, "Trash/files"),
-          shared: folders.user.shared,
-          site: join(folders.home, "Site"),
-          sync: join(folders.home, "Sync"),
-        },
+        folders: linuxNamedFolders(folders),
+        neighbors: () => mountedNeighbors(folders),
         trash,
         launcher: (path) =>
           launcherAt(path, [folders.data, ...folders.dataDirs], process.env["LANG"] ?? ""),
@@ -358,7 +344,7 @@ export function linuxAppRoot(
       started: () => {
         // A session that starts again is the user's: it opens as usual.
         told = false;
-        return own ? answerScripts(own) : () => {};
+        return running ? answerScripts(running) : () => {};
       },
     },
   };

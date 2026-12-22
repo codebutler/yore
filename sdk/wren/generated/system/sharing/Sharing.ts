@@ -55,7 +55,9 @@ export const Sharing = defineService("Sharing", {
       { path: t.string },
       t.enum(["added", "reserved", "duplicate"]),
       'Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".',
-      { docs: "A program is asked once whether it may change what this desktop shares." },
+      {
+        docs: "The folder is in the home folder: its full path, or the path below it that\n`sharedFolders` lists (`/Shared`).\n\nA program is asked once whether it may change what this desktop shares.",
+      },
     ),
     unshareFolder: method(
       { path: t.string },

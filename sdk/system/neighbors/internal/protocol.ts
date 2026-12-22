@@ -18,6 +18,11 @@ export const HELLO_MAX_AGE_MS = 3 * 60_000;
 export const KIND_LIST = "list";
 export const KIND_STAT = "stat";
 export const KIND_READ = "read";
+/** Part of a file's bytes: `payload` is `{ at, count }` (at most
+ *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's> }`.
+ *  Added within protocol version 2: a host that predates it answers EINVAL,
+ *  and the client reads the file whole with KIND_READ instead. */
+export const KIND_BYTES = "bytes";
 export const KIND_WRITE = "write";
 /** Stop pushing change events for a folder and everything below it ("/":
  *  every folder), sent when a share is unmounted or a host disconnected.
@@ -32,6 +37,7 @@ export const KIND_UNWATCH = "unwatch";
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 export const MAX_BYTES = 1024 * 1024;
+export const MAX_PART_BYTES = 256 * 1024;
 export const REQ_TIMEOUT_MS = 8000;
 export const EVT_DEBOUNCE_MS = 250;
 

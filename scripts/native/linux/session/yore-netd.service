@@ -1,0 +1,11 @@
+[Unit]
+Description=YoreNet (the neighbors, and what this computer shares with them)
+Documentation=https://yore.computer/
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=computer.yore.YoreNet
+ExecStart=/usr/bin/yore-netd
+Restart=on-failure
+RestartSec=5

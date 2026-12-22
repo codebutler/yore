@@ -223,6 +223,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly pointerId: number;
   } | null = null;
 
+  /** Whether a button is down on a program's window. */
+  let held = false;
+
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
     if (!grab) return false;
@@ -288,12 +291,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const button = sample.button;
       if (sample.phase === "down") {
         pressed = id;
+        held = true;
         capturing = { view, pointerId: sample.pointerId };
         focus?.();
         view.capturePointer(sample.pointerId);
-      } else if (sample.phase === "up" || sample.phase === "cancel")
+      } else if (sample.phase === "up" || sample.phase === "cancel") {
+        held = false;
         view.releasePointer(sample.pointerId);
-      else return;
+      } else return;
       if (button >= 0 && button <= 4)
         server.button(button as 0 | 1 | 2 | 3 | 4, sample.phase !== "down");
     });
@@ -683,7 +688,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "move":
       case "resize": {
-        if (!top.win || top.fullscreen || host.frameState(top.win).maximized) return;
+        // A program slow to answer may ask once the button is up again:
+        // nothing would end the move.
+        if (!held || !top.win || top.fullscreen || host.frameState(top.win).maximized) return;
         grab = {
           id: top.id,
           edges: event.type === "resize" ? event.edges : 0,

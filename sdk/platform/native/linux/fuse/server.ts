@@ -1,0 +1,528 @@
+// A file system of our own, answered to the kernel in FUSE's own words (the
+// protocol of <linux/fuse.h>, 7.31): requests are read from `/dev/fuse`, one
+// a read, and each is answered by one write. What it holds is a `FuseVolume`:
+// folders and files read a stretch at a time, and new files written whole.
+import { YoreError } from "../../../../std/errors.ts";
+
+export interface FuseEntry {
+  readonly folder: boolean;
+  /** How long it is; null when only reading it tells. */
+  readonly size: number | null;
+  /** Milliseconds since 1970. */
+  readonly modifiedAt: number;
+  /** A folder that takes new files. */
+  readonly takesFiles?: boolean;
+}
+
+export interface FuseVolume {
+  /** Null: there is none. */
+  stat(path: string): Promise<FuseEntry | null>;
+  list(path: string): Promise<readonly (FuseEntry & { readonly name: string })[]>;
+  read(path: string, at: number, count: number): Promise<Uint8Array>;
+  /** Puts a new file at `path`; one that is there is never replaced. */
+  create(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** The longest file `create` takes. */
+  readonly longest: number;
+}
+
+const ERRNO: Readonly<Record<string, number>> = {
+  EPERM: 1,
+  ENOENT: 2,
+  EIO: 5,
+  EACCES: 13,
+  EEXIST: 17,
+  ENOTDIR: 20,
+  EISDIR: 21,
+  EINVAL: 22,
+  EFBIG: 27,
+  ETOOBIG: 27,
+  EROFS: 30,
+  ENAMETOOLONG: 36,
+  ENOSYS: 38,
+  ENOTSUP: 95,
+  ENETUNREACH: 101,
+  ETIMEDOUT: 110,
+  EHOSTUNREACH: 113,
+  EOFFLINE: 113,
+};
+
+const OP = {
+  LOOKUP: 1,
+  FORGET: 2,
+  GETATTR: 3,
+  SETATTR: 4,
+  SYMLINK: 6,
+  MKNOD: 8,
+  MKDIR: 9,
+  UNLINK: 10,
+  RMDIR: 11,
+  RENAME: 12,
+  LINK: 13,
+  OPEN: 14,
+  READ: 15,
+  WRITE: 16,
+  STATFS: 17,
+  RELEASE: 18,
+  FSYNC: 20,
+  FLUSH: 25,
+  INIT: 26,
+  OPENDIR: 27,
+  READDIR: 28,
+  RELEASEDIR: 29,
+  FSYNCDIR: 30,
+  ACCESS: 34,
+  CREATE: 35,
+  INTERRUPT: 36,
+  DESTROY: 38,
+  BATCH_FORGET: 42,
+  RENAME2: 45,
+} as const;
+
+const IN_HEADER = 40;
+const OUT_HEADER = 16;
+const ROOT = 1n;
+/** The most one write carries; a request buffer holds that and its head. */
+const MOST_WRITTEN = 128 * 1024;
+export const REQUEST_BYTES = MOST_WRITTEN + 4096;
+/** How long the kernel may trust an answer, in seconds. */
+const TRUST = 1n;
+
+/** What a new file holds until it is closed. */
+interface Draft {
+  path: string;
+  bytes: Uint8Array<ArrayBuffer>;
+  length: number;
+  /** Its one save, once it is closed. */
+  saved: Promise<void> | null;
+}
+
+const utf8 = new TextEncoder();
+const text = new TextDecoder("utf-8", { fatal: true });
+
+/** How long a hidden new file waits to be given its real name. */
+const NAMED_WITHIN_MS = 10_000;
+/** Whether it is one a program saves to first, to give its name when it is
+ *  whole (`.goutputstream-…`, `.yore-write-…`, rsync's). */
+const isPassing = (path: string): boolean => path.slice(path.lastIndexOf("/") + 1).startsWith(".");
+
+/** A name the kernel takes for an entry of a folder. */
+const isName = (name: string): boolean =>
+  name !== "" &&
+  name !== "." &&
+  name !== ".." &&
+  !name.includes("/") &&
+  !name.includes("\0") &&
+  utf8.encode(name).length <= 255;
+
+function cString(bytes: Uint8Array): string {
+  const end = bytes.indexOf(0);
+  return text.decode(end < 0 ? bytes : bytes.subarray(0, end));
+}
+
+export interface FuseServer {
+  /** Answers one request as it was read; resolves once it is answered. */
+  serve(request: Uint8Array): Promise<void>;
+}
+
+export function createFuseServer(
+  volume: FuseVolume,
+  options: {
+    /** Writes one whole answer. */
+    reply(answer: Uint8Array): void;
+    /** Whether a program still has the file at `path` open. */
+    isOpen(path: string): Promise<boolean>;
+    readonly uid: number;
+    readonly gid: number;
+  },
+): FuseServer {
+  /** The files the kernel knows, by the number it knows them by. */
+  const nodes = new Map<bigint, { path: string; known: bigint }>([
+    [ROOT, { path: "/", known: 1n }],
+  ]);
+  const numbers = new Map<string, bigint>([["/", ROOT]]);
+  let nextNode = ROOT + 1n;
+  const drafts = new Map<string, Draft>();
+  const folders = new Map<bigint, readonly { name: string; node: bigint; folder: boolean }[]>();
+  let nextHandle = 1n;
+
+  const childOf = (folder: string, name: string) =>
+    folder === "/" ? `/${name}` : `${folder}/${name}`;
+  const pathOf = (node: bigint): string => {
+    const known = nodes.get(node);
+    if (!known) throw new YoreError("no such node", "ENOENT");
+    return known.path;
+  };
+
+  /** The number of `path`, which the kernel now knows once more. */
+  function remember(path: string): bigint {
+    let node = numbers.get(path);
+    if (node === undefined) {
+      node = nextNode++;
+      numbers.set(path, node);
+      nodes.set(node, { path, known: 0n });
+    }
+    const known = nodes.get(node);
+    if (known) known.known++;
+    return node;
+  }
+
+  function forget(node: bigint, times: bigint): void {
+    const known = nodes.get(node);
+    if (!known || node === ROOT) return;
+    known.known -= times;
+    if (known.known > 0n) return;
+    nodes.delete(node);
+    numbers.delete(known.path);
+  }
+
+  /** What a folder's listing says a file's number is, known or not. */
+  const numberOf = (path: string): bigint => numbers.get(path) ?? 0xffffffffn;
+
+  async function entryAt(path: string): Promise<FuseEntry> {
+    const draft = drafts.get(path);
+    if (draft) return { folder: false, size: draft.length, modifiedAt: Date.now() };
+    const entry = await volume.stat(path);
+    if (!entry) throw new YoreError(path, "ENOENT");
+    return entry;
+  }
+
+  function putAttributes(
+    view: DataView,
+    at: number,
+    node: bigint,
+    entry: FuseEntry,
+    draft: boolean,
+  ) {
+    const size = BigInt(entry.folder ? 0 : (entry.size ?? 0));
+    const seconds = BigInt(Math.max(0, Math.floor(entry.modifiedAt / 1000)));
+    const mode = entry.folder
+      ? 0o040000 | (entry.takesFiles ? 0o755 : 0o555)
+      : 0o100000 | (draft ? 0o644 : 0o444);
+    view.setBigUint64(at, node, true);
+    view.setBigUint64(at + 8, size, true);
+    view.setBigUint64(at + 16, (size + 511n) / 512n, true);
+    for (const time of [24, 32, 40]) view.setBigUint64(at + time, seconds, true);
+    view.setUint32(at + 60, mode, true);
+    view.setUint32(at + 64, entry.folder ? 2 : 1, true);
+    view.setUint32(at + 68, options.uid, true);
+    view.setUint32(at + 72, options.gid, true);
+    view.setUint32(at + 80, 4096, true);
+  }
+
+  function attributes(node: bigint, entry: FuseEntry, draft: boolean): Uint8Array {
+    const body = new Uint8Array(104);
+    const view = new DataView(body.buffer);
+    if (!draft) view.setBigUint64(0, TRUST, true);
+    putAttributes(view, 16, node, entry, draft);
+    return body;
+  }
+
+  function found(path: string, entry: FuseEntry, draft: boolean, room = 0): Uint8Array {
+    const node = remember(path);
+    const body = new Uint8Array(128 + room);
+    const view = new DataView(body.buffer);
+    view.setBigUint64(0, node, true);
+    if (!draft) {
+      view.setBigUint64(16, TRUST, true);
+      view.setBigUint64(24, TRUST, true);
+    }
+    putAttributes(view, 40, node, entry, draft);
+    return body;
+  }
+
+  /** A file of unknown length is read past what `stat` says of it. */
+  const DIRECT_IO = 1;
+  function opened(handle: bigint, flags: number): Uint8Array {
+    const body = new Uint8Array(16);
+    const view = new DataView(body.buffer);
+    view.setBigUint64(0, handle, true);
+    view.setUint32(8, flags, true);
+    return body;
+  }
+
+  function settle(draft: Draft): Promise<void> {
+    draft.saved ??= volume.create(draft.path, draft.bytes.slice(0, draft.length)).finally(() => {
+      drafts.delete(draft.path);
+    });
+    return draft.saved;
+  }
+
+  /** The last who had it open closed it. */
+  function closed(draft: Draft): Promise<void> {
+    if (!isPassing(draft.path) || draft.saved) return settle(draft);
+    setTimeout(() => {
+      // Nobody named it: that is its name.
+      if (drafts.get(draft.path) === draft && isPassing(draft.path))
+        settle(draft).catch((error: unknown) => {
+          console.warn("[fuse]", error);
+        });
+    }, NAMED_WITHIN_MS);
+    return Promise.resolve();
+  }
+
+  /** Gives a new file its real name, and saves it under that. */
+  async function rename(from: string, to: string): Promise<void> {
+    const draft = drafts.get(from);
+    if (!draft || draft.saved) throw new YoreError(from, "EROFS");
+    if (drafts.has(to) || (await volume.stat(to))) throw new YoreError(to, "EEXIST");
+    drafts.delete(from);
+    draft.path = to;
+    drafts.set(to, draft);
+    try {
+      await settle(draft);
+    } catch (error) {
+      forgetPath(from);
+      throw error;
+    }
+    const node = numbers.get(from);
+    const known = node === undefined ? undefined : nodes.get(node);
+    if (node === undefined || !known) return;
+    numbers.delete(from);
+    numbers.set(to, node);
+    known.path = to;
+  }
+
+  /** What was there is not: the kernel asks for its name again. */
+  function forgetPath(path: string): void {
+    numbers.delete(path);
+  }
+
+  function resize(draft: Draft, length: number): void {
+    if (length > volume.longest) throw new YoreError(draft.path, "EFBIG");
+    if (length > draft.bytes.length) {
+      const grown = new Uint8Array(
+        Math.min(volume.longest, Math.max(length, draft.bytes.length * 2, 4096)),
+      );
+      grown.set(draft.bytes.subarray(0, draft.length));
+      draft.bytes = grown;
+    } else if (length < draft.length) draft.bytes.fill(0, length, draft.length);
+    draft.length = length;
+  }
+
+  const EMPTY = new Uint8Array(0);
+  const O_ACCMODE = 3;
+
+  /** The answer to a request, or null for one that has none. */
+  async function answer(
+    opcode: number,
+    node: bigint,
+    body: Uint8Array,
+    view: DataView,
+  ): Promise<Uint8Array | null> {
+    switch (opcode) {
+      case OP.INIT: {
+        const out = new Uint8Array(64);
+        const reply = new DataView(out.buffer);
+        const [major, minor] = [view.getUint32(0, true), view.getUint32(4, true)];
+        if (major < 7) throw new YoreError("this kernel's FUSE is too old", "ENOTSUP");
+        reply.setUint32(0, 7, true);
+        reply.setUint32(4, Math.min(31, major > 7 ? 31 : minor), true);
+        reply.setUint32(8, view.getUint32(8, true), true);
+        // Writes longer than a page.
+        const BIG_WRITES = 1 << 5;
+        reply.setUint32(12, view.getUint32(12, true) & BIG_WRITES, true);
+        reply.setUint16(16, 16, true);
+        reply.setUint16(18, 12, true);
+        reply.setUint32(20, MOST_WRITTEN, true);
+        reply.setUint32(24, 1, true);
+        return out;
+      }
+      case OP.LOOKUP: {
+        const path = childOf(pathOf(node), cString(body));
+        return found(path, await entryAt(path), drafts.has(path));
+      }
+      case OP.FORGET:
+        forget(node, view.getBigUint64(0, true));
+        return null;
+      case OP.BATCH_FORGET: {
+        const count = view.getUint32(0, true);
+        for (let i = 0; i < count; i++)
+          forget(view.getBigUint64(8 + i * 16, true), view.getBigUint64(16 + i * 16, true));
+        return null;
+      }
+      case OP.INTERRUPT:
+        return null;
+      case OP.GETATTR: {
+        const path = pathOf(node);
+        return attributes(node, await entryAt(path), drafts.has(path));
+      }
+      case OP.SETATTR: {
+        const path = pathOf(node);
+        const draft = drafts.get(path);
+        const [UID, GID, SIZE] = [2, 4, 8];
+        const asked = view.getUint32(0, true);
+        // Another computer's file is as it is. A new one may be cut to length;
+        // who may do what with it there is theirs to say, so a program that
+        // copies permissions and times (mv, cp -p) is not failed over it.
+        const theirs =
+          (asked & UID && view.getUint32(76, true) !== options.uid) ||
+          (asked & GID && view.getUint32(80, true) !== options.gid);
+        if (!draft || theirs) throw new YoreError(path, "EPERM");
+        if (asked & SIZE) resize(draft, Number(view.getBigUint64(16, true)));
+        return attributes(node, await entryAt(path), true);
+      }
+      case OP.OPEN: {
+        const path = pathOf(node);
+        if (view.getUint32(0, true) & O_ACCMODE && !drafts.has(path))
+          throw new YoreError(path, "EROFS");
+        const entry = await entryAt(path);
+        return opened(0n, entry.size === null ? DIRECT_IO : 0);
+      }
+      case OP.CREATE: {
+        const path = childOf(pathOf(node), cString(body.subarray(16)));
+        if (drafts.has(path) || (await volume.stat(path))) throw new YoreError(path, "EEXIST");
+        const draft: Draft = { path, bytes: new Uint8Array(0), length: 0, saved: null };
+        drafts.set(path, draft);
+        const out = found(path, await entryAt(path), true, 16);
+        out.set(opened(0n, 0), 128);
+        return out;
+      }
+      case OP.READ: {
+        const path = pathOf(node);
+        const at = Number(view.getBigUint64(8, true));
+        const count = view.getUint32(16, true);
+        const draft = drafts.get(path);
+        if (draft)
+          return draft.bytes.slice(Math.min(at, draft.length), Math.min(at + count, draft.length));
+        return (await volume.read(path, at, count)).subarray(0, count);
+      }
+      case OP.WRITE: {
+        const path = pathOf(node);
+        const draft = drafts.get(path);
+        if (!draft || draft.saved) throw new YoreError(path, "EROFS");
+        const at = Number(view.getBigUint64(8, true));
+        const count = view.getUint32(16, true);
+        if (at + count > draft.length) resize(draft, at + count);
+        draft.bytes.set(body.subarray(40, 40 + count), at);
+        const out = new Uint8Array(8);
+        new DataView(out.buffer).setUint32(0, count, true);
+        return out;
+      }
+      // Closing it saves it, and says whether that worked. (A shell closes a
+      // copy of what it is still to write to: only the last one ends it.)
+      case OP.FLUSH: {
+        const path = pathOf(node);
+        const draft = drafts.get(path);
+        if (draft && !(await options.isOpen(path))) await closed(draft);
+        return EMPTY;
+      }
+      case OP.RELEASE: {
+        const draft = drafts.get(pathOf(node));
+        if (draft) await closed(draft);
+        return EMPTY;
+      }
+      case OP.UNLINK: {
+        const path = childOf(pathOf(node), cString(body));
+        const draft = drafts.get(path);
+        if (!draft || draft.saved) throw new YoreError(path, "EROFS");
+        drafts.delete(path);
+        forgetPath(path);
+        return EMPTY;
+      }
+      case OP.RENAME:
+      case OP.RENAME2: {
+        const [head, NOREPLACE] = [opcode === OP.RENAME ? 8 : 16, 1];
+        if (opcode === OP.RENAME2 && view.getUint32(8, true) & ~NOREPLACE)
+          throw new YoreError("rename", "EINVAL");
+        const names = body.subarray(head);
+        const from = cString(names);
+        const to = cString(names.subarray(utf8.encode(from).length + 1));
+        await rename(childOf(pathOf(node), from), childOf(pathOf(view.getBigUint64(0, true)), to));
+        return EMPTY;
+      }
+      case OP.SYMLINK:
+      case OP.MKNOD:
+      case OP.MKDIR:
+      case OP.RMDIR:
+      case OP.LINK:
+        throw new YoreError("a neighbor takes new files only", "EROFS");
+      case OP.FSYNC:
+      case OP.FSYNCDIR:
+      case OP.ACCESS:
+      case OP.DESTROY:
+        return EMPTY;
+      case OP.STATFS: {
+        const out = new Uint8Array(80);
+        const reply = new DataView(out.buffer);
+        reply.setUint32(40, 4096, true);
+        reply.setUint32(44, 255, true);
+        reply.setUint32(48, 4096, true);
+        return out;
+      }
+      case OP.OPENDIR: {
+        const path = pathOf(node);
+        const items = await volume.list(path);
+        const handle = nextHandle++;
+        folders.set(handle, [
+          { name: ".", node, folder: true },
+          { name: "..", node, folder: true },
+          ...items
+            // Whatever another computer calls its files.
+            .filter(({ name }) => isName(name))
+            .map(({ name, folder }) => ({ name, node: numberOf(childOf(path, name)), folder })),
+        ]);
+        return opened(handle, 0);
+      }
+      case OP.READDIR: {
+        const items = folders.get(view.getBigUint64(0, true)) ?? [];
+        const from = Number(view.getBigUint64(8, true));
+        const room = view.getUint32(16, true);
+        const out = new Uint8Array(room);
+        const reply = new DataView(out.buffer);
+        let used = 0;
+        for (const [i, item] of items.entries()) {
+          if (i < from) continue;
+          const name = utf8.encode(item.name);
+          const length = (24 + name.length + 7) & ~7;
+          if (used + length > room) break;
+          reply.setBigUint64(used, item.node, true);
+          reply.setBigUint64(used + 8, BigInt(i + 1), true);
+          reply.setUint32(used + 16, name.length, true);
+          reply.setUint32(used + 20, item.folder ? 4 : 8, true);
+          out.set(name, used + 24);
+          used += length;
+        }
+        return out.subarray(0, used);
+      }
+      case OP.RELEASEDIR:
+        folders.delete(view.getBigUint64(0, true));
+        return EMPTY;
+      default:
+        throw new YoreError(`operation ${String(opcode)}`, "ENOSYS");
+    }
+  }
+
+  function reply(unique: bigint, error: number, body: Uint8Array): void {
+    const out = new Uint8Array(OUT_HEADER + body.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, out.length, true);
+    view.setInt32(4, -error, true);
+    view.setBigUint64(8, unique, true);
+    out.set(body, OUT_HEADER);
+    options.reply(out);
+  }
+
+  return {
+    async serve(request) {
+      const head = new DataView(request.buffer, request.byteOffset, request.byteLength);
+      const body = request.subarray(IN_HEADER, head.getUint32(0, true));
+      const unique = head.getBigUint64(8, true);
+      let out: Uint8Array | null;
+      try {
+        out = await answer(
+          head.getUint32(4, true),
+          head.getBigUint64(16, true),
+          body,
+          new DataView(body.buffer, body.byteOffset, body.byteLength),
+        );
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        const errno = typeof code === "string" ? ERRNO[code] : undefined;
+        if (errno === undefined) console.warn("[fuse]", error);
+        reply(unique, errno ?? 5, EMPTY);
+        return;
+      }
+      if (out) reply(unique, 0, out);
+    },
+  };
+}

@@ -71,6 +71,11 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
+  /** Up to `count` of its bytes from `at`; fewer at its end. */
+  readRange?(path: string, at: number, count: number): Promise<Uint8Array>;
+  /** Where `path` leads with every symbolic link followed, or null when it
+   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
+  realPath?(path: string): Promise<string | null>;
   /** Replaces the file atomically: a temporary file in the same folder,
    *  renamed over it, with the original's permissions (and owner, where
    *  allowed). The file is usually a new inode afterwards. A symlink is
@@ -122,6 +127,11 @@ export function bindRealFileOperations(ops: RealFileOperations): () => void {
     active = false;
     if (current === ops) current = null;
   };
+}
+
+/** Whether the user's files are the computer's own, not Yore's in a browser. */
+export function hasRealFiles(): boolean {
+  return current !== null;
 }
 
 /** The bound real file operations. */

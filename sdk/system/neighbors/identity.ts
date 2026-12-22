@@ -24,7 +24,21 @@ import {
   identityPersistenceRevision,
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
+import { hasRealFiles } from "../../platform/real-files.ts";
+import { folder } from "../files.ts";
 import { neighborsWorkerTransport } from "./internal/transport.ts";
+
+/** What a computer shares before its user has said anything. Yore's own
+ *  files in a browser hold what was put there to be found, so sharing is on;
+ *  the computer's real files are opened to others only when asked. */
+function firstShares(): { sharedPaths: string[]; sharingEnabled: boolean } {
+  if (!hasRealFiles()) return { sharedPaths: [DEFAULT_SHARED], sharingEnabled: true };
+  const [home, shared] = [folder("home"), folder("shared")];
+  // The user's own public folder, whatever it is called. (Set to the home
+  // folder itself, or outside it, there is none.)
+  const sharedPaths = shared.startsWith(`${home}/`) ? [shared.slice(home.length)] : [];
+  return { sharedPaths, sharingEnabled: false };
+}
 
 // Bus properties mirroring the persisted state. Initial values match the
 // defaults applied when no identity record exists yet; getIdentity()
@@ -46,6 +60,7 @@ export interface NetFsIdentity {
 }
 
 let cached: NetFsIdentity | null = null;
+let stopFollowing: (() => void) | null = null;
 let cacheRevision = identityPersistenceRevision();
 function syncIdentityLifetime(): void {
   const revision = identityPersistenceRevision();
@@ -53,8 +68,40 @@ function syncIdentityLifetime(): void {
   cacheRevision = revision;
   cached = null;
   sharedPathsProp.set([DEFAULT_SHARED]);
-  sharingEnabledProp.set(true);
+  sharingEnabledProp.set(!hasRealFiles());
   hostnameProp.set("");
+  stopFollowing?.();
+  stopFollowing = null;
+}
+
+/** Puts what is stored on the loaded record (its holders keep it) and the
+ *  bus properties. */
+function adopt(rec: NetFsIdentity, stored: NetFsIdentity): void {
+  rec.hostname = computerNameHost()?.read() || stored.hostname;
+  if (stored.sharedPaths.join("\0") !== sharedPathsProp.get().join("\0"))
+    sharedPathsProp.set([...stored.sharedPaths]);
+  rec.sharedPaths = [...stored.sharedPaths];
+  rec.sharingEnabled = stored.sharingEnabled;
+  sharingEnabledProp.set(rec.sharingEnabled);
+  hostnameProp.set(rec.hostname);
+}
+
+/** Hears another process (Settings, where each app is one) change what this
+ *  computer shares. */
+function followStored(rec: NetFsIdentity): void {
+  const revision = cacheRevision;
+  stopFollowing?.();
+  stopFollowing =
+    identityPersistence().onIdentityChange?.(() => {
+      readRecord().then(
+        (stored) => {
+          if (stored && cached === rec && cacheRevision === revision) adopt(rec, stored);
+        },
+        (error: unknown) => {
+          console.error("[net-fs] could not re-read what is shared", error);
+        },
+      );
+    }) ?? null;
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
@@ -96,8 +143,7 @@ export async function getIdentity() {
     rec = {
       pubkey,
       hostname: randomHostname(),
-      sharedPaths: [DEFAULT_SHARED],
-      sharingEnabled: true,
+      ...firstShares(),
       createdTs: Date.now(),
     };
     await writeRecord(rec);
@@ -108,11 +154,11 @@ export async function getIdentity() {
       dirty = true;
     }
     if (!Array.isArray(rec.sharedPaths)) {
-      rec.sharedPaths = [DEFAULT_SHARED];
+      rec.sharedPaths = firstShares().sharedPaths;
       dirty = true;
     }
     if (typeof rec.sharingEnabled !== "boolean") {
-      rec.sharingEnabled = true;
+      rec.sharingEnabled = firstShares().sharingEnabled;
       dirty = true;
     }
     if (dirty) await writeRecord(rec);
@@ -127,6 +173,7 @@ export async function getIdentity() {
   sharedPathsProp.set([...rec.sharedPaths]);
   sharingEnabledProp.set(rec.sharingEnabled);
   hostnameProp.set(rec.hostname);
+  followStored(rec);
   return cached;
 }
 

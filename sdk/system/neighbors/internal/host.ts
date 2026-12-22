@@ -11,25 +11,9 @@
 // folder (`folder("home")`) is the peer-visible root. So `/Shared` over the
 // wire maps to the host's shared folder (`folder("shared")`) locally.
 
-import {
-  list as vfsList,
-  stat as vfsStat,
-  write as vfsWrite,
-  isWritablePath,
-  watch as vfsWatch,
-  type FileWatch,
-  folder,
-} from "../../files.ts";
-import {
-  KIND_LIST,
-  KIND_STAT,
-  KIND_READ,
-  KIND_WRITE,
-  KIND_UNWATCH,
-  MAX_BYTES,
-  PROTOCOL_VERSION,
-  EVT_DEBOUNCE_MS,
-} from "./protocol.ts";
+import { watch as vfsWatch, type FileWatch } from "../../files.ts";
+import { answerFiles, home, isVisible, normalizeRemote, type HostResp } from "./host-files.ts";
+import { KIND_LIST, KIND_UNWATCH, PROTOCOL_VERSION, EVT_DEBOUNCE_MS } from "./protocol.ts";
 import { getActions, getRoster, onPeerLeave } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
@@ -41,14 +25,6 @@ import {
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
-// The peer-visible root, asked at call time (the filesystem binds later).
-function home(): string {
-  return folder("home");
-}
-
-// Remote-relative shared-folder paths (getSharedPaths()'s resolved set).
-type SharedPaths = string[];
-
 // The wire request as it arrives from a peer — untrusted until validated
 // field-by-field below, hence the `unknown`s.
 interface ReqPayload {
@@ -59,31 +35,6 @@ interface ReqPayload {
   payload?: unknown;
 }
 
-type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
-
-// A userFS record as returned by vfs stat/list (see sdk/system/files/internal/user-fs.js's
-// "Record shape" comment) — only the fields this module reads/forwards.
-interface FileEntry {
-  name: string;
-  type: string;
-  path: string;
-  modifiedAt: number;
-  icon?: string;
-  creator?: string;
-  body?: unknown;
-  file?: unknown;
-  target?: unknown;
-}
-
-interface SanitizedEntry {
-  name: string;
-  type: string;
-  path: string;
-  modifiedAt: number;
-  icon?: string;
-  creator?: string;
-}
-
 let started = false;
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
@@ -91,36 +42,48 @@ const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // oxlint-disable-next-line typescript/no-floating-promises
   getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
 });
-let unsubVfs: FileWatch | null = null;
+/** The shared folders' watches: a home folder on a real disk is far too much
+ *  to watch whole. */
+let folderWatches: FileWatch[] = [];
 let unsubLeave: (() => void) | null = null;
 let unsubEnabled: (() => void) | null = null;
 let unsubShared: (() => void) | null = null;
+
+function watchShared() {
+  for (const watch of folderWatches) watch.cancel();
+  folderWatches =
+    started && sharingEnabledProp.get()
+      ? sharedPathsProp.get().map((path) => vfsWatch(home() + path, handleLocalChange))
+      : [];
+}
 
 export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
   actions.recvReq(handleRequest);
-  unsubVfs = vfsWatch(home(), handleLocalChange);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
     if (!enabled) clearPushState();
+    watchShared();
   });
   unsubShared = sharedPathsProp.on(() => {
     watches.clear();
+    watchShared();
   });
   started = true;
+  watchShared();
 }
 
 export function stop() {
   started = false;
-  unsubVfs?.cancel();
+  watchShared();
   unsubLeave?.();
   unsubEnabled?.();
   unsubShared?.();
-  unsubVfs = unsubLeave = unsubEnabled = unsubShared = null;
+  unsubLeave = unsubEnabled = unsubShared = null;
   clearPushState();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
@@ -171,38 +134,15 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
 
     const shared = await getSharedPaths();
 
-    switch (payload.kind) {
-      case KIND_LIST: {
-        const result = await doList(remotePath, shared);
-        if (result.ok) watches.watch(peerKey(peerId), remotePath);
-        {
-          respond(result);
-          return;
-        }
-      }
-      case KIND_STAT: {
-        respond(await doStat(remotePath, shared));
-        return;
-      }
-      case KIND_READ: {
-        respond(await doRead(remotePath, shared));
-        return;
-      }
-      case KIND_WRITE: {
-        respond(await doWrite(remotePath, payload.payload, shared));
-        return;
-      }
-      case KIND_UNWATCH: {
-        // Stop pushes for an explicitly unmounted peer share.
-        watches.unwatch(peerKey(peerId), remotePath);
-        respond({ ok: true, data: null });
-        return;
-      }
-      default: {
-        respond({ ok: false, error: "EINVAL" });
-        return;
-      }
+    if (payload.kind === KIND_UNWATCH) {
+      // Stop pushes for an explicitly unmounted peer share.
+      watches.unwatch(peerKey(peerId), remotePath);
+      respond({ ok: true, data: null });
+      return;
     }
+    const result = await answerFiles(payload.kind, remotePath, payload.payload, shared);
+    if (result?.ok && payload.kind === KIND_LIST) watches.watch(peerKey(peerId), remotePath);
+    respond(result ?? { ok: false, error: "EINVAL" });
   } catch (e) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
@@ -241,172 +181,5 @@ async function handleLocalChange(event: {
       const target = peerTarget(peerId);
       coalescer.push(peerKey(target), dir, event.kind || "change");
     }
-  }
-}
-
-// Strip /.. segments, reject leading non-slash. Returns null if invalid.
-function normalizeRemote(p: unknown) {
-  if (typeof p !== "string") return null;
-  if (!p.startsWith("/")) return null;
-  const out = [];
-  for (const seg of p.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") return null;
-    out.push(seg);
-  }
-  return "/" + out.join("/");
-}
-
-function toLocal(remotePath: string) {
-  return remotePath === "/" ? home() : home() + remotePath;
-}
-
-// At-or-under one of the shared roots.
-function isVisible(remotePath: string, shared: SharedPaths) {
-  for (const sp of shared) {
-    if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
-  }
-  return false;
-}
-
-// Inside a shared root (strictly deeper than the shared folder itself).
-// Returns the matching shared root, or null.
-function sharedParentOf(remotePath: string, shared: SharedPaths) {
-  for (const sp of shared) {
-    if (remotePath.startsWith(sp + "/")) return sp;
-  }
-  return null;
-}
-
-function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
-  // Strip local-only fields; convert local path back to remote-relative.
-  // prefixLen is home().length so paths under the home folder become /...
-  const out: SanitizedEntry = {
-    name: e.name,
-    type: e.type,
-    path: e.path.slice(prefixLen) || "/",
-    modifiedAt: e.modifiedAt,
-  };
-  if (e.icon) out.icon = e.icon;
-  if (e.creator) out.creator = e.creator;
-  return out;
-}
-
-async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp> {
-  // Root: synthesize a listing from the shared roots themselves.
-  if (remotePath === "/") {
-    const out: SanitizedEntry[] = [];
-    for (const sp of shared) {
-      try {
-        const s = (await vfsStat(toLocal(sp))) as FileEntry | null;
-        if (s && s.type === "folder") out.push(sanitizeEntry(s, home().length));
-      } catch {
-        /* skip missing */
-      }
-    }
-    return { ok: true, data: out };
-  }
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let entries: FileEntry[];
-  try {
-    entries = (await vfsList(toLocal(remotePath))) as FileEntry[];
-  } catch {
-    return { ok: false, error: "ENOENT" };
-  }
-  return { ok: true, data: entries.map((e) => sanitizeEntry(e, home().length)) };
-}
-
-async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp> {
-  if (remotePath === "/") {
-    return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
-  }
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s: FileEntry | null;
-  try {
-    s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
-  } catch {
-    return { ok: false, error: "ENOENT" };
-  }
-  if (!s) return { ok: false, error: "ENOENT" };
-  return { ok: true, data: sanitizeEntry(s, home().length) };
-}
-
-async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s: FileEntry | null;
-  try {
-    s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
-  } catch {
-    return { ok: false, error: "ENOENT" };
-  }
-  if (!s) return { ok: false, error: "ENOENT" };
-  // Cap body size. Doc bodies are utf-8 strings; image bodies are
-  // data:image/png;base64,… strings. Either way, .length is an OK
-  // approximation for the wire-size guard.
-  const body = s.body;
-  if (typeof body === "string" && body.length > MAX_BYTES) {
-    return { ok: false, error: "ETOOBIG" };
-  }
-  return {
-    ok: true,
-    data: {
-      ...sanitizeEntry(s, home().length),
-      body: body ?? null,
-      // Pass through fields apps rely on (Amp reads `file` URL paths).
-      ...(s.file ? { file: s.file } : {}),
-      ...(s.target ? { target: s.target } : {}),
-    },
-  };
-}
-
-async function doWrite(
-  remotePath: string,
-  recordPayload: unknown,
-  shared: SharedPaths,
-): Promise<HostResp> {
-  // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
-  // overwrite, sanitized basename.
-  const parent = sharedParentOf(remotePath, shared);
-  if (!parent) return { ok: false, error: "EROFS" };
-  const rel = remotePath.slice(parent.length + 1);
-  if (!rel || rel.includes("/")) return { ok: false, error: "EROFS" };
-  if (rel === ".." || rel === ".") return { ok: false, error: "EINVAL" };
-
-  const localPath = toLocal(remotePath);
-  // Defense in depth: confirm the VFS agrees this is writable.
-  if (!isWritablePath(localPath)) return { ok: false, error: "EROFS" };
-
-  if (!recordPayload || typeof recordPayload !== "object") {
-    return { ok: false, error: "EINVAL" };
-  }
-  // Untrusted wire payload — narrow field-by-field rather than trusting shape.
-  const rp = recordPayload as { body?: unknown; type?: unknown; creator?: unknown };
-  const body = rp.body;
-  if (typeof body === "string" && body.length > MAX_BYTES) {
-    return { ok: false, error: "ETOOBIG" };
-  }
-
-  // No overwrite: refuse if something already exists at that path. The
-  // sender can retry with a different name.
-  try {
-    const existing = await vfsStat(localPath);
-    if (existing) return { ok: false, error: "EEXIST" };
-  } catch {}
-
-  // A peer's body is inline text; anything else is not a note it can send.
-  if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
-  const record: { type: string; body: string; creator?: string } = {
-    type: typeof rp.type === "string" ? rp.type : "page",
-    body: body ?? "",
-  };
-  if (typeof rp.creator === "string") record.creator = rp.creator;
-
-  try {
-    await vfsWrite(localPath, record);
-    return { ok: true, data: { path: remotePath } };
-  } catch (e) {
-    console.warn("[net-fs/host] write failed:", e);
-    const code = e && typeof e === "object" && "code" in e ? (e as { code: string }).code : null;
-    return { ok: false, error: code ?? "EINTERNAL" };
   }
 }

@@ -61,6 +61,9 @@ const save = (value: Record<string, Published>) => {
 };
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
+/** The user's folder for sharing, as neighbors see it ("/Shared"). */
+const publicFolder = () => namedFolder("shared").slice(namedFolder("home").length);
+
 export function publicationIsShared(path: string): boolean {
   return (
     fileSharing.get() &&
@@ -105,7 +108,9 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
             new Text(
               sharedFolders.get().length
                 ? "File Sharing is off. Continue to turn it on."
-                : "No folder is shared. Continue to turn on File Sharing and share /Shared.",
+                : "No folder is shared. Continue to turn on File Sharing and share " +
+                    publicFolder() +
+                    ".",
             )
               .size(12)
               .preWrap(),
@@ -117,7 +122,7 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
     body,
     okLabel: needsSharing
       ? fileSharing.get()
-        ? "Share /Shared & Publish"
+        ? `Share ${publicFolder()} & Publish`
         : "Turn On File Sharing & Publish"
       : "Publish",
     cancelLabel: "Cancel",
@@ -133,10 +138,10 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   if (!fileSharing.get()) await setFileSharing(true);
   if (!sharedFolders.get().length) {
     await mkdir(namedFolder("shared"));
-    await shareFolder("/Shared");
+    await shareFolder(publicFolder());
   }
   const roots = sharedFolders.get();
-  const root = roots.includes("/Shared") ? "/Shared" : roots[0];
+  const root = roots.includes(publicFolder()) ? publicFolder() : roots[0];
   if (root === undefined) throw new Error("No shared folder is available for calendars");
   const dir = `${namedFolder("home")}${root}/Calendars`;
   const existing = await stat(dir);

@@ -24,6 +24,7 @@ import {
   Text,
   Badge,
 } from "../../sdk/gui/toolkit.ts";
+import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   getSharingEnabled,
@@ -611,6 +612,10 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
+    if (!picked.startsWith(`${folder("home")}/`)) {
+      notify("Only folders in your home folder can be shared.");
+      return;
+    }
     // A new folder restarts the AppleShare server (Macs see the new volume
     // list only then): ask first if a Mac is copying a file here.
     if (!(await confirmMacWritesStop("Share Folder"))) return;
@@ -641,7 +646,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   const fileSharingHeader = serviceHeader({
     icon: "folder",
     name: "File Sharing",
-    desc: "Your computer appears in /Neighbors; peers browse the folders below.",
+    desc: "Your computer appears in Neighbors; peers browse the folders below.",
     on: enabled,
     tooltip: "Enable file sharing",
     onToggle: (on) => void toggleSharing(on),
@@ -757,9 +762,10 @@ export function buildSharingTabs(): SharingTabsHandle {
     .grow()
     .minH(0)
     .child(fileSharingHeader)
-    .child(foldersBlock)
-    .child(appleTalkRow)
-    .child(smbRow);
+    .child(foldersBlock);
+  // Only where the desktop itself keeps the virtual network its machines are on.
+  if (canOffer("virtual-lan")) fileSharingWidget.child(appleTalkRow).child(smbRow);
+  else for (const row of [appleTalkRow, smbRow]) row.dispose();
 
   // ── Remote Shell tab ──
 

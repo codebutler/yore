@@ -83,7 +83,9 @@ export function appIndexMarkdown(apps: AppsMapLike): string {
   const lines = [
     "# Application Index",
     "",
-    `This system ships **${String(rows.length)}** applications. The list below is generated`,
+    // As on the Welcome page: a registry of one does not know what is installed.
+    ...(rows.length > 1 ? [`This system ships **${String(rows.length)}** applications.`] : []),
+    "The list below is generated",
     "live from the app registry, so it always matches what's installed.",
     "",
     "| Application | Opens as | What it's for |",

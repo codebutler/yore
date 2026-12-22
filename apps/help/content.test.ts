@@ -117,4 +117,5 @@ test("the Welcome page counts the registry's apps, or gives no number", async ()
   const alone = await welcome({ help: { label: "Help", kind: "app", category: "system" } });
   expect(alone).toContain("[Application Index](help://app-index) at a glance.");
   expect(alone).not.toMatch(/all \d+ apps/);
+  expect(appIndexMarkdown({ help: { label: "Help", kind: "app" } })).not.toContain("ships");
 });

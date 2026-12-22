@@ -26,6 +26,7 @@ import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
+import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
@@ -199,6 +200,10 @@ export function assetService(readAsset: AssetReader): UiEnvironmentServices["ass
   return {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
+      if (path.startsWith("data:")) return imageDataUrl(path).bytes;
+      // A picture in a file: the VFS hands out a Blob's address (readURL).
+      if (path.startsWith("blob:"))
+        return new Uint8Array(await (await fetch(path, signal ? { signal } : {})).arrayBuffer());
       const bytes = await readAsset(path);
       signal?.throwIfAborted();
       return new Uint8Array(bytes);

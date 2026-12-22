@@ -1,4 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Properties } from "./dbus/objects.ts";
+import { Variant } from "./dbus/wire.ts";
+import { createIconTheme } from "./icon-theme.ts";
+import { isInternetAddress } from "./internet-address.ts";
+import { readNetwork } from "./network-manager.ts";
+import { readBattery } from "./power.ts";
 import { parseMemory, parseStat } from "./processes.ts";
 import { parseVolume } from "./volume.ts";
 
@@ -17,4 +26,160 @@ test("the volume is read as wpctl says it", () => {
   expect(parseVolume("Volume: 0.40\n")).toEqual({ volume: 0.4, muted: false });
   expect(parseVolume("Volume: 1.30 [MUTED]\n")).toEqual({ volume: 1, muted: true });
   expect(parseVolume("")).toBeNull();
+});
+
+test("a battery is read as UPower tells it", () => {
+  const device = { IsPresent: true, State: 2, Percentage: 41.6, TimeToEmpty: 5400n };
+  expect(readBattery(device)).toEqual({ level: 42, charging: false, minutes: 90 });
+  expect(readBattery({ ...device, State: 4, TimeToFull: 0n })).toEqual({
+    level: 42,
+    charging: true,
+    minutes: null,
+  });
+  expect(readBattery({ IsPresent: false })).toBeNull();
+});
+
+const NM = "org.freedesktop.NetworkManager";
+const root = "/org/freedesktop/NetworkManager";
+const bytes = (value: string) => new TextEncoder().encode(value);
+
+test("the network is read from NetworkManager's objects", () => {
+  const point = (name: string, strength: number, rsn: number) => ({
+    [`${NM}.AccessPoint`]: { Ssid: bytes(name), Strength: strength, RsnFlags: rsn, Flags: 0 },
+  });
+  const objects = new Map<string, Record<string, Properties>>([
+    [root, { [NM]: { State: 70, WirelessEnabled: true } }],
+    ["/lo", { [`${NM}.Device`]: { Interface: "lo", DeviceType: 32, State: 100 } }],
+    [
+      "/eth",
+      {
+        [`${NM}.Device`]: {
+          Interface: "enp1s0",
+          DeviceType: 1,
+          State: 100,
+          ActiveConnection: "/active",
+          Ip4Config: "/ip",
+          HwAddress: "52:54:00:12:34:56",
+        },
+      },
+    ],
+    ["/active", { [`${NM}.Connection.Active`]: { Id: "Wired" } }],
+    [
+      "/ip",
+      {
+        [`${NM}.IP4Config`]: {
+          Gateway: "10.0.2.2",
+          AddressData: [
+            new Map([
+              ["address", new Variant("s", "10.0.2.15")],
+              ["prefix", new Variant("u", 24)],
+            ]),
+          ],
+          NameserverData: [new Map([["address", new Variant("s", "10.0.2.3")]])],
+        },
+      },
+    ],
+    [
+      "/wifi",
+      {
+        [`${NM}.Device`]: { Interface: "wlan0", DeviceType: 2, State: 30 },
+        [`${NM}.Device.Wireless`]: {
+          AccessPoints: ["/a", "/b", "/c", "/d"],
+          ActiveAccessPoint: "/",
+        },
+      },
+    ],
+    ["/a", point("Home", 40, 0x188)],
+    ["/b", point("Home", 71, 0x188)],
+    ["/c", point("Café", 80, 0)],
+    ["/d", point("", 99, 0)],
+  ]);
+  const state = readNetwork(objects, [{ path: "/s/1", wifi: "Home" }]);
+  expect(state?.reach).toBe("full");
+  expect(state?.devices).toEqual([
+    {
+      name: "enp1s0",
+      kind: "ethernet",
+      state: "connected",
+      connection: "Wired",
+      addresses: ["10.0.2.15/24"],
+      gateway: "10.0.2.2",
+      dns: ["10.0.2.3"],
+      hardware: "52:54:00:12:34:56",
+    },
+    expect.objectContaining({ name: "wlan0", kind: "wifi", state: "disconnected" }),
+  ]);
+  expect(state?.wifi).toEqual({
+    on: true,
+    networks: [
+      { name: "Café", strength: 80, secure: false, active: false, known: false },
+      { name: "Home", strength: 71, secure: true, active: false, known: true },
+    ],
+  });
+  expect(readNetwork(new Map(), [])).toBeNull();
+});
+
+test("an icon is found in the user's theme, those it builds on, then anywhere", () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-icons-"));
+  try {
+    const put = (path: string, source = "x") => {
+      mkdirSync(dirname(join(home, path)), { recursive: true });
+      writeFileSync(join(home, path), source);
+    };
+    put(
+      "share/icons/Mine/index.theme",
+      "[Icon Theme]\nInherits=Base\nDirectories=16/apps\n[16/apps]\nSize=16\nType=Fixed\n",
+    );
+    put(
+      "share/icons/Base/index.theme",
+      "[Icon Theme]\nDirectories=48/apps,scalable/apps\n[48/apps]\nSize=48\n[scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\n",
+    );
+    put("share/icons/Mine/16/apps/mail.png");
+    put("share/icons/Base/48/apps/mail.png");
+    put("share/icons/Base/48/apps/web.png");
+    put("share/icons/Base/scalable/apps/web.svg");
+    put("share/pixmaps/old.png");
+    put("own/tray.png");
+    const icons = createIconTheme({ dataFolders: [join(home, "share")], home, theme: "Mine" });
+    const found = (name: string, size: number, folder?: string) =>
+      icons.find(name, size, folder)?.slice(home.length + 1) ?? null;
+    expect(found("mail", 32)).toBe("share/icons/Mine/16/apps/mail.png");
+    expect(found("web", 32)).toBe("share/icons/Base/scalable/apps/web.svg");
+    expect(found("old", 32)).toBe("share/pixmaps/old.png");
+    expect(found("tray", 32, join(home, "own"))).toBe("own/tray.png");
+    expect(found("nothing", 32)).toBeNull();
+    expect(icons.find(join(home, "own/tray.png"), 32)).toBe(join(home, "own/tray.png"));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("only an address out on the Internet is one", () => {
+  const out = ["1.1.1.1", "93.184.216.34", "2606:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808"];
+  const near = [
+    "127.0.0.1",
+    "127.9.9.9",
+    "0.0.0.0",
+    "10.1.2.3",
+    "100.64.0.1",
+    "169.254.169.254",
+    "172.16.0.1",
+    "172.31.255.255",
+    "192.168.1.1",
+    "224.0.0.251",
+    "255.255.255.255",
+    "::",
+    "::1",
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "::ffff:10.0.0.1",
+    "64:ff9b::7f00:1",
+    "2002:7f00:1::",
+    "fe80::1%eth0",
+    "fd00::1",
+    "ff02::1",
+    "localhost",
+  ];
+  expect(out.filter((each) => !isInternetAddress(each))).toEqual([]);
+  expect(near.filter(isInternetAddress)).toEqual([]);
 });

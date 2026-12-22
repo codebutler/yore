@@ -6,6 +6,20 @@
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import {
+  connectDBus,
+  sessionBusAddress,
+  systemBusAddress,
+  type DBusConnection,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
+import {
+  bindSystemNetworkHost,
+  type SystemNetworkHost,
+} from "../../../sdk/platform/system-network.ts";
+import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
+import { busNotices } from "./notices.ts";
+import { showStatusIcons } from "./status-icons.ts";
 import { linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -43,20 +57,82 @@ export function linuxNetwork(peerConnection: () => typeof RTCPeerConnection): Ne
   };
 }
 
+/** NetworkManager, asked by the first that reads the network: the Network
+ *  panel, and no other app. */
+function lazyNetwork(): SystemNetworkHost & { dispose(): void } {
+  type Manager = ReturnType<typeof openNetworkManager>;
+  const listeners = new Set<() => void>();
+  let opened: Promise<Manager> | null = null;
+  let manager: Manager | null = null;
+  let bus: DBusConnection | null = null;
+  const open = () =>
+    (opened ??= connectDBus(systemBusAddress()).then((made) => {
+      bus = made;
+      manager = openNetworkManager(made);
+      manager.subscribe(() => {
+        for (const listener of listeners) listener();
+      });
+      return manager;
+    }));
+  return {
+    read() {
+      open().catch((error: unknown) => {
+        console.warn("[network] NetworkManager cannot be reached:", String(error));
+      });
+      return manager?.read() ?? null;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    scan() {
+      manager?.scan();
+    },
+    setWifi: async (on) => (await open()).setWifi(on),
+    join: async (network, password) => (await open()).join(network, password),
+    setConnected: async (device, connected) => (await open()).setConnected(device, connected),
+    forget: async (network) => (await open()).forget(network),
+    dispose() {
+      listeners.clear();
+      manager?.dispose();
+      bus?.close();
+    },
+  };
+}
+
 /** What a Linux app has that no other standalone app does. */
 export function bindLinuxAppSeams(options: {
   /** The folder of the records services keep, which every app shares. */
   readonly records: string;
   /** The bundle's WebRTC library. */
   readonly rtc: string;
+  /** Who its notifications and tray icons say it is. */
+  readonly app: { readonly id: string; readonly name: string };
 }): () => void {
   const volume = openLinuxVolume({ follow: false });
+  const network = lazyNetwork();
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
+  let session: Promise<DBusConnection> | null = null;
   const releases = [
     useComputerCalendar(),
+    setNotifyWorkerTransport(
+      busNotices(() => (session ??= connectDBus(sessionBusAddress())), options.app),
+    ),
+    showStatusIcons(sessionBusAddress, options.app.id),
+    () => {
+      void session?.then((bus) => {
+        bus.close();
+      });
+    },
+    bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
+    () => {
+      network.dispose();
+    },
     bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))),
     bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)),
     bindSeam("bindServiceStorageHost", () =>
@@ -94,8 +170,9 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: join(folders.data, "yore/apps"),
     settings: join(folders.config, "yore"),
-    bind: () =>
+    bind: (app) =>
       bindLinuxAppSeams({
+        app,
         records: join(folders.data, "yore/services"),
         rtc: join(dirname(process.execPath), "libyore-rtc.so"),
       }),

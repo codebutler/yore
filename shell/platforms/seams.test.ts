@@ -162,7 +162,11 @@ function bindStandaloneRoot(
   if (platform === "linux-app") {
     const releases = [
       bindStandaloneAppPlatform("linux-app", ...args),
-      bindLinuxAppSeams({ records: tmpdir(), rtc: "libyore-rtc.so" }),
+      bindLinuxAppSeams({
+        records: tmpdir(),
+        rtc: "libyore-rtc.so",
+        app: { id: "demo", name: "Demo" },
+      }),
     ];
     return () => {
       for (const release of releases.reverse()) release();

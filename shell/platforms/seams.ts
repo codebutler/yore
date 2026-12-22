@@ -134,6 +134,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSystemNetworkHost",
+    module: "sdk/platform/system-network.ts",
+    // The Linux desktop's (its tray) and its apps' (the Network panel).
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemVolumeHost",
     module: "sdk/platform/system-volume.ts",
     // The Linux desktop's and its apps'. Elsewhere Yore keeps a volume of its own.

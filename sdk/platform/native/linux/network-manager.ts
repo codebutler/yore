@@ -1,0 +1,255 @@
+// The computer's network, as NetworkManager keeps it.
+import type {
+  NetworkDevice,
+  SystemNetworkHost,
+  SystemNetworkState,
+  WifiNetwork,
+} from "../../system-network.ts";
+import type { DBusConnection } from "./dbus/connection.ts";
+import {
+  followObjects,
+  list,
+  number,
+  properties,
+  text,
+  writeProperty,
+  type ManagedObjects,
+} from "./dbus/objects.ts";
+import { Variant, type DBusValue } from "./dbus/wire.ts";
+
+const NM = "org.freedesktop.NetworkManager";
+const ROOT = "/org/freedesktop/NetworkManager";
+const SETTING = `${NM}.Settings.Connection`;
+const JOIN_TIMEOUT_MS = 45_000;
+
+const KINDS: Readonly<Record<number, NetworkDevice["kind"]>> = { 1: "ethernet", 2: "wifi" };
+/** The device types nobody plugs in or joins: loopback, bridges, tunnels. */
+const HIDDEN = new Set([13, 14, 16, 17, 19, 20, 32]);
+
+const stateOf = (state: number): NetworkDevice["state"] =>
+  state === 100
+    ? "connected"
+    : state >= 40 && state < 100
+      ? "connecting"
+      : state >= 30
+        ? "disconnected"
+        : "unavailable";
+
+const ssid = (value: DBusValue | undefined) =>
+  value instanceof Uint8Array ? new TextDecoder().decode(value) : "";
+const addressesOf = (value: DBusValue | undefined) => list(value).map(properties);
+
+/** A saved connection: its object, and the Wi-Fi network it is for. */
+export interface SavedConnection {
+  readonly path: string;
+  readonly wifi: string;
+}
+
+export function readNetwork(
+  objects: ManagedObjects,
+  saved: readonly SavedConnection[],
+): SystemNetworkState | null {
+  const manager = objects.get(ROOT)?.[NM];
+  if (!manager) return null;
+  const devices: NetworkDevice[] = [];
+  const networks = new Map<string, WifiNetwork>();
+  let hasWifi = false;
+  for (const held of objects.values()) {
+    const device = held[`${NM}.Device`];
+    if (!device || HIDDEN.has(number(device["DeviceType"]))) continue;
+    const kind = KINDS[number(device["DeviceType"])] ?? "other";
+    const ip = objects.get(text(device["Ip4Config"]))?.[`${NM}.IP4Config`] ?? {};
+    const active = objects.get(text(device["ActiveConnection"]))?.[`${NM}.Connection.Active`];
+    devices.push({
+      name: text(device["Interface"]),
+      kind,
+      state: stateOf(number(device["State"])),
+      connection: text(active?.["Id"]),
+      addresses: addressesOf(ip["AddressData"]).map(
+        (each) => `${text(each["address"])}/${String(number(each["prefix"]))}`,
+      ),
+      gateway: text(ip["Gateway"]),
+      dns: addressesOf(ip["NameserverData"]).map((each) => text(each["address"])),
+      hardware: text(device["HwAddress"]),
+    });
+    const radio = held[`${NM}.Device.Wireless`];
+    if (!radio) continue;
+    hasWifi = true;
+    for (const path of list(radio["AccessPoints"]).map(text)) {
+      const point = objects.get(path)?.[`${NM}.AccessPoint`];
+      const name = ssid(point?.["Ssid"]);
+      // One that does not say its name cannot be picked from a list.
+      if (!point || !name) continue;
+      const before = networks.get(name);
+      networks.set(name, {
+        name,
+        strength: Math.max(before?.strength ?? 0, number(point["Strength"])),
+        secure:
+          (number(point["Flags"]) & 1) !== 0 ||
+          number(point["WpaFlags"]) !== 0 ||
+          number(point["RsnFlags"]) !== 0,
+        active: before?.active === true || radio["ActiveAccessPoint"] === path,
+        known: saved.some((each) => each.wifi === name),
+      });
+    }
+  }
+  const state = number(manager["State"]);
+  return {
+    reach: state >= 70 ? "full" : state >= 50 ? "limited" : state === 40 ? "connecting" : "none",
+    devices: devices.sort((a, b) => a.name.localeCompare(b.name)),
+    wifi: hasWifi
+      ? {
+          on: manager["WirelessEnabled"] === true,
+          networks: [...networks.values()].sort(
+            (a, b) =>
+              Number(b.active) - Number(a.active) ||
+              b.strength - a.strength ||
+              a.name.localeCompare(b.name),
+          ),
+        }
+      : null,
+  };
+}
+
+export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { dispose(): void } {
+  const listeners = new Set<() => void>();
+  let objects: ManagedObjects = new Map();
+  let state: SystemNetworkState | null = null;
+  const saved = new Map<string, SavedConnection>();
+
+  const call = (
+    path: string,
+    iface: string,
+    member: string,
+    signature = "",
+    body: readonly DBusValue[] = [],
+  ) => bus.call({ destination: NM, path, interface: iface, member, signature, body });
+
+  /** Which Wi-Fi network each saved connection is for: asked once. */
+  const readSaved = async () => {
+    for (const path of saved.keys()) if (!objects.get(path)?.[SETTING]) saved.delete(path);
+    await Promise.all(
+      [...objects].map(async ([path, held]) => {
+        if (!held[SETTING] || saved.has(path)) return;
+        try {
+          const [settings] = await call(path, SETTING, "GetSettings");
+          const groups = settings instanceof Map ? settings : new Map<DBusValue, DBusValue>();
+          const wifi = properties(groups.get("802-11-wireless") as DBusValue | undefined);
+          saved.set(path, { path, wifi: ssid(wifi["ssid"]) });
+        } catch {
+          // Another user's, or just removed.
+        }
+      }),
+    );
+  };
+  const stop = followObjects(bus, NM, "/org/freedesktop", (next) => {
+    objects = next ?? new Map();
+    void readSaved().then(() => {
+      state = readNetwork(objects, [...saved.values()]);
+      for (const listener of listeners) listener();
+    });
+  });
+
+  const devicePath = (
+    matches: (device: Readonly<Record<string, DBusValue | undefined>>) => boolean,
+  ) => {
+    for (const [path, held] of objects) {
+      const device = held[`${NM}.Device`];
+      if (device && matches(device)) return path;
+    }
+    throw new Error("There is no such network device");
+  };
+  const radio = () => devicePath((device) => number(device["DeviceType"]) === 2);
+
+  /** Resolves when `device` is connected; rejects when it gives up. */
+  const settled = (device: string) => {
+    let timer: ReturnType<typeof setTimeout>;
+    let quiet: () => void = () => {};
+    return new Promise<void>((resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("It did not connect in time."));
+      }, JOIN_TIMEOUT_MS);
+      quiet = bus.subscribe(
+        { sender: NM, path: device, interface: `${NM}.Device`, member: "StateChanged" },
+        ({ body = [] }) => {
+          const [now, , reason] = body.map(number);
+          if (now === 100) resolve();
+          // 7: no secrets; 8 and 9: the access point refused what it got.
+          else if (now === 120)
+            reject(
+              new Error(
+                reason === 7 || reason === 8 || reason === 9
+                  ? "The password is not right."
+                  : "It could not be connected to.",
+              ),
+            );
+        },
+      );
+    }).finally(() => {
+      clearTimeout(timer);
+      quiet();
+    });
+  };
+
+  return {
+    read: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    scan() {
+      if (!state?.wifi?.on) return;
+      // It refuses one asked for too soon after the last.
+      call(radio(), `${NM}.Device.Wireless`, "RequestScan", "a{sv}", [new Map()]).catch(() => {});
+    },
+    setWifi: (on) => writeProperty(bus, NM, ROOT, NM, "WirelessEnabled", new Variant("b", on)),
+    async join(network, password) {
+      const device = radio();
+      const point =
+        list(objects.get(device)?.[`${NM}.Device.Wireless`]?.["AccessPoints"])
+          .map(text)
+          .find((path) => ssid(objects.get(path)?.[`${NM}.AccessPoint`]?.["Ssid"]) === network) ??
+        "/";
+      const known = [...saved.values()].find((each) => each.wifi === network);
+      const done = settled(device);
+      // Heard below: the call itself may be what fails.
+      done.catch(() => {});
+      if (known && password === undefined) {
+        await call(ROOT, NM, "ActivateConnection", "ooo", [known.path, device, point]);
+        await done;
+        return;
+      }
+      if (known) await call(known.path, SETTING, "Delete");
+      const settings = new Map<DBusValue, DBusValue>();
+      if (password !== undefined)
+        settings.set("802-11-wireless-security", new Map([["psk", new Variant("s", password)]]));
+      const [made] = await call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [
+        settings,
+        device,
+        point,
+      ]);
+      try {
+        await done;
+      } catch (error) {
+        // Kept, it would be tried again with the same wrong password.
+        await call(text(made), SETTING, "Delete").catch(() => {});
+        throw error;
+      }
+    },
+    async setConnected(name, connected) {
+      const device = devicePath((each) => each["Interface"] === name);
+      if (connected) await call(ROOT, NM, "ActivateConnection", "ooo", ["/", device, "/"]);
+      else await call(device, `${NM}.Device`, "Disconnect");
+    },
+    async forget(network) {
+      for (const each of saved.values())
+        if (each.wifi === network) await call(each.path, SETTING, "Delete");
+    },
+    dispose() {
+      stop();
+      listeners.clear();
+    },
+  };
+}

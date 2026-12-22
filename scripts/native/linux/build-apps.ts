@@ -55,7 +55,6 @@ import {
  *  it cannot work, or show settings that change nothing on this computer. */
 export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   linux: "an emulated Linux, on a Linux: the Terminal is the system's own",
-  "settings-network": "it sets up Yore's own TCP/IP stack, which nothing here uses",
   "settings-screensaver": "there are no screen savers until yore-lock draws them",
   tic80: "its engine draws with WebGL, which a standalone app has none of",
   classicube: "its engine draws with WebGL, which a standalone app has none of",

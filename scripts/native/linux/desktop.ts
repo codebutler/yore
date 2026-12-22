@@ -83,6 +83,9 @@ import {
 } from "../../../shell/desktop-worker-factories.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
+import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
+import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
+import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
 import {
   createLinuxClients,
   type LinuxClients,
@@ -470,6 +473,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           releases.push(() => {
             clients.dispose();
           });
+          const services = startBusServices({
+            icons: createIconTheme({
+              dataFolders: [folders.data, ...folders.dataDirs],
+              home: folders.home,
+              theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
+            }),
+            decode: pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform)),
+            activationToken: () => running().activationToken(),
+          });
+          releases.push(() => {
+            services.dispose();
+          });
           const terminate = () => {
             void endSession("logoff");
           };
@@ -488,7 +503,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               clients.pump();
             },
             key: (evdev, down, repeat, route) => {
-              clients.key(evdev, down, repeat, route);
+              if (!services.key(evdev, down)) clients.key(evdev, down, repeat, route);
             },
             press: (route) => {
               clients.press(route);

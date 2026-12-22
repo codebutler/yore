@@ -86,7 +86,7 @@ export interface PackagedAppRoot {
   readonly present?: StandaloneRoot;
   /** Binds what this platform has that no other standalone one does;
    *  returns its release. */
-  bind?(): () => void;
+  bind?(app: { readonly id: string; readonly name: string }): () => void;
 }
 
 export async function runPackagedAppOn(
@@ -116,7 +116,10 @@ export async function runPackagedAppOn(
     );
     let unbindOwn: (() => void) | undefined;
     try {
-      unbindOwn = root.bind?.();
+      unbindOwn = root.bind?.({
+        id: pkg.initialApp,
+        name: pkg.catalog[pkg.initialApp]?.label ?? pkg.initialApp,
+      });
       await withPackagedWorkers(
         {
           bidi: createBidiWorker,

@@ -62,12 +62,13 @@ export function layoutOf(menu: Menu): {
 }
 
 /** Where the tray says the pointer was, as a click on the icon. */
-function sample(icon: TrayIcon, x: number, y: number): TrayClickSample {
+function sample(x: number, y: number): TrayClickSample {
   const box = { left: x, top: y, right: x, bottom: y, width: 0, height: 0 };
   return {
     ...box,
     bounds: box,
-    source: icon.id as TrayClickSample["source"],
+    // No widget of the app's was pressed: the icon is in another program.
+    source: 0 as TrayClickSample["source"],
     x,
     y,
     button: 0,
@@ -88,7 +89,7 @@ async function showIcon(address: string, icon: TrayIcon, title: string): Promise
   const state = () => untrack(() => icon.spec.get());
   const menu = () => state().menu ?? null;
   const press = ([x, y]: readonly DBusValue[]) => {
-    untrack(() => icon.handlers.get()).click?.(sample(icon, Number(x), Number(y)));
+    untrack(() => icon.handlers.get()).click?.(sample(Number(x), Number(y)));
     return undefined;
   };
   const pixmap = (): DBusValue => {
@@ -113,7 +114,7 @@ async function showIcon(address: string, icon: TrayIcon, title: string): Promise
         in: "ii",
         out: "",
         call([x, y]) {
-          const at = sample(icon, Number(x), Number(y));
+          const at = sample(Number(x), Number(y));
           untrack(() => icon.handlers.get()).contextMenu?.({
             ...at,
             modifiers: { shift: false, alt: false, ctrl: false, meta: false },

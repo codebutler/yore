@@ -1,0 +1,163 @@
+// What the desktop is to the rest of the system, over D-Bus: it shows other
+// programs' notifications and tray icons, and shows the network and battery
+// in its own tray. Each stands alone: one that cannot start says why in the
+// log, and the desktop goes on without it.
+import { readFile } from "node:fs/promises";
+import {
+  connectDBus,
+  sessionBusAddress,
+  systemBusAddress,
+  type DBusConnection,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
+import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
+import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
+import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
+import { openApp } from "../../../sdk/system/apps.ts";
+import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
+import { bindSeam } from "../seams.ts";
+import { serveNotifications } from "./notifications.ts";
+import { serveStatusItems } from "./status-items.ts";
+import { showBattery, showNetwork } from "./status-tray.ts";
+
+const TRAY_PICTURE = 32;
+const STEP = 0.05;
+
+export interface BusServicesOptions {
+  readonly icons: IconTheme;
+  /** A picture file as pixels, at most `size` wide. */
+  decode(bytes: Uint8Array, size: number): Promise<CanvasPixels>;
+  /** Lets the program answering a notice bring its window forward. */
+  activationToken(): string;
+}
+
+export interface BusServices {
+  /** Answers a key that is the computer's and no program's (volume,
+   *  brightness), by its evdev code; false for any other. */
+  key(evdev: number, down: boolean): boolean;
+  dispose(): void;
+}
+
+export function startBusServices(options: BusServicesOptions): BusServices {
+  const ended = new AbortController();
+  const stops: Array<() => void> = [];
+  const own = (stop: () => void) => {
+    if (ended.signal.aborted) stop();
+    else stops.push(stop);
+  };
+  const open = (what: string, address: () => string) => {
+    const bus = Promise.resolve().then(() => connectDBus(address()));
+    bus.then(
+      (made) => {
+        own(() => {
+          made.close();
+        });
+        made.onLost(() => {
+          console.warn(`[linux-desktop] the ${what} bus is gone: its services stop`);
+        });
+      },
+      (error: unknown) => {
+        console.warn(`[linux-desktop] no ${what} bus:`, String(error));
+      },
+    );
+    return bus;
+  };
+  const session = open("session", sessionBusAddress);
+  const system = open("system", systemBusAddress);
+  const start = (
+    what: string,
+    bus: Promise<DBusConnection>,
+    begin: (bus: DBusConnection) => Promise<() => void> | (() => void),
+  ) => {
+    bus
+      .then(async (made) => {
+        own(await begin(made));
+      })
+      .catch((error: unknown) => {
+        if (!ended.signal.aborted) console.warn(`[linux-desktop] ${what}:`, String(error));
+      });
+  };
+
+  start("notifications", session, (bus) =>
+    serveNotifications(bus, { activationToken: () => options.activationToken() }),
+  );
+  start("tray", session, (bus) =>
+    serveStatusItems(bus, {
+      async icon(name, folder) {
+        const file = options.icons.find(name, TRAY_PICTURE, folder);
+        return file ? options.decode(await readFile(file), TRAY_PICTURE) : null;
+      },
+    }),
+  );
+  start("network", system, (bus) => {
+    const network = openNetworkManager(bus);
+    const unbind = bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network));
+    showNetwork(ended.signal, () => {
+      void openApp("settings-network");
+    });
+    return () => {
+      unbind();
+      network.dispose();
+    };
+  });
+  start("battery", system, (bus) => {
+    showBattery(bus, ended.signal);
+    return () => {};
+  });
+
+  const louder = (by: number) => {
+    if (isMuted()) setMuted(false);
+    setMasterVolume(Math.min(1, Math.max(0, getMasterVolume() + by)));
+  };
+  const brighter = (by: number) => {
+    system
+      .then((bus) => changeBrightness(bus, by))
+      .catch((error: unknown) => {
+        console.warn("[linux-desktop] brightness:", String(error));
+      });
+  };
+  const keys = new Map<number, () => void>([
+    [
+      113,
+      () => {
+        setMuted(!isMuted());
+      },
+    ],
+    [
+      114,
+      () => {
+        louder(-STEP);
+      },
+    ],
+    [
+      115,
+      () => {
+        louder(STEP);
+      },
+    ],
+    [
+      224,
+      () => {
+        brighter(-STEP);
+      },
+    ],
+    [
+      225,
+      () => {
+        brighter(STEP);
+      },
+    ],
+  ]);
+  return {
+    key(evdev, down) {
+      const run = keys.get(evdev);
+      if (run && down) run();
+      return run !== undefined;
+    },
+    dispose() {
+      ended.abort();
+      for (const stop of stops.splice(0).reverse()) stop();
+    },
+  };
+}

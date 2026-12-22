@@ -48,7 +48,7 @@ export function openLockScreen(environment: UiEnvironment, user: string): LockSc
     ]);
   const said = computed(() => {
     const { mode, message, capsLock } = state.get();
-    if (mode === "checking") return "Checking…";
+    if (mode === "checking") return message || "Checking…";
     return message || (capsLock ? "Caps Lock is on." : "Type your password, then press Enter.");
   });
   const panel = new Box()

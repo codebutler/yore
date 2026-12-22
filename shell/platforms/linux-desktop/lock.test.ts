@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,7 +134,8 @@ test("it locks though the file that says so cannot be written", () => {
   warned.mockRestore();
 });
 
-test("Escape gives up a check that does not end, and its answer no longer counts", async () => {
+test("Escape gives up only a check that hangs, and its answer no longer counts", async () => {
+  jest.useFakeTimers();
   let late: (answer: { right: boolean }) => void = () => {};
   let given: AbortSignal | undefined;
   const it = open((_password, signal) => {
@@ -144,8 +145,15 @@ test("Escape gives up a check that does not end, and its answer no longer counts
   it.lock.lock();
   it.event(8, {}, "sesame");
   it.press(13);
-  expect(it.shown.at(-1)?.mode).toBe("checking");
+  // A wrong password's wait, and its count, are not to be skipped.
+  jest.advanceTimersByTime(9000);
   it.press(27);
+  expect(given?.aborted).toBe(false);
+  expect(it.shown.at(-1)?.mode).toBe("checking");
+  jest.advanceTimersByTime(1000);
+  expect(it.shown.at(-1)?.message).toContain("Escape");
+  it.press(27);
+  jest.useRealTimers();
   expect(given?.aborted).toBe(true);
   expect(it.shown.at(-1)).toMatchObject({ mode: "waiting", typed: 0 });
   late({ right: true });

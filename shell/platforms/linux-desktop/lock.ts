@@ -23,6 +23,9 @@ const BACKSPACE = 8;
 const ESCAPE = 27;
 const CAPS_LOCK = 0x2000;
 const LONGEST = 512;
+/** How long a check goes on before it can be given up. PAM makes a wrong
+ *  password wait, and counts it: one given up sooner would skip both. */
+const HUNG_MS = 10_000;
 
 export type LockMode = "waiting" | "checking" | "refused" | "failed";
 export interface LockState {
@@ -71,6 +74,8 @@ export function createScreenLock(options: {
   const buttons = new Set<number>();
   const fingers = new Set<number>();
   let checking: AbortController | null = null;
+  let hung = false;
+  let hanging: ReturnType<typeof setTimeout> | undefined;
 
   const show = (next: Partial<LockState>) => {
     state = { ...state, typed: Array.from(password).length, ...next };
@@ -79,7 +84,12 @@ export function createScreenLock(options: {
   /** Its answer no longer counts. */
   const giveUp = () => {
     checking?.abort();
+    checked();
+  };
+  const checked = () => {
     checking = null;
+    hung = false;
+    clearTimeout(hanging);
   };
   const unlock = () => {
     if (!locked) return;
@@ -103,16 +113,20 @@ export function createScreenLock(options: {
     show({ mode: "checking", message: "" });
     const mine = new AbortController();
     checking = mine;
+    hanging = setTimeout(() => {
+      hung = true;
+      show({ message: "This is taking long. Press Escape to try again." });
+    }, HUNG_MS);
     options.check(given, mine.signal).then(
       ({ right, message }) => {
         if (checking !== mine) return;
-        checking = null;
+        checked();
         if (right) unlock();
         else show({ mode: "refused", message: message ?? "That password is not right." });
       },
       (error: unknown) => {
         if (checking !== mine) return;
-        checking = null;
+        checked();
         show({ mode: "failed", message: error instanceof Error ? error.message : String(error) });
       },
     );
@@ -176,8 +190,8 @@ export function createScreenLock(options: {
         else if (code === BACKSPACE && state.mode !== "checking") {
           password = Array.from(password).slice(0, -1).join("");
           show({ mode: "waiting", message: "" });
-        } else if (code === ESCAPE) {
-          // Out of a check too: one can wait on a server that is not there.
+        } else if (code === ESCAPE && (state.mode !== "checking" || hung)) {
+          // A check can wait on a server that is not there.
           giveUp();
           password = "";
           show({ mode: "waiting", message: "" });

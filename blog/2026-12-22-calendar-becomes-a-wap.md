@@ -228,6 +228,9 @@ so the window system skipped the body size a window asks for. A dialog is
 never maximized, so it got no size at all. A sheet or modal now takes the
 size it asks for, clamped to the screen.
 
+On a phone, native Calendar opened on today's day with the rail closed. The
+`.wap` had opened on the month, and now opens on today's day too.
+
 **An invitation, accepted for real.** A sealed letter signed by a second key
 went through the same open-and-verify path a delivered letter takes
 (`openLetterAsMe`), then into the Inbox. Mail drew the card. **Accept**

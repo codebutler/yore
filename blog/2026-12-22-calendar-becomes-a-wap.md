@@ -173,44 +173,87 @@ The book gained an `invite` method that returns real values.
 Strict typing passed all three, and the project's tests never opened those
 sheets. The dialog rule is written up in `wrench-apps.md` as a known gap.
 
+## Held for regressions
+
+Review held the first version back with a list: Find a Time blank in its
+sheet, a month whose rows did not fill the window, no labelled view switch,
+`.ics` files claimed outright, and an invitation never accepted for real.
+Each one turned out to be a gap one layer down.
+
+**The blank chart was not the compositor.** The first theory was Chrome's
+html-in-canvas compositor, since the same window drew fine with `show()`.
+With the compositor switched off (an init script deleting
+`drawElementImage`), the sheet was still blank, so that theory was wrong.
+The difference was `showDialog`. It parks the calling Wren handler on a host
+call, and while it waits the bindings run event blocks early, Paint included.
+The Wren worker flushes its drawing surfaces only when an interpret ends, so
+those early frames were drawn and never committed, and the canvas never heard
+it was idle. The worker now flushes, and tells the page, when a parked call
+goes back to waiting (`__wren.resume`). Every program that paints from inside
+a dialog benefits.
+
+![Find a Time in its sheet: Eric's and Bob's lanes and the proposed hour](assets/2026-12-22-calendar-becomes-a-wap/findtime.png)
+
+**The month took two tries.** A Repeater windows its rows, so a row has no
+share of the list's height to fill. The first fix avoided the Repeater:
+six static weeks, 252 controls and 252 handlers generated into the YAML. The
+app's VM then failed to start ("bootstrap failed"), and Wrench went Not
+Responding when it opened the project. The fix went into the Repeater
+instead. A new `rowsFill` row builds every row in flow and gives each an
+equal share. The `@wren-template` tag gained `fills=` so the Wrench runtime
+lets the row box Fill rather than fixing it to the template's height. With
+that, the six weeks fill the window on the desktop and on a phone.
+
+**Subscribing is a file action again.** Native Calendar never claimed `.ics`.
+It offered **Subscribe in Calendar** on a right-click inside `/Neighbors`. A
+`.wap` could not declare a file action, so the port claimed the extension.
+A made app's `app:` block now takes `fileActions` in the native manifests'
+shape (`id`, `label`, `icon`, `match`). The registry offers the row without
+loading the app, and choosing it reaches the new `Program.onFileAction`.
+
+The view switch is native's labelled Month / Week / Day / Agenda again, the
+CALENDARS caption has its **+** back, and the steps live only in the mini
+month (and a period bar on a phone). The phone window is maximized: the
+earlier gap was only the missing `&mobile=1` when the screenshot was taken.
+
+**An invitation, accepted for real.** A sealed letter signed by a second key
+went through the same open-and-verify path a delivered letter takes
+(`openLetterAsMe`), then into the Inbox. Mail drew the card. **Accept**
+put the event on the calendar and queued the RSVP to the organizer in the
+Outbox. This worked with Calendar closed and with it open. Mail rebuilds its
+reading pane when the Outbox changes, which wiped the card's "Added to your
+calendar." The card now says "On your calendar." whenever it is drawn for an
+event already accepted.
+
 ## What ships, and what doesn't
 
-![After: the Wrench Calendar with its Calendars panel, a month of even columns and solid category chips](assets/2026-12-22-calendar-becomes-a-wap/after-desktop.png)
+![After: the Wrench Calendar with the labelled view switch and six weeks that fill the window](assets/2026-12-22-calendar-becomes-a-wap/after-desktop.png)
 
 For comparison, [the native Calendar before the port](assets/2026-12-22-calendar-becomes-a-wap/before-desktop.png),
 and on a 390×844 phone [before](assets/2026-12-22-calendar-becomes-a-wap/before-phone.png)
 and [after](assets/2026-12-22-calendar-becomes-a-wap/after-phone.png).
 
 Checked in the browser: month, week, day and agenda views; creating, editing
-and deleting events; inviting someone; the Share and Publish sheets; the tray
-and its attention dot; and Mail's calendar cards registering with Calendar
-closed. The gaps:
+and deleting events; inviting someone and Find a Time; the Share and Publish
+sheets; the editor on a short screen (the fields scroll, Save and Cancel
+stay); accepting invitations from Mail with Calendar closed and open; the
+Subscribe file action; the tray and its attention dot. The gaps:
 
-- **Find a Time's chart is blank in its sheet.** Its Paint handler runs with
-  the right data (two lanes, 624 pixels wide), and the same window opened as
-  a plain window draws the chart. Shown as a dialog sheet under Chrome's
-  html-in-canvas compositor, the canvas never appears. This is a generic gap
-  in how a sheet's canvas is composited, and it is not fixed here.
-- Accepting an invitation from a real letter in Mail was not run end to end;
-  only the card renderer's registration was checked.
 - The project's tests do not reach the editor (it is built with arguments),
   so invite, save-with-invitees and Find a Time are covered by the book's
   TypeScript tests and the browser, not by `tests:`.
-- Double-clicking a `.ics` outside Neighbors shows Calendar's "Only a
-  calendar in Neighbors can be subscribed" alert.
-- The timeline does not scroll to the current hour when it opens, and month
-  rows are a fixed 72 pixels tall.
-
+- A dialog's argument and answer still cross the host as `Any`, so value
+  objects arrive as Maps. The sheets take ids and Find a Time answers a
+  record. A proper fix would hand values over inside the VM, which touches
+  the toolkit's dialog contract and the prelude's Load dispatch.
+- An Input's date and time kinds are set in Load. Wren's `type` is every
+  object's class, and a designer row cannot use another Wren name, because
+  the designer calls the setter by its TypeScript name.
 - The week and day timeline is a painted Canvas. The native version had a
   widget per event; screen readers now get one labelled region per canvas.
-- Wren's `type` is every object's class, so an Input's kind cannot be a
-  designer row. The editor sets its date and time fields in Load, with a
-  comment.
-- A `.wap` cannot add a right-click item in Filer. "Subscribe in Calendar"
-  became opening the `.ics` (Calendar claims the extension and asks before
-  subscribing).
-- Wrench windows, Mail's included, are not maximized on a phone the way
-  native ones were.
+- The timeline opens at midnight, as the native one did.
+- An RSVP to an organizer who is not online waits in the Outbox; the browser
+  check could not deliver it to a second desktop.
 - The `changed` event is now `calendar.changed`, the topic every `.wap`
   publishes on. Nothing in the tree listened to the old topic.
 
@@ -227,3 +270,9 @@ closed. The gaps:
   the minimum, not only the one that shows the symptom.
 - **Any size taken from content is a possible loop.** A canvas whose backing
   follows its box, inside a box sized by its content, can only grow.
+- **Measure before blaming the compositor.** Turning it off took one init
+  script and ruled it out at once. The real cause was frames that were drawn
+  and never committed.
+- **When a generated workaround gets big, fix the widget.** 252 controls
+  to dodge one Repeater limit broke the VM and the IDE. One declared row
+  fixed it for every app.

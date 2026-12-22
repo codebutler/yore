@@ -48,6 +48,7 @@ command Text/Icon/Checked).
 | A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Visible/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
 | An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
 | A side effect that follows state (the tray icon, a system service) | `Signal.effect { … }` in Load, stopped in Unload | calling it from each handler |
+| A right-click row on matching files (Subscribe in Calendar) | `app: fileActions:` in the native manifests' shape (`id`, `label`, `icon`, `match: { type, ext, under }`), answered by `Program.onFileAction` | claiming the extension with `openExts` |
 | Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |
 
 Handlers are what is left: the code that changes state (`todos.set(…)`,
@@ -114,11 +115,10 @@ the goal; Load mostly wires what rows cannot say.
   the divider is not remembered, and no pane minimums. A designed window
   has no minimum size either (Disk Usage's native 560×340 is gone).
 - **An Input's kind has no designer row**: Wren's `type` is every
-  object's class, so `Input.type` cannot be a row. Load sets date and time
-  fields with a comment (Calendar's editor).
-- **A `.wap` cannot add a Filer file action** (a right-click item on a
-  matching file); it can only claim an extension with `openExts`
-  (Calendar's "Subscribe in Calendar" became opening the `.ics`).
+  object's class, so `Input.type` cannot be a row, and a row cannot take
+  another Wren name (`@wren-name`): the designer calls the setter and reader
+  by their TypeScript names. Load sets date and time fields with a comment
+  (Calendar's editor).
 - **A Canvas's backing store is its intrinsic width.** A Fill canvas
   inside a box with a content minimum pushes that box wider, and the box
   then widens the backing. Give the boxes around it a sideways `scrolling`

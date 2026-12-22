@@ -147,6 +147,7 @@ export async function buildSingleDesktop(args: readonly string[]) {
     false,
     workers,
     options.template,
+    undefined,
     true,
   );
   console.log(

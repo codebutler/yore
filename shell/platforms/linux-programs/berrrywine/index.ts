@@ -45,7 +45,7 @@ import { tellApp } from "../../../../sdk/system/scripting.ts";
 import { DOSBox } from "../../../../sdk/system/scripting/clients.ts";
 import { hideWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
-import { freshFolder } from "../shelf/folders.ts";
+import { freshFolder, isFolder, wayOut } from "../shelf/folders.ts";
 import { menuPrograms, placePicture } from "./menu.ts";
 import {
   openPlaces,
@@ -477,6 +477,13 @@ export function create() {
       await tried(() => openPath(entry.path));
     },
     start: startDemo,
+    async mayFill(folder) {
+      const out = (await isFolder(folder)) ? await wayOut(folder) : null;
+      if (out !== null)
+        throw new Error(
+          `“${out}” in ${folder} is a link that leads out of the folder. Take it away to install the program again.`,
+        );
+    },
     removed: (demo) => discard(catalogPlace(demo), demo.label),
     alsoOpens: [".msi", ".hlp"],
     own: (work) => {

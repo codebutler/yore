@@ -64,6 +64,9 @@ const FEED_LIMIT = 200;
 const PROFILE_BATCH = 100;
 /** The longest list name kept. */
 const LIST_NAME_MAX = 60;
+/** How far ahead of real time an event may be dated. One dated years ahead
+ *  would sit on top of every feed, and hide each mention after it. */
+const CLOCK_SKEW_MS = 15 * 60_000;
 const HEX64 = /^[0-9a-f]{64}$/i;
 
 /** A file made ready to post. */
@@ -79,7 +82,8 @@ export interface PreparedMedia {
  *  for, so Nostr's own permissions are asked of that program. */
 export interface BlogRelays {
   publish(event: NostrEvent, program: Program | undefined): Promise<NostrNote>;
-  query(filters: readonly NostrFilter[]): Promise<NostrNote[]>;
+  /** `mustAnswer`: rejects when no relay answered, rather than give nothing. */
+  query(filters: readonly NostrFilter[], mustAnswer?: boolean): Promise<NostrNote[]>;
   subscribe(
     filters: readonly NostrFilter[],
     fn: (note: NostrNote) => void,
@@ -88,7 +92,8 @@ export interface BlogRelays {
   setRelays(urls: readonly string[], program: Program | undefined): Promise<void>;
   messages(pubkey: string, program: Program | undefined): Promise<readonly DirectMessage[]>;
   sendMessage(pubkey: string, text: string, program: Program | undefined): Promise<void>;
-  watchMessages(fn: () => void): Promise<{ cancel(): void }>;
+  /** Runs `fn` with who sent each message that comes. */
+  watchMessages(fn: (from: string) => void): Promise<{ cancel(): void }>;
 }
 
 /** Everything the core needs from outside. */
@@ -286,15 +291,20 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
     deleted.add(`${author}/${id}`);
     const event = known.get(id);
     if (!event || event.author !== author) return false;
+    drop(event);
+    return true;
+  }
+
+  /** Takes an event out of everything known (it may come again). */
+  function drop({ id, author, kind, replyTo, target }: BlogEvent): void {
     known.delete(id);
     aside.delete(id);
-    if (event.replyTo) replies.get(event.replyTo)?.delete(id);
-    if (event.target) {
-      if (event.kind === "like") likes.get(event.target)?.delete(author);
-      if (event.kind === "repost") reposts.get(event.target)?.delete(id);
+    if (replyTo) replies.get(replyTo)?.delete(id);
+    if (target) {
+      if (kind === "like") likes.get(target)?.delete(author);
+      if (kind === "repost") reposts.get(target)?.delete(id);
     }
     unsaved = unsaved.filter((e) => e.id !== id);
-    return true;
   }
 
   function learnProfile(profile: BlogProfile): void {
@@ -312,6 +322,7 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
     if (stopped || isBlocked(note.pubkey)) return null;
     const mine = note.pubkey === me.pubkey;
     const at = note.createdAt * 1000;
+    if (at > deps.realNow() + CLOCK_SKEW_MS) return null;
     switch (note.kind) {
       case NIP.METADATA: {
         const profile = noteToProfile(note);
@@ -455,7 +466,7 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
   }
 
   function noteOf(event: BlogEvent | undefined): MicroblogNote | null {
-    if (event?.kind !== "post") return null;
+    if (event?.kind !== "post" || isBlocked(event.author)) return null;
     return {
       id: event.id,
       author: author(event.author),
@@ -480,7 +491,12 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
 
   /** Muted and blocked people stay out of every feed but their own. */
   const hidden = (pubkey: string) => isBlocked(pubkey) || mutes.some((m) => m.pubkey === pubkey);
-  const topLevel = (e: BlogEvent) => (e.kind === "post" && !e.replyTo) || e.kind === "repost";
+  /** A post of its own, or a repost of somebody the user has not hidden. */
+  const topLevel = (e: BlogEvent) => {
+    if (e.kind === "post") return !e.replyTo;
+    const reposted = e.kind === "repost" ? known.get(e.target ?? "") : undefined;
+    return e.kind === "repost" && !(reposted && hidden(reposted.author));
+  };
 
   function inFeed(feed: MicroblogFeed, key: string): (event: BlogEvent) => boolean {
     switch (feed) {
@@ -589,10 +605,13 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
 
   /** The user's newest event of a kind they have one of (their card, the
    *  people they follow…), taken in first: it may be another client's, or
-   *  one this desktop has not heard yet, and a change must start from it. */
+   *  one this desktop has not heard yet, and a change must start from it. No
+   *  answer from the relays is an error: a list published over one they did
+   *  not mention would replace it. */
   async function newestOwn(kind: number): Promise<NostrNote | null> {
     let newest: NostrNote | null = null;
-    for (const note of await relays.query([{ kinds: [kind], authors: [me.pubkey], limit: 1 }]))
+    const filter = { kinds: [kind], authors: [me.pubkey], limit: 1 };
+    for (const note of await relays.query([filter], true))
       if (!newest || note.createdAt > newest.createdAt) newest = note;
     if (newest) ingest(newest);
     return newest;
@@ -608,22 +627,27 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
     return relays.publish({ ...event, createdAt: seconds }, program);
   }
 
-  /** Changes one of the user's lists on the relays (kind 3, 10000, 10003).
-   *  `values` gives the new list once theirs is taken in. What else is on it
-   *  (petnames, muted words, a private part) stays as it was. */
+  /** Puts `value` on one of the user's lists (kind 3, 10000, 10003) or takes
+   *  it off, and publishes the list. It starts from the newest the relays
+   *  have, so what another client put there (petnames, muted words, a
+   *  private part) stays; from `local` only when that is newer (`localAt`). */
   async function changeList(
     kind: number,
     tag: "p" | "e",
-    values: () => readonly string[],
+    value: string,
+    on: boolean,
+    localAt: () => number,
+    local: () => readonly string[],
     program: Program | undefined,
-  ): Promise<number> {
+  ): Promise<void> {
     const had = await newestOwn(kind);
-    const next = new Set(values());
-    const kept = (had?.tags ?? []).filter((t) => t[0] !== tag || next.has(t[1] ?? ""));
-    for (const t of kept) if (t[0] === tag) next.delete(t[1] ?? "");
-    const tags = [...kept, ...[...next].map((value) => [tag, value])];
-    const note = await replace(had, { kind, content: had?.content ?? "", tags }, program);
-    return note.createdAt * 1000;
+    const current = had && had.createdAt * 1000 >= localAt();
+    const before = current
+      ? had.tags
+      : [...(had?.tags ?? []).filter((t) => t[0] !== tag), ...local().map((v) => [tag, v])];
+    const others = before.filter((t) => t[0] !== tag || t[1] !== value);
+    const tags = on ? [...others, [tag, value]] : others;
+    ingest(await replace(had, { kind, content: had?.content ?? "", tags }, program));
   }
 
   /** Everyone `text` names, less the user. */
@@ -729,8 +753,8 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
       if (!friend && left <= 0) return;
       if (ingest(note) && !friend) left--;
     });
-    const dms = await relays.watchMessages(() => {
-      changed({ messages: true });
+    const dms = await relays.watchMessages((from) => {
+      if (!isBlocked(from)) changed({ messages: true });
     });
     if (isStopped()) {
       sample.cancel();
@@ -757,7 +781,14 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
       storage.meta("bookmarksAt"),
       storage.meta("mutesAt"),
     ]);
-    for (const event of await storage.seen(HYDRATE_LIMIT)) learn(event);
+    // A list that is empty here may be one that could not be read: the
+    // relays' own is taken again.
+    if (!follows.length) contactsAt = 0;
+    if (!mutes.length) mutesAt = 0;
+    if (!bookmarkIds.length) bookmarksAt = 0;
+    lastRead = Math.min(lastRead, deps.realNow() + CLOCK_SKEW_MS);
+    for (const event of await storage.seen(HYDRATE_LIMIT))
+      if (!isBlocked(event.author)) learn(event);
     // The user's own notes always load, however many newer ones there are.
     for (const event of await storage.mine()) learn(event);
     changed({ notes: true, counts: true, people: true, lists: true });
@@ -817,7 +848,7 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
         })),
     unread: () => mentions().filter((m) => m.event.ts > lastRead).length,
     async markMentionsRead() {
-      const newest = mentions()[0]?.event.ts ?? 0;
+      const newest = Math.min(mentions()[0]?.event.ts ?? 0, deps.realNow() + CLOCK_SKEW_MS);
       if (newest <= lastRead) return;
       lastRead = newest;
       changed({ notes: true });
@@ -923,37 +954,27 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
     },
     async setBookmarked(id, on, program) {
       if (bookmarkIds.includes(id) === on) return;
-      const next = () => {
-        const others = bookmarkIds.filter((b) => b !== id);
-        return on ? [...others, id] : others;
-      };
-      bookmarksAt = await changeList(NIP.BOOKMARK_LIST, "e", next, program);
-      bookmarkIds = next();
-      changed({ counts: true, notes: true });
-      await storage.setMeta("bookmarksAt", bookmarksAt);
-      await storage.saveList("bookmarks", bookmarkIds);
+      const local = () => bookmarkIds;
+      await changeList(NIP.BOOKMARK_LIST, "e", id, on, () => bookmarksAt, local, program);
     },
     async setFollowing(pubkey, on, program) {
       if (!HEX64.test(pubkey) || pubkey === me.pubkey || has(follows, pubkey) === on) return;
-      const next = () => withMember(follows, pubkey, on);
-      contactsAt = await changeList(NIP.CONTACTS, "p", () => next().map((m) => m.pubkey), program);
-      await storage.setMeta("contactsAt", contactsAt);
-      await saveFollows(next());
+      const local = () => follows.map((m) => m.pubkey);
+      await changeList(NIP.CONTACTS, "p", pubkey, on, () => contactsAt, local, program);
     },
     async setMuted(pubkey, on, program) {
       if (!HEX64.test(pubkey) || pubkey === me.pubkey || has(mutes, pubkey) === on) return;
-      const next = () => withMember(mutes, pubkey, on);
-      mutesAt = await changeList(NIP.MUTE_LIST, "p", () => next().map((m) => m.pubkey), program);
-      mutes = next();
-      changed({ notes: true, people: true });
-      await storage.setMeta("mutesAt", mutesAt);
-      await storage.saveList("mutes", mutes);
+      const local = () => mutes.map((m) => m.pubkey);
+      await changeList(NIP.MUTE_LIST, "p", pubkey, on, () => mutesAt, local, program);
     },
     async setBlocked(pubkey, on) {
       if (!HEX64.test(pubkey) || pubkey === me.pubkey || has(blocks, pubkey) === on) return;
       blocks = withMember(blocks, pubkey, on);
-      changed({ notes: true, people: true });
+      const theirs = on ? [...known.values()].filter((e) => e.author === pubkey) : [];
+      for (const event of theirs) drop(event);
+      changed({ notes: true, counts: true, people: true });
       await storage.saveList("blocks", blocks);
+      await storage.remove(theirs.map((e) => e.id));
     },
     lists: () =>
       authorLists.map((l) => ({
@@ -1023,13 +1044,15 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
       await relays.publish(buildRelayList(urls), program);
     },
     async messages(pubkey, program) {
-      return (await relays.messages(pubkey, program)).map((m) => ({
-        id: m.id,
-        from: author(m.from),
-        to: author(m.to),
-        at: at(m.ts),
-        text: m.text,
-      }));
+      return (await relays.messages(pubkey, program))
+        .filter((m) => !isBlocked(m.from))
+        .map((m) => ({
+          id: m.id,
+          from: author(m.from),
+          to: author(m.to),
+          at: at(m.ts),
+          text: m.text,
+        }));
     },
     async sendMessage(pubkey, text, program) {
       await relays.sendMessage(pubkey, text, program);

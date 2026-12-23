@@ -96,6 +96,26 @@ class Segmented is Widget {
   // keeps it.
   segmentIcons=(value as List(of String))
 
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges as List(of String)
+
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons as Num
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons=(value as Num)
+
   // The note shown while it has no segments ("" shows none).
   empty as String
 
@@ -131,6 +151,25 @@ class Segmented is Widget {
 
   // The glyphs given with `segmentIcons`.
   getSegmentIcons() as List(of String)
+
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges(texts as List(of String)) as Segmented
+
+  // What the segments' badges say.
+  getSegmentBadges() as List(of String)
+
+  // `segmentBadges()` that follows a signal.
+  bindSegmentBadges(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as Segmented
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons(count as Num) as Segmented
+
+  // How many segments sit at the strip's far end as glyphs.
+  getEndIcons() as Num
 
   // The note shown while it has no segments ("" shows none).
   empty(text as String) as Segmented

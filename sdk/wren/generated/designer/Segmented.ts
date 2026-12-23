@@ -194,6 +194,16 @@ export const SegmentedDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "endIcons",
+      label: "End Icons",
+      description:
+        'How many segments, counted from the last, sit at a tab strip\'s far end as their glyphs alone (each one\'s label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").',
+      kind: "number",
+      setter: "endIcons",
+      reader: "getEndIcons",
+      default: 0,
+    },
+    {
       key: "font",
       label: "Font",
       description:
@@ -222,6 +232,16 @@ export const SegmentedDesign: DesignerControl = {
       setter: "margin",
       reader: "getMargin",
       default: "0",
+    },
+    {
+      key: "segmentBadges",
+      label: "Segment Badges",
+      description:
+        'What the badge after each segment\'s label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").',
+      kind: "list",
+      setter: "segmentBadges",
+      reader: "getSegmentBadges",
+      default: "",
     },
     {
       key: "segmentIcons",

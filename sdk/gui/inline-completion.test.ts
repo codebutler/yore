@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { attachInlineCompletion } from "./inline-completion.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Input } from "./internal/widgets/input.ts";
+import { TextArea } from "./internal/widgets/text-area.ts";
 
 test("completion blur jobs belong to their environment and cancel on refocus or disposal", () => {
   const a = recordingEnvironment();
@@ -47,4 +48,33 @@ test("disposing a completion owner cancels its pending dismissal without explici
   expect(host.scheduler.pending).toBe(0);
   expect(host.environment.mountedRoots).toBe(0);
   host.environment.dispose();
+});
+
+test("a TextArea offers its completions after the trigger, and Enter puts one in", () => {
+  const host = recordingEnvironment();
+  const area = new TextArea().completions(["ada", "adele", "grace"]);
+  host.environment.mount(area);
+  host.scheduler.flush();
+  const type = (value: string) => {
+    host.renderer.emit({
+      type: "text-selection",
+      id: area.id,
+      selection: { start: value.length, end: value.length, direction: "none" },
+    });
+    host.renderer.emit({ type: "input", id: area.id, value });
+    host.scheduler.flush();
+  };
+  try {
+    type("hi @ad");
+    expect(host.environment.mountedRoots).toBe(2);
+    type("hi @adx");
+    expect(host.environment.mountedRoots).toBe(1);
+    area.completionTrigger("#");
+    type("hi @ad");
+    expect(host.environment.mountedRoots).toBe(1);
+    type("hi #gr");
+    expect(host.environment.mountedRoots).toBe(2);
+  } finally {
+    host.environment.dispose();
+  }
 });

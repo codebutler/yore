@@ -3,6 +3,8 @@
 
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
+import { signal } from "../../../std/signal.ts";
+import { Badge } from "./badge.ts";
 import type { Icon } from "./icon.ts";
 import { Segmented } from "./segmented.ts";
 import type { Widget } from "./widget.ts";
@@ -96,4 +98,32 @@ test("segmentIcons gives labelled segments their glyphs, whichever is set first"
   expect(labelsFirst.getSegmentIcons()).toEqual(icons);
   // A segment's own glyph wins.
   expect(glyphs(twin("icons").segmentIcons(["file", "file"]))).toEqual(glyphs(twin("icons")));
+});
+
+test("badges follow their texts, and the last segments sit at the end as glyphs", () => {
+  const badges = signal<readonly string[]>(["", ""]);
+  const seg = twin("strip").bindSegmentBadges(badges).endIcons(1);
+  const tabs = () =>
+    seg.childNodes
+      .map((c) => c as Widget)
+      .filter((w) => widgetKernel(w).state.semantics.role === "tab");
+  const badge = (at: number) =>
+    tabs()
+      [at]?.childNodes.map((c) => c as Widget)
+      .find((w) => w instanceof Badge);
+  expect(tabs().map((t) => t.childNodes.length)).toEqual([2, 1]);
+  expect(widgetKernel(tabs()[1] as Widget).state.semantics.label).toBe("Icons");
+  expect(tabs().map((t) => widgetKernel(t).state.layout.marginLeft?.unit)).toEqual([
+    undefined,
+    "auto",
+  ]);
+  badges.set(["3", ""]);
+  expect(badge(0)?.getText()).toBe("3");
+  expect(badge(0)?.isHidden()).toBe(false);
+  expect(badge(1)?.isHidden()).toBe(true);
+  // A new text changes the badge, not the tabs.
+  const kept = tabs();
+  badges.set(["4", ""]);
+  expect(tabs()).toEqual(kept);
+  expect(badge(0)?.getText()).toBe("4");
 });

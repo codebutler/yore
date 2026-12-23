@@ -71,6 +71,20 @@ export const Segmented = defineClass("Segmented", {
         reads: t.list(t.string),
       },
     ),
+    segmentBadges: prop(
+      t.list(t.string),
+      'What the badge after each segment\'s label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").',
+      {
+        wren: { get: "return this.getSegmentBadges()", set: "this.segmentBadges(value)" },
+        bind: "bindSegmentBadges",
+        reads: t.list(t.string),
+      },
+    ),
+    endIcons: prop(
+      t.num,
+      'How many segments, counted from the last, sit at a tab strip\'s far end as their glyphs alone (each one\'s label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").',
+      { wren: { get: "return this.getEndIcons()", set: "this.endIcons(value)" }, reads: t.num },
+    ),
     empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -111,6 +125,29 @@ export const Segmented = defineClass("Segmented", {
       { fluent: true, nowait: true },
     ),
     getSegmentIcons: method({}, t.list(t.string), "The glyphs given with `segmentIcons`."),
+    segmentBadges: method(
+      { texts: t.list(t.string) },
+      t.void,
+      'What the badge after each segment\'s label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    getSegmentBadges: method({}, t.list(t.string), "What the segments' badges say."),
+    bindSegmentBadges: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "`segmentBadges()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "segmentBadges", signal) {|v| this.segmentBadges(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    endIcons: method(
+      { count: t.num },
+      t.void,
+      'How many segments, counted from the last, sit at a tab strip\'s far end as their glyphs alone (each one\'s label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    getEndIcons: method({}, t.num, "How many segments sit at the strip's far end as glyphs."),
     empty: method(
       { text: t.string },
       t.void,

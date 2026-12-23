@@ -60,6 +60,17 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
         const r = o.getSegmentIcons();
         return [...r];
       },
+      segmentBadges: (a, _c) => {
+        o.segmentBadges([...a.texts]);
+      },
+      getSegmentBadges: (_a, _c) => {
+        const r = o.getSegmentBadges();
+        return [...r];
+      },
+      endIcons: (a, _c) => {
+        o.endIcons(a.count);
+      },
+      getEndIcons: (_a, _c) => o.getEndIcons(),
       empty: (a, _c) => {
         o.empty(a.text);
       },

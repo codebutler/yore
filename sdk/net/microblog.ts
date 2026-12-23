@@ -317,7 +317,7 @@ function desktopCore() {
     storage: databaseStorage(programDatabase("chirp"), listFiles),
     relays: {
       publish: (event, program) => publish(event, program ? { program } : {}),
-      query,
+      query: (filters, mustAnswer = false) => query(filters, { mustAnswer }),
       subscribe,
       upload: async (bytes, mime, program) =>
         (await blossomUpload(bytes, { mime, sourceApp: "chirp", ...(program ? { program } : {}) }))
@@ -328,7 +328,10 @@ function desktopCore() {
       sendMessage: async (pubkey, text, program) => {
         await sendDm(pubkey, text, program ? { program } : {});
       },
-      watchMessages: watchDms,
+      watchMessages: (fn) =>
+        watchDms((message) => {
+          fn(message.from);
+        }),
     },
     identity: async () => {
       const id = await publicIdentity();

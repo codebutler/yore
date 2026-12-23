@@ -184,6 +184,10 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentIcons` (Wren) — `segmentIcons as List(of String)`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
 - `segmentIcons=(_)` (Wren) — `segmentIcons=(value as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
+- `segmentBadges` (Wren) — `segmentBadges as List(of String)`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `segmentBadges=(_)` (Wren) — `segmentBadges=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `endIcons` (Wren) — `endIcons as Num`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
+- `endIcons=(_)` (Wren) — `endIcons=(value as Num)`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
@@ -194,6 +198,11 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `segmentIcons(_)` → `gui/bars.Segmented.segmentIcons` — `segmentIcons(names as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
 - `getSegmentIcons()` → `gui/bars.Segmented.getSegmentIcons` — `getSegmentIcons() as List(of String)`. The glyphs given with `segmentIcons`.
+- `segmentBadges(_)` → `gui/bars.Segmented.segmentBadges` — `segmentBadges(texts as List(of String))`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `getSegmentBadges()` → `gui/bars.Segmented.getSegmentBadges` — `getSegmentBadges() as List(of String)`. What the segments' badges say.
+- `bindSegmentBadges(_)` (Wren) — `bindSegmentBadges(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `segmentBadges()` that follows a signal.
+- `endIcons(_)` → `gui/bars.Segmented.endIcons` — `endIcons(count as Num)`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
+- `getEndIcons()` → `gui/bars.Segmented.getEndIcons` — `getEndIcons() as Num`. How many segments sit at the strip's far end as glyphs.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
 - `getEmpty()` → `gui/bars.Segmented.getEmpty` — `getEmpty() as String`. The note shown while it has no segments.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no segments (see `empty`).
@@ -4946,6 +4955,10 @@ A text field for several lines.
 - `rows=(_)` (Wren) — `rows=(value as Num or Null)`. Sets how many lines tall the area is.
 - `autoGrow` (Wren) — `autoGrow as Num or Null`. Grows the area with its text, up to maxRows lines.
 - `autoGrow=(_)` (Wren) — `autoGrow=(value as Num)`. Grows the area with its text, up to maxRows lines.
+- `completions` (Wren) — `completions as List(of String)`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `completions=(_)` (Wren) — `completions=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `completionTrigger` (Wren) — `completionTrigger as String`. The character that starts a completion ("@" for people, "#" for tags).
+- `completionTrigger=(_)` (Wren) — `completionTrigger=(value as String)`. The character that starts a completion ("@" for people, "#" for tags).
 - `resizable` (Wren) — `resizable as "both" or "horizontal" or "vertical" or "none" or Null`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable=(_)` (Wren) — `resizable=(value as "both" or "horizontal" or "vertical" or "none" or Null)`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `ruledNote()` → `gui/toolkit.TextArea.ruledNote` — `ruledNote()`. Draws ruled lines behind the text, like a note pad.
@@ -4955,6 +4968,11 @@ A text field for several lines.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows as Num)`. Grows the area with its text, up to maxRows lines.
 - `getAutoGrow()` → `gui/toolkit.TextArea.getAutoGrow` — `getAutoGrow() as Num or Null`. How many lines the area grows to with its text, or null where it does not grow.
+- `completions(_)` → `gui/toolkit.TextArea.completions` — `completions(words as List(of String))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `getCompletions()` → `gui/toolkit.TextArea.getCompletions` — `getCompletions() as List(of String)`. The words offered as completions.
+- `bindCompletions(_)` (Wren) — `bindCompletions(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `completions()` that follows a signal.
+- `completionTrigger(_)` → `gui/toolkit.TextArea.completionTrigger` — `completionTrigger(character as String)`. The character that starts a completion ("@" for people, "#" for tags).
+- `getCompletionTrigger()` → `gui/toolkit.TextArea.getCompletionTrigger` — `getCompletionTrigger() as String`. The character that starts a completion.
 - `resizable()` → `gui/toolkit.TextArea.resizable` — `resizable()`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode as "both" or "horizontal" or "vertical" or "none")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `getResizable()` → `gui/toolkit.TextArea.getResizable` — `getResizable() as "both" or "horizontal" or "vertical" or "none" or Null`. Which way the user can resize the area, or null where it never said.
@@ -9463,6 +9481,7 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static account()` → `system/nostr.Nostr.account` — `account() as NostrAccount`. The user's Nostr account: public key, npub, and whether the network is the in-memory one.
 - `static publish(_)` → `system/nostr.Nostr.publish` — `publish(event as NostrEvent) as NostrNote`. Signs `event` as the user and publishes it to their relays; returns it as published.
 - `static query(_)` → `system/nostr.Nostr.query` — `query(filters as List(of NostrFilter)) as List(of NostrNote)`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
+- `static query(_,_)` → `system/nostr.Nostr.query` — `query(filters as List(of NostrFilter), options as NostrQueryOptions) as List(of NostrNote)`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
 - `static subscribe(_,_)` → `system/nostr.Nostr.subscribe` — `subscribe(filters as List(of NostrFilter), fn as Fn(NostrNote)) as NostrSubscription`. Calls `fn` with each event matching any of `filters`: the stored ones, then new ones as they arrive.
 - `static sendDm(_,_)` → `system/nostr.Nostr.sendDm` — `sendDm(to as String, text as String) as DirectMessage`. Sends `text` to `to` (a public key) as a direct message from the user.
 - `static directMessages()` → `system/nostr.Nostr.directMessages` — `directMessages() as List(of DirectMessage)`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.

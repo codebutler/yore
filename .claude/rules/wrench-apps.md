@@ -124,8 +124,7 @@ the goal; Load mostly wires what rows cannot say.
   stand-in Box, then moved there from Load with `ToolbarItem.new(id,
   label).content(control)` and `addToolbarItem`, and the stand-in hidden.
 - **A designed SplitView has only its Position row**: no persist key, so
-  the divider is not remembered, and no pane minimums. A designed window
-  has no minimum size either (Disk Usage's native 560×340 is gone).
+  the divider is not remembered, and no pane minimums.
 - **An Input's kind has no designer row**: Wren's `type` is every
   object's class, so `Input.type` cannot be a row, and a row cannot take
   another Wren name (`@wren-name`): the designer calls the setter and reader

@@ -73,6 +73,7 @@ export const Nostr = defineService("Nostr", {
             "NostrFilter",
           ),
         ),
+        options: t.optional(t.record({ mustAnswer: t.optional(t.bool) }, "NostrQueryOptions")),
       },
       t.list(t.value(NostrNote)),
       "The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).",

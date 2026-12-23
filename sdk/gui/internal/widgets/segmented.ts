@@ -8,6 +8,7 @@ import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
+import { Badge } from "./badge.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Button, setButtonRecipe } from "./button.ts";
 import { Icon } from "./icon.ts";
@@ -132,6 +133,12 @@ export class Segmented<T extends string = string> extends Widget {
   #options: readonly SegmentedOption<T>[] = [];
   /** The glyphs given apart from the segments (`segmentIcons`). */
   #icons: readonly string[] = [];
+  /** What each segment's badge says, in their order (`segmentBadges`). */
+  readonly #badges = signal<readonly string[]>([]);
+  /** Whether badges were ever given: only then do the tabs carry them. */
+  #badged = false;
+  /** How many of the last segments are glyphs at the strip's far end. */
+  #endIcons = 0;
   #buttons: Button[] = [];
   #strip: TabStripFill<T> | null = null;
   #compact = false;
@@ -231,12 +238,28 @@ export class Segmented<T extends string = string> extends Widget {
   }
 
   /** The segments as drawn: one with no glyph of its own has its
-   *  `segmentIcons` one. */
+   *  `segmentIcons` one, and a strip's tabs their badges and places. */
   #drawn(options: readonly SegmentedOption<T>[]): readonly SegmentedOption<T>[] {
+    const strip = this.#strip !== null || this.#variant === "strip" || this.#variant === "subtle";
+    const firstEnd = options.length - this.#endIcons;
     return options.map((option, index) => {
       const icon = option.icon ?? this.#icons[index];
-      return icon ? { ...option, icon } : option;
+      const atEnd = strip && index >= firstEnd;
+      return {
+        ...option,
+        ...(icon ? { icon } : {}),
+        // Only the first of them is pushed away: the rest follow it.
+        ...(atEnd && index === Math.max(0, firstEnd) ? { end: true } : {}),
+        ...(atEnd && icon ? { iconOnly: true } : {}),
+        ...(strip && this.#badged && !option.trailing ? { trailing: this.#badge(index) } : {}),
+      };
     });
+  }
+
+  /** Segment `index`'s badge: hidden while it says nothing. */
+  #badge(index: number): Badge {
+    const text = { get: () => this.#badges.get()[index] ?? "" };
+    return new Badge().bindText(text).bindVisible({ get: () => text.get() !== "" });
   }
 
   #report(value: T): void {
@@ -336,6 +359,50 @@ export class Segmented<T extends string = string> extends Widget {
   /** The glyphs given with `segmentIcons`. */
   getSegmentIcons(): readonly string[] {
     return this.#icons;
+  }
+
+  /**
+   * What the badge after each segment's label says, in their order ("" shows
+   * none): how many things are new behind a tab. For a tab strip ("strip"
+   * or "subtle").
+   *
+   * @wren-design label=Segment_Badges
+   */
+  segmentBadges(texts: readonly string[]): this {
+    this.#badges.set([...texts]);
+    if (!this.#badged && texts.some((text) => text !== "")) {
+      this.#badged = true;
+      this.#build(this.#options);
+    }
+    return this;
+  }
+
+  /** What the segments' badges say. */
+  getSegmentBadges(): readonly string[] {
+    return this.#badges.get();
+  }
+
+  /** `segmentBadges()` that follows a signal. */
+  bindSegmentBadges(texts: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.segmentBadges(texts.get())));
+  }
+
+  /**
+   * How many segments, counted from the last, sit at a tab strip's far end
+   * as their glyphs alone (each one's label is its tooltip), such as Find.
+   * For a tab strip ("strip" or "subtle").
+   *
+   * @wren-design label=End_Icons
+   */
+  endIcons(count: number): this {
+    this.#endIcons = Math.max(0, Math.floor(count));
+    this.#build(this.#options);
+    return this;
+  }
+
+  /** How many segments sit at the strip's far end as glyphs. */
+  getEndIcons(): number {
+    return this.#endIcons;
   }
 
   /**

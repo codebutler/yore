@@ -99,6 +99,8 @@ describe("blankForm / parse / serialize", () => {
       text: "Window1",
       width: 480,
       height: 320,
+      minWidth: 0,
+      minHeight: 0,
       resizable: true,
       titlebar: true,
       closable: true,
@@ -342,6 +344,16 @@ describe("blankForm / parse / serialize", () => {
     expect(parseForm(written).form.backColor).toBe("#336699/#88aadd");
     const slash = parseForm(writeYaml({ window: { backColor: "#336699/#88aadd" }, controls: [] }));
     expect(slash.form.backColor).toBeNull();
+  });
+
+  test("a smallest size is kept, written only when set, and never negative", () => {
+    let doc = blankForm();
+    expect(serializeForm(doc)).not.toContain("minWidth");
+    doc = setFormProp(doc, "minWidth", 400.4);
+    doc = setFormProp(doc, "minHeight", -5);
+    expect(doc.form).toMatchObject({ minWidth: 400, minHeight: 0 });
+    expect(serializeForm(doc)).toContain("minWidth: 400");
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
   });
 
   test("the window switches default on; a bad start position is Center", () => {

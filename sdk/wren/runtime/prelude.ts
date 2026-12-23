@@ -638,6 +638,9 @@ export interface PreludeForm {
     readonly flags: WindowFrameFlags;
     readonly allowDrop: boolean;
     readonly remember: boolean;
+    /** The smallest client area, px (0: no limit of the window's own). */
+    readonly minWidth?: number;
+    readonly minHeight?: number;
   };
 }
 
@@ -689,6 +692,8 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
               flags: formFrameFlags(f.doc.form),
               allowDrop: f.doc.form.allowDrop,
               remember: f.doc.form.startPosition === "remember",
+              minWidth: f.doc.form.minWidth,
+              minHeight: f.doc.form.minHeight,
             },
           }),
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
@@ -873,6 +878,14 @@ class WrenchWindows_ {
     var chrome = WrenchChrome_.of_(docId)
     form.startPosition("center")
     form.setBodySize(chrome["width"], chrome["height"])
+    if (chrome["minWidth"] > 0 || chrome["minHeight"] > 0) {
+      form.appearance({"contentSizeLimits": {
+        "minWidth": chrome["minWidth"],
+        "minHeight": chrome["minHeight"],
+        "maxWidth": 0,
+        "maxHeight": 0
+      }})
+    }
     if (chrome["allowDrop"]) form.allowDrop(true)
     // A key held when another window is clicked, or the page loses the
     // keyboard, is released there: the window hears its KeyUp now, not never.
@@ -1586,6 +1599,8 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       flags: {},
       allowDrop: false,
       remember: false,
+      minWidth: 0,
+      minHeight: 0,
     };
     return wrenLiteral({
       frame: { label: chrome.label, ...chrome.flags },
@@ -1593,6 +1608,8 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       height: f.frame?.height ?? 300,
       allowDrop: chrome.allowDrop,
       remember: chrome.remember,
+      minWidth: chrome.minWidth ?? 0,
+      minHeight: chrome.minHeight ?? 0,
       layerKeys: !!f.formWires?.KeyDown || !!f.formWires?.KeyUp,
       layerBackground: f.frame?.backColor ?? null,
     });

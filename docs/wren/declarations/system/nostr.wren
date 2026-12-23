@@ -23,6 +23,10 @@ record NostrFilter {
   search as String or Null
 }
 
+record NostrQueryOptions {
+  mustAnswer as Bool or Null
+}
+
 record UploadOptions {
   mime as String or Null
   servers as List(of String) or Null
@@ -49,6 +53,10 @@ class Nostr {
   // The stored events matching any of `filters`, from the user's relays (it
   // waits a few seconds at most).
   static query(filters as List(of NostrFilter)) as List(of NostrNote)
+
+  // The stored events matching any of `filters`, from the user's relays (it
+  // waits a few seconds at most).
+  static query(filters as List(of NostrFilter), options as NostrQueryOptions) as List(of NostrNote)
 
   // Calls `fn` with each event matching any of `filters`: the stored ones,
   // then new ones as they arrive.

@@ -118,6 +118,10 @@ export interface WindowSpec {
   /** Client area, px. */
   readonly width: number;
   readonly height: number;
+  /** The smallest client area the user can make the window, px; 0 = no limit
+   *  of its own (the window system's). */
+  readonly minWidth: number;
+  readonly minHeight: number;
   /** The run window's frame switches (form-chrome.ts maps them; the designer
    *  draws the same frame around the window). Without a titlebar the others do
    *  nothing, and only a resizable window can be maximized. */
@@ -1281,6 +1285,10 @@ export function setFormProp<K extends FormPropKey>(
     const n = Math.round(Number(value));
     next = Math.max(floor, Number.isFinite(n) ? n : floor) as WindowSpec[K];
   }
+  if (key === "minWidth" || key === "minHeight") {
+    const n = Math.round(Number(value));
+    next = (n > 0 ? n : 0) as WindowSpec[K];
+  }
   if (doc.form[key] === next) return doc;
   const form = { ...doc.form, [key]: next };
   if (key !== "width" && key !== "height") return { ...doc, form };
@@ -1539,6 +1547,8 @@ function colorYaml(value: PropValue): YamlValue {
 
 /** The form's properties that have a blank-form default, in file order. */
 const FORM_SWITCHES = [
+  "minWidth",
+  "minHeight",
   "resizable",
   "titlebar",
   "closable",

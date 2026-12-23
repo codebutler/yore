@@ -129,6 +129,84 @@ test("a list this desktop has not heard yet is taken in before it is changed", a
   expect(d.core.profile(EVE).muted).toBe(true);
 });
 
+test("with no answer from the relays, a list they have is not replaced", async () => {
+  const list = ["p", GRACE];
+  const d = await desktop(
+    {},
+    (as) => {
+      as(ME).publish({ kind: NIP.CONTACTS, tags: [list] });
+    },
+    (relays) => ({
+      ...relays,
+      subscribe: () => Promise.resolve({ cancel: () => {} }),
+      query: (filters, mustAnswer) =>
+        mustAnswer ? Promise.reject(new Error("no answer")) : relays.query(filters),
+    }),
+  );
+  let refused = "";
+  await d.core.setFollowing(EVE, true).catch((error: unknown) => {
+    refused = String(error);
+  });
+  expect(refused).toContain("no answer");
+  expect(people(d.mine, NIP.CONTACTS)).toEqual([list]);
+  expect(d.core.profile(EVE).following).toBe(false);
+});
+
+test("relays that never had the list get the one kept here", async () => {
+  const storage = memoryStorage();
+  const first = await desktop({ storage });
+  await first.core.setFollowing(GRACE, true);
+  await first.quiet();
+  const moved = await desktop({ storage });
+  await moved.core.setFollowing(EVE, true);
+  expect(people(moved.mine, NIP.CONTACTS)).toEqual([
+    ["p", GRACE],
+    ["p", EVE],
+  ]);
+});
+
+test("a list that could not be read here is taken from the relays again", async () => {
+  const storage = memoryStorage();
+  await storage.setMeta("contactsAt", NOW + 5000);
+  const d = await desktop({ storage }, (as) => {
+    as(ME).publish({ kind: NIP.CONTACTS, tags: [["p", EVE]] });
+  });
+  await d.core.setFollowing(GRACE, true);
+  expect(people(d.mine, NIP.CONTACTS)).toEqual([
+    ["p", EVE],
+    ["p", GRACE],
+  ]);
+});
+
+test("a note dated far ahead is not taken, so it hides nothing", async () => {
+  const d = await desktop();
+  const ahead = Math.floor(NOW / 1000) + 10 * 365 * 86_400;
+  d.as(EVE).publish({ ...buildTextNote({ text: "@ada 2033", mentions: [ME] }), createdAt: ahead });
+  await d.quiet();
+  expect(d.core.mentions()).toEqual([]);
+  d.as(GRACE).publish(buildTextNote({ text: "@ada hi", mentions: [ME] }));
+  await d.quiet();
+  await d.core.markMentionsRead();
+  d.as(GRACE).publish(buildTextNote({ text: "@ada again", mentions: [ME] }));
+  await d.quiet();
+  expect(d.core.unread()).toBe(1);
+});
+
+test("a blocked person is nowhere: reposts, messages, what was kept", async () => {
+  const d = await desktop();
+  const note = d.as(EVE).publish(buildTextNote({ text: "bad" }));
+  d.as(GRACE).publish({ kind: NIP.REPOST, content: "", tags: [["e", note.id]] });
+  d.as(EVE).sendMessage(ME, "psst");
+  await d.quiet();
+  expect(d.core.feed("network", "")).toHaveLength(2);
+  await d.core.setMuted(EVE, true);
+  expect(d.core.feed("network", "")).toEqual([]);
+  await d.core.setBlocked(EVE, true);
+  expect(d.core.note(note.id)).toBeNull();
+  expect(await d.core.messages("")).toEqual([]);
+  expect((await d.storage.seen(10)).map((e) => e.author)).toEqual([GRACE]);
+});
+
 test("a change is dated after the list it replaces, within one second too", async () => {
   const d = await desktop();
   await d.core.setFollowing(GRACE, true);

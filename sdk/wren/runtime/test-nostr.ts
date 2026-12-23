@@ -60,7 +60,8 @@ export interface TestNostrAccount {
   /** This account's messages, with one other when `pubkey` says who; newest first. */
   messages(pubkey: string): DirectMessage[];
   sendMessage(to: string, text: string): DirectMessage;
-  watchMessages(fn: () => void): () => void;
+  /** Runs `fn` with who sent each message this account is part of. */
+  watchMessages(fn: (from: string) => void): () => void;
 }
 
 /** One in-memory Nostr network, as the account `pubkey`. */
@@ -148,7 +149,7 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
     },
     watchMessages(fn) {
       const watch = (m: DirectMessage) => {
-        if (m.from === account || m.to === account) fn();
+        if (m.from === account || m.to === account) fn(m.from);
       };
       dmWatches.add(watch);
       return () => {

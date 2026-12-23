@@ -78,6 +78,9 @@ know that: it asks `sdk/system/language-models.ts`, whose host here is
   (`$XDG_RUNTIME_DIR/yore/models/`), on no network;
 - ends with Butler, however Butler ends (`yore-keep`), and after ten minutes in
   which nobody asked it anything;
+- is shut in, since a model is a stranger's file: it opens that file and the
+  system's own programs, to read, and calls nobody, on this computer or another. A
+  kernel without Landlock shuts the calls only;
 - runs in a scope with a memory limit and is the first the kernel ends when the
   computer runs out. A model that would leave the computer less than 1.5 GB is
   listed as too large, and one there is no room for now is not started;

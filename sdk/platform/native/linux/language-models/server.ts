@@ -1,6 +1,7 @@
 // llama.cpp's server as a program of this app's own: it holds one model, and
 // answers on a socket in a folder only the user can enter. It ends with the
-// app, however that ends (yore-keep), and may take only so much memory.
+// app, however that ends, and is shut in: a model is a stranger's file
+// (yore-keep). It may take only so much memory.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -115,6 +116,7 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   const socket = join(folder, `${randomBytes(6).toString("hex")}.sock`);
   let program = join(lib, "yore-keep");
   let args = [
+    ...["--read", model, "--socket", folder],
     join(lib, "llama/llama-server"),
     ...serverArguments({ socket, model, contextTokens, cores: availableParallelism() }),
   ];

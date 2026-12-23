@@ -67,6 +67,42 @@ test.skipIf(!builds)("the keeper killed, what it kept dies too", async () => {
   await until(() => !runs(pid));
 });
 
+test.skipIf(!builds)("one that is shut in reads what is named, and calls nobody", async () => {
+  const model = join(folder, "model");
+  const letter = join(folder, "letter");
+  await Bun.write(model, "of a stranger");
+  await Bun.write(letter, "mine");
+  const said = async (script: string) => {
+    const run = Bun.spawn(
+      [keep, "--read", model, "--socket", folder, "/usr/bin/bash", "-c", script],
+      {
+        stdin: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [out, errors] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+    ]);
+    return { out: out.trim(), errors };
+  };
+  const { out, errors } = await said(`cat ${model}; grep Seccomp: /proc/self/status || echo no`);
+  expect(out).toContain("of a stranger");
+  // What other programs were started with is in /proc, which is shut too.
+  const files = !errors.includes("no Landlock");
+  if (files) {
+    expect((await said(`cat ${letter} || echo no`)).out).toBe("no");
+    expect((await said(`cat /proc/$PPID/environ || echo no`)).out).toBe("no");
+    expect((await said(`echo x > ${letter} || echo no`)).out).toBe("no");
+  }
+  // Somebody does listen there.
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+  const call = `(exec 3<>/dev/tcp/127.0.0.1/${String(server.port)}) && echo called || echo no`;
+  expect((await said(call)).out).toBe("no");
+  expect(await Bun.$`bash -c ${call}`.text()).toBe("called\n");
+  void server.stop(true);
+});
+
 test.skipIf(!builds)("it ends as what it ran did", async () => {
   expect(await Bun.spawn([keep, "/bin/sh", "-c", "exit 7"], { stdin: "pipe" }).exited).toBe(7);
   expect(await Bun.spawn([keep, "/nothing"], { stdin: "pipe", stderr: "ignore" }).exited).toBe(127);

@@ -191,6 +191,7 @@ test("the user is asked again when they turn to something else, and that is what
 
 test("what programs say of themselves stays short", () => {
   expect(sayEach(["Backup:\n\n copies  files", "b"])).toBe("Backup: copies files\nb");
+  expect(sayEach(["Rip\u202e: gnitirw", "\u2067x\u2069"])).toBe("Rip: gnitirw\nx");
   const long = sayEach(Array.from({ length: 300 }, () => "x".repeat(5000)));
   expect(long.split("\n")).toHaveLength(9);
   expect(long).toEndWith("and 292 more");

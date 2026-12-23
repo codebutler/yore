@@ -6,11 +6,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import {
-  startEngine,
-  type EnginePicture,
-  type EngineProcess,
-} from "../../sdk/platform/native/linux/engine/process.ts";
+import type {
+  EnginePicture,
+  EngineProcess,
+} from "../../sdk/platform/native/linux/engine/contract.ts";
+import { startEngine } from "../../sdk/platform/native/linux/engine/process.ts";
 
 const [engines = "", out = ""] = process.argv.slice(2);
 if (out) mkdirSync(out, { recursive: true });

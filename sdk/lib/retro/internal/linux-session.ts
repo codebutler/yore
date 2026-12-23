@@ -3,7 +3,7 @@
 // where RetroArch and the browser's cores have them, a folder for each core;
 // saved states are files beside them.
 import type { Canvas } from "../../../gui/toolkit.ts";
-import { startEngine } from "../../../platform/native/linux/engine/process.ts";
+import type { StartEngine } from "../../../platform/native/linux/engine/contract.ts";
 import type { OptionalPackageName } from "../../../platform/optional-packages.ts";
 import * as vfs from "../../../system/files.ts";
 import { showEngine } from "../../internal/engine-view.ts";
@@ -61,6 +61,7 @@ async function read(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
 
 /** Where things are on this computer. */
 export interface RetroPlaces {
+  readonly start: StartEngine;
   /** The engines' programs. */
   readonly engines: string;
   /** What some consoles need of their own (a disk drive's ROM), which the
@@ -103,7 +104,7 @@ async function start(
 
   const view = showEngine(
     canvas,
-    startEngine,
+    places.start,
     {
       program: `${places.engines}/libretro`,
       words: [`/usr/lib/libretro/${core.file}_libretro.so`, launch.fileName, places.system],

@@ -9,7 +9,8 @@ import type {
   EnginePad,
   EnginePicture,
   EngineProcess,
-} from "../../platform/native/linux/engine/process.ts";
+  StartEngine,
+} from "../../platform/native/linux/engine/contract.ts";
 import { gamepadSnapshots } from "../../platform/gamepads.ts";
 import { createPcmStream, type PcmStream } from "../engine-worker.ts";
 
@@ -70,7 +71,7 @@ export function enginePads(held: number): EnginePad[] {
 
 export function showEngine(
   canvas: Canvas,
-  start: (launch: EngineLaunch) => EngineProcess,
+  start: StartEngine,
   launch: Omit<EngineLaunch, "ready" | "picture" | "sound" | "ended">,
   /** It ended without being told to, once it ran. */
   onFailure: (message: string) => void,

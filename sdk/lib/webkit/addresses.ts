@@ -122,6 +122,10 @@ export async function answerAddress(
     body: request.body,
   };
   if (asked.path.startsWith(WEB_ASSET_ROOT)) return documents.serveAsset(asked.path, method);
+  // A page that is no YoreNet site has nothing of one in it, not even a frame:
+  // the site would learn who visits that page, and the user would not know.
+  if (at.protocol === "yore:" && !request.next && !/^yore:/i.test(request.page))
+    return text(403, "Forbidden");
   // What is posted is signed as the user, so only the site itself may.
   if (method === "POST" && !fromItsOwnSite(request, at)) return text(403, "Forbidden");
   if (at.protocol === `${FILE_SCHEME}:`) {

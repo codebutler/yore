@@ -215,6 +215,10 @@ export interface WebRequest {
   readonly method: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array;
+  /** The address of the page that is there, "" for none. */
+  readonly page: string;
+  /** It is for the next page itself, not for something in the one there. */
+  readonly next: boolean;
 }
 
 export interface WebAnswer {
@@ -537,12 +541,19 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
     send(Command.Respond, 0, [number, answer.status, head.length], whole);
   }
 
-  function request(number: number, bytes: Uint8Array, bodyAt: number): void {
-    const [address = "", method = "GET", headers = ""] = decoder
+  function request(number: number, bytes: Uint8Array, bodyAt: number, next: boolean): void {
+    const [address = "", method = "GET", headers = "", page = ""] = decoder
       .decode(bytes.subarray(0, bodyAt))
       .split("\0");
     options
-      .request({ address, method, headers: headersOf(headers), body: bytes.slice(bodyAt) })
+      .request({
+        address,
+        method,
+        headers: headersOf(headers),
+        body: bytes.slice(bodyAt),
+        page,
+        next,
+      })
       .catch((error: unknown): WebAnswer => {
         console.error("[web] an address was not answered:", error);
         return { status: 500, headers: { "content-type": "text/plain" }, body: "It failed." };
@@ -559,7 +570,7 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
     const [kind = 0, id = 0] = values;
     const bytes = room.subarray(0, length);
     if (kind === REQUEST) {
-      request(n(0), bytes, n(1));
+      request(n(0), bytes, n(1), n(2) === 1);
       return;
     }
     const fields = length ? decoder.decode(bytes.subarray(0, length - 1)).split("\0") : [];

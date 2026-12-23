@@ -34,9 +34,16 @@ const documents: WebDocumentHost = {
   rewriteLinks: (html) => html,
   serveAsset: (path) => Promise.resolve({ status: 200, body: `asset ${path}` }),
 };
-const ask = (address: string, method = "GET", headers: Record<string, string> = {}) =>
-  answerAddress({ address, method, headers, body: new Uint8Array() }, documents, (path) =>
-    Promise.resolve(new TextEncoder().encode(`file ${path}`)),
+const ask = (
+  address: string,
+  method = "GET",
+  headers: Record<string, string> = {},
+  { page = `yore://${KEY}/`, next = false } = {},
+) =>
+  answerAddress(
+    { address, method, headers, body: new Uint8Array(), page, next },
+    documents,
+    (path) => Promise.resolve(new TextEncoder().encode(`file ${path}`)),
   );
 
 test("a page's fonts are answered, and other methods refused", async () => {
@@ -86,4 +93,22 @@ test("an address of this computer's files is known however it is written", () =>
     expect(leadsToFiles(address)).toBe(true);
   for (const address of ["https://a.test/file:", `yore://${KEY}/`, "about:blank"])
     expect(leadsToFiles(address)).toBe(false);
+});
+
+test("a page that is no site's has nothing of one in it", async () => {
+  const pixel = `yore://${KEY}/pixel?visitor=1`;
+  for (const page of [
+    "https://evil.test/",
+    "https://a.test/yore:",
+    "yore-file://local/x",
+    "about:blank",
+    "",
+  ]) {
+    expect([page, (await ask(pixel, "GET", {}, { page })).status]).toEqual([page, 403]);
+    // The page the user goes to is another matter.
+    expect((await ask(pixel, "GET", {}, { page, next: true })).status).not.toBe(403);
+  }
+  // A site may have another's in it.
+  const page = `yore://${"cd".repeat(32)}/`;
+  expect((await ask(pixel, "GET", {}, { page })).status).not.toBe(403);
 });

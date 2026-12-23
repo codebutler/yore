@@ -36,7 +36,8 @@ enum Event {
   EV_TEXT_INPUT,    // n0: typing goes somewhere, n1: enum WPEInputPurpose, n2..n5: the caret
   EV_COPIED,        // text put on the clipboard
   EV_EVALUATED,     // the result or why not; n0: the request's number, n1: it worked
-  EV_REQUEST,       // address, method, headers, then the body; n0: the request's number, n1: bytes before the body
+  EV_REQUEST,       // address, method, headers, the address of the page that is there, then the body;
+                    // n0: the request's number, n1: bytes before the body, n2: it is for the next page itself
   EV_DOWNLOADED,    // path, why not
   EV_GONE,          // the page's process ended; n0: enum WebKitWebProcessTerminationReason
   EV_FULLSCREEN,    // n0: an element covers the page
@@ -110,6 +111,7 @@ typedef struct {
   bool leaving;    // a page was asked for and has not come yet
   guint location;  // the idle call that tells a new address
   char *at;        // the address of the page that is there
+  char *going;     // where the app or the user sent it, until it is there
 } Page;
 
 /// A picture not shown yet, by page, and what changed since the one before.
@@ -657,9 +659,7 @@ static gboolean tell_location(gpointer data) {
   m->n[1] = webkit_web_view_can_go_forward(page->web);
   m->n[2] = g_list_length(behind);
   g_list_free(behind);
-  g_free(page->at);
-  page->at = g_strdup(webkit_web_view_get_uri(page->web));
-  field(m, page->at);
+  field(m, webkit_web_view_get_uri(page->web));
   emit(m);
   return G_SOURCE_REMOVE;
 }
@@ -683,7 +683,12 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   m->n[0] = event;
   field(m, webkit_web_view_get_uri(web));
   page->leaving = event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED;
-  if (event == WEBKIT_LOAD_COMMITTED) tell_location(page);
+  if (event == WEBKIT_LOAD_COMMITTED) {
+    g_free(page->at);
+    page->at = g_strdup(webkit_web_view_get_uri(web));
+    g_clear_pointer(&page->going, g_free);
+    tell_location(page);
+  }
   emit(m);
 }
 
@@ -742,7 +747,9 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
   WebKitWebView *opened = g_object_ref_sink(
       g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", web, "settings", settings, NULL));
   uint32_t id = next_opened++;
-  page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
+  Page *next = page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
+  // Pages open one only when the user presses something.
+  next->going = g_strdup(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action)));
   tell_new_window(page, action, id);
   return opened;
 }
@@ -789,6 +796,35 @@ static bool own(const char *address) {
   return found;
 }
 
+/// Whether an address is of this computer's files.
+static bool of_files(const char *address) {
+  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
+  bool found = scheme && webkit_security_manager_uri_scheme_is_local(
+                             webkit_web_context_get_security_manager(context), scheme);
+  g_free(scheme);
+  return found;
+}
+
+/// Whether the app or the user sent the page to `address`.
+static bool sent_to(Page *page, const char *address) {
+  size_t length = address ? strcspn(address, "#") : 0;
+  return length && page->going && strcspn(page->going, "#") == length && !strncmp(address, page->going, length);
+}
+
+static void go(Page *page, const char *address) {
+  webkit_web_view_load_uri(page->web, address);
+  g_free(page->going);
+  page->going = g_strdup(webkit_web_view_get_uri(page->web));
+}
+
+/// Back or forward, to a page that was there.
+static void walk(Page *page, WebKitBackForwardListItem *item) {
+  if (!item) return;
+  g_free(page->going);
+  page->going = g_strdup(webkit_back_forward_list_item_get_uri(item));
+  webkit_web_view_go_to_back_forward_list_item(page->web, item);
+}
+
 /// Whether an address is a page's, and not another program's (mailto:).
 static bool shows(const char *address) {
   static const char *const pages[] = {"http", "https", "about", "data", "blob", "javascript", NULL};
@@ -811,6 +847,20 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
       return TRUE;
     }
     WebKitNavigationType how = webkit_navigation_action_get_navigation_type(action);
+    // Only the user leaves for one of the app's own pages from another kind of
+    // page, never the page by itself. The app goes there for the user, so that
+    // on_request knows it from what a page has in it. (None of the app's own
+    // redirects: a redirect is always the web's.)
+    bool redirect = webkit_navigation_action_is_redirect(action);
+    if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->at))) {
+      webkit_policy_decision_ignore(decision);
+      if (redirect)
+        failed(page, address, "A web page sent you here by itself. Reload to go there.", false);
+      else if (webkit_navigation_action_is_user_gesture(action) && how != WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED &&
+               !(page->flags & FLAG_CONTENT) && !of_files(address))
+        go(page, address);
+      return TRUE;
+    }
     if (page->flags & FLAG_CONTENT) {
       const char *here = webkit_web_view_get_uri(web);
       const char *part = strchr(address, '#');
@@ -828,18 +878,6 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     tell_new_window(page, action, 0);
     webkit_policy_decision_ignore(decision);
     return TRUE;
-  }
-  if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
-    // A page of the web's shows none of the app's own pages in a frame, where
-    // the user could be made to press what is in them. (WebKit heeds
-    // frame-ancestors for http alone.)
-    WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
-    const char *address = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
-    if (!webkit_response_policy_decision_is_main_frame_main_resource(response) && own(address) &&
-        !alike(address, page->at)) {
-      webkit_policy_decision_ignore(decision);
-      return TRUE;
-    }
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE &&
       !webkit_response_policy_decision_is_mime_type_supported(WEBKIT_RESPONSE_POLICY_DECISION(decision))) {
@@ -956,6 +994,8 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   if (list) soup_message_headers_foreach(list, add_header, headers);
   field(m, headers->str);
   g_string_free(headers, TRUE);
+  field(m, page ? page->at : NULL);
+  m->n[2] = page && sent_to(page, webkit_uri_scheme_request_get_uri(request));
   m->n[1] = m->text->len;
   GInputStream *body = webkit_uri_scheme_request_get_http_body(request);
   guint8 part[16384];
@@ -1019,7 +1059,7 @@ static void page_free(gpointer data) {
   pthread_mutex_unlock(&lock);
   if (left) picture_done(left);
   g_object_unref(page->web);
-  g_free(page->at);
+  g_free(page->at), g_free(page->going);
   g_free(page);
 }
 
@@ -1198,14 +1238,14 @@ static void perform(const Message *m, Page *page, const char **fields) {
   if (!page) return;
   switch ((enum Command)m->kind) {
     case DO_CLOSE: g_hash_table_remove(pages, GUINT_TO_POINTER(m->view)); break;
-    case DO_LOAD: webkit_web_view_load_uri(page->web, fields[0]); break;
+    case DO_LOAD: go(page, fields[0]); break;
     case DO_RELOAD:
       if (n[0]) webkit_web_view_reload_bypass_cache(page->web);
       else webkit_web_view_reload(page->web);
       break;
     case DO_STOP: webkit_web_view_stop_loading(page->web); break;
-    case DO_BACK: webkit_web_view_go_back(page->web); break;
-    case DO_FORWARD: webkit_web_view_go_forward(page->web); break;
+    case DO_BACK: walk(page, webkit_back_forward_list_get_back_item(webkit_web_view_get_back_forward_list(page->web))); break;
+    case DO_FORWARD: walk(page, webkit_back_forward_list_get_forward_item(webkit_web_view_get_back_forward_list(page->web))); break;
     case DO_RESIZE:
       page_scale(page, n[2]);
       wpe_toplevel_resize(page->toplevel, (int)n[0], (int)n[1]);

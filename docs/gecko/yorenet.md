@@ -78,7 +78,7 @@ Set `YORE_PROBE_PEERS=1` to run the same checks with an independent publisher
 browser. This mode uses real network probes and relay discovery, checks that the
 two identities differ and the reader has no local fixture, and verifies
 GET/HEAD/POST entries in the publisher's web request log. Gecko connects to the
-publisher’s HTTP gateway, which serves its own files through SELF. Both browser processes
+reader's own HTTP gateway, which asks the publisher over YoreNet. Both browser processes
 run on the test host; this does not exercise a connection across different NATs.
 
 The probe records computed styles and screenshots. The earlier
@@ -97,8 +97,11 @@ passed; the isolated test suite passed 6,528 tests with 31 skipped.
 
 A gateway takes forms (POST) and the reserved link and form addresses only from
 its own computer and that computer's guests: it looks sites up and signs what it
-sends on as its user. A neighbor's direct request for one gets 403, so a
-`yore://` link or a form in a neighbor's page needs the visitor's own gateway.
+sends on as its user. A neighbor's direct request for one gets 403.
+
+Surf therefore visits every YoreNet site through the visitor's own gateway,
+which fetches the page over YoreNet, takes its links and signs its forms as the
+visitor. A form sent from a page of the Internet is refused.
 
 ## HTTP addresses and the socket bridge
 

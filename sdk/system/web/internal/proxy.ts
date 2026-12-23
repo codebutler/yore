@@ -40,10 +40,26 @@ import {
 // path is dynamically imported only when Host is local.<zone> — a static
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
-import { answersLocalRequest, matchLocalFileHost } from "./local-gateway-host.ts";
+import {
+  answersLocalRequest,
+  isSameLocalOrigin,
+  matchLocalFileHost,
+} from "./local-gateway-host.ts";
 import { signPost } from "../post-signature.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
+
+/** Whether a form came from the site itself or another page in Yore's own
+ *  names. A browser always says where a form came from; a program need not. */
+function isFromYorePage(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin || (host && isSameLocalOrigin(host, origin))) return true;
+  try {
+    const from = new URL(origin).hostname;
+    return listProxyDnsZones().some((zone) => from === zone || from.endsWith(`.${zone}`));
+  } catch {
+    return false;
+  }
+}
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
@@ -373,6 +389,12 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       status: 403,
       body: "This site takes a form only through the sender's own Yore computer.",
     });
+    return;
+  }
+
+  // The visitor signs the form, so a page of the Internet cannot send one.
+  if (req.method === "POST" && !isFromYorePage(req.headers.origin, effectiveHost)) {
+    await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
     return;
   }
 

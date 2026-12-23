@@ -17,6 +17,9 @@ export interface HeardPrinter {
   readonly name: string;
   /** What it is asked at, by its number: no name has to be looked up. */
   readonly uri: string;
+  /** The number that no other printer has; "" where it says none. Anybody can
+   *  say another's: it tells two printers apart that share a name by chance. */
+  readonly uuid: string;
   /** What it says of itself (`ty`, `note`, `pdl`, …). */
   readonly says: ReadonlyMap<string, string>;
 }
@@ -59,7 +62,7 @@ export function hearPrinters(
         if (printer && key.startsWith(`${type} `) && !all.has(printer.name))
           all.set(printer.name, printer);
     // One that is found again another way is no news.
-    const now = [...all.values()].map(({ name, uri }) => `${name} ${uri}`).join("\n");
+    const now = [...all.values()].map(({ name, uri, uuid }) => `${name} ${uri} ${uuid}`).join("\n");
     if (now !== told) changed([...all.values()]);
     told = now;
   };
@@ -88,6 +91,7 @@ export function hearPrinters(
           printer: {
             name,
             uri: `${type === "_ipps._tcp" ? "ipps" : "ipp"}://${host}:${String(answer[8])}/${path}`,
+            uuid: (says.get("uuid") ?? "").toLowerCase(),
             says,
           },
           // CUPS's own queues, which it offers to others, are here already.

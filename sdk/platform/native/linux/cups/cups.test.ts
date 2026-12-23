@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PrintChoice, PrintingState, PrintJob } from "../../../printing.ts";
@@ -36,6 +36,11 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** Whether the printer is switched on. */
 let isOn = true;
+/** The number it says it has. */
+let uuid = "one";
+/** How often it was asked, and what it answers instead of how it is. */
+let times = 0;
+let instead: (() => Response) | null = null;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "yore-cups-"));
   asked = [];
@@ -104,8 +109,10 @@ beforeEach(() => {
   });
   const printer = Bun.serve({
     port: 0,
-    fetch: () =>
-      answer({
+    fetch: () => {
+      times++;
+      if (instead) return instead();
+      return answer({
         printer: [
           ["text", "printer-make-and-model", "Example Laser 9"],
           ["enum", "printer-state", 3],
@@ -113,9 +120,13 @@ beforeEach(() => {
           ["keyword", "media-supported", "iso_a4_210x297mm", "iso_a5_148x210mm"],
           ["keyword", "media-ready", "iso_a5_148x210mm"],
         ],
-      }),
+      });
+    },
   });
   isOn = true;
+  uuid = "one";
+  times = 0;
+  instead = null;
   const bus = createMemoryBus();
   avahi = bus.connect();
   daemon = bus.connect();
@@ -146,7 +157,12 @@ beforeEach(() => {
             0,
             "127.0.0.1",
             printer.port ?? 0,
-            [bytes("rp=ipp/print"), bytes("ty=Example Laser 9"), bytes("pdl=image/urf")],
+            [
+              bytes("rp=ipp/print"),
+              bytes("ty=Example Laser 9"),
+              bytes("pdl=image/urf"),
+              bytes(`UUID=${uuid}`),
+            ],
             0,
           ],
         },
@@ -275,6 +291,50 @@ test("one that goes away is there, and does not answer", async () => {
   expect(why).toContain("does not answer");
 });
 
+test("another printer of the same name is not printed on", async () => {
+  const { host, until } = open({ heardWithin: 100 });
+  undo.push(host.look());
+  await until((state) => state?.found.length === 1);
+  await host.add("Study_2");
+  await host.setDefault("Study_2");
+  hears("ItemRemove");
+  uuid = "two";
+  hears("ItemNew");
+  const state = await until((now) => now?.found.length === 1);
+  expect(state?.printers[0]).toMatchObject({ state: "away", isDefault: true });
+  expect(state?.printers[0]?.trouble).toContain("Another printer with its name");
+  expect(await host.print(bytes("x"), "x", CHOICE).catch(String)).toContain("does not answer");
+  expect(asked.some(({ status }) => status === OPERATION.printJob)).toBeFalse();
+  // It can be added next to the first.
+  const id = state?.found[0]?.id ?? "";
+  expect(id).toMatch(/^Study_2_[0-9a-f]{8}$/);
+  await host.add(id);
+  expect(host.read()?.printers.map((each) => [each.id, each.state])).toEqual([
+    ["Study_2", "away"],
+    [id, "ready"],
+  ]);
+});
+
+test("what a printer answers is short, and from itself", async () => {
+  const { host, until } = open();
+  undo.push(host.look());
+  await until((state) => state?.found.length === 1);
+  let elsewhere = 0;
+  const other = Bun.serve({
+    port: 0,
+    fetch: () => {
+      elsewhere++;
+      return new Response();
+    },
+  });
+  undo.push(() => other.stop(true));
+  instead = () => Response.redirect(`http://127.0.0.1:${String(other.port)}/`, 307);
+  expect(await host.add("Study_2").catch(String)).toContain("does not answer");
+  instead = () => new Response(new Uint8Array(2 * 1024 * 1024));
+  expect(await host.add("Study_2").catch(String)).toContain("does not answer");
+  expect(elsewhere).toBe(0);
+});
+
 test("the computer's own queues are there, and are not the user's to remove", async () => {
   queues.set("Office", [
     ["name", "printer-name", "Office"],
@@ -342,6 +402,39 @@ test("a desktop follows what is printed only while CUPS runs, and hears of one t
   expect(asked.length).toBe(before);
   expect(host.read()).toBeNull();
   expect(existsSync(join(home, "config"))).toBeFalse();
+});
+
+test("a desktop that waits for something to print asks no printer how it is", async () => {
+  const { host, until } = open();
+  const stopLooking = host.look();
+  await until((state) => state?.found.length === 1);
+  await host.add("Study_2");
+  stopLooking();
+  host.dispose();
+  await Bun.sleep(50);
+  const before = times;
+  const desktop = open({
+    onlyWhile: (tell) => {
+      tell(true);
+      return () => {};
+    },
+  });
+  await desktop.until((state) => state !== null);
+  await Bun.sleep(100);
+  expect(times).toBe(before);
+  // It prints for other programs, though.
+  await desktop.host.print(bytes("%PDF!"), "Garden Book", CHOICE);
+  expect(asked.some(({ status }) => status === OPERATION.printJob)).toBeTrue();
+});
+
+test("a list of printers that cannot be read is not written over", async () => {
+  mkdirSync(join(home, "config/yore"), { recursive: true });
+  writeFileSync(join(home, "config/yore/printers.json"), "{ not");
+  const { host, until } = open();
+  undo.push(host.look());
+  await until((state) => state?.found.length === 1);
+  expect(await host.add("Study_2").catch(String)).toContain("cannot be read");
+  expect(readFileSync(join(home, "config/yore/printers.json"), "utf8")).toBe("{ not");
 });
 
 test("where CUPS does not run printing can be switched on, and a PDF saved", async () => {

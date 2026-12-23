@@ -14,6 +14,8 @@ export interface KeptPrinter extends Pick<
   readonly id: string;
   /** What it calls itself on the network. */
   readonly service: string;
+  /** Its number (HeardPrinter); not there where it said none. */
+  readonly uuid?: string;
 }
 
 export interface Kept {
@@ -33,6 +35,7 @@ function isPrinter(value: unknown): value is KeptPrinter {
     isHeld(value) &&
     ["id", "label", "model", "place", "service"].every((key) => isText(value[key])) &&
     (value["loaded"] === null || isText(value["loaded"])) &&
+    (value["uuid"] === undefined || isText(value["uuid"])) &&
     typeof value["printsColor"] === "boolean" &&
     typeof value["printsBothSides"] === "boolean" &&
     Array.isArray(value["papers"]) &&
@@ -115,9 +118,10 @@ export function followFile(path: string, changed: () => void): () => void {
 }
 
 export function openKept(path: string) {
+  const now = () => parseKept(readText(path) || "{}");
   const read = (): Kept => {
     try {
-      return parseKept(readText(path) || "{}");
+      return now();
     } catch (error) {
       console.warn(`[printing] ${path} cannot be read:`, String(error));
       return NOTHING;
@@ -125,9 +129,16 @@ export function openKept(path: string) {
   };
   return {
     read,
-    /** Changes what is there now, whichever program wrote it. */
+    /** Changes what is there now, whichever program wrote it. What cannot be
+     *  read is not written over: this fails then. */
     change(how: (kept: Kept) => Kept): void {
-      replaceFile(path, `${JSON.stringify(how(read()), null, 2)}\n`);
+      let held: Kept;
+      try {
+        held = now();
+      } catch (error) {
+        throw new Error(`The list of your printers (${path}) cannot be read.`, { cause: error });
+      }
+      replaceFile(path, `${JSON.stringify(how(held), null, 2)}\n`);
     },
   };
 }

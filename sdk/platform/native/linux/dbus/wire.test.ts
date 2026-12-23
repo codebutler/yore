@@ -84,7 +84,12 @@ test("messages come out of a stream whole, however it was cut", () => {
 
 test("a call says how many open files come with it", () => {
   const bytes = encodeMessage({
-    ...{ type: 1, serial: 1, path: "/a", member: "Take", signature: "h", body: [0] },
+    type: 1,
+    serial: 1,
+    path: "/a",
+    member: "Take",
+    signature: "h",
+    body: [0],
     fileCount: 1,
   });
   expect(decodeMessage(bytes)).toMatchObject({ fileCount: 1, body: [0] });

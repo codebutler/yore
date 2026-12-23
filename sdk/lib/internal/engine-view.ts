@@ -200,7 +200,9 @@ export function showEngine(
       shown = picture;
       draw();
     },
-    sound: sound.play,
+    sound(rate, channels, samples) {
+      sound.play(rate, channels, samples);
+    },
     ended(trouble) {
       settle?.reject(new Error(trouble ?? "It was ended"));
       if (trouble !== null && running) onFailure(trouble);

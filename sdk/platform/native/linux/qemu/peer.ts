@@ -68,7 +68,12 @@ export function createPeer(write: (bytes: Uint8Array, files?: readonly number[])
     if (!call) return;
     waiting.delete(message.replySerial ?? 0);
     if (message.type === MESSAGE.reply) call.resolve(message.body ?? []);
-    else call.reject(new Error(`${message.error ?? "error"}: ${String(message.body?.[0] ?? "")}`));
+    else {
+      const why = message.body?.[0];
+      call.reject(
+        new Error(`${message.error ?? "error"}: ${typeof why === "string" ? why : "no reason"}`),
+      );
+    }
   });
 
   return {

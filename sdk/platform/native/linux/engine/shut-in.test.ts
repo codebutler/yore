@@ -23,9 +23,16 @@ describe.skipIf(!here)("an engine that is shut in", () => {
         spawnSync(
           "cc",
           [
-            ...["-std=gnu17", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-o", program(abi)],
+            "-std=gnu17",
+            "-D_GNU_SOURCE",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-o",
+            program(abi),
             ...(abi === undefined ? [] : [`-DENGINE_TEST_ABI=${String(abi)}`]),
-            ...[source("engine.c"), source("shut-in-check.c")],
+            source("engine.c"),
+            source("shut-in-check.c"),
           ],
           { encoding: "utf8" },
         ).stderr,

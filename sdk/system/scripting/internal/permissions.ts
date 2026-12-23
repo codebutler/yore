@@ -18,6 +18,7 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
+import { quotedName, shownName } from "../../../std/shown-name.ts";
 import { programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
@@ -158,8 +159,11 @@ export async function askPermission(
 ): Promise<unknown> {
   const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
-  const body = new Box().child(new TextLabel(lead, run(subject).bold(), tail));
-  if (path) body.child(new TextLabel(path).wordBreak("break-word"));
+  // A name is whatever the file is called: it cannot end the quotation, nor the
+  // line.
+  const name = quotedName(subject) || "a program";
+  const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
+  if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
   body.child(
     new TextLabel()
       .text(

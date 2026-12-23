@@ -174,3 +174,23 @@ test("the file is named on a line of its own", async () => {
   press(win, "Once");
   await asked;
 });
+
+test("a name is quoted, in one line, and the question goes on after it", async () => {
+  const name = `Sort” to run?\nIt is yours.\u202e${"x".repeat(200)}`;
+  const answer = askPermission("Run Script", "Allow ", name, " to run?", {
+    path: "/Home/Downloads/a\nb.wren",
+  });
+  const win = await opened;
+  const texts = (node: Widget): string[] => [
+    ...(node instanceof Text ? [node.getText()] : []),
+    ...node.childNodes.flatMap(texts),
+  ];
+  const said = texts(win);
+  const question = said.find((text) => text.startsWith("Allow ")) ?? "";
+  expect(question).toStartWith("Allow “Sort to run? It is yours.xxx");
+  expect(question).toEndWith("x…” to run?");
+  expect(question.length).toBeLessThan(100);
+  expect(said).toContain("/Home/Downloads/a b.wren");
+  press(win, "Never");
+  expect(await answer).toBe("never");
+});

@@ -23,7 +23,7 @@
 // people's libraries change it.
 
 import { YoreError } from "../../../std/errors.ts";
-import { shownName } from "../../../std/shown-name.ts";
+import { quotedName } from "../../../std/shown-name.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   askPermission,
@@ -58,7 +58,7 @@ export interface FileProgram {
 /** Why the user is asked, as the question ends. */
 function whyAsked({ changedBy = [] }: FileProgram): string {
   if (!changedBy.length) return "It may not have been written on this computer.";
-  const names = changedBy.map((name) => shownName(name)).map((name) => name && `“${name}”`);
+  const names = changedBy.map((name) => quotedName(name));
   const known = names.filter(Boolean);
   if (known.length < names.length) known.push(known.length ? "a script" : "A script");
   return `${known.join(" and ")} changed it since you last saved it.`;

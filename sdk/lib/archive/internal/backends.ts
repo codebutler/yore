@@ -49,6 +49,18 @@ export interface Backend {
   close(): void;
 }
 
+/** What bytes that are no archive fail with, when their files are asked for. */
+export const notAnArchive = (): YoreError =>
+  new YoreError("This is not an archive that can be read.", "UNSUPPORTED");
+
+/** What reading an encrypted file fails with: no password yet, or a wrong one. */
+export const encryptedError = (wrongPassword: boolean, cause?: unknown): YoreError =>
+  new YoreError(
+    wrongPassword ? "The archive's password is not right." : "The archive needs its password.",
+    "ENCRYPTED",
+    { cause },
+  );
+
 /** libarchive's own words for a password it lacks ("Passphrase required for
  *  this entry") or that is wrong ("Incorrect passphrase"), as the error code a
  *  program tests. Anything else is passed on, encryption libarchive cannot
@@ -56,13 +68,7 @@ export interface Backend {
 function readError(error: unknown): unknown {
   const message = error instanceof Error ? error.message : "";
   if (!/passphrase/i.test(message)) return error;
-  return new YoreError(
-    /incorrect/i.test(message)
-      ? "The archive's password is not right."
-      : "The archive needs its password.",
-    "ENCRYPTED",
-    { cause: error },
-  );
+  return encryptedError(/incorrect/i.test(message), error);
 }
 
 let inited = false;
@@ -253,7 +259,7 @@ function makeHandle(
     } catch {
       recognised = false;
     }
-    if (!recognised) throw new YoreError("This is not an archive that can be read.", "UNSUPPORTED");
+    if (!recognised) throw notAnArchive();
     if (locked)
       throw new YoreError("This archive is encrypted in a way that cannot be read.", "UNSUPPORTED");
   }

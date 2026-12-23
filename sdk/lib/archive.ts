@@ -48,6 +48,7 @@ import { YoreError } from "../std/errors.ts";
 import { readBlob } from "../system/files.ts";
 import { entryType } from "./archive/internal/entry-type.ts";
 import type { ExtractJob } from "./archive/internal/extract.ts";
+import { provideReaderMaker, type ReaderOptions } from "./archive/internal/make-reader.ts";
 import { passiveMediaType } from "./archive/internal/media-type.ts";
 import { untilAborted } from "./archive/internal/until.ts";
 import { openBackend, type Backend, type BackendEntry } from "./archive/internal/backends.ts";
@@ -135,11 +136,12 @@ const describe = (e: BackendEntry): ArchiveEntry => ({
 });
 
 /** Makes an ArchiveReader: assigned by its static block (the constructor is private). */
-let reader: (backend: Backend, signal?: AbortSignal) => ArchiveReader;
+let reader: (backend: Backend, options: ReaderOptions) => ArchiveReader;
 
 /** An open archive (`Archive.openFile` made it): list its files, read and extract them, close it. */
 export class ArchiveReader {
   readonly #backend: Backend;
+  readonly #options: ReaderOptions;
   readonly #closed = new AbortController();
   /** The running extractions, for `cancel`. */
   readonly #running = new Set<AbortController>();
@@ -151,11 +153,14 @@ export class ArchiveReader {
   #unlocked = false;
 
   static {
-    reader = (backend, signal) => new ArchiveReader(backend, signal);
+    reader = (backend, options) => new ArchiveReader(backend, options);
+    provideReaderMaker(reader);
   }
 
-  private constructor(backend: Backend, signal?: AbortSignal) {
+  private constructor(backend: Backend, options: ReaderOptions) {
     this.#backend = backend;
+    this.#options = options;
+    const { signal } = options;
     if (signal?.aborted) this.close();
     else
       signal?.addEventListener(
@@ -230,7 +235,7 @@ export class ArchiveReader {
    */
   async icon(path: string): Promise<string | null> {
     const entry = describe(await this.#entry(path));
-    const { entryIcon } = await import("./archive/internal/icon.ts");
+    const entryIcon = this.#options.icon ?? (await import("./archive/internal/icon.ts")).entryIcon;
     try {
       return await entryIcon(
         entry,
@@ -268,6 +273,7 @@ export class ArchiveReader {
       throw new YoreError(`"${path}" is not a picture, sound or video.`, "UNSUPPORTED");
     const bytes = await this.#read(path);
     if (this.#closed.signal.aborted) throw closedError();
+    if (this.#options.url) return this.#options.url(path);
     const url = URL.createObjectURL(new Blob([bytes], { type }));
     this.#madeUrls.push(url);
     return url;
@@ -339,6 +345,7 @@ export class ArchiveReader {
   ): Promise<ArchiveExtraction> {
     const run = new AbortController();
     const { signal } = run;
+    const { report } = this.#options;
     // Reads end at once when stopped, whatever the backend is still doing.
     const running = <T>(work: () => Promise<T>): Promise<T> =>
       untilAborted(signal, work, () => new YoreError("The extraction was stopped.", "CANCELLED"));
@@ -346,7 +353,13 @@ export class ArchiveReader {
     try {
       return await extraction({
         entries,
-        onProgress,
+        onProgress:
+          onProgress && report
+            ? (progress) =>
+                report(() => {
+                  onProgress(progress);
+                })
+            : onProgress,
         signal,
         read: (path) => running(() => this.#read(path)),
         resourceFork: (path) => running(() => this.#fork(path)),
@@ -399,7 +412,9 @@ export class ArchiveReader {
   ): Promise<ArchiveExtraction> {
     const entries = await this.#chosen(options.paths);
     const { extractInto } = await import("./archive/internal/extract.ts");
-    return this.#extract(entries, onProgress, (job) => extractInto(folder, job));
+    return this.#extract(entries, onProgress, (job) =>
+      extractInto(folder, job, this.#options.target),
+    );
   }
 
   /**
@@ -418,7 +433,9 @@ export class ArchiveReader {
   ): Promise<ArchiveExtraction> {
     const entries = await this.entries();
     const { extractBeside } = await import("./archive/internal/extract.ts");
-    return this.#extract(entries, onProgress, (job) => extractBeside(archivePath, job));
+    return this.#extract(entries, onProgress, (job) =>
+      extractBeside(archivePath, job, this.#options.target),
+    );
   }
 
   /** Stops a running extraction; it answers with `cancelled` true, and files already written stay. */
@@ -443,7 +460,7 @@ export class ArchiveReader {
  * For an archive in a file, `openFile` does not bring the bytes to the program.
  */
 export async function open(source: Blob, options: ArchiveOptions = {}): Promise<ArchiveReader> {
-  return reader(await openBackend(source), options.signal);
+  return reader(await openBackend(source), { signal: options.signal });
 }
 
 /**

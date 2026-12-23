@@ -18,8 +18,35 @@ export interface ExtractJob {
   check(): Promise<void>;
   /** Stops the job between two files. */
   readonly signal: AbortSignal;
-  readonly onProgress?: ((progress: ArchiveProgress) => void) | undefined;
+  readonly onProgress?: ((progress: ArchiveProgress) => void | Promise<void>) | undefined;
 }
+
+/** The files an extraction writes to: the desktop's, or a test's. */
+export interface ExtractTarget {
+  /** What is at `path`: "folder", a file's type, or null when nothing is. */
+  typeAt(path: string): Promise<string | null>;
+  isWritable(path: string): boolean;
+  mkdir(path: string): Promise<unknown>;
+  /** `name`, or a name like it that nothing in `folder` has. */
+  uniqueName(folder: string, name: string): Promise<string>;
+  /** Makes ready to store an entry's file, and answers what stores it at a path. */
+  prepare(
+    entry: ArchiveEntry,
+    file: File,
+    resourceFork: ExtractJob["resourceFork"],
+  ): Promise<(path: string) => Promise<unknown>>;
+}
+
+const DESKTOP: ExtractTarget = {
+  typeAt: async (path) => (await stat(path))?.type ?? null,
+  isWritable: isWritablePath,
+  mkdir,
+  uniqueName,
+  prepare: async (entry, file, resourceFork) => {
+    const record = await recordFor(entry, file, resourceFork);
+    return (path) => writeImportedRecord(path, record);
+  },
+};
 
 const join = (folder: string, name: string): string =>
   folder === "/" ? `/${name}` : `${folder}/${name}`;
@@ -49,12 +76,12 @@ export function folderNameFor(archivePath: string): string {
   return /^\.*$/.test(name) ? "archive" : name;
 }
 
-async function openFolder(path: string): Promise<string> {
+async function openFolder(path: string, target: ExtractTarget): Promise<string> {
   const folder = path.replace(/\/+$/, "") || "/";
-  const entry = await stat(folder);
-  if (!entry) throw new YoreError(`No folder "${folder}".`, "ENOENT");
-  if (entry.type !== "folder") throw new YoreError(`"${folder}" is not a folder.`, "ENOTDIR");
-  if (!isWritablePath(folder)) throw new YoreError(`"${folder}" is read-only.`, "EROFS");
+  const type = await target.typeAt(folder);
+  if (type === null) throw new YoreError(`No folder "${folder}".`, "ENOENT");
+  if (type !== "folder") throw new YoreError(`"${folder}" is not a folder.`, "ENOTDIR");
+  if (!target.isWritable(folder)) throw new YoreError(`"${folder}" is read-only.`, "EROFS");
   return folder;
 }
 
@@ -93,6 +120,7 @@ export async function recordFor(
 async function writeAll(
   root: string,
   job: ExtractJob,
+  target: ExtractTarget,
   place: (segments: string[]) => string[] = (segments) => segments,
 ): Promise<ArchiveExtraction> {
   const total = job.entries.length;
@@ -106,35 +134,39 @@ async function writeAll(
       const inside = safeSegments(entry.path);
       if (!inside) throw new YoreError(`"${entry.path}" leads out of the folder.`, "UNSAFE_PATH");
       const file = new File([await job.read(entry.path)], entry.name);
-      const record = await recordFor(entry, file, (path) => job.resourceFork(path));
+      const store = await target.prepare(entry, file, (path) => job.resourceFork(path));
       let at = root;
       const segments = place(inside);
       for (const [i, segment] of segments.entries()) {
         at = join(at, segment);
         if (i === segments.length - 1 || made.has(at)) continue;
-        await mkdir(at);
+        await target.mkdir(at);
         made.add(at);
       }
       // The VFS would turn a folder of this name into the file.
-      if ((await stat(at))?.type === "folder")
+      if ((await target.typeAt(at)) === "folder")
         throw new YoreError(`"${at}" is a folder.`, "EISDIR");
-      await writeImportedRecord(at, record);
+      await store(at);
       extracted += 1;
     } catch (error) {
       if (stopped()) break;
       console.warn("[archive] could not extract", entry.path, error);
       failed += 1;
     }
-    job.onProgress?.({ done: extracted + failed, total, path: entry.path });
+    await job.onProgress?.({ done: extracted + failed, total, path: entry.path });
   }
   return { folder: root, extracted, failed, cancelled: extracted + failed < total };
 }
 
 /** Extract the job's files into `folder`, which must exist. */
-export async function extractInto(folder: string, job: ExtractJob): Promise<ArchiveExtraction> {
-  const root = await openFolder(folder);
+export async function extractInto(
+  folder: string,
+  job: ExtractJob,
+  target: ExtractTarget = DESKTOP,
+): Promise<ArchiveExtraction> {
+  const root = await openFolder(folder, target);
   await job.check();
-  return writeAll(root, job);
+  return writeAll(root, job, target);
 }
 
 /** Extract the job's files into the folder the archive is in: several items at
@@ -143,17 +175,18 @@ export async function extractInto(folder: string, job: ExtractJob): Promise<Arch
 export async function extractBeside(
   archivePath: string,
   job: ExtractJob,
+  target: ExtractTarget = DESKTOP,
 ): Promise<ArchiveExtraction> {
-  const parent = await openFolder(archivePath.slice(0, archivePath.lastIndexOf("/")));
+  const parent = await openFolder(archivePath.slice(0, archivePath.lastIndexOf("/")), target);
   await job.check();
   const tops = topLevelNames(job.entries);
   const top = tops[0];
-  if (top === undefined || job.signal.aborted) return writeAll(parent, job);
+  if (top === undefined || job.signal.aborted) return writeAll(parent, job, target);
   if (tops.length === 1) {
-    const name = await uniqueName(parent, top);
-    return writeAll(parent, job, (segments) => [name, ...segments.slice(1)]);
+    const name = await target.uniqueName(parent, top);
+    return writeAll(parent, job, target, (segments) => [name, ...segments.slice(1)]);
   }
-  const root = join(parent, await uniqueName(parent, folderNameFor(archivePath)));
-  await mkdir(root);
-  return writeAll(root, job);
+  const root = join(parent, await target.uniqueName(parent, folderNameFor(archivePath)));
+  await target.mkdir(root);
+  return writeAll(root, job, target);
 }

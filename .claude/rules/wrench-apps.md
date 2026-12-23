@@ -190,6 +190,8 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |
   "remove" | "uniqueName" | "list") { … }` (the block runs while that call
   is in flight) and `Fake.files.failNext(operation, message)`.
+- The archives a program opens with `Archive` are `Fake.archives.add(path,
+  {"notes/a.txt": "text"})`, and what it extracts is in `Fake.files`.
 - When a test needs something the fakes cannot do, add the fake to
   `system/testing` / `net/testing` generically (TS in
   `sdk/wren/runtime/testing/fakes.ts`, the public class in

@@ -9961,6 +9961,7 @@ The fake desktop the program under test talks to: arrange it before, read it aft
 - `static shelf` → `system/testing.Fake.shelf` — `shelf as FakeShelf (read-only)`. The test's packages and synced folders: what the program's Packages and Sync see.
 - `static sharing` → `system/testing.Fake.sharing` — `sharing as FakeSharing (read-only)`. What the test's desktop shares with its neighbors: what the program's Sharing reads and changes.
 - `static contacts` → `system/testing.Fake.contacts` — `contacts as FakeContacts (read-only)`. The test's address book: what the program's Contacts reads and changes.
+- `static archives` → `system/testing.Fake.archives` — `archives as FakeArchives (read-only)`. The test's archives: what the program's Archive opens.
 - `static terminal` → `system/testing.Fake.terminal` — `terminal as FakeTerminal (read-only)`. The test's terminal: the arguments a terminal program starts with, the lines typed into it, and what it wrote.
 - `static random` → `system/testing.Fake.random` — `random as FakeRandom (read-only)`. The test's random numbers: the seed `Random.new()` follows.
 
@@ -10058,6 +10059,14 @@ A test's address book: arrange its cards, play the people they are linked to, an
 - `cards` → `system/testing.FakeContacts.cards` — `cards as List(of AddressBookCard) (read-only)`. Every card in the address book, in the order they were filed.
 - `add(_)` → `system/testing.FakeContacts.add` — `add(update as ContactUpdate) as AddressBookCard`. Files a card (or changes the one `update.id` names) and answers it; aborts when the key is not a YoreNet key.
 - `publish(_,_,_)` → `system/testing.FakeContacts.publish` — `publish(pubkey as String, card as ContactCard, screenName as String) as Bool`. The person behind `pubkey` publishes `card` (their My Card; all empty for none) under `screenName`, and waits until the program has heard it; false when no card is linked to them or nothing changed.
+
+## FakeArchives (class, import "system/testing")
+
+The archives of a test: put one at a path, and the program's Archive opens it.
+
+- `add(_,_)` → `system/testing.FakeArchives.add` — `add(path as String, files as Map(of String, String))`. Puts an archive at `path` holding `files`: each one's path inside the archive, and its text.
+- `lock(_,_)` → `system/testing.FakeArchives.lock` — `lock(path as String, password as String)`. Encrypts every file in the archive at `path`; aborts with NOT_FOUND when there is none.
+- `icon(_,_,_)` → `system/testing.FakeArchives.icon` — `icon(path as String, inside as String, url as String)`. Gives the file at `inside`, in the archive at `path`, an icon of its own.
 
 ## FakeTerminal (class, import "system/testing")
 

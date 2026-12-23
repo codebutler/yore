@@ -32,6 +32,7 @@ use smithay::backend::libinput::LibinputSessionInterface;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SeatEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
+use smithay::input::keyboard::xkb;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, Mode as Trigger, PostAction};
 use smithay::reexports::drm::control::{Device as ControlDevice, Mode as DrmMode, connector, crtc};
@@ -55,6 +56,7 @@ use self::trouble::Answer;
 pub use self::turn::Turn;
 use super::gl::Output;
 use super::host::{Event, now_ms};
+use super::keyboard::Setup;
 
 pub use self::egl::proc_address;
 
@@ -790,6 +792,21 @@ fn required<T>(run: impl FnOnce(&mut Display) -> Result<T, String>) -> Result<T,
 /// Whether the desktop owns the display.
 pub fn is_open() -> bool {
     DISPLAY.with_borrow(Option::is_some)
+}
+
+/// Sets what the seat's keyboards type, if they are this program's.
+pub fn set_keyboard(setup: &Setup, keymap: &xkb::Keymap) -> bool {
+    with(|display| {
+        let state = &mut display.state;
+        state.input.set_keymap(keymap.clone(), setup.active);
+        state.held.pace(setup.delay, setup.rate);
+    })
+    .is_some()
+}
+
+/// Takes a layout, if one is asked for, and returns the one in use.
+pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
+    with(|display| display.state.input.layout(index))
 }
 
 /// The card the desktop draws with, as programs open it.

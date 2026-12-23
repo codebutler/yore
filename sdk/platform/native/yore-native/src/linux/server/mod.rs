@@ -45,7 +45,7 @@ use std::time::{Duration, Instant};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
-use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, XkbConfig};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, Layout, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -90,6 +90,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::skia::bridge::*;
 
 use super::gl::Picture;
+use super::keyboard::Setup;
 use contained::Contained;
 use surfaces::Layer;
 
@@ -886,6 +887,39 @@ impl State {
         self.modifiers_unsent |= !forward && keyboard.modifier_state() != modifiers;
     }
 
+    fn set_keyboard(&mut self, setup: &Setup) -> Result<(), String> {
+        let keyboard = self.keyboard.clone();
+        let before = keyboard.modifier_state();
+        keyboard
+            .set_xkb_config(self, setup.config())
+            .map_err(|error| error.to_string())?;
+        // It begins with nothing locked.
+        let mut locked = keyboard.modifier_state();
+        (locked.caps_lock, locked.num_lock) = (before.caps_lock, before.num_lock);
+        keyboard.set_modifier_state(locked);
+        self.modifiers_unsent = true;
+        keyboard.change_repeat_info(setup.rate as i32, setup.delay as i32);
+        self.keyboard_layout(Some(setup.active));
+        Ok(())
+    }
+
+    fn keyboard_layout(&mut self, index: Option<u32>) -> u32 {
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut xkb| {
+            let there_is = |index: &u32| {
+                xkb.xkb()
+                    .lock()
+                    .unwrap()
+                    .layouts()
+                    .any(|each| each.0 == *index)
+            };
+            if let Some(index) = index.filter(there_is) {
+                xkb.set_layout(Layout(index));
+            }
+            xkb.xkb().lock().unwrap().active_layout().0
+        })
+    }
+
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
         let toplevel = match self.shown.get(&id).map(|shown| &shown.role) {
             Some(Role::Toplevel(toplevel)) => toplevel,
@@ -1046,6 +1080,19 @@ impl State {
         self.look_after_hold();
         Ok(())
     }
+}
+
+/// Sets what programs' keys type, if any program is served.
+pub fn set_keyboard(setup: &Setup) -> Result<bool, String> {
+    if SERVER.with_borrow(Option::is_none) {
+        return Ok(false);
+    }
+    with_server(|server| server.state.set_keyboard(setup).map(|()| true))
+}
+
+/// Takes a layout, if one is asked for, and returns the one in use.
+pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
+    with_server(|server| Ok(server.state.keyboard_layout(index))).ok()
 }
 
 fn with_server<T>(run: impl FnOnce(&mut Server) -> Result<T, String>) -> Result<T, String> {

@@ -1,0 +1,82 @@
+// What the computer's keyboards type (yore-native's src/linux/keyboard.rs):
+// xkb's layouts, and how a held key repeats. For the desktop and the login
+// screen: it changes at once, in the desktop and in every program that runs.
+// @ts-expect-error -- bun:ffi is provided only by the native runtime.
+import * as runtimeFFI from "bun:ffi";
+
+const symbols = {
+  ys_keyboard_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_keyboard_layout: { args: ["i32"], returns: "i32" },
+  ys_error: { args: [], returns: "cstring" },
+} as const;
+
+interface Calls {
+  ys_keyboard_configure(json: Uint8Array, bytes: Uint8Array): number;
+  ys_keyboard_layout(index: number): number;
+  ys_error(): unknown;
+}
+
+/** One of xkb's layouts by its names: `de`, `nodeadkeys` (no variant is ""). */
+export interface XkbLayout {
+  readonly layout: string;
+  readonly variant: string;
+}
+
+export interface KeyboardSetup {
+  /** At most four, which is what xkb has room for; with none it is the
+   *  `XKB_DEFAULT_*` of the environment, or a US keyboard. */
+  readonly layouts: readonly XkbLayout[];
+  /** Which of them is used, from 0. */
+  readonly active: number;
+  readonly model: string;
+  /** xkb's options with commas between them (`ctrl:nocaps`). */
+  readonly options: string;
+  /** Milliseconds before a held key repeats. */
+  readonly delay: number;
+  /** How often a second it does then; 0 for never. */
+  readonly rate: number;
+}
+
+export interface LinuxKeyboard {
+  /** Keys that are held, Caps Lock and Num Lock stay as they are. Throws,
+   *  changing nothing, for a layout that there is not. */
+  configure(setup: KeyboardSetup): void;
+  /** The layout in use, from 0. A key may have changed it, where an option
+   *  says so (`grp:alt_shift_toggle`). */
+  layout(): number;
+  /** Uses another of the layouts that are set. */
+  choose(index: number): void;
+}
+
+/** The keyboards of the display this program has open (`openLinuxDisplay`) and
+ *  of the programs it serves (`startWaylandServer`): of either, or both. */
+export function openLinuxKeyboard(library: string): LinuxKeyboard {
+  const ffi = runtimeFFI as {
+    dlopen(path: string, wanted: typeof symbols): { symbols: Calls };
+  };
+  const calls = ffi.dlopen(library, symbols).symbols;
+  const checked = (value: number): number => {
+    if (value < 0) throw new Error(`Keyboard: ${String(calls.ys_error())}`);
+    return value;
+  };
+  return {
+    configure({ layouts, active, model, options, delay, rate }) {
+      const json = new TextEncoder().encode(
+        JSON.stringify({
+          layout: layouts.map((each) => each.layout).join(","),
+          variant: layouts.map((each) => each.variant).join(","),
+          active,
+          model,
+          options,
+          delay,
+          rate,
+        }),
+      );
+      checked(calls.ys_keyboard_configure(json, json));
+    },
+    layout: () => checked(calls.ys_keyboard_layout(-1)),
+    choose(index) {
+      checked(calls.ys_keyboard_layout(index));
+    },
+  };
+}

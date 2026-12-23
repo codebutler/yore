@@ -135,6 +135,38 @@ impl Input {
         })
     }
 
+    /// Types by another keymap from now on. What is held stays held, and Caps
+    /// Lock and Num Lock stay on.
+    pub fn set_keymap(&mut self, keymap: xkb::Keymap, layout: u32) {
+        let locked = self.state.serialize_mods(xkb::STATE_MODS_LOCKED);
+        self.state = xkb::State::new(&keymap);
+        self.keymap = keymap;
+        for key in &self.held {
+            self.state
+                .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Down);
+        }
+        self.lock(locked, layout);
+        if let Some(compose) = &mut self.compose {
+            compose.reset();
+        }
+    }
+
+    fn lock(&mut self, mods: xkb::ModMask, layout: u32) {
+        let depressed = self.state.serialize_mods(xkb::STATE_MODS_DEPRESSED);
+        let latched = self.state.serialize_mods(xkb::STATE_MODS_LATCHED);
+        self.state
+            .update_mask(depressed, latched, mods, 0, 0, layout);
+    }
+
+    /// Takes one of the keymap's layouts, if any is asked for, and returns the
+    /// one in use.
+    pub fn layout(&mut self, index: Option<u32>) -> u32 {
+        if let Some(index) = index.filter(|index| *index < self.keymap.num_layouts()) {
+            self.lock(self.state.serialize_mods(xkb::STATE_MODS_LOCKED), index);
+        }
+        self.state.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE)
+    }
+
     fn modifiers(&self) -> SDL_Keymod {
         let mut out = 0;
         for &key in &self.held {
@@ -532,5 +564,38 @@ mod tests {
         // Tab and Enter are the keys themselves.
         assert_eq!(character(&[SHIFT], 15), None);
         assert_eq!(character(&[SHIFT], 28), None);
+    }
+
+    #[test]
+    fn another_layout_is_taken_while_keys_are_held() {
+        const SHIFT: u32 = 42;
+        const CAPS: u32 = 58;
+        const Y: u32 = 21;
+        let typed = |input: &Input| input.character(Y).and_then(char::from_u32);
+        let mut input = Input::new().unwrap();
+        let mut out = Vec::new();
+        for down in [true, false] {
+            input.key(CAPS, down, 0.0, &mut out);
+        }
+        let setup = crate::linux::keyboard::Setup {
+            layout: "us,de".into(),
+            ..Default::default()
+        };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        input.set_keymap(setup.keymap(&context).unwrap(), 1);
+        assert_eq!(typed(&input), Some('Z'));
+        input.key(SHIFT, true, 0.0, &mut out);
+        assert_eq!(typed(&input), Some('z'));
+        assert_eq!(input.layout(Some(0)), 0);
+        assert_eq!(typed(&input), Some('y'));
+        // There is no third.
+        assert_eq!(input.layout(Some(2)), 0);
+        input.key(SHIFT, false, 0.0, &mut out);
+        assert_eq!(typed(&input), Some('Y'));
+        let none = crate::linux::keyboard::Setup {
+            layout: "no-such".into(),
+            ..Default::default()
+        };
+        assert!(none.keymap(&context).is_none());
     }
 }

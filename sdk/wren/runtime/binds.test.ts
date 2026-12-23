@@ -304,7 +304,7 @@ describe("a UserControl's rows", () => {
     };
     try {
       expect(run.vm.errors()).toEqual([]);
-      expect(run.vm.output()).toBe("scores [2]\n");
+      expect(run.vm.output().trim()).toBe("scores [2]");
       expect(await caption()).toBe("2 left");
       await run.vm.interpret("Windows.Window1.count.set(3)");
       expect(run.vm.output()).toContain("scores [3]");

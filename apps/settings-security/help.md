@@ -1,6 +1,6 @@
 # Security
 
-Manage script permissions, see and clear the history kept of files, export a browser profile for the native desktop, and reauthorize imported host folder grants.
+Manage script permissions, see and clear the history kept of files, choose whether Find looks inside files, export a browser profile for the native desktop, and reauthorize imported host folder grants.
 
 ## Permissions
 
@@ -20,6 +20,10 @@ Yore keeps older versions of files as they change: see **Version History** on a 
 - Emptying the Trash, or deleting a file for good, deletes its versions with it.
 
 On a computer's own disk no versions are kept of very large files, of keys, password stores and the files where programs keep passwords, or of files on a disk that is encrypted or can be taken away, unless it is the one your home is on, or in a folder encrypted on its own. No new ones are made while the disk is almost full. A file renamed to a name that keys have, like `.key` or `.pem`, gets no new versions and keeps those it has.
+
+## Words in Files
+
+On a computer of your own, Find in Filer can look inside files. This panel says how many files it has read and how much space the list of their words takes. Switch it off to delete the list. See Filer's help for what is read and what never is.
 
 ## Scripts and apps from elsewhere
 

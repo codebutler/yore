@@ -16,6 +16,8 @@ export const manifest = {
     "privacy",
     "history",
     "versions",
+    "find",
+    "search",
     "profile",
     "migration",
     "export",

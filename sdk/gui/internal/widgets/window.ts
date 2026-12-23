@@ -414,6 +414,10 @@ export interface WindowSystem {
     visible: boolean,
   ): void;
   removeWorkerToolbarItem(id: string): void;
+  /** Gives the keyboard to the window's toolbar, for content that keeps every
+   *  key to itself and must have a way out; false when no toolbar shows, or
+   *  nothing on it can take the focus. */
+  focusToolbar(): boolean;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
   /**
@@ -742,6 +746,7 @@ export class Window extends WindowBody {
           w.#toolbarItems.set(items.filter((item) => item.id !== id));
           disposeToolbarItems(leaving);
         },
+        focusToolbar: () => w.#toolbarSlot?.focusFirst() ?? false,
         canCollapse: () => windowCanCollapse(w.#frameOptions),
         setTiled: (tiled) => {
           w.#tiled = tiled;

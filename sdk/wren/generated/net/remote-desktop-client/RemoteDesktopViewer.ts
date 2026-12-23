@@ -92,7 +92,7 @@ export const RemoteDesktopViewer = defineClass("RemoteDesktopViewer", {
     ),
     ControlLost: event(
       { e: t.value(RemoteDesktopViewerControlLostEvent) },
-      "Reports the local Escape route or a revoked control grant.",
+      "Reports that control has ended, whichever side ended it.",
     ),
   },
 });

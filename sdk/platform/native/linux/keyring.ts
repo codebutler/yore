@@ -80,12 +80,12 @@ export async function lockedAfterLogin(
   secrets: Pick<SecretService, "collections">,
   { wait, proc }: { readonly wait: (ms: number) => Promise<void>; readonly proc?: string },
 ): Promise<SecretCollection | null> {
-  let owner = "";
-  for (let tries = 0; !owner && tries < COMES_TRIES; tries++) {
+  let here = false;
+  for (let tries = 0; !here && tries < COMES_TRIES; tries++) {
     if (tries) await wait(COMES_MS);
-    owner = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
+    here = (await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true;
   }
-  if (!owner || !(await identifyAsker(bus, owner, proc)).keyring) return null;
+  if (!here || !(await knownKeeper(bus, proc))) return null;
   if (!(await lockedLogin(secrets))) return null;
   // It may still be unlocking it.
   await wait(UNLOCKS_MS);
@@ -99,6 +99,12 @@ export const lockedLogin = async (
   (await secrets.collections()).find(
     ({ path, locked, size }) => path === LOGIN && locked && size > 0,
   ) ?? null;
+
+/** Whether one of those keyrings keeps the session's passwords now. */
+export async function knownKeeper(bus: DBusConnection, proc?: string): Promise<boolean> {
+  const owner = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
+  return owner !== "" && (await identifyAsker(bus, owner, proc)).keyring;
+}
 
 const askBus = async (
   bus: DBusConnection,

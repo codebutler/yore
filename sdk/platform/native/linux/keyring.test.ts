@@ -122,7 +122,7 @@ test("a program that has the keyring's names is not the keyring", async () => {
 test("a login keyring is asked about when it is locked and holds something", async () => {
   let looks = 0;
   const bus = {
-    call: () => Promise.reject(new Error("no owner")),
+    call: () => Promise.resolve([false]),
   } as unknown as DBusConnection;
   const waits: number[] = [];
   const wait = (ms: number) => {

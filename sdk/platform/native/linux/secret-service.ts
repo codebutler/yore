@@ -25,11 +25,11 @@ const API = "org.freedesktop.Secret";
 const INTERNAL = "org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface";
 const BUS = "org.freedesktop.DBus";
 const ALGORITHM = "dh-ietf1024-sha256-aes128-cbc-pkcs7";
-/** What a wrong password comes to: with oo7, and with GNOME Keyring. */
-const WRONG: ReadonlySet<string> = new Set([
-  "org.freedesktop.zbus.Error",
-  "org.gnome.keyring.Error.Denied",
-]);
+/** Whether that is a wrong password: GNOME Keyring has a name for it, and oo7
+ *  only words, the name being that of all it cannot do. */
+const isWrong = (error: unknown): boolean =>
+  error instanceof DBusError &&
+  (error.code === "org.gnome.keyring.Error.Denied" || /incorrect secret/i.test(error.message));
 /** No object: nothing was made, or nobody has to be asked. */
 const NONE = "/";
 
@@ -96,8 +96,17 @@ export interface SecretService {
   dispose(): void;
 }
 
-/** `changed` runs after anything there changed, or the keeper itself. */
-export function openSecretService(bus: DBusConnection, changed?: () => void): SecretService {
+export interface SecretServiceOptions {
+  /** Runs after anything there changed, or the keeper itself. */
+  readonly changed?: () => void;
+  /** Whether the keeper is one to tell a password: asked before each time. */
+  readonly trusted?: () => Promise<boolean>;
+}
+
+export function openSecretService(
+  bus: DBusConnection,
+  { changed, trusted }: SecretServiceOptions = {},
+): SecretService {
   let session: Promise<{ path: string; key: Uint8Array }> | null = null;
   /** Prompts waited for: rejected when who asks is gone. */
   const waiting = new Set<(error: Error) => void>();
@@ -152,6 +161,16 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
     const sealed = sealedFor(path, key, { value, contentType: "text/plain" });
     value.fill(0);
     return sealed;
+  };
+
+  /** As inSession, with a keyring's password in `work`. */
+  const withPassword = async <T>(work: (path: string, key: Uint8Array) => Promise<T>) => {
+    // Agreed on first: the last thing before it is told is who hears it.
+    return await inSession(async (path, key) => {
+      if (!(await trusted?.()))
+        throw new Error("It is not known to be the password keyring that would get the password.");
+      return await work(path, key);
+    });
   };
 
   /** Waits for the user where a call wants that; whether it went on. */
@@ -326,7 +345,7 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
     unlock: (paths) => setLocked(paths, "Unlock"),
     lock: (paths) => setLocked(paths, "Lock"),
     unlockWith: (collection, password) =>
-      inSession(async (path, key) => {
+      withPassword(async (path, key) => {
         const sealed = sealedPassword(path, key, password);
         try {
           await call(
@@ -338,12 +357,12 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
           );
           return true;
         } catch (error) {
-          if (error instanceof DBusError && WRONG.has(error.code)) return false;
+          if (isWrong(error)) return false;
           throw error;
         }
       }),
     changeWith: (collection, from, to) =>
-      inSession(async (path, key) => {
+      withPassword(async (path, key) => {
         const sealed = [from, to].map((password) => sealedPassword(path, key, password));
         await call(
           SECRETS_PATH,

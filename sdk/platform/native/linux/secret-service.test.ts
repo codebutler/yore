@@ -27,6 +27,7 @@ function keeper() {
   const subscriptions = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   let locked = false;
   let password = "old";
+  let fault = "";
   let made = 0;
   let opened = 0;
   const prompts = new Map<string, () => DBusValue>();
@@ -129,8 +130,12 @@ function keeper() {
           }),
         ];
       case "UnlockWithMasterPassword":
+        if (fault) throw new DBusError("org.freedesktop.zbus.Error", fault);
         if (string(open(list(second))) !== password)
-          throw new DBusError("org.freedesktop.zbus.Error", "Incorrect secret");
+          throw new DBusError(
+            "org.freedesktop.zbus.Error",
+            "org.freedesktop.DBus.Error.Failed: Failed to unlock keyring: Incorrect secret",
+          );
         locked = false;
         return [];
       case "ChangeWithMasterPassword":
@@ -162,6 +167,7 @@ function keeper() {
     calls,
     sessions,
     opened: () => opened,
+    breakIt: (how: string) => void (fault = how),
     listening: () => subscriptions.size,
     /** The user answers what is asked. */
     async answer(yes: boolean) {
@@ -249,9 +255,18 @@ test("what is locked is the user's to unlock, or not", async () => {
 
 test("a password unlocks a collection, and another does after it", async () => {
   const it = keeper();
-  const secrets = openSecretService(it.bus);
+  let known = true;
+  const secrets = openSecretService(it.bus, { trusted: () => Promise.resolve(known) });
   await secrets.create(LOGIN, MAIL);
   await secrets.lock([LOGIN]);
+  // Whoever has the name now is told nothing.
+  known = false;
+  expect(await secrets.unlockWith(LOGIN, "old").then(() => "", String)).toContain("not known");
+  known = true;
+  // What else goes wrong is not a wrong password.
+  it.breakIt("Failed to unlock keyring: No space left on device");
+  expect(await secrets.unlockWith(LOGIN, "old").then(() => "", String)).toContain("No space");
+  it.breakIt("");
   expect(await secrets.unlockWith(LOGIN, "bad")).toBe(false);
   // Its session ended, which is not a wrong password.
   it.sessions.clear();
@@ -267,7 +282,7 @@ test("a password unlocks a collection, and another does after it", async () => {
 test("a keeper that starts again is a new one", async () => {
   const it = keeper();
   let changes = 0;
-  const secrets = openSecretService(it.bus, () => changes++);
+  const secrets = openSecretService(it.bus, { changed: () => changes++ });
   const item = (await secrets.create(LOGIN, MAIL)) ?? "";
   // Its sessions ended, and nobody said so.
   it.sessions.clear();

@@ -40,7 +40,7 @@ const UNLOCK = question({
   title: "Unlock Your Passwords",
   message: "The passwords your programs saved are locked",
   description:
-    "This login gave no password to unlock them with. A program asks for it when it needs one of them.",
+    "Logging in did not unlock them. Without the password now, a program asks for it when it needs one of them.",
   continueLabel: "Unlock",
   cancelLabel: "Not Now",
 });

@@ -4,6 +4,7 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import {
   asksForFirstPassword,
   identifyAsker,
+  knownKeeper,
   lockedAfterLogin,
   lockedLogin,
   loginGavePassword,
@@ -45,11 +46,12 @@ export async function serveKeyring(
   session: KeyringSession,
 ): Promise<() => void> {
   const { data, turns, signal } = session;
-  const secrets = openSecretService(bus);
+  const secrets = openSecretService(bus, { trusted: () => knownKeeper(bus) });
   /** The user said no to a question of the keyring's. */
   let refused = false;
   /** What has just unlocked the login keyring. */
-  let opened: { readonly password: string; readonly until: number } | null = null;
+  let opened: string | null = null;
+  let forget: ReturnType<typeof setTimeout> | undefined;
 
   const unlocks = ({ asker, kind, choosing }: SecretQuestion) =>
     asker.keyring && kind === "password" && !choosing;
@@ -61,8 +63,7 @@ export async function serveKeyring(
     // It was asked while the user typed that password for our own question.
     const known = opened;
     opened = null;
-    if (known && performance.now() < known.until && !question.warning)
-      return { password: known.password, chosen: question.chosen };
+    if (known !== null && !question.warning) return { password: known, chosen: question.chosen };
     const first = await asksForFirstPassword(bus, data, question.asker).catch(() => false);
     const answer = await askSecret(first ? firstPassword(question) : question, given);
     refused ||= answer === null && !given.aborted;
@@ -81,7 +82,10 @@ export async function serveKeyring(
         ask: (question) => askSecret(question, signal),
         checkLogin: (typed) => session.checkLogin(typed, signal),
       });
-      if (password !== null) opened = { password, until: performance.now() + JUST_NOW_MS };
+      opened = password;
+      forget = setTimeout(() => {
+        opened = null;
+      }, JUST_NOW_MS);
     } finally {
       done();
     }
@@ -111,6 +115,8 @@ export async function serveKeyring(
     })
     .catch(failed);
   return () => {
+    clearTimeout(forget);
+    opened = null;
     stop();
     secrets.dispose();
   };

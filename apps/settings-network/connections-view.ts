@@ -1,9 +1,9 @@
 // The panel where Yore runs on a computer of its own: that computer's
-// network. Wi-Fi networks to join above, each connection's addresses below.
+// network, each connection with its addresses. Wi-Fi is joined and left in the
+// Chooser.
 import {
   Box,
   Button,
-  Checkbox,
   computed,
   EmptyState,
   foregroundColor as fg,
@@ -18,17 +18,14 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   followConnections,
-  forgetWifi,
-  scanWifi,
   setDeviceConnected,
-  setWifi,
   type NetworkDevice,
   type SystemNetworkState,
 } from "../../sdk/system/connections.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { joinWithPassword } from "../../sdk/system/dialog/wifi-password.ts";
+import { plainName } from "../../sdk/std/plain-name.ts";
+import { dispatchUrl } from "../../sdk/system/urls.ts";
 
-const SCAN_EVERY_MS = 15_000;
 const KIND: Readonly<Record<NetworkDevice["kind"], string>> = {
   ethernet: "Cable",
   wifi: "Wi-Fi",
@@ -54,7 +51,8 @@ export interface ConnectionsView {
 
 export function buildConnectionsView(window: Window): ConnectionsView {
   const { dispose } = mountView(window, connectionsView);
-  return { refresh: scanWifi, dispose };
+  // It follows what changes.
+  return { refresh() {}, dispose };
 }
 
 function connectionsView(cx: ViewCx): { root: Window } {
@@ -63,16 +61,7 @@ function connectionsView(cx: ViewCx): { root: Window } {
     ended.abort();
   });
   const state = followConnections(ended.signal);
-  const scan = setInterval(scanWifi, SCAN_EVERY_MS);
-  onCleanup(() => {
-    clearInterval(scan);
-  });
-  const picked = signal<string | null>(null);
   const busy = signal("");
-  const wifi = computed(() => state.get()?.wifi ?? null);
-  const network = computed(
-    () => wifi.get()?.networks.find((each) => each.name === picked.get()) ?? null,
-  );
   const attempt = async (what: string, work: () => Promise<void>) => {
     busy.set(what);
     try {
@@ -87,75 +76,7 @@ function connectionsView(cx: ViewCx): { root: Window } {
       busy.set("");
     }
   };
-  const join = () => {
-    const chosen = network.get();
-    if (!chosen || chosen.active) return;
-    void attempt(`Joining ${chosen.name}…`, () =>
-      joinWithPassword(chosen, { parent: cx.window, signal: ended.signal }),
-    );
-  };
-
-  const networks = new ListView<string>()
-    .h(150)
-    .bindRows(
-      computed(() =>
-        (wifi.get()?.networks ?? []).map((each) => ({
-          id: each.name,
-          label: each.name,
-          leading: new Icon(each.active ? "check" : each.secure ? "lock" : "wifi"),
-          detail: each.active ? "Connected" : `${String(each.strength)}%`,
-        })),
-      ),
-    )
-    .onChange((name) => {
-      picked.set(String(name));
-    })
-    .onItemDoubleClick(join);
   const idle = computed(() => !busy.get());
-  const wifiFrame = new Frame()
-    .section("wifi", "Wi-Fi")
-    .child(
-      new Box()
-        .flexCol()
-        .gap(8)
-        .p(8)
-        .child(
-          new Checkbox("Use Wi-Fi")
-            .bindChecked(computed(() => wifi.get()?.on === true))
-            .bindEnabled(idle)
-            .onChange((on) => {
-              void attempt(on ? "Turning Wi-Fi on…" : "Turning Wi-Fi off…", () => setWifi(on));
-            }),
-        )
-        .child(networks)
-        .child(
-          new Box()
-            .flexRow()
-            .gap(6)
-            .justify("end")
-            .child(
-              new Button("Forget")
-                .bindEnabled(computed(() => idle.get() && network.get()?.known === true))
-                .onClick(() => {
-                  const chosen = network.get();
-                  if (chosen)
-                    void attempt(`Forgetting ${chosen.name}…`, () => forgetWifi(chosen.name));
-                }),
-            )
-            .child(
-              new Button("Join")
-                .bindEnabled(
-                  computed(() => {
-                    const chosen = network.get();
-                    return idle.get() && chosen !== null && !chosen.active;
-                  }),
-                )
-                .onClick(join),
-            ),
-        ),
-    )
-    .bindVisible(computed(() => wifi.get() !== null));
-
   const device = signal<string | null>(null);
   const devices = computed(() => state.get()?.devices ?? []);
   const current = computed(
@@ -166,12 +87,12 @@ function connectionsView(cx: ViewCx): { root: Window } {
       null,
   );
   const list = new ListView<string>()
-    .h(84)
+    .h(106)
     .bindRows(
       computed(() =>
         devices.get().map((each) => ({
           id: each.name,
-          label: each.connection || KIND[each.kind],
+          label: each.connection ? plainName(each.connection) : KIND[each.kind],
           leading: new Icon(each.kind === "wifi" ? "wifi" : "server"),
           detail: each.name,
         })),
@@ -231,9 +152,17 @@ function connectionsView(cx: ViewCx): { root: Window } {
         .child(
           new Box()
             .flexRow()
+            .gap(6)
             .justify("end")
             .child(
+              new Button("Chooser…")
+                .tooltip("Join a Wi-Fi network, or leave it")
+                .bindVisible(computed(() => (state.get()?.wifi ?? null) !== null))
+                .onClick(() => void dispatchUrl("chooser:wifi")),
+            )
+            .child(
               new Button()
+                .bindVisible(computed(() => current.get()?.kind !== "wifi"))
                 .bindText(computed(() => (connected.get() ? "Disconnect" : "Connect")))
                 .bindEnabled(
                   computed(() => {
@@ -260,7 +189,6 @@ function connectionsView(cx: ViewCx): { root: Window } {
     .minH(0)
     .gap(10)
     .p(10)
-    .child(wifiFrame)
     .child(connectionsFrame)
     .bindVisible(managed);
   const root = cx.window;
@@ -270,9 +198,9 @@ function connectionsView(cx: ViewCx): { root: Window } {
     .foreground(fg(0.9))
     .child(body)
     .child(
-      new EmptyState("NetworkManager, which sets up the network, is not running.").bindVisible(
-        computed(() => !managed.get()),
-      ),
+      new EmptyState("NetworkManager, which sets up the network, is not running.")
+        .grow()
+        .bindVisible(computed(() => !managed.get())),
     )
     .child(
       new StatusBar().bindText(computed(() => busy.get() || REACH[state.get()?.reach ?? "none"])),

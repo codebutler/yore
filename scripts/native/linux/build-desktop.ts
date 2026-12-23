@@ -9,6 +9,7 @@
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
+//   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
 //   usr/share/wayland-sessions/        what a login manager offers
 //
 // Its graph holds no app: they are other programs' (check below).
@@ -190,6 +191,11 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     const session = join(repository, "scripts/native/linux/session");
     for (const [name, to] of [
       ["yore-session", "bin/yore-session"],
+      ["yore-greeter", "bin/yore-greeter"],
+      ["yore-login-screen", "bin/yore-login-screen"],
+      ["greetd-options", "lib/yore/greetd/greetd-options"],
+      ["greetd.conf", "lib/yore/greetd/greetd.conf"],
+      ["yore-keyboards.conf", "lib/tmpfiles.d/yore-keyboards.conf"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
       ["yore.portal", "share/xdg-desktop-portal/portals/yore.portal"],
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],

@@ -1,10 +1,11 @@
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { property } from "../../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { remoteDesktopInputActive } from "../../../platform/desktop-remote-input.ts";
 import { peerPolicy } from "../../yorenet/internal/peer-policy.ts";
 import { remoteDesktopWorkerTransport } from "./transport.ts";
 
-const KEY = "yore.remoteDesktop.serving";
+const KEY = systemPreference("yore.remoteDesktop.serving");
 const CLIPBOARD_KEY = "yore.remoteDesktop.clipboard";
 const MAX_VIEWERS_KEY = "yore.remoteDesktop.maxViewers";
 const ALLOW_RESIZE_KEY = "yore.remoteDesktop.allowResize";

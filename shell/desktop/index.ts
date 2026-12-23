@@ -72,6 +72,7 @@ import {
   ICON_W,
   ICON_H,
 } from "./section-layout.ts";
+import { dropOpener } from "../file-manager/droplets.ts";
 import { dropKeys, dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
@@ -127,6 +128,8 @@ type IconSpec = {
   persistPosition?: (pos: IconPos) => unknown;
   onTrash?: null;
   onAcceptDrop?: (srcPath: string) => Promise<unknown>;
+  /** Opens what is dropped on it: a droplet, or a program. */
+  openDropped?: ((paths: readonly string[]) => Promise<void>) | null;
   isTrashItself: boolean;
 };
 
@@ -320,6 +323,7 @@ function createDesktop(services: DesktopBackgroundServices) {
       isBuiltin: false,
       savedPos: entry.x != null && entry.y != null ? { x: entry.x, y: entry.y } : null,
       folderDropPath,
+      openDropped: isTrash ? null : dropOpener(resolvedTarget ?? entry),
       open: () => openEntry(entry),
       contextMenu: (cx: number, cy: number) =>
         openIconMenu(
@@ -583,7 +587,7 @@ function createDesktop(services: DesktopBackgroundServices) {
                     await spec.onAcceptDrop(path);
                   }
                 }
-              : undefined,
+              : (spec.openDropped ?? undefined),
           onExternalDrop: spec.folderDropPath
             ? async (files) => {
                 if (!spec.folderDropPath)

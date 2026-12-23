@@ -105,7 +105,7 @@ pub struct Told {
 pub struct Keys {
     /// The keys that repeat while held: no modifier is one, so none changes
     /// what another types.
-    repeating: HashSet<u32>,
+    repeating: Mutex<HashSet<u32>>,
     told: Mutex<Told>,
 }
 
@@ -120,22 +120,28 @@ impl Keys {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let keymap =
             xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::COMPILE_NO_FLAGS);
-        let repeating = keymap.map_or_else(HashSet::new, |keymap| {
-            (keymap.min_keycode().raw().max(XKB_OFFSET)..=keymap.max_keycode().raw())
-                .filter(|&code| keymap.key_repeats(code.into()))
-                .map(|code| code - XKB_OFFSET)
-                .collect()
-        });
         Self {
-            repeating,
+            repeating: Mutex::new(keymap.as_ref().map_or_else(HashSet::new, repeating)),
             told: Mutex::default(),
         }
+    }
+
+    /// The keyboards type by another keymap: with some options other keys are
+    /// the modifiers.
+    pub fn set_keymap(&self, keymap: &xkb::Keymap) {
+        *self.repeating() = repeating(keymap);
+    }
+
+    fn repeating(&self) -> MutexGuard<'_, HashSet<u32>> {
+        self.repeating
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether the key repeats while it is held. Only such a key is kept count
     /// of here: a modifier goes with the loop, in its order.
     pub fn repeats(&self, key: u32) -> bool {
-        self.repeating.contains(&key)
+        self.repeating().contains(&key)
     }
 
     /// Who was told what. A press is sent first and said here then: one let go
@@ -167,6 +173,13 @@ impl Keys {
             }
         }
     }
+}
+
+fn repeating(keymap: &xkb::Keymap) -> HashSet<u32> {
+    (keymap.min_keycode().raw().max(XKB_OFFSET)..=keymap.max_keycode().raw())
+        .filter(|&code| keymap.key_repeats(code.into()))
+        .map(|code| code - XKB_OFFSET)
+        .collect()
 }
 
 /// `later`, unless it is before `time`, on a clock that starts over.
@@ -295,6 +308,14 @@ mod tests {
         for key in [29, 42, 56, 58, 125] {
             assert!(!keys.repeats(key), "{key}");
         }
+        // Caps Lock may be another Backspace.
+        let setup = crate::linux::keyboard::Setup {
+            options: "caps:backspace".into(),
+            ..Default::default()
+        };
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        keys.set_keymap(&setup.keymap(&context).unwrap());
+        assert!(keys.repeats(58) && keys.repeats(30) && !keys.repeats(42));
     }
 
     #[test]

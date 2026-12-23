@@ -15,6 +15,7 @@ import {
   profileSkiaFrame,
   noteSkiaPhase,
 } from "./skia-performance.ts";
+import { nearestPixel } from "./device-grid.ts";
 import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
@@ -1457,6 +1458,9 @@ export class SkiaTree {
   edgeResize = false;
   left: number;
   top: number;
+  /** How far `left` and `top` are from where the root was put: under a pixel,
+   *  at a scale whose pixels are not whole ones of the screen. */
+  #offPlace = { left: 0, top: 0 };
   defaultLeft: number;
   defaultTop: number;
   authoredLeft: WindowFrameLength;
@@ -6792,8 +6796,15 @@ export class SkiaTree {
       this.authoredTop,
       this.target.environment.metrics.containingHeight,
     );
-    this.left = this.effectGeometry?.left ?? left ?? this.defaultLeft;
-    this.top = this.effectGeometry?.top ?? top ?? this.defaultTop;
+    // Between two pixels of the screen, the pictures other processes draw for
+    // the window would be drawn again, or lose a line at an edge.
+    const { scale } = this.target;
+    const placeLeft = this.effectGeometry?.left ?? left ?? this.defaultLeft;
+    const placeTop = this.effectGeometry?.top ?? top ?? this.defaultTop;
+    this.left = this.effectGeometry ? placeLeft : nearestPixel(placeLeft, scale);
+    this.top = this.effectGeometry ? placeTop : nearestPixel(placeTop, scale);
+    this.#offPlace.left = this.left - placeLeft;
+    this.#offPlace.top = this.top - placeTop;
     this.#notifyEditorPlacement();
     const motionWasActive = this.motionActive;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
@@ -7805,12 +7816,15 @@ export class SkiaTree {
       this.scene.get(id).kind === "window-body"
         ? this.layout.windowBodyViewport(id)
         : this.layout.get(id).rect;
+    // Where it was put, which the window system keeps and gives back.
+    const left = this.left - this.#offPlace.left;
+    const top = this.top - this.#offPlace.top;
     return {
       ...rect,
-      left: rect.left + this.left,
-      right: rect.right + this.left,
-      top: rect.top + this.top,
-      bottom: rect.bottom + this.top,
+      left: rect.left + left,
+      right: rect.right + left,
+      top: rect.top + top,
+      bottom: rect.bottom + top,
     };
   }
 }

@@ -41,10 +41,9 @@ import { basename as pathBasename } from "../../sdk/system/sync/internal/paths.t
 import { buildSyncMenuItems, type SyncMenuFolders } from "./sync-menu.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
-import {
-  dropletIdForEntry,
-  isWrenScript,
-} from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { fileOpenersHost } from "../../sdk/platform/file-openers.ts";
+import { isScript, runScript } from "./droplets.ts";
+import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
 import { collectFileActions, runFileAction } from "../../sdk/system/files/internal/file-actions.ts";
 import { fileIconForGlyph, glyphForEntry } from "../../sdk/system/icons.ts";
@@ -314,15 +313,28 @@ export async function openIconMenu(
   // submenu lists every candidate, default first ("… (default)"), each
   // routing through openEntryWith → the app's openFile().
   const candidates = await candidateAppsFor(entry);
-  const openWithItem = candidates.some((c) => !c.isDefault)
-    ? new Menu("Open With").replaceItems(
-        candidates.map((c) =>
-          new Menu(c.isDefault ? `${c.label} (default)` : c.label)
-            .icon(c.icon ?? null)
-            .onClick(() => openEntryWith(c.id, entry, parent)),
-        ),
-      )
-    : null;
+  // Where the system remembers which program opens what, the dialog that sets
+  // it is always at hand.
+  const mayChoose = !inTrash && entry.type === "file" && !!fileOpenersHost()?.kindOf;
+  const openWithItem =
+    mayChoose || candidates.some((c) => !c.isDefault)
+      ? new Menu("Open With").replaceItems([
+          ...candidates.map((c) =>
+            new Menu(c.isDefault ? `${c.label} (default)` : c.label)
+              .icon(c.icon ?? null)
+              .onClick(() => openEntryWith(c.id, entry, parent)),
+          ),
+          ...(mayChoose
+            ? [
+                ...(candidates.length ? [new Menu().separator()] : []),
+                new Menu("Other…").onClick(async () => {
+                  const { openWithDialog } = await import("./open-with-dialog.ts");
+                  await openWithDialog(entry, parent);
+                }),
+              ]
+            : []),
+        ])
+      : null;
 
   // Plugin-contributed file actions (e.g. Archiver's "Extract"). Resolved
   // from manifest data — the shell never imports the contributing app.
@@ -349,16 +361,14 @@ export async function openIconMenu(
       .then(() => true)
       .catch(() => false));
 
-  // "Run" — Wren scripts route through the droplet runner (a synthetic
-  // app with a console window; see sdk/wren/droplets.js), distinct
-  // from Open which edits the script in Scribe.
+  // "Run" — Wren scripts route through the droplet runner (an app with a
+  // console window; see droplets.ts), distinct from Open which edits the
+  // script in Scribe.
   const runItem =
-    isWrenScript(entry) && !inTrash
-      ? new Menu("Run").onClick(() => {
-          return import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) =>
-            runWrenEntry(entry),
-          );
-        })
+    isScript(entry) && !inTrash
+      ? new Menu("Run").onClick(() =>
+          reportFileOperation("Couldn’t run the script", () => runScript(entry)),
+        )
       : null;
 
   // The app's own right-click verbs (manifest `contextItems`, e.g. a made

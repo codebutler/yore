@@ -35,6 +35,11 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
+import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
+import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
+import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
+import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -72,13 +77,17 @@ import {
   registerProvidedApp,
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
-import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
+import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
+import { neighborsFolder } from "../../../shell/platforms/linux-app/folders.ts";
+import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import { createProgramIcons } from "../../../shell/platforms/linux-desktop/program-icons.ts";
 import { trackTokens } from "../../../shell/platforms/linux-desktop/desktop-service.ts";
 import { processAge } from "../../../sdk/platform/native/linux/processes.ts";
@@ -92,16 +101,18 @@ import { openRunDialog } from "../../../shell/run-dialog.ts";
 import { runStartupItems } from "../../../shell/startup.ts";
 import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
 import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
-import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import {
+  MONITOR_ROTATIONS,
   monitorChoices,
   onMonitorChoicesChange,
   publishMonitors,
+  watchMonitorTrials,
   type Monitor,
 } from "../../../sdk/system/monitors.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
@@ -115,7 +126,10 @@ import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-pre
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
+import { showLogOffDialog } from "../../../shell/boot-session.ts";
+import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
+import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
 import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
 import { askWhat, askWhere } from "../../../shell/platforms/linux-desktop/capture-view.ts";
 import {
@@ -130,7 +144,11 @@ import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import { stat } from "../../../sdk/system/files.ts";
+import { closeAllTaskbarOverlays } from "../../../shell/taskbar/overlay-coordinator.ts";
+import { dismissTooltip } from "../../../sdk/gui/internal/tooltips.ts";
+import { closeAllMenus } from "../../../sdk/gui/internal/menu-engine.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { observeInput } from "../../../shell/platforms/observed-input.ts";
@@ -174,7 +192,7 @@ import {
   createSessionEnd,
   type DesktopEnd,
 } from "../../../shell/platforms/linux-desktop/session-end.ts";
-import { askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
+import { askDespite, askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
 import { watchEnding } from "./ending.ts";
 
 export interface LinuxDesktopOptions {
@@ -216,6 +234,7 @@ function announceSession(display: string, x11: string | null): void {
 /** Lays the screens out as the user chose, now and when they choose again
  *  (the display settings are a program of their own). */
 function followMonitorChoices(display: LinuxDisplay): () => void {
+  const unwatch = watchMonitorTrials(TRIAL_LIMIT_MS);
   const apply = () => {
     try {
       display.configure(monitorChoices());
@@ -224,8 +243,34 @@ function followMonitorChoices(display: LinuxDisplay): () => void {
     }
   };
   apply();
-  return onMonitorChoicesChange(apply);
+  const unhear = onMonitorChoicesChange(apply);
+  return () => {
+    unhear();
+    unwatch();
+  };
 }
+
+/** Has the mice and touchpads behave as the user chose. */
+function followPointerSettings(display: LinuxDisplay): () => void {
+  let applied = "";
+  const apply = () => {
+    const settings = pointerSettings();
+    const wanted = JSON.stringify(settings);
+    if (wanted === applied) return;
+    applied = wanted;
+    try {
+      display.setPointers(settings);
+    } catch (error) {
+      console.error("[linux-desktop] the pointers are not as chosen", error);
+    }
+  };
+  apply();
+  return onPointerSettingsChange(apply);
+}
+
+/** A little more than the display settings give the user to say that they see
+ *  the monitors. */
+const TRIAL_LIMIT_MS = 18_000;
 
 function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
   const list = screens.map(asMonitor);
@@ -238,7 +283,7 @@ function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
 }
 
 function asMonitor(screen: LinuxScreen): Monitor {
-  const { name, make, model, enabled, modes, mode, x, y, width, height, scale } = screen;
+  const { name, make, model, enabled, modes, mode, x, y, width, height, scale, rotation } = screen;
   return {
     name,
     label: [make, model].filter(Boolean).join(" ") || name,
@@ -254,6 +299,8 @@ function asMonitor(screen: LinuxScreen): Monitor {
     width,
     height,
     scale,
+    rotation: MONITOR_ROTATIONS.find((each) => each === rotation) ?? 0,
+    ...(screen.turns ? {} : { cannotTurn: true }),
   };
 }
 
@@ -283,7 +330,29 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(useComputerCalendar());
     push(bindStorageHost(stored.storage));
     push(bindStoragePersistence(nativeStoragePersistence));
-    if (options.display) push(followMonitorChoices(options.display));
+    if (options.display) {
+      push(followMonitorChoices(options.display));
+      push(followPointerSettings(options.display));
+    }
+    let isLocked = () => true;
+    let somebodyIsHere = () => {};
+    /** Before the devices are first heard. */
+    const strangers =
+      options.display &&
+      createStrangers({
+        letIn: options.display.letIn.bind(options.display),
+        list: openKeyboardList(),
+        lasting: () => !isLocked(),
+        proven: () => {
+          somebodyIsHere();
+        },
+      });
+    if (strangers) {
+      push(() => {
+        strangers.dispose();
+      });
+      strangers.start();
+    }
     push(bindIdentityPersistence(stored.identity));
     push(bindWorkerHost(nativeWorkerHost));
     push(bindDesktopWorkerFactories(options.workers));
@@ -309,12 +378,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
     if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
 
-    const volume = openLinuxVolume({ follow: true });
+    const sound = openLinuxSound({ follow: true });
     push(() => {
-      volume.dispose();
+      sound.dispose();
     });
-    push(bindSystemVolumeHost(volume));
-    push(volume.subscribe(restoreAudioPreferences));
+    push(bindSystemSoundHost(sound));
+    push(sound.subscribe(restoreAudioPreferences));
     if (platform.audio) {
       const audio = platform.audio();
       push(() => {
@@ -435,6 +504,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
         /** Says that this login's startup items have run. */
         const begun = join(runtime, "yore/begun");
+        const systemBus = Promise.resolve().then(() => connectDBus(systemBusAddress()));
+        const computer = createComputer({ bus: () => systemBus, ask: askDespite });
         const sessionEnd = createSessionEnd({
           windows: () => clients?.windows() ?? [],
           close: (id) => clients?.close(id),
@@ -449,6 +520,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           // In another desktop's window, that one's programs are not this one's.
           stopPrograms: () => programs?.stopAll(options.display !== null) ?? Promise.resolve(),
           ask: askToLeave,
+          computer: {
+            cleared: (purpose, calledOff) => computer.cleared(purpose, calledOff),
+            turnOff: (purpose, despite) => computer.act(purpose, despite),
+          },
           end(how) {
             // The programs ended: the next desktop starts them as a login does.
             rmSync(begun, { force: true });
@@ -491,6 +566,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 action === "reset"
                   ? Promise.reject(new Error("The home folder is yours: there is nothing to reset"))
                   : sessionEnd.ask(action),
+              // In another desktop's window the computer is that one's.
+              ...(options.display
+                ? {
+                    computer: computerHost(computer, sessionEnd, (message) => {
+                      notify(message, { title: "Yore" });
+                    }),
+                  }
+                : {}),
             }),
           );
           releases.push(
@@ -514,6 +597,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 },
                 subscribe: (listener) => surface.onGeometry(listener),
               }),
+              surface.environment.services.keyboard.push("monitor-scale", (key) => {
+                const step = scaleStep(key);
+                if (step) stepScale(step, surface.pointer());
+                return step !== 0;
+              }),
             );
           }
           releases.push(
@@ -522,6 +610,19 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               running().output(geometry, geometry.scale);
               clients?.displayChanged();
             }),
+          );
+          const keyboards = followKeyboard({
+            keyboard: openLinuxKeyboard(options.library),
+            own: ownKeyboard(process.env),
+            names: listLayouts(),
+          });
+          releases.push(
+            () => {
+              keyboards.dispose();
+            },
+            surface.environment.services.keyboard.push("keyboard-layout", (key) =>
+              keyboards.key(key),
+            ),
           );
           const typing = () => surface.desktop.renderer.editingTarget() !== null;
           const observed = observeInput({
@@ -538,18 +639,41 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           writeFileSync(begun, "");
           const lock = createScreenLock({
             marker,
-            open: () => openLockScreen(surface.environment, userName()),
-            check: (password, given) =>
-              checkPassword(
-                join(dirname(process.execPath), "yore-pam-helper"),
-                password,
-                AbortSignal.any([end.signal, given]),
-              ),
+            open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
+            check: (password, help) =>
+              checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, {
+                signal: AbortSignal.any([end.signal, help.signal]),
+                ask: (question, secret) => help.ask(question, secret),
+                say(message) {
+                  help.say(message);
+                },
+              }),
+            // In another desktop's window the computer is that one's.
+            ...(options.display
+              ? {
+                  sleep: {
+                    offered: () => computer.offered().includes("sleep"),
+                    act: () => computer.sleepNow(),
+                  },
+                }
+              : {}),
+            keyboard: keyboards,
             changed: (locked) => {
+              keyboards.lockChanged(locked);
+              if (locked) {
+                // They would lie over the desktop when it opens again.
+                closeAllTaskbarOverlays(surface.environment);
+                dismissTooltip(surface.environment);
+                closeAllMenus(surface.environment);
+              }
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              // Whoever let a keyboard in there may not have been the user.
+              if (!locked) strangers?.forgetGuests();
             },
           });
+          isLocked = () => lock.locked();
+          if (strangers) releases.push(askAboutStrangers(strangers));
           releases.push(() => {
             lock.dispose();
           });
@@ -636,6 +760,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   const started = startLinuxPrograms({
                     dataFolders: [folders.data, ...folders.dataDirs],
                     configFolders: [folders.config, ...folders.configDirs],
+                    neighbors: neighborsFolder(folders),
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
                     watch,
@@ -666,7 +791,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   programs = started;
                   programIcons.update(started.all());
                   const unbind = bindFileOpenersHost(started);
+                  const chooser = provideOpenWithChooser(() =>
+                    import("../../../shell/file-manager/open-with-dialog.ts").then(
+                      (module) => module.openWithDialog,
+                    ),
+                  );
                   return () => {
+                    chooser();
                     unbind();
                     started.dispose();
                   };
@@ -745,9 +876,44 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               made.drew();
             }),
           );
+          let battery = () => false;
+          let hasPowerKey = () => false;
+          let askingPower = false;
+          const askToShutDown = () => {
+            askingPower = true;
+            return showLogOffDialog("shutdown").finally(() => {
+              askingPower = false;
+            });
+          };
+          const { display } = options;
           const watched = createScreen({
+            ...(display
+              ? {
+                  rest: {
+                    darken: (dark: boolean) => {
+                      display.sleep(dark);
+                    },
+                    isLit: () => surface.isLit(),
+                    isOnBattery: () => battery(),
+                    doze() {
+                      computer.doze().catch((error: unknown) => {
+                        console.warn("[linux-desktop] it does not sleep:", String(error));
+                      });
+                    },
+                  },
+                }
+              : {}),
             lock,
             observed,
+            power(locked) {
+              if (!hasPowerKey()) return;
+              // Nobody can be asked over a locked screen: it sleeps, or a
+              // program stands against that.
+              const done = locked ? computer.doze() : askingPower ? null : askToShutDown();
+              done?.catch((error: unknown) => {
+                console.warn("[linux-desktop] the power key:", String(error));
+              });
+            },
             clients: {
               activeNow: () => {
                 running().activeNow();
@@ -838,13 +1004,22 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             capture.dispose();
           });
+          const nameOf = (app: string) =>
+            (app ? installed().identify(app, 0).label : "") || "Another program";
           const services = startBusServices({
+            system: systemBus,
+            computer,
+            takesPowerKey: options.display !== null,
+            nameOf,
+            programOf(pid) {
+              const { label, unknown } = installed().identify("", pid);
+              return unknown ? null : label;
+            },
             portal: {
               more: (bus) =>
                 capturePortal(bus, {
                   capture,
-                  nameOf: (app) =>
-                    (app ? installed().identify(app, 0).label : "") || "Another program",
+                  nameOf,
                   confirm: ({ message, ...asked }) => confirmDialog(message, asked),
                 }),
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
@@ -881,6 +1056,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             cache: folders.cache,
             shown: () => surface.shown(),
           });
+          somebodyIsHere = () => {
+            watched.here();
+          };
+          battery = () => services.isOnBattery();
+          hasPowerKey = () => services.hasPowerKey();
           tellLogin = (locked) => {
             services.lockChanged(locked);
           };
@@ -919,7 +1099,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             pump: () => {
               made.pump();
             },
-            take: (event) => watched.take(event),
+            take: (event) => watched.take(event) || (strangers?.take(event) ?? false),
             typing: () => lock.locked(),
             flush: () => {
               made.flush();
@@ -930,6 +1110,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               const picture = down && !repeat ? printKeys.key(evdev) : printKeys.release(evdev);
               if (picture) capture.print(picture);
               else made.key(stroke, route);
+              keyboards.look();
             },
             press: (route) => {
               made.press(route);

@@ -4,7 +4,7 @@
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::OnceLock;
 
-use super::display::proc_address;
+use super::display::{Turn, proc_address};
 
 pub const TEXTURE_2D: u32 = 0x0DE1;
 pub const RGBA8: u32 = 0x8058;
@@ -391,24 +391,31 @@ impl Drop for Picture {
 
 const OVER_VERTEX: &CStr = c"#version 300 es
 uniform vec4 place;
+uniform vec4 part;
+uniform vec4 turn;
 out vec2 at;
 void main() {
-  at = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  gl_Position = vec4(place.xy + at * place.zw, 0.0, 1.0);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  at = part.xy + corner * part.zw;
+  vec2 to = place.xy + corner * place.zw;
+  gl_Position = vec4(dot(turn.xy, to), dot(turn.zw, to), 0.0, 1.0);
 }";
+// A whole screen is drawn with it: 16 bits do not tell its columns apart.
 const OVER_FRAGMENT: &CStr = c"#version 300 es
-precision mediump float;
+precision highp float;
 uniform sampler2D picture;
 in vec2 at;
 out vec4 color;
 void main() { color = texture(picture, at); }";
 
-/// Draws a small picture over what the current framebuffer has: a blit copies,
-/// and does not blend.
+/// Draws a picture on the current framebuffer in the two ways a blit cannot:
+/// over what is there, and turned.
 pub struct Overlay {
     program: u32,
     vertices: u32,
     place: c_int,
+    part: c_int,
+    turn: c_int,
 }
 
 impl Overlay {
@@ -434,6 +441,8 @@ impl Overlay {
                 program,
                 vertices: 0,
                 place: (gl.get_uniform_location)(program, c"place".as_ptr()),
+                part: (gl.get_uniform_location)(program, c"part".as_ptr()),
+                turn: (gl.get_uniform_location)(program, c"turn".as_ptr()),
             };
             (gl.gen_vertex_arrays)(1, &mut overlay.vertices);
             if linked == 0 {
@@ -443,28 +452,82 @@ impl Overlay {
         }
     }
 
-    /// Draws `picture`, premultiplied, at `(x, y, width, height)` from the top
-    /// left of a framebuffer of the size `to`.
+    /// Draws `picture`, premultiplied, over the current framebuffer at `area`
+    /// of the upright picture of the size `to` that it shows turned.
     pub fn draw(
         &self,
         picture: &Picture,
-        (x, y, width, height): (c_int, c_int, c_int, c_int),
+        area: (c_int, c_int, c_int, c_int),
         to: (c_int, c_int),
+        turn: Turn,
     ) -> Result<(), String> {
         let gl = gl()?;
-        let part = |pixels: c_int, of: c_int| 2.0 * pixels as f32 / of as f32;
         unsafe {
-            for off in [SCISSOR_TEST, CULL_FACE, DEPTH_TEST, STENCIL_TEST] {
-                (gl.disable)(off);
-            }
-            (gl.viewport)(0, 0, to.0, to.1);
-            (gl.color_mask)(1, 1, 1, 1);
             (gl.enable)(BLEND);
             (gl.blend_equation)(FUNC_ADD);
             (gl.blend_func)(ONE, ONE_MINUS_SRC_ALPHA);
             (gl.active_texture)(TEXTURE0);
-            (gl.bind_sampler)(0, 0);
             (gl.bind_texture)(TEXTURE_2D, picture.texture);
+        }
+        self.quad(gl, [0.0, 0.0, 1.0, 1.0], area, to, turn);
+        unsafe { (gl.disable)(BLEND) };
+        Ok(())
+    }
+
+    /// Fills the current framebuffer with a part of `picture`, turned: what
+    /// `Output::blit_region` does upright. `part.to` is the size
+    /// it has before the turn.
+    pub fn fill(&self, picture: &Output, part: Region, turn: Turn) -> Result<(), String> {
+        let gl = gl()?;
+        let (wide, high) = (picture.width as f32, picture.height as f32);
+        // Rows count from the bottom in the picture.
+        let of = [
+            part.x as f32 / wide,
+            1.0 - part.y as f32 / high,
+            part.width as f32 / wide,
+            -part.height as f32 / high,
+        ];
+        let smooth = (part.width, part.height) != part.to;
+        let filter = |kind: u32| unsafe {
+            for name in [TEXTURE_MIN_FILTER, TEXTURE_MAG_FILTER] {
+                (gl.tex_parameteri)(TEXTURE_2D, name, kind as c_int);
+            }
+        };
+        unsafe {
+            (gl.disable)(BLEND);
+            (gl.active_texture)(TEXTURE0);
+            (gl.bind_texture)(TEXTURE_2D, picture.texture);
+        }
+        if smooth {
+            filter(LINEAR);
+        }
+        self.quad(gl, of, (0, 0, part.to.0, part.to.1), part.to, turn);
+        if smooth {
+            unsafe { (gl.bind_texture)(TEXTURE_2D, picture.texture) };
+            filter(NEAREST);
+            unsafe { (gl.bind_texture)(TEXTURE_2D, 0) };
+        }
+        Ok(())
+    }
+
+    /// Draws a part of the texture that is bound.
+    fn quad(
+        &self,
+        gl: &Gl,
+        of: [f32; 4],
+        (x, y, width, height): (c_int, c_int, c_int, c_int),
+        to: (c_int, c_int),
+        turn: Turn,
+    ) {
+        let part = |pixels: c_int, of: c_int| 2.0 * pixels as f32 / of as f32;
+        let panel = turn.size(to);
+        unsafe {
+            for off in [SCISSOR_TEST, CULL_FACE, DEPTH_TEST, STENCIL_TEST] {
+                (gl.disable)(off);
+            }
+            (gl.viewport)(0, 0, panel.0, panel.1);
+            (gl.color_mask)(1, 1, 1, 1);
+            (gl.bind_sampler)(0, 0);
             (gl.use_program)(self.program);
             (gl.bind_vertex_array)(self.vertices);
             // GL's rows count from the bottom.
@@ -475,13 +538,15 @@ impl Overlay {
                 part(width, to.0),
                 -part(height, to.1),
             );
+            let [a, b, c, d] = of;
+            (gl.uniform_4f)(self.part, a, b, c, d);
+            let [a, b, c, d] = turn.matrix();
+            (gl.uniform_4f)(self.turn, a, b, c, d);
             (gl.draw_arrays)(TRIANGLE_STRIP, 0, 4);
             (gl.bind_vertex_array)(0);
             (gl.use_program)(0);
             (gl.bind_texture)(TEXTURE_2D, 0);
-            (gl.disable)(BLEND);
         }
-        Ok(())
     }
 }
 
@@ -494,6 +559,12 @@ impl Drop for Overlay {
             }
         }
     }
+}
+
+/// Has what is drawn next go to the current surface itself.
+pub fn draw_on_surface() -> Result<(), String> {
+    unsafe { (gl()?.bind_framebuffer)(FRAMEBUFFER, 0) };
+    Ok(())
 }
 
 /// The GL renderer's name ("llvmpipe (…)" when there is no GPU).

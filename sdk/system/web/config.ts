@@ -11,6 +11,7 @@
 // is shared with file-sharing via sdk/system/neighbors/identity.js. The sandboxed
 // page-script Store lives in the yore-netweb `kv` store (see storage.js).
 
+import { systemPreference } from "../../platform/system-preferences.ts";
 import { property as busProperty } from "../bus.ts";
 import { getIdentity } from "../neighbors/identity.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
@@ -38,7 +39,7 @@ export function publicRoot(): string {
 
 // Master switch, persisted in localStorage so it's a synchronous read (the
 // lobby presence builder, the host, and Task Manager all need it sync).
-const SERVING_KEY = "yore.netweb.serving";
+const SERVING_KEY = systemPreference("yore.netweb.serving");
 export const TOPIC_SERVING_ENABLED = "yore.netweb.enabled";
 
 function readServing() {

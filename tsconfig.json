@@ -32,6 +32,7 @@
     "shell/platforms/ios-app/**",
     "shell/platforms/linux-app/**",
     "shell/platforms/linux-desktop/**",
+    "shell/platforms/linux-greeter/**",
     "shell/platforms/linux-netd/**",
     "shell/platforms/linux-updates/**",
     "shell/platforms/linux-programs/table.ts",

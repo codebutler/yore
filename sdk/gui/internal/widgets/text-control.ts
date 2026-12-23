@@ -107,8 +107,14 @@ export class TextControl extends Widget {
     });
   }
 
+  /** Whether the text is one not to be read: a password's. */
+  #isSecret(): boolean {
+    return this.state.control.inputType === "password";
+  }
+
   #editOperationsNow(): EditOperation[] {
-    // Runs again after an edit, and when the text or read-only state changes.
+    // Runs again after an edit, and when the text, its kind or the read-only
+    // state changes.
     watchTextEdits(this);
     const readOnly = this.isReadOnly();
     const session = this.textEditState();
@@ -117,7 +123,7 @@ export class TextControl extends Widget {
     // selection changes, so Cut and Copy are offered while the field holds
     // text and act on its selection when they run; there is no toolkit
     // history, so Undo and Redo stay the field's own keys.
-    const text = this.getValue() !== "";
+    const text = this.getValue() !== "" && !this.#isSecret();
     const clipboard = clipboardAvailable();
     const operations: EditOperation[] = [];
     if (!readOnly && text && clipboard) operations.push("cut");
@@ -161,10 +167,11 @@ export class TextControl extends Widget {
         this.setSelectionRange(0, value.length);
         return;
       case "copy":
-        if (end > start) void writeEditClipboard(value.slice(start, end)).catch(clipboardFailed);
+        if (end > start && !this.#isSecret())
+          void writeEditClipboard(value.slice(start, end)).catch(clipboardFailed);
         return;
       case "cut":
-        if (end > start)
+        if (end > start && !this.#isSecret())
           void writeEditClipboard(value.slice(start, end))
             .then((written) => {
               // Only while the field still holds what was copied, selected.

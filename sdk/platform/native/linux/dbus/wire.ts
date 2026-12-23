@@ -27,6 +27,8 @@ export class Variant {
 export const MESSAGE = { call: 1, reply: 2, error: 3, signal: 4 } as const;
 /** The sender wants no reply. */
 export const NO_REPLY = 1;
+/** The user may be asked for a password before the answer (polkit). */
+export const MAY_ASK = 4;
 
 export interface DBusMessage {
   readonly type: number;

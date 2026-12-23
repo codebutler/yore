@@ -63,13 +63,14 @@ impl KeyboardTarget<State> for Focus {
             .into_iter()
             .filter(|key| {
                 let key = number(key);
-                state.pressed.contains(&key) && !(keys.repeats(key) && keys.told().is_up(key))
+                let counted = state.pressed.get(&key);
+                counted.is_some_and(|counted| !(*counted && keys.told().is_up(key)))
             })
             .collect();
         let counted: Vec<u32> = down
             .iter()
             .map(number)
-            .filter(|key| keys.repeats(*key))
+            .filter(|key| state.pressed.get(key) == Some(&true))
             .collect();
         KeyboardTarget::enter(&self.0, seat, state, down, serial);
         let time = state.time();
@@ -121,6 +122,14 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// The desktop goes on repeating for the programs that leave it that:
+    /// Smithay has just told them otherwise, with everybody.
+    pub(super) fn say_who_repeats(&self) {
+        for keyboard in &self.repeated {
+            keyboard.repeat_info(0, REPEAT_DELAY);
+        }
+    }
+
     /// The input method's hold on the keyboard, while it has every key first.
     pub(super) fn method(&self) -> Option<ZwpInputMethodKeyboardGrabV2> {
         self.method
@@ -157,9 +166,11 @@ impl Dispatch<WlSeat, SeatUserData<Self>> for State {
         );
         if keyboard {
             // It was told how to repeat a key itself: these are not to.
+            state.repeated.retain(Resource::is_alive);
             for keyboard in state.keyboard.client_keyboards(client) {
-                if keyboard.version() >= TOLD_OF_REPEATS {
+                if keyboard.version() >= TOLD_OF_REPEATS && !state.repeated.contains(&keyboard) {
                     keyboard.repeat_info(0, REPEAT_DELAY);
+                    state.repeated.push(keyboard);
                 }
             }
         }

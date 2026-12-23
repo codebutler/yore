@@ -195,6 +195,29 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindBluetoothHost",
+    module: "sdk/platform/bluetooth.ts",
+    // The Linux desktop's (its tray) and its apps'.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindInputDevicesHost",
+    module: "sdk/platform/input-devices.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindFileOpenersHost",
     module: "sdk/platform/file-openers.ts",
     owner: {
@@ -253,6 +276,50 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindScreenAwakeHost",
+    module: "sdk/platform/screen-awake.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindBatteryHost",
+    module: "sdk/platform/battery.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindNoticesHost",
+    module: "sdk/platform/notices.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindScreenHoldersHost",
+    module: "sdk/platform/screen-holders.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindScreenLockHost",
     module: "sdk/platform/screen-lock.ts",
     owner: {
@@ -265,8 +332,8 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
-    seam: "bindSystemVolumeHost",
-    module: "sdk/platform/system-volume.ts",
+    seam: "bindSystemSoundHost",
+    module: "sdk/platform/system-sound.ts",
     // The Linux desktop's and its apps'. Elsewhere Yore keeps a volume of its own.
     owner: {
       yoreos: "platform",

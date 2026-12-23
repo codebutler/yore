@@ -28,6 +28,24 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ];
   XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
   export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
 fi
+# Else Debian's file, else the text console's, by systemd's own table: a login
+# in text was typed by it.
+maps="${YORE_KEYMAPS:-/usr/share/systemd/kbd-model-map}"
+for console in "${YORE_KEYBOARD:-/etc/default/keyboard}" "${YORE_VCONSOLE:-/etc/vconsole.conf}"; do
+  [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r "$console" ] || continue
+  value() { sed -n "s/^[[:space:]]*$1=[\"']\{0,1\}\([A-Za-z0-9_,.:-]*\).*/\1/p" "$console" | tail -1; }
+  layout=$(value XKBLAYOUT) variant=$(value XKBVARIANT)
+  if [ -z "$layout" ] && [ -r "$maps" ]; then
+    # Its columns: the console's name, then the layout, model and variant.
+    while read -r name mapped _ of _; do
+      [ "$name" = "$(value KEYMAP)" ] || continue
+      layout=$mapped variant=${of#-}
+      break
+    done <"$maps"
+  fi
+  [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant" \
+    XKB_DEFAULT_MODEL="$(value XKBMODEL)" XKB_DEFAULT_OPTIONS="$(value XKBOPTIONS)"
+done
 
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"
 mkdir -p "$state"

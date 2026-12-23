@@ -61,7 +61,11 @@ export async function createFile(
     const extraKeys = Object.keys(extras);
     if (extraKeys.length) await patch(path, extras);
   } else {
-    await vfsWrite(path, record);
+    const made = await vfsWrite(path, record);
+    // A file on a real disk holds its content alone; what Yore keeps of it
+    // (its place on the desktop) is told apart.
+    if (Object.entries(extras).some(([key, value]) => made[key] !== value))
+      await patch(path, extras);
   }
   return path;
 }

@@ -44,6 +44,7 @@ import {
   uniqueName,
   folder,
 } from "../system/files.ts";
+import { fileOpenersHost } from "../platform/file-openers.ts";
 import { invalidate as invalidateDir } from "../system/files/internal/changes.ts";
 import {
   APPS,
@@ -353,6 +354,13 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
   return { create };
 }
 
+/** The script at `path` as app `id` of a process of its own (`yore-wap`). */
+export async function scriptFileModule(id: string, path: string) {
+  const entry = await vfsStat(path);
+  if (!entry) throw new YoreError(`There is no script ${path}`, "ENOENT");
+  return makeDropletModule(id, dropletStem(entry.name), entry.id);
+}
+
 // ── Registration ─────────────────────────────────────────────────────
 
 // The registry entry for one droplet file under `id`. Re-registering the
@@ -616,6 +624,22 @@ export async function openPathsWithDroplet(
   }
 }
 
+/** Where any `.wren` file runs and takes files, a droplet is one that is at
+ *  hand: on the desktop. */
+async function moveToDesktop(inode: string): Promise<string> {
+  const path = await pathFor(inode);
+  if (!path) throw new Error("saveAsDroplet: record not found");
+  const at = path.lastIndexOf("/");
+  const name = /\.wren$/i.test(path) ? path.slice(at + 1) : `${path.slice(at + 1)}.wren`;
+  const desktop = folder("desktop");
+  if (path !== `${desktop}/${name}`) {
+    const to = await vfsStat(desktop);
+    if (!to) throw new YoreError(`There is no folder ${desktop}`, "ENOENT");
+    await renameById(inode, { name: await uniqueName(desktop, name), parentId: to.id });
+  }
+  return dropletIdForStem(dropletStem(name));
+}
+
 // Scribe's "Save as Droplet" — move the script (inode-preserving, so
 // the open editor window follows) into the Droplets folder, stamp its
 // creator with the droplet id so double-click routes to Run instead of
@@ -623,6 +647,7 @@ export async function openPathsWithDroplet(
 export async function saveAsDroplet(inode: string) {
   const remote = dropletWorkerTransport();
   if (remote) return remote.saveAsDroplet(inode);
+  if (fileOpenersHost()?.runScript) return moveToDesktop(inode);
   await ensureDropletsDir();
   const dir = await vfsStat(dropletsDir());
   const curPath = await pathFor(inode);

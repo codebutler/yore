@@ -15,6 +15,15 @@ afterEach(() => {
 /** Runs a login whose desktops end with `statuses`, the last one over again;
  *  how many there were, and the login's own status. */
 function login(statuses: readonly number[], before = "") {
+  const { desktops, status, stdout } = session(statuses, {}, before);
+  return { desktops, status, stdout };
+}
+
+function session(
+  statuses: readonly number[],
+  own: Readonly<Record<string, string>> = {},
+  before = "",
+) {
   const home = mkdtempSync(join(tmpdir(), "yore-login-"));
   made.push(home);
   const runs = join(home, "runs");
@@ -24,6 +33,7 @@ function login(statuses: readonly number[], before = "") {
     desktop,
     `#!/bin/sh
 echo >> "${runs}"
+echo "$XKB_DEFAULT_LAYOUT/$XKB_DEFAULT_VARIANT" > "${home}/keyboard"
 set -- ${statuses.join(" ")}
 n=$(($(wc -l < "${runs}")))
 # One that is started without end is a failure of this test's.
@@ -56,11 +66,49 @@ exit "$1"
       XDG_STATE_HOME: home,
       DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere",
       YORE_KEPT_PACKAGES: kept,
+      ...own,
     },
     encoding: "utf8",
   });
-  return { desktops: readFileSync(runs, "utf8").length, status, stdout };
+  return {
+    desktops: readFileSync(runs, "utf8").length,
+    status,
+    stdout,
+    keyboard: readFileSync(join(home, "keyboard"), "utf8").trim(),
+  };
 }
+
+test("it types as the text console does, where nothing else says how", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-console-"));
+  made.push(folder);
+  const YORE_VCONSOLE = join(folder, "vconsole.conf");
+  const YORE_KEYMAPS = join(folder, "map");
+  const YORE_KEYBOARD = join(folder, "keyboard");
+  writeFileSync(
+    YORE_KEYMAPS,
+    "# a table\nsg\t\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\nde-latin1\tde\tpc105\t-\tterminate:x\t-\n",
+  );
+  const typed = (says: string, own: Readonly<Record<string, string>> = {}) => {
+    writeFileSync(YORE_VCONSOLE, says);
+    const { keyboard } = session([END_STATUS.logoff], {
+      YORE_VCONSOLE,
+      YORE_KEYMAPS,
+      YORE_KEYBOARD,
+      ...own,
+    });
+    return keyboard;
+  };
+  expect(typed("KEYMAP=de-latin1\nFONT=x\n")).toBe("de/");
+  expect(typed('KEYMAP="sg"\n')).toBe("ch/de_nodeadkeys");
+  expect(typed("KEYMAP=us\nXKBLAYOUT=fr\nXKBVARIANT=oss\n")).toBe("fr/oss");
+  expect(typed("KEYMAP=nobody-knows\n")).toBe("/");
+  expect(typed("KEYMAP=sg\n", { XKB_DEFAULT_LAYOUT: "de" })).toBe("de/");
+  // Debian has it in a file of its own.
+  writeFileSync(YORE_KEYBOARD, 'XKBMODEL="pc105"\nXKBLAYOUT="us,ru"\nXKBVARIANT=",phonetic"\n');
+  expect(typed("KEYMAP=sg\n")).toBe("us,ru/,phonetic");
+  writeFileSync(YORE_KEYBOARD, "# nothing\n");
+  expect(typed("KEYMAP=sg\n")).toBe("ch/de_nodeadkeys");
+});
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {
   expect(login([END_STATUS.fault])).toEqual({ desktops: 3, status: 1, stdout: "" });

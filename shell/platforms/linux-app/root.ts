@@ -6,7 +6,7 @@
 import { desktopLinkText } from "../../../sdk/platform/native/linux/desktop-entry.ts";
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
-import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -16,6 +16,10 @@ import {
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
+import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
+import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
+import { bindInputDevicesHost } from "../../../sdk/platform/input-devices.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import {
   bindSystemNetworkHost,
@@ -71,11 +75,17 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
-import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
-import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
+import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
+import {
+  linuxNamedFolders,
+  linuxYoreFolders,
+  mountedNeighbors,
+  neighborsFolder,
+} from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
 import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
@@ -118,9 +128,60 @@ function lazyNetwork(
       manager?.scan();
     },
     setWifi: async (on) => (await open()).setWifi(on),
-    join: async (network, password) => (await open()).join(network, password),
+    join: async (...asked) => (await open()).join(...asked),
     setConnected: async (device, connected) => (await open()).setConnected(device, connected),
     forget: async (network) => (await open()).forget(network),
+    dispose() {
+      listeners.clear();
+      manager?.dispose();
+    },
+  };
+}
+
+/** Bluetooth, asked of BlueZ by the first that reads it. */
+function lazyBluetooth(system: () => Promise<DBusConnection>): BluetoothHost & { dispose(): void } {
+  type Manager = ReturnType<typeof openBluez>;
+  const listeners = new Set<() => void>();
+  let opened: Promise<Manager> | null = null;
+  let manager: Manager | null = null;
+  const open = () =>
+    (opened ??= system().then((made) => {
+      manager = openBluez(made);
+      manager.subscribe(() => {
+        for (const listener of listeners) listener();
+      });
+      return manager;
+    }));
+  const unreachable = (error: unknown) => {
+    console.warn("[bluetooth] BlueZ cannot be reached:", String(error));
+  };
+  return {
+    read() {
+      open().catch(unreachable);
+      return manager?.read() ?? null;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    look() {
+      let stopped = false;
+      let stop = () => {
+        stopped = true;
+      };
+      open().then((made) => {
+        if (!stopped) stop = made.look();
+      }, unreachable);
+      return () => {
+        stop();
+      };
+    },
+    setOn: async (on) => (await open()).setOn(on),
+    connect: async (...asked) => (await open()).connect(...asked),
+    disconnect: async (device) => (await open()).disconnect(device),
+    forget: async (device) => (await open()).forget(device),
     dispose() {
       listeners.clear();
       manager?.dispose();
@@ -158,7 +219,17 @@ function otherPrograms(
     ),
   );
   const unbind = bindSeam("bindFileOpenersHost", () =>
-    bindFileOpenersHost({ openers: (file) => started?.openers(file) ?? [] }),
+    bindFileOpenersHost({
+      openers: (file) => started?.openers(file) ?? [],
+      kindOf: (file) => started?.kindOf(file) ?? null,
+      async runScript(path, files) {
+        if (!started) throw new Error("The programs are not known yet");
+        await started.runScript(path, files);
+      },
+    }),
+  );
+  const chooser = provideOpenWithChooser(() =>
+    import("../../file-manager/open-with-dialog.ts").then((module) => module.openWithDialog),
   );
   const uninstaller = bindSeam("bindAppInstallerHost", () =>
     bindAppInstallerHost(
@@ -198,6 +269,7 @@ function otherPrograms(
       const programs = startLinuxPrograms({
         dataFolders: [folders.data, ...folders.dataDirs],
         configFolders: [folders.config, ...folders.configDirs],
+        neighbors: neighborsFolder(folders),
         locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
         environment: () => childEnvironment(process.env),
         activationToken: () => bus().then(requestActivationToken, () => ""),
@@ -223,6 +295,7 @@ function otherPrograms(
   return () => {
     unregister();
     uninstaller();
+    chooser();
     unbind();
     others();
   };
@@ -240,11 +313,13 @@ export function bindLinuxAppSeams(options: {
   /** Told of the system's programs once they are read, and of null after. */
   readonly programs: (programs: LinuxPrograms | null) => void;
 }): () => void {
-  const volume = openLinuxVolume({ follow: false });
+  const sound = openLinuxSound({ follow: false });
   // Opened by the first that needs it: most apps never do.
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
   const network = lazyNetwork(system);
+  const bluetooth = lazyBluetooth(system);
+  const inputDevices = openInputDevices();
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
@@ -277,6 +352,14 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
+    },
+    bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
+    () => {
+      bluetooth.dispose();
+    },
+    bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
+    () => {
+      inputDevices.dispose();
     },
     bindSeam("bindYoreNetServiceHost", () => bindYoreNetServiceHost(yoreNet)),
     () => {
@@ -314,10 +397,10 @@ export function bindLinuxAppSeams(options: {
     ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
-    bindSeam("bindSystemVolumeHost", () => bindSystemVolumeHost(volume)),
-    volume.subscribe(restoreAudioPreferences),
+    bindSeam("bindSystemSoundHost", () => bindSystemSoundHost(sound)),
+    sound.subscribe(restoreAudioPreferences),
     () => {
-      volume.dispose();
+      sound.dispose();
     },
   ];
   return () => {

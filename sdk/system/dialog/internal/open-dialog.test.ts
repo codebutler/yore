@@ -11,11 +11,15 @@ import { createDesktopWindowMounts } from "../../windows/internal/browser-window
 import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import { createMountedWindowHost } from "../../windows/internal/mounted-window-host.ts";
-import { customDialog } from "./open-dialog.ts";
+import { bringDialogForward, customDialog } from "./open-dialog.ts";
 
-test.each([false, true])(
-  "floating=%s: the dialog declares its Enter action and finishes acceptance",
-  async (floating) => {
+test.each([
+  [false, false],
+  [true, false],
+  [true, true],
+])(
+  "floating=%s, brought forward=%s: the dialog declares its Enter action and finishes acceptance",
+  async (floating, brought) => {
     const host = recordingWindowEnvironment(1024, 720, {
       host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
     });
@@ -58,6 +62,7 @@ test.each([false, true])(
       const dialog = customDialog({
         title: "Pending mount",
         modal: !floating,
+        cancel: !brought,
         body: new Box().text("Wait for teardown"),
       });
       const win = await reachedMount;
@@ -67,6 +72,14 @@ test.each([false, true])(
       ];
       expect(defaults(win)).toHaveLength(floating ? 0 : 1);
       if (floating) expect(win.pressWindowAction("default")).toBe(false);
+      if (brought) {
+        bringDialogForward(dialog);
+        continueMount();
+        await Bun.sleep(20);
+        expect(win.pressWindowAction("cancel")).toBe(true);
+        expect(await dialog.result()).toBe(true);
+        return;
+      }
       let answered = false;
       void dialog.result().then(() => {
         answered = true;

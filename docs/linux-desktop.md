@@ -11,6 +11,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | Process | What it is | Code |
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
+| `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
@@ -62,6 +63,23 @@ guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
 until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
+"Always use it for this kind of file" in Open With writes the user's own
+`mimeapps.list`, a line of it, so every other program follows it too.
+
+**What an app offers in a file's menu.** The desktop and Filer know Yore's apps
+by their `.desktop` files, which cannot say what an app makes (New) or does to a
+file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`
+names, beside the app's scripting verbs, and is written from the manifests
+(`appDeclarations`, `desktop-files.ts`; read by `linux-desktop/declared.ts`).
+What takes the app's own code is asked of its process over the bus, which starts
+without a window for it. An app the user made has "Open in Wrench".
+
+**Scripts.** A `.wren` file opens in the editor. Run in its menu starts it as a program of its own (`yore-wap`), whose window is its
+console. "Save as Droplet" puts one on the desktop.
+Nothing on a disk says where a file came from, so a script or a Wrench app that
+was not written on this computer asks once before it first runs, whether it is
+opened, run or given a file (`script-run.ts`). The answer is for its exact text;
+Settings ▸ Security lists it. One in the Trash takes no files.
 
 **Apps from elsewhere.** Nothing on a disk says where a file came from, so a
 Wrench app that was not made on this computer asks once before it first runs
@@ -142,8 +160,15 @@ and the build says so for a file of the shipped list only
 shipped app too.
 
 **The lock screen** takes every key and press before anything else hears them
-(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`lock.ts`), and what lights a dark screen or ends a saver is not typed into it.
+It asks what PAM asks: a finger may do in place of the password, and a second
+question comes after the first. Its window is the login screen's
+(`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+Where the user has several keyboard layouts it shows the one in use beside the
+password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
+can type Latin letters, the login's own (or the US one) is there too while it is
+locked.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
@@ -157,6 +182,95 @@ login manager's, or the crash screen's restart) does only that last part. A
 restart runs the startup items again. `yore-session` counts a restart after a
 fault as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within
 a minute of its start, gives the login back.
+
+**The computer** (`computer.ts`, over logind: `computer-power.ts`). Shut Down
+and Restart are ends of the session with a purpose of their own: what holds a
+logind lock against them is named first, before anything closes; then programs
+close as at a Log Off; then logind is asked, while the desktop is still there to
+ask for a password, and the desktop ends. Sleep asks only the first question.
+Going on in spite of a lock is told to logind, which wants an administrator's
+password for it. A program that asks through the portal to keep the computer
+awake is named too. Only what logind says the computer can do is offered, and
+nothing in a window of another desktop. The lid is logind's
+(`HandleLidSwitch`). The power key opens the Shut Down panel, and puts a locked
+computer to sleep: while the desktop runs, a program of its own holds logind's
+`handle-power-key` lock (`power-key.ts`). That program ends when it has not heard
+from the desktop for ten seconds, so the key of a desktop that is gone or hangs
+is logind's again. Where `HandlePowerKey` was set to anything but its default,
+logind keeps the key.
+
+**Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
+screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
+Screen Saver says not to, and on its battery the computer sleeps if the user
+chose so (Power settings). A program that keeps the screen on (over Wayland,
+`org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
+user or the system; Power settings names them) puts the
+dark and the sleep off, but never a lock that is already due, and does not light
+a dark screen. What lights the screen does nothing else. Another user's session at the
+screens is left alone.
+
+**Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
+desktop types by the layouts the user chose, or by the login's
+(`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
+text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
+programs are told of, and `keyboard.rs` changes both at once, with keys held.
+A shortcut goes by the key's letter; under a layout without Latin letters, by
+the letter the first of the user's layouts that has one gives it, as in GTK and
+Qt (`latin-keys.ts`; the desktop works the letters out, and its programs read
+them from the settings they share).
+libinput does the rest (`display/pointing.rs`), for each device as it comes.
+
+**The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
+outputs, inputs, the programs that play, and the balance, which every change of
+the volume keeps. The taskbar's volume is that of the output in use, and its
+menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
+
+**The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
+has something to say: Do Not Disturb is on, there are two keyboard layouts or
+more, a program listens to a microphone or uses a camera (it is named). Its menu
+is short and ends with its panel in Settings. A program is taken to use a camera
+while it has the device open (`camera-use.ts`). Its driver's module is held once for each opening,
+which says whether somebody was not found among the processes: that is "A
+program", until the camera is free. (A driver built into the kernel says
+nothing; then the openings heard without a closing count.) A short use stays
+shown for five seconds. One that gets the picture
+through PipeWire is not named: PipeWire is. The microphone is said to be muted
+only when every one that is heard is.
+
+**Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
+One that is not shown (Do Not Disturb, or a program that is off) is closed as
+expired, so that a program that waits goes on. The last fifty are kept in memory
+and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
+kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
+running out) do not pass here and are always shown.
+
+**What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
+keyboards and mice are one model: kinds, the things found of each, and what can be
+done with one (connect, answer, cancel, disconnect, forget). It stands on
+NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+computer cannot have is not listed. Pairing questions come to an agent of our own
+(`org.bluez.Agent1`), which answers only for a device the user is connecting. A
+device that offers to type and calls itself something else (headphones) is
+trusted only once the user has said so. The **Chooser**
+(`linux-programs/chooser/`) shows the model and does none of the work;
+`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
+Network shows each connection's addresses, router and name servers, and has a
+button that opens it.
+
+**The login screen** (`yore-greeter`, a shell script) must never be what keeps
+someone out, so it trusts nothing the compositor says but files that change. The
+compositor changes its file (`beat`) only while somebody could log in: a new
+frame reached the screens, and there is something to type or point with
+(`login-health.ts`). One that crashes, shows no first picture in 30 seconds or
+does not beat for 15 is ended, and what greetd had begun with it is called off
+(`yore-compositor --cancel-login`). A second fault with no login between gives
+the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
+login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+text at once. PAM's questions are asked one after another, as greetd passes them
+on. Only who was let in is remembered. It is installed and
+not switched on (`yore-login-screen`, below).
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -238,7 +352,8 @@ all the same:
   Modifiers, and everything a key opens, stay with the loop, in order.
 - **The desktop repeats a key where a program lets it.** The seat is version
   10: a `wl_keyboard` that knows that version is told a rate of 0 and hears
-  `repeated`. Older ones are told 400 ms and 30 a second. This
+  `repeated`. Older ones are told the user's wait and rate (400 ms and 30 a second
+  until they are set). This
   follows KWin, Mutter and Smithay (which COSMIC builds on); wlroots has no
   `repeated` yet. The early release is ours alone: their loops are short.
 
@@ -414,8 +529,10 @@ The next session makes new ones. To give a machine a key of its own and keep
 everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
 nobody is logged in.
 
-The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
-browser too. A screen's scale comes from the density it reports, or from the
+Letters are drawn at the screen's own density at every scale. The UI's pixel font
+has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
+at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
 `build-utm.sh` does, and `SCALE=2 run-vm.sh` does (four times the drawing, on the
@@ -423,6 +540,72 @@ processor).
 
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.
+
+### The login screen
+
+`yore-login-screen on`, as root, makes it greetd's; `off` gives the login back
+that `/etc/greetd/config.toml` names, and `status` says which it is and why. Keep
+a root shell open on another console the first time (Ctrl+Alt+F3).
+
+Nothing in `/etc/greetd` is changed. On is one file,
+`/etc/systemd/system/greetd.service.d/yore.conf`, which asks
+`/usr/lib/yore/greetd/greetd-options` before each start of greetd. That script
+looks at every part (the PAM service `yore-login` and what it includes, the login
+screen, its user) and writes a configuration to `/run`: greetd's own, an
+automatic login (`[initial_session]`) and another PAM service named there kept,
+with Yore's login screen in it. When a part is missing or damaged, when the
+script itself is, hangs or is gone with the package, or when greetd was started
+three times in 40 seconds, greetd gets its own configuration (`journalctl -u
+greetd` says why).
+
+`systemctl restart greetd` ends the session that is on it. Its log is
+`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
+ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
+deleted.
+
+### Bluetooth keyboards
+
+Anything in the room can call itself headphones and then type. So of what comes
+over Bluetooth, whoever paired it, the desktop hears only the devices the user
+has said yes to: the kernel's node says that it is Bluetooth's and whose
+(`display/strangers.rs`), and no key, media key, press or move of another one
+goes anywhere. The buttons of headphones, which BlueZ passes on, are heard, but
+as media keys only.
+
+A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
+the answer to its question about headphones that can type. The yes is an address
+in `~/.config/yore/bluetooth-keyboards`. A desktop goes by that list and the
+administrator's, `/etc/yore/bluetooth-keyboards`. The login screen can read
+nobody's home: each user's list has a copy in `/var/lib/yore-keyboards`, and it
+opens those of the users it offers (64 at most, 16 KB each) and the
+administrator's. The desktop keeps the copy the same as the list, whoever changes
+that. Forgetting a device in the Chooser takes it off both, and says so when it
+cannot.
+
+The login screen never hears everything. What is on no list it can read is asked
+about, also before a user's first desktop and where the users cannot be listed,
+as with a company's directory. In a session with neither list nobody was ever
+asked, and everything is heard, as before; the first desktop then lists the
+paired devices that are shown as something to type or point with. With the
+administrator's alone nothing is listed by itself. A list that is there and
+cannot be read is another matter: what was last read from it holds, and with
+nothing read nobody is on it.
+
+Nobody is locked out by it. The login screen, the lock and the desktop show each
+keyboard that is not listed with a number of its own, the newest three, and it is
+let in once that number is typed on it: whoever types it can read the screen. The
+number is another after each wrong one, and after ten the keyboard gets one try
+every five minutes. Digits are no sign that somebody is there until the whole
+number is right: they neither keep the screen from locking nor light it, which
+the power key or another key does. At the login and the lock a keyboard is let in
+only until the user is inside, where the desktop asks again and remembers a yes;
+a no it remembers until it ends. A mouse is let in on the desktop only. The login
+in text and other desktops hear every device.
+
+The address is the kernel's word, and for two makes of game controller (its
+drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the device
+itself. A paired device that poses as one, and knows a listed address, is heard:
+as the buttons and the touchpad such a controller has, not as letters.
 
 ## Build
 
@@ -454,6 +637,14 @@ small for the cursor, the desktop draws the pointer into each screen's picture
 (`display/pointer.rs`), and shows the last picture again when the pointer moves.
 A screenshot is taken before that, so it holds a pointer only when asked for one.
 `YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
+
+A screen that is turned has its part of the desktop's one picture drawn turned
+on it (`display/turn.rs`), the pointer and what is touched on it too; clients
+see nothing of it. A panel that the kernel says is mounted on its side
+(`panel orientation`) is turned until the user chooses otherwise. The display
+settings only try a change: what they go back to is stored with it
+(`setMonitorTrial`), and the desktop goes back on a trial that nobody ends, or
+that it finds when it starts.
 
 Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
 the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
@@ -491,15 +682,9 @@ they saved with what was typed.
   invitation and seeing directions.
 
 **Desktop and files**
-- New documents from the right-click menu. Apps' own right-click actions
-  (Extract, Subscribe). Choosing which program always opens a type of file.
 - Older versions of a file: Version History, Revert to, the Saved half of the
   History panel.
-- Shut Down, Restart and Sleep. Screens that turn off when nobody is there:
-  `ys_display_sleep` can, and nothing calls it yet. In a virtual machine with a
-  virtio GPU the picture does not come back after the machine sleeps, the text
-  console's neither: the driver forgets its buffers. A new login draws again.
-- Talking Alerts. Profile Transfer. Factory Reset is offered, then refused.
+- Talking Alerts. Profile Transfer.
 
 **YoreNet**
 - Small pictures of files between neighbors: `yore-netd` shares the files and
@@ -511,28 +696,31 @@ they saved with what was typed.
   neighbor.
 
 **The computer**
-- Bluetooth. VPNs, company Wi-Fi, hidden networks and fixed addresses. The
-  choice of speaker and microphone. The choice of printer, copies and
-  orientation.
-- Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
-  pens and touchpad swipes for other programs. A tablet's pen moves the pointer
+- VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
+  addresses. The choice of printer, copies and orientation.
+- Printers and shared folders in the Chooser.
+- Bluetooth that was switched off is on again after a restart of the computer:
+  that is BlueZ's `AutoEnable`.
+- The login screen does not turn idle screens off and offers no X11 session.
+- Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
-- Rotating or mirroring a monitor, the main one, variable refresh, night light,
-  colour profiles, HDR.
-- Past notifications, clipboard history. Users, date, language, updates.
+- Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
+- Clipboard history. Users, date, language, updates.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.
 
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
   its shadow, which is part of its own popup and says nothing of it.
-- An app hears its own changes to the volume, not one made elsewhere until it
-  asks again.
 - An app started, or started again while it runs, by something that may not
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
+- A droplet opened by a double-click shows its source, not its console: a file on
+  a disk does not say that it was saved as one. Run and a drop start it.
+- What an app made in Wrench can make is not under New: its document types are
+  not registered with the system.
 - SDL takes another program's copy, announced as one is made here, for the later
   one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
   app itself cannot until something is copied again.
@@ -545,8 +733,7 @@ they saved with what was typed.
   user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
   connection is a metered one. The database and its signature are two uploads: a
   check in the moment between them fails, and the next one does not.
-- Monitors are never turned off to save power: `ys_display_sleep` can, and
-  nothing calls it yet. In a virtual machine with a virtio GPU the picture does
+- In a virtual machine with a virtio GPU the picture does
   not come back after the machine sleeps, the text console's neither: the
   driver forgets its buffers. A new login draws again.
 - A program started from a Yore app does not get the `SDL_*` variables of the

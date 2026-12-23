@@ -4,6 +4,7 @@ import { connect, type Socket } from "node:net";
 import {
   decodeMessage,
   encodeMessage,
+  MAY_ASK,
   MESSAGE,
   messageSize,
   NO_REPLY,
@@ -38,6 +39,8 @@ export interface DBusCall {
   /** How long to wait for the answer: 0 for as long as it takes (one the
    *  user gives). */
   readonly timeout?: number;
+  /** The user may be asked for a password first. */
+  readonly interactive?: boolean;
 }
 
 export interface DBusMatch {
@@ -220,8 +223,12 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
 
   const call = (request: DBusCall): Promise<readonly DBusValue[]> =>
     new Promise((resolve, reject) => {
-      const { timeout = CALL_TIMEOUT_MS, ...message } = request;
-      const own = send({ ...message, type: MESSAGE.call });
+      const { timeout = CALL_TIMEOUT_MS, interactive = false, ...message } = request;
+      const own = send({
+        ...message,
+        type: MESSAGE.call,
+        ...(interactive ? { flags: MAY_ASK } : {}),
+      });
       const timer = timeout
         ? setTimeout(() => {
             waiting.delete(own);

@@ -164,6 +164,8 @@ export interface WaylandWindowHost {
     readonly app?: string;
     readonly instanceKey: string;
     readonly title: string;
+    /** Its glyph, where that is not its app's. */
+    readonly icon?: string;
     readonly clientDecorated: ClientDecoration;
     readonly hideFromTaskbar: boolean;
     /** The size its client drew it at: it is placed and shown at that size,

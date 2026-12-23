@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
-import { monitorChoices, publishMonitors, setMonitorChoices } from "../../sdk/system/monitors.ts";
+import {
+  bindStorageHost,
+  type KeyValueStorage,
+  type StorageHost,
+} from "../../../../sdk/platform/storage-host.ts";
+import {
+  endMonitorTrial,
+  monitorChoices,
+  publishMonitors,
+  setMonitorChoices,
+} from "../../../../sdk/system/monitors.ts";
 import { monitorTrial } from "./monitor-trial.ts";
 
 let release: () => void;
+/** Told of what another program changed. */
+const listeners = new Set<(change: { key: string | null; origin: "external" }) => void>();
 beforeEach(() => {
   const data = new Map<string, string>();
   const local: KeyValueStorage = {
@@ -15,10 +26,25 @@ beforeEach(() => {
     },
     entries: () => [...data],
   };
-  release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+  const onLocalChange: StorageHost["onLocalChange"] = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  release = bindStorageHost({ local, session: local, onLocalChange });
   const mode = { width: 1440, height: 900, refresh: 60_000 };
   publishMonitors([
-    { name: "A", label: "A", enabled: true, modes: [mode], mode, x: 0, y: 0, ...mode, scale: 1 },
+    {
+      name: "A",
+      label: "A",
+      enabled: true,
+      modes: [mode],
+      mode,
+      x: 0,
+      y: 0,
+      ...mode,
+      scale: 1,
+      rotation: 0,
+    },
   ]);
   setMonitorChoices({ A: { scale: 1 } });
 });
@@ -50,4 +76,19 @@ test("a second change before the first is kept goes back to before both", async 
   answers[1]?.(false);
   await second;
   expect(monitorChoices()).toEqual({ A: { scale: 1 } });
+});
+
+test("one the desktop went back on is over, and what it chose since stays", async () => {
+  let asked: AbortSignal | undefined;
+  const done = monitorTrial((over) => {
+    asked = over;
+    return new Promise(() => {});
+  })("A", { scale: 3 });
+  endMonitorTrial();
+  setMonitorChoices({ A: { scale: 1.5 } });
+  for (const listener of listeners) listener({ key: null, origin: "external" });
+  await done;
+  expect(asked?.aborted).toBe(true);
+  expect(monitorChoices()).toEqual({ A: { scale: 1.5 } });
+  expect(listeners.size).toBe(0);
 });

@@ -69,7 +69,7 @@ import {
   type EditName,
 } from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
-import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { dropOpener } from "./droplets.ts";
 import {
   Box,
   DataTable,
@@ -947,16 +947,16 @@ export function createFolderView(opts: {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
       });
-    } else if (isDropletEntry(entry)) {
+      return;
+    }
+    const openDropped = dropOpener(entry);
+    if (openDropped) {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
       widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
-        onDrop: async (srcPaths) => {
-          const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
-          await openPathsWithDroplet(entry, [...srcPaths]);
-        },
+        onDrop: openDropped,
       });
     }
   }

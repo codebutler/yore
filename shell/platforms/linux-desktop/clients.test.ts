@@ -65,6 +65,8 @@ function rig() {
   const typed: string[] = [];
   /** The lock screen, or a saver, is over everything. */
   let shut = false;
+  /** The windows that do not fit on the screen. */
+  const large = new Set<string>();
   /** The app each window is of. */
   const apps = new Map<string, string>();
   /** The programs that were started, and wait for their window. */
@@ -115,6 +117,7 @@ function rig() {
       onContentResize: (fn) => void (body.resized = fn),
     });
     names.set(window, key);
+    if (large.has(key)) maximized.add(window);
     const surface = partial<WaylandSurfaceView>("surface", {
       setDragBlocked: nothing,
       // The picture's own place, which is not the window's while it is held.
@@ -358,6 +361,7 @@ function rig() {
     apps,
     starts,
     shut: (on: boolean) => void (shut = on),
+    tooLarge: (id: number) => void large.add(`wayland-${String(id)}`),
     pressLayer() {
       clients.press(() =>
         layerPointer?.({
@@ -443,6 +447,50 @@ test("an X11 window is of the program the user started, and has the keyboard if 
   // It is another program's, or nothing was started.
   expect(await x11("xterm", true)).toEqual(["xterm", false]);
   expect(await x11("Unheard of 0.8", true, false)).toEqual(["Unheard of 0.8", false]);
+});
+
+test("a dialog larger than its window opens on the screen, and stays there as it grows", async () => {
+  const desktop = rig();
+  const { say, appear, draw, make, step } = desktop;
+  const place = () => {
+    const { left, top, width, height } = desktop.windowOf(2).frame();
+    return [left, top, width, height];
+  };
+  appear(1);
+  await make();
+  step({ left: 20, top: 500 });
+  say({ type: "created", id: 2, client: 1, pid: 1 }, { type: "parent", id: 2, parent: 1 });
+  draw(2, 100, 100);
+  await make();
+  expect(place()).toEqual([20, 500, 100, 100]);
+  // Its real size comes with the next picture. The screen is 1000 by 670.
+  draw(2, 300, 200);
+  expect(place()).toEqual([20, 470, 300, 200]);
+  // Moved by the user, it is left alone.
+  desktop.windowOf(2).setFrame({ left: -40, top: 600 });
+  draw(2, 320, 200);
+  expect(place()).toEqual([-40, 600, 320, 200]);
+});
+
+test("a window that had to be maximized to fit hears its size", async () => {
+  const { calls, told, appear, make, tooLarge } = rig();
+  tooLarge(1);
+  appear(1);
+  await make();
+  expect(calls).toContain("size 1 1000x700");
+  expect(told.at(-1)).toBe("1 maximized");
+});
+
+test("a dialog of a window at the edge opens inside the screen", async () => {
+  const desktop = rig();
+  const { say, appear, draw, make, step } = desktop;
+  appear(1);
+  await make();
+  step({ left: -60, top: -30 });
+  say({ type: "created", id: 2, client: 1, pid: 1 }, { type: "parent", id: 2, parent: 1 });
+  draw(2, 100, 100);
+  await make();
+  expect(desktop.windowOf(2).frame()).toMatchObject({ left: 0, top: 0 });
 });
 
 test("a dialog has the keyboard when its window had it, and only then", async () => {
@@ -860,12 +908,12 @@ test("a launcher has the keyboard while it is up, and gives it back to the windo
 test("the screen stays on only for a window that shows", async () => {
   const { say, appear, make, clients } = rig();
   say({ type: "inhibit", id: 1, on: true });
-  expect(clients.keepsAwake()).toBe(false);
+  expect(clients.keepsAwake()).toBeNull();
   appear(1);
   await make();
-  expect(clients.keepsAwake()).toBe(true);
+  expect(clients.keepsAwake()?.who).toBeString();
   say({ type: "inhibit", id: 1, on: false });
-  expect(clients.keepsAwake()).toBe(false);
+  expect(clients.keepsAwake()).toBeNull();
 });
 
 test("a press a program turns into a move is the desktop's from then on", async () => {

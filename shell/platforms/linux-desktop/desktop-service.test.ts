@@ -3,6 +3,7 @@ import type {
   DBusConnection,
   DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { serveDesktop, trackTokens } from "./desktop-service.ts";
 
 async function desktop(focused: number) {
@@ -38,7 +39,13 @@ async function desktop(focused: number) {
         covered(null);
       },
     },
-    { lock: () => {}, playSaver: () => false },
+    {
+      lock: () => {},
+      playSaver: () => false,
+      holders: () => [{ who: "Films", why: "Playing" }],
+      onHolders: () => () => {},
+    },
+    createNoticeLog(),
     () => void restarts++,
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
@@ -84,4 +91,9 @@ test("a program hears which edge of its grouped window another draws", async () 
     ["EdgeCovered", [5, "List", "bottom"]],
     ["EdgeCovered", [5, "List", ""]],
   ]);
+});
+
+test("the Power panel learns who keeps the screen on", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ScreenHolders", 8)).toEqual([[["Films", "Playing"]]]);
 });

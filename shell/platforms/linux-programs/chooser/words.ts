@@ -1,0 +1,136 @@
+// What the Chooser says and draws for each thing: no widget, so tests read it.
+import type {
+  NearbyKind,
+  NearbyKindId,
+  NearbyQuestion,
+  NearbyThing,
+} from "../../../../sdk/system/nearby.ts";
+import type { IconName } from "../../../../sdk/gui/toolkit.ts";
+
+export const KINDS: Readonly<
+  Record<NearbyKindId, { readonly label: string; readonly icon: IconName; readonly ask: string }>
+> = {
+  wifi: { label: "Wi-Fi", icon: "px-wifi", ask: "Choose a network:" },
+  sound: {
+    label: "Headphones & Speakers",
+    icon: "px-headphone",
+    ask: "Choose headphones or speakers:",
+  },
+  input: { label: "Keyboards & Mice", icon: "px-keyboard", ask: "Choose a keyboard or a mouse:" },
+};
+export const isKind = (id: string): id is NearbyKindId => Object.hasOwn(KINDS, id);
+
+export const radioName = (kind: NearbyKindId) => (kind === "wifi" ? "Wi-Fi" : "Bluetooth");
+
+const ICONS: Readonly<Record<NearbyThing["what"], IconName>> = {
+  network: "px-wifi",
+  headphones: "px-headphone",
+  speaker: "px-speaker",
+  speakers: "px-speaker",
+  screen: "px-monitor",
+  keyboard: "px-keyboard",
+  mouse: "px-mouse",
+  touchpad: "px-mouse",
+  gamepad: "px-gamepad",
+  tablet: "px-edit",
+  other: "px-speaker",
+};
+export const iconOf = ({ what }: NearbyThing): IconName => ICONS[what];
+
+/** Before a row: whether it is the one in use, or wants a password. */
+export function markOf(kind: NearbyKindId, thing: NearbyThing): IconName {
+  if (kind === "sound" ? thing.inUse : thing.state === "connected") return "px-check";
+  if (kind === "wifi" && thing.secure) return "px-lock";
+  return iconOf(thing);
+}
+
+const WAITS: Readonly<Record<NearbyQuestion["kind"], string>> = {
+  password: "Needs a password",
+  "type-there": "Waiting for its code",
+  "same-code": "Compare the codes",
+  code: "Needs a code",
+  "also-types": "Can also type",
+};
+
+function stateOf(kind: NearbyKindId, thing: NearbyThing): string {
+  const { state, question } = thing;
+  if (state === "refused")
+    return question?.kind === "password" ? "Wrong password" : "Did not connect";
+  if (question) return WAITS[question.kind];
+  if (state === "connected") {
+    if (kind === "sound" && thing.inUse) return "In use";
+    return thing.builtIn ? "Built in" : thing.wired ? "Plugged in" : "Connected";
+  }
+  if (state === "joining") return kind === "wifi" ? "Joining…" : "Connecting…";
+  if (state === "used-before") return "Used before";
+  if (state === "out-of-reach") return "Out of reach";
+  if (state === "needs-password") return "Needs a password";
+  return kind === "wifi" ? "Open to anyone" : "New";
+}
+
+/** The words at the end of a row. */
+export function detailOf(kind: NearbyKindId, thing: NearbyThing): string {
+  const says = stateOf(kind, thing);
+  return thing.alsoTypes && thing.question?.kind !== "also-types" ? `${says}, can also type` : says;
+}
+
+/** What connecting it, and letting it go, is called. */
+export function verbsOf(kind: NearbyKindId, thing: NearbyThing | null) {
+  if (kind === "wifi") return { connect: "Join", disconnect: "Leave" };
+  return {
+    connect: thing?.state === "connected" ? "Play Through It" : "Connect",
+    disconnect: "Disconnect",
+  };
+}
+
+/** What stands where the list would, while nothing is in it. */
+export function nothingOf({ id, radio }: NearbyKind): readonly [string, string] {
+  const name = radioName(id);
+  if (radio && !radio.on)
+    return [
+      `${name} is off.`,
+      `Tick Use ${name} to look for ${id === "wifi" ? "networks" : "devices"}.`,
+    ];
+  return id === "wifi"
+    ? ["No network is in reach yet.", "Those in reach turn up here by themselves."]
+    : ["Nothing is in reach yet.", "Switch it on, and hold its button until the light blinks."];
+}
+
+/** The line at the bottom: what the picked thing waits for, else how the
+ *  search goes. */
+export function statusOf(kind: NearbyKind, picked: NearbyThing | null): string {
+  if (kind.why !== null) return kind.why;
+  const asks = kind.things.find((each) => each.question);
+  const about = picked?.question || picked?.state === "joining" ? picked : (asks ?? picked);
+  if (about) {
+    const { label, question, state } = about;
+    if (state === "refused")
+      return question ? `${label} did not let you in` : `${label} did not connect`;
+    if (question?.kind === "password") return `${label} needs a password`;
+    if (question?.kind === "type-there") return `Waiting for the code on ${label}`;
+    if (question) return `${label} asks you something`;
+    if (state === "joining")
+      return kind.id === "wifi" ? `Joining ${label}…` : `Connecting ${label}…`;
+  }
+  const name = radioName(kind.id);
+  if (kind.radio && !kind.radio.on) return `${name} is off`;
+  const found = kind.things.filter((each) => !each.wired && each.signal !== null).length;
+  if (!kind.radio) return "";
+  return `Looking for ${kind.id === "wifi" ? "networks" : "devices"}… ${String(found)} found`;
+}
+
+/** A signal's strength (0 to 100), drawn and said. */
+export const signalLook = (signal: number): readonly [IconName, string] =>
+  signal >= 60
+    ? ["px-cellular-signal-3", "Strong signal"]
+    : signal >= 30
+      ? ["px-cellular-signal-2", "Fair signal"]
+      : ["px-cellular-signal-0", "Weak signal"];
+export const batteryIcon = (level: number): IconName =>
+  level > 70
+    ? "px-battery-full"
+    : level > 30
+      ? "px-battery-medium"
+      : level > 10
+        ? "px-battery-low"
+        : "px-battery";

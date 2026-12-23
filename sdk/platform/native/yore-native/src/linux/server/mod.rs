@@ -32,7 +32,7 @@ mod tests;
 mod x11;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, RawFd};
@@ -46,7 +46,7 @@ use std::time::Duration;
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
-use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, XkbConfig};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, Layout, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -57,6 +57,7 @@ use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp
 use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, GlobalId, ObjectId,
 };
+use smithay::reexports::wayland_server::protocol::wl_keyboard::WlKeyboard;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{
     Client as WaylandClient, Display, DisplayHandle, Resource,
@@ -93,6 +94,7 @@ use crate::skia::bridge::*;
 
 use super::gl::Picture;
 use super::host::now_ms;
+use super::keyboard::Setup;
 use super::keys::{self, By, Holder, Keys, REPEAT_DELAY, REPEAT_RATE};
 use super::late;
 use contained::Contained;
@@ -305,8 +307,10 @@ pub struct State {
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
-    /// Keys whose press went to a client, so its release must too.
-    pressed: HashSet<u32>,
+    /// Keys whose press went to a client, so its release must too, and whether
+    /// `Keys` keeps count of each: as it was when the key went down, whatever
+    /// the layout is by now.
+    pressed: HashMap<u32, bool>,
     /// The last key that went to a client.
     last_pressed: Option<u32>,
     /// A key that was not sent changed the modifiers: the program in front
@@ -320,6 +324,8 @@ pub struct State {
     seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
     keys: Arc<Keys>,
+    /// Those of programs that leave the repeating to the desktop.
+    repeated: Vec<WlKeyboard>,
     /// What the input method took the keyboard with.
     method: Option<ZwpInputMethodKeyboardGrabV2>,
     /// The last key it was given, and when.
@@ -484,7 +490,7 @@ impl Server {
             grabs: Vec::new(),
             active: None,
             input: VecDeque::new(),
-            pressed: HashSet::new(),
+            pressed: HashMap::new(),
             last_pressed: None,
             modifiers_unsent: false,
             cursor: None,
@@ -494,6 +500,7 @@ impl Server {
             seat,
             keyboard,
             keys,
+            repeated: Vec::new(),
             method: None,
             asked: None,
             pointer,
@@ -767,7 +774,7 @@ impl State {
             keys.told().release_in_program(evdev, self.time());
             return;
         }
-        let focus = (self.pressed.contains(&evdev) || self.last_pressed == Some(evdev))
+        let focus = (self.pressed.contains_key(&evdev) || self.last_pressed == Some(evdev))
             .then(|| self.keyboard.current_focus())
             .flatten()
             .map(|focus| focus.0);
@@ -895,13 +902,19 @@ impl State {
     /// are always right; `forward` says whether the focused client gets the
     /// key itself or the desktop kept it. `time` is when it was typed.
     fn key(&mut self, evdev: u32, down: bool, forward: bool, time: u32) {
-        let mut forward = if down {
-            forward && self.pressed.insert(evdev)
-        } else {
-            self.pressed.remove(&evdev)
-        };
         let keys = self.keys.clone();
-        let counted = keys.repeats(evdev);
+        let was = self.pressed.get(&evdev).copied();
+        let counted = was.unwrap_or_else(|| keys.repeats(evdev));
+        let mut forward = if down {
+            forward && was.is_none()
+        } else {
+            was.is_some()
+        };
+        if !down {
+            self.pressed.remove(&evdev);
+        } else if forward {
+            self.pressed.insert(evdev, counted);
+        }
         if forward && counted && !down {
             // Whoever held it has heard of it by now, or hears it here.
             keys.told().release(evdev, time);
@@ -966,6 +979,40 @@ impl State {
     fn let_go(&mut self) {
         let time = self.time();
         self.keys.told().release_all(time);
+    }
+
+    fn set_keyboard(&mut self, setup: &Setup) -> Result<(), String> {
+        let keyboard = self.keyboard.clone();
+        let before = keyboard.modifier_state();
+        keyboard
+            .set_xkb_config(self, setup.config())
+            .map_err(|error| error.to_string())?;
+        // It begins with nothing locked.
+        let mut locked = keyboard.modifier_state();
+        (locked.caps_lock, locked.num_lock) = (before.caps_lock, before.num_lock);
+        keyboard.set_modifier_state(locked);
+        self.modifiers_unsent = true;
+        keyboard.change_repeat_info(setup.rate as i32, setup.delay as i32);
+        self.say_who_repeats();
+        self.keyboard_layout(Some(setup.active));
+        Ok(())
+    }
+
+    fn keyboard_layout(&mut self, index: Option<u32>) -> u32 {
+        let keyboard = self.keyboard.clone();
+        keyboard.with_xkb_state(self, |mut xkb| {
+            let there_is = |index: &u32| {
+                xkb.xkb()
+                    .lock()
+                    .unwrap()
+                    .layouts()
+                    .any(|each| each.0 == *index)
+            };
+            if let Some(index) = index.filter(there_is) {
+                xkb.set_layout(Layout(index));
+            }
+            xkb.xkb().lock().unwrap().active_layout().0
+        })
     }
 
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
@@ -1129,6 +1176,19 @@ impl State {
         self.look_after_hold();
         Ok(())
     }
+}
+
+/// Sets what programs' keys type, if any program is served.
+pub fn set_keyboard(setup: &Setup) -> Result<bool, String> {
+    if SERVER.with_borrow(Option::is_none) {
+        return Ok(false);
+    }
+    with_server(|server| server.state.set_keyboard(setup).map(|()| true))
+}
+
+/// Takes a layout, if one is asked for, and returns the one in use.
+pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
+    with_server(|server| Ok(server.state.keyboard_layout(index))).ok()
 }
 
 fn with_server<T>(run: impl FnOnce(&mut Server) -> Result<T, String>) -> Result<T, String> {

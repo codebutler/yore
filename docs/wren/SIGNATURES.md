@@ -8270,9 +8270,10 @@ A text everyone in a session edits together: edits made at once merge, character
 Someone in a session.
 
 - `name` — `name as String`. Their screen name.
-- `pubkey` — `pubkey as String or Null`. Their public key, or null when they have not said.
+- `pubkey` — `pubkey as String or Null`. Their public key, or null while they have not proven it.
 - `role` — `role as String`. "host" or "peer".
 - `isSelf` — `isSelf as Bool`. Whether this is the user.
+- `unproven` — `unproven as String`. What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "".
 
 ## SessionStatus (value, import "net/yorelink")
 
@@ -8280,6 +8281,7 @@ Where a session is.
 
 - `state` — `state as String`. "connecting", "connected", "disconnected" or "left".
 - `hostName` — `hostName as String`. The host's screen name, once they have proved who they are ("" before).
+- `hostProblem` — `hostProblem as String`. Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong).
 - `memberCount` — `memberCount as Num`. How many people are in it, the user included.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -9915,6 +9917,7 @@ Another desktop discovered under the same Yore/Nostr account.
 - `hostname` — `hostname as String`. The remote device's computer name.
 - `online` — `online as Bool`. Whether the device is currently online.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
+- `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
 
 ## SyncDeviceShare (value, import "system/sync")
 

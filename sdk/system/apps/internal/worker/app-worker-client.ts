@@ -2010,6 +2010,9 @@ export function spawnAppWorker(
           pushRoomEvent: (roomId, event, peerId) => {
             if (worker) post({ kind: "room-event", roomId, event, peerId });
           },
+          pushRoomProof: (roomId, peerId, proof) => {
+            if (worker) post({ kind: "room-proof", roomId, peerId, proof });
+          },
           pushRoomMessage: (roomId, channel, binary, from, data, meta) => {
             if (worker) post({ kind: "room-message", roomId, channel, binary, from, data, meta });
           },

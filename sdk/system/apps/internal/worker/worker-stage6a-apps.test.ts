@@ -638,6 +638,8 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
   const emitterBox: { current: DesktopWorkerStateEmitter | null } = { current: null };
   let joinedRoomId: number | null = null;
   let joinedRoomName: string | null = null;
+  const provenRooms: number[] = [];
+  const askedProofs: [string, string][] = [];
   let joinedRoomCount = 0;
 
   const unbindStorage = bindTestStorage();
@@ -703,6 +705,11 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
             const data = args[3];
             const to = (args[4] as string | null) ?? null;
             roomChannels.get(channelName)?.sends.push({ data, to });
+            return Promise.resolve();
+          }
+          if (name === "rooms.prove") {
+            if (args[1] === null) provenRooms.push(args[0] as number);
+            else askedProofs.push([args[1] as string, args[2] as string]);
             return Promise.resolve();
           }
           if (name === "rooms.leave") {
@@ -848,6 +855,33 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
       "peer window mounted and joined room via openUrl(URL)",
     );
 
+    // The page proves who the host is; the guest's window follows what it is told.
+    const guestWin = required(
+      desktop.mountedWindows.find((w) => w.name().startsWith("text-peer:")),
+      "guest win",
+    );
+    const guestRoom = required(joinedRoomId, "guest room id");
+    const page = required(emitterBox.current, "emitter");
+    await until(() => provenRooms.includes(guestRoom), 5_000, "guest asked for proofs");
+    page.pushRoomEvent(guestRoom, "join", "far-host");
+    const presence = { pubkey: hostPubkey, role: "host", screenName: "Ada", docName: "a.txt" };
+    page.pushRoomMessage(guestRoom, "presence", false, "far-host", presence, null);
+    await until(
+      () => askedProofs.some(([peer, key]) => peer === "far-host" && key === hostPubkey),
+      5_000,
+      "guest asked for the host's proof",
+    );
+    expect(textOf(guestWin)).toContain("Connecting to host");
+    page.pushRoomProof(guestRoom, "far-host", { standing: "proven", key: hostPubkey });
+    await until(() => textOf(guestWin).includes("hosted by Ada"), 5_000, "host proven");
+    expect(textOf(guestWin)).not.toContain("Connecting to host");
+    page.pushRoomProof(guestRoom, "far-host", { standing: "failed", key: null });
+    await until(
+      () => textOf(guestWin).includes("The host could not be verified"),
+      5_000,
+      "the proof ended",
+    );
+
     // 4. Clean quit stops sharing and disposes mirror cleanly.
     await app.onQuit();
     expect(workerDeath).toBeNull();
@@ -939,7 +973,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
               peers: [],
             });
           }
-          if (name === "rooms.openChannel" || name === "rooms.send" || name === "rooms.leave") {
+          if (["openChannel", "send", "prove", "leave"].some((verb) => name === `rooms.${verb}`)) {
             return Promise.resolve();
           }
           return undefined;

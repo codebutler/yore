@@ -28,6 +28,7 @@ import type {
   WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
+  WorkerPeerStanding,
   WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerVnetState,
@@ -260,6 +261,7 @@ export interface DesktopWorkerStateEmitter {
   pushIdentity(identity: WorkerPublicIdentity | null): void;
   pushMailPeers(peers: readonly WorkerMailPeer[]): void;
   pushRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  pushRoomProof(roomId: number, peerId: string, proof: WorkerPeerStanding): void;
   pushRoomMessage(
     roomId: number,
     channel: string,

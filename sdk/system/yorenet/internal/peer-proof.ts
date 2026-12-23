@@ -18,6 +18,7 @@ import {
   type ConnectionPrints,
 } from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import type { RemoteTrysteroRoom } from "./rooms-transport.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 
 export const PROOF_ACTION = "proof";
@@ -100,6 +101,9 @@ export interface PeerProof {
   onChange(fn: (peerId: string) => void): () => void;
   stop(): void;
 }
+
+/** What a room says of its peers wherever its program runs. */
+export type RoomProof = Pick<PeerProof, "keyOf" | "standing" | "ask" | "onChange" | "stop">;
 
 interface Round {
   readonly challenge: string;
@@ -401,4 +405,14 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
       listeners.clear();
     },
   };
+}
+
+/** The proofs of the peers in `room`, a room of this realm or one an app worker
+ *  has from the page: there the page proves and the worker is told. At most
+ *  once for each room. */
+export function proofOf(
+  room: ProofRoom | (ProofRoom & RemoteTrysteroRoom),
+  options: Omit<PeerProofOptions, "timeMs" | "sign" | "verify">,
+): RoomProof {
+  return "prove" in room ? room.prove() : installPeerProof(room, options);
 }

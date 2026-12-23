@@ -1,0 +1,175 @@
+// Who a session takes for its host, and under whose key it lists people. The
+// room is a stand-in; the proofs in it are the real ones.
+
+import { afterEach, expect, mock, test } from "bun:test";
+import { awarenessProtocol, Y } from "../../../vendor/yjs/yjs.mjs";
+import { installPeerProof } from "../../system/yorenet/internal/peer-proof.ts";
+import { FakeRoom, joinRooms } from "../../system/yorenet/internal/testing/fake-connections.ts";
+import * as actualKeys from "../../system/identity/internal/keys.ts";
+
+const HOST = "a1".repeat(32);
+const ME = "b2".repeat(32);
+const OTHER = "c3".repeat(32);
+
+const signature = (key: string, tag: string, parts: readonly string[]) =>
+  new Bun.CryptoHasher("sha512").update(JSON.stringify([key, tag, parts])).digest("hex");
+await mock.module("../../system/identity/internal/system-signature.ts", () => ({
+  signSystem: (key: string, tag: string, parts: string[]) =>
+    Promise.resolve(signature(key, tag, parts)),
+  verifySystem: (key: string, tag: string, parts: string[], sig: string) =>
+    Promise.resolve(sig === signature(key, tag, parts)),
+}));
+const me = { signingPubkey: ME, screenName: "Me" };
+await mock.module("../../system/identity/internal/keys.ts", () => ({
+  ...actualKeys,
+  current: () => me,
+  loadOrCreate: () => Promise.resolve(me),
+}));
+await mock.module("../../system/yorenet.ts", () => ({
+  ensureOnline: () => Promise.resolve(),
+  networkState: { on: () => () => true },
+}));
+let room = new FakeRoom();
+await mock.module("../../system/yorenet/internal/fabric.ts", () => ({
+  SELF: "self",
+  getTrystero: () => ({
+    joinRoom: () => ({
+      makeAction: room.makeAction.bind(room),
+      onPeerJoin: room.onPeerJoin.bind(room),
+      onPeerLeave: room.onPeerLeave.bind(room),
+      getPeers: room.getPeers.bind(room),
+      leave: () => Promise.resolve(),
+    }),
+  }),
+}));
+
+const { joinSession } = await import("./doc.ts");
+type Status = Parameters<
+  NonNullable<NonNullable<Parameters<typeof joinSession>[0]["hooks"]>["onStatusChange"]>
+>[0];
+
+const ends: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0)) await end();
+});
+
+async function session(role: "host" | "peer") {
+  room = new FakeRoom();
+  const mine = room;
+  const doc = new Y.Doc();
+  const awareness = new awarenessProtocol.Awareness(doc);
+  let status: Status | undefined;
+  const { leave } = await joinSession({
+    roomId: "room",
+    appId: "app",
+    role,
+    ...(role === "peer" ? { expectHostPubkey: HOST } : { docName: "Mine" }),
+    ydoc: doc,
+    awareness,
+    hooks: { onStatusChange: (s) => (status = s) },
+  });
+  ends.push(async () => {
+    await leave();
+    awareness.destroy();
+    doc.destroy();
+  });
+  return { room: mine, status: () => status as Status };
+}
+
+/** Somebody else's end: a room, and the key it can prove, if any. */
+function computer(key: string | null) {
+  const theirs = new FakeRoom();
+  const proof = key
+    ? installPeerProof(theirs, { app: "app", room: "room", key: () => Promise.resolve(key) })
+    : null;
+  if (proof)
+    ends.push(() => {
+      proof.stop();
+      return Promise.resolve();
+    });
+  return theirs;
+}
+const says = (from: FakeRoom, pubkey: string, role: string, screenName: string) =>
+  from.makeAction("presence")[0]({ pubkey, role, screenName, docName: "Plan", ts: 1 });
+const settled = () => Bun.sleep(20);
+
+test("a guest is connected once the host has proven the invite's key", async () => {
+  const guest = await session("peer");
+  const host = computer(HOST);
+  joinRooms(guest.room, "me", host, "host");
+  void says(host, HOST, "host", "Ada");
+  await settled();
+  expect(guest.status()).toMatchObject({
+    state: "connected",
+    hostName: "Ada",
+    hostDocName: "Plan",
+    hostProblem: "",
+    memberCount: 2,
+  });
+  expect(guest.status().participants[1]).toEqual({
+    name: "Ada",
+    role: "host",
+    isSelf: false,
+    pubkey: HOST,
+  });
+  guest.room.leave("host");
+  expect(guest.status()).toMatchObject({ state: "disconnected", hostName: "", hostProblem: "" });
+});
+
+test("somebody with the link who passes everything on is not the host", async () => {
+  const guest = await session("peer");
+  // Between the two, over a connection to each, it carries all that both say.
+  const [toGuest, toHost, host] = [computer(null), computer(null), computer(HOST)];
+  for (const action of ["proof", "hv-chal", "hv-resp"]) {
+    const [say] = toGuest.makeAction(action);
+    const [ask, answer] = toHost.makeAction(action);
+    toGuest.makeAction(action)[1]((data) => ask(data));
+    answer((data) => say(data));
+  }
+  joinRooms(toHost, "me", host, "host");
+  joinRooms(guest.room, "me", toGuest, "host");
+  void says(toGuest, HOST, "host", "Ada");
+  await settled();
+  expect(host.sent.some(({ data }) => (data as { t?: string }).t === "is")).toBe(true);
+  expect(guest.status()).toMatchObject({
+    state: "disconnected",
+    hostName: "",
+    hostDocName: "",
+    hostProblem: "The host could not be verified, so this session is read only.",
+  });
+  expect(guest.status().participants[1]).toEqual({
+    name: "Ada",
+    role: "host",
+    isSelf: false,
+    unproven: "Unverified",
+  });
+  // The host itself comes, and is taken.
+  const direct = computer(HOST);
+  joinRooms(guest.room, "me", direct, "host-2");
+  void says(direct, HOST, "host", "Ada");
+  await settled();
+  expect(guest.status()).toMatchObject({ state: "connected", hostName: "Ada", hostProblem: "" });
+  expect(guest.status().participants.map((p) => p.unproven)).toEqual([
+    undefined,
+    undefined,
+    "Unverified",
+  ]);
+});
+
+test("a host lists nobody under a key of somebody else", async () => {
+  const host = await session("host");
+  const [bob, mallory] = [computer(OTHER), computer(ME)];
+  joinRooms(host.room, "me", mallory, "m");
+  void says(mallory, OTHER, "peer", "Bob");
+  await settled();
+  expect(host.status().participants.slice(1)).toEqual([
+    { name: "Bob", role: "peer", isSelf: false, unproven: "Unverified" },
+  ]);
+  joinRooms(host.room, "me", bob, "b");
+  void says(bob, OTHER, "peer", "Bob");
+  await settled();
+  expect(host.status().participants.slice(1)).toMatchObject([
+    { name: "Bob", pubkey: OTHER },
+    { name: "Bob", unproven: "Unverified" },
+  ]);
+});

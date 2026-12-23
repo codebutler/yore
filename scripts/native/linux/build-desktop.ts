@@ -7,6 +7,7 @@
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
+//   usr/lib/yore/session/mounts/       yore-mounts, the file servers'
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
@@ -203,6 +204,11 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
+      ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
+      [
+        "computer.yore.FileServers.service",
+        "share/dbus-1/services/computer.yore.FileServers.service",
+      ],
       ["yore-updates.service", "lib/systemd/system/yore-updates.service"],
       [
         "computer.yore.Updates.service",
@@ -215,6 +221,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       cpSync(join(session, name), join(usr, to));
     }
     await buildService(usr, "netd", sources);
+    await buildService(usr, "mounts", sources);
     await buildService(usr, "updates", sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));

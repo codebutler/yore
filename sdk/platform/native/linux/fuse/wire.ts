@@ -24,6 +24,8 @@ const ERRNO: Readonly<Record<string, number>> = {
   ENOSYS: 38,
   ENOTEMPTY: 39,
   ELOOP: 40,
+  EOVERFLOW: 75,
+  EPROTONOSUPPORT: 93,
   ENOTSUP: 95,
   ENETUNREACH: 101,
   ECONNRESET: 104,
@@ -32,6 +34,8 @@ const ERRNO: Readonly<Record<string, number>> = {
   ECONNREFUSED: 111,
   EHOSTUNREACH: 113,
   EOFFLINE: 113,
+  ENOTFOUND: 113,
+  EAI_AGAIN: 113,
   ESTALE: 116,
   EDQUOT: 122,
 };

@@ -137,6 +137,7 @@ export function treeProblems(root) {
     "usr/bin/yore-greeter",
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
+    "usr/bin/yore-mounts",
     "usr/bin/yore-updates",
     "usr/lib/yore/bun",
     "usr/lib/yore/yore-launch",

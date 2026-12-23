@@ -1,0 +1,11 @@
+[Unit]
+Description=Yore's file servers (folders of other computers as folders of this one)
+Documentation=https://yore.computer/
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=computer.yore.FileServers
+ExecStart=/usr/bin/yore-mounts
+Restart=on-failure
+RestartSec=5

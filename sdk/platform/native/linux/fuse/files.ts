@@ -52,8 +52,9 @@ export interface OpenedFile {
   /** Resolves once the other side has them. */
   write(at: number, bytes: Uint8Array, signal: AbortSignal): Promise<void>;
   resize(length: number, signal: AbortSignal): Promise<void>;
-  /** For a side that keeps what was written only later: sees that it does. */
-  settle?(signal: AbortSignal): Promise<void>;
+  /** For a side that keeps what was written only later: sees that it does.
+   *  `asked`: a program wants it on the disk, and does not only close it. */
+  settle?(asked: boolean, signal: AbortSignal): Promise<void>;
   setModified?(at: number, signal: AbortSignal): Promise<void>;
   close(signal: AbortSignal): Promise<void>;
 }
@@ -175,6 +176,8 @@ export function createFileServer(
     readonly uid: number;
     readonly gid: number;
     readonly limits?: Partial<Limits>;
+    /** Told when the other side stops answering, and when it does again. */
+    there?(isThere: boolean): void;
   },
 ): FuseServer {
   const limits = { ...LIMITS, ...options.limits };
@@ -184,6 +187,12 @@ export function createFileServer(
   /** When it last said anything, and until when it is taken for gone. */
   let heardAt = 0;
   let goneUntil = 0;
+  let isThere = true;
+  const seen = (now: boolean) => {
+    if (now === isThere) return;
+    isThere = now;
+    options.there?.(now);
+  };
   const gone = () => new YoreError("the other computer does not answer", "EHOSTUNREACH");
 
   /** Asks, for as long as it may take. What comes later than that is given to
@@ -210,7 +219,10 @@ export function createFileServer(
       };
       timer = setTimeout(() => {
         // One slow answer among others is not a computer that is gone.
-        if (heardAt < began) goneUntil = Date.now() + limits.gone;
+        if (heardAt < began) {
+          goneUntil = Date.now() + limits.gone;
+          seen(false);
+        }
         end(new YoreError("the other computer did not answer in time", "ETIMEDOUT"));
       }, within);
       stop = () => {
@@ -226,6 +238,7 @@ export function createFileServer(
     };
     // (A refusal is an answer, too. One that was given up fails by itself.)
     asked.then((answer) => {
+      seen(true);
       if (heard()) return;
       goneUntil = 0;
       late?.(answer);
@@ -710,7 +723,8 @@ export function createFileServer(
         // For one that did not look at what its writes said.
         handle.failed = null;
         if (failed) throw failed;
-        if (file.settle) await ask(stopped, async (signal) => file.settle?.(signal));
+        const { settle } = file;
+        if (settle) await ask(stopped, (signal) => settle(opcode === OP.FSYNC, signal));
         return EMPTY;
       }
       case OP.RELEASE:

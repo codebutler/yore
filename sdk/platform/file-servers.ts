@@ -1,0 +1,113 @@
+// Folders of other computers that share files the way every system knows
+// (Windows, Samba, a NAS), as folders of this one. Bound where Yore runs on a
+// computer whose programs can work in them (Linux); elsewhere there are none.
+// (YoreNet's neighbors are another thing: neighbors/.)
+
+/** How a server is spoken to, with the port it has if none is said. */
+export const SERVER_KINDS = {
+  smb: { port: 445, label: "Windows, Samba or a NAS (SMB)" },
+} as const;
+export type ServerKind = keyof typeof SERVER_KINDS;
+
+export interface ServerAddress {
+  readonly kind: ServerKind;
+  readonly host: string;
+  readonly port: number;
+  /** The folder there, without a "/" at either end; "" for none said. */
+  readonly folder: string;
+  /** "" where the address names nobody. */
+  readonly user: string;
+}
+
+const isKind = (word: string): word is ServerKind => Object.hasOwn(SERVER_KINDS, word);
+
+/** What somebody typed (`smb://nas/photos`, `\\nas\photos`, `nas`), or null
+ *  when it is no server's address. */
+export function parseServerAddress(typed: string): ServerAddress | null {
+  const words = typed.trim().replaceAll("\\", "/").replace(/^\/\//, "smb://");
+  const [, scheme = "smb", rest = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(.*)$/i.exec(words) ?? [];
+  const kind = scheme.toLowerCase();
+  if (!isKind(kind)) return null;
+  const [, user = "", host = "", port = "", path = ""] =
+    /^(?:([^/@]*)@)?(\[[0-9a-f:.]+\]|[^/:@\s]+)(?::(\d{1,5}))?(?:\/(.*))?$/i.exec(rest) ?? [];
+  const number = port ? Number(port) : SERVER_KINDS[kind].port;
+  if (!host || number < 1 || number > 65535) return null;
+  const parts = path.split("/").filter(Boolean);
+  try {
+    const folder = parts.map(decodeURIComponent);
+    if (folder.some((each) => each === "." || each === ".." || /[/\0]/.test(each))) return null;
+    return {
+      kind,
+      host: host.toLowerCase(),
+      port: number,
+      folder: folder.join("/"),
+      // `ada:secret@` puts a password where everybody sees it: it is not taken.
+      user: decodeURIComponent(user.split(":")[0] ?? ""),
+    };
+  } catch {
+    // A "%" that says nothing.
+    return null;
+  }
+}
+
+/** The one way an address is written; without the user, who is kept beside
+ *  it. */
+export function writeServerAddress({ kind, host, port, folder }: ServerAddress): string {
+  const at = port === SERVER_KINDS[kind].port ? host : `${host}:${String(port)}`;
+  const path = folder.split("/").map(encodeURIComponent).join("/");
+  return `${kind}://${at}${path ? `/${path}` : ""}`;
+}
+
+/** What a user knows it by. */
+export function serverLabel({ host, folder }: Pick<ServerAddress, "host" | "folder">): string {
+  const name = folder.slice(folder.lastIndexOf("/") + 1);
+  return name ? `${name} on ${host}` : host;
+}
+
+export interface FileServer {
+  /** Its address. */
+  readonly id: string;
+  readonly label: string;
+  /** Who it was last opened as; "" as a guest. */
+  readonly user: string;
+  /** "lost": it is a folder here, and the server does not answer. */
+  readonly state: "off" | "connecting" | "on" | "lost";
+  /** The folder it is, while it is one. */
+  readonly path: string | null;
+}
+
+export interface ServerLogin {
+  readonly user: string;
+  readonly password: string;
+  /** Has the keyring keep the password. */
+  readonly remember: boolean;
+}
+
+export interface FileServersHost {
+  /** Those the user connected to and did not forget. */
+  read(): readonly FileServer[];
+  subscribe(listener: () => void): () => void;
+  /** The folders the server at `address` has for `login`; as a guest without
+   *  one. */
+  folders(address: string, login: ServerLogin | null): Promise<readonly string[]>;
+  /** Resolves with the folder it is here. Without a `login` it is asked with
+   *  the password that is kept, or as a guest. Rejects with the code EACCES
+   *  when the server wants another name or password. */
+  connect(address: string, login: ServerLogin | null): Promise<string>;
+  /** Rejects with EBUSY while a program works in it. */
+  disconnect(id: string): Promise<void>;
+  /** Takes it off the list, and its password out of the keyring. */
+  forget(id: string): Promise<void>;
+}
+
+let current: FileServersHost | null = null;
+
+export function bindFileServersHost(host: FileServersHost): () => void {
+  if (current) throw new Error("The file servers are already bound");
+  current = host;
+  return () => {
+    if (current === host) current = null;
+  };
+}
+
+export const fileServersHost = (): FileServersHost | null => current;

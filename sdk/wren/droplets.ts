@@ -31,6 +31,7 @@ import {
   list as vfsList,
   mkdir as vfsMkdir,
   stat as vfsStat,
+  readBlob,
   readById,
   writeById,
   renameById,
@@ -43,6 +44,7 @@ import {
   uniqueName,
   folder,
 } from "../system/files.ts";
+import { fileOpenersHost } from "../platform/file-openers.ts";
 import { invalidate as invalidateDir } from "../system/files/internal/changes.ts";
 import {
   APPS,
@@ -52,13 +54,20 @@ import {
   openApp,
   loadAppModule,
   getProc,
+  maybeQuit,
 } from "../system/apps.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import { dropletsDir } from "../system/scripting/internal/droplet-folder.ts";
+import {
+  dropletFiles as registered,
+  type DropletFile,
+} from "../system/scripting/internal/droplet-files.ts";
+import { checkMayStart, noteAppMade } from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
+import { ON_OPEN, openedFiles } from "./opened-files.ts";
 import { notRespondingSheet } from "./not-responding.ts";
 import { reportLaunchFailure } from "../system/apps/internal/launch-alert.ts";
 import { YoreError } from "../std/errors.ts";
@@ -69,7 +78,9 @@ import {
   detectHandlers,
   dropletProblem,
   dropletKind,
+  isWrenScript,
   dropletRegistration,
+  isDropletId,
   isRegistrableDroplet,
   findMadeApp,
   madeAppRecord,
@@ -80,7 +91,7 @@ import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
 // synthetic {id, name, type} records saveAsDroplet builds).
-type VfsEntryLike = DropletRecord & { path?: string | null; madeFrom?: unknown };
+type VfsEntryLike = DropletRecord & { path?: string | null; creator?: unknown; madeFrom?: unknown };
 
 // A structural seam over a VFS call shape whose converted signature is
 // stricter than the runtime contract. A pure type adapter.
@@ -90,10 +101,20 @@ const mkdirDir = vfsMkdir as unknown as (path: string) => Promise<unknown>;
 // default is 30s; droplets are lighter-weight, so poll a bit faster.
 const IDLE_MS = 5000;
 
-// id → { inode, hidden } for every registered droplet (visible AND hidden
-// ephemeral runs). Keyed by registry id; inode is the VFS record id so
+// `registered` (droplet-files.ts) holds every registered droplet, visible AND
+// hidden ephemeral runs. Keyed by registry id; inode is the VFS record id so
 // renames inside the Droplets folder re-key cleanly on rescan.
-const registered = new Map<string, { inode: unknown; hidden: boolean }>();
+
+/** What the registered table says of `entry`. */
+function dropletFile(entry: VfsEntryLike, hidden: boolean): DropletFile {
+  return {
+    inode: entry.id,
+    hidden,
+    folder: dropletsDir(),
+    saved: !hidden && typeof entry.creator === "string" && isDropletId(entry.creator),
+  };
+}
+
 // The console window is a singleton, so a later create() can adopt the cached
 // frame without the builder running. The Console built the first time has to
 // outlive that closure or append drops every line.
@@ -137,6 +158,8 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     let idleBusy = false;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
+    let allowed: Promise<string> | null = null;
+    const opened = openedFiles();
     let conWin: Window | null = null;
     let conOut: Console | null = null;
 
@@ -172,13 +195,31 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       showWindowGroup(conWin);
     }
 
-    // Read + interpret the script once per instance. Subsequent launches
+    // The script's text, once it may run (script-run.ts asks about one not
+    // written here). It is read once: what was allowed is what runs. Asked
+    // before the console opens, so a refused script shows nothing.
+    function scriptText() {
+      return (allowed ||= (async () => {
+        const rec = await readById(inode as string).catch(() => null);
+        const text = rec && typeof rec.body !== "string" ? await readBlob(rec.path ?? "") : null;
+        const source = (text ? await text.text() : rec?.body) || "";
+        if (!dropletProblem(source))
+          await checkMayStart({ kind: "script", name: stem, path: rec?.path ?? "", text: source });
+        return source;
+      })().catch((error: unknown) => {
+        // The next launch asks again; until then the droplet is not running.
+        allowed = null;
+        maybeQuit(id);
+        throw error;
+      }));
+    }
+
+    // Interpret the script once per instance. Subsequent launches
     // and onOpen dispatches reuse the same VM (a droplet is "running"
     // like a stay-open AppleScript applet).
     function ensureRun() {
       return (runPromise ||= (async () => {
-        const rec = await readById(inode as string).catch(() => null);
-        const source = rec?.body || "";
+        const source = await scriptText();
         // Main must be a Droplet; the message gives the fixed line.
         const problem = dropletProblem(source);
         if (problem) {
@@ -198,6 +239,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           thread: "worker",
           stdlib: true,
           program: { title: () => stem },
+          methods: opened.methods,
           watchdog: {
             ...sheet,
             onNotResponding(control) {
@@ -237,20 +279,21 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       return text;
     }
 
-    async function dispatch(call: string) {
+    async function dispatch(call: string, name = call) {
       if (!vm) return;
       try {
         const result = await vm.interpret(call);
-        if (result !== 0) append(`// ${call} ${outcome("failed")}`, "error");
+        if (result !== 0) append(`// ${name} ${outcome("failed")}`, "error");
       } catch (e) {
         append(
-          `// ${call} threw: ${valueText((e as { message?: unknown } | null)?.message || e)}`,
+          `// ${name} threw: ${valueText((e as { message?: unknown } | null)?.message || e)}`,
           "error",
         );
       }
     }
 
     async function show() {
+      await scriptText();
       await ensureConsole();
       const result = await ensureRun();
       if (result === 0 && handlers?.onRun) await dispatch("Main.onRun()");
@@ -273,11 +316,12 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     // not an onOpen.
     async function openFile(entry: { id?: unknown; path?: unknown } | null | undefined) {
       if (!entry || entry.id === inode) return show();
+      await scriptText();
       await ensureConsole();
       const result = await ensureRun();
       if (result !== 0) return;
       if (handlers?.onOpen) {
-        await dispatch(`Main.onOpen(${JSON.stringify(entry.path)})`);
+        await dispatch(opened.call(valueText(entry.path)), ON_OPEN);
       } else {
         append(`// no onOpen(path) handler — ignored ${valueText(entry.path)}`, "error");
       }
@@ -310,6 +354,13 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
   return { create };
 }
 
+/** The script at `path` as app `id` of a process of its own (`yore-wap`). */
+export async function scriptFileModule(id: string, path: string) {
+  const entry = await vfsStat(path);
+  if (!entry) throw new YoreError(`There is no script ${path}`, "ENOENT");
+  return makeDropletModule(id, dropletStem(entry.name), entry.id);
+}
+
 // ── Registration ─────────────────────────────────────────────────────
 
 // The registry entry for one droplet file under `id`. Re-registering the
@@ -331,12 +382,18 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
           appKind === "terminal"
-          ? () => import("./runtime/made-app.ts").then((m) => m.madeTerminalFileModule(id, inode))
+          ? () =>
+              import("./runtime/made-app.ts").then((m) =>
+                m.madeTerminalFileModule(id, inode, checkMayStart),
+              )
           : appKind === "app"
-            ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+            ? () =>
+                import("./runtime/made-app.ts").then((m) =>
+                  m.madeAppFileModule(id, inode, checkMayStart),
+                )
             : () =>
                 import("./runtime/made-app.ts").then((m) =>
-                  m.madeVisualFileModule(id, appKind, inode),
+                  m.madeVisualFileModule(id, appKind, inode, checkMayStart),
                 )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
@@ -348,7 +405,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
     // one here and the app starts on the first.
     ...(verbNames.length ? { scripting: () => Promise.resolve(madeAppVerbs(id, verbNames)) } : {}),
   });
-  registered.set(id, { inode, hidden });
+  registered.set(id, dropletFile(entry, hidden));
 }
 
 // Register one droplet VFS entry (a .wren script or a .wrench made app).
@@ -373,6 +430,8 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
           claimsChanged(app, now))
       )
         registerAs(prior, entry, hidden);
+      // Save as Droplet stamps a file that may be registered already.
+      registered.set(prior, dropletFile(entry, registered.get(prior)?.hidden ?? hidden));
       return prior;
     }
   }
@@ -522,25 +581,25 @@ export async function restoreDroplets() {
 
 // ── Entry points for Filer / Scribe ──────────────────────────────────
 
-// Context-menu "Run" on any .wren entry. A registered droplet opens
-// through its app id; anything else gets a hidden ad-hoc registration
+// Context-menu "Run" on a Wren script. A registered droplet opens through
+// its app id; anything else gets a hidden ad-hoc registration
 // so the run still flows through the standard droplet lifecycle
 // (console window, process record, quit-on-close).
 export async function runWrenEntry(entry: VfsEntryLike | null | undefined) {
   if (!entry) return;
+  if (!isWrenScript(entry))
+    throw new YoreError(`${String(entry.name)} is not a Wren script.`, "EINVAL");
   const id = inodeRegisteredAs(entry.id) || registerDropletFile(entry, { hidden: true });
   await openApp(id);
 }
 
-// Drag-drop onto a droplet tile (the stamped .wren file): route each
-// dropped path to the droplet's openFile → Main.onOpen(path).
+// Drag-drop onto a droplet tile (a script Save as Droplet marked, or a made
+// app): route each dropped path to the droplet's openFile → Main.onOpen(path).
 export async function openPathsWithDroplet(
   tileEntry: { id?: unknown; appId?: unknown; type?: string; creator?: unknown },
   paths: string[],
 ) {
-  const id =
-    dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]) ||
-    inodeRegisteredAs(tileEntry.id);
+  const id = dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]);
   const app = id ? propertyAt(APPS, id) : undefined;
   if (!id || !app) return;
   let mod: Awaited<ReturnType<typeof loadAppModule>>;
@@ -554,9 +613,31 @@ export async function openPathsWithDroplet(
     const s = await vfsStat(p).catch(() => null);
     if (s) {
       if (!mod.openFile) throw new Error(`Droplet ${id} has no openFile entry point`);
-      await mod.openFile(s);
+      try {
+        await mod.openFile(s);
+      } catch (error) {
+        // The user refused to run it (no alert), or it could not start.
+        reportLaunchFailure({ id, label: app.label || id }, error);
+        return;
+      }
     }
   }
+}
+
+/** Where any `.wren` file runs and takes files, a droplet is one that is at
+ *  hand: on the desktop. */
+async function moveToDesktop(inode: string): Promise<string> {
+  const path = await pathFor(inode);
+  if (!path) throw new Error("saveAsDroplet: record not found");
+  const at = path.lastIndexOf("/");
+  const name = /\.wren$/i.test(path) ? path.slice(at + 1) : `${path.slice(at + 1)}.wren`;
+  const desktop = folder("desktop");
+  if (path !== `${desktop}/${name}`) {
+    const to = await vfsStat(desktop);
+    if (!to) throw new YoreError(`There is no folder ${desktop}`, "ENOENT");
+    await renameById(inode, { name: await uniqueName(desktop, name), parentId: to.id });
+  }
+  return dropletIdForStem(dropletStem(name));
 }
 
 // Scribe's "Save as Droplet" — move the script (inode-preserving, so
@@ -566,6 +647,7 @@ export async function openPathsWithDroplet(
 export async function saveAsDroplet(inode: string) {
   const remote = dropletWorkerTransport();
   if (remote) return remote.saveAsDroplet(inode);
+  if (fileOpenersHost()?.runScript) return moveToDesktop(inode);
   await ensureDropletsDir();
   const dir = await vfsStat(dropletsDir());
   const curPath = await pathFor(inode);
@@ -588,6 +670,7 @@ export async function saveAsDroplet(inode: string) {
   // Stamp creator so the file-opener routes double-click to the droplet.
   const rec = await readById(inode);
   await writeById(inode, { type: "wren", creator: id, body: rec.body || "" });
+  registerDropletFile({ id: inode, name, type: "wren", creator: id });
   invalidateDir(dropletsDir());
   return id;
 }
@@ -679,6 +762,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${dropletsDir()}/${fileName}`;
+  await noteAppMade(req.sourceId, req.body, req.libraries ?? {});
   let inode: string;
   if (existing) {
     inode = existing.id as string;

@@ -62,6 +62,8 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     calls,
     keys,
     captures,
+    renderer,
+    keyboard,
     window,
     cancellations: () => cancellations,
     send: (event: ReturnType<typeof record>) =>
@@ -277,4 +279,14 @@ test("single-root window routes pointer and wheel straight to root without redun
     ["pointer", "window"],
     ["wheel", "window"],
   ]);
+});
+
+test("a mouse held in place says how far it went; one that is not is where it is", () => {
+  const r = recording();
+  const motion = record(2, { 2: 20, 3: 30, 6: -4, 7: 9 });
+  r.send(motion);
+  r.send(record(3, { 2: 20, 3: 30, 4: 1, 6: 7 }));
+  expect(r.calls.some(([, , sample]) => Object.hasOwn(sample as object, "movementX"))).toBe(false);
+  dispatchNativeInput(r.renderer, r.keyboard, { ...r.window, relative: true }, motion);
+  expect(r.calls.at(-1)?.[2]).toMatchObject({ x: 20, y: 30, movementX: -4, movementY: 9 });
 });

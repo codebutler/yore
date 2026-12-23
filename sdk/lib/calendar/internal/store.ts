@@ -12,6 +12,7 @@
 import {
   list as vfsList,
   stat as vfsStat,
+  statById,
   write as vfsWrite,
   readText,
   writeText,
@@ -38,6 +39,7 @@ import {
   type CalendarInfo,
 } from "./calendars.ts";
 import { collapseById } from "./conflicts.ts";
+import { rebaseEventChange } from "./event-merge.ts";
 import { traceCalendar } from "./debug.ts";
 import { createReloadQueue } from "./reload-queue.ts";
 import { parseCalendar } from "./ics.ts";
@@ -252,6 +254,16 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
   return loading;
 }
 
+/** Reads the calendar's files again, for a decision that must not rest on
+ *  what was read before: another program may have changed them since, and
+ *  its change is heard a moment late. */
+export async function reloadEvents(): Promise<void> {
+  // One under way may have read past the change.
+  await loading?.catch(() => {});
+  loaded = false;
+  await loadAll();
+}
+
 export function getAllSync(): CalendarEventRecord[] {
   return [...cache.keys()].map((id) => getEvent(id)).filter((event) => event !== null);
 }
@@ -444,35 +456,79 @@ export async function createEvent(
   return getEvent(id);
 }
 
+/** Lays `partial`, made for the event as `slot` has it, over its file as it is
+ *  now, and writes that; null when it changes nothing. The write is refused
+ *  when another program was there in between, and is then made anew. */
+async function writeChange(
+  slot: CacheSlot,
+  partial: Partial<CalendarEventRecord>,
+): Promise<{ slot: CacheSlot; next: CalendarEventRecord | null }> {
+  const { id } = slot.event;
+  const read = slot.event;
+  for (let attempt = 1; ; attempt++) {
+    const file = await statById(slot.inodeId).catch(() => null);
+    const stored = file?.path ? eventFromText(await readText(file.path).catch(() => "")) : null;
+    if (!file || stored?.id !== id) {
+      // Another program's save may have put a new file in its place. An event
+      // that is gone is not written back.
+      await reloadEvents();
+      const found = collapseById(cache.get(id) || []).shown;
+      if (!found || attempt === 5)
+        throw new Error("This event was removed or replaced by another program");
+      slot = found;
+      continue;
+    }
+    const current = stored as unknown as CalendarEventRecord;
+    const change = rebaseEventChange(read, partial, current);
+    if (change.sequence !== undefined && change.sequence < (current.sequence ?? 0)) {
+      await reloadEvents();
+      throw new Error("The calendar already has a newer version of this event");
+    }
+    const next: CalendarEventRecord = { ...current, ...change, id };
+    // Only organizer-owned, attendee-visible changes advance the wire revision.
+    // Incoming updates supply their own sequence; RSVP/private notes do not.
+    if (
+      partial.sequence === undefined &&
+      current.attendees?.length &&
+      shouldAdvanceSequence(current, next)
+    )
+      next.sequence = (current.sequence ?? 0) + 1;
+    if (next.attendees)
+      next.attendees = stampInvitationSequence(
+        current.attendees,
+        next.attendees,
+        next.sequence ?? 0,
+      );
+    // A form opened and saved unchanged must not generate a new sync revision.
+    if (serializeEvent({ ...next, updatedAt: current.updatedAt }) === serializeEvent(current)) {
+      slot.event = current;
+      return { slot, next: null };
+    }
+    next.updatedAt = Date.now();
+    try {
+      await writeById(slot.inodeId, recordFor(next), {
+        base: { modifiedAt: Number(file.modifiedAt), size: file.size },
+      });
+      return { slot, next };
+    } catch (error) {
+      const { code } = error as { code?: string };
+      if ((code !== "ECHANGED" && code !== "ENOENT") || attempt === 5) throw error;
+    }
+  }
+}
+
 export async function updateEvent(
   id: string,
   partial: Partial<CalendarEventRecord>,
 ): Promise<CalendarEventRecord | null> {
-  const slot = collapseById(cache.get(id) || []).shown;
-  if (!slot) throw new Error("Unknown event: " + id);
-  assertCalendarWritable(slot.calendarId);
-  const next: CalendarEventRecord = { ...slot.event, ...partial, id };
-  // Only organizer-owned, attendee-visible changes advance the wire revision.
-  // Incoming updates supply their own sequence; RSVP/private notes do not.
-  if (
-    partial.sequence === undefined &&
-    slot.event.attendees?.length &&
-    shouldAdvanceSequence(slot.event, next)
-  ) {
-    next.sequence = (slot.event.sequence ?? 0) + 1;
-  }
-  if (next.attendees)
-    next.attendees = stampInvitationSequence(
-      slot.event.attendees,
-      next.attendees,
-      next.sequence ?? 0,
-    );
-  // A form opened and saved unchanged must not generate a new sync revision.
-  if (serializeEvent({ ...next, updatedAt: slot.event.updatedAt }) === serializeEvent(slot.event))
-    return getEvent(id);
-  next.updatedAt = Date.now();
-  await writeById(slot.inodeId, recordFor(next));
-  slot.event = next;
+  const known = collapseById(cache.get(id) || []).shown;
+  if (!known) throw new Error("Unknown event: " + id);
+  assertCalendarWritable(known.calendarId);
+  const { slot, next } = await writeChange(known, partial);
+  // A reload while it was written may have made new slots.
+  for (const each of new Set([slot, ...(cache.get(id) ?? [])]))
+    if (each.inodeId === slot.inodeId) each.event = next ?? each.event;
+  if (!next) return getEvent(id);
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });
   return getEvent(id);
 }

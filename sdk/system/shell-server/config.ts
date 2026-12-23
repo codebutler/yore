@@ -2,12 +2,13 @@
 // sensitive than net-web's default-on site serving. Persisted in
 // localStorage for a sync read (Task Manager / bootstrap).
 
+import { systemPreference } from "../../platform/system-preferences.ts";
 import { property as busProperty } from "../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 import { access } from "./internal/access.ts";
 import { shellServerWorkerTransport } from "./internal/transport.ts";
 
-const SERVING_KEY = "yore.shellServer.serving";
+const SERVING_KEY = systemPreference("yore.shellServer.serving");
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
 
 function readServing() {

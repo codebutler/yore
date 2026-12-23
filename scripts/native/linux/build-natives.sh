@@ -7,7 +7,8 @@
 #                           Skia archives of build-skia.sh
 #   build-natives.sh rtc    libyore-rtc.so: libdatachannel with Mbed TLS, at the
 #                           commits vendor/libdatachannel/manifest.json pins,
-#                           and yore-native's shim (as build-rtc.mjs builds it)
+#                           and yore-native's shim (as build-rtc.mjs builds
+#                           it, with yrtc_shown_certificate)
 #   build-natives.sh cast   libyore-cast.so: the PipeWire stream a shared
 #                           screen or window is (pipewire/cast.c)
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
@@ -100,7 +101,8 @@ rtc() {
   cmake -S "$native/src/mbedtls" -B "$build/mbedtls" "${common[@]}" -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF
   ninja -C "$build/mbedtls" -j "$jobs" install > /dev/null
   cmake -S "$native/src/libdatachannel" -B "$data" "${common[@]}" -DUSE_MBEDTLS=ON -DNO_MEDIA=ON \
-    -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF
+    -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_PROJECT_libdatachannel_INCLUDE="$here/sdk/platform/native/yore-native/src/rtc_shown.cmake"
   ninja -C "$data" -j "$jobs"
   export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target-rtc"
   cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \

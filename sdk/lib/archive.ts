@@ -1,8 +1,8 @@
 // Reading archives: zip, tar (plain or compressed), 7z, rar and StuffIt, as a
 // program opens them, and extracting them into folders. The backends
 // (libarchive's WASM port and the StuffIt decoder) are
-// archive/internal/backends.ts; Archiver is the TypeScript consumer, and Wren's
-// Archive is generated from this file. Every VM's bindings load this module, so
+// archive/internal/backends.ts; Wren's Archive, which Archiver uses, is
+// generated from this file. Every VM's bindings load this module, so
 // what only an extraction or an icon needs is imported when one is asked for.
 
 /**

@@ -20,7 +20,7 @@ const sampleSchema = z.looseObject({
   fonts: z.array(z.string()),
   script: z.string().nullable(),
 });
-const requestSchema = z.looseObject({ kind: z.string(), ok: z.boolean() });
+const requestSchema = z.looseObject({ kind: z.string(), ok: z.boolean(), peer: z.string() });
 // Published YoreNet documents in Surf’s Gecko browser. agent-browser only.
 // node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
 // YORE_PROBE_PEERS=1 uses a second browser as publisher and real relay discovery.
@@ -486,12 +486,12 @@ try {
     peers.requests = z
       .array(requestSchema)
       .parse(publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())"));
-    // Page RPC probes arrive with the reader key. Gecko uses the publisher’s
-    // HTTP gateway, which serves its own files through the self RPC path.
+    // Gecko asks through the reader's own gateway, so every request reaches
+    // the publisher over YoreNet, as the reader's.
     for (const kind of ["get", "head", "post"])
       check(
         `publisher served ${kind} requests`,
-        peers.requests.some((r) => r.kind === kind && r.ok),
+        peers.requests.some((r) => r.kind === kind && r.ok && r.peer !== "self"),
       );
     peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
   }

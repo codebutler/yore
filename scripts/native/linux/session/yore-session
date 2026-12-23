@@ -17,6 +17,10 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
   exec dbus-run-session -- "$0" "$@"
 fi
 
+# Where Flatpak's programs are (their Start menu entries, icons and types). Its
+# own script says so to login shells, and a login manager starts none.
+[ ! -r /etc/profile.d/flatpak.sh ] || . /etc/profile.d/flatpak.sh
+
 # The keyboard layout of the system (localectl), unless the user set one.
 if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ]; then
   option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf | tail -1; }
@@ -24,6 +28,24 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ];
   XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
   export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
 fi
+# Else Debian's file, else the text console's, by systemd's own table: a login
+# in text was typed by it.
+maps="${YORE_KEYMAPS:-/usr/share/systemd/kbd-model-map}"
+for console in "${YORE_KEYBOARD:-/etc/default/keyboard}" "${YORE_VCONSOLE:-/etc/vconsole.conf}"; do
+  [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r "$console" ] || continue
+  value() { sed -n "s/^[[:space:]]*$1=[\"']\{0,1\}\([A-Za-z0-9_,.:-]*\).*/\1/p" "$console" | tail -1; }
+  layout=$(value XKBLAYOUT) variant=$(value XKBVARIANT)
+  if [ -z "$layout" ] && [ -r "$maps" ]; then
+    # Its columns: the console's name, then the layout, model and variant.
+    while read -r name mapped _ of _; do
+      [ "$name" = "$(value KEYMAP)" ] || continue
+      layout=$mapped variant=${of#-}
+      break
+    done <"$maps"
+  fi
+  [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant" \
+    XKB_DEFAULT_MODEL="$(value XKBMODEL)" XKB_DEFAULT_OPTIONS="$(value XKBOPTIONS)"
+done
 
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"
 mkdir -p "$state"
@@ -44,6 +66,62 @@ trap stop TERM INT HUP
 # the file its lock left, and starts locked.
 rm -f "$XDG_RUNTIME_DIR/yore/locked" "$XDG_RUNTIME_DIR/yore/begun"
 
+# A Yore that does not start has no window to go back from. The version the last
+# update replaced is offered here, on the text screen, by the same service the
+# window uses (yore-updates); polkit asks for the password on this terminal too.
+kept="${YORE_KEPT_PACKAGES:-/var/cache/yore/packages}"
+# shellcheck disable=SC2086 # three words, wherever it is used
+service="computer.yore.Updates /computer/yore/Updates computer.yore.Updates"
+go_back() {
+  before=$(cat "$kept/replaced" 2>/dev/null) && [ -n "$before" ] || return 1
+  [ "$(pacman -Q yore-desktop 2>/dev/null)" != "yore-desktop $before" ] || return 1
+  package=""
+  for each in "$kept/yore-desktop-$before-"*.pkg.tar.*; do
+    case $each in *.sig) ;; *) [ ! -f "$each" ] || package=$each ;; esac
+  done
+  [ -n "$package" ] || return 1
+  echo "The version before this one, Yore $before, is kept on this computer."
+  # No terminal, as under some login managers: nobody can be asked.
+  if [ -t 0 ]; then
+    printf 'Go back to it? Everything else stays as it is. [Y/n] '
+    read -r answer || return 1
+    case $answer in
+      [Nn]*) return 1 ;;
+      *) ! call_back || return 0 ;;
+    esac
+  fi
+  echo "To go back to it by hand: sudo pacman -U $package"
+  [ ! -t 0 ] || { printf 'Press Enter to leave. '; read -r answer; }
+  return 1
+}
+call_back() {
+  # polkit's agent for a terminal, for the one process that asks. Its reading of
+  # the substitution ends when the agent is there.
+  # shellcheck disable=SC2016 # that shell's own
+  sh -c 'agent=$(pkttyagent --process $$ --notify-fd 3 3>&1 >/dev/null & echo $!)
+    echo "$agent" >"$1"; shift; exec busctl --system --timeout=600 call "$@"' \
+    sh "$state/agent" $service GoBack
+  asked=$?
+  kill "$(cat "$state/agent")" 2>/dev/null
+  rm -f "$state/agent"
+  [ "$asked" = 0 ] || return 1
+  echo "Going back…"
+  missed=0
+  while [ "$missed" -lt 60 ]; do
+    sleep 1
+    # The bus answers nobody for a moment while its rules are replaced too.
+    case $(busctl --system get-property $service Kind Outcome 2>/dev/null | tr -d '\n') in
+      's "go-back"s ""') missed=0 ;;
+      's "go-back"s "done"') return 0 ;;
+      "") missed=$((missed + 1)) ;;
+      *)
+        busctl --system get-property $service Error
+        return 1 ;;
+    esac
+  done
+  return 1
+}
+
 failures=0
 while :; do
   started=$(date +%s)
@@ -53,7 +131,11 @@ while :; do
   [ -z "$stopping" ] || break
   case $status in
     0) break ;;
-    75) failures=0; continue ;;
+    75)
+      failures=0
+      # It may be another version now, and so is YoreNet's.
+      ! command -v systemctl >/dev/null || systemctl --user try-restart yore-netd.service 2>/dev/null
+      continue ;;
   esac
   echo "[yore-session] the desktop ended with status $status" >>"$log"
   # One that keeps failing at once gives the login back.
@@ -62,7 +144,12 @@ while :; do
   if [ "$failures" -ge 3 ]; then
     echo "yore-session: the desktop could not start (see $log)" >&2
     tail -5 "$log" >&2
-    exit 1
+    go_back || exit 1
+    # Its start is a login's, and unlocks. A desktop that was locked comes back
+    # by way of the login screen, whichever version's script would be next.
+    [ ! -e "$XDG_RUNTIME_DIR/yore/locked" ] || exit 0
+    # This script is another version's now, too.
+    exec "$0" "$@"
   fi
   sleep 1
 done

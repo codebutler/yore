@@ -5,6 +5,7 @@
 // blueprint grid. The shell's background (shell/desktop/blueprint.ts)
 // draws it and follows the bus property below.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { property } from "../../bus.ts";
 import {
   readLocalStorage,
@@ -34,7 +35,7 @@ function samePicture(a: DesktopPicture | null, b: DesktopPicture | null): boolea
   return a?.path === b?.path && a?.dark === b?.dark && a?.fit === b?.fit;
 }
 
-export const DESKTOP_PICTURE_KEY = "yore.desktop.picture";
+export const DESKTOP_PICTURE_KEY = systemPreference("yore.desktop.picture");
 export const DESKTOP_PICTURE_FITS: readonly DesktopPictureFit[] = ["fill", "fit", "stretch"];
 
 /** A stored or requested fit as a fit; anything unknown is "fill". */

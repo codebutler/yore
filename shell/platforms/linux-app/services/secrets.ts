@@ -55,11 +55,9 @@ const bindSecrets: SingleAppBinding = () =>
             return problem;
           },
           checkLogin: (password, signal) =>
-            checkPassword(
-              uncounted(join(dirname(process.execPath), "yore-pam-helper")),
-              password,
+            checkPassword(uncounted(join(dirname(process.execPath), "yore-pam-helper")), password, {
               signal,
-            ),
+            }),
           forgetCopied: (seconds) =>
             askDesktop(bus, "ForgetCopied", "u", [seconds]).catch(() => false),
           // Another desktop does not know of it, and lets nobody look.

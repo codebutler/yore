@@ -49,3 +49,22 @@ test("a draft's kind is the one the service saved it with, with its digest", () 
   forgetDraftKind("ledger-d");
   expect(draftKind("ledger-d")).toBe(null);
 });
+
+test("letters recorded in the one former key are known until they go", () => {
+  map.set(
+    "yore.mail.ledger",
+    JSON.stringify({
+      a: { role: "sent", signature: "s1" },
+      b: { role: "received", signature: "s2" },
+      c: { role: "stolen", signature: "s3" },
+    }),
+  );
+  expect(filedLetter("a")).toEqual({ role: "sent", signature: "s1" });
+  expect(filedLetter("c")).toBe(null);
+  expect(filedLetter("toString")).toBe(null);
+  recordLetter("b", "received", "s4");
+  expect(filedLetter("b")).toEqual({ role: "received", signature: "s4" });
+  forgetLetter("b");
+  expect(filedLetter("b")).toBe(null);
+  expect(filedLetter("a")).toEqual({ role: "sent", signature: "s1" });
+});

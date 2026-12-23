@@ -9,12 +9,9 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
-import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
-import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
-import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import { bindLayoutVerifySwitch } from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 import {
@@ -33,6 +30,7 @@ import {
   bindIdentityPersistence,
   type IdentityPersistence,
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { bindShareKeeping } from "../../../sdk/system/sync/internal/keeping.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
 /** Binds the macOS app's seams; the returned function releases them. */
@@ -70,6 +68,7 @@ export function bindStandaloneAppPlatform(
       bindSeam("bindStoragePersistence", () => bindStoragePersistence(nativeStoragePersistence)),
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
+    releases.push(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: false })));
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     // The output-damage kill switches, read per frame from the environment
     // as the full-screen Bun desktop reads them (scripts/native/desktop.ts):
@@ -122,19 +121,6 @@ export function bindStandaloneAppPlatform(
         }),
       ),
     );
-    releases.push(
-      bindSeam("bindImageScalingHost", () =>
-        bindImageScalingHost({
-          scaleImage: () => missingLater("Image scaling"),
-          sampleImage: () => missingLater("Image sampling"),
-        }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindMidiSynthFactory", () =>
-        bindMidiSynthFactory(() => missing("The MIDI synthesizer")),
-      ),
-    );
     if (!provides("bindNetworkHost"))
       releases.push(
         bindSeam("bindNetworkHost", () =>
@@ -145,11 +131,6 @@ export function bindStandaloneAppPlatform(
           }),
         ),
       );
-    releases.push(
-      bindSeam("bindPixelEncodingHost", () =>
-        bindPixelEncodingHost({ encodePixels: () => missingLater("Image encoding") }),
-      ),
-    );
     if (!provides("bindServiceStorageHost"))
       releases.push(
         bindSeam("bindServiceStorageHost", () =>

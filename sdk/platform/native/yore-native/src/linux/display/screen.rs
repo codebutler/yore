@@ -1,7 +1,7 @@
 //! One screen: a connector lit by a CRTC, the EGL surface its frames are
 //! drawn on, and the frames the hardware has now and next.
 
-use std::ffi::c_void;
+use std::ffi::{CStr, c_void};
 use std::os::fd::AsRawFd;
 
 use smithay::backend::allocator::Fourcc;
@@ -11,7 +11,7 @@ use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmError, DrmSurface, PlaneConfig, PlaneState,
 };
 use smithay::reexports::drm::control::{
-    Device as ControlDevice, Mode, ModeTypeFlags, connector, crtc,
+    Device as ControlDevice, Mode, ModeTypeFlags, connector, crtc, property,
 };
 use smithay::reexports::gbm::{
     AsRaw, BufferObject, BufferObjectFlags, Device as GbmDevice, Surface as GbmSurface,
@@ -24,6 +24,7 @@ use super::egl::Egl;
 use super::layout::{Choice, Place};
 use super::pointer::{Area, Cursor, Painter, touches};
 use super::trouble::{Trouble, pick};
+use super::turn::Turn;
 
 /// What a connector says of the screen on it.
 #[derive(Clone)]
@@ -34,6 +35,9 @@ pub struct Monitor {
     pub model: String,
     pub millimetres: Option<(u32, u32)>,
     pub modes: Vec<Mode>,
+    /// How its picture has to be turned to stand upright where the panel is
+    /// mounted on its side.
+    pub mounted: Turn,
 }
 
 /// A mode's rate in millihertz.
@@ -67,23 +71,45 @@ fn identity(edid: &[u8]) -> (String, String) {
     (make, model)
 }
 
-fn edid(device: &DrmDeviceFd, connector: connector::Handle) -> Vec<u8> {
-    let Ok(properties) = device.get_properties(connector) else {
-        return Vec::new();
-    };
+/// A connector's property by its name, and its value.
+fn property(
+    device: &DrmDeviceFd,
+    connector: connector::Handle,
+    name: &CStr,
+) -> Option<(property::Info, property::RawValue)> {
+    let properties = device.get_properties(connector).ok()?;
     let (handles, values) = properties.as_props_and_values();
-    for (&handle, &value) in handles.iter().zip(values) {
-        if device
-            .get_property(handle)
-            .is_ok_and(|info| info.name() == c"EDID")
-        {
-            return device.get_property_blob(value).unwrap_or_default();
-        }
-    }
-    Vec::new()
+    handles.iter().zip(values).find_map(|(&handle, &value)| {
+        let info = device.get_property(handle).ok()?;
+        (info.name() == name).then_some((info, value))
+    })
+}
+
+fn edid(device: &DrmDeviceFd, connector: connector::Handle) -> Vec<u8> {
+    property(device, connector, c"EDID")
+        .and_then(|(_, blob)| device.get_property_blob(blob).ok())
+        .unwrap_or_default()
+}
+
+fn mounted(device: &DrmDeviceFd, connector: connector::Handle) -> Turn {
+    let up = property(device, connector, c"panel orientation").and_then(|(info, value)| match info
+        .value_type()
+        .convert_value(value)
+    {
+        property::Value::Enum(side) => side?.name().to_str().ok().map(Turn::mounted),
+        _ => None,
+    });
+    up.unwrap_or_default()
 }
 
 impl Monitor {
+    /// Whether it is a part of the computer.
+    pub fn is_built_in(&self) -> bool {
+        ["eDP-", "LVDS-", "DSI-", "DPI-"]
+            .iter()
+            .any(|kind| self.name.starts_with(kind))
+    }
+
     pub fn read(device: &DrmDeviceFd, info: &connector::Info) -> Self {
         let (make, model) = identity(&edid(device, info.handle()));
         Self {
@@ -92,6 +118,7 @@ impl Monitor {
             model,
             millimetres: info.size().filter(|&(w, h)| w > 0 && h > 0),
             modes: info.modes().to_vec(),
+            mounted: mounted(device, info.handle()),
         }
     }
 
@@ -302,6 +329,23 @@ impl Screen {
         }
     }
 
+    /// The screen is somewhere else in the desktop, or shows it otherwise.
+    pub fn put(&mut self, place: Place) {
+        if self.place != place {
+            self.cursor_revision = UNKNOWN;
+            self.place = place;
+        }
+    }
+
+    pub fn is_turned(&self) -> bool {
+        self.place.turn != Turn::default()
+    }
+
+    /// The size of its picture as it is seen: upright.
+    fn upright(&self) -> (i32, i32) {
+        self.place.turn.size(self.pixels())
+    }
+
     fn pixels(&self) -> (i32, i32) {
         let (width, height) = self.mode.size();
         (i32::from(width), i32::from(height))
@@ -311,7 +355,7 @@ impl Screen {
     fn pointer(&self, cursor: Option<&Cursor>, at: (f64, f64)) -> Option<(Area, u32)> {
         cursor
             .map(|cursor| (cursor.area(&self.place, at), cursor.revision))
-            .filter(|(area, _)| touches(*area, self.pixels()))
+            .filter(|(area, _)| touches(*area, self.upright()))
     }
 
     /// Has the next picture drawn with `cursor` in it, or with none.
@@ -323,16 +367,17 @@ impl Screen {
 
     /// Draws this screen's part of the desktop's picture, `scale` pixels to a
     /// logical one, with the pointer over it if there is one to draw, and
-    /// sends it to the hardware.
+    /// sends it to the hardware. A screen that is turned needs the painter.
     pub fn show(
         &mut self,
         egl: &Egl,
         picture: &Output,
         scale: f64,
-        pointer: Option<(&Painter, &Cursor, (f64, f64))>,
+        painter: Option<&Painter>,
+        pointer: Option<(&Cursor, (f64, f64))>,
     ) -> Result<(), String> {
         self.flips.send();
-        let sent = self.send(egl, picture, scale, pointer);
+        let sent = self.send(egl, picture, scale, painter, pointer);
         if sent.is_err() {
             self.flips.land();
         }
@@ -344,11 +389,12 @@ impl Screen {
         egl: &Egl,
         picture: &Output,
         scale: f64,
-        pointer: Option<(&Painter, &Cursor, (f64, f64))>,
+        painter: Option<&Painter>,
+        pointer: Option<(&Cursor, (f64, f64))>,
     ) -> Result<(), String> {
         egl.make_current(Some(self.target.surface))?;
         let pixels = |value: i32| (f64::from(value) * scale).round() as i32;
-        let (width, height) = self.pixels();
+        let (width, height) = self.upright();
         let place = &self.place;
         // Drawn at this screen's own scale it is shown pixel for pixel.
         let (part_width, part_height) = if place.scale == scale {
@@ -356,16 +402,27 @@ impl Screen {
         } else {
             (pixels(place.width), pixels(place.height))
         };
-        picture.blit_region(Region {
+        let part = Region {
             x: pixels(place.x),
             y: pixels(place.y),
             width: part_width,
             height: part_height,
             to: (width, height),
-        })?;
-        self.drawn = pointer.and_then(|(_, cursor, at)| self.pointer(Some(cursor), at));
-        if let (Some((painter, ..)), Some((area, _))) = (pointer, self.drawn) {
-            painter.draw(area, (width, height))?;
+        };
+        let turn = place.turn;
+        if turn == Turn::default() {
+            picture.blit_region(part)?;
+        } else {
+            gl::draw_on_surface()?;
+            painter
+                .ok_or("nothing can turn the picture")?
+                .fill(picture, part, turn)?;
+        }
+        self.drawn = pointer
+            .filter(|_| painter.is_some())
+            .and_then(|(cursor, at)| self.pointer(Some(cursor), at));
+        if let (Some(painter), Some((area, _))) = (painter, self.drawn) {
+            painter.draw(area, (width, height), turn)?;
         }
         // A software renderer's buffer is copied as it is at the flip, with no
         // fence to wait on: a frame still being drawn would show torn.
@@ -379,6 +436,7 @@ impl Screen {
         let buffer = GbmBuffer::from_bo(front, false);
         let framebuffer = framebuffer_from_bo(&self.device, &buffer, true)
             .map_err(|error| format!("{}: {error}", self.monitor.name))?;
+        let (width, height) = self.pixels();
         let plane = PlaneState {
             handle: self.surface.plane(),
             config: Some(PlaneConfig {
@@ -468,13 +526,14 @@ impl Screen {
             }
             return Ok(());
         };
-        let times = Cursor::times(place.scale);
-        let hotspot = (
-            cursor.hotspot.0 * times as i32,
-            cursor.hotspot.1 * times as i32,
-        );
         if self.cursor_revision != cursor.revision {
-            let buffer = cursor_buffer(gbm, limits, cursor, times)
+            let turned = cursor.turned(place.turn);
+            let times = Cursor::times(place.scale);
+            let hotspot = (
+                turned.hotspot.0 * times as i32,
+                turned.hotspot.1 * times as i32,
+            );
+            let buffer = cursor_buffer(gbm, limits, &turned, times)
                 .map_err(|error| format!("cursor: {error}"))?;
             #[allow(deprecated)]
             self.device
@@ -484,7 +543,7 @@ impl Screen {
             self.cursor = Some(buffer);
             self.cursor_revision = cursor.revision;
         }
-        let (left, top, ..) = cursor.area(place, (x, y));
+        let (left, top, ..) = place.turn.area(cursor.area(place, (x, y)), self.upright());
         #[allow(deprecated)]
         self.device
             .move_cursor(self.crtc, (left, top))

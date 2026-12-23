@@ -91,8 +91,8 @@ export const EXCLUDED = {
 
 /**
  * Compositions outside the platform roots and YoreOS's host adapters that
- * bind seams for themselves: tests' fixtures, probes, benchmarks, tools and
- * worker entries. They are not platforms, so the registry does not describe
+ * bind seams for themselves: tests' fixtures, probes, benchmarks, tools,
+ * worker entries, and Linux's login screen, which runs no app. They are not platforms, so the registry does not describe
  * them; they are named here so a new one is a decision.
  */
 export const TOOLS = [
@@ -101,6 +101,7 @@ export const TOOLS = [
   "scripts/e2e/fixtures/canvas-keyboard-owner.mjs",
   "scripts/e2e/fixtures/dom-owner.ts",
   "scripts/e2e/retained-terminal-surface.mjs",
+  "scripts/native/linux/login.ts",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
   "scripts/native/scriptc/standalone/bun-app-worker.ts",

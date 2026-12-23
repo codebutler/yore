@@ -176,6 +176,10 @@ impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
         let Some(mut request) = check_keymap(request) else {
             return;
         };
+        let pressed = matches!(
+            request,
+            zwp_virtual_keyboard_v1::Request::Key { state: 1, .. }
+        );
         let key = match &mut request {
             // Its own time may be of another clock, and a held key's repeats
             // all have the first press's: SDL takes the release for as late as
@@ -192,7 +196,7 @@ impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
             );
         };
         match key {
-            Some(key) => state.typed_back(key, hand_on),
+            Some(key) => state.typed_back(client, key, pressed, hand_on),
             None => hand_on(state),
         }
     }

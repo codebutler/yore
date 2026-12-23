@@ -188,6 +188,9 @@ export interface AppManifest {
   label: string;
   /** Previous labels after a rename; old `.app` paths still stat. */
   formerLabels?: string[];
+  /** What it is called, and says of itself, as a program of the Linux desktop,
+   *  where it does something else there. */
+  linux?: Partial<Pick<AppManifest, "label" | "description" | "keywords">>;
   kind: string;
   category?: string;
   /** Omit this app from the Start menu while keeping its VFS entry and launch routes. */
@@ -244,6 +247,9 @@ export interface AppManifest {
   proxy?: ProxyManifest;
   /** Visible path for an installed editable app file. */
   installedPath?: string;
+  /** Shipped with the desktop: set from the file the row came from
+   *  (`FileEntry.shipped`), never by what a file says of itself. */
+  shipped?: boolean;
   _dynamic?: boolean;
 }
 

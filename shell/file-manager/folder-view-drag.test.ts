@@ -1,0 +1,147 @@
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
+import * as apps from "../../sdk/system/apps.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import {
+  beginFileExports,
+  ELSEWHERE_EXPORT_REFUSAL,
+  prepareFileDragSnapshot,
+} from "../../sdk/system/files/internal/file-transfer.ts";
+import type { BackendFs } from "../../sdk/system/files/internal/mount-table.ts";
+import { createFolderView } from "./folder-view.ts";
+
+const all = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(all)];
+const wait = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What was asked of the other computer. */
+let asked: string[] = [];
+const names: Record<string, object[]> = {
+  "/": [
+    { id: "far:photo", name: "photo.png", type: "image", path: "/photo.png" },
+    { id: "far:album", name: "Album", type: "folder", path: "/Album" },
+  ],
+  "/Album": [{ id: "far:one", name: "one.png", type: "image", path: "/Album/one.png" }],
+};
+const note = <T>(what: string, answer: T): Promise<T> => {
+  asked.push(what);
+  return Promise.resolve(answer);
+};
+const far: BackendFs = {
+  elsewhere: true,
+  list: (sub) => note(`list ${sub}`, names[sub] ?? []),
+  stat: (sub) =>
+    note(
+      `stat ${sub}`,
+      Object.values(names)
+        .flat()
+        .find((one) => "path" in one && one.path === sub),
+    ),
+  readBlob: (sub) => note(`read ${sub}`, new Blob(["far"])),
+  isWritablePath: () => false,
+};
+
+let root = "";
+let vfs: ReturnType<typeof createNativeVfs>;
+const undo: (() => unknown)[] = [];
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "yore-folder-drag-"));
+  vfs = createNativeVfs({ rootDirectory: root, catalog: [] });
+  await vfs.init();
+  vfs.mount("/Far", far);
+  const glyph = spyOn(apps, "iconForType").mockReturnValue("px-image");
+  undo.push(bindFileSystem(vfs), bindTestStorage(new Map()), () => {
+    glyph.mockRestore();
+  });
+  beginFileExports();
+  await vfs.mkdir("/Home/Documents/Near");
+  await vfs.writeBlob("/Home/Documents/Near/near.txt", new Blob(["near"], { type: "text/plain" }));
+});
+afterAll(async () => {
+  for (const one of undo) one();
+  await vfs.dispose();
+  await rm(root, { recursive: true, force: true });
+});
+
+/** Shows a folder and gives the widgets a drag may start from. */
+async function shown(path: string, viewMode: "icons" | "list" | "columns", count: number) {
+  const host = recordingEnvironment(600);
+  const win = new Window({ frame: { name: `drag-${viewMode}` } });
+  host.environment.mount(win);
+  const view = createFolderView({ path, viewMode });
+  view.mountInto(win);
+  win.visible(true);
+  let sources: WidgetNode[] = [];
+  for (let tries = 0; tries < 50 && sources.length < count; tries++) {
+    await wait();
+    sources = all(win).filter((node) => node.state.interactions.fileDragSource);
+  }
+  expect(sources).toHaveLength(count);
+  return {
+    sources,
+    async hoverAndDrag(source: WidgetNode) {
+      const { id } = source;
+      host.renderer.emit({ type: "file-drag-prepare", id });
+      await wait();
+      const started = host.renderer.emit({ type: "file-drag-start", id });
+      host.renderer.emit({ type: "file-drag-end", id });
+      return started;
+    },
+    close() {
+      view.destroy();
+      win.dispose();
+    },
+  };
+}
+
+for (const viewMode of ["icons", "list", "columns"] as const)
+  test(`${viewMode}: the pointer over a file or a folder elsewhere asks for nothing`, async () => {
+    const view = await shown("/Far", viewMode, 2);
+    try {
+      asked = [];
+      const paths = [];
+      for (const source of view.sources) {
+        const started = await view.hoverAndDrag(source);
+        // The drag goes by path inside Yore, and takes nothing out of it.
+        expect(started).toMatchObject({ export: null, exportRefused: true });
+        if (started.type === "file-drag-start") paths.push(...started.paths);
+      }
+      expect(paths.sort()).toEqual(["/Far/Album", "/Far/photo.png"]);
+      expect(asked).toEqual([]);
+    } finally {
+      view.close();
+    }
+  });
+
+test("a file here is still made ready to leave", async () => {
+  const view = await shown("/Home/Documents/Near", "list", 1);
+  try {
+    const [source] = view.sources;
+    if (!source) throw new Error("no row");
+    expect(await view.hoverAndDrag(source)).toMatchObject({
+      paths: ["/Home/Documents/Near/near.txt"],
+      export: { download: { name: "near.txt", bytes: new TextEncoder().encode("near") } },
+    });
+  } finally {
+    view.close();
+  }
+});
+
+test("with a file elsewhere in the selection, none of it is read", async () => {
+  asked = [];
+  const read = spyOn(vfs, "readBlob");
+  const refused = { refused: ELSEWHERE_EXPORT_REFUSAL };
+  expect(
+    await prepareFileDragSnapshot(["/Home/Documents/Near/near.txt", "/Far/photo.png"]),
+  ).toEqual(refused);
+  // Nor by way of a folder that holds the other computer's.
+  expect(await prepareFileDragSnapshot(["/Far"])).toEqual(refused);
+  expect(read).not.toHaveBeenCalled();
+  expect(asked).toEqual([]);
+});

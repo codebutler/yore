@@ -32,7 +32,7 @@ import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts
 import { bindPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { bindPdfEngine } from "../../sdk/platform/pdf.ts";
 import { createPdfiumEngine } from "../../sdk/platform/pdfium/engine.ts";
-import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
 import { bindProgramDiscInstaller } from "../../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost } from "../../sdk/platform/compression.ts";
@@ -55,6 +55,8 @@ import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts"
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { defaultLiveWriterRegistry } from "../../sdk/system/files/internal/open-write.ts";
 import { identityParticipants } from "../../sdk/system/files/internal/session-participants.ts";
+import { bindFileHost } from "../../sdk/platform/files.ts";
+import { panelFileHost } from "../../sdk/system/files/internal/panel-file-host.ts";
 import { bindPixelEncodingHost } from "../../sdk/platform/pixel-encoding.ts";
 import { createNativePixelEncoding } from "../../sdk/platform/native/pixel-encoding.ts";
 import { bindImageScalingHost } from "../../sdk/platform/blob.ts";
@@ -63,7 +65,7 @@ import { bindCanvasImageHost } from "../../sdk/platform/canvas.ts";
 import { createNativeCanvasImageHost } from "../../sdk/platform/native/canvas-image-host.ts";
 import { bindAudioHost } from "../../sdk/platform/audio-host.ts";
 import { bindMidiSynthFactory } from "../../sdk/platform/midi-synth.ts";
-import { fluidSynthFactory } from "../../sdk/platform/vendors/fluid-synth.ts";
+import { nativeMidiSynthFactory } from "../../sdk/platform/native/audio/midi-synth.ts";
 import { bindSpeechAudio } from "../../sdk/platform/speech.ts";
 import { createNativeSpeechAudio } from "../../sdk/platform/native/audio/speech.ts";
 import { bindAlertAnnouncer } from "../../sdk/system/dialog/internal/alert-announcer.ts";
@@ -151,7 +153,6 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     // it, interpreted where a program loads it at run time (iOS has no JIT).
     push(bindWasmHost(engineWasmHost));
     push(bindCompressionHost(streamCompressionHost));
-    push(bindPdfExportHost(jsPdfExportHost));
     // PDFium in a worker, as on every host.
     const pdf = createPdfiumEngine();
     push(() => pdf.dispose());
@@ -193,7 +194,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
       audio.dispose();
     });
     push(bindAudioHost(audio.output));
-    push(bindMidiSynthFactory(fluidSynthFactory));
+    push(bindMidiSynthFactory(nativeMidiSynthFactory));
     push(bindSpeechAudio(() => createNativeSpeechAudio(audio.output)));
     push(bindAlertAnnouncer(speechAlertAnnouncer));
     push(bindAudioMedia(nativeAudioMedia(audio.output, assets)));
@@ -272,6 +273,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     push(() => {
       native.dispose();
     });
+    push(bindFileHost(panelFileHost));
     push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
@@ -316,6 +318,9 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
         };
         try {
           releases.push(bindPreferences(surface.preferences));
+          releases.push(
+            bindPdfExportHost(createNativePdfExport({ kit: native.kit, text: surface.text })),
+          );
           releases.push(
             bindLifecycleHost({
               onUnhandledRejection(callback) {

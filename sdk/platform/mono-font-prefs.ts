@@ -1,12 +1,13 @@
+import { systemPreference } from "./system-preferences.ts";
 import { readLocalStorage, writeLocalStorage } from "./storage.ts";
 import { DEFAULT_CODE_FONT, parseMonoFontId, type MonoFontId } from "./mono-font-options.ts";
 
 export { MONO_FONT_OPTIONS, type MonoFontId } from "./mono-font-options.ts";
 
-export const MONO_FONT_KEY = "yore.monospaceFont";
-export const CODE_FONT_KEY = "yore.codeFont";
-export const MONO_FONT_SIZE_KEY = "yore.monospaceFontSize";
-export const CODE_FONT_SIZE_KEY = "yore.codeFontSize";
+export const MONO_FONT_KEY = systemPreference("yore.monospaceFont");
+export const CODE_FONT_KEY = systemPreference("yore.codeFont");
+export const MONO_FONT_SIZE_KEY = systemPreference("yore.monospaceFontSize");
+export const CODE_FONT_SIZE_KEY = systemPreference("yore.codeFontSize");
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 32;
 

@@ -111,6 +111,12 @@ declare function sc_ys_live(): number;
 declare function sc_ys_recorder_create(): number;
 declare function sc_ys_recorder_begin(a0: number, a1: Uint8Array): number;
 declare function sc_ys_recorder_finish(a0: number): number;
+declare function sc_ys_recorder_keep_text(a0: number): number;
+declare function sc_ys_pdf_create(a0: string): number;
+declare function sc_ys_pdf_page(a0: number, a1: number, a2: number): number;
+declare function sc_ys_pdf_link(a0: number, a1: Uint8Array, a3: string): number;
+declare function sc_ys_pdf_end_page(a0: number): number;
+declare function sc_ys_pdf_finish(a0: number): number;
 declare function sc_ys_picture_bytes(a0: number): number;
 declare function sc_ys_canvas_picture(a0: number, a1: number): number;
 declare function sc_ys_canvas_matrix(a0: number, a1: Uint8Array): number;
@@ -625,6 +631,13 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ys_recorder_begin: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_recorder_begin(a0, span(a1, a2)),
   ys_recorder_finish: (a0: number) => sc_ys_recorder_finish(a0),
+  ys_recorder_keep_text: (a0: number) => sc_ys_recorder_keep_text(a0),
+  ys_pdf_create: (a0: string) => sc_ys_pdf_create(a0),
+  ys_pdf_page: (a0: number, a1: number, a2: number) => sc_ys_pdf_page(a0, a1, a2),
+  ys_pdf_link: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer, a3: string) =>
+    sc_ys_pdf_link(a0, span(a1, a2), a3),
+  ys_pdf_end_page: (a0: number) => sc_ys_pdf_end_page(a0),
+  ys_pdf_finish: (a0: number) => sc_ys_pdf_finish(a0),
   ys_picture_bytes: (a0: number) => sc_ys_picture_bytes(a0),
   ys_canvas_picture: (a0: number, a1: number) => sc_ys_canvas_picture(a0, a1),
   ys_canvas_matrix: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>

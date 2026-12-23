@@ -4,6 +4,7 @@ import { connect, type Socket } from "node:net";
 import {
   decodeMessage,
   encodeMessage,
+  MAY_ASK,
   MESSAGE,
   messageSize,
   NO_REPLY,
@@ -38,6 +39,8 @@ export interface DBusCall {
   /** How long to wait for the answer: 0 for as long as it takes (one the
    *  user gives). */
   readonly timeout?: number;
+  /** The user may be asked for a password first. */
+  readonly interactive?: boolean;
 }
 
 export interface DBusMatch {
@@ -220,8 +223,12 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
 
   const call = (request: DBusCall): Promise<readonly DBusValue[]> =>
     new Promise((resolve, reject) => {
-      const { timeout = CALL_TIMEOUT_MS, ...message } = request;
-      const own = send({ ...message, type: MESSAGE.call });
+      const { timeout = CALL_TIMEOUT_MS, interactive = false, ...message } = request;
+      const own = send({
+        ...message,
+        type: MESSAGE.call,
+        ...(interactive ? { flags: MAY_ASK } : {}),
+      });
       const timer = timeout
         ? setTimeout(() => {
             waiting.delete(own);
@@ -344,13 +351,27 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     if (!held) {
       const made = (held = { owner: "", uses: 0 });
       senders.set(wanted, made);
-      bus("AddMatch", "s", [ownerRule(wanted)])
-        .then(() => bus("GetNameOwner", "s", [wanted]))
-        .then(([owner]) => {
-          made.owner = asText(owner);
-        })
-        // Nobody has it yet: the bus says when somebody does.
-        .catch(() => {});
+      bus("AddMatch", "s", [ownerRule(wanted)]).catch(() => {});
+      if (!closed) {
+        // Asked before whatever is asked of the service next, and known as the
+        // answer is read: a signal of the service's may come right behind it.
+        const asked = send({
+          type: MESSAGE.call,
+          destination: BUS,
+          path: BUS_PATH,
+          interface: BUS,
+          member: "GetNameOwner",
+          signature: "s",
+          body: [wanted],
+        });
+        waiting.set(asked, {
+          resolve([owner]) {
+            made.owner = asText(owner);
+          },
+          // Nobody has it yet: the bus says when somebody does.
+          reject() {},
+        });
+      }
     }
     held.uses++;
     return () => {

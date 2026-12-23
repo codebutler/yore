@@ -40,7 +40,8 @@ test("unbound file content refuses host operations while stored bytes and existi
         });
       },
     });
-    expect(await vfs.readURL("/Static/file.bin")).toBe("assets/file.bin");
+    // Whether that is a file of the site, only the host can say.
+    await rejects(vfs.readURL("/Static/file.bin"), /unavailable: filesystem file content host/);
     await rejects(vfs.readBlob("/Static/file.bin"), /unavailable: filesystem file content host/);
   } finally {
     await vfs.dispose();
@@ -57,6 +58,7 @@ test("concurrent device reads share one URL owner and disposal waits for both re
     readSiteFile(path) {
       return actual.readSiteFile.call(this, path);
     },
+    siteFileUrl: (path) => actual.siteFileUrl(path),
     createReadUrl(blob) {
       created++;
       const lease = actual.createReadUrl(blob);
@@ -132,6 +134,7 @@ test("disposal releases every URL and its backend even if one host release throw
       readSiteFile(path) {
         return actual.readSiteFile.call(this, path);
       },
+      siteFileUrl: (path) => actual.siteFileUrl(path),
       createReadUrl(blob) {
         const lease = actual.createReadUrl(blob);
         return {

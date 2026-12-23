@@ -10,7 +10,8 @@ case "$(uname -m)" in aarch64) cpu=arm64 ;; x86_64) cpu=x64 ;; *) echo "unsuppor
 bun="${YORE_LINUX_BUN:-$(command -v bun || echo "${YORE_LINUX_CACHE:-/b}/bun/bun")}"
 [ -f "$cache/skia/BUILD.gn" ] || "$bun" "$here/scripts/native/build-skia-dependencies.mjs" --cache "$cache" --sources --fetch
 mkdir -p "$out"
-{ cat "$here/vendor/skia/native-linux.gn"; echo "target_cpu = \"$cpu\""; } > "$out/args.gn"
+{ cat "$here/vendor/skia/native-linux.gn"; echo "target_cpu = \"$cpu\""; } > "$out/args.new"
+cmp -s "$out/args.new" "$out/args.gn" && rm "$out/args.new" || mv "$out/args.new" "$out/args.gn"
 cd "$cache/skia"
 gn gen out/NativeLinux
 ninja -C out/NativeLinux -j "${JOBS:-6}" skia skparagraph skshaper skunicode_core skunicode_icu svg

@@ -37,6 +37,8 @@ import { appHandlesAsSecondary } from "./file-handlers.ts";
 import type { VfsFileLike } from "./mounters.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { dropletOfFile } from "../../scripting/internal/droplet-files.ts";
+import { hasDropletStamp } from "../../scripting/internal/droplet-manifest.ts";
 import { entryName, openWithApp, showOpenError, type OpenableEntry } from "./open-with-app.ts";
 import { loadOpenWithChooser } from "./open-with-chooser.ts";
 import {
@@ -141,13 +143,23 @@ async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | nul
   const [systems] = await systemOpeners(entry);
   if (systems) return systems;
   const metadataApp = defaultAppFor(entry);
-  if (entry.type !== "file" || (metadataApp && !needsContentDetection(entry, APPS))) {
+  // The policy reads `creator` too.
+  const file = { ...entry, creator: creatorOf(entry) };
+  if (entry.type !== "file" || (metadataApp && !needsContentDetection(file, APPS))) {
     return metadataApp;
   }
   const detection = await sniffEntry(entry);
-  const app = resolveFileHandler(entry, APPS, detection);
+  const app = resolveFileHandler(file, APPS, detection);
   debugResolution(entry, app, detection);
   return app;
+}
+
+/** The app a record names as its creator, or null. A script or project names a
+ *  droplet only when it is that droplet's own file: the stamp travels with a
+ *  copy, and a neighbor may send one. */
+function creatorOf(entry: OpenableEntry): string | null {
+  const creator = hasDropletStamp(entry) ? dropletOfFile(entry) : entry.creator;
+  return typeof creator === "string" && propertyAt(APPS, creator) ? creator : null;
 }
 
 // The DEFAULT opener for a file-like entry — the same resolution
@@ -158,16 +170,16 @@ async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | nul
 function defaultAppFor(entry: OpenableEntry | null | undefined): string | null {
   if (!entry) return null;
   if (entry.launchable) return null;
-  const creator = typeof entry.creator === "string" ? entry.creator : null;
+  const creator = creatorOf(entry);
   if (entry.type === "file") {
-    if (creator && propertyAt(APPS, creator)) return creator;
+    if (creator) return creator;
     const fileName = entry.origName || entry.name || "";
     // No app claims .iso as default — disc images mount as removable
     // volumes (the isIsoEntry branch in openEntry); Archiver lists it
     // in secondaryOpens only.
     return appForMime(entry.mime || "") || appForExt(fileName);
   }
-  if (creator && propertyAt(APPS, creator)) return creator;
+  if (creator) return creator;
   return appForType(entry.type);
 }
 
@@ -311,15 +323,41 @@ export async function openEntry(
   // 5. Shortcuts: URLs go through the scheme dispatcher (including web
   // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
-    if (!entry.target) return;
-    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
-    const parsed = parseSchemeUrl(entry.target);
-    if (parsed && hasScheme(parsed.scheme)) {
-      await dispatchUrl(entry.target);
+    // A listing from another computer tells no targets: the file itself does.
+    const target = entry.target || (entry.path && (await vfsStat(entry.path))?.target);
+    if (!target) {
+      showOpenError(
+        `Can’t open “${entryName(entry)}” — it does not say what it opens.`,
+        entry,
+        parent,
+      );
       return;
     }
-    if (!(await readyNeighborTarget(entry.target, parent))) return;
-    const resolved = await vfsStat(entry.target);
+    // A neighbor's leads to a place in its folders or to a web page, and a
+    // page goes to the browser: the dispatcher also opens apps, by an address
+    // of theirs or one inside a web address.
+    if (entry.path?.startsWith("/Neighbors/") && !target.startsWith("/")) {
+      const { protocol } = URL.canParse(target) ? new URL(target) : { protocol: "" };
+      if (protocol === "https:" || protocol === "http:") {
+        const { Surf } = await import("../../scripting/clients.ts");
+        await Surf.openTab({ url: target });
+      } else {
+        showOpenError(
+          `Can’t open “${entryName(entry)}” — it does not lead to a web page.`,
+          entry,
+          parent,
+        );
+      }
+      return;
+    }
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
+    const parsed = parseSchemeUrl(target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(target);
+      return;
+    }
+    if (!(await readyNeighborTarget(target, parent))) return;
+    const resolved = await vfsStat(target);
     if (resolved) return openEntry(resolved, parent);
     return;
   }

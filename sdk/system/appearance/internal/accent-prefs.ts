@@ -1,5 +1,6 @@
 // System accent policy. Appearance preferences publish changes to each renderer.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
@@ -9,7 +10,7 @@ export type { AccentId } from "../../../platform/theme-palette.ts";
 export const DEFAULT_ACCENT: AccentId = themeAccent(null);
 
 /** localStorage key — MUST match the string boot.js reads. */
-export const ACCENT_KEY = "yore.accent";
+export const ACCENT_KEY = systemPreference("yore.accent");
 
 export interface AccentSwatch {
   readonly id: AccentId;

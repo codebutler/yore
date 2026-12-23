@@ -33,7 +33,8 @@ import { printType } from "../typing/print.ts";
 import { className, isStaticType, widenLiterals } from "../typing/ops.ts";
 import type { Token } from "../outline.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
-import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
+import type { IndexOccurrence } from "./symbols.ts";
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import type {
   InlayHint,
   InlayHintOptions,

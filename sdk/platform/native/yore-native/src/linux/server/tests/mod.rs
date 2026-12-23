@@ -1,11 +1,13 @@
 //! What no client may do to the desktop, and what a client's menu may not do
 //! to the user: each said by a client over the wire (`wire.rs`).
 
+mod keys;
 mod wire;
 
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd};
+use std::time::Instant;
 
 use super::guards::DEEPEST;
 use super::handlers::MOST_NESTED;
@@ -23,6 +25,12 @@ fn memory(bytes: u64) -> File {
     let file = unsafe { File::from_raw_fd(fd) };
     file.set_len(bytes).unwrap();
     file
+}
+
+/// A key as the desktop's loop hands it on, typed now.
+fn type_key(server: &mut Server, key: u32, down: bool, forward: bool) {
+    let time = server.state.time();
+    server.state.key(key, down, forward, time);
 }
 
 /// A client of `wl_compositor` and `xdg_wm_base`.
@@ -237,8 +245,8 @@ impl Program {
     /// the menu of `xdg_surface` `parent`, which holds the keyboard. Gives its
     /// `xdg_surface`, its `xdg_popup` and the server's number of it.
     fn menu(&mut self, server: &mut Server, parent: u32) -> (u32, u32, u32) {
-        server.state.key(30, true, true);
-        server.state.key(30, false, true);
+        type_key(server, 30, true, true);
+        type_key(server, 30, false, true);
         let serial: u32 = server.state.input.back().unwrap().0.into();
         let (_, xdg) = self.xdg_surface();
         let popup = self.popup(xdg, parent);
@@ -256,7 +264,7 @@ impl Program {
 /// The number of the surface that hears the keys.
 fn typed_in(server: &Server) -> Option<u32> {
     let focus = server.state.keyboard.current_focus()?;
-    server.state.id_of(&focus)
+    server.state.id_of(&focus.0)
 }
 
 #[test]
@@ -530,12 +538,12 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
     program.wire.talk(&mut server);
     program.wire.heard.clear();
     // As over the lock screen.
-    server.state.key(CAPS_LOCK, true, false);
-    server.state.key(CAPS_LOCK, false, false);
+    type_key(&mut server, CAPS_LOCK, true, false);
+    type_key(&mut server, CAPS_LOCK, false, false);
     program.wire.talk(&mut server);
     assert!(program.wire.heard.is_empty());
-    server.state.key(30, true, true);
-    server.state.key(30, false, true);
+    type_key(&mut server, 30, true, true);
+    type_key(&mut server, 30, false, true);
     program.wire.talk(&mut server);
     let heard: Vec<(u16, u32)> = program
         .wire
@@ -548,6 +556,65 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
         })
         .collect();
     assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
+}
+
+#[test]
+fn another_layout_reaches_a_running_program() {
+    const KEYMAP: u16 = 0;
+    const KEY: u16 = 3;
+    const MODIFIERS: u16 = 4;
+    const REPEAT: u16 = 5;
+    const CAPS_LOCK: u32 = 58;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    // One that repeats keys itself, and one that leaves it to the desktop.
+    let [keyboard, left] = [9, 10].map(|version| {
+        let seat = program.wire.bind_at("wl_seat", version);
+        let keyboard = program.wire.id();
+        program.wire.say(seat, 1, &[Object(keyboard)]);
+        keyboard
+    });
+    let (_, _, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    type_key(&mut server, CAPS_LOCK, true, true);
+    type_key(&mut server, CAPS_LOCK, false, true);
+    program.wire.talk(&mut server);
+    program.wire.heard.clear();
+    let setup = Setup {
+        layout: "us,de".into(),
+        active: 1,
+        delay: 250,
+        rate: 40,
+        ..Default::default()
+    };
+    server.state.set_keyboard(&setup).unwrap();
+    type_key(&mut server, 30, true, true);
+    program.wire.talk(&mut server);
+    let heard = program.wire.heard.iter();
+    let heard: Vec<_> = heard.filter(|heard| heard.object == keyboard).collect();
+    let before_key = heard.iter().position(|heard| heard.opcode == KEY).unwrap();
+    let last = |opcode| {
+        let said = heard[..before_key]
+            .iter()
+            .rfind(|heard| heard.opcode == opcode);
+        *said.unwrap()
+    };
+    assert_eq!(last(KEYMAP).number(0), 1);
+    let pace = last(REPEAT);
+    assert_eq!((pace.number(0), pace.number(1)), (40, 250));
+    let mut told = program.wire.heard.iter();
+    let told = told.rfind(|heard| (heard.object, heard.opcode) == (left, REPEAT));
+    assert_eq!(told.unwrap().number(0), 0);
+    // Caps Lock is on, and the second layout in use.
+    let modifiers = last(MODIFIERS);
+    assert_eq!((modifiers.number(3), modifiers.number(4)), (2, 1));
+    assert_eq!(server.state.keyboard_layout(Some(0)), 0);
+    assert_eq!(server.state.keyboard_layout(Some(2)), 0);
+    let none = Setup {
+        layout: "no-such".into(),
+        ..Default::default()
+    };
+    assert!(server.state.set_keyboard(&none).is_err());
 }
 
 fn set_keymap(server: &mut Server, wire: &mut Wire, keyboard: u32) {
@@ -598,7 +665,7 @@ fn a_menu_opens_in_answer_to_a_key_an_input_method_gave_back() {
         !program.was_ended(popup)
     };
     // The user is holding one key, and never touched the other.
-    server.state.key(106, true, true);
+    type_key(&mut server, 106, true, true);
     assert!(opened_by(&mut server, 106));
     assert!(!opened_by(&mut server, 30));
 }

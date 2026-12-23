@@ -6,6 +6,7 @@
 // Who draws a window's frame is the protocol's state alone: a program that
 // says it draws its own (Yore's apps do, and GTK's) gets none from here, and
 // every other one gets Yore's.
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { screenOf, screens } from "../../../sdk/platform/screens.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -50,6 +51,7 @@ import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
+import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
 import type { OpenWindow } from "./session-end.ts";
 import { resizeMeter, type ResizeMeter } from "./resize-meter.ts";
@@ -64,6 +66,17 @@ const LEFT_OVER_MS = 1000;
 /** A window asked to close that is used, and still there after this long, was
  *  kept ("Save?", Cancel). */
 const KEPT_MS = 2000;
+
+/** A key as its event tells it. */
+export interface KeyStroke {
+  readonly evdev: number;
+  readonly down: boolean;
+  /** It is held on. */
+  readonly repeat: boolean;
+  /** When, on the clock of every event. */
+  readonly time: number;
+}
+
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
 const METERED = !!process.env["YORE_RESIZE_DEBUG"];
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
@@ -94,6 +107,8 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** A glyph of its own, for a program that is not one of the installed. */
+  readonly icon?: string;
   /** No program here goes by what the window says it is. */
   readonly unknown?: true;
 }
@@ -106,8 +121,9 @@ export interface LinuxClientsOptions {
   display(): WaylandSize;
   /** The screen the taskbar is on. */
   screen(): WaylandRect;
-  /** What the taskbar, and what `reserve` keeps, leave of it. */
-  free(): WaylandRect;
+  /** What the taskbar, and what `reserve` keeps, leave of it, or of the
+   *  screen that `at` is on. */
+  free(at?: WaylandRect): WaylandRect;
   /** Whether the user is on the bare desktop: no window is active, and
    *  nothing is typed into. */
   bare(): boolean;
@@ -195,6 +211,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   body?: WaylandSize | undefined;
   /** Its window is being resized, and follows what the program draws. */
   pace?: FramePace | undefined;
+  /** Where the desktop put this dialog, until the user moves or resizes it. */
+  put?: { left: number; top: number } | undefined;
   meter?: ResizeMeter | undefined;
   metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
@@ -314,7 +332,9 @@ export interface LinuxClients {
   dragFiles(paths: readonly string[]): boolean;
   /** Runs `route`, which hands a key to the desktop, and gives the key to the
    *  focused program when it was for it. */
-  key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
+  key(stroke: KeyStroke, route: () => void): void;
+  /** What programs were sent goes out before the desktop draws. */
+  flush(): void;
   /** The apps with a window, by the ids the desktop knows them by. */
   programs(): readonly string[];
   /** The open windows, and whose they are. */
@@ -340,8 +360,8 @@ export interface LinuxClients {
   ): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
-  /** Whether a window that shows asks for the screen to stay on. */
-  keepsAwake(): boolean;
+  /** The program of a window that shows and asks for the screen to stay on. */
+  keepsAwake(): ScreenHolder | null;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -667,6 +687,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Starts following what the program draws. */
   function pace(top: Toplevel, win: WaylandWindow, chrome = chromeOf(top, win)): FramePace {
     const picture = { width: top._bufW ?? 1, height: top._bufH ?? 1 };
+    // From here on it is where the user puts it.
+    top.put = undefined;
     top.pace?.dispose();
     clearTimeout(top.settle);
     const made = new FramePace(
@@ -823,6 +845,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return top;
   }
 
+  const nameOf = (top: Toplevel) =>
+    options.identify(top.appId, top.pid).label || top.title || "A program";
   const isYores = (top: Toplevel) => top.appId.startsWith("computer.yore.");
 
   /** What a sheet hangs from, or null for a window of its own. A Yore app
@@ -908,6 +932,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       app: identity.app,
       instanceKey: `wayland-${String(top.id)}`,
       title: title || identity.label,
+      ...(identity.icon ? { icon: identity.icon } : {}),
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
       hideFromTaskbar: hideFromTaskbar(title || identity.label) || ownerOf(top) !== null,
@@ -929,12 +954,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (top.reach) win.setInputMargins(top.reach);
     const parent = ownerOf(top)?.win;
     belong();
-    if (parent && !sheet) {
+    // One too large for the screen, and with a frame of its own, is maximized.
+    const { maximized } = host.frameState(win);
+    if (parent && !sheet && !maximized) {
       const over = parent.frame();
       const own = win.frame();
-      win.setFrame({
+      putDialog(top, win, {
         left: Math.round(over.left + (over.width - own.width) / 2),
-        top: Math.max(0, Math.round(over.top + (over.height - own.height) / 2)),
+        top: Math.round(over.top + (over.height - own.height) / 2),
       });
     }
     wirePointer(top.id, surface, () => {
@@ -1017,6 +1044,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     surfaces.drawn(top.id, size);
     fit(top);
     applySize(top, size);
+    if (maximized) tellSize(top, false, host.workingArea(win));
     // A window takes the keyboard from its own program's, never from
     // another's. Not where its owner is out of sight, as it is then too: that
     // would bring both back, or go to their desktop, while the user types.
@@ -1048,6 +1076,23 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     tellState(top);
   }
 
+  /** Puts a dialog at a place, or as near to it as lies on its screen. */
+  function putDialog(top: Toplevel, win: WaylandWindow, at: { left: number; top: number }) {
+    const { width, height } = win.frame();
+    const fit = fitWindowToWorkArea(
+      { ...at, width, height },
+      options.free({ ...at, width, height }),
+      {
+        minWidth: 0,
+        minHeight: 0,
+        resizable: false,
+        maximizable: false,
+      },
+    );
+    top.put = { ...at, ...(fit.kind === "move" ? fit.geometry : {}) };
+    win.setFrame(top.put);
+  }
+
   function applySize(top: Toplevel, size: WaylandSize) {
     if (top.fullscreen || top.pace) return;
     applyWaylandBodySize(top, size.width, size.height, {
@@ -1055,6 +1100,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       isMaximized: (win) => host.frameState(win).maximized,
       isResizing: () => resizing(top),
     });
+    // Many a dialog takes its real size only after its first picture.
+    const { win, put } = top;
+    const now = win?.frame();
+    if (win && put && now?.left === put.left && now.top === put.top) putDialog(top, win, put);
   }
 
   // --- outside any window ----------------------------------------------------
@@ -1676,19 +1725,27 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       server.dragFiles(paths.map((path) => `${pathToFileURL(path).href}\r\n`).join(""));
       return true;
     },
-    key(evdev, down, repeat, route) {
+    flush() {
+      server.flush();
+    },
+    key({ evdev, down, repeat, time }, route) {
+      const hand = (forward: boolean) => {
+        if (evdev <= 0) return;
+        if (!repeat) server.key(evdev, down, forward, time);
+        else if (forward) server.repeat(evdev, time);
+      };
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
         if (down && !repeat) freePointer();
-        if (!repeat && evdev > 0) server.key(evdev, down, true);
+        hand(true);
         return;
       }
       const before = mayHold;
       asUser(route);
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
-      if (!repeat && evdev > 0) server.key(evdev, down, heard || its);
+      hand(heard || its);
       // A key of the desktop's own: what it opens is there to be pointed at,
       // unless that is a window.
       if (down && !repeat && !heard && mayHold === before) freePointer();
@@ -1702,7 +1759,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
               {
                 id: top.id,
                 pid: top.pid,
-                label: options.identify(top.appId, top.pid).label || top.title || "A program",
+                label: nameOf(top),
                 own: isYores(top),
                 child: ownerOf(top) !== null,
               },
@@ -1737,11 +1794,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     displayChanged() {
       if (layers.size) arrange();
     },
-    keepsAwake: () =>
-      [...inhibitors].some((id) => {
+    keepsAwake() {
+      for (const id of inhibitors) {
         const top = toplevels.get(id);
-        return top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null;
-      }),
+        if (top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null)
+          return { who: top ? nameOf(top) : "A program", why: "" };
+      }
+      return null;
+    },
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

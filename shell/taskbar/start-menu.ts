@@ -12,6 +12,7 @@ import { glyphForEntry } from "../../sdk/system/icons.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { lockScreen } from "../../sdk/system/screensaver.ts";
 import { showLogOffDialog } from "../boot-session.ts";
+import { computerActions } from "../../sdk/platform/session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
@@ -55,6 +56,7 @@ export const startMenuDependencies = {
   openEntry,
   lockScreen,
   showLogOffDialog,
+  canShutDown: () => computerActions().includes("shutdown"),
   openRunDialog,
   onMetaTap: (callback) => busOn(TOPIC_META_TAP, callback),
   onOpened: () => {

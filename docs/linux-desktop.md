@@ -11,9 +11,12 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | Process | What it is | Code |
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
+| `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
+| `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
 
@@ -52,7 +55,9 @@ folders and databases that only the user can open (`private-folder.ts`,
 `bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
-page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
+page to print to CUPS (`lp`). What is printed and what is saved as a PDF is the
+same document, drawn by the Skia renderer page by page with its text kept as
+text (`sdk/platform/renderer/document-pages.ts`), here as on macOS. An app whose work a Linux machine cannot do yet is
 left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
 A web link goes to the system's browser: Surf has no page engine here yet, so
@@ -62,6 +67,28 @@ guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
 until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
+"Always use it for this kind of file" in Open With writes the user's own
+`mimeapps.list`, a line of it, so every other program follows it too.
+
+**What an app offers in a file's menu.** The desktop and Filer know Yore's apps
+by their `.desktop` files, which cannot say what an app makes (New) or does to a
+file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`
+names, beside the app's scripting verbs, and is written from the manifests
+(`appDeclarations`, `desktop-files.ts`; read by `linux-desktop/declared.ts`).
+What takes the app's own code is asked of its process over the bus, which starts
+without a window for it. An app the user made has "Open in Wrench".
+
+**Scripts.** A `.wren` file opens in the editor. Run in its menu starts it as a program of its own (`yore-wap`), whose window is its
+console. "Save as Droplet" puts one on the desktop.
+Nothing on a disk says where a file came from, so a script or a Wrench app that
+was not written on this computer asks once before it first runs, whether it is
+opened, run or given a file (`script-run.ts`). The answer is for its exact text;
+Settings ▸ Security lists it. One in the Trash takes no files.
+
+**Apps from elsewhere.** Nothing on a disk says where a file came from, so a
+Wrench app that was not made on this computer asks once before it first runs
+(`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
+Security lists it. What was made here is one of the settings all programs share.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -136,15 +163,16 @@ and the build says so for a file of the shipped list only
 (`SHIPPED_WRAP_PROJECTS`). Whatever `yore-wap` opens is asked, a copy of a
 shipped app too.
 
-**A held key** is repeated by the program that hears it, as Wayland has it, and
-by the desktop for its own fields (`display/held.rs`). A desktop that stalls for
-longer than the delay between a press and its release has a program type the
-letter again; `wl_keyboard` 10, where the desktop repeats, would end that
-(Smithay 0.7 has 9).
-
 **The lock screen** takes every key and press before anything else hears them
-(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`lock.ts`), and what lights a dark screen or ends a saver is not typed into it.
+It asks what PAM asks: a finger may do in place of the password, and a second
+question comes after the first. Its window is the login screen's
+(`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+Where the user has several keyboard layouts it shows the one in use beside the
+password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
+can type Latin letters, the login's own (or the US one) is there too while it is
+locked.
 
 **Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
 Service that libsecret speaks), a package Yore's depends
@@ -281,6 +309,106 @@ restart runs the startup items again. `yore-session` counts a restart after a
 fault as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within
 a minute of its start, gives the login back.
 
+**The computer** (`computer.ts`, over logind: `computer-power.ts`). Shut Down
+and Restart are ends of the session with a purpose of their own: what holds a
+logind lock against them is named first, before anything closes; then programs
+close as at a Log Off; then logind is asked, while the desktop is still there to
+ask for a password, and the desktop ends. Sleep asks only the first question.
+Going on in spite of a lock is told to logind, which wants an administrator's
+password for it. A program that asks through the portal to keep the computer
+awake is named too. Only what logind says the computer can do is offered, and
+nothing in a window of another desktop. The lid is logind's
+(`HandleLidSwitch`). The power key opens the Shut Down panel, and puts a locked
+computer to sleep: while the desktop runs, a program of its own holds logind's
+`handle-power-key` lock (`power-key.ts`). That program ends when it has not heard
+from the desktop for ten seconds, so the key of a desktop that is gone or hangs
+is logind's again. Where `HandlePowerKey` was set to anything but its default,
+logind keeps the key.
+
+**Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
+screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
+Screen Saver says not to, and on its battery the computer sleeps if the user
+chose so (Power settings). A program that keeps the screen on (over Wayland,
+`org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
+user or the system; Power settings names them) puts the
+dark and the sleep off, but never a lock that is already due, and does not light
+a dark screen. What lights the screen does nothing else. Another user's session at the
+screens is left alone.
+
+**Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
+desktop types by the layouts the user chose, or by the login's
+(`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
+text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
+programs are told of, and `keyboard.rs` changes both at once, with keys held.
+A shortcut goes by the key's letter; under a layout without Latin letters, by
+the letter the first of the user's layouts that has one gives it, as in GTK and
+Qt (`latin-keys.ts`; the desktop works the letters out, and its programs read
+them from the settings they share).
+libinput does the rest (`display/pointing.rs`), for each device as it comes.
+
+**The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
+outputs, inputs, the programs that play, and the balance, which every change of
+the volume keeps. The taskbar's volume is that of the output in use, and its
+menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
+
+**Files that may never answer** (`near-files.ts`). A server that is gone, or a
+program that serves files and hangs, keeps whoever asks for a file there waiting
+in the kernel. The desktop never waits so on its own thread: where another
+program names a file (an icon, a launcher, a program's folder), it first looks at
+which file system it is on. An icon that is far, as an AppImage's own is, is read
+aside within two seconds (`named-icons.ts`), and one that did not come is not
+asked for again until its program starts anew. `yore-launch` gives every program
+64 file threads, for Bun has as many as there are processors, and that many files
+that hang would stop all others. A window whose picture memory is a file on such
+a mount can still hold the desktop up; ordinary programs use memory files.
+
+**The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
+has something to say: Do Not Disturb is on, there are two keyboard layouts or
+more, a program listens to a microphone or uses a camera (it is named). Its menu
+is short and ends with its panel in Settings. A program is taken to use a camera
+while it has the device open (`camera-use.ts`). Its driver's module is held once for each opening,
+which says whether somebody was not found among the processes: that is "A
+program", until the camera is free. (A driver built into the kernel says
+nothing; then the openings heard without a closing count.) A short use stays
+shown for five seconds. One that gets the picture
+through PipeWire is not named: PipeWire is. The microphone is said to be muted
+only when every one that is heard is.
+
+**Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
+One that is not shown (Do Not Disturb, or a program that is off) is closed as
+expired, so that a program that waits goes on. The last fifty are kept in memory
+and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
+kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
+running out) do not pass here and are always shown.
+
+**What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
+keyboards and mice are one model: kinds, the things found of each, and what can be
+done with one (connect, answer, cancel, disconnect, forget). It stands on
+NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+computer cannot have is not listed. Pairing questions come to an agent of our own
+(`org.bluez.Agent1`), which answers only for a device the user is connecting. A
+device that offers to type and calls itself something else (headphones) is
+trusted only once the user has said so. The **Chooser**
+(`linux-programs/chooser/`) shows the model and does none of the work;
+`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
+Network shows each connection's addresses, router and name servers, and has a
+button that opens it.
+
+**The login screen** (`yore-greeter`, a shell script) must never be what keeps
+someone out, so it trusts nothing the compositor says but files that change. The
+compositor changes its file (`beat`) only while somebody could log in: a new
+frame reached the screens, and there is something to type or point with
+(`login-health.ts`). One that crashes, shows no first picture in 30 seconds or
+does not beat for 15 is ended, and what greetd had begun with it is called off
+(`yore-compositor --cancel-login`). A second fault with no login between gives
+the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
+login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+text at once. PAM's questions are asked one after another, as greetd passes them
+on. Only who was let in is remembered. It is installed and
+not switched on (`yore-login-screen`, below).
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's
@@ -355,6 +483,204 @@ give a name no desktop file has. Such a window is taken for that of the program
 that is starting, when there is only one: it has its icon, and the keyboard
 unless the user went on to something else.
 
+**Flatpak's programs** are in the Start menu beside pacman's, with their icons and
+types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
+login manager starts no shell for. The first one is noticed too, though its
+folder comes with it (`programs.ts`, `follow`).
+
+### Older versions of files
+
+Yore keeps older versions of the files its own apps save, and of what another
+program changed when Yore sees it, in `History/versions.sqlite3` in its data
+folder: one store for all programs, which only the user can read
+(`sdk/system/files/internal/real-file-history.ts`). A save never waits for it.
+
+- **Whose they are.** A version is of a file: its inode, born when it was. The
+  path is only where to look for it. So a rename keeps the versions, and a new
+  file at an old name starts with none, unless it was seen to take the old one's
+  place in one step (a save by another program), or the old one is its backup now
+  (`notes.txt~`, `.bak`, `.orig`). Else its history offers what there is: "An
+  earlier file of this name has 2 versions", with **Take Over**. The kernel finds a
+  file by its inode only while it is held open; else Yore looks in the folder it
+  was in and in the Trash. What is not found is under **Files That Are Gone** in
+  Settings ▸ Security ▸ File History, to be restored or cleared.
+- **The space.** Versions without a name take 2 GB at most: the oldest go first,
+  a file's only one last. Those with a name never go, and are counted beside that.
+  No new ones are made with less than 5 % of the disk free, or 10 GB on a disk
+  larger than 200 GB; never with less than 1 GB.
+- **What gets none:** files of 64 MB or more; keys and certificates' files (a `.key`
+  that is a ZIP or a folder is a Keynote presentation and gets some), private
+  keys by their first line, what programs and browsers keep passwords in, keyrings
+  and the stores of password managers (`kept-paths.ts`); volumes that say no birth
+  time; volumes other than the home's that are encrypted, can be taken away or are
+  on another computer, and folders encrypted with another key than the store's
+  folder (`sdk/platform/native/linux/foreign-volume.ts`). A file that comes to be
+  one of these keeps the versions it has. Only a version that is itself a private
+  key goes, unless it has a name.
+- **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
+  versions at once, and the store gives the space back, overwritten. Of a file
+  that another program certainly deleted (Yore held it open) the versions
+  without a name go a month after that was found, if Yore ran on three later days
+  too (a clock may jump); of one that is only not found, none. Right before that
+  the file is looked for once more: by its inode at each path known for it, and in
+  the folder it was in by date and size and by what its last version holds. If it
+  may be there, or cannot be looked for (the folder is gone too, a disk is not
+  here), nothing goes and the month starts anew.
+- **Restoring** first keeps what the file holds now, safely on the disk, or says
+  why it cannot and asks.
+
+## Keys
+
+A turn of the desktop's loop also draws and runs JavaScript, and on a busy
+computer one lasts a second and more. So that a key pressed once is typed once
+all the same:
+
+- **The devices are read on a thread of their own** (`display/devices.rs`),
+  with the kernel's times. What they did waits for the loop in a queue
+  (`display/heard.rs`) that never leaves out a key, a button or a finger;
+  movement that waits adds up. The kernel itself keeps some twenty keys.
+- **A release does not wait for the loop** (`keys.rs`). A program that repeats
+  keys itself does so 400 ms after the press it heard, until it hears the
+  release, so the thread tells whoever holds a key that it is up: the focused
+  program, and the input method. The loop then finds that done. A press that
+  the loop only gets to once the key is up is followed by its release at once.
+  Modifiers, and everything a key opens, stay with the loop, in order.
+- **The desktop repeats a key where a program lets it.** The seat is version
+  10: a `wl_keyboard` that knows that version is told a rate of 0 and hears
+  `repeated`. Older ones are told the user's wait and rate (400 ms and 30 a second
+  until they are set). This
+  follows KWin, Mutter and Smithay (which COSMIC builds on); wlroots has no
+  `repeated` yet. The early release is ours alone: their loops are short.
+
+| Who | Its keyboard's version | Repeats |
+| --- | --- | --- |
+| Yore's apps (SDL 3), Qt 6.12, GTK 4 | 10, where they were built with it | the desktop |
+| GTK 3, Firefox | 5 | itself, after asking the desktop whether it still answers |
+| foot | 8 | itself, by a timer alone |
+| X11 programs (`xwayland-satellite`) | 8 | Xwayland |
+| Fcitx | the input method's own | itself, as a release and a press for its program |
+
+An input method has every key first. The desktop never says `repeated` to it
+(its protocol has no such word); a key it gives back is its program's until the
+user's own key is up, however late the method says so. Every time a program is
+told is on one clock (`CLOCK_MONOTONIC`): SDL reckons from them how long a key
+was held.
+
+A held key stops at its release, when another window or a layer gets the
+keyboard, and when the screen locks.
+
+What this cannot do: with the whole process stopped, nobody reads the devices.
+A person's typing is kept by the kernel for a second or two then, but an older
+program goes on repeating the key that was down. A computer
+that gives the thread no time for 300 ms can lose keys at a scanner's speed, and
+after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
+priority woke no sooner than an ordinary one, so it has the priority of any
+other.)
+
+## Updates
+
+Yore and the rest of the computer are updated together, by pacman, from Arch's
+repositories and one of ours. There is no package chooser, and nothing updates
+Yore alone: Arch does not support a system updated in part.
+
+**Checking** needs no root (`sdk/platform/native/linux/updates.ts`). The desktop
+synchronizes a copy of pacman's databases in `~/.cache/yore/updates` once a day (once
+an hour while a signature is refused), as `checkupdates` does, and asks that copy what a full update would do. The
+system's own databases are only synchronized by an update. While something
+waits there is an icon in the tray; with nothing to do there is none. Where Yore was
+copied and not installed by pacman (a test guest's) the rest of the computer is
+updated all the same, and the window says that Yore is no package there.
+
+**Updating.** Software Update asks `computer.yore.Updates` on the system bus, which
+starts `yore-updates` as root. It takes no package, file or option from
+anybody: `Update` and `GoBack` are all it does, each once polkit says the caller
+may (`computer.yore.updates.policy`: an administrator's password, at the computer
+itself). pacman's own questions come to the window, a conflict or a replacement
+among them, and the answer goes back only if it is that question's. Only the
+connection that began the run answers and stops it: any other program of the
+user's, the window that is opened after that one was closed too, has polkit ask
+again first. The question to proceed is answered for the user when the packages
+it lists are those the window had shown. pacman's words are read by `pacman.ts`;
+Show Details has all of them.
+
+pacman runs in a process group of its own and writes to a file. The desktop, the
+window and the service itself may all end or be replaced under it: it finishes,
+and the next window to open shows how it went. Only while it downloads or asks
+can it be stopped, as Ctrl+C in a terminal would: the signal goes to its whole
+group, as pacman downloads in a process of its own and hears nothing itself
+meanwhile. The window then says that no package was changed only if that is so.
+pacman's lock is pacman's: while another one runs an update
+says so and does nothing. A lock left behind by a crash is not removed, as nobody
+can be sure of it from here; the window gives the command.
+
+**Restart Yore to finish** ends the desktop with the status `yore-session` starts it
+again for, by way of the same questions as any Log Off. It is offered when the
+desktop runs a program that was replaced. When the kernel's modules are no longer
+those of the kernel that runs, the window and a notification say that the
+computer needs a restart.
+
+**Going back.** Before each update the installed Yore's package is kept from pacman's
+cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
+the version gone back from is left out of later updates (`--ignore`) until there is
+a newer one, also when it was put back by hand. Nothing else goes back.
+
+A Yore that does not start has no window to go back from. After three faults in a
+row `yore-session` asks on the text screen whether to go back, has the same service
+do it, with the password typed there, and starts the desktop again; one that was
+locked ends the login instead, and the login screen asks. Where it cannot ask or
+the service does not work either, it prints the command, which is
+
+```sh
+sudo pacman -U /var/cache/yore/packages/yore-desktop-<version>-aarch64.pkg.tar.zst
+```
+
+**Yore's libraries.** Its package depends on the versions of FFmpeg, libinput,
+PipeWire and others that it was built with (`packaging/arch/PKGBUILD`). When Arch
+moves to another one first, pacman refuses the whole update and changes nothing,
+until there is a Yore built for it; the window says so. An older Yore is refused in
+the same way, if the libraries have moved on since.
+
+### The repository
+
+`https://yore.computer/packages/arch/$arch` is the folder `arch/aarch64/` of a
+bucket of its own, `yore-pacman`, served by the production Worker
+(`infra/production/package-route.js`): packages and their signatures are cached
+for good, so a name is never used twice, and the database (`yore.db`, `yore.db.sig`)
+is never cached. The preview Worker serves no ranges, which pacman needs to go on
+with a download it had begun, and is not to be anybody's `Server`.
+
+The package `yore-repository` (`packaging/arch/repository/`) makes a computer use it:
+it holds the public key, has pacman trust it, and adds one marked `[yore]` entry at
+the end of `/etc/pacman.conf`. Packages and database must both be signed. Removing it
+takes out exactly those lines and the key. The file is only ever replaced by a whole
+one that pacman can read; the one before is `/etc/pacman.conf.yore-old`. Whoever
+takes the entry out by hand does not get it back with an update.
+
+pacman trusts a key for every repository, not only for the one it came with, and
+packages run their scripts as root: **whoever has this key has every computer that
+has the repository.** So it is on no server. Whoever has it builds the packages on their
+own computer, from a commit of `main`, signs and uploads them, with one command
+([linux-packages.md](linux-packages.md)). pacman's `repo-add` adds them to the database
+that is served, and the command counts the releases in it. CI has no part in it: its
+runners are shared with jobs that run what pull requests bring.
+
+**Nothing is published yet, and there is no key.**
+
+When the key that signs is not known to a computer, was revoked or has ended, pacman
+updates nothing at all on it. The taskbar then says that updates have stopped, and the
+window what helps: to install `yore-repository` by hand again, or to take its entry out.
+
+**A computer gets the repository** once, by hand. That one package is not checked by
+pacman, which does not know the key yet. Its key is to be compared with the one here,
+which is not kept where the package is:
+
+```sh
+curl -O https://yore.computer/packages/arch/aarch64/yore-repository-1-1-aarch64.pkg.tar.gz
+tar -xzOf yore-repository-1-1-aarch64.pkg.tar.gz usr/share/pacman/keyrings/yore.gpg | gpg --show-keys
+# pub … the fingerprint has to be: (there is no key yet)
+sudo pacman -U yore-repository-1-1-aarch64.pkg.tar.gz && sudo pacman -Syu yore-desktop
+```
+
 ## Try it
 
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):
@@ -382,8 +708,26 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs. The desktop follows the
 window's size: `spice-vdagent` in the guest lets UTM ask for one.
 
-The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
-browser too. A screen's scale comes from the density it reports, or from the
+A copy of a disk that has been used is the same person: its first session made
+the YoreNet key (`~/.local/share/yore/apps/identity.sqlite3`), the mail and the
+settings, and two machines with one key are one person on YoreNet, with
+messages for either. So make a disk for somebody else from `build-image.sh`,
+which has no session's files, and copy it before its first start. For a disk
+that was started, with nobody logged in (`sudo systemctl stop greetd`):
+
+```sh
+sudo rm -rf ~yore/.local/share/yore ~yore/.config/yore ~yore/.local/state/yore
+sudo rm -f /etc/ssh/ssh_host_* && sudo truncate -s 0 /etc/machine-id
+```
+
+The next session makes new ones. To give a machine a key of its own and keep
+everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
+nobody is logged in.
+
+Letters are drawn at the screen's own density at every scale. The UI's pixel font
+has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
+at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
 `build-utm.sh` does, and `SCALE=2 run-vm.sh` does (four times the drawing, on the
@@ -391,6 +735,72 @@ processor).
 
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.
+
+### The login screen
+
+`yore-login-screen on`, as root, makes it greetd's; `off` gives the login back
+that `/etc/greetd/config.toml` names, and `status` says which it is and why. Keep
+a root shell open on another console the first time (Ctrl+Alt+F3).
+
+Nothing in `/etc/greetd` is changed. On is one file,
+`/etc/systemd/system/greetd.service.d/yore.conf`, which asks
+`/usr/lib/yore/greetd/greetd-options` before each start of greetd. That script
+looks at every part (the PAM service `yore-login` and what it includes, the login
+screen, its user) and writes a configuration to `/run`: greetd's own, an
+automatic login (`[initial_session]`) and another PAM service named there kept,
+with Yore's login screen in it. When a part is missing or damaged, when the
+script itself is, hangs or is gone with the package, or when greetd was started
+three times in 40 seconds, greetd gets its own configuration (`journalctl -u
+greetd` says why).
+
+`systemctl restart greetd` ends the session that is on it. Its log is
+`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
+ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
+deleted.
+
+### Bluetooth keyboards
+
+Anything in the room can call itself headphones and then type. So of what comes
+over Bluetooth, whoever paired it, the desktop hears only the devices the user
+has said yes to: the kernel's node says that it is Bluetooth's and whose
+(`display/strangers.rs`), and no key, media key, press or move of another one
+goes anywhere. The buttons of headphones, which BlueZ passes on, are heard, but
+as media keys only.
+
+A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
+the answer to its question about headphones that can type. The yes is an address
+in `~/.config/yore/bluetooth-keyboards`. A desktop goes by that list and the
+administrator's, `/etc/yore/bluetooth-keyboards`. The login screen can read
+nobody's home: each user's list has a copy in `/var/lib/yore-keyboards`, and it
+opens those of the users it offers (64 at most, 16 KB each) and the
+administrator's. The desktop keeps the copy the same as the list, whoever changes
+that. Forgetting a device in the Chooser takes it off both, and says so when it
+cannot.
+
+The login screen never hears everything. What is on no list it can read is asked
+about, also before a user's first desktop and where the users cannot be listed,
+as with a company's directory. In a session with neither list nobody was ever
+asked, and everything is heard, as before; the first desktop then lists the
+paired devices that are shown as something to type or point with. With the
+administrator's alone nothing is listed by itself. A list that is there and
+cannot be read is another matter: what was last read from it holds, and with
+nothing read nobody is on it.
+
+Nobody is locked out by it. The login screen, the lock and the desktop show each
+keyboard that is not listed with a number of its own, the newest three, and it is
+let in once that number is typed on it: whoever types it can read the screen. The
+number is another after each wrong one, and after ten the keyboard gets one try
+every five minutes. Digits are no sign that somebody is there until the whole
+number is right: they neither keep the screen from locking nor light it, which
+the power key or another key does. At the login and the lock a keyboard is let in
+only until the user is inside, where the desktop asks again and remembers a yes;
+a no it remembers until it ends. A mouse is let in on the desktop only. The login
+in text and other desktops hear every device.
+
+The address is the kernel's word, and for two makes of game controller (its
+drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the device
+itself. A paired device that poses as one, and knows a listed address, is heard:
+as the buttons and the touchpad such a controller has, not as letters.
 
 ## Build
 
@@ -423,6 +833,14 @@ small for the cursor, the desktop draws the pointer into each screen's picture
 A screenshot is taken before that, so it holds a pointer only when asked for one.
 `YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
 
+A screen that is turned has its part of the desktop's one picture drawn turned
+on it (`display/turn.rs`), the pointer and what is touched on it too; clients
+see nothing of it. A panel that the kernel says is mounted on its side
+(`panel orientation`) is turned until the user chooses otherwise. The display
+settings only try a change: what they go back to is stored with it
+(`setMonitorTrial`), and the desktop goes back on a trial that nobody ends, or
+that it finds when it starts.
+
 Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
 the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
@@ -432,6 +850,13 @@ Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
 partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+`YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
+on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
+
+`scripts/native/linux/check-keys.py`, run as root on a machine with the desktop,
+types in programs on a keyboard of its own while the computer is busy
+(`--busy 6`) or the desktop stands still (`--freeze 1200`), and compares what
+they saved with what was typed.
 
 ## Not there yet
 
@@ -445,40 +870,35 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
-- Machines: downloading a disk image, and locking the mouse into a guest.
-- Music in Groove, Tetris and a script's `Audio.synth()`. Game controllers.
-- A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
-  Slide at their own size. A new picture in Chirp. In Mail, answering an
-  invitation and seeing directions.
+- Game controllers.
+- On paper and in a PDF, what a program paints on a canvas is a picture, not
+  text; so are icons. A code editor, a terminal, a web page or a movie inside
+  what is printed is refused, by name.
 
 **Desktop and files**
-- New documents from the right-click menu. Apps' own right-click actions
-  (Extract, Subscribe). Choosing which program always opens a type of file.
-- Older versions of a file: Version History, Revert to, the Saved half of the
-  History panel.
-- Shut Down, Restart and Sleep. Screens that turn off when nobody is there:
-  `ys_display_sleep` can, and nothing calls it yet. In a virtual machine with a
-  virtio GPU the picture does not come back after the machine sleeps, the text
-  console's neither: the driver forgets its buffers. A new login draws again.
-- Talking Alerts. Profile Transfer. Factory Reset is offered, then refused.
+- Talking Alerts. Profile Transfer.
 
 **YoreNet**
+- Small pictures of files between neighbors: `yore-netd` shares the files and
+  draws nothing, so it says it has none, and the neighbors' folders here are
+  files like any other, which cannot ask for one.
 - Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
 - YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.
 
 **The computer**
-- Bluetooth. VPNs, company Wi-Fi, hidden networks and fixed addresses. The
-  choice of speaker and microphone. The choice of printer, copies and
-  orientation.
-- Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
-  pens and touchpad swipes for other programs. A tablet's pen moves the pointer
+- VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
+  addresses. The choice of printer, copies and orientation.
+- Printers and shared folders in the Chooser.
+- Bluetooth that was switched off is on again after a restart of the computer:
+  that is BlueZ's `AutoEnable`.
+- The login screen does not turn idle screens off and offers no X11 session.
+- Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
-- Rotating or mirroring a monitor, the main one, variable refresh, night light,
-  colour profiles, HDR.
-- Past notifications, clipboard history. Users, date, language, updates.
+- Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
+- Clipboard history. Users, date, language.
 - Yore's own secrets are not in the keyring:
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet
@@ -489,12 +909,14 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
   its shadow, which is part of its own popup and says nothing of it.
-- An app hears its own changes to the volume, not one made elsewhere until it
-  asks again.
 - An app started, or started again while it runs, by something that may not
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
+- A droplet opened by a double-click shows its source, not its console: a file on
+  a disk does not say that it was saved as one. Run and a drop start it.
+- What an app made in Wrench can make is not under New: its document types are
+  not registered with the system.
 - SDL takes another program's copy, announced as one is made here, for the later
   one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
   app itself cannot until something is copied again.
@@ -510,8 +932,13 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.
-- Monitors are never turned off to save power: `ys_display_sleep` can, and
-  nothing calls it yet. In a virtual machine with a virtio GPU the picture does
+- Updates: the repository is empty, and its workflow has not run. A Yore that was
+  installed with `makepkg -si` has no package in pacman's cache, so its first
+  update leaves nothing to go back to. New settings that packages leave beside the
+  user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
+  connection is a metered one. The database and its signature are two uploads: a
+  check in the moment between them fails, and the next one does not.
+- In a virtual machine with a virtio GPU the picture does
   not come back after the machine sleeps, the text console's neither: the
   driver forgets its buffers. A new login draws again.
 - A program started from a Yore app does not get the `SDL_*` variables of the

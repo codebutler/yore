@@ -70,7 +70,7 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
-import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
 import {
   bindProgramDiscInstaller,
   hasProgramDiscInstaller,
@@ -719,6 +719,7 @@ export async function createNativeRenderer(options: {
       scheduler,
       keyboard,
       native,
+      text,
       releasePointerLock,
       pointerLocked: () => pointerLockOwner !== null,
       dispose,
@@ -839,7 +840,6 @@ export async function startNativeDesktop(options: {
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
-    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
     if (!hasGeneratedBindingsSource())
       cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
     if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
@@ -964,6 +964,10 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    if (!hasPdfExportHost())
+      cleanups.push(
+        bindPdfExportHost(createNativePdfExport({ kit: renderer.native.kit, text: renderer.text })),
+      );
     const { bindHostDirectoryHost } = await import("../../sdk/platform/host-directory.ts");
     const { createNativeHostDirectory } = await import("./host-directory.ts");
     const { createNativeFilePanelHost } =
@@ -985,6 +989,11 @@ export async function startNativeDesktop(options: {
         : undefined,
     });
     cleanups.push(bindHostDirectoryHost(nativeHostDirectory));
+    const [{ bindFileHost }, { panelFileHost }] = await Promise.all([
+      import("../../sdk/platform/files.ts"),
+      import("../../sdk/system/files/internal/panel-file-host.ts"),
+    ]);
+    cleanups.push(bindFileHost(panelFileHost));
     cleanups.push(bindProfileMigrationHost(createNativeProfileMigrationHost(nativeHostDirectory)));
 
     const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
@@ -1135,11 +1144,11 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
-    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+    const [{ bindMidiSynthFactory }, { nativeMidiSynthFactory }] = await Promise.all([
       import("../../sdk/platform/midi-synth.ts"),
-      import("../../sdk/platform/vendors/fluid-synth.ts"),
+      import("../../sdk/platform/native/audio/midi-synth.ts"),
     ]);
-    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
+    cleanups.push(bindMidiSynthFactory(nativeMidiSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),
@@ -1262,11 +1271,17 @@ export async function startNativeDesktop(options: {
       ? { path: options.library }
       : nativeRtcLibrary(repository, options.rtcLibrary);
     let peerConnection: typeof RTCPeerConnection | null = null;
+    let missing = "path" in rtc ? "" : rtc.unavailable;
     if ("path" in rtc)
-      peerConnection = (
-        await import("../../sdk/platform/native/rtc/peer-connection.ts")
-      ).nativePeerConnectionClass(rtc.path);
-    else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+      try {
+        peerConnection = (
+          await import("../../sdk/platform/native/rtc/peer-connection.ts")
+        ).nativePeerConnectionClass(rtc.path);
+      } catch (error) {
+        // An executable linked before the library had all this needs.
+        missing = error instanceof Error ? error.message : String(error);
+      }
+    if (missing) console.warn(`[native-rtc] YoreNet is unavailable: ${missing}`);
     cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(

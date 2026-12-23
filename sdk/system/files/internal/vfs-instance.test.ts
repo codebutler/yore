@@ -9,10 +9,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  availableDiskBytes,
-  nativeDiskCapacity,
-} from "../../../../scripts/native/disk-capacity.ts";
+import { nativeDiskCapacity } from "../../../../scripts/native/disk-capacity.ts";
+import { availableDiskBytes } from "../../../platform/native/real-files.ts";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
@@ -946,5 +944,107 @@ test("list() overlays live deferred-writer sizes just like stat()", async () => 
   } finally {
     await vfs.dispose();
     rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a file on another computer is fetched when it is read or copied, not when it is looked up", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
+  const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: root }) });
+  const fetched: string[] = [];
+  let written: object = {};
+  const file = { id: "far:1", name: "a.txt", type: "txt", path: "/a.txt" };
+  const picture = { id: "far:2", name: "b.pdf", type: "file", path: "/b.pdf" };
+  const top = { id: "far:0", name: "Far", type: "folder", path: "/" };
+  const whole = (record: typeof file) =>
+    fixturePromise(() => {
+      fetched.push(record.path);
+      return record === file
+        ? { ...file, body: "words" }
+        : { ...picture, blob: new Blob(["%PDF"]) };
+    });
+  const far: BackendFs = {
+    elsewhere: true,
+    list: () => fixturePromise(() => [file, picture]),
+    stat: (sub) =>
+      fixturePromise(() => [top, file, picture].find((one) => one.path === sub) ?? null),
+    read: (sub) => whole(sub === file.path ? file : picture),
+    ownsId: (id) => id.startsWith("far:"),
+    statById: (id) => fixturePromise(() => (id === file.id ? file : picture)),
+    readById: (id) => whole(id === file.id ? file : picture),
+    isWritablePath: () => true,
+    write: (_sub, record) => fixturePromise(() => ((written = record), file)),
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Far", far, {});
+    expect((await vfs.stat("/Far/a.txt"))?.body).toBeUndefined();
+    expect((await vfs.statById("far:1"))?.path).toBe("/Far/a.txt");
+    await vfs.write("/Home/link", { type: "alias", target: "/Far/a.txt" });
+    expect((await vfs.resolveAlias("/Home/link"))?.path).toBe("/Far/a.txt");
+    expect(fetched).toEqual([]);
+    expect(await vfs.read("/Far/a.txt")).toMatchObject({ path: "/Far/a.txt", body: "words" });
+    expect(await vfs.readById("far:1")).toMatchObject({ path: "/Far/a.txt", body: "words" });
+    expect(await (await vfs.readBlob("/Far/b.pdf")).text()).toBe("%PDF");
+    await vfs.copy("/Far/a.txt", "/Home/a.txt");
+    await vfs.copy("/Far/b.pdf", "/Home/b.pdf");
+    expect((await vfs.read("/Home/a.txt")).body).toBe("words");
+    expect(await (await vfs.readBlob("/Home/b.pdf")).text()).toBe("%PDF");
+    // Added to, it keeps what it had.
+    const writer = await vfs.openWrite("/Far/a.txt", { append: true });
+    await writer.write(new TextEncoder().encode(" and more"));
+    await writer.close();
+    const { blob, blobs } = written as { blob?: Blob; blobs?: Blob[] };
+    expect(await new Blob(blobs ?? (blob ? [blob] : [])).text()).toBe("words and more");
+  } finally {
+    await vfs.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a record from another computer names no file of this site, nor does its copy", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
+  const vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: root }),
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
+  });
+  const sent = {
+    id: "far:1",
+    name: "a.txt",
+    type: "txt",
+    path: "/a.txt",
+    file: "https://example.com/a",
+    body: "words",
+  };
+  const answer = () => fixturePromise(() => sent);
+  const far: BackendFs = {
+    elsewhere: true,
+    list: () => fixturePromise(() => [sent]),
+    stat: answer,
+    read: answer,
+    ownsId: (id) => id.startsWith("far:"),
+    statById: answer,
+    readById: answer,
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Far", far, {});
+    for (const seen of [
+      await vfs.stat("/Far/a.txt"),
+      await vfs.read("/Far/a.txt"),
+      await vfs.readById("far:1"),
+      (await vfs.list("/Far"))[0],
+      await vfs.copy("/Far/a.txt", "/Home/a.txt"),
+      await vfs.stat("/Home/a.txt"),
+    ]) {
+      expect(seen?.body).toBe("words");
+      expect(seen).not.toHaveProperty("file");
+    }
+    // Nor is an address of another site read from a record kept here.
+    await vfs.write("/Home/b.txt", { type: "file", file: "https://example.com/b" });
+    const refused = await vfs.readURL("/Home/b.txt").catch((error: unknown) => String(error));
+    expect(refused).toContain("not a file of this site");
+  } finally {
+    await vfs.dispose();
+    rmSync(root, { recursive: true, force: true });
   }
 });

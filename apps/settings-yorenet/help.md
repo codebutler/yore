@@ -37,12 +37,28 @@ your web site, and everywhere else this desktop identifies itself. Saving a
 new name lets connected peers pick it up right away; the shuffle button
 generates a fresh random one.
 
+Other computers show dots, colons and slashes in the name as dashes. When two
+computers want one name, the first that was seen keeps it and the other gets
+the start of its key behind it (`OLD-PC·3f2a`).
+
 ### This desktop's identity
 
 Your system identity key, created at Log On. Everything this desktop
 publishes — presence, mail, posts — is signed by it; on the Nostr network it
 appears as the **npub** shown here (Copy puts it on the clipboard). The
 secret key is minted automatically and is not exported from this panel.
+
+Your computer uses the same key to prove to others that it is yours, each time
+they connect. A computer that has not done so is shown as:
+
+- **Needs a newer Yore:** its Yore is from before these proofs. Update it, or
+  reload Yore there if it runs in a browser. Until then you cannot open its
+  folders, its site, a shell or its desktop from here.
+- **Unverified:** it did not prove whose computer it is. It may be a passing
+  fault, or somebody else's computer.
+
+If another computer says that *this* one needs a newer Yore, reload or update
+Yore here.
 
 App-level Nostr settings — the relay list, Blossom media servers, and the
 upload audit log — live in Chirp (today's sole consumer of public Nostr

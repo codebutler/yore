@@ -1,6 +1,6 @@
 // The path field: the toolkit's AddressField over a
 // folder tree — a breadcrumb that turns into a type-a-path field with folder
-// completion. Filer, the file picker and Archiver share it. The host owns
+// completion. Filer and the file picker share it. The host owns
 // history and the folder tree, and its Back/Forward/Up are commands on its
 // own toolbar; this module owns path crumbs, validation and completion.
 //

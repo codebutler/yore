@@ -1,0 +1,84 @@
+# Adds the repository to /etc/pacman.conf, once, and takes out again exactly
+# what it added. Everything else in that file is the user's.
+_begin='# >>> yore-repository: Yore and its updates. Removing the package takes these lines out.'
+_end='# <<< yore-repository'
+
+_trust() {
+  if usr/bin/pacman-key -l >/dev/null 2>&1; then
+    usr/bin/pacman-key --populate yore
+  else
+    echo ">>> pacman has no keys yet. Run: pacman-key --init && pacman-key --populate"
+  fi
+}
+
+# Makes pacman.conf what "$@" prints: whole, or not at all. The new one is
+# written beside it, has to be one pacman can read, with every repository but
+# this one, and then takes its place, with its owner and mode. The one before
+# stays as pacman.conf.yore-old.
+_replace() {
+  local conf new
+  # Where it is a link, the file it leads to.
+  conf="$(readlink -f etc/pacman.conf)" && [ -f "$conf" ] || return 1
+  new="$conf.yore-new"
+  rm -f "$new"
+  cp --attributes-only --preserve=all "$conf" "$new" &&
+    "$@" "$conf" > "$new" &&
+    [ -s "$new" ] &&
+    usr/bin/pacman-conf --config "$new" >/dev/null &&
+    [ "$(_others "$new")" = "$(_others "$conf")" ] &&
+    sync "$new" &&
+    cp -p "$conf" "$conf.yore-old" &&
+    mv -f "$new" "$conf" &&
+    return
+  rm -f "$new"
+  return 1
+}
+
+_others() {
+  usr/bin/pacman-conf --config "$1" --repo-list | grep -vxF yore
+}
+
+_with_entry() {
+  cat "$1" &&
+    # A last line without an end would swallow the first of ours.
+    { [ -z "$(tail -c 1 "$1")" ] || echo; } &&
+    printf '%s\n' "$_begin" '[yore]' 'SigLevel = Required DatabaseRequired' \
+      'Server = https://yore.computer/packages/arch/$arch' "$_end"
+}
+
+_without_entry() {
+  awk -v begin="$_begin" -v end="$_end" '
+    $0 == begin { ours = 1 }
+    !ours { print }
+    $0 == end { ours = 0 }
+    END { exit ours }' "$1"
+}
+
+post_install() {
+  _trust
+  if grep -q '^[[:space:]]*\[yore\]' etc/pacman.conf; then
+    echo ">>> /etc/pacman.conf has a [yore] already; it is left as it is."
+  elif ! _replace _with_entry; then
+    echo ">>> /etc/pacman.conf could not be changed, and is as it was. Add these lines at its end:"
+    _with_entry /dev/null
+    return 1
+  fi
+}
+
+# The entry is not looked for: whoever took it out meant to.
+post_upgrade() {
+  _trust
+}
+
+pre_remove() {
+  local fingerprint
+  while IFS=: read -r fingerprint _; do
+    [ -z "$fingerprint" ] || usr/bin/pacman-key --delete "$fingerprint" >/dev/null 2>&1
+  done < usr/share/pacman/keyrings/yore-trusted
+  grep -qxF "$_begin" etc/pacman.conf && grep -qxF "$_end" etc/pacman.conf || return 0
+  if ! _replace _without_entry; then
+    echo ">>> /etc/pacman.conf could not be changed, and is as it was. Take the entry [yore] out of it."
+    return 1
+  fi
+  rm -f var/lib/pacman/sync/yore.db var/lib/pacman/sync/yore.db.sig
+}

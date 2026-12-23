@@ -3,6 +3,7 @@ import type {
   DBusConnection,
   DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { serveDesktop, trackTokens } from "./desktop-service.ts";
 
 async function desktop(focused: number) {
@@ -48,14 +49,23 @@ async function desktop(focused: number) {
         covered(null);
       },
     },
-    { lock: () => {}, playSaver: () => false },
     {
-      claim: (secret) => secret === "said on the line",
-      trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
+      lock: () => {},
+      playSaver: () => false,
+      holders: () => [{ who: "Films", why: "Playing" }],
+      onHolders: () => () => {},
     },
-    () => {
-      kept.push("kept");
-      return () => void kept.push("let go");
+    {
+      notices: createNoticeLog(),
+      restart: () => void restarts++,
+      visits: {
+        claim: (secret) => secret === "said on the line",
+        trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
+      },
+      keepPrivate() {
+        kept.push("kept");
+        return () => void kept.push("let go");
+      },
     },
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
@@ -111,6 +121,11 @@ test("a program hears which edge of its grouped window another draws", async () 
     ["EdgeCovered", [5, "List", "bottom"]],
     ["EdgeCovered", [5, "List", ""]],
   ]);
+});
+
+test("the Power panel learns who keeps the screen on", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ScreenHolders", 8)).toEqual([[["Films", "Playing"]]]);
 });
 
 test("only the program the user is in has its copy forgotten, and not after hours", async () => {

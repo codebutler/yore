@@ -64,6 +64,7 @@ test("a link to nothing and an entry that starts nothing are told", () => {
   expect(told).toContain("out links out of the package");
   expect(told).toContain("a.desktop starts yore-gone");
   expect(told).toContain("usr/lib/yore/bun is missing");
+  expect(told).toContain("usr/bin/yore-greeter is missing");
 });
 
 test("a compiled program that reads the folder it is started in is refused", () => {

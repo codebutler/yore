@@ -271,7 +271,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
-      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      sheet: (sheet) => call<Blob>("pdfExport", "sheet", [sheet]),
       imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
     }),
   );
@@ -327,6 +327,12 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setDropletWorkerTransport({
       saveAsDroplet: (inode) => call<string>("droplets", "saveAsDroplet", [inode]),
+      noteScriptEdited: async (fileId, from, to, libraries) => {
+        await call("droplets", "noteScriptEdited", [fileId, from, to, libraries]);
+      },
+      noteAppMade: async (id, project, libraries) => {
+        await call("droplets", "noteAppMade", [id, project, libraries]);
+      },
     }),
   );
 

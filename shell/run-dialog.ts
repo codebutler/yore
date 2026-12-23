@@ -14,6 +14,7 @@ import { Style } from "../sdk/gui/internal/style.ts";
 
 import { pushHandler } from "../sdk/system/keyboard.ts";
 import { onRunKey } from "./run-key.ts";
+import { matchPrograms, type FoundProgram } from "./run-match.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
@@ -134,33 +135,21 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
+  const out: (FoundProgram & { icon: GlyphIcon | null })[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
     out.push({
       id,
       label: entry.label || id,
       icon: entry.icon ? glyphFromName(entry.icon) : null,
+      ...(entry.keywords ? { keywords: entry.keywords } : {}),
     });
   }
   return out;
 }
 
 function matchApps(q: string) {
-  const needle = q.toLowerCase();
-  if (!needle) return [];
-  const all = appCandidates();
-  const prefix = [];
-  const substr = [];
-  for (const a of all) {
-    const id = a.id.toLowerCase();
-    const label = a.label.toLowerCase();
-    if (id.startsWith(needle) || label.startsWith(needle)) prefix.push(a);
-    else if (id.includes(needle) || label.includes(needle)) substr.push(a);
-  }
-  prefix.sort((a, b) => a.label.localeCompare(b.label));
-  substr.sort((a, b) => a.label.localeCompare(b.label));
-  return [...prefix, ...substr].slice(0, MAX_SUGGESTIONS);
+  return matchPrograms(q, appCandidates()).slice(0, MAX_SUGGESTIONS);
 }
 
 async function matchPath(q: string) {

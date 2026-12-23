@@ -992,6 +992,7 @@ export function createNativeWindowHost(
         trace(win, "os minimized");
         if (record.minimized) return;
         record.minimized = true;
+        render.releasePointer(win);
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
         return;
       case 31:
@@ -1100,8 +1101,10 @@ export function createNativeWindowHost(
     if (state.minimized !== record.minimized) {
       record.minimized = state.minimized;
       trace(win, state.minimized ? "ask minimize" : "ask restore");
-      if (state.minimized) os.minimize();
-      else os.restore();
+      if (state.minimized) {
+        render.releasePointer(win);
+        os.minimize();
+      } else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
       trace(win, state.maximized ? "ask maximize" : "ask unmaximize");
@@ -1203,7 +1206,10 @@ export function createNativeWindowHost(
     if (shown !== record.shown) {
       record.shown = shown;
       if (shown) os.show();
-      else if (!state.minimized) os.hide();
+      else {
+        render.releasePointer(win);
+        if (!state.minimized) os.hide();
+      }
     }
     // Yore activated the window (a new window, a close that activates the
     // one behind): it becomes the key window. Only on the change, and only the

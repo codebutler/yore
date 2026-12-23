@@ -10,7 +10,7 @@ import { defined } from "../invariants.ts";
 import { Box, Text, dangerColor } from "../../gui/toolkit.ts";
 import type { WrenVM } from "../types.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
-import { wrenLiteral } from "../bindings/dispatch.ts";
+import { wrenLiteral, wrenString } from "./wren-literal.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import { findClass, outline } from "./code-model.ts";
 import type { AnyControlInstance, ControlRegistry, PropValue } from "./controls/registry.ts";
@@ -85,10 +85,7 @@ export function paintControlPreview(
   if (!config) return { stop() {}, update() {}, colorScheme() {} };
   const literal = (values: Readonly<Record<string, PropValue>>) =>
     `{${Object.entries({ ...config.data, ...values })
-      .map(
-        ([key, value]) =>
-          `${wrenLiteral(key)}: ${typeof value === "string" ? wrenLiteral(value) : JSON.stringify(value)}`,
-      )
+      .map(([key, value]) => `${wrenString(key)}: ${wrenLiteral(value)}`)
       .join(", ")}}`;
   let dataLiteral = literal(props);
   const spec = defined(

@@ -1,21 +1,34 @@
-// local-gateway.ts — serve VFS content at http://local.<zone>/<vfs-path>
-// for Surf. Same Host-header routing as the net-web
-// peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
+// local-gateway.ts — serve VFS content to Surf at two reserved hosts, by the same
+// Host-header routing as the net-web peer proxy (sdk/lib/gecko/url.ts):
+//
+//   http://local.<zone>/<vfs-path>  any file
+//   http://site.<zone>/<vfs-path>   the user's own site and nothing else
+//
+// Each sends a page that belongs to the other there, so a file:// address leads
+// to the right one.
 //
 // The scripts in a page (Wren) run here, before the engine gets the document,
 // and only in pages of the user's own site: any other page is a file somebody
 // opened, a download say, and a script in it could write the site's Store. It
 // opens as it is.
+//
+// The same goes for JavaScript. To the engine a host is one site, so a page's
+// script could read any other file there. At `local.` each page has an origin of
+// its own (LOCAL_PAGE_CSP), and what its scripts then ask for is refused. The
+// pages of the user's own site share the origin of `site.`, where a script reads
+// the site and no file beside it.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { publicRoot, siteRoot } from "../config.ts";
-import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { LOCAL_PAGE_CSP, renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import {
-  isSameLocalOrigin,
+  answersLocalRequest,
+  isOwnSiteHost,
+  otherLocalHost,
   renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
@@ -25,6 +38,7 @@ import { webDocumentHost } from "../../../platform/web-document-host.ts";
 export {
   matchLocalFileHost,
   vfsPathFromRequestPath,
+  answersLocalRequest,
   isSameLocalOrigin,
   LOCAL_FILE_LABEL,
 } from "./local-gateway-host.ts";
@@ -52,11 +66,14 @@ export async function serveLocalFileRequest(opts: {
   path: string;
   method: string;
   query?: Record<string, string>;
+  /** The query as it was written: it is sent on as it is. */
+  search?: string;
   post?: Record<string, string>;
   auth?: PostSignature;
-  /** The Host header that matched this gateway (`local.<zone>`) — the
-   *  expected same-origin target for `origin`/`referer` below. */
-  host?: string;
+  /** The Host header that matched this gateway (`local.<zone>` or
+   *  `site.<zone>`) — the expected same-origin target for `origin`/`referer`
+   *  below. */
+  host: string;
   origin?: string;
   referer?: string;
 }): Promise<LocalFileResponse> {
@@ -64,18 +81,28 @@ export async function serveLocalFileRequest(opts: {
   if (method !== "GET" && method !== "HEAD" && method !== "POST") {
     return { status: 405, body: "Method Not Allowed" };
   }
-  if (
-    opts.host &&
-    (!isSameLocalOrigin(opts.host, opts.origin) || !isSameLocalOrigin(opts.host, opts.referer))
-  ) {
+  if (!answersLocalRequest(opts.host, { ...opts, method })) {
     return { status: 403, body: "Forbidden" };
   }
 
   if (opts.path.startsWith(WEB_ASSET_ROOT)) {
-    return webDocumentHost().serveAsset(opts.path, method);
+    const asset = await webDocumentHost().serveAsset(opts.path, method);
+    if (opts.origin !== "null") return asset;
+    return { ...asset, headers: { ...asset.headers, "access-control-allow-origin": "null" } };
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
+  const atSite = isOwnSiteHost(opts.host);
+  /** The other host, where `path` is. */
+  const elsewhere = (path: string): LocalFileResponse => {
+    if (method === "POST") return { status: 403, body: "Forbidden" };
+    const address = path.split("/").map(encodeURIComponent).join("/");
+    const location = `//${otherLocalHost(opts.host)}${address}${opts.search ? `?${opts.search}` : ""}`;
+    return { status: 307, headers: { location }, body: "" };
+  };
+  // Not looked up, and nothing is said of it here. What a page can show, the
+  // other host answers, so it can still tell that such a file is there.
+  if (atSite && !isOfOwnSite(`${vfsPath}/`)) return elsewhere(vfsPath);
   let entry: FileEntry | null = null;
   try {
     entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as FileEntry | null;
@@ -91,6 +118,9 @@ export async function serveLocalFileRequest(opts: {
   if (!entry) {
     return { status: 404, body: "Not Found" };
   }
+  // An alias leads to where its file is.
+  const filePath = entry.path || vfsPath;
+  if (isOfOwnSite(filePath) !== atSite) return elsewhere(filePath);
 
   // A folder with no home page. Not its bytes (Surf offered to save the
   // folder record), and not a listing: nothing the gateway sees tells a
@@ -137,7 +167,12 @@ export async function serveLocalFileRequest(opts: {
     const mime = mimeForName(entry.name || path) || blob.type || "application/octet-stream";
     return {
       status: 200,
-      headers: { "content-type": mime },
+      headers: {
+        "content-type": mime,
+        // A file is run as a script only where its name says it is one.
+        "x-content-type-options": "nosniff",
+        ...originOf(path, mime),
+      },
       body: method === "HEAD" ? new Uint8Array(0) : bytes,
     };
   } catch {
@@ -159,7 +194,8 @@ async function servePage(
   let text = "";
   if (typeof entry.body === "string") {
     text = entry.body;
-  } else if (entry.file) {
+  } else {
+    // Its text is elsewhere: in a file of its own, or on a neighbor's computer.
     try {
       const blob = await readBlob(entry.path || opts.path);
       text = await blob.text();
@@ -210,15 +246,26 @@ async function servePage(
       );
   return {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      ...originOf(entry.path || opts.path, "text/html"),
+    },
     body: opts.method === "HEAD" ? "" : html,
   };
 }
 
 /** Whether a path is in the user's own site: what Spin edits, or its published
- *  copy. */
+ *  copy. Its folder itself is with a slash behind it. */
 function isOfOwnSite(path: string): boolean {
   return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
+}
+
+/** What gives a file its own origin when it is opened as a page. A PDF
+ *  has no script of its own to hold: an engine shows it in its own viewer, or
+ *  offers to save it. */
+function originOf(path: string, mime: string): Record<string, string> {
+  if (isOfOwnSite(path) || mime === "application/pdf") return {};
+  return { "content-security-policy": LOCAL_PAGE_CSP };
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {

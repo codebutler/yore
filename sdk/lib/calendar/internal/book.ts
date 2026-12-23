@@ -625,7 +625,7 @@ export class CalendarBook {
     return { name: offer.name, from: "", problem: offer.problem, already: false };
   }
 
-  /** Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere". */
+  /** Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows). */
   async joinLink(url: string): Promise<string> {
     await checkProgramMay(this.#program, "sync");
     return this.#core.joinLink(url);

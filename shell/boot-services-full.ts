@@ -5,7 +5,6 @@ import { initInternetToast } from "./internet-toast.ts";
 import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
 import { initSmbTrigger } from "./smb-trigger.ts";
 import { installAwareness } from "./awareness.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { audioNow, ensureAudio, readFrequencyData, readWaveData } from "../sdk/platform/audio.ts";
 import {
   onRemoteDesktopControlChange,
@@ -14,6 +13,7 @@ import {
 } from "../sdk/platform/desktop-remote-input.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { VnetConfig } from "../sdk/system/vnet/config.ts";
+import { loadEnabledPref } from "../sdk/system/vnet/internal/enabled-pref.ts";
 import type { WanPrefs } from "../sdk/system/vnet/wan/config.ts";
 import type * as YoreNet from "../sdk/system/yorenet.ts";
 import type * as RemoteDesktopHost from "../sdk/net/remote-desktop-host.ts";
@@ -494,6 +494,23 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { saveAsDroplet } = await import("../sdk/wren/droplets.ts");
             return saveAsDroplet(inode as string);
           },
+          "droplets.noteScriptEdited": async (fileId, from, to, libraries) => {
+            const { noteScriptEdited } = await import("../sdk/system/scripting.ts");
+            return noteScriptEdited(
+              fileId as string,
+              from as string,
+              to as string,
+              libraries as Readonly<Record<string, string>>,
+            );
+          },
+          "droplets.noteAppMade": async (id, project, libraries) => {
+            const { noteAppMade } = await import("../sdk/system/scripting.ts");
+            return noteAppMade(
+              id as string,
+              project as string,
+              libraries as Readonly<Record<string, string>>,
+            );
+          },
           "audio.beep": async (opts) => {
             const { beep } = await import("../sdk/system/audio.ts");
             beep((opts as Parameters<typeof beep>[0] | undefined) ?? {});
@@ -747,7 +764,7 @@ function createNetworkBootService(): DesktopBootService {
       own(initInternetToast());
       own(initAppleTalkTrigger());
       own(initSmbTrigger());
-      if (readLocalStorage("yore.vnet.enabled") !== "0") {
+      if (loadEnabledPref()) {
         networkRestore = import("../sdk/system/vnet.ts")
           .then((vnet) => {
             virtualNetwork = vnet;

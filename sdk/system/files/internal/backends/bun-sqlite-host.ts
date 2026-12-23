@@ -25,14 +25,21 @@ function runtime() {
 }
 
 type NodeFiles = {
-  openSync(path: string, flags: string, mode: number): number;
-  closeSync(file: number): void;
   chmodSync(path: string, mode: number): void;
+  closeSync(file: number): void;
+  mkdirSync(path: string, options: { recursive: boolean; mode: number }): void;
+  openSync(path: string, flags: string, mode: number): number;
 };
 const files = (
   globalThis as unknown as { process: { getBuiltinModule(name: "node:fs"): NodeFiles } }
 ).process.getBuiltinModule("node:fs");
 const OWNER_ONLY = 0o600;
+
+/** Makes a folder that only the user can look into, or closes one that is there. */
+function makePrivateFolder(path: string): void {
+  files.mkdirSync(path, { recursive: true, mode: 0o700 });
+  files.chmodSync(path, 0o700);
+}
 
 /** Keeps a database to its user: they hold keys, messages and addresses. What
  *  SQLite puts beside it later takes the database's own mode; what is there
@@ -55,7 +62,8 @@ function keepPrivate(path: string, create: boolean): void {
 }
 
 export const bunSqliteFileHost: SqliteFileHost = {
-  open(path, { create }) {
+  open(path, { create, folder }) {
+    if (create && folder) makePrivateFolder(path.slice(0, path.lastIndexOf("/")));
     keepPrivate(path, create);
     return new NativeDatabase(path, { create, strict: true });
   },

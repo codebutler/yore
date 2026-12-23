@@ -48,7 +48,7 @@ import {
   isUserReadOnly,
 } from "../../sdk/system/files.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
-import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
+import { upgradeGlyph, type ThumbnailEntry } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
@@ -69,7 +69,7 @@ import {
   type EditName,
 } from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
-import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { dropOpener } from "./droplets.ts";
 import {
   Box,
   DataTable,
@@ -114,6 +114,14 @@ export interface FolderViewHandle {
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   /** The rendered entry for `path` (any column / the current listing). */
   getEntry: (path: string) => FolderEntry | undefined;
+  /** Gives an entry's better glyphs as they come, for a box of `size` pixels:
+   *  its detected type's, then its picture. None once `signal` ends. */
+  upgradeGlyph: (
+    entry: ThumbnailEntry,
+    size: number,
+    apply: (spec: GlyphSpec) => void,
+    signal: AbortSignal,
+  ) => void;
   /** The folder a save should land in. In column mode that is the focused
    *  folder (or a focused file's parent), which is known before the drilled
    *  column's listing returns. Otherwise the navigated folder. */
@@ -695,11 +703,6 @@ export function createFolderView(opts: {
   function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
     const grid = new IconGrid().tileWidth(fileTileWidth(iconSize));
     iconGrid = grid;
-    // Thumbnails asked for by this grid's tiles stop mattering with it.
-    const thumbnails = new AbortController();
-    grid.own(() => {
-      thumbnails.abort();
-    });
     const tileIconSize = iconSize;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -738,7 +741,6 @@ export function createFolderView(opts: {
         isAlias: isAliasEntry(entry),
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         glyph: undefined as GlyphSpec | null | undefined,
-        glyphRequested: false,
       })),
       (id, item) => {
         const entry = entriesByPath.get(id);
@@ -778,15 +780,20 @@ export function createFolderView(opts: {
             activeSyncListeners,
           );
         });
-        if (!item.glyphRequested) {
-          item.glyphRequested = true;
+        // A tile scrolled away stops waiting; one that comes back asks again,
+        // unless it has its picture.
+        if (!item.glyph || typeof item.glyph === "string" || !item.glyph.pixels) {
+          const thumbnail = new AbortController();
+          tile.own(() => {
+            thumbnail.abort();
+          });
           upgradeGlyph(
             entry,
             (spec) => {
               item.glyph = spec;
               tiles.get(id)?.spec(applySyncGlyph(spec, getSyncStatus(id)));
             },
-            { thumbnail: tileIconSize + 4, signal: thumbnails.signal },
+            { thumbnail: tileIconSize + 4, signal: thumbnail.signal },
           );
         }
         return tile;
@@ -940,16 +947,16 @@ export function createFolderView(opts: {
           if (files.length) await importExternalDropFilesInto(files, targetPath);
         },
       });
-    } else if (isDropletEntry(entry)) {
+      return;
+    }
+    const openDropped = dropOpener(entry);
+    if (openDropped) {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
       widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
-        onDrop: async (srcPaths) => {
-          const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
-          await openPathsWithDroplet(entry, [...srcPaths]);
-        },
+        onDrop: openDropped,
       });
     }
   }
@@ -1011,6 +1018,7 @@ export function createFolderView(opts: {
     // The Name cell is built once per entry and kept across selection
     // changes (the table disposes a cell widget only when its row leaves).
     const nameCells = new Map<string, Widget>();
+    const grid = new DataTable();
     for (const r of entries) {
       const label = new IconGridLabel(r.label || r.name || "");
       rowLabels.set(r.path, label);
@@ -1021,7 +1029,7 @@ export function createFolderView(opts: {
           .inlineFlex()
           .items("center")
           .gap(6)
-          .child(rowGlyph(r))
+          .child(rowGlyph(r, grid))
           .child(label),
       );
     }
@@ -1066,7 +1074,7 @@ export function createFolderView(opts: {
       grid.data(rowsNow());
     }
 
-    const grid = new DataTable()
+    grid
       .rowSelection()
       .onRowClick(({ id, shift, ctrlOrMeta }) => {
         const row = byPath.get(id);
@@ -1208,8 +1216,10 @@ export function createFolderView(opts: {
   }
 
   // The 18px entry glyph list rows and column rows share (alias / shared /
-  // sync badges, and the magic-detected icon upgrade).
-  function rowGlyph(entry: FolderEntry): Icon {
+  // sync badges, and the magic-detected icon upgrade). Its type and picture
+  // are asked for while the row shows in `list`: a table has every row's
+  // glyph from the start.
+  function rowGlyph(entry: FolderEntry, list: Widget): Icon {
     const syncStatus = getSyncStatus(entry.path);
     let baseGlyph: GlyphSpec | null = glyphForEntry(entry);
     const glyph = new Icon(applySyncGlyph(baseGlyph, syncStatus), {
@@ -1233,22 +1243,30 @@ export function createFolderView(opts: {
         glyph.tooltip(syncTooltipFor(state));
       }),
     );
-    const thumbnails = new AbortController();
+    let asking = new AbortController();
     glyph.own(() => {
-      thumbnails.abort();
+      asking.abort();
     });
-    upgradeGlyph(
-      entry,
-      (spec) => {
-        baseGlyph = spec;
-        glyph.spec(applySyncGlyph(spec, getSyncStatus(entry.path)));
+    return glyph.observeVisibility(
+      list,
+      0,
+      () => {
+        if (baseGlyph && typeof baseGlyph !== "string" && baseGlyph.pixels) return;
+        asking.abort();
+        asking = new AbortController();
+        upgradeGlyph(
+          entry,
+          (spec) => {
+            baseGlyph = spec;
+            glyph.spec(applySyncGlyph(spec, getSyncStatus(entry.path)));
+          },
+          { thumbnail: 18, signal: asking.signal },
+        );
       },
-      {
-        thumbnail: 18,
-        signal: thumbnails.signal,
+      () => {
+        asking.abort();
       },
     );
-    return glyph;
   }
 
   // Drag source (the whole selection when the row is part of it) plus a
@@ -1324,12 +1342,12 @@ export function createFolderView(opts: {
       const label = columns.find((column) => column.labels.has(path))?.labels.get(path);
       return label && commitIconGridLabelRename(label, onCommit);
     };
-    const strip = new ColumnBrowser()
+    const strip: ColumnBrowser = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)
       .onRowNeeded(({ column, item, row }) => {
         const owner = columns.find((c) => c.path === column);
         const entry = owner?.entries.find((e) => e.path === item.id);
-        if (owner && entry) buildColumnRow(entry, owner, row);
+        if (owner && entry) buildColumnRow(entry, owner, row, strip);
       })
       .onItemPress((press) => {
         const column = columns.find((c) => c.path === press.column);
@@ -1511,14 +1529,19 @@ export function createFolderView(opts: {
     }
   }
 
-  function buildColumnRow(entry: FolderEntry, column: FolderColumn, row: ListViewRow): void {
+  function buildColumnRow(
+    entry: FolderEntry,
+    column: FolderColumn,
+    row: ListViewRow,
+    strip: ColumnBrowser,
+  ): void {
     const label = new IconGridLabel(entry.label || entry.name || "")
       .grow()
       .minW(0)
       .nowrap()
       .ellipsis();
     column.labels.set(entry.path, label);
-    row.leading(rowGlyph(entry)).child(label);
+    row.leading(rowGlyph(entry, strip)).child(label);
     wireRowTransfer(
       row,
       entry,
@@ -1710,6 +1733,9 @@ export function createFolderView(opts: {
     getSelection,
     setSelection,
     getEntry,
+    upgradeGlyph(entry, size, apply, signal) {
+      upgradeGlyph(entry, apply, { thumbnail: size, signal });
+    },
     browsedFolder,
     handleArrowKey,
     canRename: () => renamable() !== null,

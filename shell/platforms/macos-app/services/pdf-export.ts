@@ -1,20 +1,22 @@
-// PDF export of text and pictures, by the same jsPDF as every host. A sheet's
-// pages are drawn from a document this process does not have, so the host says
-// it exports none. Given to an app whose code reaches the PDF export seam.
+// PDF export: a text, a sheet or pictures on pages the app's own renderer
+// draws. Given to an app whose code reaches the PDF export seam.
 
 import { bindSeam } from "../../seams.ts";
+import { unavailable } from "../../unavailable.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../../../sdk/platform/pdf-export.ts";
-import { jsPdfExportHost } from "../../../../sdk/platform/vendors/jspdf-export-host.ts";
+import { createNativePdfExport } from "../../../../sdk/platform/native/pdf-export.ts";
 import type { SingleAppBinding } from "../runtime.ts";
 
-const bindPdfExport: SingleAppBinding = () =>
-  bindSeam("bindPdfExportHost", () =>
+const bindPdfExport: SingleAppBinding = ({ drawing, platformName }) =>
+  bindSeam("bindPdfExportHost", () => {
     // One a realm's host bound already (the test preload's) stays.
-    hasPdfExportHost()
-      ? () => {}
-      : bindPdfExportHost({
-          text: (text) => jsPdfExportHost.text(text),
-          imageSources: (sources) => jsPdfExportHost.imageSources(sources),
-        }),
-  );
+    if (hasPdfExportHost()) return () => {};
+    const none = () => Promise.resolve().then(() => unavailable("PDF export", platformName));
+    return bindPdfExportHost(
+      drawing
+        ? createNativePdfExport(drawing)
+        : // A check's session draws nothing.
+          { text: none, sheet: none, imageSources: none },
+    );
+  });
 export default bindPdfExport;

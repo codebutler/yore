@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createScreenLock, wasLocked, type LockState } from "./lock.ts";
+import type { LockControl, LockState } from "./lock-state.ts";
+import { createScreenLock, wasLocked, type LockHelp } from "./lock.ts";
 
 let folder = "";
 beforeEach(() => {
@@ -13,8 +14,16 @@ afterEach(() => {
 });
 
 function open(
-  check: (password: string, signal: AbortSignal) => Promise<{ right: boolean }>,
-  marker = join(folder, "yore/locked"),
+  check: (password: string, help: LockHelp) => Promise<{ right: boolean }>,
+  {
+    marker = join(folder, "yore/locked"),
+    sleep,
+    keyboard,
+  }: {
+    marker?: string;
+    sleep?: { offered(): boolean; act(): Promise<void> };
+    keyboard?: { inUse(): string | null; next(): void; look(): void };
+  } = {},
 ) {
   const shown: LockState[] = [];
   let screens = 0;
@@ -24,12 +33,23 @@ function open(
       screens += 1;
       return {
         show: (state) => void shown.push(state),
+        // Sleep is at 10, OK at 20, the keyboard's layout at 30.
+        at: (x) =>
+          (x === 10
+            ? "sleep"
+            : x === 20
+              ? "ok"
+              : x === 30
+                ? "keyboard"
+                : null) satisfies LockControl | null,
         close: () => {
           screens -= 1;
         },
       };
     },
     check,
+    ...(sleep ? { sleep } : {}),
+    ...(keyboard ? { keyboard } : {}),
   });
   const event = (kind: number, at: Record<number, number> = {}, text = "") =>
     lock.take({
@@ -46,6 +66,8 @@ function open(
   ];
   return { lock, marker, shown, event, press, screens: () => screens };
 }
+/** As the key events have them (yore-native's input.rs). */
+const [ALT, CTRL, CAPS_LOCK] = [1 << 1, 1 << 2, 1 << 4];
 const settle = () => Bun.sleep(1);
 
 test("every press and key is the lock's while it is up, and nobody's else", () => {
@@ -70,7 +92,6 @@ test("only the right password opens it, and a wrong one is said to be", async ()
   await settle();
   expect(it.lock.locked()).toBe(true);
   expect(it.shown.at(-1)).toMatchObject({ mode: "refused", typed: 0 });
-  it.press(13);
   expect(given).toEqual(["sésam"]);
   it.event(8, {}, "zzz");
   it.press(27);
@@ -123,7 +144,9 @@ test("a finger put down on a locked screen is the lock's until it is lifted", ()
 test("it locks though the file that says so cannot be written", () => {
   const warned = spyOn(console, "warn").mockImplementation(() => {});
   writeFileSync(join(folder, "file"), "");
-  const it = open(() => Promise.resolve({ right: true }), join(folder, "file/locked"));
+  const it = open(() => Promise.resolve({ right: true }), {
+    marker: join(folder, "file/locked"),
+  });
   it.lock.lock();
   expect(it.lock.locked()).toBe(true);
   expect(it.screens()).toBe(1);
@@ -138,7 +161,7 @@ test("Escape gives up only a check that hangs, and its answer no longer counts",
   jest.useFakeTimers();
   let late: (answer: { right: boolean }) => void = () => {};
   let given: AbortSignal | undefined;
-  const it = open((_password, signal) => {
+  const it = open((_password, { signal }) => {
     given = signal;
     return new Promise((resolve) => (late = resolve));
   });
@@ -159,4 +182,192 @@ test("Escape gives up only a check that hangs, and its answer no longer counts",
   late({ right: true });
   await settle();
   expect(it.lock.locked()).toBe(true);
+});
+
+test("what the system asks beside the password is answered here, and Escape goes back", async () => {
+  const asked: (string | null)[] = [];
+  let signal: AbortSignal | undefined;
+  const it = open(async (password, help) => {
+    signal = help.signal;
+    help.say("Look at the reader");
+    const code = await help.ask("Code: ", false);
+    asked.push(code, await help.ask("PIN: ", true));
+    return { right: password === "sesame" && code === "42" };
+  });
+  it.lock.lock();
+  it.event(8, {}, "sesame");
+  it.press(13);
+  expect(it.shown.at(-1)).toMatchObject({
+    mode: "waiting",
+    typed: 0,
+    message: "Look at the reader",
+    question: { text: "Code: ", secret: false },
+  });
+  it.event(8, {}, "42");
+  // Only what is no secret is shown as it is typed.
+  expect(it.shown.at(-1)?.answer).toBe("42");
+  it.press(13);
+  await settle();
+  it.event(8, {}, "9");
+  expect(it.shown.at(-1)).toMatchObject({ answer: "", typed: 1, question: { secret: true } });
+  it.press(27);
+  await settle();
+  expect(asked).toEqual(["42", null]);
+  expect(signal?.aborted).toBe(true);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "waiting", question: null, typed: 0 });
+  expect(it.lock.locked()).toBe(true);
+});
+
+test("Enter alone lets a finger do, and sends no empty password", async () => {
+  const given: (string | null)[] = [];
+  const it = open(async (password, help) => {
+    given.push(password, await help.ask("Password: ", true));
+    return { right: false };
+  });
+  it.lock.lock();
+  it.press(13);
+  it.press(13);
+  it.event(6, { 6: 13, 7: 40, 9: 1 });
+  await settle();
+  expect(given).toEqual([]);
+  it.event(8, {}, "sesame");
+  it.press(13);
+  await settle();
+  expect(given).toEqual(["", "sesame"]);
+});
+
+test("what is typed before the password is asked for is not lost, nor shown to others", async () => {
+  let ask = (_secret: boolean) => {};
+  const given: (string | null)[] = [];
+  const it = open((_password, help) => {
+    ask = (secret) => {
+      void help.ask("It: ", secret).then((answer) => given.push(answer));
+    };
+    return new Promise(() => {});
+  });
+  it.lock.lock();
+  it.press(13);
+  it.event(8, {}, "sesamex");
+  it.press(8);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "checking", typed: 6, answer: "" });
+  ask(true);
+  it.press(13);
+  await settle();
+  expect(given).toEqual(["sesame"]);
+  // Nothing is taken while a password is being looked at.
+  it.event(8, {}, "x");
+  expect(it.shown.at(-1)).toMatchObject({ mode: "checking", typed: 0 });
+  it.lock.unlock();
+  it.lock.lock();
+  it.press(13);
+  it.event(8, {}, "sesame");
+  ask(false);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "waiting", typed: 0, answer: "" });
+});
+
+test("a question takes no time from a check, and the wait after it does", () => {
+  jest.useFakeTimers();
+  const it = open(async (_password, help) => {
+    await help.ask("Code: ", false);
+    return new Promise(() => {});
+  });
+  it.lock.lock();
+  it.event(8, {}, "sesame");
+  it.press(13);
+  jest.advanceTimersByTime(60_000);
+  expect(it.shown.at(-1)?.message).toBe("");
+  it.press(13);
+  jest.advanceTimersByTime(10_000);
+  expect(it.shown.at(-1)?.message).toContain("Escape");
+  jest.useRealTimers();
+});
+
+test("its buttons are the pointer's, a finger's and Tab's, and Space is no letter on them", async () => {
+  let slept = 0;
+  let checked = 0;
+  const it = open(
+    () => {
+      checked += 1;
+      return Promise.resolve({ right: false });
+    },
+    {
+      sleep: {
+        offered: () => true,
+        act: () => {
+          slept += 1;
+          return Promise.reject(new Error("Not now."));
+        },
+      },
+    },
+  );
+  it.lock.lock();
+  const mouse = (kind: number, x: number, button = 1) => it.event(kind, { 2: x, 4: button });
+  mouse(3, 10);
+  expect(it.shown.at(-1)).toMatchObject({ focus: "sleep", pressed: "sleep" });
+  // Let go somewhere else, it was not meant.
+  mouse(4, 0);
+  mouse(3, 10, 3);
+  mouse(4, 10, 3);
+  expect(slept).toBe(0);
+  mouse(3, 10);
+  mouse(4, 10);
+  expect(slept).toBe(1);
+  await settle();
+  expect(it.shown.at(-1)?.message).toBe("The computer did not go to sleep. Not now.");
+  it.event(39, { 2: 20, 4: 1, 5: 7 });
+  it.event(39, { 2: 20, 4: 3, 5: 7 });
+  await settle();
+  expect(checked).toBe(1);
+  it.press(9);
+  it.press(32, 44);
+  it.event(8, {}, " ");
+  expect(slept).toBe(2);
+  expect(it.shown.at(-1)?.typed).toBe(0);
+  it.press(9);
+  expect(it.shown.at(-1)?.focus).toBe("ok");
+  it.event(8, {}, "a b");
+  expect(it.shown.at(-1)).toMatchObject({ focus: "answer", typed: 3 });
+  it.event(6, { 6: 9, 7: 43, 8: 1 });
+  expect(it.shown.at(-1)?.focus).toBe("ok");
+});
+
+test("locked under Russian, it is switched to type a Latin password", async () => {
+  let layout = "Russian";
+  const given: string[] = [];
+  const it = open(
+    (password) => {
+      given.push(password);
+      return Promise.resolve({ right: password === "sesame" });
+    },
+    {
+      keyboard: {
+        inUse: () => layout,
+        next: () => void (layout = layout === "Russian" ? "English (US)" : "Russian"),
+        look: () => {},
+      },
+    },
+  );
+  it.lock.lock();
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "Russian" });
+  // Ctrl+Alt+Space, held a while.
+  for (const repeat of [0, 1])
+    expect(it.event(6, { 6: 32, 7: 44, 8: CTRL | ALT, 9: repeat })).toBe(true);
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "English (US)", typed: 0 });
+  // Caps Lock is said as well.
+  it.event(6, { 6: 65, 7: 4, 8: CAPS_LOCK });
+  expect(it.shown.at(-1)).toMatchObject({ capsLock: true, typed: 0 });
+  // By the pointer, and back again.
+  for (let times = 0; times < 2; times++) {
+    it.event(3, { 2: 30, 4: 1 });
+    it.event(4, { 2: 30, 4: 1 });
+  }
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "English (US)", focus: "answer" });
+  // Tab goes there too.
+  it.press(9);
+  expect(it.shown.at(-1)?.focus).toBe("keyboard");
+  it.press(27);
+  it.event(8, {}, "sesame");
+  it.press(13);
+  await settle();
+  expect([given, it.lock.locked()]).toEqual([["sesame"], false]);
 });

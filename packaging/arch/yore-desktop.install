@@ -6,3 +6,9 @@ If logging in or unlocking the screen fails after an update of oo7:
   of /etc/pam.d/yore-login (the login screen) or /etc/pam.d/yore (the lock).
 TEXT
 }
+
+# Before the package goes, so does the one file it had put elsewhere: the login
+# screen is greetd's own again.
+pre_remove() {
+  yore-login-screen off || true
+}

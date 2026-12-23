@@ -45,6 +45,14 @@ export interface Bar {
 /** Characters a greeked line holds at full width. */
 export const GREEK_COLUMNS = 48;
 
+/** Lines a greeked page has room for, at any size. */
+export const GREEK_LINES = 48;
+
+/** The opening lines of a text, as a greeked page shows them. */
+export function openingLines(text: string): string[] {
+  return text.split(/\r?\n/, GREEK_LINES);
+}
+
 /** The text lines of a `width`×`height` page as bars: one per line,
  *  wrapped at `GREEK_COLUMNS`, as long as the line's text, a blank line a
  *  gap, until the bottom margin. */

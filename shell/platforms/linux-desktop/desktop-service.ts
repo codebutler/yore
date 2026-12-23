@@ -1,5 +1,7 @@
 // The desktop's side of `computer.yore.Desktop` (desktop-bus.ts).
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { NoticeLog } from "./notice-log.ts";
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { number, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import {
   DESKTOP_BUS,
@@ -66,6 +68,9 @@ export interface DesktopScreen {
   lock(): void;
   /** Plays a saver, as a preview or as the idle desktop would; whether it did. */
   playSaver(id: string, preview: boolean): boolean;
+  /** The programs that keep the screen on. */
+  holders(): readonly ScreenHolder[];
+  onHolders(changed: () => void): () => void;
 }
 
 /** The line `yore-netd` has a visitor's picture and input over. */
@@ -76,14 +81,23 @@ export interface DesktopVisits {
   readonly trusts?: typeof isYoreNet;
 }
 
+/** What else of the desktop is reached over the bus. */
+export interface DesktopParts {
+  readonly notices: NoticeLog;
+  readonly visits: DesktopVisits;
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart(): void;
+  /** Keeps what shows now from whoever looks from another computer. */
+  keepPrivate(): () => void;
+}
+
 export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
-  visits: DesktopVisits,
-  /** Keeps what shows now from whoever looks from another computer. */
-  keepPrivate: () => () => void,
+  parts: DesktopParts,
 ): Promise<() => void> {
+  const { notices, visits } = parts;
   /** The programs that show a password, or ask for one. */
   const keeping = new Map<string, () => void>();
   const letGo = (name: string) => {
@@ -102,7 +116,7 @@ export async function serveDesktop(
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
       // where another window draws the edge ("": it draws every one).
-      signals: { EdgeCovered: "uss" },
+      signals: { EdgeCovered: "uss", NoticesChanged: "", ScreenHoldersChanged: "" },
       methods: {
         ActivationToken: {
           in: "",
@@ -168,7 +182,7 @@ export async function serveDesktop(
           call([on], { sender }) {
             if (!sender) return undefined;
             if (on !== true) letGo(sender);
-            else if (!keeping.has(sender)) keeping.set(sender, keepPrivate());
+            else if (!keeping.has(sender)) keeping.set(sender, parts.keepPrivate());
             return undefined;
           },
         },
@@ -180,10 +194,43 @@ export async function serveDesktop(
             return undefined;
           },
         },
+        Notices: {
+          in: "",
+          out: "a(ussssdb)",
+          call: () => [
+            notices
+              .all()
+              .map((each) => [
+                each.id,
+                each.program,
+                each.programName,
+                each.title,
+                each.text,
+                each.at,
+                each.shown,
+              ]),
+          ],
+        },
+        ClearNotices: {
+          in: "",
+          out: "",
+          call() {
+            notices.clear();
+            return undefined;
+          },
+        },
         PlaySaver: {
           in: "sb",
           out: "b",
           call: ([id, preview]) => [screen.playSaver(text(id), preview === true)],
+        },
+        Restart: {
+          in: "",
+          out: "",
+          call() {
+            parts.restart();
+            return undefined;
+          },
         },
         Programs: { in: "", out: "as", call: () => [[...new Set(focus.programs())]] },
         Raise: {
@@ -193,6 +240,11 @@ export async function serveDesktop(
             if (focus.tokens.take(text(token))) focus.raise(await senderPid(bus, sender));
             return undefined;
           },
+        },
+        ScreenHolders: {
+          in: "",
+          out: "a(ss)",
+          call: () => [screen.holders().map(({ who, why }) => [who, why])],
         },
         // The Run key, which the program the user is in had no use for.
         Run: {

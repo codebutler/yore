@@ -1,0 +1,189 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { bindStorageHost, type KeyValueStorage } from "../../../sdk/platform/storage-host.ts";
+import { powerSettings, setPowerSettings } from "../../../sdk/system/power.ts";
+import { createRest, type Rest } from "./rest.ts";
+
+let kept: Map<string, string>;
+const local: KeyValueStorage = {
+  get: (key) => kept.get(key) ?? null,
+  set: (key, value) => void kept.set(key, value),
+  delete: (key) => void kept.delete(key),
+  clear: () => {
+    kept.clear();
+  },
+  entries: () => [...kept],
+};
+afterAll(bindStorageHost({ local, session: local, onLocalChange: () => () => {} }));
+
+let at: number;
+let dark: boolean;
+let held: boolean;
+let battery: boolean;
+let done: string[];
+let rest: Rest;
+
+/** Lets `seconds` pass, looking each second. */
+const pass = (seconds: number) => {
+  for (let i = 0; i < seconds; i++) {
+    at += 1000;
+    rest.look();
+  }
+};
+
+beforeEach(() => {
+  kept = new Map();
+  at = 0;
+  dark = held = battery = false;
+  done = [];
+  rest = createRest({
+    darken(on) {
+      dark = on;
+      done.push(on ? "off" : "on");
+    },
+    isLit: () => !dark,
+    isHeld: () => held,
+    isOnBattery: () => battery,
+    lock: () => void done.push("lock"),
+    doze: () => void done.push("sleep"),
+    now: () => at,
+  });
+});
+
+test("the screen goes off after ten minutes, and what lights it does nothing else", () => {
+  pass(599);
+  expect(done).toEqual([]);
+  pass(1);
+  expect(done).toEqual(["off"]);
+  expect(rest.touched()).toBe(true);
+  expect(rest.touched()).toBe(false);
+  pass(599);
+  expect(done).toEqual(["off", "on"]);
+});
+
+test("a movie keeps it on, and the wait begins when that ends", () => {
+  held = true;
+  pass(3000);
+  held = false;
+  pass(599);
+  expect(done).toEqual([]);
+  pass(1);
+  expect(done).toEqual(["off"]);
+});
+
+test("a screen that has been off for a minute is locked", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(119);
+  expect(done).toEqual(["off"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock"]);
+});
+
+test("a program that wants the screen on after it went off neither lights it nor stops the lock", () => {
+  setPowerSettings({ screenOffSec: 60, batterySleepSec: 300 });
+  battery = true;
+  pass(60);
+  held = true;
+  pass(59);
+  expect(done).toEqual(["off"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock"]);
+  // Nor does the computer sleep under it, however long.
+  pass(5000);
+  expect(done).toEqual(["off", "lock"]);
+  // Let go, the wait for sleep begins; the lock is not asked for twice.
+  held = false;
+  pass(299);
+  expect(done).toEqual(["off", "lock"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock", "sleep"]);
+  expect(rest.touched()).toBe(true);
+  expect(done).toEqual(["off", "lock", "sleep", "on"]);
+});
+
+test("a hold that comes and goes in the dark does not put the lock off", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(70);
+  held = true;
+  pass(10);
+  held = false;
+  pass(39);
+  expect(done).toEqual(["off"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock"]);
+});
+
+test("whoever is back within the minute is not locked out", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(119);
+  expect(rest.touched()).toBe(true);
+  held = true;
+  pass(500);
+  expect(done).toEqual(["off", "on"]);
+});
+
+test("a clock that jumps over the lock's time locks at once, whatever comes first", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(60);
+  at += 8 * 3600_000;
+  held = true;
+  rest.look();
+  expect(done).toEqual(["off", "lock"]);
+  held = false;
+  rest.touched();
+  done = [];
+  pass(60);
+  at += 8 * 3600_000;
+  // The key that wakes it, before anything looked.
+  expect(rest.touched()).toBe(true);
+  expect(done).toEqual(["off", "lock", "on"]);
+});
+
+test("screens that light up by themselves do not stop the lock", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(70);
+  dark = false;
+  pass(50);
+  expect(done).toEqual(["off", "lock"]);
+});
+
+test("never is never", () => {
+  setPowerSettings({ screenOffSec: null });
+  battery = true;
+  pass(5000);
+  expect(done).toEqual([]);
+});
+
+test("on its battery the computer goes to sleep when the user said so, on power it stays up", () => {
+  setPowerSettings({ screenOffSec: null, batterySleepSec: 900 });
+  pass(1000);
+  expect(done).toEqual([]);
+  // From when it was unplugged, however long nobody has been at it.
+  battery = true;
+  pass(900);
+  expect(done).toEqual([]);
+  pass(1);
+  expect(done).toEqual(["sleep"]);
+  // A program stood against it: again in a minute, not every second.
+  pass(59);
+  expect(done).toEqual(["sleep"]);
+  pass(1);
+  expect(done).toEqual(["sleep", "sleep"]);
+});
+
+test("another session at the screens is not this one's to turn off", () => {
+  setPowerSettings({ batterySleepSec: 60 });
+  battery = true;
+  dark = true;
+  pass(2000);
+  expect(done).toEqual([]);
+  dark = false;
+  pass(59);
+  expect(done).toEqual([]);
+});
+
+test("a setting nobody wrote, or wrote badly, is the usual one", () => {
+  kept.set("yore.power", '{"screenOffSec":"soon","batterySleepSec":0}');
+  expect(powerSettings()).toEqual({ screenOffSec: 600, batterySleepSec: null });
+  kept.set("yore.power", "{");
+  expect(powerSettings()).toEqual({ screenOffSec: 600, batterySleepSec: null });
+});

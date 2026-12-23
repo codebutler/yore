@@ -10,12 +10,14 @@ import {
   setNetWebForTests,
   setSelfKeyForTests,
   setDocumentRendererForTests,
-  setAppLinkHandlerForTests,
 } from "./proxy.ts";
 import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
-import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import {
+  rebuildProxyTable,
+  resetProxyRegistryForTests,
+} from "../../vnet/internal/proxy/registry.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
@@ -78,11 +80,23 @@ function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => s
   };
 }
 
+/** What the engine sends with an address it goes to. */
+const GOING = "Upgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n";
+
 let fetched: { pubkey: string; path: string }[] = [];
 let servers: { hostname: string; pubkey: string }[] = [];
 
 beforeEach(() => {
-  setAppLinkHandlerForTests(null);
+  rebuildProxyTable({
+    server: {
+      proxy: {
+        identity: IDENTITY_YORE,
+        listen: [{ port: 80, protocol: "http" }],
+        dns: { zone: "yore.internal" },
+        module: () => Promise.resolve({ handleConnection }),
+      },
+    },
+  });
   setDocumentRendererForTests((html) => html);
   fetched = [];
   servers = [{ hostname: "MyPC", pubkey: MY_KEY }];
@@ -171,62 +185,59 @@ test("only this computer's own side is told why a page failed", async () => {
   }
 });
 
-test("app-scheme links dispatch without replacing the peer page", async () => {
-  const opened: string[] = [];
-  setAppLinkHandlerForTests((url) => {
-    return fixturePromise(() => {
-      opened.push(url);
-    });
-  });
-  const target = "mail:compose?to=someone";
-  const { conn, out } = connFor(
-    `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
-    MY_V6,
-  );
-  await handleConnection(conn);
-  expect(opened).toEqual([target]);
-  expect(out()).toContain("204 No Content");
-  expect(out()).not.toContain("location:");
-  expect(fetched).toHaveLength(0);
-});
-
-test("local pages can dispatch app links through the same gateway", async () => {
-  const table = getProxyTable();
-  const previous = table.get(80);
-  table.set(80, {
-    appId: "surf",
-    identity: "yore",
-    port: 80,
-    protocol: "tcp",
-    dnsZone: "yore.internal",
-    thunk: () => {
-      return fixturePromise(() => {
-        throw new Error("unused in this test");
-      });
-    },
-  });
-  const opened: string[] = [];
-  setAppLinkHandlerForTests((url) => {
-    return fixturePromise(() => {
-      opened.push(url);
-    });
-  });
-  const target = "unknownapp:thing";
-  const { conn, out } = connFor(
-    `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: local.yore.internal\r\n\r\n`,
-    "10.0.2.1",
-  );
-  await handleConnection(conn);
-  expect(opened).toEqual([target]);
-  expect(out()).toContain("204 No Content");
-  if (previous) table.set(80, previous);
-  else table.delete(80);
-});
-
 afterEach(() => {
+  resetProxyRegistryForTests();
   setSelfKeyForTests(null);
   setNetWebForTests(null);
   setDocumentRendererForTests(null);
+});
+
+describe("the hosts this gateway answers for", () => {
+  const ask = async (host: string, line = "GET /index", more = "") => {
+    const { conn, out } = connFor(`${line} HTTP/1.1\r\nHost: ${host}\r\n${more}\r\n`, "10.0.2.1");
+    await handleConnection(conn);
+    return out();
+  };
+
+  test("another Internet name gets nothing, whatever it holds or says", async () => {
+    const { a, b } = MY_LABELS;
+    for (const host of [
+      "www.example.com",
+      `x-${a}.${b}.example.com`,
+      `${a}.${b}.pk.example.com`,
+      "local.yore.internal.example.com",
+      "yore.internal.example.com:80",
+      "notyore.internal",
+      "www.example.com.",
+    ]) {
+      const from = `Origin: http://${host}\r\nReferer: http://${host}/\r\nContent-Length: 0\r\n`;
+      for (const line of [
+        "GET /index",
+        "POST /book",
+        "GET /.yore/ca.pem",
+        "GET /.yore/open/memo%3Aa",
+      ])
+        expect(await ask(host, line, from + GOING)).toBe(
+          "HTTP/1.1 421 Misdirected Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+        );
+    }
+    expect(fetched).toEqual([]);
+  });
+
+  test("a full name may end in a dot", async () => {
+    expect(await ask(`${MY_HOST}.`)).toContain("my own site");
+  });
+
+  test("addresses, the zones and the user's own records are answered", async () => {
+    for (const host of ["10.0.2.1", "yore.internal", "gateway.internal"])
+      expect(await ask(host)).toContain("Surf directory");
+  });
+
+  test("a site whose computer calls itself like an Internet name is not at it", async () => {
+    servers.push({ hostname: "www.example.com", pubkey: OTHER_KEY });
+    expect(await ask("www.example.com")).toStartWith("HTTP/1.1 421 ");
+    expect(fetched).toEqual([]);
+  });
 });
 
 describe("self-divert (own key served locally)", () => {
@@ -355,7 +366,7 @@ test("explicit Yore GET form redirect resolves the full key and decodes fields",
 test("explicit Yore POST action uses a method-preserving redirect", async () => {
   const target = encodeURIComponent(`yore://${MY_KEY}/next.md`);
   const { conn, out } = connFor(
-    `POST /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+    `POST /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\nOrigin: http://${MY_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
     MY_V6,
   );
   await handleConnection(conn);
@@ -490,7 +501,7 @@ test("another computer's links and forms are not looked up or sent on for it", a
   ])
     for (const method of ["GET", "HEAD", "POST"]) {
       const { conn, out } = connFor(
-        `${method} ${path} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+        `${method} ${path} HTTP/1.1\r\nHost: ${MY_HOST}\r\nOrigin: http://${MY_HOST}\r\n\r\n`,
         MY_V6,
       );
       conn.ownSide = false;

@@ -25,7 +25,7 @@ import {
   type WebResp,
   type WebPageEntry,
 } from "../protocol.ts";
-import { getActions, getRoster, type NetWebActions } from "./lobby.ts";
+import { getActions, type NetWebActions } from "./lobby.ts";
 import { startHostRendezvous, stopHostRendezvous } from "./rendezvous.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
@@ -162,10 +162,11 @@ export async function handleRequestOn(
 ) {
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  // A real neighbor, not this computer viewing its own site.
+  // A visitor, not this computer viewing its own site. Whoever comes proves
+  // nothing in this room, so the visit is noted under nobody's name or key: a
+  // peer id says nothing of who has the same one elsewhere.
   if (typeof peerId === "string" && getServingEnabledSync()) {
-    const known = getRoster().find((peer) => peer.peerId === peerId);
-    noteSharingRequest("web", peerId, known?.hostname ?? "", known?.pubkey ?? "");
+    noteSharingRequest("web", peerId, "", "");
   }
   const t0 = performance.now();
   let resp: WebResp;

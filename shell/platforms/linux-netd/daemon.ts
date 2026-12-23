@@ -17,6 +17,7 @@ import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
@@ -30,8 +31,10 @@ import { createRealFileSystem } from "../../../sdk/system/files/internal/real-fi
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import { getIdentitySync, getSharingEnabledSync } from "../../../sdk/system/neighbors/identity.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
+import { UNPROVEN } from "../../../sdk/system/yorenet/internal/peer-proof.ts";
 import * as client from "../../../sdk/system/neighbors/internal/client.ts";
-import { getRoster } from "../../../sdk/system/neighbors/internal/lobby.ts";
+import { useThumbnailMaker } from "../../../sdk/system/neighbors/internal/host-thumbnails.ts";
+import { getRoster, getUnproven } from "../../../sdk/system/neighbors/internal/lobby.ts";
 import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
 import {
   disconnect,
@@ -77,6 +80,12 @@ const files: NeighborFiles = {
   // This computer is its own neighbor, where it shares anything.
   ownIdentity: () => (getSharingEnabledSync() ? getIdentitySync() : null),
   getPeers: getRoster,
+  unusable: () =>
+    getUnproven().map(({ hostname, pubkey, standing }) => ({
+      hostname,
+      pubkey,
+      ...UNPROVEN[standing],
+    })),
   list: async (pubkey, path) => (await client.list(pubkey, path)) as NetFsProxyEntry[],
   stat: async (pubkey, path) => (await client.stat(pubkey, path)) as NetFsProxyEntry | null,
   read: async (pubkey, path) => (await client.read(pubkey, path)) as NetFsProxyEntry | null,
@@ -156,7 +165,10 @@ export async function runYoreNetDaemon(options: {
     push(
       bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(() => system))),
     );
-    const ops = bunRealFileOperations(linuxInodePath, { renameNew: bunRenameNew() });
+    const ops = bunRealFileOperations(linuxInodePath, {
+      renameNew: bunRenameNew(),
+      openBlob: createFileBlobs().open,
+    });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
     const real = createRealFileSystem({
       ops,
@@ -169,6 +181,8 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
+    // Nothing here draws: neighbors keep their glyphs for this computer's files.
+    push(useThumbnailMaker(() => "none"));
     await neighbors.startNeighbors();
     push(neighbors.stop);
     push(() => disconnect());

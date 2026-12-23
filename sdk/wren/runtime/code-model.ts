@@ -106,31 +106,6 @@ export function suggestedHandlerName(object: string, event: string): string {
   return `${object.charAt(0).toLowerCase()}${object.slice(1)}${event}`;
 }
 
-/** Wren's reserved words. */
-export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
-  "as",
-  "break",
-  "class",
-  "construct",
-  "continue",
-  "else",
-  "false",
-  "for",
-  "foreign",
-  "if",
-  "import",
-  "in",
-  "is",
-  "null",
-  "return",
-  "static",
-  "super",
-  "this",
-  "true",
-  "var",
-  "while",
-]);
-
 // ── Edits ─────────────────────────────────────────────────────────────────
 // Inserting a member is shared by every Wren editor (sdk/wren/members.ts: the
 // language service's Generate Event Handler uses it too); a form's class

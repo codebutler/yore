@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReadSignal } from "../../../sdk/std/signal.ts";
+import { sayEach } from "./say-each.ts";
 import { createSessionEnd, type OpenWindow } from "./session-end.ts";
 
 const window = (id: number, label: string, more: Partial<OpenWindow> = {}): OpenWindow => ({
@@ -11,7 +12,14 @@ const window = (id: number, label: string, more: Partial<OpenWindow> = {}): Open
   ...more,
 });
 
-function setUp(open: OpenWindow[], options: { readonly graceMs?: number } = {}) {
+function setUp(
+  open: OpenWindow[],
+  options: {
+    readonly graceMs?: number;
+    readonly cleared?: boolean | "despite";
+    readonly refused?: boolean;
+  } = {},
+) {
   const log: string[] = [];
   const running = new Set(open.map((each) => each.pid));
   const asked: {
@@ -39,6 +47,16 @@ function setUp(open: OpenWindow[], options: { readonly graceMs?: number } = {}) 
         log.push(`ask ${purpose}`);
         asked.push({ programs, gone, answer });
       }),
+    computer: {
+      cleared(purpose) {
+        log.push(`clear ${purpose}`);
+        return Promise.resolve(options.cleared ?? true);
+      },
+      turnOff(purpose, despite) {
+        log.push(`${purpose}${despite ? " despite" : ""}`);
+        return options.refused ? Promise.reject(new Error("Not authorized")) : Promise.resolve();
+      },
+    },
     end: (how) => void log.push(`end ${how}`),
     graceMs: options.graceMs ?? 20,
     lookMs: 1,
@@ -130,4 +148,63 @@ test("an end nobody asked for asks nobody, and does not wait for an answer", asy
   expect(log).toEqual(["close 1", "ask restart", "stop", "end logoff"]);
   await end.now("fault");
   expect(log).toHaveLength(4);
+});
+
+test("the computer goes off once every program closed, and the desktop as at a log off", async () => {
+  const { end, log, shut } = setUp([window(1, "Gimp")], { graceMs: 5000 });
+  const done = end.ask("shutdown");
+  await until(() => log.includes("close 1"));
+  expect(log).toEqual(["clear shutdown", "close 1"]);
+  shut(1);
+  await done;
+  expect(log.slice(2)).toEqual(["shutdown", "stop", "end logoff"]);
+});
+
+test("nothing closes while the user would rather wait for what stands against it", async () => {
+  const waits = setUp([window(1, "Gimp")], { cleared: false });
+  await waits.end.ask("reboot");
+  expect(waits.log).toEqual(["clear reboot"]);
+  expect(waits.end.ending()).toBe(false);
+  const goes = setUp([], { cleared: "despite" });
+  await goes.end.ask("reboot");
+  expect(goes.log).toEqual(["clear reboot", "reboot despite", "stop", "end logoff"]);
+});
+
+test("the session goes on when the system refuses", async () => {
+  const { end, log } = setUp([], { refused: true });
+  expect(await end.ask("shutdown").catch(String)).toContain("Not authorized");
+  expect(log).toEqual(["clear shutdown", "shutdown"]);
+  expect(end.ending()).toBe(false);
+});
+
+test("the user is asked again when they turn to something else, and that is what happens", async () => {
+  const { end, asked, log } = setUp([window(1, "Gimp")]);
+  const first = end.ask("logoff");
+  await until(() => asked.length === 1);
+  const second = end.ask("shutdown");
+  await until(() => asked.length === 2);
+  expect(asked[0]?.gone.aborted).toBe(true);
+  asked[1]?.answer(true);
+  await Promise.all([first, second]);
+  expect(log.slice(-4)).toEqual(["ask shutdown", "shutdown", "stop", "end logoff"]);
+});
+
+test("what programs say of themselves stays short", () => {
+  expect(sayEach(["Backup:\n\n copies  files", "b"])).toBe("Backup: copies files\nb");
+  expect(sayEach(["Rip\u202e: gnitirw", "\u2067x\u2069"])).toBe("Rip: gnitirw\nx");
+  const long = sayEach(Array.from({ length: 300 }, () => "x".repeat(5000)));
+  expect(long.split("\n")).toHaveLength(9);
+  expect(long).toEndWith("and 292 more");
+  expect(long.length).toBeLessThan(1000);
+});
+
+test("of three asked for in one breath the last is done", async () => {
+  const { log, asked, end } = setUp([window(1, "Text", { own: true, pid: 100 })]);
+  const first = end.ask("logoff");
+  const others = [end.ask("shutdown"), end.ask("logoff")];
+  await until(() => asked.length > 0);
+  asked.at(-1)?.answer(true);
+  await Promise.all([first, ...others]);
+  expect(log).toContain("end logoff");
+  expect(log.filter((each) => each.includes("shutdown"))).toEqual([]);
 });

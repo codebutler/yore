@@ -903,11 +903,10 @@ export function create() {
       }
     }
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(u);
-    if (!params) return;
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(u, "Text");
+    if (!invite || invite === "declined") return;
+    await mountPeerWindow(invite);
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────

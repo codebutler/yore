@@ -977,7 +977,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         label: `Card ${String(i + 1)}`,
       })),
       { value: "url", label: "Open URL…" },
-      { value: "file", label: "Open file…" },
+      { value: "file", label: "Show file…" },
       { value: "script", label: "Run script…" },
     ])
       .value(draft.linkKey)

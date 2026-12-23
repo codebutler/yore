@@ -30,7 +30,7 @@
 import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
-import { parseSyncJoinParams } from "./sync/invite.ts";
+import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./sync/invite.ts";
 import { getSyncStatus } from "./sync/internal/status.ts";
 import type { ShareRecord } from "./sync/internal/shares.ts";
 
@@ -176,14 +176,17 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
   if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
   await checkProgramMay(options.program, "sync");
   const { sharesMod, keysMod } = await loadSyncInternals();
+  const { freeSyncFolder } = await import("./sync/join-link.ts");
+  const name = params.name ?? DEFAULT_SHARE_NAME;
   return share(
     await sharesMod.joinShare({
+      name,
       secret: params.secret,
       hostPubkey: params.hostPubkey,
       role: params.role,
       writeKey: params.writeKey,
       writePubkey: params.writePubkey,
-      ...(options.localRoot ? { localRoot: options.localRoot } : {}),
+      localRoot: options.localRoot ?? (await freeSyncFolder(name, await sharesMod.listShares())),
     }),
     keysMod.current()?.signingPubkey,
   );

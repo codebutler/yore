@@ -8333,6 +8333,7 @@ The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS fe
 - `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
 - `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
 - `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `linkFollows(_)` → `net/yorenews.NewsReader.linkFollows` — `linkFollows(url as String) as String or Null`. The feed that opening a `beacon:` link would start to follow, or null when it follows none (the user's own, one followed already, a post that is here).
 - `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
 - `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
 - `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
@@ -9629,6 +9630,8 @@ The screen saver: its pool of savers, its idle wait, preview and lock.
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
 - `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static allowSaver(_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
+- `static allowSaver(_,_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String, ask as Bool) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn as Fn(ActiveChangeEvent))`. Fires each time active changes, for as long as the program runs.
 
 ## SaverInfo (value, import "system/screensaver")

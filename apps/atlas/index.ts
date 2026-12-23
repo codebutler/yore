@@ -17,6 +17,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowDocument } from "../../sdk/gui/document.ts";
 import type { ToolkitWindowManifest } from "../../sdk/system/windows/toolkit-context.ts";
 import { kind } from "../../sdk/lib/documents.ts";
+import { confirmJoin } from "../../sdk/net/yorelink/accept.ts";
 import { readBlob, folder, watch, isEjectable } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
@@ -294,7 +295,8 @@ export function create(context: AppFactoryContext) {
     openUrl(url: string | URL) {
       const raw = String(url);
       const parsed = parseSchemeUrl(raw);
-      if (parsed?.rest.startsWith("join?")) return trips.join(raw);
+      if (parsed?.rest.startsWith("join?"))
+        return confirmJoin("Atlas").then((join) => (join ? trips.join(raw) : false));
       const link = parseAtlasLink(raw);
       if (!link) {
         debug("ignored link", raw);

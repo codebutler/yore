@@ -222,11 +222,13 @@ export function inviteUrlFor(rec: ShareRecord, opts: { role?: ShareRole } = {}):
   if (requestedRole === "read-only") {
     return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
       role: "read-only",
+      name: rec.name,
       ...(rec.writePubkey ? { writePubkey: rec.writePubkey } : {}),
     });
   }
   return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
     role: "read-write",
+    name: rec.name,
     ...(rec.writeKey ? { writeKey: rec.writeKey } : {}),
   });
 }

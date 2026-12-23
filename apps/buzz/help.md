@@ -101,5 +101,13 @@ Endpoints are also listed under **Settings → Network → TCP/IP → YoreNet pr
 
 ## Scripting
 
+The **Scripts** button lists the scripts in Buzz's Scripts folder; a ticked
+one runs. The starter scripts and the ones you write here in Scribe run at
+once. One that came from somewhere else waits: Show Console says how many
+are waiting, and ticking one asks whether it may run (**Always**, **Once**
+until you quit Buzz, or **Never**). The answer is for the script as it is
+now: renamed it stays allowed, changed by somebody else it waits again.
+**Settings ▸ Security** lists the answers.
+
 Buzz can be driven from scripts — see the
 [Scripting Reference](help://scripting-ref) for its `openIm` verb.

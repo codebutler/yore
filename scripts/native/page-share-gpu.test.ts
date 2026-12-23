@@ -123,8 +123,11 @@ gpu(
 
       // The browser joins through the same link and receives the document.
       await inBrowser(
-        `const { dispatchUrl } = await import('/sdk/system/urls.ts'); await dispatchUrl(${JSON.stringify(inner)}); return true;`,
+        `const { dispatchUrl } = await import('/sdk/system/urls.ts'); void dispatchUrl(${JSON.stringify(inner)}); return true;`,
       );
+      // A link asks before it joins.
+      await Bun.sleep(1500);
+      await pressInBrowser("Join");
       const browserHtml = () =>
         inBrowser(
           `
@@ -210,7 +213,7 @@ gpu(
     );
     if (process.env.YORE_SHARE_TRACE === "1")
       (await import("../../sdk/platform/storage.ts")).writeLocalStorage("yore.yorelink.debug", "1");
-    const { read, settle, capture, mouse, until } = j;
+    const { read, settle, capture, mouse, until, find } = j;
     try {
       // The browser hosts from its title menu and copies the link.
       await $`bunx agent-browser --session ${required(browser, "scripts/native/page-share-gpu.test.ts:181")} reload`.quiet();
@@ -244,7 +247,14 @@ gpu(
 
       // The native desktop opens the link: a peer Page receives the document.
       const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-      await dispatchUrl(inner);
+      const joined = dispatchUrl(inner);
+      // A link asks before it joins.
+      await until("the question", () => !!find((content) => content.text === "Join"));
+      const join = find((content) => content.text === "Join")?.rect;
+      if (!join) throw new Error("No Join button");
+      for (const type of [0x400, 0x401, 0x402] as const)
+        mouse(type, join.left + join.width / 2, join.top + join.height / 2);
+      await joined;
       await until(
         "the host's document",
         () => {

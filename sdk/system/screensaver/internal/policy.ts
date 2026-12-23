@@ -5,7 +5,8 @@ import { propertyAt } from "../../../std/record.ts";
 // full-screen takeover (backdrop, input capture, dismiss) lives in
 // screensaver-runner.js; this just drives it via runSaver()/stopSaver().
 
-import { eligibleSaverIds } from "../../apps.ts";
+import { APPS, eligibleSaverIds } from "../../apps.ts";
+import { playFirst, shuffled, type SaverMayStart } from "./choose.ts";
 import { saverIdleSuppressed, saverOptedOut } from "../../environment/internal/boot-flags.ts";
 import { onIdleResetActivity } from "../../../platform/input.ts";
 import { isPageHidden, onVisibilityChange } from "../../../platform/lifecycle.ts";
@@ -72,10 +73,20 @@ function activeEligibleIds() {
   return all.filter((id) => propertyAt(state.enabled, id) !== false); // unknown → enabled
 }
 
-function pickRandomSaver() {
+/** A saver made from a user's file is asked about before it first runs
+ *  (scripting/internal/script-run.ts); the rest have nothing to ask. */
+function mayStart(id: string): SaverMayStart {
+  return propertyAt(APPS, id)?.mayStart;
+}
+
+/** Plays one of the pool that may run. When none may, one with nothing to
+ *  ask does: the screen is still covered. */
+function playFromPool(wanted: () => boolean): void {
   const pool = activeEligibleIds();
-  if (pool.length === 0) return null;
-  return pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length === 0) return;
+  const others = eligibleSaverIds().filter((id) => !pool.includes(id) && !mayStart(id));
+  const ids = [...shuffled(pool), ...shuffled(others)];
+  playFirst(ids, mayStart, wanted, (id) => startSaver(id));
 }
 
 // ── Config persistence ───────────────────────────────────────────────
@@ -104,7 +115,11 @@ function saveConfig() {
 
 // ── Idle timer ───────────────────────────────────────────────────────
 
+/** Counts every time the idle wait starts over or ends. */
+let idleRound = 0;
+
 function clearIdleTimer() {
+  idleRound++;
   if (state.idleTimer) {
     clearTimeout(state.idleTimer);
     state.idleTimer = null;
@@ -139,9 +154,9 @@ function armIdleTimer() {
 
 function onIdleFired() {
   state.idleTimer = null;
-  const id = pickRandomSaver();
-  dbg("onIdleFired: pick", id);
-  if (id) startSaver(id);
+  dbg("onIdleFired");
+  const round = idleRound;
+  playFromPool(() => round === idleRound && !isSaverActive() && !isPageHidden());
 }
 
 // Start a saver via the runner, re-arming the idle timer when it dismisses.
@@ -157,6 +172,17 @@ function startSaver(id: string, { isPreview = false } = {}): boolean {
   clearIdleTimer();
   if (!runner) return false;
   runner.run(id, { isPreview, onDismiss: armIdleTimer });
+  return true;
+}
+
+/** Starts the saver the user named. Its question comes first, while there is
+ *  no saver to cover it. */
+function startNamed(id: string, options?: { isPreview: boolean }): boolean {
+  if (!mayStart(id)) return startSaver(id, options);
+  if (saverOptedOut() || !runner) return false;
+  void allowSaver(id).then((yes) => {
+    if (yes && !isSaverActive()) startSaver(id, options);
+  });
   return true;
 }
 
@@ -243,6 +269,7 @@ export interface ScreensaverWorkerTransport {
   previewSaver(id: string): boolean;
   activateSaver(id: string): void;
   lockScreen(): void;
+  allowSaver(id: string, ask: boolean): Promise<boolean>;
 }
 
 let screensaverTransport: ScreensaverWorkerTransport | null = null;
@@ -294,7 +321,7 @@ export function setConfig(partial: {
 export function previewSaver(id: string): boolean {
   if (screensaverTransport) return screensaverTransport.previewSaver(id);
   if (isSaverActive()) return false;
-  return startSaver(id, { isPreview: true });
+  return startNamed(id, { isPreview: true });
 }
 
 // Fire a specific saver as a proper takeover — same chrome as idle-fire and
@@ -306,7 +333,7 @@ export function activateSaver(id: string): void {
     return;
   }
   if (isSaverActive()) return;
-  startSaver(id);
+  startNamed(id);
 }
 
 // "Lock Screen" — fire the screensaver right now. Same path as idle-fire, just
@@ -318,6 +345,15 @@ export function lockScreen(): void {
     return;
   }
   if (isSaverActive()) return;
-  const id = pickRandomSaver();
-  if (id) startSaver(id);
+  playFromPool(() => !isSaverActive());
+}
+
+/**
+ * Whether the saver `id` may run. One made from a file that may not have been
+ * written on this computer is asked about, unless `ask` is false; any other
+ * may. The idle wait and Lock Screen never ask: they play another one.
+ */
+export async function allowSaver(id: string, ask = true): Promise<boolean> {
+  if (screensaverTransport) return screensaverTransport.allowSaver(id, ask);
+  return (await mayStart(id)?.(ask)) ?? true;
 }

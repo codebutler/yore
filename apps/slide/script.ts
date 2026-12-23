@@ -25,7 +25,7 @@
 //   Slide.beep()
 //   Slide.wait(secs)   — blocks the script
 //   Slide.openUrl(url)
-//   Slide.openFile(path)
+//   Slide.openFile(path)  — shows the file in Filer
 // Plus the whole Wren language: variables, if/for/while, classes, System.print.
 //
 // The host (play.js / present.js / link.js) supplies `go`, the card `count`,
@@ -98,10 +98,9 @@ export function createScriptSession(
       await dispatchUrl(url.trim());
     },
     openFile: async (path: string) => {
-      const { stat } = await import("../../sdk/system/files.ts");
-      const { openEntry } = await import("../../sdk/system/files/opener.ts");
-      const entry = await stat(path.trim()).catch(() => null);
-      if (entry) await openEntry(entry);
+      // As a file link does (link.ts): shown in Filer, for the user to open.
+      const { dispatchUrl, fileUrlForPath } = await import("../../sdk/system/urls.ts");
+      await dispatchUrl(fileUrlForPath(path.trim()));
     },
   };
 

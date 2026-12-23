@@ -414,6 +414,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       const host = effects();
       const members = clusterMembers(win).filter((member) => !isWindowUserClosed(member));
       for (const member of members) setAnimating(member, true);
+      // A closed window is not raised: one hidden and wanted again is open first.
+      if (!isWindowUserClosed(win)) frameSystem(win).applyFrameState({ closed: false });
       bringToFront(win, windowSystem);
       const expected = new Map(
         members.map((member) => [

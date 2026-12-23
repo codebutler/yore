@@ -1,4 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import * as permissions from "../../sdk/system/scripting/internal/permissions.ts";
+import {
+  noteScriptEdited,
+  wasWrittenHere,
+} from "../../sdk/system/scripting/internal/script-run.ts";
 import {
   addModule,
   blankProject,
@@ -12,6 +18,7 @@ import {
   changeFromElsewhere,
   noteSave,
   readRunText,
+  takeCode,
   type Provenance,
 } from "./provenance.ts";
 
@@ -21,6 +28,7 @@ const fresh = (): Provenance => ({
   ownText: null,
   scripts: [],
   unasked: false,
+  allowedCode: new Map(),
 });
 
 test("an edit made here is noted, and an unchanged save is not", () => {
@@ -35,14 +43,50 @@ test("what a script put in is noted only once the user saves by hand", () => {
   expect(noteSave(entry, "mine + script", false)).toBeNull();
   changeByScript(entry, "Tidy");
   expect(noteSave(entry, "mine + script 2", false)).toBeNull();
-  // An edit after it starts from text that was never noted.
-  expect(noteSave(entry, "mine + script 3", false)).toEqual({
-    from: "mine + script 2",
-    to: "mine + script 3",
-  });
+  // Nor is an edit after it, saved by itself.
+  expect(noteSave(entry, "mine + script 3", false)).toBeNull();
   // The file is as it was saved already; the user's Save still counts.
   expect(noteSave(entry, "mine + script 3", true)).toEqual({ from: "mine", to: "mine + script 3" });
   expect(noteSave(entry, "mine + script 3", true)).toBeNull();
+});
+
+test("the user's Save makes the project theirs again, whatever was saved by itself before", async () => {
+  const storage = bindTestStorage(new Map());
+  const answers = spyOn(permissions, "loadPermissions").mockResolvedValue([]);
+  try {
+    const entry = { ...fresh(), saved: "" };
+    const save = async (body: string, byHand = false) => {
+      const edit = noteSave(entry, body, byHand);
+      if (edit) await noteScriptEdited("book", edit.from, edit.to);
+      return wasWrittenHere({ text: body });
+    };
+    expect(await save("mine")).toBe(true);
+    changeByScript(entry, "Tidy");
+    expect(await save("mine + script")).toBe(false);
+    expect(await save("mine + script, typed")).toBe(false);
+    expect(await save("mine + script, typed", true)).toBe(true);
+    expect(await save("mine + script, typed on")).toBe(true);
+    changeFromElsewhere(entry);
+    expect(await save("theirs")).toBe(false);
+    changeByScript(entry, "Tidy");
+    expect(await save("theirs + script")).toBe(false);
+    expect(await save("theirs + script", true)).toBe(false);
+    expect(entry.unasked).toBe(true);
+  } finally {
+    answers.mockRestore();
+    storage();
+  }
+});
+
+test("code put in while the running program is busy waits for the question", () => {
+  const entry = fresh();
+  const mine = new Map([["form", "mine"]]);
+  expect(takeCode(entry, mine)).toBe(mine);
+  changeByScript(entry, "Tidy");
+  expect(takeCode(entry, new Map([["form", "script's"]]))).toBe(mine);
+  entry.unasked = false;
+  const asked = new Map([["form", "asked about"]]);
+  expect(takeCode(entry, asked)).toBe(asked);
 });
 
 test("a peer's change is not taken by a save, before or after a script's", () => {

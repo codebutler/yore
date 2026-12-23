@@ -31,6 +31,7 @@ import {
   changeByScript,
   changeFromElsewhere,
   noteSave,
+  takeCode,
   type Provenance,
 } from "./provenance.ts";
 import { madeVersionLabel } from "./made-version.ts";
@@ -297,11 +298,6 @@ function projectCode(project: ProjectDoc): Map<string, string> {
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
-}
-
-/** One form's or module's code as the editor has it now. */
-function unitCode(entry: { store: ProjectStore }, unit: string): string {
-  return projectCode(entry.store.snapshot()).get(unit) ?? "";
 }
 
 /** Whether the program runs exactly the code the editors hold. */
@@ -907,6 +903,7 @@ export function create() {
       ownText: null,
       scripts: [],
       unasked: false,
+      allowedCode: new Map(),
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -1825,6 +1822,7 @@ export function create() {
     entryRef = entry;
     checkProject(entry, store.snapshot());
     entry.unlistenEdit = store.onEdit((project, info) => {
+      if (info.remote) changeFromElsewhere(entry);
       checkProject(entry, project);
       if (entry.run && !info.remote) scheduleApply(entry);
     });
@@ -2302,7 +2300,8 @@ export function create() {
     const { project } = made;
     const snapshot = { ...project, project: { ...project.project, startup: target.startup } };
     const runKind = target.kind;
-    entry.appliedCode.set(projectCode(snapshot));
+    entry.allowedCode = projectCode(snapshot);
+    entry.appliedCode.set(entry.allowedCode);
     entry.restartNoted = null;
     // What changed since the question has not been asked about.
     if (entry.store.serialize() === made.text) entry.unasked = false;
@@ -2372,7 +2371,7 @@ export function create() {
         bindingFailed: (formId, label) => {
           entry.view.bindingFailed(formId, label);
         },
-        code: (unit) => unitCode(entry, unit),
+        code: (unit) => entry.allowedCode.get(unit) ?? "",
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       {
@@ -2486,6 +2485,7 @@ export function create() {
       if (entry.run !== run) return;
       entry.unasked = false;
     }
+    takeCode(entry, projectCode(entry.store.snapshot()));
     await applyAllowed(entry, run, explicit);
   }
 

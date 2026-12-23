@@ -20,6 +20,9 @@ export interface Provenance {
    *  a running program does not get that without a question. Whether a start
    *  asks follows from the text alone. */
   unasked: boolean;
+  /** The code a running program may take, by form and module: as it was when
+   *  there was last nothing to ask about. */
+  allowedCode: ReadonlyMap<string, string>;
 }
 
 /** A peer changed it, or a version was put back: no save here answers for that. */
@@ -32,10 +35,22 @@ export function changeFromElsewhere(entry: Provenance): void {
 /** `script` is about to change it. Save what the user typed first. */
 export function changeByScript(entry: Provenance, script: string): void {
   if (!entry.scripts.includes(script)) entry.scripts = [...entry.scripts, script];
+  // A peer's change that was not asked about yet is in the saved text.
+  const own = !entry.unasked && !entry.changedElsewhere;
   entry.unasked = true;
-  if (entry.changedElsewhere) return;
   entry.changedElsewhere = true;
-  entry.ownText ??= entry.saved;
+  if (own) entry.ownText ??= entry.saved;
+}
+
+/** The code a running program may take. It takes it when it next goes quiet,
+ *  so what a script or a peer puts in until then is not in it. `now`: as the
+ *  editors have it. */
+export function takeCode(
+  entry: Provenance,
+  now: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  if (!entry.unasked) entry.allowedCode = now;
+  return entry.allowedCode;
 }
 
 /** The project is saved as `body`: the edit to note as made here, or null.
@@ -56,7 +71,9 @@ export function noteSave(
   }
   if (body === saved) return null;
   entry.changedElsewhere = false;
-  return changedElsewhere ? null : { from: saved, to: body };
+  // While the user's own text is kept, only their Save is noted: a file has one
+  // note, and one from a script's text would make the project somebody else's.
+  return changedElsewhere || ownText !== null ? null : { from: saved, to: body };
 }
 
 /** What a run is made of: the project, and the text of each library file it

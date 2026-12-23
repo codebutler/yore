@@ -1,4 +1,5 @@
-// The desktop's own tray icons for the computer: its network and its battery.
+// The desktop's own tray icons for the computer: its network, its Bluetooth
+// and its battery.
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { followBattery, type Battery } from "../../../sdk/platform/native/linux/power.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
@@ -10,10 +11,12 @@ import {
 } from "../../../sdk/system/connections.ts";
 import { joinWithPassword } from "../../../sdk/system/dialog/wifi-password.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import { openNearby, type NearbyThing } from "../../../sdk/system/nearby.ts";
 import { add, onClick, remove, update } from "../../../sdk/system/tray.ts";
 import { effect } from "../../../sdk/std/signal.ts";
 
 const NETWORK = "system-network";
+const BLUETOOTH = "system-bluetooth";
 const BATTERY = "system-battery";
 /** The levels a battery that is running out is told about, once each. */
 const LOW = [10, 4] as const;
@@ -111,6 +114,91 @@ export function showNetwork(ended: AbortSignal, openPanel: () => void): void {
     { once: true },
   );
   scanWifi();
+}
+
+const isOn = (thing: NearbyThing) => thing.state === "connected" || thing.state === "joining";
+
+export function bluetoothLabel(on: boolean, things: readonly NearbyThing[]): string {
+  if (!on) return "Bluetooth is off";
+  const connected = things.filter((each) => each.state === "connected");
+  if (!connected.length) return "Bluetooth";
+  return connected.map(deviceLabel).join(", ");
+}
+
+/** A device by its name, with what its battery has left. */
+export function deviceLabel({ label, battery }: NearbyThing): string {
+  return battery === null ? label : `${label}, ${String(battery)}%`;
+}
+
+/** Shows Bluetooth's icon, where the computer has it, until `ended` aborts:
+ *  the devices it knows, to connect or let go. */
+export function showBluetooth(ended: AbortSignal): void {
+  const nearby = openNearby(ended, { only: "bluetooth" });
+  /** What was said of each device already. */
+  const said = new Map<string, string>();
+  let shown = false;
+  const stop = effect(() => {
+    const kinds = nearby.kinds.get().filter((each) => each.radio !== null);
+    const [first] = kinds;
+    if (!first?.radio) {
+      if (shown) remove(BLUETOOTH);
+      shown = false;
+      return;
+    }
+    const { on } = first.radio;
+    const known = kinds.flatMap((kind) =>
+      kind.things
+        .filter((each) => !each.wired && each.can.includes("forget"))
+        .map((thing) => ({ kind: kind.id, thing })),
+    );
+    const menu = new Menu().add(
+      new Menu("Bluetooth")
+        .indicator("check")
+        .checked(on)
+        .onClick(() => {
+          nearby.setRadio("sound", !on);
+        }),
+    );
+    if (on && known.length) menu.add(new Menu().separator());
+    for (const { kind, thing } of on ? known : [])
+      menu.add(
+        new Menu(deviceLabel(thing))
+          .indicator("check")
+          .checked(isOn(thing))
+          .onClick(() => {
+            if (thing.state === "joining") nearby.cancel(kind, thing.id);
+            else if (thing.state === "connected") nearby.disconnect(kind, thing.id);
+            else nearby.connect(kind, thing.id);
+          }),
+      );
+    // The menu is closed by the time something fails.
+    const tell = (key: string, why: string | null, title: string) => {
+      if (why !== null && said.get(key) !== why) notify(why, { title });
+      if (why === null) said.delete(key);
+      else said.set(key, why);
+    };
+    tell("", first.why, "Bluetooth");
+    for (const { thing } of known) tell(thing.id, thing.why, thing.label);
+    const look = {
+      icon: "px-bluetooth",
+      label: bluetoothLabel(
+        on,
+        known.map((each) => each.thing),
+      ),
+      menu,
+    };
+    if (shown) update(BLUETOOTH, look);
+    else add({ id: BLUETOOTH, ...look });
+    shown = true;
+  });
+  ended.addEventListener(
+    "abort",
+    () => {
+      stop();
+      remove(BLUETOOTH);
+    },
+    { once: true },
+  );
 }
 
 /** Shows the battery's icon, where there is one, until `ended` aborts;

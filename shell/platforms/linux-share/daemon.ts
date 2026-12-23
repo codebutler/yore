@@ -42,6 +42,7 @@ import type { SmbDoor } from "../../../sdk/system/smb/internal/smb2.ts";
 import { descriptionFile, NOTHING_SHARED, readDescription } from "./description.ts";
 import { realShares, type RealShare } from "./real-shares.ts";
 import { isNear, refusals } from "./who.ts";
+import { realFolder } from "./within.ts";
 
 export type ShareKind = "network" | "machines";
 

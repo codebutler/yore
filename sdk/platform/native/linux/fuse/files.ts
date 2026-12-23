@@ -84,13 +84,29 @@ export interface Limits {
   readonly answer: number;
   /** The same for a whole folder's listing. */
   readonly list: number;
+  /** The same for what changes a file's bytes. Longer than `answer` only for
+   *  one that has to send all of the file, and ends by itself when the other
+   *  side says nothing. */
+  readonly change: number;
   /** How long a program that is stopped waits for what it had asked. (Not
    *  none: a signal that ends nothing, a clock's or a window's, comes too.) */
   readonly stopped: number;
   /** How long one that did not answer is not asked again. */
   readonly gone: number;
 }
-const LIMITS: Limits = { answer: 10_000, list: 30_000, stopped: 1000, gone: 3000 };
+const LIMITS: Limits = { answer: 10_000, list: 30_000, change: 10_000, stopped: 1000, gone: 3000 };
+
+/** What an error says when the other side is not there. */
+const AWAY = new Set([
+  "ETIMEDOUT",
+  "ENOTCONN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+]);
+const codeOf = (error: unknown) =>
+  error instanceof Error && "code" in error ? String(error.code) : "";
 
 /** How long the kernel may trust an answer, in seconds. */
 const TRUST = 1n;
@@ -193,6 +209,12 @@ export function createFileServer(
     isThere = now;
     options.there?.(now);
   };
+  /** One slow answer among others is not a computer that is gone. */
+  const noAnswer = (since: number) => {
+    if (heardAt >= since) return;
+    goneUntil = Date.now() + limits.gone;
+    seen(false);
+  };
   const gone = () => new YoreError("the other computer does not answer", "EHOSTUNREACH");
 
   /** Asks, for as long as it may take. What comes later than that is given to
@@ -218,11 +240,7 @@ export function createFileServer(
         over.abort(error);
       };
       timer = setTimeout(() => {
-        // One slow answer among others is not a computer that is gone.
-        if (heardAt < began) {
-          goneUntil = Date.now() + limits.gone;
-          seen(false);
-        }
+        noAnswer(began);
         end(new YoreError("the other computer did not answer in time", "ETIMEDOUT"));
       }, within);
       stop = () => {
@@ -236,13 +254,21 @@ export function createFileServer(
       heardAt = Date.now();
       return true;
     };
-    // (A refusal is an answer, too. One that was given up fails by itself.)
-    asked.then((answer) => {
-      seen(true);
-      if (heard()) return;
-      goneUntil = 0;
-      late?.(answer);
-    }, heard);
+    // (A refusal is an answer, too, unless it says that nobody was there to
+    // give one. One that was given up fails by itself.)
+    asked.then(
+      (answer) => {
+        seen(true);
+        if (heard()) return;
+        goneUntil = 0;
+        late?.(answer);
+      },
+      (error: unknown) => {
+        if (over.signal.aborted) return;
+        if (AWAY.has(codeOf(error))) noAnswer(began);
+        else heard();
+      },
+    );
     try {
       return await Promise.race([asked, ended]);
     } finally {
@@ -473,7 +499,10 @@ export function createFileServer(
     const { node, file } = handle;
     node.open.delete(handle);
     const { path } = node;
-    const done: Promise<void> = ask(null, (signal) => file.close(signal), { always: true })
+    const done: Promise<void> = ask(null, (signal) => file.close(signal), {
+      always: true,
+      within: limits.change,
+    })
       .catch((error: unknown) => {
         // (What was written was answered at the write, or by `settle`.)
         console.warn("[fuse] closing a file:", error instanceof Error ? error.message : error);
@@ -530,7 +559,11 @@ export function createFileServer(
     if (node.isGone) throw new YoreError(node.path, "ENOENT");
     const file = await open(node.path, { read: false, write: true }, stopped);
     try {
-      return await work(file);
+      const done = await work(file);
+      // Nobody else hears whether it is kept.
+      const { settle } = file;
+      if (settle) await ask(stopped, (signal) => settle(false, signal), { within: limits.change });
+      return done;
     } finally {
       await ask(null, (signal) => file.close(signal), { always: true }).catch(() => {});
     }
@@ -544,7 +577,7 @@ export function createFileServer(
   ): Promise<void> {
     if (!Number.isSafeInteger(length)) throw new YoreError(node.path, "EFBIG");
     await toWrite(node, handle, stopped, (file) =>
-      ask(stopped, (signal) => file.resize(length, signal)),
+      ask(stopped, (signal) => file.resize(length, signal), { within: limits.change }),
     );
     if (node.length !== null) node.length = length;
   }
@@ -703,7 +736,9 @@ export function createFileServer(
         const count = view.getUint32(16, true);
         const { file, node } = handle;
         try {
-          await ask(stopped, (signal) => file.write(at, body.subarray(40, 40 + count), signal));
+          await ask(stopped, (signal) => file.write(at, body.subarray(40, 40 + count), signal), {
+            within: limits.change,
+          });
         } catch (error) {
           handle.failed ??= error instanceof Error ? error : new Error(String(error));
           throw error;
@@ -724,7 +759,10 @@ export function createFileServer(
         handle.failed = null;
         if (failed) throw failed;
         const { settle } = file;
-        if (settle) await ask(stopped, (signal) => settle(opcode === OP.FSYNC, signal));
+        if (settle)
+          await ask(stopped, (signal) => settle(opcode === OP.FSYNC, signal), {
+            within: limits.change,
+          });
         return EMPTY;
       }
       case OP.RELEASE:

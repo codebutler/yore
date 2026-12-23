@@ -5,7 +5,7 @@
 // is connected, and it ends when there is none.
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
@@ -35,6 +35,7 @@ import { createServers, type Login, type Protocol } from "./servers.ts";
 import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
 import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
 import { connectTcp } from "./tcp.ts";
+import { openWebFolder, webFolders, type WebServer } from "./webdav.ts";
 
 /** How long it stays with nothing to do: whoever asked for a server's folders
  *  opens one next. */
@@ -83,8 +84,25 @@ const sftp = (asks: string, find: FindName): Protocol => {
   });
   return {
     hasKeys: true,
+    hasTop: true,
     open: (address, login) => openSftpFolder(server(address, login), address.folder, asks),
     folders: (address, login) => sftpFolders(server(address, login), asks),
+  };
+};
+
+/** `scratch`: where a file that is written to is until it is sent. */
+const web = (scratch: string, find: FindName): Protocol => {
+  const server = ({ kind, host, port }: ServerAddress, login: Login): WebServer => ({
+    secure: kind === "davs",
+    host: hostOf(host),
+    port,
+    login,
+    address: () => find(host),
+  });
+  return {
+    hasTop: true,
+    open: (address, login) => openWebFolder(server(address, login), address.folder, scratch),
+    folders: (address, login) => webFolders(server(address, login)),
   };
 };
 
@@ -99,7 +117,10 @@ export async function runMounts(options: {
   const folder = serversFolder(folders);
   if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const scratch = join(folders.cache, "yore/sending");
   // What one that was killed left behind.
+  rmSync(scratch, { recursive: true, force: true });
+  mkdirSync(scratch, { recursive: true, mode: 0o700 });
   for (const name of readdirSync(folder))
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", join(folder, name)], { stdio: "ignore" });
 
@@ -120,7 +141,12 @@ export async function runMounts(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
   const servers = createServers({
-    protocols: { smb: smb(find), sftp: sftp(folder, find) },
+    protocols: {
+      smb: smb(find),
+      sftp: sftp(folder, find),
+      davs: web(scratch, find),
+      dav: web(scratch, find),
+    },
     passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
     folder,
     mount: (path, name, serve) => mountFuse(path, name, serve, options.library),

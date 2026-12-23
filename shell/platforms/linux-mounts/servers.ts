@@ -17,6 +17,7 @@ import type {
 import {
   createFileServer,
   type FileVolume,
+  type Limits,
 } from "../../../sdk/platform/native/linux/fuse/files.ts";
 import type { FuseHost, FuseMount } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import type { FuseServer } from "../../../sdk/platform/native/linux/fuse/wire.ts";
@@ -27,6 +28,7 @@ export type Login = Omit<ServerLogin, "remember"> | null;
 /** A folder of a server's, not mounted yet. */
 export interface RemoteFolder {
   readonly volume: FileVolume;
+  readonly limits?: Partial<Limits>;
   /** Connects, to learn whether it lets us in (EACCES when not). */
   check(): Promise<void>;
   close(): Promise<void>;
@@ -36,6 +38,8 @@ export interface RemoteFolder {
 export interface Protocol {
   /** It may know the user without a password. */
   readonly hasKeys?: boolean;
+  /** Its servers have a top, which can be a folder here, too. */
+  readonly hasTop?: boolean;
   open(address: ServerAddress, login: Login): RemoteFolder;
   /** What folders a server has. */
   folders(address: ServerAddress, login: Login): Promise<readonly string[]>;
@@ -139,6 +143,7 @@ export function createServers(options: ServersOptions): FileServersService & {
     const mount = await options.mount(path, "yore-server", (host) =>
       createFileServer(remote.volume, {
         ...host,
+        ...(remote.limits && { limits: remote.limits }),
         there(isThere) {
           each.state = isThere ? "on" : "lost";
           options.changed();
@@ -182,7 +187,8 @@ export function createServers(options: ServersOptions): FileServersService & {
     },
     async connect(typed, login) {
       const address = addressOf(typed);
-      if (!address.folder) throw new YoreError("Choose one of the server's folders", "EINVAL");
+      if (!address.folder && !options.protocols[address.kind].hasTop)
+        throw new YoreError("Choose one of the server's folders", "EINVAL");
       const id = writeServerAddress(address);
       const there = held.get(id);
       if (there?.under) return there.under;

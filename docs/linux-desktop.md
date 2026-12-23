@@ -15,6 +15,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-mounts` | The folders of file servers (FUSE): runs only while one is connected | `shell/platforms/linux-mounts/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker`, `yore-print-dialog` | A wallpaper or saver; the file picker and the Print dialog other programs get | `shell/platforms/linux-programs/` |
@@ -530,6 +531,47 @@ types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
 
+### File servers
+
+Filer's **Connect to File Server…** makes a folder of another computer one of
+this computer, for every program: `smb://` (Windows, Samba, a NAS), `sftp://`
+(anything with SSH) and `https://` (WebDAV). It lists the servers that say they
+are there (Avahi) and takes an address. The folder is
+`$XDG_RUNTIME_DIR/yore/servers/<name>`, stands in Places with an Eject button,
+and keeps its place there when it is not connected: nothing is connected before
+it is opened. A password goes to the keyring only when that is ticked, in the
+form in which GNOME's and KDE's programs keep theirs.
+
+`yore-mounts` serves them (`linux-mounts/`), started by the bus with the first
+one, and ended a minute after the last. It is a process of its own because
+whoever works in such a folder waits for whoever serves it. The FUSE part is
+ours (`sdk/platform/native/linux/fuse/`): `reader.c` reads each mount's requests
+on a thread of its own, `files.ts` answers them.
+
+- **A server that is gone holds up nothing.** A question has ten seconds, then the
+  program gets an error, and the next ones get theirs at once for three seconds.
+  Places says that it is not there. No thumbnails are made in such a folder and
+  the tree does not look into it.
+- **What a server says is a stranger's word.** A name with a slash or a NUL is not
+  shown, a link is followed only inside its own folder, and the mount is `nosuid`,
+  `nodev`, `noexec` and this user's alone.
+- **A write that fails is heard at the write**, for a write is answered once the
+  server has it. WebDAV cannot do that: it takes whole files only, so a file that
+  is written to is one of this computer (`~/.cache/yore/sending`) until its program
+  closes it or syncs it, and that is where a failure is heard. Two programs that
+  write to one file there at once have the same copy; another computer that does is
+  overwritten.
+- After a lost connection a file that is read goes on, if it is still the same one.
+  One that is written to does not, and its program is told.
+
+SMB is version 2 and 3.0 with every answer's signature checked. A server that
+wants encryption, or offers no more than SMB 1, is refused with a sentence that
+says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+`~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
+with its key's fingerprint. A password is given to `ssh` through a pipe, never as
+an argument. WebDAV checks the certificate, and sends no password without one. NFS
+folders are those an administrator mounted.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another
@@ -948,12 +990,15 @@ they saved with what was typed.
 
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
-  addresses. Shared folders in the Chooser.
+  addresses.
 - A printer that needs its maker's driver, and the choice of tray or quality.
   Several pages on a sheet. Through the portal: the current page or a selection,
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
+- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+  computer does not trust or that wants a digest password, and the times of files
+  on web servers other than Nextcloud and ownCloud. They are not in the Chooser.
 - The login screen does not turn idle screens off and offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

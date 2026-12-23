@@ -20,6 +20,7 @@ import {
   SERVER_KINDS,
   UNKNOWN_SERVER,
   writeServerAddress,
+  type FileServer,
   type ServerAddress,
   type ServerLogin,
 } from "../../sdk/platform/file-servers.ts";
@@ -98,8 +99,8 @@ async function askFolder(
 ): Promise<string | null> {
   const which = new Select()
     .ariaLabel("Folder")
-    .entries(folders.map((each) => ({ value: each, label: each })))
-    .value(folders[0] ?? "");
+    .entries(folders.map((each, i) => ({ value: String(i), label: each || "All of it" })))
+    .value("0");
   const dialog = customDialog({
     parent,
     title: `Connect to ${host}`,
@@ -121,7 +122,8 @@ async function askFolder(
     okLabel: "Connect",
     cancelLabel: "Cancel",
   });
-  return (await dialog.result()) && folders.length ? which.getValue() : null;
+  if (!(await dialog.result())) return null;
+  return folders[Number(which.getValue())] ?? null;
 }
 
 /** Asks for a server: one of those that are found, or an address. */
@@ -184,17 +186,18 @@ async function askServerAddress(parent: DialogParent): Promise<string | null> {
 
 /** Connects to `typed`, asking what is needed on the way. The folder it is on
  *  this computer, or null when it was called off or did not work, which the
- *  user was told. `user`: who they were the last time. */
+ *  user was told. `known`: it was connected before. */
 export async function openFileServer(
   typed: string,
   parent: DialogParent,
-  user = "",
+  known: Pick<FileServer, "user"> | null = null,
 ): Promise<string | null> {
   const servers = fileServersHost();
   let address: ServerAddress | null = parseServerAddress(typed);
   if (!servers || !address) return null;
   const { host } = address;
-  let name = address.user || user;
+  let isChosen = known !== null || address.folder !== "";
+  let name = address.user || (known?.user ?? "");
   let login: ServerLogin | null = address.user
     ? { user: address.user, password: "", remember: false }
     : null;
@@ -203,7 +206,7 @@ export async function openFileServer(
   try {
     for (;;)
       try {
-        if (!address.folder) {
+        if (!isChosen) {
           const folder = await askFolder(
             host,
             await servers.folders(writeServerAddress(address), login),
@@ -211,6 +214,7 @@ export async function openFileServer(
           );
           if (folder === null) return null;
           address = { ...address, folder };
+          isChosen = true;
         }
         return await servers.connect(writeServerAddress(address), login);
       } catch (error) {

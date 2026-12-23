@@ -41,7 +41,7 @@ const connect = async (server: SftpServer, folder: string) =>
     ANSWER_MS,
   );
 
-/** The folders to begin with: the user's home, and those in it. */
+/** The folders to begin with: the user's home, those in it, and the top (""). */
 export async function sftpFolders(server: SftpServer, asks: string): Promise<readonly string[]> {
   const client = await connect(server, asks);
   try {
@@ -50,7 +50,7 @@ export async function sftpFolders(server: SftpServer, asks: string): Promise<rea
       .filter(({ kind, name }) => kind === "folder" && !name.startsWith("."))
       .map(({ name }) => posix.join(home, name))
       .sort();
-    return [home, ...inside].map((path) => path.slice(1)).filter(Boolean);
+    return [home, ...inside].map((path) => path.slice(1)).concat("");
   } finally {
     client.close();
   }
@@ -58,8 +58,8 @@ export async function sftpFolders(server: SftpServer, asks: string): Promise<rea
 
 /** `folder` from the root of the server's files; `asks`: see ssh.ts. */
 export function openSftpFolder(server: SftpServer, folder: string, asks: string): RemoteFolder {
-  const top = `/${folder}`;
-  const there = (path: string) => (path === "/" ? top : top + path);
+  const top = folder ? `/${folder}` : "";
+  const there = (path: string) => (path === "/" ? top || "/" : top + path);
   const link = keepLink<SftpClient>({
     connect: () => connect(server, asks),
     isOver,
@@ -88,7 +88,7 @@ export function openSftpFolder(server: SftpServer, folder: string, asks: string)
   const isThere = (path: string) => async (client: SftpClient) =>
     (await client.stat(there(path))) ? "EEXIST" : null;
   const isFull = async (client: SftpClient) => {
-    const space = await client.space(top);
+    const space = await client.space(there("/"));
     return space && space.free < NO_SPACE ? "ENOSPC" : null;
   };
 
@@ -176,7 +176,7 @@ export function openSftpFolder(server: SftpServer, folder: string, asks: string)
       }, true),
     space: () =>
       link.ask(async (client) => {
-        const space = await client.space(top);
+        const space = await client.space(there("/"));
         if (!space) throw new YoreError("The server does not tell", "ENOSYS");
         return space;
       }, true),
@@ -184,7 +184,7 @@ export function openSftpFolder(server: SftpServer, folder: string, asks: string)
   return {
     volume,
     async check() {
-      const found = await link.ask((client) => client.stat(top, true), true);
+      const found = await link.ask((client) => client.stat(there("/"), true), true);
       if (found?.kind !== "folder")
         throw new YoreError("There is no such folder on the server", "ENOENT");
     },

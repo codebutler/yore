@@ -14,7 +14,9 @@ import { fileSockets } from "../../../sdk/platform/native/linux/dbus/files.ts";
 import type { NamedIcons } from "./named-icons.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import type { PrintingHost } from "../../../sdk/platform/printing.ts";
 import { stat, writeBlob } from "../../../sdk/system/files.ts";
@@ -128,6 +130,8 @@ export interface BusServicesOptions {
   restart(): void;
   /** The user's cache. */
   readonly cache: string;
+  /** The user's settings. */
+  readonly config: string;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
   readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
@@ -425,6 +429,21 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       quiet();
       unbind();
       drives.dispose();
+    };
+  });
+  // The desktop reads nothing over the network for a picture of it.
+  start("file servers", session, (bus) => {
+    const servers = linuxFileServers({
+      bus: () => Promise.resolve(bus),
+      systemBus: () => system,
+      config: options.config,
+    });
+    const unbind = bindSeam("bindFileServersHost", () => bindFileServersHost(servers));
+    const quiet = announceServers(servers);
+    return () => {
+      quiet();
+      unbind();
+      servers.dispose();
     };
   });
   showQuiet(ended.signal);

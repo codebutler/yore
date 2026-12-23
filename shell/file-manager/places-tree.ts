@@ -478,7 +478,7 @@ export function createTreeStore(opts: {
     }
     const server = serverOf(id);
     if (server) {
-      return openFileServer(server.id, connectParent(), server.user);
+      return openFileServer(server.id, connectParent(), server);
     }
     const volumePath = neighborVolumePathOf(id);
     if (volumePath) {

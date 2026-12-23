@@ -177,7 +177,12 @@ function readServers(said: DBusValue | undefined): FileServer[] {
 }
 
 /** What servers call themselves on the network. */
-const TYPES = { "_smb._tcp": "smb", "_sftp-ssh._tcp": "sftp" } as const;
+const TYPES = {
+  "_smb._tcp": "smb",
+  "_sftp-ssh._tcp": "sftp",
+  "_webdavs._tcp": "davs",
+  "_webdav._tcp": "dav",
+} as const;
 const isType = (type: string): type is keyof typeof TYPES => Object.hasOwn(TYPES, type);
 
 /** The file servers as an app sees them. */
@@ -313,11 +318,13 @@ export function linuxFileServers(options: {
           Object.keys(TYPES),
           (services) => {
             listener(
-              services.flatMap(({ name, type, host, port, isLocal }): FoundServer[] => {
+              services.flatMap(({ name, type, host, port, says, isLocal }): FoundServer[] => {
                 if (isLocal || !isType(type)) return [];
                 const kind = TYPES[type];
                 // (What it says is a stranger's word.)
-                const address = parseServerAddress(`${kind}://${host}:${String(port)}`);
+                const address = parseServerAddress(
+                  `${kind}://${host}:${String(port)}/${says.get("path") ?? ""}`,
+                );
                 return address
                   ? [{ name: plainName(name), kind, address: writeServerAddress(address) }]
                   : [];

@@ -8,6 +8,8 @@
 export const SERVER_KINDS = {
   smb: { port: 445, word: "Windows sharing" },
   sftp: { port: 22, word: "SSH" },
+  davs: { port: 443, word: "Web folder" },
+  dav: { port: 80, word: "Web folder, not encrypted" },
 } as const;
 export type ServerKind = keyof typeof SERVER_KINDS;
 
@@ -15,7 +17,8 @@ export interface ServerAddress {
   readonly kind: ServerKind;
   readonly host: string;
   readonly port: number;
-  /** The folder there, without a "/" at either end; "" for none said. */
+  /** The folder there, without a "/" at either end; "" for none said, or for
+   *  the top of a server that has one. */
   readonly folder: string;
   /** "" where the address names nobody. */
   readonly user: string;
@@ -23,13 +26,21 @@ export interface ServerAddress {
 
 const isKind = (word: string): word is ServerKind => Object.hasOwn(SERVER_KINDS, word);
 
+const ALSO: Readonly<Record<string, ServerKind>> = {
+  ssh: "sftp",
+  https: "davs",
+  webdavs: "davs",
+  http: "dav",
+  webdav: "dav",
+};
+
 /** What somebody typed (`smb://nas/photos`, `\\nas\photos`, `nas`), or null
  *  when it is no server's address. */
 export function parseServerAddress(typed: string): ServerAddress | null {
   const words = typed.trim().replaceAll("\\", "/").replace(/^\/\//, "smb://");
   const [, scheme = "smb", rest = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(.*)$/i.exec(words) ?? [];
-  // `ssh://` is how some write it.
-  const kind = scheme.toLowerCase().replace(/^ssh$/, "sftp");
+  // Some are written another way, too.
+  const kind = ALSO[scheme.toLowerCase()] ?? scheme.toLowerCase();
   if (!isKind(kind)) return null;
   const [, user = "", host = "", port = "", path = ""] =
     /^(?:([^/@]*)@)?(\[[0-9a-f:.]+\]|[^/:@\s]+)(?::(\d{1,5}))?(?:\/(.*))?$/i.exec(rest) ?? [];

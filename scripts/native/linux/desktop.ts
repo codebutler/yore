@@ -1092,6 +1092,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               void sessionEnd.ask("restart");
             },
             cache: folders.cache,
+            config: folders.config,
             dataFolder: folders.data,
             keyring: {
               runtime,

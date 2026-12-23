@@ -19,6 +19,10 @@ test("a server's address is known in the ways it is written", () => {
     "b on nas.local",
   ]);
   expect(written("smb://[fe80::1]/x")?.[0]).toBe("smb://[fe80::1]/x");
+  expect(written("https://cloud.example/dav/files/ada/")?.[0]).toBe(
+    "davs://cloud.example/dav/files/ada",
+  );
+  expect(written("ssh://ada@nas/home/ada")?.slice(0, 2)).toEqual(["sftp://nas/home/ada", "ada"]);
   for (const wrong of ["", "ftp://nas", "smb://", "smb://nas/a/../b", "smb://nas:99999", "a b"])
     expect(parseServerAddress(wrong)).toBeNull();
 });

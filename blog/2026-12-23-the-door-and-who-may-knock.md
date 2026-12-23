@@ -113,24 +113,30 @@ They cannot press "Allow". They have nothing to press it with.
 But they have two things a stranger in the next flat does not. They see the
 screen, and they hold the keyboard. So the compositor drops everything a stranger
 does except digits, and does not pass those on either. It only tells the login
-screen, which shows a number:
+screen, which shows the keyboard's name and a number:
 
-![The login screen: a new keyboard called Field Keys is not used yet, with a six-digit number to type on it](./assets/the-door-and-who-may-knock/login.png)
+![The login screen: two new Bluetooth keyboards, each with a six-digit number of its own](./assets/the-door-and-who-may-knock/login.png)
 
 Type it on the keyboard, and the keyboard is in. The details are where it would
 have gone wrong:
 
 - A check of the last six digits typed would give a guesser one try per key. The
-  digits count in groups of six, each wrong group makes a new number, and ten
-  wrong ones end it. Going away and coming back gives no more.
+  digits count in groups of six, and each wrong group makes a new number.
+- Ten wrong ones first ended it until the next start. Right for a guesser, cruel
+  to somebody with one keyboard in front of a locked session. Now there is one
+  more try every five minutes, which gets a guesser nowhere.
+- A second device could keep the first out. The screen showed the first one's
+  number only, and all digits went into one buffer, so a forgotten number pad was
+  enough to make the real keyboard wrong every time. A review found it, not I.
+  Each device has a line, a number and a buffer of its own now.
 - At the login screen nobody has proved who they are. So the keyboard is let in
   only until somebody is, and the desktop asks again before it remembers.
 - The digits first counted as activity, to light a dark screen so the number
   could be read. That let any device nearby keep an unlocked screen from ever
   locking, by sending a digit now and then. Only the whole number counts.
-- An empty folder of lists and an unreadable one first gave the same answer,
+- A list never made and one that cannot be read first gave the same answer,
   "there is no list, hear everything". A damaged disk would have opened the door
-  the list was there to close. Empty means that nobody was ever asked. Unreadable
+  the list was there to close. Never made means that nobody was asked. Unreadable
   means that nobody is let in without the number.
 
 That last pair pulls in opposite directions, and it is the same pair as the

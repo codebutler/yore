@@ -972,6 +972,7 @@ export function createFolderView(opts: {
     // The Name cell is built once per entry and kept across selection
     // changes (the table disposes a cell widget only when its row leaves).
     const nameCells = new Map<string, Widget>();
+    const grid = new DataTable();
     for (const r of entries) {
       const label = new IconGridLabel(r.label || r.name || "");
       rowLabels.set(r.path, label);
@@ -982,7 +983,7 @@ export function createFolderView(opts: {
           .inlineFlex()
           .items("center")
           .gap(6)
-          .child(rowGlyph(r))
+          .child(rowGlyph(r, grid))
           .child(label),
       );
     }
@@ -1027,7 +1028,7 @@ export function createFolderView(opts: {
       grid.data(rowsNow());
     }
 
-    const grid = new DataTable()
+    grid
       .rowSelection()
       .onRowClick(({ id, shift, ctrlOrMeta }) => {
         const row = byPath.get(id);
@@ -1175,8 +1176,10 @@ export function createFolderView(opts: {
   }
 
   // The 18px entry glyph list rows and column rows share (alias / shared /
-  // sync badges, and the magic-detected icon upgrade).
-  function rowGlyph(entry: FolderEntry): Icon {
+  // sync badges, and the magic-detected icon upgrade). Its type and picture
+  // are asked for while the row shows in `list`: a table has every row's
+  // glyph from the start.
+  function rowGlyph(entry: FolderEntry, list: Widget): Icon {
     const syncStatus = getSyncStatus(entry.path);
     let baseGlyph: GlyphSpec | null = glyphForEntry(entry);
     const glyph = new Icon(applySyncGlyph(baseGlyph, syncStatus), {
@@ -1200,22 +1203,30 @@ export function createFolderView(opts: {
         glyph.tooltip(syncTooltipFor(state));
       }),
     );
-    const thumbnails = new AbortController();
+    let asking = new AbortController();
     glyph.own(() => {
-      thumbnails.abort();
+      asking.abort();
     });
-    upgradeGlyph(
-      entry,
-      (spec) => {
-        baseGlyph = spec;
-        glyph.spec(applySyncGlyph(spec, getSyncStatus(entry.path)));
+    return glyph.observeVisibility(
+      list,
+      0,
+      () => {
+        if (baseGlyph && typeof baseGlyph !== "string" && baseGlyph.pixels) return;
+        asking.abort();
+        asking = new AbortController();
+        upgradeGlyph(
+          entry,
+          (spec) => {
+            baseGlyph = spec;
+            glyph.spec(applySyncGlyph(spec, getSyncStatus(entry.path)));
+          },
+          { thumbnail: 18, signal: asking.signal },
+        );
       },
-      {
-        thumbnail: 18,
-        signal: thumbnails.signal,
+      () => {
+        asking.abort();
       },
     );
-    return glyph;
   }
 
   // Drag source (the whole selection when the row is part of it) plus a
@@ -1287,12 +1298,12 @@ export function createFolderView(opts: {
   // ── Column mode ────────────────────────────────────────────────────────
 
   function buildColumnStrip(): ColumnBrowser {
-    const strip = new ColumnBrowser()
+    const strip: ColumnBrowser = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)
       .onRowNeeded(({ column, item, row }) => {
         const owner = columns.find((c) => c.path === column);
         const entry = owner?.entries.find((e) => e.path === item.id);
-        if (owner && entry) buildColumnRow(entry, owner, row);
+        if (owner && entry) buildColumnRow(entry, owner, row, strip);
       })
       .onItemPress((press) => {
         const column = columns.find((c) => c.path === press.column);
@@ -1480,14 +1491,19 @@ export function createFolderView(opts: {
     }
   }
 
-  function buildColumnRow(entry: FolderEntry, column: FolderColumn, row: ListViewRow): void {
+  function buildColumnRow(
+    entry: FolderEntry,
+    column: FolderColumn,
+    row: ListViewRow,
+    strip: ColumnBrowser,
+  ): void {
     const label = new IconGridLabel(entry.label || entry.name || "")
       .grow()
       .minW(0)
       .nowrap()
       .ellipsis();
     column.labels.set(entry.path, label);
-    row.leading(rowGlyph(entry)).child(label);
+    row.leading(rowGlyph(entry, strip)).child(label);
     wireRowTransfer(
       row,
       entry,

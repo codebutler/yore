@@ -1038,7 +1038,10 @@ export function createMachines(context: AppFactoryContext) {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
+    let closed = false;
+    const isClosed = () => closed;
     win.onUnload(() => {
+      closed = true;
       stopAutosave(id);
       const saving = persistVm(id, handle, {
         mode: "final",
@@ -1077,6 +1080,11 @@ export function createMachines(context: AppFactoryContext) {
       // Nothing to flush — free the claim so another tab can start this VM
       // without waiting for the failed window to be closed.
       await releaseLock();
+      return;
+    }
+    // The window went while the machine was starting: nothing else ends it.
+    if (isClosed()) {
+      await handle.destroy();
       return;
     }
     if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);

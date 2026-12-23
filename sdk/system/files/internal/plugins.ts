@@ -99,9 +99,11 @@ const PLUGINS: VfsPluginManifest[] = [
   {
     id: "classic-mac",
     // Folded records carry macType; raw suspects match by extension
-    // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images).
+    // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images); a Mac
+    // program on a disk without forks has no extension.
     claims: (entry) =>
       typeof entry.macType === "string" ||
+      (entry.type !== "folder" && !/\.(?=[^.]*[a-z])[a-z0-9]{1,8}$/i.test(entry.name ?? "")) ||
       entryHasExt(entry, ["bin", "sit", "hqx", "img", "dsk", "hfv"]),
     foldClaims: (name) => /\.bin$/i.test(name),
     module: () => import("./plugins/classic-mac/index.ts"),

@@ -38,6 +38,12 @@ test("wire validation preserves signed objects and rejects malformed nested valu
       entries: [{ ...entry, deleted: true, deletedAt: "1234" }],
     }),
   ).toBeUndefined();
+  const versioned = { ...manifest, entries: [{ ...entry, rev: 3, past: ["older", "-older"] }] };
+  expect(wirePayload("manPut", versioned)).toBe(versioned);
+  for (const wrong of [{ rev: -1 }, { rev: "3" }, { past: "older" }, { past: [1] }])
+    expect(
+      wirePayload("manPut", { ...manifest, entries: [{ ...entry, ...wrong }] }),
+    ).toBeUndefined();
   const need = { v: 2, shareId: "room", reqId: "r1", path: "a.bin", hash: "abc" };
   expect(wirePayload("need", need)).toBe(need);
   expect(wirePayload("need", { ...need, offset: 65536 })).toBeDefined();

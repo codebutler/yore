@@ -45,6 +45,7 @@ import type {
   WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
+  WorkerPeerStanding,
   WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerScreensaverState,
@@ -163,6 +164,7 @@ export interface WorkerServiceProxyController {
   updateIdentity(identity: WorkerPublicIdentity | null): void;
   updateMailPeers(peers: readonly WorkerMailPeer[]): void;
   handleRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  handleRoomProof(roomId: number, peerId: string, proof: WorkerPeerStanding): void;
   handleRoomMessage(
     roomId: number,
     channel: string,
@@ -333,6 +335,7 @@ export function installWorkerServiceProxies(options: {
       noteAppMade: async (id, project, libraries) => {
         await call("droplets", "noteAppMade", [id, project, libraries]);
       },
+      wasWrittenHere: (source) => call<boolean>("droplets", "wasWrittenHere", [source]),
     }),
   );
 
@@ -688,6 +691,7 @@ export function installWorkerServiceProxies(options: {
         if (screensaverState.active || saverOptedOut()) return;
         void call("screensaver", "lock", []).catch(() => undefined);
       },
+      allowSaver: (id, ask) => call<boolean>("screensaver", "allow", [id, ask]),
     }),
   );
 
@@ -1856,6 +1860,8 @@ export function installWorkerServiceProxies(options: {
     readonly joinHandlers: Set<(peerId: string) => void>;
     readonly leaveHandlers: Set<(peerId: string) => void>;
     readonly channels: Map<string, Set<(data: unknown, peerId: unknown, meta: unknown) => void>>;
+    readonly proofs: Map<string, WorkerPeerStanding>;
+    readonly proofHandlers: Set<(peerId: string) => void>;
   }
   const activeRooms = new Map<number, WorkerRoomState>();
   cleanups.push(
@@ -1873,6 +1879,8 @@ export function installWorkerServiceProxies(options: {
           joinHandlers: new Set(),
           leaveHandlers: new Set(),
           channels: new Map(),
+          proofs: new Map(),
+          proofHandlers: new Set(),
         };
         activeRooms.set(roomId, state);
         return {
@@ -1924,11 +1932,40 @@ export function installWorkerServiceProxies(options: {
               for (const peerId of state.peers) out[peerId] = true;
               return out;
             },
+            prove() {
+              const prove = (peerId?: string, key?: string) => {
+                void call("rooms", "prove", [roomId, peerId ?? null, key ?? null]).catch(
+                  (error: unknown) => {
+                    console.warn("[rooms] no proofs in this room:", error);
+                  },
+                );
+              };
+              prove();
+              return {
+                keyOf: (peerId) => state.proofs.get(peerId)?.key ?? null,
+                standing: (peerId) => state.proofs.get(peerId)?.standing ?? "waiting",
+                linkOf: (peerId) => state.proofs.get(peerId)?.link ?? null,
+                ask(peerId, key) {
+                  const known = state.proofs.get(peerId);
+                  if (!known || known.standing !== "proven" || (key && known.key !== key))
+                    prove(peerId, key);
+                },
+                onChange(fn) {
+                  state.proofHandlers.add(fn);
+                  return () => state.proofHandlers.delete(fn);
+                },
+                stop: () => {
+                  state.proofHandlers.clear();
+                },
+              };
+            },
             leave() {
               activeRooms.delete(roomId);
               state.joinHandlers.clear();
               state.leaveHandlers.clear();
               state.channels.clear();
+              state.proofs.clear();
+              state.proofHandlers.clear();
               void call("rooms", "leave", [roomId]).catch(() => undefined);
             },
           },
@@ -1981,8 +2018,15 @@ export function installWorkerServiceProxies(options: {
         for (const fn of Array.from(state.joinHandlers)) fn(peerId);
       } else {
         state.peers.delete(peerId);
+        state.proofs.delete(peerId);
         for (const fn of Array.from(state.leaveHandlers)) fn(peerId);
       }
+    },
+    handleRoomProof(roomId, peerId, proof) {
+      const state = activeRooms.get(roomId);
+      if (!state) return;
+      state.proofs.set(peerId, proof);
+      for (const fn of Array.from(state.proofHandlers)) fn(peerId);
     },
     handleRoomMessage(roomId, channel, _binary, from, data, meta) {
       const state = activeRooms.get(roomId);

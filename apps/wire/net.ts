@@ -4,6 +4,7 @@
 // wishlist) plug in via callbacks passed to start().
 
 import { join, type Announcement, type Room } from "../../sdk/net/rooms.ts";
+import { peerKeys } from "../../sdk/net/peer-keys.ts";
 import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
@@ -133,6 +134,8 @@ interface XfChunkMeta {
   seq: number;
   total: number;
   done: boolean;
+  /** The length of the whole file, whatever part of it was asked for. */
+  size: number;
 }
 
 interface XfErrPayload {
@@ -357,7 +360,7 @@ const pendingPings = new Map<
 // Pending lsReqs we initiated.
 const pendingLs = new Map<
   string,
-  { resolve: (result: LsResult) => void; timer: ReturnType<typeof setTimeout> }
+  { resolve: (result: LsResult) => void; timer: ReturnType<typeof setTimeout>; peerId: string }
 >();
 
 interface WireHandlers {
@@ -407,6 +410,7 @@ async function startRun(run: WireRun, handlers: WireHandlers): Promise<void> {
     return;
   }
   run.room = joined;
+  peerState.prove(peerKeys(joined));
 
   const sndSrch = channel(run, ACT_SEARCH, (data, peer) => {
     handleSearchQuery(data, peer, sndHit);
@@ -701,7 +705,7 @@ export function lsReq(peerId: string, path: string): Promise<LsResult> {
       pendingLs.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
-    pendingLs.set(reqId, { resolve, timer });
+    pendingLs.set(reqId, { resolve, timer, peerId });
     try {
       send.lsReq({ v: PROTOCOL_VERSION, reqId, path }, peerId);
     } catch {
@@ -748,10 +752,10 @@ async function handleLsReq(
   own(run, notify(payload, peerId));
 }
 
-function handleLsResp(payload: unknown) {
+function handleLsResp(payload: unknown, peerId: string) {
   if (!record(payload) || typeof payload.reqId !== "string") return;
   const entry = pendingLs.get(payload.reqId);
-  if (!entry) return;
+  if (entry?.peerId !== peerId) return;
   if (!optionalString(payload.error)) return;
   if (payload.error) {
     clearTimeout(entry.timer);

@@ -27,7 +27,7 @@
 import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { appDataFolder, folder } from "./files.ts";
-import { isReservedIn } from "./sharing/internal/reserved.ts";
+import { isReservedIn, sharedPathIn } from "./sharing/internal/reserved.ts";
 import {
   getIdentity,
   getSharedPaths,
@@ -49,7 +49,7 @@ import { sharingWorkerTransport } from "./sharing/internal/transport.ts";
 
 /** Whether neighbors see this desktop's shared folders under `/Neighbors`. */
 export const fileSharing = sharingEnabledProp;
-/** The folders this desktop shares with its neighbors. */
+/** The folders this desktop shares with its neighbors, each as a path from the home folder (`/Pictures`). */
 export const sharedFolders = sharedPathsProp;
 /** Whether neighbors can browse this desktop's web site (the site folder). */
 export const webServing = webServingProp;
@@ -62,16 +62,9 @@ export interface SharingOptions {
   readonly program?: Program;
 }
 
-/** Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders). */
+/** Whether the folder `path`, from the root or from the home folder, may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them). */
 export function isReserved(path: string): boolean {
   return isReservedIn(path, { folder, appDataFolder });
-}
-
-/** `path` as neighbors see it, below the home folder: `/Photos` for
- *  that folder's full path as for `/Photos` itself. */
-function asShared(path: string): string {
-  const home = folder("home");
-  return path.startsWith(`${home}/`) ? path.slice(home.length) : path;
 }
 
 async function announce(paths: readonly string[]): Promise<void> {
@@ -136,9 +129,8 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 /**
  * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
  *
- * The folder is in the home folder: its full path, or the path below it that
- * `sharedFolders` lists (`/Shared`).
- *
+ * `path` names a folder in the home folder, from the root (`Files.folder("pictures")`)
+ * or from the home folder (`/Pictures`, as `sharedFolders` lists it).
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function shareFolder(
@@ -151,9 +143,8 @@ export async function shareFolder(
     await checkProgramMay(options.program, "network");
     return remote.shareFolder(path);
   }
-  const shared = asShared(path);
-  if (isReserved(folder("home") + shared) || isReserved(path) || path === folder("home"))
-    return "reserved";
+  const shared = sharedPathIn(path, { folder, appDataFolder });
+  if (shared === null) return "reserved";
   const current = await getSharedPaths();
   if (current.includes(shared)) return "duplicate";
   await checkProgramMay(options.program, "network");
@@ -176,7 +167,8 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
   }
   await checkProgramMay(options.program, "network");
   const current = await getSharedPaths();
-  await setSharedPaths(current.filter((p: string) => p !== path && p !== asShared(path)));
+  const shared = sharedPathIn(path, { folder, appDataFolder });
+  await setSharedPaths(current.filter((p) => p !== shared));
   await announce([folder("home"), folder("desktop"), "/Neighbors"]);
 }
 

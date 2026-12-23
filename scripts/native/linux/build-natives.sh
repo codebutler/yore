@@ -109,7 +109,7 @@ rtc() {
   ninja -C "$build/mbedtls" -j "$jobs" install > /dev/null
   cmake -S "$native/src/libdatachannel" -B "$data" "${common[@]}" -DUSE_MBEDTLS=ON -DNO_MEDIA=ON \
     -DNO_WEBSOCKET=ON -DNO_EXAMPLES=ON -DNO_TESTS=ON -DBUILD_SHARED_LIBS=OFF \
-    -DCMAKE_PROJECT_libdatachannel_INCLUDE="$here/sdk/platform/native/yore-native/src/rtc_shown.cmake"
+    "-DCMAKE_PROJECT_libdatachannel_INCLUDE=$here/sdk/platform/native/yore-native/src/rtc_shown.cmake"
   ninja -C "$data" -j "$jobs"
   export CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target-rtc"
   cargo build --release --locked --manifest-path "$here/sdk/platform/native/yore-native/Cargo.toml" \

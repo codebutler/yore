@@ -32,7 +32,9 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
     async connect(host, port, scopeIndex) {
       const { hostAddress, hostConnect } = await import("../../system/vnet.ts");
       const gateway = isYoreSite(host, port, listProxyDnsZones()) ? hostAddress() : null;
-      return gateway ? hostConnect(gateway, port) : hostConnect(host, port, scopeIndex);
+      return gateway
+        ? hostConnect(gateway, port, "browser")
+        : hostConnect(host, port, "browser", scopeIndex);
     },
     async scopeCatalog() {
       const { getHostScopes } = await import("../../system/vnet.ts");

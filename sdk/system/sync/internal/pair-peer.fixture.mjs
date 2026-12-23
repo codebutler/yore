@@ -1,0 +1,249 @@
+// One desktop of pair.test.ts: the real engine and store over a real folder,
+// in a process of its own. The test carries what it sends to the other one,
+// and says which paths the disk's watcher reports.
+import { mkdir, rename } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { mock } from "bun:test";
+import { bindFilePanelHost } from "../../../platform/file-panels.ts";
+import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
+
+/** @import { PeerInfo, ShareRoomHooks } from "./lobby.ts" */
+/** @import { StopAnswer } from "./status.ts" */
+/** @import { AckPayload, ChgPayload, ChunkMeta, ManPutPayload, NeedPayload, VectorClock } from "./protocol.ts" */
+/** @import { RealFileOperations } from "../../../platform/real-files.ts" */
+/** @import { FileChange } from "../../files.ts" */
+
+const [home = "", name = "", pubkey = ""] = process.argv.slice(2);
+
+/** What the disk refuses, by the end of the path: "read", "list" or "trash". @type {Map<string, string>} */
+const refused = new Map();
+/** @param {string} what @param {string} path */
+function mayFail(what, path) {
+  for (const [end, op] of refused) {
+    if (op !== what || !path.endsWith(end)) continue;
+    throw Object.assign(new Error(`EIO: ${path}`), { code: "EIO" });
+  }
+}
+
+const disk = bunRealFileOperations(() => Promise.resolve(null));
+/** @type {RealFileOperations} */
+const ops = {
+  ...disk,
+  homeDirectory: () => home,
+  list: async (path) => {
+    mayFail("list", path);
+    return disk.list(path);
+  },
+  read: async (path) => {
+    mayFail("read", path);
+    return disk.read(path);
+  },
+};
+const files = createRealFileSystem({ ops, appDataRoot: join(home, "data") });
+
+/** @type {Set<(change: FileChange) => unknown>} */
+const watching = new Set();
+bindFileSystem({
+  ...files,
+  folder: (which) => (which === "sync" ? join(home, "Sync") : files.folder(which)),
+  // What Yore writes itself is reported too, as on a desktop.
+  watch: (path, listener) => {
+    watching.add(listener);
+    const own = files.watch(path, listener);
+    return {
+      cancel: () => {
+        own.cancel();
+        watching.delete(listener);
+      },
+    };
+  },
+});
+bindFilePanelHost({
+  embeddable: false,
+  pick: () => Promise.resolve(null),
+  trash: async (path) => {
+    mayFail("trash", path);
+    const bin = join(home, ".Trash");
+    await mkdir(bin, { recursive: true });
+    const to = join(
+      bin,
+      `${String(Date.now())}-${String(Math.random()).slice(2, 8)}-${basename(path)}`,
+    );
+    await rename(path, to);
+    return to;
+  },
+});
+
+const me = { signingPubkey: pubkey, signingPrivateKey: new Uint8Array(32), screenName: name };
+await mock.module("../../identity/internal/keys.ts", () => ({
+  loadOrCreate: () => Promise.resolve(me),
+  current: () => me,
+  signBytes: () => Promise.resolve(new Uint8Array(64)),
+  verifyBytes: () => Promise.resolve(true),
+}));
+await mock.module("../../neighbors/identity.ts", () => ({
+  getIdentity: () => Promise.resolve({ hostname: name }),
+}));
+
+/** @type {{ hooks: ShareRoomHooks } | null} */
+let room = null;
+/** @param {string} kind @param {unknown} payload @param {Uint8Array | null} [bytes] */
+const send = (kind, payload, bytes) => {
+  process.send?.({ wire: kind, payload, ...(bytes ? { bytes } : {}) });
+  return Promise.resolve();
+};
+await mock.module("./lobby.ts", () => ({
+  /** @param {{ id: string; roomId: string }} share @param {ShareRoomHooks} hooks */
+  joinShareRoom: (share, hooks) => {
+    const joined = { hooks };
+    room = joined;
+    process.send?.({ room: "joined" });
+    return Promise.resolve({
+      shareId: share.id,
+      roomId: share.roomId,
+      deviceId: name,
+      peers: new Map(),
+      actions: {
+        sendHello: () => Promise.resolve(),
+        sendManGet: (/** @type {unknown} */ payload) => send("manGet", payload),
+        sendManPut: (/** @type {unknown} */ payload) => send("manPut", payload),
+        sendNeed: (/** @type {unknown} */ payload) => send("need", payload),
+        sendChunk: (/** @type {Uint8Array} */ bytes, /** @type {unknown} */ meta) =>
+          send("chunk", meta, bytes),
+        sendChg: (/** @type {unknown} */ payload) => send("chg", payload),
+        sendAck: (/** @type {unknown} */ payload) => send("ack", payload),
+      },
+      leave: () => {
+        if (room === joined) {
+          room = null;
+          process.send?.({ room: "left" });
+        }
+        return Promise.resolve();
+      },
+      announce: () => Promise.resolve(),
+    });
+  },
+}));
+
+const engine = await import("./engine.ts");
+Object.assign(engine.syncTimes, {
+  deletionConfirmMs: 250,
+  stoppedRetryMs: 300,
+  // Always as soon: how long a test takes does not lengthen the next wait.
+  stoppedRetryMaxMs: 300,
+  answerMs: 900,
+});
+const store = await import("./store.ts");
+const status = await import("./status.ts");
+const { wirePayload } = await import("./wire-payload.ts");
+
+const SHARE = "pair";
+const root = join(home, "Family");
+
+/** What the test asks for: every field a command may need.
+ * @typedef {{
+ *   role?: "read-only";
+ *   paths: string[];
+ *   hello: PeerInfo;
+ *   kind: string;
+ *   payload: unknown;
+ *   bytes?: Uint8Array;
+ *   end: string;
+ *   what?: string;
+ *   answer: StopAnswer;
+ *   question: number;
+ *   rules: string[];
+ *   clock: VectorClock;
+ * }} Args */
+
+/** @type {Record<string, (args: Args) => unknown>} */
+const commands = {
+  async create({ role }) {
+    await mkdir(root, { recursive: true });
+    await store.saveShare({
+      id: SHARE,
+      name: "Family",
+      secret: "secret",
+      roomId: "",
+      creatorPubkey: "a",
+      localRoot: root,
+      createdAt: 1,
+      ...(role ? { role } : {}),
+      vectorClock: {},
+      localSeq: 0,
+      synced: {},
+      lastSyncAt: null,
+    });
+  },
+  start: () => engine.startAllSessions(),
+  stop: () => engine.stopAllSessions(),
+  changed({ paths }) {
+    for (const path of paths) for (const tell of watching) tell({ path: join(root, path) });
+  },
+  hello: () => ({
+    pubkey,
+    hostname: name,
+    vectorClock: engine.getSessions()[0]?.share.vectorClock ?? {},
+  }),
+  meet: ({ hello }) => room?.hooks.onPeer({ ...hello, peerId: "other", lastSeen: 1 }),
+  lost: () => room?.hooks.onPeerLeave("other"),
+  wire({ kind, payload, bytes }) {
+    const hooks = room?.hooks;
+    // As the room does before it hands anything on.
+    const known = wirePayload(/** @type {"manGet"} */ (kind), payload);
+    if (!hooks || !known) return undefined;
+    /** @type {Record<string, () => unknown>} */
+    const deliver = {
+      manGet: () => hooks.onManGet(known, "other"),
+      manPut: () => hooks.onManPut(/** @type {ManPutPayload} */ (known), "other"),
+      need: () => hooks.onNeed(/** @type {NeedPayload} */ (known), "other"),
+      chunk: () =>
+        hooks.onChunk(new Uint8Array(bytes ?? []), /** @type {ChunkMeta} */ (known), "other"),
+      chg: () => hooks.onChg(/** @type {ChgPayload} */ (known), "other"),
+      ack: () => hooks.onAck(/** @type {AckPayload} */ (known), "other"),
+    };
+    return deliver[kind]?.();
+  },
+  refuse({ end, what }) {
+    if (what) refused.set(end, what);
+    else refused.delete(end);
+  },
+  answer: ({ answer, question }) => engine.answerStop(SHARE, question, answer),
+  agree: ({ rules }) => engine.agreeToList(SHARE, rules),
+  know({ clock }) {
+    const share = engine.getSessions()[0]?.share;
+    if (share) share.vectorClock = { ...share.vectorClock, ...clock };
+  },
+  /** Whether nothing is under way: no change, no file coming, no second look due. */
+  async idle() {
+    const session = engine.getSessions()[0];
+    await session?.turn;
+    return (
+      !session?.downloads.size &&
+      !session?.hasty.size &&
+      !Object.keys(session?.share.missing ?? {}).length
+    );
+  },
+  share: () => store.loadShare(SHARE),
+  status: () => status.getSnapshot(),
+};
+
+/** @param {{ id?: number; command: string; args?: Args }} message */
+async function obey({ id, command, args }) {
+  try {
+    const value = await commands[command]?.(args ?? /** @type {Args} */ ({}));
+    // As plain data: what has no value is left out.
+    const text = JSON.stringify(value ?? null);
+    if (id) process.send?.({ id, value: /** @type {unknown} */ (JSON.parse(text)) });
+  } catch (error) {
+    const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    if (id) process.send?.({ id, error: text });
+    else console.error(text);
+  }
+}
+process.on("message", (message) => {
+  void obey(/** @type {{ id?: number; command: string; args?: Args }} */ (message));
+});
+process.send?.({ ready: true });

@@ -61,7 +61,7 @@ test("an invite that comes by link joins nothing until the user says so", async 
     await dispatchUrl(toExternalLink(invite));
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain("ab12cd34…ab12cd34");
-    expect(asked[0]).toContain("a new folder on this computer, /Home/Sync/Shared Sync 3.");
+    expect(asked[0]).toContain("a new folder on this computer, /Home/Sync/Shared Sync 3,");
     expect(joined).toEqual([]);
     answer = true;
     await dispatchUrl(invite);

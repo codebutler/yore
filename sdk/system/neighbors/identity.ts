@@ -25,8 +25,9 @@ import {
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
 import { hasRealFiles } from "../../platform/real-files.ts";
-import { folder } from "../files.ts";
+import { appDataFolder, folder } from "../files.ts";
 import { neighborsWorkerTransport } from "./internal/transport.ts";
+import { sharedPathIn } from "../sharing/internal/reserved.ts";
 
 /** What a computer shares before its user has said anything. Yore's own
  *  files in a browser hold what was put there to be found, so sharing is on;
@@ -157,6 +158,11 @@ export async function getIdentity() {
       rec.sharedPaths = firstShares().sharedPaths;
       dirty = true;
     }
+    const paths = storedPaths(rec.sharedPaths);
+    if (paths.join("\n") !== rec.sharedPaths.join("\n")) {
+      rec.sharedPaths = paths;
+      dirty = true;
+    }
     if (typeof rec.sharingEnabled !== "boolean") {
       rec.sharingEnabled = firstShares().sharingEnabled;
       dirty = true;
@@ -223,9 +229,7 @@ export async function setSharedPaths(paths: string[] | null) {
   if (remote) return remote.setSharedPaths(paths);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
-  const cleaned = [
-    ...new Set((paths || []).map(normalizeSharedPath).filter((p): p is string => !!p)),
-  ];
+  const cleaned = storedPaths(paths ?? []);
   rec.sharedPaths = cleaned;
   await writeRecord(rec);
   sharedPathsProp.set(cleaned);
@@ -260,11 +264,15 @@ export async function setSharingEnabled(enabled: boolean) {
   return rec.sharingEnabled;
 }
 
-function normalizeSharedPath(p: string) {
-  if (typeof p !== "string") return null;
-  const trimmed = p.trim();
-  if (!trimmed) return null;
-  const withSlash = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
-  const collapsed = withSlash.replace(/\/+/g, "/").replace(/\/+$/, "");
-  return collapsed || null;
+// The one form of the share list, whoever wrote it: each folder once, from the
+// home folder, and none that may never be shared. Everything that serves the
+// list (host.ts, AppleShare, SMB) trusts it, so it is held here, on every
+// write and when the record loads.
+function storedPaths(paths: readonly unknown[]): string[] {
+  const kept = new Set<string>();
+  for (const path of paths) {
+    const shared = typeof path === "string" ? sharedPathIn(path, { folder, appDataFolder }) : null;
+    if (shared !== null) kept.add(shared);
+  }
+  return [...kept];
 }

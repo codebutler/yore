@@ -76,6 +76,8 @@ export interface SyncDevice {
   readonly online: boolean;
   /** Folders synced on that device. */
   readonly shares: SyncDeviceShare[];
+  /** Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours. */
+  readonly unproven?: string;
 }
 
 /** Who is asking, and where a new share's folder goes. */
@@ -176,6 +178,7 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
     await sharesMod.joinShare({
+      ...(params.name ? { name: params.name } : {}),
       secret: params.secret,
       hostPubkey: params.hostPubkey,
       role: params.role,

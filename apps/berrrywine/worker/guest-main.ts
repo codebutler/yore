@@ -403,8 +403,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   };
 
   // #660 live filesystem: guest C:\ mutations to the exe's folder land in Yore's
-  // VFS synchronously (over msg.sab), and the Z:\ drive browses Yore's whole VFS live
-  // (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
+  // VFS synchronously (over msg.sab), and the Z:\ drive browses the user's home folder
+  // live (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
   // shell's matching servicer runs the op. `flush()` drains still-open files on
   // exit/shutdown. See live-fs.ts.
   let liveFs: LiveFsHandle | null = null;
@@ -677,7 +677,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
   /** Wire the guest's two live drives to YoreFS. `exeSab` (when the exe folder
-   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → VFS-root live
+   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → home live
    *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
    *  tag so the shell services the matching servicer's SAB. */
   function setupLiveDrives(
@@ -1503,8 +1503,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
       // every C:\ WRITE persists straight through to YoreFS (when the folder is
-      // writable, msg.sab present), and mount the Z:\ live drive onto the VFS root
-      // (msg.hostSab, always present) so guests can browse the host in place.
+      // writable, msg.sab present), and mount the Z:\ live drive onto the home folder
+      // (msg.hostSab, when it may have them) so guests can browse the host in place.
       if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {
         setupLiveDrives(w.hostCtx.vfs, {
           exeSab: msg.mirror ? msg.sab : undefined,

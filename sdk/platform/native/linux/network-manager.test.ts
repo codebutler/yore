@@ -32,7 +32,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
   const down: (DBusValue | undefined)[] = [];
   const listeners = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   const says = (path: string, iface: string, ...body: number[]) => {
-    for (const { match, listener } of [...listeners])
+    for (const { match, listener } of listeners)
       if (match.member === "StateChanged" && match.interface === `${NM}.${iface}`)
         listener({ path, body } as unknown as DBusMessage);
   };

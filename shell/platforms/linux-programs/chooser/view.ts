@@ -64,7 +64,7 @@ export interface ChooserView {
 
 export function buildChooserView(win: Window): ChooserView {
   const { handle, dispose } = mountView(win, chooserView);
-  return { choose: handle.choose, focus: handle.focus, dispose };
+  return { ...handle, dispose };
 }
 
 function chooserView(cx: ViewCx) {
@@ -241,7 +241,10 @@ function chooserView(cx: ViewCx) {
 
   /** What the thing that is picked wants typed. */
   let field: Input | null = null;
-  const focusField = () => field?.focus();
+  const focusField = () => {
+    field?.focus();
+    return field !== null;
+  };
   const bodyOf = (kind: NearbyKindId, thing: NearbyThing): Widget => {
     const { question, why, can, id, label } = thing;
     const verbs = verbsOf(kind, thing);
@@ -309,7 +312,8 @@ function chooserView(cx: ViewCx) {
           "OK",
         );
       case "type-there": {
-        const { code, typed } = question;
+        const { typed } = question;
+        const code = Array.from(question.code);
         return box.children([
           say(`Type this on ${label}, then press Return:`),
           line()
@@ -319,11 +323,9 @@ function chooserView(cx: ViewCx) {
                 .flexRow()
                 .gap(4)
                 .role("status")
-                .ariaLabel(
-                  `${[...code].join(" ")}. ${String(typed)} of ${String(code.length)} typed.`,
-                )
+                .ariaLabel(`${code.join(" ")}. ${String(typed)} of ${String(code.length)} typed.`)
                 .children(
-                  [...code].map((digit, i) =>
+                  code.map((digit, i) =>
                     new Text(digit)
                       .size(24)
                       .lineHeight(1)
@@ -457,8 +459,7 @@ function chooserView(cx: ViewCx) {
       const hadFocus = isInBody;
       field = null;
       body.replaceChildren(kind && thing ? [bodyOf(kind, thing)] : []);
-      if (isNew && field) focusField();
-      else if (hadFocus) list.focus();
+      if (!(isNew && focusField()) && hadFocus) list.focus();
     });
   });
 

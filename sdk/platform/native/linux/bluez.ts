@@ -347,10 +347,11 @@ export function openBluez(
       help.signal.throwIfAborted();
       help.signal.addEventListener("abort", cancel, { once: true });
       // As long as the user takes.
-      await call(path, DEVICE, "Pair", "", [], 0).then(
-        () => (isPaired = true),
+      isPaired = await call(path, DEVICE, "Pair", "", [], 0).then(
+        () => true,
         (error: unknown) => {
           if (!isError(error, "AlreadyExists")) throw error;
+          return false;
         },
       );
       help.signal.throwIfAborted();

@@ -229,12 +229,12 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             );
             // Only what reached the screens counts, unless they are another
             // session's now: then nobody waits for this one.
-            while (!ended.signal.aborted) {
+            const isOver = () => ended.signal.aborted;
+            while (!isOver()) {
               await surface.shown();
               if (surface.peer.poll().presentedFrame > 0 || !surface.isLit()) break;
             }
-            if (ended.signal.aborted) return;
-            for (let beats = 1; !ended.signal.aborted; ) {
+            for (let beats = 1; !isOver(); ) {
               if (await isLoginWell(surface, options.display))
                 writeFileSync(join(run, "beat"), String(beats++));
               await new Promise((resolve) => {

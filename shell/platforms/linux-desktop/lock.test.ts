@@ -246,7 +246,15 @@ test("its buttons are the pointer's, a finger's and Tab's, and Space is no lette
       checked += 1;
       return Promise.resolve({ right: false });
     },
-    { sleep: { offered: () => true, act: () => (slept++, Promise.reject(new Error("Not now."))) } },
+    {
+      sleep: {
+        offered: () => true,
+        act: () => {
+          slept += 1;
+          return Promise.reject(new Error("Not now."));
+        },
+      },
+    },
   );
   it.lock.lock();
   const mouse = (kind: number, x: number, button = 1) => it.event(kind, { 2: x, 4: button });

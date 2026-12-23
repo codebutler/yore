@@ -400,7 +400,7 @@ test("a yes to one question is none to the next", async () => {
   expect(answers).toEqual([""]);
 });
 
-test("one network is joined at a time: the next calls the last off", async () => {
+test("one network is joined at a time: the next calls the last off", () => {
   const known = { ...home, known: true };
   const { nearby, does, thing } = computer({ wifi: wifi(known, { ...known, name: "Work" }) });
   const signals: (AbortSignal | undefined)[] = [];

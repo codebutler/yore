@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPassword } from "./pam.ts";
@@ -33,4 +33,17 @@ test("a helper that dies, asks twice or is not there lets nobody in", async () =
   expect(await check(`${ASK}; echo SUCCESS`, "x\nSUCCESS").catch(() => "refused")).toBe("refused");
   const gone = checkPassword("/nonexistent/helper", "x", new AbortController().signal);
   expect(await gone.catch(() => "refused")).toBe("refused");
+});
+
+test("one that was convinced goes on, and nobody waits for it", async () => {
+  const marks = mkdtempSync(join(tmpdir(), "yore-pam-"));
+  const script = (say: string, mark: string) =>
+    `${ASK}; echo ${say}; sleep 1; : > "${marks}/${mark}"`;
+  const begun = performance.now();
+  expect(await check(script("SUCCESS", "right"), "x")).toEqual({ right: true });
+  expect(performance.now() - begun).toBeLessThan(900);
+  expect(await check(script("FAILURE", "wrong"), "x")).toEqual({ right: false });
+  await Bun.sleep(2000);
+  expect(existsSync(join(marks, "right"))).toBe(true);
+  expect(existsSync(join(marks, "wrong"))).toBe(false);
 });

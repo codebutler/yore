@@ -17,20 +17,28 @@ export interface PamAnswers {
   readonly say?: (message: string) => void;
 }
 
+/** How long a helper that was convinced may go on handing the password to
+ *  whom it unlocks. */
+const HANDING_ON_MS = 15_000;
+
 /** Answers a helper until it is done: true when it was convinced. One that
  *  ends without saying so was not. */
 export function converse(
-  helper: { readonly input: Writable; readonly output: Readable; readonly end: () => void },
+  helper: {
+    readonly input: Writable;
+    readonly output: Readable;
+    readonly end: (convinced: boolean) => void;
+  },
   options: PamAnswers,
 ): Promise<boolean> {
   return new Promise((resolve, reject) => {
     let unread = "";
     let done = false;
-    const end = (finish: () => void) => {
+    const end = (finish: () => void, convinced = false) => {
       if (done) return;
       done = true;
       options.signal.removeEventListener("abort", stop);
-      helper.end();
+      helper.end(convinced);
       finish();
     };
     const stop = () => {
@@ -57,7 +65,7 @@ export function converse(
       else if (kind === "SUCCESS" || kind === "FAILURE")
         end(() => {
           resolve(kind === "SUCCESS");
-        });
+        }, kind === "SUCCESS");
     };
     options.signal.addEventListener("abort", stop, { once: true });
     if (options.signal.aborted) stop();
@@ -95,8 +103,18 @@ export async function checkPassword(
       {
         input: child.stdin,
         output: child.stdout,
-        end: () => {
-          child.kill("SIGKILL");
+        end(convinced) {
+          const kill = () => child.kill("SIGKILL");
+          if (!convinced) {
+            kill();
+            return;
+          }
+          // Nobody waits for the rest: whoever it is about is in.
+          const late = setTimeout(kill, HANDING_ON_MS);
+          late.unref();
+          child.once("exit", () => {
+            clearTimeout(late);
+          });
         },
       },
       {

@@ -4,9 +4,12 @@
 //
 // It speaks as polkit's agent helper does, a line at a time: each question
 // goes out as `PAM_PROMPT_ECHO_OFF <text>` and is answered by a line on
-// standard input; it ends with `SUCCESS` or `FAILURE`.
+// standard input; it ends with `SUCCESS` or `FAILURE`. Once it has said that
+// the password was right it opens a session and closes it, for the modules
+// that hand the password on (the keyring's). What they do changes nothing.
 #include <pwd.h>
 #include <security/pam_appl.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,10 +26,12 @@ static void say(const char *kind, const char *text) {
   fflush(stdout);
 }
 
+static bool answered;
+
 static int converse(int count, const struct pam_message **asked, struct pam_response **answers,
                     void *data) {
   (void)data;
-  if (count <= 0 || count > PAM_MAX_NUM_MSG) return PAM_CONV_ERR;
+  if (answered || count <= 0 || count > PAM_MAX_NUM_MSG) return PAM_CONV_ERR;
   struct pam_response *given = calloc((size_t)count, sizeof *given);
   if (!given) return PAM_BUF_ERR;
   for (int i = 0; i < count; i++) {
@@ -82,7 +87,11 @@ int main(int argc, char **argv) {
     if (account == PAM_ACCT_EXPIRED || account == PAM_PERM_DENIED) result = account;
   }
   if (result == PAM_SUCCESS) pam_setcred(pam, PAM_REFRESH_CRED);
-  if (pam) pam_end(pam, result);
+  answered = true;
   puts(result == PAM_SUCCESS ? "SUCCESS" : "FAILURE");
+  fflush(stdout);
+  if (result == PAM_SUCCESS && pam_open_session(pam, PAM_SILENT) == PAM_SUCCESS)
+    pam_close_session(pam, PAM_SILENT);
+  if (pam) pam_end(pam, result);
   return result == PAM_SUCCESS ? 0 : 1;
 }

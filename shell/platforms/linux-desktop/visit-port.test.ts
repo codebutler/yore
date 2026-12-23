@@ -487,6 +487,9 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   expect(gate.visiting()).toBe("waits");
   questions[0]?.answer("always");
   expect(await answer).toBe("always");
+  // Ada does not see who asked while its picture may still be leaving.
+  await quiet();
+  expect(gate.visiting()).toBe("waits");
   const off = new AbortController();
   const second = line.ask({ grant: "view", ...grace }, off.signal);
   await until(() => questions.length === 2);
@@ -510,6 +513,8 @@ test("the question for control says what it gives away", async () => {
   expect(message).toEndWith("A visit ends when the screen locks or the screen saver starts.");
   questions[0]?.answer("deny");
   expect(await answer).toBe("deny");
+  // It was about whoever looks: they go on once the question has gone.
+  await until(() => gate.visiting() === "yes");
 });
 
 test("nobody is asked while the screen is locked, or while someone uses it from afar", async () => {

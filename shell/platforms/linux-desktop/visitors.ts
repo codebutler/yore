@@ -168,17 +168,21 @@ export function createVisitors(options: {
     const mine = { id, asked };
     shown = mine;
     // Whoever sees the desktop already does not see this, nor answer it.
-    const release = gate.keepPrivate();
+    const letGo = gate.keepPrivate();
     const { answer: answered, gone } = options.show(worded(question), asked.signal);
     // What they do right after a yes is not lost to a question that has left.
-    asked.signal.addEventListener("abort", () => release(gone), { once: true });
+    // A window effect may still show its picture then: nobody else sees that.
+    const release = () => {
+      letGo(here.every(({ key }) => key === question.key) ? gone : undefined);
+    };
+    asked.signal.addEventListener("abort", release, { once: true });
     void answered
       .catch((error: unknown) => {
         console.error("[linux-desktop] a visitor's question:", error);
         return null;
       })
       .then((answer) => {
-        release(gone);
+        release();
         if (shown !== mine) return;
         shown = null;
         questions.delete(id);

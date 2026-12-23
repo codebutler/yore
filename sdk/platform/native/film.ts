@@ -39,6 +39,13 @@ export interface Film {
   close(): void;
 }
 
+/** One that can be waited for. */
+export interface AwaitedFilm extends Film {
+  /** Waits until what was asked last has a picture. False: there is none in it,
+   *  or not within `ms`. Throws when it cannot be decoded. */
+  made(ms: number): Promise<boolean>;
+}
+
 /** A film an address was made ready for. */
 export interface LoadedFilm {
   readonly film: FilmSource;

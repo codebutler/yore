@@ -8,9 +8,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <libavutil/dict.h>
 #include <libavutil/mem.h>
 
 #define IO_BYTES (64 * 1024)
+#define MOST_PIXELS (8192 * 4352)
 
 static int read_bytes(void *of, uint8_t *into, int room) {
   struct yore_input *input = of;
@@ -41,16 +43,36 @@ static int64_t seek_bytes(void *of, int64_t to, int whence) {
   return input->at = to;
 }
 
+int yore_input_take(struct yore_input *input, int file) {
+  input->file = file;
+  struct stat info;
+  if (file < 0 || fstat(file, &info) < 0) return AVERROR(errno);
+  if (!S_ISREG(info.st_mode)) return AVERROR(EINVAL);
+  input->bytes = info.st_size;
+  return 0;
+}
+
+AVDictionary *yore_input_limits(void) {
+  AVDictionary *limits = NULL;
+  av_dict_set_int(&limits, "max_pixels", MOST_PIXELS, 0);
+  return limits;
+}
+
+int yore_input_look(AVFormatContext *file) {
+  // It may find more streams as it goes; its answers are for these.
+  unsigned count = file->nb_streams;
+  AVDictionary **limits = av_calloc((size_t)count + 1, sizeof *limits);
+  if (!limits) return AVERROR(ENOMEM);
+  for (unsigned index = 0; index < count; index++) limits[index] = yore_input_limits();
+  int code = avformat_find_stream_info(file, limits);
+  for (unsigned index = 0; index < count; index++) av_dict_free(&limits[index]);
+  av_free(limits);
+  return code;
+}
+
 int yore_input_open(struct yore_input *input, const uint8_t *data, size_t bytes, const char *path) {
   input->file = -1;
-  if (path) {
-    input->file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    struct stat info;
-    if (input->file < 0 || fstat(input->file, &info) < 0) return AVERROR(errno);
-    if (!S_ISREG(info.st_mode)) return AVERROR(EINVAL);
-    input->bytes = info.st_size;
-    return 0;
-  }
+  if (path) return yore_input_take(input, open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK));
   input->data = malloc(bytes ? bytes : 1);
   if (!input->data) return AVERROR(ENOMEM);
   memcpy(input->data, data, bytes);

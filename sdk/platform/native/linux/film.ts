@@ -1,5 +1,6 @@
 // The system's FFmpeg decodes a film's pictures (ffmpeg/film.c, in
-// libyore-media.so), in a thread of the library's own.
+// libyore-media.so), in a thread of the library's own. For an app: the desktop
+// decodes none in its own process (apart.ts).
 import { dirname, join } from "node:path";
 // @ts-expect-error -- bun:ffi is provided only by the native runtime.
 import * as runtimeFFI from "bun:ffi";
@@ -14,7 +15,6 @@ const symbols = {
   yore_film_take: { args: ["ptr", "f64", "buffer"], returns: "ptr" },
   yore_film_seek: { args: ["ptr", "f64"], returns: "void" },
   yore_film_fit: { args: ["ptr", "i32", "i32", "i32"], returns: "void" },
-  yore_film_wait: { args: ["ptr", "i32"], returns: "i32" },
 } as const;
 
 type Pointer = number;
@@ -27,7 +27,6 @@ interface Calls {
   yore_film_take(film: Pointer, clock: number, out: Float64Array): Pointer | null;
   yore_film_seek(film: Pointer, seconds: number): void;
   yore_film_fit(film: Pointer, width: number, height: number, cover: number): void;
-  yore_film_wait(film: Pointer, ms: number): number;
 }
 
 const ffi = runtimeFFI as {
@@ -40,18 +39,11 @@ export function filmLibrary(): string {
   return process.env["YORE_MEDIA_LIBRARY"] ?? join(dirname(process.execPath), "libyore-media.so");
 }
 
-export interface LinuxFilm extends Film {
-  /** Waits up to `ms` for the picture that was asked for last. False: there is
-   *  none in it, or not in this time. Only for a thread that may wait. */
-  wait(ms: number): boolean;
-}
-
-/** `hardware`: the graphics card may decode it, where there is one that can. A
- *  fault in its driver ends the process, so the desktop's own goes without. */
+/** `hardware`: the graphics card may decode it, where there is one that can. */
 export function openLinuxFilm(
   source: FilmSource,
   { hardware = false, library = filmLibrary() }: { hardware?: boolean; library?: string } = {},
-): LinuxFilm {
+): Film {
   const calls = ffi.dlopen(library, symbols).symbols;
   // An empty array has no address to give.
   if (!source.length) throw new Error("The film is empty");
@@ -99,7 +91,6 @@ export function openLinuxFilm(
     fit(width, height, cover) {
       calls.yore_film_fit(live(), Math.round(width), Math.round(height), cover ? 1 : 0);
     },
-    wait: (ms) => calls.yore_film_wait(live(), ms) === 1,
     close() {
       if (closed) return;
       closed = true;

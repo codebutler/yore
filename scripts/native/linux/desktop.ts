@@ -29,6 +29,7 @@ import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
 import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
 import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
 import { bindVideoMedia } from "../../../sdk/platform/video-media.ts";
+import { openApartFilm, openApartSound } from "../../../sdk/platform/native/linux/apart.ts";
 import { linuxVideoMedia } from "../../../sdk/platform/native/linux/video-media.ts";
 import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
@@ -404,8 +405,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
       const read = async (path: string) => new Uint8Array(await platform.readAsset(path));
       push(bindAudioHost(audio.output));
-      push(bindAudioMedia(nativeAudioMedia(audio.output, { read })));
-      push(bindVideoMedia(linuxVideoMedia(read)));
+      // What is in a sound or a film is no concern of this process: if it
+      // falls, everything on the screen goes with it.
+      push(bindAudioMedia(nativeAudioMedia(audio.output, { read }, openApartSound)));
+      push(bindVideoMedia(linuxVideoMedia(read, openApartFilm)));
       const tasks = nativeAudioTasks(audio.output, resources);
       push(() => tasks.dispose());
       push(bindAudioTasks(tasks.create));
@@ -431,7 +434,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
     // The desktop folder's icons show their files' content.
-    const thumbnails = createNativeThumbnails(options.library, { films: true });
+    const thumbnails = createNativeThumbnails(options.library, { films: openApartFilm });
     push(() => thumbnails.dispose());
     push(bindThumbnailEngine(thumbnails.engine));
     const pdf = createPdfiumEngine();

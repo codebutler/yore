@@ -16,10 +16,11 @@ import {
   THUMBNAIL_COLORS,
 } from "../thumbnail-layout.ts";
 
-export type DrawnSource =
+export type NativeThumbnailSource =
   | { readonly kind: "image"; readonly bytes: Uint8Array<ArrayBuffer>; readonly finished?: boolean }
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
-  | { readonly kind: "text"; readonly bytes: Uint8Array; readonly page?: boolean };
+  | { readonly kind: "text"; readonly bytes: Uint8Array; readonly page?: boolean }
+  | { readonly kind: "film"; readonly picture: FilmPicture };
 
 type Size = { readonly width: number; readonly height: number };
 
@@ -28,10 +29,12 @@ type Size = { readonly width: number; readonly height: number };
  *  before.) */
 export function drawThumbnail(
   kit: SkiaApi,
-  source: DrawnSource,
+  source: NativeThumbnailSource,
   size: number,
 ): CanvasPixels | null {
   switch (source.kind) {
+    case "film":
+      return drawFilm(kit, source.picture, size);
     case "image": {
       const image = kit.MakeImageFromEncoded(source.bytes);
       if (!image) return null;
@@ -82,7 +85,7 @@ export function drawThumbnail(
 }
 
 /** A picture of a film in a `size` square, between the edges of a strip. */
-export function drawFilmThumbnail(kit: SkiaApi, picture: FilmPicture, size: number): CanvasPixels {
+function drawFilm(kit: SkiaApi, picture: FilmPicture, size: number): CanvasPixels {
   const image = kit.MakeImage(pixelInfo(kit, picture), picture.pixels, picture.stride);
   if (!image) throw new Error("Could not make an image of a film");
   try {

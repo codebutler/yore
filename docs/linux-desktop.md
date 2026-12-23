@@ -23,7 +23,8 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) and `libyore-media.so` (FFmpeg) are opened when first needed.
+(PipeWire) and `libyore-media.so` (FFmpeg, in apps only) are opened when first
+needed.
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -358,11 +359,17 @@ decodes in a thread of its own, four pictures ahead, and makes them as large as
 they are shown. The renderer has one at a time and is given the next once that
 was on the screen. The time is that of the film's sound, which plays as any other
 does; where the decoder is too slow for it, pictures are left out. In an app,
-films from 1280x720 on are decoded by the graphics card where it can (VA-API); the
-desktop itself does without, for a fault in the card's driver ends the process. Both read the
-file itself; a film of the web is put into `/var/tmp` while it is played.
-The films of a neighbor have no picture for an icon, for making one would decode
-what somebody else sent before the user asked for it; Quick Look plays them.
+films from 1280x720 on are decoded by the graphics card where it can (VA-API). The
+file itself is read; a film of the web is put into `/var/tmp` while it is played.
+
+What is in a film or a sound may bring its decoder down, so the desktop decodes
+none itself: Quick Look's, and the pictures of icons in any program, come from
+`yore-media` (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process for each.
+The kernel lets it read the file it was given and answer, and open, start or
+reach nothing else; it has 2 GB of memory at most, and its pictures come through
+a pipe. It does without the graphics card. An app that plays a film, Filer's
+Quick Look among them, decodes it in its own process. The films of a neighbor have
+no picture for an icon in any case: nobody asked to see them yet.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.
 

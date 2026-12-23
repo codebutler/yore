@@ -13,13 +13,15 @@
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/common.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 
+#include "calls.h"
 #include "input.h"
 
-#define EXPORT __attribute__((visibility("default")))
 #define MAX_CHANNELS 8
+#define MOST_SECONDS 1e9
 
 struct yore_media {
   struct yore_input input;
@@ -52,9 +54,9 @@ static int failed(const char *what, int code) {
   return -1;
 }
 
-EXPORT const char *yore_media_error(void) { return last_error; }
+const char *yore_media_error(void) { return last_error; }
 
-EXPORT void yore_media_close(struct yore_media *media) {
+void yore_media_close(struct yore_media *media) {
   if (!media) return;
   swr_free(&media->convert);
   avcodec_free_context(&media->codec);
@@ -76,7 +78,7 @@ static int open_file(struct yore_media *media) {
   if (code < 0) return failed("Open the sound", code);
   code = avformat_open_input(&media->file, NULL, NULL, NULL);
   if (code < 0) return failed("Not a sound file", code);
-  code = avformat_find_stream_info(media->file, NULL);
+  code = yore_input_look(media->file);
   if (code < 0) return failed("Read the sound's format", code);
   const AVCodec *codec = NULL;
   media->stream = av_find_best_stream(media->file, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
@@ -101,30 +103,30 @@ static int open_file(struct yore_media *media) {
   return 0;
 }
 
-static struct yore_media *open_media(const uint8_t *data, size_t bytes, const char *path) {
+/// `file`: one that is open, where there are neither data nor a path.
+static struct yore_media *open_media(const uint8_t *data, size_t bytes, const char *path,
+                                     int file) {
   av_log_set_level(AV_LOG_QUIET);
   struct yore_media *media = calloc(1, sizeof *media);
   if (!media) return NULL;
   media->wanted = -1;
-  int code = yore_input_open(&media->input, data, bytes, path);
+  int code = file >= 0 ? yore_input_take(&media->input, file)
+                       : yore_input_open(&media->input, data, bytes, path);
   if (code < 0) failed("Open the sound", code);
   else if (open_file(media) == 0) return media;
   yore_media_close(media);
   return NULL;
 }
 
-/// Opens a copy of `data`; NULL when it is no sound (`yore_media_error`).
-EXPORT struct yore_media *yore_media_open(const uint8_t *data, size_t bytes) {
-  return open_media(data, bytes, NULL);
+struct yore_media *yore_media_open(const uint8_t *data, size_t bytes) {
+  return open_media(data, bytes, NULL, -1);
 }
 
-/// The same of the file at `path`, which is read as it plays.
-EXPORT struct yore_media *yore_media_open_file(const char *path) {
-  return open_media(NULL, 0, path);
-}
+struct yore_media *yore_media_open_file(const char *path) { return open_media(NULL, 0, path, -1); }
 
-/// Its rate, its channels and how many seconds it lasts (0: nobody knows).
-EXPORT void yore_media_format(const struct yore_media *media, double *out) {
+struct yore_media *yore_media_open_fd(int file) { return open_media(NULL, 0, NULL, file); }
+
+void yore_media_format(const struct yore_media *media, double *out) {
   const AVStream *stream = media->file->streams[media->stream];
   double duration = 0;
   if (stream->duration != AV_NOPTS_VALUE)
@@ -178,8 +180,9 @@ static int keep(struct yore_media *media) {
     int64_t pts = frame->best_effort_timestamp;
     int64_t at = pts == AV_NOPTS_VALUE
                      ? media->wanted
-                     : av_rescale_q(pts - first, stream->time_base, (AVRational){1, media->rate});
-    int64_t past = media->wanted - at;
+                     : av_rescale_q(av_sat_sub64(pts, first), stream->time_base,
+                                    (AVRational){1, media->rate});
+    int64_t past = av_sat_sub64(media->wanted, at);
     if (past >= made) return 0;
     if (past > 0) {
       made -= (int)past;
@@ -203,6 +206,11 @@ static int decode(struct yore_media *media) {
       continue;
     }
     if (code == AVERROR_EOF) {
+      media->over = 1;
+      break;
+    }
+    if (code == AVERROR(EAGAIN) && media->draining) {
+      // It gives nothing, and does not say that this is the end.
       media->over = 1;
       break;
     }
@@ -230,9 +238,7 @@ static int decode(struct yore_media *media) {
   return 0;
 }
 
-/// Reads up to `frames` frames into `out`; how many, 0 at the end, -1 when
-/// it cannot.
-EXPORT int yore_media_read(struct yore_media *media, float *out, int frames) {
+int yore_media_read(struct yore_media *media, float *out, int frames) {
   int done = 0;
   while (done < frames) {
     if (!media->ready && decode(media) < 0) return -1;
@@ -248,12 +254,14 @@ EXPORT int yore_media_read(struct yore_media *media, float *out, int frames) {
   return done;
 }
 
-/// Goes on from `seconds`. -1 when it cannot.
-EXPORT int yore_media_seek(struct yore_media *media, double seconds) {
+int yore_media_seek(struct yore_media *media, double seconds) {
   AVStream *stream = media->file->streams[media->stream];
+  // A file may say that it lasts longer than there are numbers for.
+  if (!(seconds >= 0 && seconds < MOST_SECONDS)) return failed("Jump in the sound", AVERROR(EINVAL));
   int64_t wanted = (int64_t)(seconds * media->rate);
   int64_t first = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
-  int64_t to = first + av_rescale_q(wanted, (AVRational){1, media->rate}, stream->time_base);
+  int64_t to = av_sat_add64(
+      first, av_rescale_q(wanted, (AVRational){1, media->rate}, stream->time_base));
   int code = av_seek_frame(media->file, media->stream, to, AVSEEK_FLAG_BACKWARD);
   if (code < 0) return failed("Jump in the sound", code);
   avcodec_flush_buffers(media->codec);

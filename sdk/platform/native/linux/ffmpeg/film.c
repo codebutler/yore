@@ -1,7 +1,7 @@
 // Decodes the pictures of a film with the system's FFmpeg, in a thread of its
-// own, a few ahead of the one that is due. libyore-media.so, called from
-// TypeScript (../film.ts); no call of it waits for the decoder but
-// `yore_film_wait`. A film's sound is media.c's.
+// own, a few ahead of the one that is due. Called from TypeScript (../film.ts),
+// which never waits for the decoder, and by yore-media (apart.c). A film's sound
+// is media.c's.
 //
 // Times are in seconds from where the film's sound begins, which is where
 // media.c counts from, or from the first picture where there is no sound.
@@ -23,9 +23,9 @@
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
 
+#include "calls.h"
 #include "input.h"
 
-#define EXPORT __attribute__((visibility("default")))
 #define AHEAD 4
 #define MOST_THREADS 8
 // Until somebody says how large it is shown.
@@ -42,6 +42,9 @@
 #define VERY_LATE 2.0
 // Of pictures whose time has passed, one in so many is shown.
 #define SHOWN_ONE_IN 8
+#define MOST_WIDTH 16384
+// Further than any film goes: a time in one can be any number.
+#define FAR_STAMP ((double)(INT64_MAX / 4))
 
 enum state { FAILED = -1, OPENING = 0, READY = 1 };
 
@@ -50,6 +53,7 @@ struct picture {
   size_t room;
   int width, height, stride;
   double at;
+  int jumps; // Asked for before it was made.
 };
 
 struct yore_film {
@@ -60,6 +64,7 @@ struct yore_film {
   // What is asked, under `lock`.
   atomic_int closing;
   int seeking;
+  int jumps; // Asked for so far.
   double seek_to;
   double clock;
   int fit_width, fit_height, cover;
@@ -72,6 +77,7 @@ struct yore_film {
   int sound;
   struct picture ahead[AHEAD];
   int first, count;
+  int answered; // How many jumps were asked for when it last made one.
   // The first picture there is, and the first after a jump, are due whatever
   // their time.
   int fresh;
@@ -153,14 +159,18 @@ static int open_codec(struct yore_film *film) {
     film->hardware = 0;
   // Two are kept here while the decoder goes on.
   if (film->hardware) film->codec->extra_hw_frames = 2;
-  code = avcodec_open2(film->codec, film->kind, NULL);
+  AVDictionary *limits = yore_input_limits();
+  code = avcodec_open2(film->codec, film->kind, &limits);
+  av_dict_free(&limits);
   if (code >= 0 || !film->hardware) return code;
   film->hardware = 0;
   return open_codec(film);
 }
 
 static int open_film(struct yore_film *film) {
-  int code = film->path ? yore_input_open(&film->input, NULL, 0, film->path) : 0;
+  int code = 0;
+  if (film->path) code = yore_input_open(&film->input, NULL, 0, film->path);
+  else if (film->input.file >= 0) code = yore_input_take(&film->input, film->input.file);
   if (code < 0) return failed(film, "Open the film", code);
   film->file = avformat_alloc_context();
   film->packet = av_packet_alloc();
@@ -175,7 +185,7 @@ static int open_film(struct yore_film *film) {
   if (!film->file->format_whitelist) return failed(film, "Open the film", AVERROR(ENOMEM));
   code = avformat_open_input(&film->file, NULL, NULL, NULL);
   if (code < 0) return failed(film, "Not a film", code);
-  code = avformat_find_stream_info(film->file, NULL);
+  code = yore_input_look(film->file);
   if (code < 0) return failed(film, "Read the film's format", code);
   film->stream = av_find_best_stream(film->file, AVMEDIA_TYPE_VIDEO, -1, -1, &film->kind, 0);
   if (film->stream < 0) return failed(film, "There is no picture in it", film->stream);
@@ -190,9 +200,10 @@ static int open_film(struct yore_film *film) {
   int width = film->codec->width, height = film->codec->height;
   if (width < 1 || height < 1) return failed(film, "Read the film's size", AVERROR_INVALIDDATA);
 
+  // A pixel need not be square. One that would make a line of it is a mistake.
   AVRational shape = av_guess_sample_aspect_ratio(film->file, stream, NULL);
-  if (shape.num > 0 && shape.den > 0) width = (int)lround(width * av_q2d(shape));
-  if (width < 1) width = 1;
+  double wide = shape.num > 0 && shape.den > 0 ? width * av_q2d(shape) : width;
+  if (wide >= 1 && wide <= MOST_WIDTH) width = (int)lround(wide);
   film->turns = quarter_turns(stream->codecpar);
   film->origin = first_of(sound >= 0 ? film->file->streams[sound] : stream);
   double duration = 0;
@@ -296,6 +307,7 @@ static int keep(struct yore_film *film, const AVFrame *frame, double at, int jum
   // Asked elsewhere meanwhile: only the answer to a jump is worth a look.
   if (!film->seeking || jumped) {
     if (jumped) film->fresh = film->answer = 1;
+    slot->jumps = film->answered;
     film->count++;
     pthread_cond_broadcast(&film->made);
   }
@@ -375,7 +387,7 @@ static int decode(struct yore_film *film) {
       av_frame_unref(film->frame);
       return code;
     }
-    if (code == AVERROR_EOF || (code != AVERROR(EAGAIN) && film->draining)) {
+    if (code == AVERROR_EOF || (code < 0 && film->draining)) {
       film->wanted = NAN;
       if (jumped && film->last->buf[0]) {
         // A jump to the end, or past it.
@@ -413,7 +425,8 @@ static int decode(struct yore_film *film) {
 
 static void jump(struct yore_film *film, double to) {
   AVStream *stream = film->file->streams[film->stream];
-  int64_t stamp = (int64_t)floor((to + film->origin) / av_q2d(stream->time_base));
+  double stamps = floor((to + film->origin) / av_q2d(stream->time_base));
+  int64_t stamp = isnan(stamps) ? 0 : (int64_t)fmax(-FAR_STAMP, fmin(FAR_STAMP, stamps));
   // One that cannot be jumped in goes on from where it is.
   int code = av_seek_frame(film->file, film->stream, stamp, AVSEEK_FLAG_BACKWARD);
   if (code < 0) av_seek_frame(film->file, film->stream, stamp, 0);
@@ -457,6 +470,7 @@ static void *run(void *of) {
     double to = film->seek_to;
     if (seeking) {
       film->seeking = 0;
+      film->answered = film->jumps;
       film->over = 0;
       film->first = (film->first + film->count) % AHEAD;
       film->count = 0;
@@ -475,7 +489,9 @@ static void *run(void *of) {
 
 /// Begins to open a copy of `data`, or the file at `path` when that is given;
 /// `yore_film_state` says when it is open. Null: no memory, or no thread.
-static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *path, int hardware) {
+/// `file`: one that is open, where there are neither data nor a path.
+static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *path, int file,
+                               int hardware) {
   av_log_set_level(AV_LOG_QUIET);
   struct yore_film *film = calloc(1, sizeof *film);
   if (!film) return NULL;
@@ -493,9 +509,10 @@ static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *pa
   film->left_out = SHOWN_ONE_IN;
   film->wanted = NAN;
   film->input.stop = &film->closing;
-  film->input.file = -1;
+  film->input.file = file;
   if (path) film->path = strdup(path);
-  int ready = path ? film->path != NULL : yore_input_open(&film->input, data, bytes, NULL) >= 0;
+  int ready = path ? film->path != NULL
+                   : file >= 0 || yore_input_open(&film->input, data, bytes, NULL) >= 0;
   pthread_t thread;
   pthread_attr_t alone;
   pthread_attr_init(&alone);
@@ -508,27 +525,26 @@ static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *pa
   return NULL;
 }
 
-/// `hardware`: the graphics card may decode it, where there is one that can.
-EXPORT struct yore_film *yore_film_open(const uint8_t *data, size_t bytes, int hardware) {
-  return begin(data, bytes, NULL, hardware);
+struct yore_film *yore_film_open(const uint8_t *data, size_t bytes, int hardware) {
+  return begin(data, bytes, NULL, -1, hardware);
 }
 
-EXPORT struct yore_film *yore_film_open_file(const char *path, int hardware) {
-  return begin(NULL, 0, path, hardware);
+struct yore_film *yore_film_open_file(const char *path, int hardware) {
+  return begin(NULL, 0, path, -1, hardware);
 }
 
-/// Lets go of the film and of the picture last taken.
-EXPORT void yore_film_close(struct yore_film *film) {
+struct yore_film *yore_film_open_fd(int file, int hardware) {
+  return begin(NULL, 0, NULL, file, hardware);
+}
+
+void yore_film_close(struct yore_film *film) {
   pthread_mutex_lock(&film->lock);
   atomic_store(&film->closing, 1);
   pthread_cond_broadcast(&film->asked);
   pthread_mutex_unlock(&film->lock);
 }
 
-/// 1: it is open; 0: not yet; -1: it cannot be (`yore_film_error`). `out`: its
-/// width, height, how many seconds it lasts (0: nobody knows), whether it has
-/// sound, whether its last picture was taken.
-EXPORT int yore_film_state(struct yore_film *film, double *out) {
+int yore_film_state(struct yore_film *film, double *out) {
   pthread_mutex_lock(&film->lock);
   int state = film->state;
   out[0] = film->width;
@@ -540,14 +556,9 @@ EXPORT int yore_film_state(struct yore_film *film, double *out) {
   return state;
 }
 
-/// Why it failed. It stays as it is once it has.
-EXPORT const char *yore_film_error(const struct yore_film *film) { return film->why; }
+const char *yore_film_error(const struct yore_film *film) { return film->why; }
 
-/// The picture that is due at `clock`, if it is another than the last one
-/// taken: its pixels, which are the caller's until the next is taken. `out`:
-/// its width, height, bytes a line, its time, and when the next is due (-1: not
-/// known).
-EXPORT const uint8_t *yore_film_take(struct yore_film *film, double clock, double *out) {
+const uint8_t *yore_film_take(struct yore_film *film, double clock, double *out) {
   const uint8_t *pixels = NULL;
   pthread_mutex_lock(&film->lock);
   if (!film->seeking) film->clock = clock;
@@ -570,19 +581,17 @@ EXPORT const uint8_t *yore_film_take(struct yore_film *film, double clock, doubl
   return pixels;
 }
 
-/// Goes to `to`, whose picture is due at once.
-EXPORT void yore_film_seek(struct yore_film *film, double to) {
+void yore_film_seek(struct yore_film *film, double to) {
   pthread_mutex_lock(&film->lock);
   film->seeking = 1;
+  film->jumps++;
   film->seek_to = to;
   film->clock = to;
   pthread_cond_broadcast(&film->asked);
   pthread_mutex_unlock(&film->lock);
 }
 
-/// How large it is shown, in pixels of the screen: `cover` where it fills that
-/// and is cut off. Pictures are made no larger, from the next one on.
-EXPORT void yore_film_fit(struct yore_film *film, int width, int height, int cover) {
+void yore_film_fit(struct yore_film *film, int width, int height, int cover) {
   pthread_mutex_lock(&film->lock);
   film->fit_width = width < 1 ? 1 : width;
   film->fit_height = height < 1 ? 1 : height;
@@ -590,9 +599,13 @@ EXPORT void yore_film_fit(struct yore_film *film, int width, int height, int cov
   pthread_mutex_unlock(&film->lock);
 }
 
-/// Waits up to `ms` until it is open and what was asked last has a picture. 1:
-/// it has; 0: not in this time; -1: there is none in it.
-EXPORT int yore_film_wait(struct yore_film *film, int ms) {
+void yore_film_clock(struct yore_film *film, double clock) {
+  pthread_mutex_lock(&film->lock);
+  if (!film->seeking && !isnan(clock)) film->clock = clock;
+  pthread_mutex_unlock(&film->lock);
+}
+
+int yore_film_next(struct yore_film *film, int ms, const uint8_t **pixels, double *out) {
   struct timespec until;
   clock_gettime(CLOCK_MONOTONIC, &until);
   until.tv_sec += ms / 1000;
@@ -603,9 +616,31 @@ EXPORT int yore_film_wait(struct yore_film *film, int ms) {
   }
   pthread_mutex_lock(&film->lock);
   int late = 0;
-  while (!late && film->state != FAILED && (film->seeking || (!film->count && !film->over)))
+  while (!late && film->state != FAILED && !film->count && (film->seeking || !film->over))
     late = pthread_cond_timedwait(&film->made, &film->lock, &until) == ETIMEDOUT;
-  int answer = film->state == FAILED ? -1 : film->seeking ? 0 : film->count ? 1 : late ? 0 : -1;
+  int there = 0;
+  if (film->state == FAILED) {
+    there = -1;
+  } else if (film->count) {
+    there = 1;
+    struct picture taken = film->ahead[film->first];
+    film->ahead[film->first] = film->shown;
+    film->shown = taken;
+    film->first = (film->first + 1) % AHEAD;
+    film->count--;
+    *pixels = taken.pixels;
+    out[0] = taken.width;
+    out[1] = taken.height;
+    out[2] = taken.stride;
+    out[3] = taken.at;
+    out[4] = film->fresh;
+    out[5] = taken.jumps;
+    film->fresh = film->answer = 0;
+    pthread_cond_broadcast(&film->asked);
+  } else if (film->over && !film->seeking) {
+    there = 2;
+    out[5] = film->answered;
+  }
   pthread_mutex_unlock(&film->lock);
-  return answer;
+  return there;
 }

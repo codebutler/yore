@@ -16,6 +16,8 @@ function isAbortFailure(error: unknown): boolean {
 export function nativeAudioMedia(
   host: ReturnType<typeof createAudioOutput>,
   assets: { read(path: string, signal?: AbortSignal): Promise<Uint8Array> },
+  /** Decodes elsewhere than in a worker of this process (linux/apart.ts). */
+  openDecoder: typeof createAudioDecoder = createAudioDecoder,
 ): AudioMediaFactory {
   return (source, emit, fail) => {
     const abort = new AbortController();
@@ -60,7 +62,7 @@ export function nativeAudioMedia(
         bytes = await response.arrayBuffer();
       }
       if (isDisposed()) return;
-      decoder = createAudioDecoder(bytes);
+      decoder = openDecoder(bytes);
       const format = await decoder.ready;
       if (isDisposed()) return;
       duration = format.duration;

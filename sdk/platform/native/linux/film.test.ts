@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openLinuxFilm, type LinuxFilm } from "./film.ts";
+import type { Film } from "../film.ts";
+import { openLinuxFilm } from "./film.ts";
 
 // It takes the built library (build-natives.sh media).
 const filmTest = test.skipIf(!process.env["YORE_MEDIA_LIBRARY"]);
@@ -28,8 +29,14 @@ const TWO_PICTURES = new Uint8Array([
 const RED = [255, 0, 0, 255];
 const BLUE = [0, 0, 255, 255];
 
+const refusal = (work: Promise<unknown>) =>
+  work.then(
+    () => "",
+    (error: unknown) => (error as Error).message,
+  );
+
 /** The colour due at `clock`, once there is one. */
-async function colorAt(film: LinuxFilm, clock: number) {
+async function colorAt(film: Film, clock: number) {
   for (let tries = 0; tries < 200; tries++) {
     const taken = film.take(clock);
     if (taken) return { at: taken.at, color: [...taken.pixels.subarray(0, 4)] };
@@ -41,13 +48,11 @@ async function colorAt(film: LinuxFilm, clock: number) {
 filmTest("a film's pictures come when they are due, and again after a jump", async () => {
   const film = openLinuxFilm(TWO_PICTURES);
   try {
-    expect(film.wait(5000)).toBe(true);
-    expect(film.format()).toMatchObject({ width: 1, height: 1, sound: false });
     expect(await colorAt(film, 0)).toEqual({ at: 0, color: RED });
+    expect(film.format()).toMatchObject({ width: 1, height: 1, sound: false });
     expect(film.take(0.2)).toBeNull();
     expect(await colorAt(film, 0.6)).toEqual({ at: 0.5, color: BLUE });
     film.seek(0);
-    expect(film.wait(5000)).toBe(true);
     expect(await colorAt(film, 0)).toEqual({ at: 0, color: RED });
   } finally {
     film.close();
@@ -55,14 +60,16 @@ filmTest("a film's pictures come when they are due, and again after a jump", asy
   expect(() => film.take(0)).toThrow("closed");
 });
 
-filmTest("what is no film, or names others, is refused with a reason", () => {
+filmTest("what is no film, or names others, is refused with a reason", async () => {
   const list = join(folder, "list.m3u8");
   writeFileSync(join(folder, "film.gif"), TWO_PICTURES);
   writeFileSync(list, "#EXTM3U\n#EXTINF:1,\nfilm.gif\n");
   for (const source of [list, join(folder, "none.mp4"), new TextEncoder().encode("a letter")]) {
     const film = openLinuxFilm(source);
-    expect(film.wait(5000)).toBe(false);
-    expect(() => film.format()).toThrow(/^(Not a film|Open the film): /);
+    const opened = async () => {
+      for (let tries = 0; tries < 200 && !film.format(); tries++) await Bun.sleep(5);
+    };
+    expect(await refusal(opened())).toMatch(/^(Not a film|Open the film): /);
     film.close();
   }
   expect(() => openLinuxFilm("")).toThrow("empty");

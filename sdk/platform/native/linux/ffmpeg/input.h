@@ -20,6 +20,14 @@ struct yore_input {
 /// Opens a copy of `data`, or the file at `path` when that is given. An
 /// AVERROR when it cannot; `yore_input_close` either way.
 int yore_input_open(struct yore_input *input, const uint8_t *data, size_t bytes, const char *path);
+/// The same of a file that is open, which becomes the input's.
+int yore_input_take(struct yore_input *input, int file);
+/// The dictionary a decoder is opened with: pictures of no more than 8K. The
+/// size in a file is the first thing it can lie about.
+AVDictionary *yore_input_limits(void);
+/// `avformat_find_stream_info`, which decodes a little of everything, within
+/// those limits.
+int yore_input_look(AVFormatContext *file);
 void yore_input_close(struct yore_input *input);
 /// Has `file` read `input` and nothing else: a playlist in it must open neither
 /// files nor addresses.

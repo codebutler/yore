@@ -29,6 +29,7 @@ export interface VersionTransaction extends LedgerStore {
    *  to be written (`putContent`), and they are not listed until it is. */
   readonly added: readonly number[];
   file(id: string): VersionedFile | null;
+  files(): VersionedFile[];
   filesAt(path: string): VersionedFile[];
   putFile(file: Omit<VersionedFile, "letGoAt">): void;
   setPath(id: string, path: string): void;
@@ -63,6 +64,7 @@ export interface VersionTransaction extends LedgerStore {
   letGo(vid: number, now: number): number;
   /** Sets or takes away a note every program sees; whether that changed it. */
   note(name: string, on: boolean): boolean;
+  noted(name: string): boolean;
   openSessions(): SessionRow[];
   /** Some of the files whose newest version is from before `ts`. */
   quietFiles(ts: number, most: number): VersionedFile[];

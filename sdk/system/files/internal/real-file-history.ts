@@ -34,7 +34,7 @@ import type {
   VersionListRow,
 } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
-import { keepsSecrets } from "./kept-paths.ts";
+import { isPrivateKey, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
 import { mimeForName } from "./mime.ts";
 import type {
   FileContent,
@@ -121,6 +121,8 @@ export interface RealFileHistoryOptions {
 
 const LOW_SPACE = "No new versions are kept while the disk is almost full.";
 const LOW_NOTE = "low";
+/** The versions in the store were looked at for keys (`forgetSecrets`). */
+const KEYS_NOTE = "keys";
 /** The home's volume, in the store. */
 const HOME_VOLUME = 0;
 
@@ -549,7 +551,42 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   }
 
   // ── Programs that ended, files that went ─────────────────────────────
+  /** What was kept of keys and passwords before it was known that it is some
+   *  goes, with its versions. */
+  async function forgetSecrets(): Promise<void> {
+    const { ops } = filesOf();
+    const home = ops.homeDirectory();
+    const realHome = (await ops.realPath?.(home).catch(() => null)) ?? home;
+    const secret = await store.run((tx) =>
+      tx
+        .files()
+        .flatMap(({ id, path }) =>
+          keepsSecrets(path, home) || keepsSecrets(path, realHome) ? [id] : [],
+        ),
+    );
+    const versions = await store.run((tx) => (tx.noted(KEYS_NOTE) ? null : tx.capRows()));
+    for (let at = 0; at < (versions?.length ?? 0); at += BATCH_CHUNKS) {
+      const batch = versions?.slice(at, at + BATCH_CHUNKS) ?? [];
+      const starts = await store.run((tx) =>
+        batch.map(({ vid }) => {
+          const [first] = tx.contentOf(vid);
+          return first === undefined ? null : tx.chunk(first);
+        }),
+      );
+      for (const [i, chunk] of starts.entries()) {
+        const id = batch[i]?.recordId;
+        if (chunk && id && isPrivateKey(await decodeChunk(chunk.data, chunk.enc))) secret.push(id);
+      }
+    }
+    const forgot = await store.run((tx) => {
+      tx.note(KEYS_NOTE, true);
+      return tx.forget(secret);
+    });
+    if (forgot) await store.giveBack();
+  }
+
   async function sweep(): Promise<void> {
+    await forgetSecrets();
     const now = Date.now();
     const found = await store.run((tx) => ({
       sessions: tx.openSessions(),
@@ -609,11 +646,14 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       const [real, realHome] = await Promise.all(
         [path, home].map(async (at) => (await ops.realPath?.(at)) ?? at),
       );
-      return (
-        !keepsSecrets(path, home) &&
-        !keepsSecrets(real ?? path, realHome ?? home) &&
-        !options.foreign?.(real ?? path)
-      );
+      if (
+        keepsSecrets(path, home) ||
+        keepsSecrets(real ?? path, realHome ?? home) ||
+        options.foreign?.(real ?? path)
+      )
+        return false;
+      const start = await ops.readRange?.(path, 0, KEY_LINE).catch(() => null);
+      return !start || !isPrivateKey(start);
     } catch (error) {
       console.warn("[file-history] no versions are kept of", path, error);
       return false;

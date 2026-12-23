@@ -100,6 +100,8 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     return row ? { ...(JSON.parse(text(row.payload)) as RecordVersionState), recordId } : undefined;
   }
 
+  const noted = (name: string) => get("SELECT 1 AS there FROM notes WHERE name = ?", name) !== null;
+
   function putState(state: RecordVersionState): void {
     run(
       "INSERT OR REPLACE INTO version_state (record_id, payload) VALUES (?, ?)",
@@ -229,6 +231,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       const row = get("SELECT * FROM files WHERE id = ?", id);
       return row ? fileOf(row) : null;
     },
+    files: () => all("SELECT * FROM files").map(fileOf),
     filesAt: (path) => all("SELECT * FROM files WHERE path = ?", path).map(fileOf),
     putFile({ id, path, device, signature }) {
       run(
@@ -351,11 +354,12 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       return deleteVersion(vid);
     },
     note(name, on) {
-      const was = get("SELECT 1 AS there FROM notes WHERE name = ?", name) !== null;
+      const was = noted(name);
       if (was !== on)
         run(on ? "INSERT INTO notes VALUES (?)" : "DELETE FROM notes WHERE name = ?", name);
       return was !== on;
     },
+    noted,
     openSessions: () =>
       all("SELECT record_id, payload FROM sessions WHERE ended = 0").map(sessionOf),
     quietFiles: (ts, most) =>

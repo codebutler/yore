@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
 import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
+import { encodeStream } from "./chunk-codec.ts";
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
 import { createRealFileVersions, leastFree } from "./real-file-history.ts";
@@ -544,6 +545,35 @@ test("keys, and files on volumes that are not the home's, have no versions", asy
     expect(await refusal(fs.checkpoint(join(docs, link)))).toBe("ENOTSUP");
   expect((await historyUsage())?.files).toEqual([]);
 });
+
+test("what was kept of keys before they were known goes, by name and by first line", async () => {
+  await stop();
+  const KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nqzjxkvwpfy1";
+  const texts = { "server.txt": KEY, "server.pem": "qzjxkvwpfy2", "notes.txt": "a note" };
+  const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+  for (const [name, text] of Object.entries(texts)) {
+    const path = join(docs, name);
+    await writeFile(path, text);
+    const chunks = encodeStream(new TextEncoder().encode(text));
+    await store.run(async (tx) => {
+      tx.putFile({ id: name, path, device: 0, signature: "" });
+      const vid = await tx.addVersion({
+        recordId: name,
+        ts: Date.now(),
+        size: text.length,
+        snapshot: { id: name, type: "file", modifiedAt: 1 },
+      });
+      tx.putContent(vid, 0, await chunks, true);
+    });
+  }
+  await store.dispose();
+  start();
+  expect((await historyUsage())?.files).toHaveLength(3);
+  expect(await refusal(fs.checkpoint(join(docs, "server.txt")))).toBe("ENOTSUP");
+  await Bun.sleep(6000);
+  expect((await historyUsage())?.files.map(({ id }) => id)).toEqual(["notes.txt"]);
+  expect(await stored("qzjxkvwpfy")).toBe(false);
+}, 15_000);
 
 test("a volume that does not say when a file was made gets no versions, and keeps saving", async () => {
   await restart({ born: false });

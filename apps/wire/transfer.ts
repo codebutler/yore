@@ -747,9 +747,9 @@ async function finishDownload(dl: DownloadState, run: TransferRun) {
   const merged = joined(dl);
   // Keep crypto's existing best-effort fallback, but a refused hash never
   // becomes an accepted file merely because deleting its partial fails.
-  const size = dl.size ?? (dl.expectedSize || null);
-  let refused = size === null || merged.byteLength === size ? "" : "ESIZE";
-  dl.checkedBy = size === null ? null : "size";
+  // Only the sender knows the length for certain: a listing may have guessed it.
+  let refused = dl.size === null || merged.byteLength === dl.size ? "" : "ESIZE";
+  dl.checkedBy = merged.byteLength === (dl.size ?? dl.expectedSize) ? "size" : null;
   if (dl.hash && !refused) {
     try {
       const buf = await crypto.subtle.digest("SHA-256", merged);

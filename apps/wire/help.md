@@ -33,8 +33,8 @@ their shared folders, and transfer files directly between machines.
   **Resume** asks again. **Clear Completed** tidies the list.
 - **Complete** means that the file's content is what its listing said.
   **Size checked** means that the listing had no fingerprint of the content yet,
-  so only the length was checked; **Not checked** means that there was no length
-  either.
+  so only the length was checked; **Not checked** means that the length was not
+  known for certain either.
 
 ## Hot List
 

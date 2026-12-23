@@ -644,8 +644,10 @@ test("Wire checks a file without a hash by its length, and says so", async () =>
     // A link says no length: the sender does.
     expect(await finished(0, 3)).toEqual(["complete", "size"]);
     expect(await finished(0, undefined)).toEqual(["complete", null]);
+    // An older Yore says none, and its listing may have guessed.
+    expect(await finished(4, undefined)).toEqual(["complete", null]);
     f.write.mockClear();
-    expect(await finished(4, undefined)).toEqual(["failed", "ESIZE"]);
+    expect(await finished(3, 4)).toEqual(["failed", "ESIZE"]);
     expect(await finished(0, 2)).toEqual(["failed", "ESIZE"]);
     expect(f.write).not.toHaveBeenCalled();
   } finally {

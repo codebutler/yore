@@ -9,6 +9,7 @@
 //! every screen has the last.
 
 mod egl;
+mod held;
 mod input;
 mod layout;
 mod pointer;
@@ -17,7 +18,7 @@ mod screen;
 
 use std::cell::RefCell;
 use std::ffi::{c_int, c_void};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, RawFd};
 use std::ptr;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -39,6 +40,7 @@ use smithay::utils::DeviceFd;
 use crate::skia::bridge::*;
 
 use self::egl::Egl;
+use self::held::HeldKey;
 use self::input::{Asked, Input};
 use self::layout::{
     Choice, Choices, MAX_SCALE, MIN_SCALE, Place, arrange, default_scale, extent, named_scale,
@@ -49,10 +51,6 @@ use super::gl::Output;
 use super::host::{Event, now_ms};
 
 pub use self::egl::proc_address;
-
-/// How long a held key waits before it repeats, and between repeats.
-const REPEAT_DELAY: Duration = Duration::from_millis(400);
-const REPEAT_EVERY: Duration = Duration::from_millis(33);
 
 /// The desktop window's size and place, as the screens make it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,7 +93,7 @@ struct State {
     /// When the connectors were last asked what is on them.
     asked: Option<Instant>,
     input: Input,
-    timer: OwnedFd,
+    held: Rc<HeldKey>,
     events: Vec<Event>,
     cursor: Option<Cursor>,
     cursor_revision: u32,
@@ -199,28 +197,17 @@ impl Display {
             })
             .map_err(text)?;
 
-        let timer = unsafe {
-            libc::timerfd_create(
-                libc::CLOCK_MONOTONIC,
-                libc::TFD_NONBLOCK | libc::TFD_CLOEXEC,
-            )
-        };
-        if timer < 0 {
-            return Err(text(std::io::Error::last_os_error()));
-        }
-        // Safety: the descriptor is new, and this one's.
-        let timer = unsafe { OwnedFd::from_raw_fd(timer) };
+        let held = Rc::new(HeldKey::new().map_err(text)?);
         handle
             .insert_source(
-                Generic::new(
-                    timer.try_clone().map_err(text)?,
-                    Interest::READ,
-                    Trigger::Level,
-                ),
-                |_, timer, state| {
-                    let mut times = [0_u8; 8];
-                    unsafe { libc::read(timer.as_raw_fd(), times.as_mut_ptr().cast(), 8) };
-                    state.input.repeat(now_ms(), &mut state.events);
+                Generic::new(held.clone(), Interest::READ, Trigger::Level),
+                |_, held, state| {
+                    // The key may have been let go, and another pressed, while
+                    // this turn was waited for.
+                    state.hear();
+                    if held.is_due() {
+                        state.input.repeat(now_ms(), &mut state.events);
+                    }
                     Ok(PostAction::Continue)
                 },
             )
@@ -241,7 +228,7 @@ impl Display {
             found: None,
             asked: None,
             input: Input::new()?,
-            timer,
+            held,
             events: Vec::new(),
             cursor: None,
             cursor_revision: 0,
@@ -311,8 +298,8 @@ impl State {
                         eprintln!("[display] terminal {number}: {error}");
                     }
                 }
-                Some(Asked::Repeat) => self.repeat(true),
-                Some(Asked::Still) => self.repeat(false),
+                Some(Asked::Repeat) => self.held.down(),
+                Some(Asked::Still) => self.held.up(),
                 Some(Asked::Pointer) => moved = true,
                 None => {}
             }
@@ -322,23 +309,11 @@ impl State {
         }
     }
 
-    fn repeat(&self, on: bool) {
-        let time = |span: Duration| libc::timespec {
-            tv_sec: span.as_secs() as libc::time_t,
-            tv_nsec: span.subsec_nanos() as _,
-        };
-        let when = libc::itimerspec {
-            it_value: time(if on { REPEAT_DELAY } else { Duration::ZERO }),
-            it_interval: time(if on { REPEAT_EVERY } else { Duration::ZERO }),
-        };
-        unsafe { libc::timerfd_settime(self.timer.as_raw_fd(), 0, &when, std::ptr::null_mut()) };
-    }
-
     /// Another session has the seat: nothing is drawn or heard until it is
     /// back.
     fn pause(&mut self) {
         self.active = false;
-        self.repeat(false);
+        self.held.up();
         self.input.release(now_ms(), &mut self.events);
         self.devices.suspend();
         self.gpu.drm.pause();

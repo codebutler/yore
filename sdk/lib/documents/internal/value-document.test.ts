@@ -57,6 +57,23 @@ function fakeFiles(initial: string) {
   };
 }
 
+test("a file that is not text is an error, not an empty document", async () => {
+  const files = fakeFiles("");
+  const events = { onGone: () => {} };
+  const open = (record: { body?: string; size: number }) =>
+    openDocumentFile(
+      { ...files.deps, readById: () => Promise.resolve(record) },
+      SPEC,
+      "droplet:Jotter",
+      "7",
+      () => null,
+      events,
+    );
+  const failure = await open({ size: 12 }).catch((error: unknown) => error);
+  expect(String(failure)).toContain("is not text");
+  expect((await open({ size: 0 })).document.value).toBe("");
+});
+
 test("a document: the file's value; set records a step, marks it edited and saves (debounced)", async () => {
   const files = fakeFiles("first");
   const win = new Window();

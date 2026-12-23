@@ -521,11 +521,14 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
 
   let types: ReturnType<typeof readMimeDatabase> | null = null;
   /** The ids that open one of `kinds`; Yore's own before another program,
-   *  unless the user said otherwise. */
+   *  unless the user said otherwise, and last the apps that can when asked to
+   *  (`alsoOpenedTypes`). */
   function openersFor(kinds: readonly string[]): string[] {
-    const claims = [...entries.values()].sort(
-      (a, b) => Number(b.id.startsWith(YORE)) - Number(a.id.startsWith(YORE)),
-    );
+    const claims = [...entries.values()]
+      .sort((a, b) => Number(b.id.startsWith(YORE)) - Number(a.id.startsWith(YORE)))
+      .map(({ id, mimeTypes }) => ({ id, types: mimeTypes }));
+    for (const { id, extra } of entries.values())
+      if (extra["X-Yore-MimeType"]) claims.push({ id, types: extra["X-Yore-MimeType"].split(",") });
     return openersOf(
       kinds,
       readMimeApps({
@@ -533,7 +536,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         configFolders: options.configFolders ?? [],
         dataFolders: options.dataFolders,
       }),
-      claims.map((entry) => ({ id: entry.id, types: entry.mimeTypes })),
+      claims,
     ).map(programId);
   }
 

@@ -25,10 +25,13 @@ Emscripten toolchain and is not done here.
 | `worker-bundle.js`   | `worker-bundle.js`    | Module worker the entry spawns; loads the wasm.    |
 | `libarchive.wasm`    | `libarchive.wasm`     | The compiled libarchive engine (~1 MB).            |
 
+`libarchive.d.mts` is ours: the types of what `sdk/lib/archive/internal/backends.ts` uses.
+
 The three MUST stay co-located: `libarchive.mjs` spawns the worker via
 `new URL("./worker-bundle.js", import.meta.url)`, and the worker fetches
 `new URL("libarchive.wasm", import.meta.url)` — both resolve sibling-relative,
-so the default `Archive.init()` (no `workerUrl`) works once vendored here.
+and `sdk/lib/archive/internal/backends.ts` starts the worker itself, by a name a
+packaged app's build can read.
 All three are same-origin, so they load fine under the page's
 `COOP: same-origin` + `COEP: require-corp` cross-origin isolation.
 

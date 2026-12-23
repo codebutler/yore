@@ -56,7 +56,10 @@ left out of the package with its reason (`NOT_ON_LINUX`,
 A web link goes to the system's browser: Surf has no page engine here yet, so
 its package does not claim `http` and `https` (`NOT_CLAIMED`, same file). A link
 in a Yore app, one in the desktop and `xdg-open` all follow `mimeapps.list`; the
-guest image names Firefox in `/etc/xdg/mimeapps.list`.
+guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
+until the user says is in our `yore-mimeapps.list`, written from the manifests
+(`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
+open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -339,6 +342,16 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   its shadow, which is part of its own popup and says nothing of it.
 - An app hears its own changes to the volume, not one made elsewhere until it
   asks again.
-- An app started without the keyboard may paint its window as the active one.
+- An app started, or started again while it runs, by something that may not
+  give it the keyboard (a script, another desktop's terminal) paints its window
+  as the active one until the keyboard next goes to it and leaves: Wayland does
+  not say that a request to come forward was refused.
+- Text opens a file that is not UTF-8 read only.
+- PumpkinOS does not start: its engine cannot start its threads here. It says so
+  after a minute.
+- Monitors are never turned off to save power: `ys_display_sleep` can, and
+  nothing calls it yet. In a virtual machine with a virtio GPU the picture does
+  not come back after the machine sleeps, the text console's neither: the
+  driver forgets its buffers. A new login draws again.
 - A program started from a Yore app does not get the `SDL_*` variables of the
   session (`childEnvironment`).

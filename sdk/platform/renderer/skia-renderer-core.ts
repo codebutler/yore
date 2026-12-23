@@ -10494,7 +10494,11 @@ export class SkiaWidgetRenderer
     if (old !== id && ownerDebugEnabled())
       ownerDbg("tree", {
         root: tree.scene.rootId,
-        from: old === null ? null : `${String(old)}:${tree.scene.get(old).kind}`,
+        // The widget that had it may be the one that just went.
+        from:
+          old === null
+            ? null
+            : `${String(old)}:${tree.scene.has(old) ? tree.scene.get(old).kind : "gone"}`,
         to: id === null ? null : `${String(id)}:${tree.scene.get(id).kind}`,
       });
     tree.focus = id;

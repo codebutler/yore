@@ -1,0 +1,32 @@
+version: 14
+project:
+  name: Does Not Compile
+  description: A form whose code does not compile, for the packaged runtime's first message.
+  defaultTarget: does-not-compile
+  app:
+    entries:
+      - id: does-not-compile
+        label: Does Not Compile
+        kind: app
+        category: accessories
+        startup: f_main
+windows:
+  - id: f_main
+    window:
+      name: MainForm
+      text: Does Not Compile
+      width: 240
+      height: 120
+      handlers:
+        Load: formLoad
+    controls: []
+    commands: []
+    code: |
+      import "gui/toolkit" for Window, WindowLoadEvent
+
+      class MainForm is Window {
+        formLoad(e as WindowLoadEvent) {
+          title.set("unfinished"
+        }
+      }
+modules: []

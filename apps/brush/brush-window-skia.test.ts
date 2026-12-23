@@ -125,11 +125,14 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     unfollow: null,
   };
   let fileBlob: Blob | null = null;
+  // A real disk's file: what it is comes with its record, its bytes do not.
+  let diskBytes = new Blob([]);
   let writeHandler: (id: string, record: object) => Promise<object> = () =>
     fixturePromise(() => ({}));
   const vfs = {
     isWritablePath: () => true,
     readById: () => fixturePromise(() => ({ body: "", ...(fileBlob ? { blob: fileBlob } : {}) })),
+    readBlob: () => fixturePromise(() => diskBytes),
     writeById: (id: string, record: object) => writeHandler(id, record),
   } as AppVfs;
   let scheduledSave: (() => void) | null = null;
@@ -577,6 +580,20 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   fileBlob = null;
   await driver.loadInto();
   expect(entry.readOnly).toBe(false);
+  // A picture on a real disk is shown, not taken for a new one: the next
+  // stroke would have saved an empty picture over it.
+  const drawn = requiredFixtureValue(kit.MakeSurface(9, 7), "a small CanvasKit surface");
+  const shot = drawn.makeImageSnapshot();
+  const png = requiredFixtureValue(shot.encodeToBytes(), "PNG bytes of the small surface");
+  shot.delete();
+  drawn.dispose();
+  diskBytes = new Blob([png.slice()]);
+  await driver.loadInto();
+  expect(driver.canvasSize()).toEqual({ width: 9, height: 7 });
+  diskBytes = new Blob(["not a picture"]);
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(true);
+  expect(refusal).toHaveBeenCalledTimes(2);
   showing.mockRestore();
   refusal.mockRestore();
   logged.mockRestore();

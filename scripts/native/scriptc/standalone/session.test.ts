@@ -268,6 +268,19 @@ test("a runtime error in a packaged app is reported, not a silently frozen windo
   expect(report.quit).toBe(true);
 }, 60_000);
 
+test("a packaged program that does not compile says so before it goes", async () => {
+  // Its run ends as it starts, with no window up yet: the app stays for its
+  // message (Linux and macOS end the process with the app).
+  const report = await wrenSession("opens", "does-not-compile", "does-not-compile.wap");
+  expect(report.titles).toEqual(["Does Not Compile"]);
+  expect(report.shown).toEqual([
+    expect.stringMatching(/^Compile error \(MainForm, line 6\)/),
+    "OK",
+  ]);
+  expect(report.running).toBe(true);
+  expect(report.quit).toBe(true);
+}, 60_000);
+
 test("⌘Q while the program waits in a host call quits, and its worker is terminated", async () => {
   const report = await wrenSession("prompt", "waits-on-prompt", "waits-on-prompt.wap");
   expect(report.parked).toBe(true);

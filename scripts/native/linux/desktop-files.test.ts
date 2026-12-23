@@ -6,7 +6,13 @@ import {
 import { appFolder } from "../../../sdk/system/apps/internal/app-categories.ts";
 import { linuxManifest, NOT_CLAIMED, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
+import {
+  appDesktopFile,
+  defaultApps,
+  mimePackage,
+  openedTypes,
+  parseGlobs,
+} from "./desktop-files.ts";
 
 const SYSTEM = parseGlobs(
   [
@@ -38,6 +44,23 @@ test("Text claims the system's types, and defines only those it does not know", 
   const defined = mimePackage([text], SYSTEM);
   expect(defined).not.toContain('"*.yaml"');
   expect(defined).toContain('"*.toml"');
+});
+
+test("a document opens in the app it is meant for, not in one that merely can", () => {
+  const system = new Map([...SYSTEM, ["md", "text/markdown"], ["html", "text/html"]]);
+  const lines = defaultApps(packagedAppIds().map(linuxManifest), system).split("\n");
+  expect(lines[0]).toBe("[Default Applications]");
+  // Stickies and Retro name these too, and come first by name.
+  expect(lines).toContain("text/plain=computer.yore.text.desktop");
+  expect(lines).toContain("text/markdown=computer.yore.text.desktop");
+  expect(lines).toContain("application/pdf=computer.yore.viewer.desktop");
+  expect(lines).toContain("audio/mpeg=computer.yore.amp.desktop");
+  // It only can: a browser is not to lose its pages to it.
+  const champagne = linuxManifest("champagne");
+  expect(openedTypes(champagne, system)).toEqual(["x-scheme-handler/champagne"]);
+  const entry = parseDesktopEntry("champagne", appDesktopFile(champagne, system));
+  expect(entry?.extra["X-Yore-MimeType"]?.split(",")).toContain("text/html");
+  expect(new Set(lines.map((line) => line.split("=")[0])).size).toBe(lines.length);
 });
 
 test("every packaged app's entry is one the menu can read and run", () => {

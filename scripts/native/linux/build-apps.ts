@@ -56,6 +56,7 @@ import {
   appDesktopFile,
   applicationName,
   visualDesktopFile,
+  defaultApps,
   mimePackage,
   parseGlobs,
   type LinuxManifest,
@@ -97,7 +98,7 @@ export function packagedAppIds(): string[] {
   const waps = shippedProjects()
     .flatMap(({ file }) => file.project.app.entries.filter((entry) => entry.kind === "app"))
     .map((entry) => entry.id);
-  return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX)).sort();
+  return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX));
 }
 
 /** What a script may ask of app `id`: its manifest's own fields, or those of
@@ -341,6 +342,10 @@ async function main(args: readonly string[]) {
   }
   // Every app's types, whichever were built: the package is one.
   writeFileSync(join(share, "mime/packages/yore.xml"), mimePackage(all.map(linuxManifest), system));
+  writeFileSync(
+    join(share, "applications/yore-mimeapps.list"),
+    defaultApps(all.map(linuxManifest), system),
+  );
   // No configuration of the folder an app is started in is read (yore-launch.c).
   writeFileSync(join(lib, "bunfig.toml"), "");
   if (!existsSync(join(lib, "bun"))) console.log("[linux] no Bun staged yet: stage-natives.sh");

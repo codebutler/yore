@@ -253,8 +253,12 @@ async function recordBytes(record: object, path: string): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** The largest file a stat or read hands back as `body` text. */
-const TEXT_BODY_MAX = 4 * 1024 * 1024;
+/** The largest file a stat hands back with its `body` text: a stat is asked
+ *  of many a file whose content nobody wants. */
+const STAT_BODY_MAX = 4 * 1024 * 1024;
+/** The same of a read, which asks for the content: a deck or a page with its
+ *  pictures inside is many megabytes, and must open again. */
+const READ_BODY_MAX = 256 * 1024 * 1024;
 
 function isTextMime(mime: string): boolean {
   return (
@@ -1166,13 +1170,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  A file is text when its name says so, or — a document saved under a
    *  bare name, as the document windows and Calendar do — when its name says
    *  nothing (no or an unknown extension) and its bytes are UTF-8 with no
-   *  NUL. A listing never reads files: only a stat or read of one does. */
-  async function withBody(entry: FileEntry | null): Promise<FileEntry | null> {
+   *  NUL. A listing never reads files: only a stat or read of one does.
+   *  A larger one than `most` comes without. */
+  async function withBody(entry: FileEntry | null, most: number): Promise<FileEntry | null> {
     if (!entry || entry.type !== "file" || typeof entry.path !== "string") return entry;
     const mime = typeof entry.mime === "string" ? entry.mime : "";
     const named = isTextMime(mime);
     if (!named && mime !== "application/octet-stream") return entry;
-    if (typeof entry.size === "number" && entry.size > TEXT_BODY_MAX) return entry;
+    if (typeof entry.size === "number" && entry.size > most) return entry;
     let bytes: Uint8Array;
     try {
       bytes = await ops.read(entry.path);
@@ -1190,11 +1195,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   async function stat(path: string): Promise<FileEntry | null> {
-    return withBody(await entryAt(path));
+    return withBody(await entryAt(path), STAT_BODY_MAX);
   }
 
   async function read(path: string): Promise<FileEntry> {
-    const entry = await stat(path);
+    const entry = await withBody(await entryAt(path), READ_BODY_MAX);
     if (!entry) throw notFound(path);
     return entry;
   }

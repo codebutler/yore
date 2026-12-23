@@ -3,7 +3,7 @@ title: "The error has to come at the write"
 date: 2026-12-23T22:30:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pulls
+pr: https://github.com/codebutler/pc/pull/2994
 tags: [files, neighbors, smb, appletalk, linux]
 summary: >
   A PDF could not be sent to a neighbor, a full share could empty the file it
@@ -81,7 +81,8 @@ at the write.
 ## What is still open
 
 - Replacing a file on a Windows share keeps neither its permissions nor its
-  creation date.
+  creation date. It also needs the right to rename there, where writing in place
+  did not.
 - A Linux guest that adds a line to a large file on another computer fetches
   the file first.
 - That second door still sends a file whole, when it is closed.

@@ -88,7 +88,10 @@ export function readWapPackage(
 ): AppPackage {
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
-  if (/\.wren$/i.test(path)) return scriptPackage(path, environment["YORE_APP"] ?? "wap.script");
+  if (/\.wren$/i.test(path)) {
+    const { initialApp, catalog } = scriptPackage(path, environment["YORE_APP"] ?? "wap.script");
+    return { initialApp, catalog: { ...catalog, ...companions } };
+  }
   // Less the line that makes an installed app a program: what is left is the
   // text Make App noted as written here.
   const text = readFileSync(path, "utf8");

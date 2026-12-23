@@ -55,6 +55,7 @@ import { contentBlob } from "./record-content.ts";
 import type { VersionRow, WriteCtx } from "./file-records.ts";
 import { createFileSession, type FileSession } from "./file-session.ts";
 import {
+  beforeHistoryCloses,
   NOT_KEPT,
   realFileHistory,
   type FileMoment,
@@ -596,10 +597,21 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return kept.has(id) && !heldAt(id, stat);
   }
 
-  /** When the file `id` lost its last name, if this backend held it then. */
+  /** When the file `id` lost its last name, if this backend held it then. (Not
+   *  when it holds what another program of Yore's has replaced since.) */
   function endOf(id: string): number | null {
     const last = kept.get(id)?.stat();
-    return last?.links === 0 ? last.changedAt : (ended.get(id) ?? null);
+    if (last?.links !== 0) return ended.get(id) ?? null;
+    const known = records.byId(id) ?? inodeOfId(id);
+    if (!known) return last.changedAt;
+    // (Moved to another disk it may have the same number there.)
+    const born = known.createdAt ?? null;
+    const same =
+      known.inode === last.inode &&
+      (born === null || last.createdAt === undefined
+        ? known.device === last.device
+        : sameMoment(born, last.createdAt));
+    return same ? last.changedAt : null;
   }
 
   /** `id` names nothing any more. */
@@ -1262,6 +1274,26 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     },
     pathOf: resolvePath,
     find,
+    async mayBeWhereItWas({ id, path }) {
+      const record = records.byId(id);
+      const known = [record, current.get(id), inodeOfId(id)];
+      for (const at of new Set([path, record?.path, seen.get(id)?.path])) {
+        const stat = at === undefined ? null : await ops.stat(at);
+        if (
+          stat &&
+          known.some(
+            (one) =>
+              one?.inode === stat.inode &&
+              // (With no birth time it may be another. That is not certain.)
+              (one.createdAt === undefined ||
+                stat.createdAt === undefined ||
+                sameMoment(one.createdAt, stat.createdAt)),
+          )
+        )
+          return true;
+      }
+      return false;
+    },
     replaced(id, stat) {
       const born = stat.createdAt;
       if (born === undefined) return false;
@@ -1369,7 +1401,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     });
   }
 
-  async function beginSessionById(id: string, opts?: SessionOptions): Promise<FileSession> {
+  const beginSessionById = (id: string, opts?: SessionOptions): Promise<FileSession> =>
+    beforeHistoryCloses(openSession(id, opts));
+
+  async function openSession(id: string, opts?: SessionOptions): Promise<FileSession> {
     const win = opts?.window ?? null;
     const { sid } = await withMoment(id, (file) =>
       historyHere().begin(file, {
@@ -1381,16 +1416,29 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return createFileSession(sid, id, {
       checkpoint: (options) => checkpointById(id, options),
       addParticipants: (people) => historyHere().addParticipants(sid, people),
-      async end() {
+      end() {
         if (win) windowSessions.end(win, id, sid);
-        if ((await resolvePath(id)) === null) await historyHere().end(id, sid, null);
-        else await withMoment(id, (file) => historyHere().end(id, sid, file));
+        return beforeHistoryCloses(endSession(id, sid));
       },
     });
   }
 
+  async function endSession(id: string, sid: string): Promise<void> {
+    try {
+      await withMoment(id, (file) => historyHere().end(id, sid, file));
+    } catch (error) {
+      // The file is gone (an empty draft goes with its window), or became one
+      // no versions are kept of. The session ends all the same.
+      const code = error instanceof Error && "code" in error ? error.code : null;
+      if (code !== "ENOENT" && code !== "ENOTSUP") throw error;
+      await historyHere().end(id, sid, null);
+    }
+  }
+
   function checkpointById(id: string, opts?: CheckpointOptions) {
-    return withMoment(id, (file) => historyHere().checkpoint(file, opts?.label ?? null));
+    return beforeHistoryCloses(
+      withMoment(id, (file) => historyHere().checkpoint(file, opts?.label ?? null)),
+    );
   }
 
   async function labelVersionById(id: string, vid: number, label: string) {
@@ -1521,19 +1569,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return new Blob([bytes.slice()], { type });
   }
 
-  /** The file to be read a part at a time: a type is told from its first
-   *  bytes, whatever its size. */
+  /** A reader of parts of the file, which holds none of it. */
   async function openReadSource(path: string) {
     path = normalize(path);
-    const readRange = ops.readRange?.bind(ops);
-    if (!readRange) return readBlob(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     return {
       size: info.size,
-      read: (at: number, count: number) => readRange(path, at, count),
+      read: (offset: number, length: number) => ops.readAt(path, offset, length),
       close: () => Promise.resolve(),
     };
+  }
+
+  /** Whether the file at `path` is a neighbor's, or a link on the way leads to
+   *  one: reading it sends it over YoreNet. */
+  async function onNeighbor(path: string): Promise<boolean> {
+    const shared = options.neighbors?.();
+    if (!shared) return false;
+    const inShared = (at: string) => at === shared || at.startsWith(`${shared}/`);
+    // By name first: following a neighbor's path would ask the neighbor.
+    if (inShared(path)) return true;
+    const real = await ops.realPath?.(path).catch(() => null);
+    return !!real && inShared(real);
   }
 
   async function readText(path: string): Promise<string> {
@@ -2178,9 +2235,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    ...(ops.readRange ? { readRange: ops.readRange.bind(ops) } : {}),
     ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     openReadSource,
+    // A folder's icons are drawn without its files where those are a
+    // neighbor's: their names say what they are.
+    readHead: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
+    thumbnail: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);

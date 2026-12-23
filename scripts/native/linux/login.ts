@@ -282,6 +282,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             }
           },
           pump() {},
+          flush() {},
           take(event) {
             if (strangers?.take(event)) return true;
             const { values } = event;
@@ -291,7 +292,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             return false;
           },
           typing: () => false,
-          key(evdev, down, _repeat, route) {
+          key({ evdev, down }, route) {
             if (down) held.add(evdev);
             else held.delete(evdev);
             if (down && evdev === BACKSPACE && holds(CTRL) && holds(ALT)) end("text");

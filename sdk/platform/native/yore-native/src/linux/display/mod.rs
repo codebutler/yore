@@ -1,8 +1,8 @@
 //! The display itself, when the desktop is not a window of another session:
 //! the seat (libseat), the GPU and its screens (DRM/KMS, GBM), and the seat's
-//! devices (libinput), all on one event loop. `host.rs` asks this instead of
-//! SDL for the desktop window's GL context, geometry, input and presentation;
-//! the ABI and its events stay the same.
+//! devices (libinput, which `devices.rs` reads), all on one event loop.
+//! `host.rs` asks this instead of SDL for the desktop window's GL context,
+//! geometry, input and presentation; the ABI and its events stay the same.
 //!
 //! The desktop draws one picture over every screen, at the sharpest one's
 //! scale. Each screen shows its part of it, and the next frame waits until
@@ -10,10 +10,11 @@
 
 mod devices;
 mod egl;
-mod held;
+pub(super) mod heard;
 mod input;
 mod layout;
 mod pointer;
+mod pointing;
 mod scancodes;
 mod screen;
 mod strangers;
@@ -30,25 +31,22 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, NodeType};
-use smithay::backend::libinput::LibinputSessionInterface;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SeatEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
 use smithay::input::keyboard::xkb;
-use smithay::reexports::calloop::generic::Generic;
-use smithay::reexports::calloop::{EventLoop, Interest, Mode as Trigger, PostAction};
+use smithay::reexports::calloop::EventLoop;
+use smithay::reexports::calloop::channel::Event as Asked;
 use smithay::reexports::drm::control::{Device as ControlDevice, Mode as DrmMode, connector, crtc};
 use smithay::reexports::gbm::{AsRaw, Device as GbmDevice};
-use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::utils::DeviceFd;
 
 use crate::skia::bridge::*;
 
+use self::devices::Devices;
 use self::egl::Egl;
-use self::held::HeldKey;
-pub(super) use self::input::XKB_OFFSET;
-use self::input::{Asked, Input};
+use self::input::{Asks, Input};
 use self::layout::{
     Choice, Choices, MAX_SCALE, MIN_SCALE, Panel, Place, arrange, default_scale, extent,
     named_scale,
@@ -61,6 +59,7 @@ pub use self::turn::Turn;
 use super::gl::Output;
 use super::host::{Event, now_ms};
 use super::keyboard::Setup;
+use super::keys;
 
 pub use self::egl::proc_address;
 
@@ -97,7 +96,7 @@ struct Found(Vec<(connector::Handle, Vec<DrmMode>)>, Choices);
 
 struct State {
     session: LibSeatSession,
-    devices: Libinput,
+    devices: Devices,
     gpu: Gpu,
     /// Connected screens the user turned off, or no CRTC is left for.
     dark: Vec<Monitor>,
@@ -110,7 +109,6 @@ struct State {
     /// When the connectors were last asked what is on them.
     asked: Option<Instant>,
     input: Input,
-    held: Rc<HeldKey>,
     events: Vec<Event>,
     cursor: Option<Cursor>,
     cursor_revision: u32,
@@ -126,8 +124,6 @@ struct State {
     context: *mut c_void,
     /// The seat is this session's.
     active: bool,
-    /// Its devices could not be opened again when it came back.
-    deaf: bool,
     /// The screens are off to save power.
     asleep: bool,
     geometry: Geometry,
@@ -192,18 +188,16 @@ impl Display {
             })
             .map_err(text)?;
 
-        let mut devices = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
-        devices
-            .udev_assign_seat(&name)
-            .map_err(|()| "the seat's devices could not be opened".to_string())?;
+        let (devices, heard, asked) = Devices::open(&mut session, keys::shared())?;
         handle
-            .insert_source(
-                Generic::new(devices.clone(), Interest::READ, Trigger::Level),
-                |_, _, state| {
-                    state.hear();
-                    Ok(PostAction::Continue)
-                },
-            )
+            .insert_source(heard, |_, (), state| state.hear())
+            .map_err(text)?;
+        handle
+            .insert_source(asked, |ask, (), state| {
+                if let Asked::Msg(ask) = ask {
+                    ask.answer(&mut state.session);
+                }
+            })
             .map_err(text)?;
 
         let gpu_id = drm.device_id();
@@ -220,25 +214,8 @@ impl Display {
             )
             .map_err(text)?;
 
-        let held = Rc::new(HeldKey::new().map_err(text)?);
-        handle
-            .insert_source(
-                Generic::new(held.clone(), Interest::READ, Trigger::Level),
-                |_, held, state| {
-                    // The key may have been let go, and another pressed, while
-                    // this turn was waited for.
-                    state.hear();
-                    if held.is_due() {
-                        state.input.repeat(now_ms(), &mut state.events);
-                    }
-                    Ok(PostAction::Continue)
-                },
-            )
-            .map_err(text)?;
-
         let mut state = State {
             active: session.is_active(),
-            deaf: false,
             session,
             devices,
             gpu: Gpu {
@@ -254,7 +231,6 @@ impl Display {
             found: None,
             asked: None,
             input: Input::new()?,
-            held,
             events: Vec::new(),
             cursor: None,
             cursor_revision: 0,
@@ -321,27 +297,20 @@ impl State {
     }
 
     fn hear(&mut self) {
-        if let Err(error) = self.devices.dispatch() {
-            eprintln!("[display] input: {error}");
-            return;
-        }
         let places = self.places();
         let touched = self.touched();
-        let time = now_ms();
         let mut moved = false;
-        while let Some(device) = self.devices.next() {
+        for heard in self.devices.take() {
             match self
                 .input
-                .take(device, &places, touched.as_ref(), time, &mut self.events)
+                .take(&heard, &places, touched.as_ref(), &mut self.events)
             {
-                Some(Asked::Terminal(number)) => {
+                Some(Asks::Terminal(number)) => {
                     if let Err(error) = self.session.change_vt(number) {
                         eprintln!("[display] terminal {number}: {error}");
                     }
                 }
-                Some(Asked::Repeat) => self.held.down(),
-                Some(Asked::Still) => self.held.up(),
-                Some(Asked::Pointer) => moved = true,
+                Some(Asks::Pointer) => moved = true,
                 None => {}
             }
         }
@@ -354,7 +323,7 @@ impl State {
     /// back.
     fn pause(&mut self) {
         self.active = false;
-        self.held.up();
+        self.hear();
         self.input.release(now_ms(), &mut self.events);
         self.devices.suspend();
         self.gpu.drm.pause();
@@ -366,7 +335,7 @@ impl State {
             eprintln!("[display] {error}");
         }
         self.active = true;
-        self.listen();
+        self.devices.resume();
         self.asleep = false;
         for screen in &mut self.gpu.screens {
             screen.reset();
@@ -375,15 +344,6 @@ impl State {
         self.scan(true);
         self.revision += 1;
         self.events.push(event(11.0));
-    }
-
-    /// Opens the seat's devices again.
-    fn listen(&mut self) {
-        let deaf = self.devices.resume().is_err();
-        if deaf && !self.deaf {
-            eprintln!("[display] the seat's devices could not be opened again");
-        }
-        self.deaf = deaf;
     }
 
     /// The kernel says that something about the screens changed: which are
@@ -807,7 +767,7 @@ pub fn set_keyboard(setup: &Setup, keymap: &xkb::Keymap) -> bool {
     with(|display| {
         let state = &mut display.state;
         state.input.set_keymap(keymap.clone(), setup.active);
-        state.held.pace(setup.delay, setup.rate);
+        state.devices.pace(setup.delay, setup.rate);
     })
     .is_some()
 }
@@ -1074,21 +1034,23 @@ pub extern "C" fn ys_display_pointer() -> c_int {
 }
 
 /// Whether the seat's devices are heard: 0 when they could not be opened again
-/// after another session had them, which this tries once more.
+/// after another session had them, which this tries once more. Their thread
+/// does it: how that went is said the next time.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_display_hears() -> c_int {
     main_boundary(-1, || {
         required(|display| {
-            let state = &mut display.state;
-            if state.active && state.deaf {
-                state.listen();
+            let state = &display.state;
+            let deaf = state.active && state.devices.is_deaf();
+            if deaf {
+                state.devices.resume();
             }
-            Ok(c_int::from(!(state.active && state.deaf)))
+            Ok(c_int::from(!deaf))
         })
     })
 }
 
-/// Sets how mice and touchpads behave, from `devices::Setup` as JSON.
+/// Sets how mice and touchpads behave, from `pointing::Setup` as JSON.
 ///
 /// # Safety
 /// `json` must be valid for `bytes`.
@@ -1099,7 +1061,7 @@ pub unsafe extern "C" fn ys_display_devices(json: *const u8, bytes: usize) -> c_
         let setup = serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
             .map_err(text)?;
         required(|display| {
-            display.state.input.devices.set(setup);
+            display.state.devices.behave(setup);
             Ok(1)
         })
     })
@@ -1118,10 +1080,7 @@ pub unsafe extern "C" fn ys_display_let_in(json: *const u8, bytes: usize) -> c_i
         let list = serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
             .map_err(text)?;
         required(|display| {
-            let state = &mut display.state;
-            if state.input.let_in(list, now_ms(), &mut state.events) {
-                state.held.up();
-            }
+            display.state.devices.let_in(list);
             Ok(1)
         })
     })

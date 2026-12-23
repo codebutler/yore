@@ -30,10 +30,10 @@ import { busNotices } from "./notices.ts";
 import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
-import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -379,7 +379,7 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindServiceStorageHost", () =>
       bindServiceStorageHost({
         transaction(...args) {
-          mkdirSync(options.records, { recursive: true });
+          privateFolder(options.records);
           return (storage ??= createNativeServiceStorage(options.records)).transaction(...args);
         },
       }),
@@ -470,7 +470,7 @@ export function linuxAppRoot(
       seeThroughPopups: true,
       inputWakes: true,
       print: printFrom,
-      // The compositor does not say when a window is covered or minimized:
+      // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },
       filePanels: () => {

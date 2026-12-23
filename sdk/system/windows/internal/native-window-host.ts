@@ -1016,10 +1016,18 @@ export function createNativeWindowHost(
           windowSystem(win).applyFrameState({ maximized: true });
         return;
       case 32:
+        windowSystem(win).outOfSight(false);
         render.exposed(win);
         return;
       case 40:
+        windowSystem(win).outOfSight(false);
         render.awaited(win);
+        return;
+      case 41:
+        // Minimized by the desktop, or on another virtual one: a Wayland
+        // window is told only that nobody can see it.
+        trace(win, "os out of sight");
+        windowSystem(win).outOfSight(true);
         return;
       case 33:
       case 34:

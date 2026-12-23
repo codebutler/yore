@@ -37,6 +37,7 @@ import { createAppearancePreferences } from "../../../../sdk/system/appearance/i
 import { createRealFileSystem } from "../../../../sdk/system/files/internal/real-file-system.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 import { createAppDispatcher } from "../../../../sdk/system/scripting/internal/app-dispatch.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -78,6 +79,7 @@ function recordedOps(root: string, home: string) {
     stat: at(ops.stat.bind(ops)),
     list: at(ops.list.bind(ops)),
     read: at(ops.read.bind(ops)),
+    readAt: at(ops.readAt.bind(ops)),
     write: at(ops.write.bind(ops)),
     append: at(ops.append.bind(ops)),
     mkdir: at(ops.mkdir.bind(ops)),
@@ -219,7 +221,14 @@ try {
     platform: testHostPlatform().platform,
     onSuspend: () => () => {},
     preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-    bindings: await loadBindings(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)),
+    // As the Bun build gives them: with its native library.
+    bindings: (
+      await loadBindings(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
+    ).map(
+      (bind): SingleAppBinding =>
+        (host) =>
+          bind({ ...host, ffiLibrary: join(root, "libyore-skia.dylib") }),
+    ),
     clipboard: {
       readText: () => Promise.resolve(null),
       writeText: () => Promise.resolve(false),

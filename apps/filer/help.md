@@ -36,6 +36,15 @@ its folder says so and offers the one thing to do next:
 | … needs you to sign in (Sign In…) | It asked for a name and password               |
 | … could not be reached (Try Again) | It did not answer; the reason is shown below |
 | … is not sharing anything        | Connected, but it offers no volumes            |
+| …: Needs a newer Yore            | Its Yore cannot prove yet whose computer it is |
+| …: Unverified                    | It did not prove whose computer it is          |
+
+A YoreNet peer proves whose computer it is before Filer opens it, so that a
+name in this list is not enough to pass for a friend's computer. One that has
+not is listed with the start of its key behind its name, and nothing is sent to
+it. If it **needs a newer Yore**, update it there, or reload Yore if it runs in a
+browser, and press **Try Again** here. If it stays **Unverified**, ask the person
+whose computer it is meant to be before you trust it.
 
 ### Signing in
 
@@ -57,6 +66,13 @@ folders). A volume you can open is **mounted**; one that is not is drawn
 dimmed, and opening it mounts it (asking for its own password if it has one).
 A volume with a lock can be read but not changed. On a YoreNet peer you can
 add new files directly inside a shared folder; the peer keeps what it has.
+
+Pictures, movies, PDFs and notes on a YoreNet peer show a small picture of
+their content, as your own files do. The peer makes it and sends only that:
+Yore never downloads a whole file to draw its icon. A peer with an older Yore,
+and the other kinds of computers, send none, and their files keep their plain
+icons. Your computer does the same for the files you share, and only for
+those.
 
 A mounted volume also appears in the sidebar beside your other volumes.
 That row is a shortcut to the same place under Neighbors, not a copy.

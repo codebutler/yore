@@ -1225,10 +1225,15 @@ export class AppleTalkNeighbors implements ClientRole {
         if (end <= at) throw new YoreError("The Mac stopped taking the file.", "EIO");
         at = end;
       }
-      await session.forkFlush(fork).catch(() => {});
-    } finally {
+      // A Mac may say only now that it had no room.
+      await session.forkFlush(fork).catch((error: unknown) => {
+        if (!isStatus(error, AFP_ERR.callNotSupported)) throw error;
+      });
+    } catch (error) {
       await session.forkClose(fork).catch(() => {});
+      throw error;
     }
+    await session.forkClose(fork);
   }
 
   async write(id: string, remote: string, record: object): Promise<NeighborRecord> {

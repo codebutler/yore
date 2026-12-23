@@ -87,3 +87,19 @@ test("peer hangup removes the session from the table", async () => {
   a._hangup();
   expect(sessionCount()).toBe(0);
 });
+
+test("a session whose other side went while it was opened is ended, not listed", async () => {
+  let killed = 0;
+  setSessionFactoryForTests(() =>
+    fixturePromise(() => ({ write() {}, onData() {}, resize() {}, kill: () => killed++ })),
+  );
+  const gone: ByteSurface = {
+    ...fakeSurface(),
+    onClose(cb) {
+      cb();
+    },
+  };
+  await acceptConnection({ surface: gone, transport: "p2p" });
+  expect(killed).toBe(1);
+  expect(sessionCount()).toBe(0);
+});

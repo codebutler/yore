@@ -10,6 +10,7 @@ import {
 } from "../system/clipboard.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import {
   type HostCaps,
   type RemoteAudioFrame,
@@ -204,7 +205,11 @@ export class RemoteDesktopSurface extends Widget {
         this.#releaseDirectory = release;
         this.#stopHosts = directory.onHosts((hosts) => {
           const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
-          if (host) this.#connectHost(directory, host);
+          if (!host) return;
+          if (!host.unproven) this.#connectHost(directory, host);
+          // It may prove its key yet: an update, or a reload.
+          else if (!this.#connection && !this.#connecting)
+            this.#reportStatus(UNPROVEN[host.unproven].reason);
         });
         return undefined;
       })

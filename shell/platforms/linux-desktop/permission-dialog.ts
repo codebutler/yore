@@ -8,6 +8,7 @@ import {
   Input,
   Text,
 } from "../../../sdk/gui/toolkit.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import type {
   PermissionPrompt,
   PermissionRequest,
@@ -41,7 +42,7 @@ export function permissionPrompt(request: PermissionRequest): PermissionPrompt {
         initialFocus: answer,
         signal: ended.signal,
       });
-      return (await dialog.result()) ? answer.getValue() : null;
+      return (await dialog.result().finally(keepOutOfDumps())) ? answer.getValue() : null;
     },
     close() {
       ended.abort();

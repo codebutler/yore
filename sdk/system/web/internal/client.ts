@@ -13,7 +13,9 @@ import {
   dialRendezvous,
   getVerifiedRendezvousPeer,
   onRendezvousResponse,
+  whyNotProven,
   stopRendezvousClients,
+  type ResponseListener,
   type VerifiedRendezvousTarget,
 } from "./rendezvous.ts";
 import { serveLocal } from "./host.ts";
@@ -36,10 +38,15 @@ import { signPost } from "../post-signature.ts";
 
 const INFO_TTL_MS = 5000;
 
-// reqId → { resolve, timer }
+// By reqId.
 const pending = new Map<
   string,
-  { resolve: (v: WebResp) => void; timer: ReturnType<typeof setTimeout> }
+  {
+    /** The key of the site asked, the only one that answers, or this computer. */
+    from: string | typeof SELF;
+    resolve: (v: WebResp) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
 >();
 // pubkey → { data, ts }
 const infoCache = new Map<string, { data: WebInfoData; ts: number }>();
@@ -51,7 +58,7 @@ let offRendezvousResp: (() => void) | null = null;
 export interface RendezvousResolverOverride {
   getVerified(pubkey: string): VerifiedRendezvousTarget | null;
   dial(pubkey: string): Promise<VerifiedRendezvousTarget | null>;
-  onResponse?(fn: (payload: unknown) => void): () => void;
+  onResponse?(fn: ResponseListener): () => void;
 }
 let rendezvousOverride: RendezvousResolverOverride | null = null;
 
@@ -60,10 +67,10 @@ export function setRendezvousResolverForTests(override: RendezvousResolverOverri
   rendezvousOverride = override;
 }
 
-function handleIncomingResp(payload: unknown): void {
+function handleIncomingResp(payload: unknown, from: string | typeof SELF): void {
   if (!isWebRespPayload(payload)) return;
   const entry = pending.get(payload.reqId);
-  if (!entry) return;
+  if (entry?.from !== from) return;
   clearTimeout(entry.timer);
   pending.delete(payload.reqId);
   entry.resolve(payload);
@@ -106,7 +113,10 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (actions) {
-    actions.recvResp(handleIncomingResp);
+    // Only this computer's own requests go this way.
+    actions.recvResp((payload, peerId) => {
+      if (peerId === SELF) handleIncomingResp(payload, SELF);
+    });
   }
   offRendezvousResp = rendezvousOverride?.onResponse
     ? rendezvousOverride.onResponse(handleIncomingResp)
@@ -133,7 +143,7 @@ export function evictForPubkey(pubkey: string) {
 
 /**
  * Map an app pubkey to a Trystero send target (synchronous fast path).
- * Returns SELF for our own key, the peer that signed for the key in the key's
+ * Returns SELF for our own key, the peer that has proven the key in the key's
  * own room (M8.3), or null if not yet connected. The discovery lobby only lists
  * sites: nothing is sent to a peer because of what it announced there.
  */
@@ -200,14 +210,18 @@ async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   }
 
   const channel = await resolvePeerChannel(pubkey);
-  if (!channel) return { ok: false, error: "EOFFLINE" };
+  if (!channel) {
+    const why = rendezvousOverride ? null : whyNotProven(pubkey);
+    return { ok: false, error: why ? { old: "EOLD", failed: "EUNPROVEN" }[why] : "EOFFLINE" };
+  }
 
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
-    pending.set(reqId, { resolve, timer });
+    const from = channel.target === SELF ? SELF : pubkey.trim().toLowerCase();
+    pending.set(reqId, { from, resolve, timer });
     try {
       channel.actions.sendReq(req, channel.target);
     } catch {

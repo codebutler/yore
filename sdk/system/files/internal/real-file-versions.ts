@@ -30,6 +30,9 @@ export interface VersionedFiles {
     file: Pick<VersionedFile, "id" | "path" | "device">,
     lists?: FolderLists,
   ): Promise<Whereabouts>;
+  /** Whether the file is, or may be, at a path known for it. Fails when it
+   *  cannot be looked at. */
+  mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;
@@ -156,16 +159,47 @@ export interface RealFileVersions {
 let current: RealFileVersions | null = null;
 let attached: { readonly files: VersionedFiles; readonly history: RealFileHistory } | null = null;
 
+/** What was asked of the history and has not come to it yet: a session that
+ *  ends as its window closes looks for its file first. */
+const asking = new Set<Promise<unknown>>();
+/** How long the end of the program waits for that. */
+const ASKING_WAIT_MS = 5000;
+
+/** `work`, which the history is not closed before. */
+export function beforeHistoryCloses<T>(work: Promise<T>): Promise<T> {
+  asking.add(work);
+  const done = () => asking.delete(work);
+  work.then(done, done);
+  return work;
+}
+
+/** Nothing is asked any more, nor by whoever waited for an answer. */
+async function allAsked(): Promise<void> {
+  const until = performance.now() + ASKING_WAIT_MS;
+  do {
+    const enough = Math.max(0, until - performance.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled(asking),
+      new Promise((resolve) => (timer = setTimeout(resolve, enough))),
+    ]);
+    clearTimeout(timer);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } while (asking.size > 0 && performance.now() < until);
+}
+
 export function bindRealFileVersions(versions: RealFileVersions): () => Promise<void> {
   if (current) throw new Error("The versions of real files are already bound");
   current = versions;
   let released: Promise<void> | null = null;
   return () =>
-    (released ??= versions.dispose().finally(() => {
-      if (current !== versions) return;
-      current = null;
-      attached = null;
-    }));
+    (released ??= allAsked()
+      .then(() => versions.dispose())
+      .finally(() => {
+        if (current !== versions) return;
+        current = null;
+        attached = null;
+      }));
 }
 
 /** The history of `files`, or null where a host keeps none. */

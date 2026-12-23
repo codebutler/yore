@@ -6,7 +6,7 @@ use std::io::{ErrorKind, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 
 use smithay::reexports::rustix::cmsg_space;
 use smithay::reexports::rustix::net::{
@@ -14,7 +14,7 @@ use smithay::reexports::rustix::net::{
     SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
 };
 
-use super::super::Server;
+use super::super::{Keys, Server};
 
 pub fn server() -> Server {
     static FOLDER: Once = Once::new();
@@ -24,7 +24,7 @@ pub fn server() -> Server {
         // Safety: no test reads it before a server of its own is made here.
         unsafe { std::env::set_var("XDG_RUNTIME_DIR", folder) };
     });
-    Server::start(std::ptr::null_mut(), (800, 600), 1.0)
+    Server::start(std::ptr::null_mut(), (800, 600), 1.0, Arc::new(Keys::new()))
         .unwrap()
         .0
 }
@@ -151,7 +151,7 @@ impl Wire {
         self.listen();
     }
 
-    fn listen(&mut self) {
+    pub fn listen(&mut self) {
         loop {
             let mut bytes = [0; 65536];
             let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(28))];
@@ -191,7 +191,13 @@ impl Wire {
     }
 
     pub fn bind(&mut self, interface: &str) -> u32 {
+        self.bind_at(interface, u32::MAX)
+    }
+
+    /// As a program that knows `newest` of it and no more.
+    pub fn bind_at(&mut self, interface: &str, newest: u32) -> u32 {
         let (name, version) = self.globals[interface];
+        let version = version.min(newest);
         let id = self.id();
         self.say(
             REGISTRY,

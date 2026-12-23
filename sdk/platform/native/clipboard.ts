@@ -15,7 +15,15 @@ export type NativeClipboardWindow = Pick<
   | "readClipboardImage"
   | "writeClipboardImage"
 > &
-  Partial<Pick<NativeSkiaWindow, "writeClipboardRich">>;
+  Partial<
+    Pick<
+      NativeSkiaWindow,
+      | "writeClipboardRich"
+      | "writeClipboardSecret"
+      | "forgetClipboardSecret"
+      | "clipboardHoldsSecret"
+    >
+  >;
 
 /** `read()`'s answer as a promise; a throw rejects it. */
 function answer<T>(read: () => T): Promise<T> {
@@ -71,5 +79,8 @@ export function nativeClipboardHost(window: () => NativeClipboardWindow | null):
         if (data.text !== undefined) return os.writeClipboardText(data.text);
         return false;
       }),
+    writeSecret: (text) => answer(() => window()?.writeClipboardSecret?.(text) ?? false),
+    forgetSecret: () => answer(() => window()?.forgetClipboardSecret?.()),
+    holdsSecret: () => answer(() => window()?.clipboardHoldsSecret?.() ?? false),
   };
 }

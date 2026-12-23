@@ -10,7 +10,9 @@ import { manifest as settingsKeyboard } from "./settings-keyboard/manifest.ts";
 import { manifest as settingsMouse } from "./settings-mouse/manifest.ts";
 import { manifest as settingsNotifications } from "./settings-notifications/manifest.ts";
 import { manifest as settingsPower } from "./settings-power/manifest.ts";
+import { manifest as settingsSecrets } from "./settings-secrets/manifest.ts";
 import { manifest as settingsSound } from "./settings-sound/manifest.ts";
+import { manifest as softwareUpdate } from "./software-update/manifest.ts";
 import { manifest as wallpaper } from "./wallpaper/manifest.ts";
 
 export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
@@ -23,6 +25,8 @@ export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   "settings-mouse": settingsMouse,
   "settings-notifications": settingsNotifications,
   "settings-power": settingsPower,
+  "settings-secrets": settingsSecrets,
   "settings-sound": settingsSound,
+  "software-update": softwareUpdate,
   wallpaper,
 };

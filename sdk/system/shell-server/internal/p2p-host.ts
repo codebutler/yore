@@ -6,7 +6,8 @@ import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 import { askPeer } from "../../yorenet/internal/peer-request.ts";
 import { access } from "./access.ts";
-import { getActions } from "./lobby.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
+import { getActions, isProven, provenKey } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import { hostLive, onOffer } from "./p2p-wire.ts";
@@ -133,6 +134,15 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     await reject("EBADOFFER");
     return;
   }
+  // Signed by the key's owner is not sent by it: that is what the proof says.
+  if (peerId !== SELF) {
+    const proven = await provenKey(peerId);
+    if (!("key" in proven) || proven.key !== payload.pubkey) {
+      dbg("offer reject", peerId, "not proven");
+      await reject(UNPROVEN["why" in proven ? proven.why : "failed"].toCaller);
+      return;
+    }
+  }
   const now = Date.now();
   for (const [key, expires] of seenOffers) if (expires < now) seenOffers.delete(key);
   const seen = `${from}:${payload.reqId}`;
@@ -161,6 +171,9 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     await reject("EDENIED");
     return;
   }
+
+  // The person may have thought about it for long.
+  if (peerId !== SELF && !isProven(peerId, payload.pubkey)) return;
 
   const sid = newSessionId();
   try {
@@ -211,6 +224,7 @@ async function acceptP2pSession(opts: {
 
   hostLive.set(opts.sid, {
     peerId: opts.peerId,
+    pubkey: opts.pubkey,
     push(b) {
       if (!closed) onData?.(b);
     },
@@ -226,9 +240,11 @@ async function acceptP2pSession(opts: {
     },
     onClose(cb) {
       onClose = cb;
+      // The caller went while its shell was being opened.
+      if (closed) cb();
     },
     write(bytes) {
-      if (closed) return;
+      if (closed || !isProven(opts.peerId, opts.pubkey)) return;
       actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
     },
     close() {
@@ -258,4 +274,5 @@ async function acceptP2pSession(opts: {
       });
     },
   });
+  if (!hostLive.has(opts.sid)) throw new Error("the shell ended while it was opened");
 }

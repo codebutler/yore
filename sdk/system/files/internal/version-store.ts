@@ -22,6 +22,8 @@ export interface VersionedFile {
   readonly letGoAt: number | null;
   /** When it was first found to be deleted for certain, or null. */
   readonly goneAt: number | null;
+  /** The days since then on which Yore ran. */
+  readonly goneDays: number;
 }
 
 /** One transaction. Every answer is there at once: nothing is waited for
@@ -33,9 +35,12 @@ export interface VersionTransaction extends LedgerStore {
   file(id: string): VersionedFile | null;
   files(): VersionedFile[];
   filesAt(path: string): VersionedFile[];
-  putFile(file: Omit<VersionedFile, "letGoAt" | "goneAt">): void;
+  /** The file is there, as `file` says: it is not gone. */
+  putFile(file: Omit<VersionedFile, "letGoAt" | "goneAt" | "goneDays">): void;
   setPath(id: string, path: string): void;
   setGone(id: string, at: number | null): void;
+  /** Yore runs on the day of `now`. */
+  ranOn(now: number): void;
   /** The files at `from`, and in it, are at `to` now. */
   movePaths(from: string, to: string): void;
   /** Forgets files, with their versions; whether any was known. */

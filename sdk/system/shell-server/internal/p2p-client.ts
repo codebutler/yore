@@ -10,8 +10,11 @@ import {
   getActions,
   findPeerByPubkey,
   getRoster,
+  getUnproven,
+  isProven,
   isStarted,
 } from "./lobby.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { clientLive, onDecide } from "./p2p-wire.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
 import { verifyDecision } from "./auth.ts";
@@ -50,6 +53,10 @@ function ensureDecideWire() {
     void verifyDecision(message, from, self, wait.pubkey, wait.reqId).then((valid) => {
       if (!valid || from !== wait.peerId || pending.get(message.reqId) !== wait) {
         if (valid && from !== wait.peerId) dbg("decide reject", from, "unexpected transport peer");
+        return;
+      }
+      if (transportPeerId !== SELF && !isProven(from, wait.pubkey)) {
+        dbg("decide reject", from, "not proven to be the host");
         return;
       }
       clearTimeout(wait.timer);
@@ -112,6 +119,9 @@ export async function openRemoteSession(opts: {
   }
   dbg("peer resolved:", peerId ?? "(none)");
   if (!peerId) {
+    const unproven = getUnproven().find((rec) => rec.pubkey === pubkey);
+    if (unproven)
+      throw new Error(`remote: ${unproven.hostname}: ${UNPROVEN[unproven.standing].reason}`);
     const names = getRoster()
       .map((r) => r.hostname)
       .join(", ");
@@ -158,23 +168,27 @@ export async function openRemoteSession(opts: {
   }
   dbg("session open, sid:", decide.sid);
 
-  return attachClientSession(decide.sid, peerId);
+  return attachClientSession(decide.sid, peerId, pubkey);
 }
 
-function attachClientSession(sid: string, peerId: string): ShellSession {
+function attachClientSession(sid: string, peerId: string, pubkey: string): ShellSession {
   const actions = getActions();
   if (!actions) throw new Error("remote: lobby stopped before session opened");
+  if (!isProven(peerId, pubkey))
+    throw new Error("remote: the connection to that computer has ended");
   let onDataCb: ((b: Uint8Array) => void) | null = null;
   let closed = false;
 
-  const hangupLocal = () => {
+  const hangupLocal = (why?: string) => {
     if (closed) return;
+    if (why) onDataCb?.(new TextEncoder().encode(`\r\n${why}\r\n`));
     closed = true;
     clientLive.delete(sid);
   };
 
   clientLive.set(sid, {
     peerId,
+    pubkey,
     push(b) {
       onDataCb?.(b);
     },
@@ -183,7 +197,7 @@ function attachClientSession(sid: string, peerId: string): ShellSession {
 
   return {
     write(bytes) {
-      if (closed) return;
+      if (closed || !isProven(peerId, pubkey)) return;
       actions.sendData(bytes, peerId, { v: PROTOCOL_VERSION, sid });
     },
     onData(cb) {
@@ -208,4 +222,14 @@ function attachClientSession(sid: string, peerId: string): ShellSession {
 /** Serving peers currently announcing (for pickers / menus). */
 export function listRemoteShells() {
   return getRoster();
+}
+
+/** Those that have not proven the key they announce, and what is said of them:
+ *  connecting to one fails with the reason. */
+export function listUnprovenShells(): { hostname: string; pubkey: string; unproven: string }[] {
+  return getUnproven().map(({ hostname, pubkey, standing }) => ({
+    hostname,
+    pubkey,
+    unproven: UNPROVEN[standing].label,
+  }));
 }

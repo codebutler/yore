@@ -18,7 +18,7 @@ import {
   type FSWatcher,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   desktopEntryText,
   launchCommands,
@@ -369,7 +369,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   const registered = new Map<string, string>();
   /** The programs started from here, by process. */
   const started = new Map<number, ClientIdentity>();
-  const watches: FSWatcher[] = [];
+  const watches = new Map<string, FSWatcher>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
@@ -614,19 +614,38 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     // A home that cannot be written: nothing will come there.
   }
   scan();
-  for (const root of roots)
+  const rescan = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!disposed) scan();
+    }, RESCAN_MS);
+  };
+  /** The nearest folder there is to `root`: itself, or one it would be in. */
+  const nearest = (root: string) => {
+    let at = root;
+    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    return at;
+  };
+  /** Hears of what comes to `root`, or while there is no such folder (Flatpak
+   *  makes its own with the first program) of what comes where it would be. */
+  const follow = (root: string) => {
+    const at = nearest(root);
+    const closer = () => {
+      if (at === root || nearest(root) === at) return;
+      watches.get(root)?.close();
+      follow(root);
+      if (nearest(root) === root) rescan();
+    };
     try {
-      watches.push(
-        watch(root, () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            if (!disposed) scan();
-          }, RESCAN_MS);
-        }),
-      );
+      watches.set(root, watch(at, at === root ? rescan : closer));
     } catch {
-      // No such folder: nothing to hear from.
+      // A folder that may not be read: nothing to hear from.
+      return;
     }
+    // It may have come while it was looked for.
+    closer();
+  };
+  for (const root of roots) follow(root);
 
   return {
     menu() {
@@ -712,7 +731,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     dispose() {
       disposed = true;
       clearTimeout(timer);
-      for (const each of watches) each.close();
+      for (const each of watches.values()) each.close();
       for (const id of registered.keys()) options.unregister(id);
       registered.clear();
     },

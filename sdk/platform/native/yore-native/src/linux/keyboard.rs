@@ -8,7 +8,7 @@ use std::ffi::{c_int, c_uint};
 use serde::Deserialize;
 use smithay::input::keyboard::{XkbConfig, xkb};
 
-use super::{display, server};
+use super::{display, keys, server};
 use crate::skia::bridge::{main_boundary, require};
 
 /// xkb's names (layouts and variants with commas between them) and how a held
@@ -69,7 +69,7 @@ const LETTERS: usize = 64;
 fn letters(keymap: &xkb::Keymap) -> [u8; LETTERS] {
     let mut out = [b' '; LETTERS];
     for key in 1..=88 {
-        let code = xkb::Keycode::new(key + display::XKB_OFFSET);
+        let code = xkb::Keycode::new(key + keys::XKB_OFFSET);
         let letter = (0..keymap.num_layouts_for_key(code)).find_map(|layout| {
             let symbol = keymap.key_get_syms_by_level(code, layout, 0).first()?;
             u8::try_from(xkb::keysym_to_utf32(*symbol))
@@ -107,6 +107,7 @@ pub unsafe extern "C" fn ys_keyboard_configure(
         let seat = display::set_keyboard(&setup, &keymap);
         let programs = server::set_keyboard(&setup)?;
         anywhere(seat || programs)?;
+        keys::shared().set_keymap(&keymap);
         let letters = letters(&keymap);
         unsafe { out.copy_from_nonoverlapping(letters.as_ptr(), LETTERS) };
         Ok(1)

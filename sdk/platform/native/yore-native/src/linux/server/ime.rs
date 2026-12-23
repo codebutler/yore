@@ -2,9 +2,16 @@
 //! that takes it say to each other passes through Smithay. The list of
 //! candidates is a surface of the first shown at the text cursor of the second.
 
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::reexports::wayland_server::{delegate_dispatch, delegate_global_dispatch};
 use smithay::utils::{Logical, Point, Rectangle, Size};
-use smithay::wayland::input_method::{InputMethodHandler, PopupSurface};
+use smithay::wayland::input_method::{
+    InputMethodHandler, InputMethodKeyboardUserData, InputMethodManagerGlobalData,
+    InputMethodManagerState, InputMethodPopupSurfaceUserData, PopupSurface,
+};
 
 use super::{Kind, Role, State, surfaces};
 
@@ -97,7 +104,12 @@ impl InputMethodHandler for State {
     }
 }
 
-smithay::delegate_input_method_manager!(State);
+// What `delegate_input_method_manager!` writes, less the input method itself
+// (`focus.rs`).
+delegate_global_dispatch!(State: [ZwpInputMethodManagerV2: InputMethodManagerGlobalData] => InputMethodManagerState);
+delegate_dispatch!(State: [ZwpInputMethodManagerV2: ()] => InputMethodManagerState);
+delegate_dispatch!(State: [ZwpInputMethodKeyboardGrabV2: InputMethodKeyboardUserData<State>] => InputMethodManagerState);
+delegate_dispatch!(State: [ZwpInputPopupSurfaceV2: InputMethodPopupSurfaceUserData] => InputMethodManagerState);
 
 #[cfg(test)]
 mod tests {

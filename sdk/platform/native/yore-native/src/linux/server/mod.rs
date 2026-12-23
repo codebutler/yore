@@ -17,6 +17,7 @@ mod contained;
 mod dialogs;
 mod dmabuf;
 mod drag;
+mod focus;
 mod foreign;
 mod guards;
 mod handlers;
@@ -31,7 +32,7 @@ mod tests;
 mod x11;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, RawFd};
@@ -40,7 +41,7 @@ use std::ptr;
 use std::rc::Weak;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
@@ -52,9 +53,11 @@ use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, LoopHandle, Mode as Trigger, PostAction};
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State as WindowState;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
 use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, GlobalId, ObjectId,
 };
+use smithay::reexports::wayland_server::protocol::wl_keyboard::WlKeyboard;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{
     Client as WaylandClient, Display, DisplayHandle, Resource,
@@ -90,8 +93,12 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::skia::bridge::*;
 
 use super::gl::Picture;
+use super::host::now_ms;
 use super::keyboard::Setup;
+use super::keys::{self, By, Holder, Keys, REPEAT_DELAY, REPEAT_RATE};
+use super::late;
 use contained::Contained;
+use focus::Focus;
 use surfaces::Layer;
 
 /// What an event says (its first value). The rest of the values follow it:
@@ -186,6 +193,7 @@ mod command {
     pub const DISMISS_POPUPS: i32 = 12;
     pub const STATE: i32 = 13;
     pub const OUTPUT: i32 = 14;
+    /// The key `a` is held on, at `b`.
     pub const REPEAT: i32 = 15;
     pub const FLUSH: i32 = 16;
     pub const DROP: i32 = 17;
@@ -194,6 +202,7 @@ mod command {
     pub const COPY: i32 = 20;
     pub const WENT: i32 = 21;
     pub const HOLD: i32 = 22;
+    pub const LET_GO: i32 = 23;
 }
 
 struct Event {
@@ -282,7 +291,6 @@ pub struct State {
     display: DisplayHandle,
     #[allow(dead_code)]
     handle: LoopHandle<'static, State>,
-    started: Instant,
     /// Skia's context, told whenever GL state was changed beside it.
     skia: *mut c_void,
     events: VecDeque<Event>,
@@ -299,8 +307,10 @@ pub struct State {
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
-    /// Keys whose press went to a client, so its release must too.
-    pressed: HashSet<u32>,
+    /// Keys whose press went to a client, so its release must too, and whether
+    /// `Keys` keeps count of each: as it was when the key went down, whatever
+    /// the layout is by now.
+    pressed: HashMap<u32, bool>,
     /// The last key that went to a client.
     last_pressed: Option<u32>,
     /// A key that was not sent changed the modifiers: the program in front
@@ -313,6 +323,13 @@ pub struct State {
     output_global: GlobalId,
     seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
+    keys: Arc<Keys>,
+    /// Those of programs that leave the repeating to the desktop.
+    repeated: Vec<WlKeyboard>,
+    /// What the input method took the keyboard with.
+    method: Option<ZwpInputMethodKeyboardGrabV2>,
+    /// The last key it was given, and when.
+    asked: Option<(u32, u32)>,
     pointer: PointerHandle<State>,
     hold: pointer::Hold,
     drag: drag::Drag,
@@ -371,7 +388,12 @@ fn output_mode(width: i32, height: i32, scale: f64) -> (Mode, Scale) {
 }
 
 impl Server {
-    fn start(skia: *mut c_void, size: (i32, i32), scale: f64) -> Result<(Self, String), String> {
+    fn start(
+        skia: *mut c_void,
+        size: (i32, i32),
+        scale: f64,
+        keys: Arc<Keys>,
+    ) -> Result<(Self, String), String> {
         let events: EventLoop<'static, State> =
             EventLoop::try_new().map_err(|error| error.to_string())?;
         let handle = events.handle();
@@ -430,8 +452,11 @@ impl Server {
         let mut seat = seat_state.new_wl_seat(&dh, "seat0");
         let pointer = seat.add_pointer();
         let keyboard = seat
-            .add_keyboard(XkbConfig::default(), 400, 30)
+            .add_keyboard(XkbConfig::default(), REPEAT_DELAY, REPEAT_RATE)
             .map_err(|error| format!("no keyboard layout: {error}"))?;
+        if let Some(offered) = seat.global() {
+            focus::offer_repeats(&dh, offered)?;
+        }
 
         let primary_selection_state = PrimarySelectionState::new::<State>(&dh);
         ViewporterState::new::<State>(&dh);
@@ -455,7 +480,6 @@ impl Server {
         let pace = pace::Pace::start(&handle)?;
         let mut state = State {
             handle,
-            started: Instant::now(),
             skia,
             events: VecDeque::new(),
             shown: HashMap::new(),
@@ -466,7 +490,7 @@ impl Server {
             grabs: Vec::new(),
             active: None,
             input: VecDeque::new(),
-            pressed: HashSet::new(),
+            pressed: HashMap::new(),
             last_pressed: None,
             modifiers_unsent: false,
             cursor: None,
@@ -475,6 +499,10 @@ impl Server {
             output_global,
             seat,
             keyboard,
+            keys,
+            repeated: Vec::new(),
+            method: None,
+            asked: None,
             pointer,
             hold: pointer::Hold::default(),
             drag: drag::Drag::default(),
@@ -561,8 +589,10 @@ impl State {
         unsafe { yore_skia_gl_reset_state(self.skia) };
     }
 
+    /// CLOCK_MONOTONIC in milliseconds, as the devices' own times are: every
+    /// time a program is told is of one clock.
     fn time(&self) -> u32 {
-        self.started.elapsed().as_millis() as u32
+        now_ms() as u64 as u32
     }
 
     fn emit(&mut self, kind: Kind, id: u32, own: &[f64], text: &[u8]) {
@@ -645,7 +675,7 @@ impl State {
             .copied()
             .or(self.active)
             .and_then(|id| self.shown.get(&id))
-            .map(|shown| shown.surface.clone());
+            .map(|shown| Focus(shown.surface.clone()));
         let keyboard = self.keyboard.clone();
         if keyboard.current_focus() != surface {
             keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
@@ -725,13 +755,40 @@ impl State {
 
     /// Hands on what a virtual keyboard does. An input method is given every key
     /// first, and gives back by one what it has no use for: that is the user's
-    /// own input too, under the serials it goes on with.
-    fn typed_back(&mut self, evdev: u32, hand_on: impl FnOnce(&mut Self)) {
-        let focus = (self.pressed.contains(&evdev) || self.last_pressed == Some(evdev))
+    /// own input too, under the serials it goes on with, and the key is let go
+    /// when the user's is, however late the method says so.
+    fn typed_back(
+        &mut self,
+        client: &WaylandClient,
+        evdev: u32,
+        down: bool,
+        hand_on: impl FnOnce(&mut Self),
+    ) {
+        let keys = self.keys.clone();
+        // As it was when it went down: the layout may be another by now.
+        let counted = self.pressed.get(&evdev).copied();
+        let given_back = counted.unwrap_or_else(|| keys.repeats(evdev))
+            && self
+                .method()
+                .and_then(|method| method.client())
+                .is_some_and(|method| method == *client);
+        if given_back && !down {
+            keys.told().release_in_program(evdev, self.time());
+            return;
+        }
+        let focus = (self.pressed.contains_key(&evdev) || self.last_pressed == Some(evdev))
             .then(|| self.keyboard.current_focus())
-            .flatten();
+            .flatten()
+            .map(|focus| focus.0);
         let before = SERIAL_COUNTER.next_serial();
         hand_on(self);
+        if given_back && let Some((_, since)) = self.asked.take_if(|(asked, _)| *asked == evdev) {
+            late::say("given back by the input method", evdev, since, self.time());
+        }
+        if given_back && let Some(focus) = self.keyboard.current_focus() {
+            let holder = Holder::Program(self.keyboards(&focus.0));
+            keys.told().pressed(evdev, holder, By::Method, self.time());
+        }
         let after = SERIAL_COUNTER.next_serial();
         // One for each keyboard its program has.
         let mut serial = u32::from(before).wrapping_add(1);
@@ -746,6 +803,9 @@ impl State {
     /// to that.
     fn answers_input(&self, serial: Serial, surface: &WlSurface) -> bool {
         self.input.contains(&(serial, self.client_of(surface)))
+            || surface
+                .client()
+                .is_some_and(|client| self.keys.told().sent(serial.into(), &client.id()))
     }
 
     /// Whether `client` has the desktop's active window.
@@ -842,14 +902,26 @@ impl State {
 
     /// Every key of the session comes here, so the modifiers a client is told
     /// are always right; `forward` says whether the focused client gets the
-    /// key itself or the desktop kept it.
-    fn key(&mut self, evdev: u32, down: bool, forward: bool) {
-        let forward = if down {
-            forward && self.pressed.insert(evdev)
+    /// key itself or the desktop kept it. `time` is when it was typed.
+    fn key(&mut self, evdev: u32, down: bool, forward: bool, time: u32) {
+        let keys = self.keys.clone();
+        let was = self.pressed.get(&evdev).copied();
+        let counted = was.unwrap_or_else(|| keys.repeats(evdev));
+        let mut forward = if down {
+            forward && was.is_none()
         } else {
-            self.pressed.remove(&evdev)
+            was.is_some()
         };
-        let time = self.time();
+        if !down {
+            self.pressed.remove(&evdev);
+        } else if forward {
+            self.pressed.insert(evdev, counted);
+        }
+        if forward && counted && !down {
+            // Whoever held it has heard of it by now, or hears it here.
+            keys.told().release(evdev, time);
+            forward = false;
+        }
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
         let modifiers = keyboard.modifier_state();
@@ -857,7 +929,7 @@ impl State {
             self.last_pressed = Some(evdev);
         }
         if forward {
-            let focus = keyboard.current_focus();
+            let focus = keyboard.current_focus().map(|focus| focus.0);
             if std::mem::take(&mut self.modifiers_unsent)
                 && let Some(surface) = &focus
             {
@@ -884,7 +956,31 @@ impl State {
                 }
             },
         );
+        if forward && counted {
+            let now = self.time();
+            late::say("handed on", evdev, time, now);
+            let holder = match self.method() {
+                Some(method) => {
+                    self.asked = Some((evdev, now));
+                    Holder::Method(method)
+                }
+                None => Holder::Program(
+                    keyboard
+                        .current_focus()
+                        .map(|focus| self.keyboards(&focus.0))
+                        .unwrap_or_default(),
+                ),
+            };
+            keys.told().pressed(evdev, holder, By::Desktop, time);
+        }
         self.modifiers_unsent |= !forward && keyboard.modifier_state() != modifiers;
+    }
+
+    /// Whoever holds a key lets go of it: it is not theirs any more, though
+    /// it may be down for a while yet (the screen was locked).
+    fn let_go(&mut self) {
+        let time = self.time();
+        self.keys.told().release_all(time);
     }
 
     fn set_keyboard(&mut self, setup: &Setup) -> Result<(), String> {
@@ -899,6 +995,7 @@ impl State {
         keyboard.set_modifier_state(locked);
         self.modifiers_unsent = true;
         keyboard.change_repeat_info(setup.rate as i32, setup.delay as i32);
+        self.say_who_repeats();
         self.keyboard_layout(Some(setup.active));
         Ok(())
     }
@@ -1055,7 +1152,9 @@ impl State {
             command::BUTTON => self.button(a as i32, b != 0.0),
             command::LEAVE => self.leave(),
             command::AXIS => self.axis((a, b), (c, d)),
-            command::KEY => self.key(a as u32, b != 0.0, c != 0.0),
+            command::KEY => self.key(a as u32, b != 0.0, c != 0.0, d as u64 as u32),
+            command::REPEAT => self.keys.told().repeat(a as u32, b as u64 as u32),
+            command::LET_GO => self.let_go(),
             command::ACTIVATE => self.activate(Some(id)),
             command::DEACTIVATE => self.activate(None),
             command::SIZE => self.resize(id, (a as i32, b as i32), c != 0.0),
@@ -1074,7 +1173,6 @@ impl State {
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::WENT => self.went(a, b),
             command::HOLD => self.allow_hold(id),
-            command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
         self.look_after_hold();
@@ -1123,7 +1221,12 @@ pub unsafe extern "C" fn ys_wl_start(
             SERVER.with_borrow(Option::is_none),
             "a Wayland server is already running",
         )?;
-        let (server, name) = Server::start(super::host::skia_context()?, (width, height), scale)?;
+        let (server, name) = Server::start(
+            super::host::skia_context()?,
+            (width, height),
+            scale,
+            keys::shared(),
+        )?;
         require(!out.is_null() && bytes >= name.len(), "short socket name")?;
         unsafe { ptr::copy_nonoverlapping(name.as_ptr(), out, name.len()) };
         SERVER.with_borrow_mut(|cell| *cell = Some(server));

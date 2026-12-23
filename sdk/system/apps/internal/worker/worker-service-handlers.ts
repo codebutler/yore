@@ -5,6 +5,7 @@
 
 import {
   clipboardHostBound,
+  clipboardHoldsSecret,
   readClipboardData,
   readClipboardImage,
   readClipboardRich,
@@ -400,6 +401,7 @@ export function createWorkerServiceHandlers(
     "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
     "clipboard.writeData": (data) =>
       clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
+    "clipboard.holdsSecret": () => clipboardHostBound() && clipboardHoldsSecret(),
     "clipboard.copyText": async (text) => {
       const { copyText } = await import("../../../clipboard.ts");
       await copyText(text as string);

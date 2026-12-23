@@ -47,7 +47,7 @@ beforeEach(async () => {
             return new Uint8Array(await readFile(path));
           },
           homeDirectory: () => root,
-          freeBytes: () => Promise.resolve(free),
+          space: () => Promise.resolve({ free, total: 1e13 }),
         },
         appDataRoot: join(root, "data"),
         records: createMemoryRealFileRecords(),

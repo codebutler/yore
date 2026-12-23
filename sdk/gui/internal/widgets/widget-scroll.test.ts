@@ -18,3 +18,37 @@ test("onScroll bubbles while onOwnScroll observes only the widget's own scroll",
   expect(own).toEqual([25]);
   environment.dispose();
 });
+
+test("a watched widget is hidden when it is taken out while it shows, not when it is moved", async () => {
+  const list = new Box().scrollY();
+  const other = new Box();
+  const row = new Box();
+  list.child(row).child(other);
+  const seen: string[] = [];
+  row.observeVisibility(
+    list,
+    0,
+    () => seen.push("show"),
+    () => seen.push("hide"),
+  );
+  const { environment, renderer } = recordingEnvironment();
+  environment.mount(list);
+  list.remove(row);
+  await Promise.resolve();
+  expect(seen).toEqual([]); // it never showed
+  list.child(row);
+  renderer.emit({ type: "visibility", id: row.id, visible: true });
+  list.remove(row);
+  other.child(row);
+  await Promise.resolve();
+  expect(seen).toEqual(["show"]);
+  other.remove(row);
+  await Promise.resolve();
+  expect(seen).toEqual(["show", "hide"]);
+  list.child(row);
+  renderer.emit({ type: "visibility", id: row.id, visible: true });
+  row.dispose();
+  await Promise.resolve();
+  expect(seen).toEqual(["show", "hide", "show"]);
+  environment.dispose();
+});

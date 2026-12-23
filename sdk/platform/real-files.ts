@@ -102,8 +102,9 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
-  /** Up to `count` of its bytes from `at`; fewer at its end. */
-  readRange?(path: string, at: number, count: number): Promise<Uint8Array>;
+  /** Up to `length` bytes from `offset`, without reading the rest: fewer only
+   *  at the file's end. */
+  readAt(path: string, offset: number, length: number): Promise<Uint8Array>;
   /** The file at `path` as a Blob that reads its bytes when they are asked
    *  for, and still can when another file has taken its name: a large file
    *  need not be in memory to be read here and there. The file is held while

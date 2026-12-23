@@ -195,6 +195,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSystemUpdatesHost",
+    module: "sdk/platform/system-updates.ts",
+    // The Linux desktop's (its tray) and its Software Update window's.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBluetoothHost",
     module: "sdk/platform/bluetooth.ts",
     // The Linux desktop's (its tray) and its apps'.
@@ -324,6 +336,17 @@ export const SEAMS = [
   {
     seam: "bindScreenHoldersHost",
     module: "sdk/platform/screen-holders.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSecretsHost",
+    module: "sdk/platform/secrets.ts",
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",

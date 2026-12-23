@@ -1,5 +1,5 @@
 // How mice and touchpads behave. The desktop has them do it
-// (sdk/platform/native/yore-native/src/linux/display/devices.rs); this shows
+// (sdk/platform/native/yore-native/src/linux/display/pointing.rs); this shows
 // what is chosen.
 import { Checkbox, computed, Frame, signal, type Window } from "../../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";

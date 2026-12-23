@@ -669,6 +669,13 @@ export interface NativeSkiaWindow {
   readClipboardHtml(): string | null;
   /** Offer one piece of content as both plain text and HTML. */
   writeClipboardRich(text: string, html: string): boolean;
+  /** Copies a password: nobody is to keep it or to pass it on. */
+  writeClipboardSecret(text: string): boolean;
+  /** Takes that password off the clipboard, unless something else was copied
+   *  since. */
+  forgetClipboardSecret(): void;
+  /** Whether what is on the clipboard, whoever copied it, is a password. */
+  clipboardHoldsSecret(): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   /** Drags files out of the window as they are, a `text/uri-list`; false
@@ -2693,6 +2700,20 @@ export function createNativeSkiaFromBindings(
         const plain = encoder.encode(text + "\0"),
           markup = encoder.encode(html + "\0");
         return status(s.ys_host_clipboard_write_rich(h, plain, plain, markup, markup)) === 1;
+      },
+      writeClipboardSecret(text) {
+        assertWindow();
+        if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
+        const bytes = encoder.encode(text + "\0");
+        return status(s.ys_host_clipboard_write_secret(h, bytes, bytes)) === 1;
+      },
+      forgetClipboardSecret() {
+        assertWindow();
+        status(s.ys_host_clipboard_forget_secret(h));
+      },
+      clipboardHoldsSecret() {
+        assertWindow();
+        return status(s.ys_host_clipboard_holds_secret(h)) === 1;
       },
       capture(value) {
         assertWindow();

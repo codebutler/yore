@@ -11,14 +11,14 @@
 //
 // Each letter has a key of its own: where every app is a process, Mail,
 // Calendar and Atlas file letters at once, and share these keys
-// (system-preferences.ts).
+// (sdk/platform/system-preferences.ts).
 
 import {
   readLocalStorage,
   removeLocalStorage,
   writeLocalStorage,
 } from "../../../platform/storage.ts";
-import { systemRecords } from "../../../platform/system-preferences.ts";
+import { systemPreferencePrefix } from "../../../platform/system-preferences.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -67,7 +67,7 @@ export interface LedgerEntry {
   readonly signature: string;
 }
 
-const filed = letterRecords(systemRecords("yore.mail.filed."), "yore.mail.ledger");
+const filed = letterRecords(systemPreferencePrefix("yore.mail.filed."), "yore.mail.ledger");
 
 /** Remember that the service filed letter `id` as `role`, signed `signature`. */
 export function recordLetter(id: string, role: LetterRole, signature: string): void {
@@ -94,7 +94,7 @@ export function filedLetter(id: string): LedgerEntry | null {
 // letter's kind is reported only while the file still holds exactly what
 // the service saved under that kind (mail.ts `item`). The entry goes when
 // the draft does (removed, trashed, sent) or is saved without a kind.
-const kinds = letterRecords(systemRecords("yore.mail.draftKind."), "yore.mail.draftKinds");
+const kinds = letterRecords(systemPreferencePrefix("yore.mail.draftKind."), "yore.mail.draftKinds");
 
 /** A draft's kind as the service saved it, and the digest of that letter. */
 export interface DraftKind {

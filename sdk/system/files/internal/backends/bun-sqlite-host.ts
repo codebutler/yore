@@ -10,41 +10,6 @@ type SqliteConstructor = new (
 ) => SqliteDatabase;
 const NativeDatabase = BunSqliteDatabase as unknown as SqliteConstructor;
 
-type FileModes = {
-  chmodSync(path: string, mode: number): void;
-  closeSync(descriptor: number): void;
-  mkdirSync(path: string, options: { recursive: boolean; mode: number }): void;
-  openSync(path: string, flags: string, mode: number): number;
-};
-
-function fileModes(): FileModes {
-  const host = globalThis as {
-    process?: { getBuiltinModule?(name: "node:fs"): FileModes | undefined };
-  };
-  const modes = host.process?.getBuiltinModule?.("node:fs");
-  if (!modes) throw new Error("Native SQLite needs the Bun runtime");
-  return modes;
-}
-
-/** Makes the database file only this user can read, before anything is in it.
- *  (SQLite gives its log the same mode; one that is there already is put
- *  right too.) */
-function makePrivate(path: string, folder: "private" | undefined): void {
-  const fs = fileModes();
-  if (folder) {
-    const parent = path.slice(0, path.lastIndexOf("/"));
-    fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
-    fs.chmodSync(parent, 0o700);
-  }
-  fs.closeSync(fs.openSync(path, "a", 0o600));
-  for (const file of [path, `${path}-wal`, `${path}-shm`])
-    try {
-      fs.chmodSync(file, 0o600);
-    } catch (error) {
-      if (file === path || (error as { code?: unknown }).code !== "ENOENT") throw error;
-    }
-}
-
 type NativeFileRuntime = {
   file(path: string): {
     stat(): Promise<{ isDirectory(): boolean }>;
@@ -59,9 +24,47 @@ function runtime() {
   return nativeRuntime;
 }
 
+type NodeFiles = {
+  chmodSync(path: string, mode: number): void;
+  closeSync(file: number): void;
+  mkdirSync(path: string, options: { recursive: boolean; mode: number }): void;
+  openSync(path: string, flags: string, mode: number): number;
+};
+const files = (
+  globalThis as unknown as { process: { getBuiltinModule(name: "node:fs"): NodeFiles } }
+).process.getBuiltinModule("node:fs");
+const OWNER_ONLY = 0o600;
+
+/** Makes a folder that only the user can look into, or closes one that is there. */
+function makePrivateFolder(path: string): void {
+  files.mkdirSync(path, { recursive: true, mode: 0o700 });
+  files.chmodSync(path, 0o700);
+}
+
+/** Keeps a database to its user: they hold keys, messages and addresses. What
+ *  SQLite puts beside it later takes the database's own mode; what is there
+ *  from before is closed too. */
+function keepPrivate(path: string, create: boolean): void {
+  if (path === ":memory:" || path === "") return;
+  try {
+    // Only a new one ("x"): to close a file this process has open drops the
+    // locks SQLite holds on it.
+    if (create) files.closeSync(files.openSync(path, "ax", OWNER_ONLY));
+  } catch {
+    // It is there, or SQLite says what is wrong.
+  }
+  for (const each of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`])
+    try {
+      files.chmodSync(each, OWNER_ONLY);
+    } catch {
+      // Not there, or on a drive that keeps no modes.
+    }
+}
+
 export const bunSqliteFileHost: SqliteFileHost = {
   open(path, { create, folder }) {
-    if (create && path !== ":memory:") makePrivate(path, folder);
+    if (create && folder) makePrivateFolder(path.slice(0, path.lastIndexOf("/")));
+    keepPrivate(path, create);
     return new NativeDatabase(path, { create, strict: true });
   },
   isDirectory: async (path) => (await runtime().file(path).stat()).isDirectory(),

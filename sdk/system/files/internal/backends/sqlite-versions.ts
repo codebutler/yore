@@ -19,11 +19,11 @@ import type { ChunkRef } from "../version-pack.ts";
 import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "../version-store.ts";
 import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, path TEXT NOT NULL, device INTEGER NOT NULL, signature TEXT NOT NULL,
-  let_go REAL, gone REAL);
+  let_go REAL, gone REAL, gone_day INTEGER);
 CREATE INDEX IF NOT EXISTS files_path ON files(path);
 CREATE TABLE IF NOT EXISTS versions (
   vid INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, ts REAL NOT NULL,
@@ -36,10 +36,17 @@ CREATE TABLE IF NOT EXISTS chunks (
   hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL, enc TEXT NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS chunks_bytes ON chunks(bytes);
 CREATE TABLE IF NOT EXISTS version_state (record_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS days (n INTEGER PRIMARY KEY, day INTEGER NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY, record_id TEXT NOT NULL, ended INTEGER NOT NULL, payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_record ON sessions(record_id);`;
+
+/** `days` has each day on which Yore ran once, in the order they were first
+ *  seen; a file that is gone, the last of them at that time. */
+const FILES = `SELECT files.*,
+  (SELECT COUNT(*) FROM days WHERE n > files.gone_day) AS gone_days FROM files`;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The pages given back at once: about 4 MB. */
 const GIVE_BACK_PAGES = 1000;
@@ -59,6 +66,7 @@ function fileOf(row: SqliteRow): VersionedFile {
     signature: text(row.signature),
     letGoAt: row.let_go === null ? null : Number(row.let_go),
     goneAt: row.gone === null ? null : Number(row.gone),
+    goneDays: Number(row.gone_days),
   };
 }
 
@@ -229,16 +237,17 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       ),
 
     file(id) {
-      const row = get("SELECT * FROM files WHERE id = ?", id);
+      const row = get(`${FILES} WHERE id = ?`, id);
       return row ? fileOf(row) : null;
     },
-    files: () => all("SELECT * FROM files").map(fileOf),
-    filesAt: (path) => all("SELECT * FROM files WHERE path = ?", path).map(fileOf),
+    files: () => all(FILES).map(fileOf),
+    filesAt: (path) => all(`${FILES} WHERE path = ?`, path).map(fileOf),
     putFile({ id, path, device, signature }) {
       run(
         `INSERT INTO files (id, path, device, signature) VALUES (?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
-           path = excluded.path, device = excluded.device, signature = excluded.signature`,
+           path = excluded.path, device = excluded.device, signature = excluded.signature,
+           gone = NULL, gone_day = NULL`,
         id,
         path,
         device,
@@ -249,7 +258,16 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       run("UPDATE files SET path = ? WHERE id = ?", path, id);
     },
     setGone(id, at) {
-      run("UPDATE files SET gone = ? WHERE id = ?", at, id);
+      run("UPDATE files SET gone = ?, gone_day = (SELECT MAX(n) FROM days) WHERE id = ?", at, id);
+    },
+    ranOn(now) {
+      run("INSERT OR IGNORE INTO days (day) VALUES (?)", Math.floor(now / DAY_MS));
+      // (An older Yore notes when a file went, and no day.)
+      run("UPDATE files SET gone_day = NULL WHERE gone IS NULL AND gone_day IS NOT NULL");
+      run(
+        `UPDATE files SET gone_day = (SELECT MAX(n) FROM days)
+         WHERE gone IS NOT NULL AND gone_day IS NULL`,
+      );
     },
     movePaths(from, to) {
       const [where, bindings] = under(from);
@@ -282,7 +300,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         return;
       }
       run("UPDATE OR REPLACE version_state SET record_id = ? WHERE record_id = ?", to, from);
-      run("UPDATE files SET id = ?, gone = NULL WHERE id = ?", to, from);
+      run("UPDATE files SET id = ?, gone = NULL, gone_day = NULL WHERE id = ?", to, from);
     },
     listVersions: (id) =>
       all("SELECT * FROM versions WHERE record_id = ? AND owner IS NULL", id).map(versionOf),
@@ -423,6 +441,11 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
           if (found > SCHEMA_VERSION)
             throw new Error(`${path} is from a later Yore (version ${String(found)})`);
           if (found === 1) opened.exec("ALTER TABLE files ADD COLUMN gone REAL");
+          // (What was found to be gone before is found so again.)
+          if (found === 1 || found === 2)
+            opened.exec(
+              "ALTER TABLE files ADD COLUMN gone_day INTEGER;UPDATE files SET gone = NULL;",
+            );
           opened.exec(`${SCHEMA}PRAGMA user_version=${String(SCHEMA_VERSION)};COMMIT;`);
         } catch (error) {
           opened.exec("ROLLBACK");

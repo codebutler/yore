@@ -39,12 +39,16 @@ import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.t
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
+import { bindSystemUpdatesHost } from "../../../sdk/platform/system-updates.ts";
+import { linuxUpdates } from "../../../sdk/platform/native/linux/updates.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
+import { createTurns } from "../../../sdk/platform/native/linux/turns.ts";
+import { serveKeyring, type KeyringSession } from "./keyring-session.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { noticeSettings, showsNotice } from "../../../sdk/system/notices.ts";
 import { createNoticeLog } from "./notice-log.ts";
@@ -55,6 +59,7 @@ import { showLayout, showListening, showQuiet, showWatching } from "./settings-t
 import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
 import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
+import { showUpdates } from "./updates-tray.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -119,6 +124,13 @@ export interface BusServicesOptions {
   nameOf(app: string): string;
   /** That of a process the desktop started; null for any other. */
   programOf(pid: number): string | null;
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart(): void;
+  /** The user's cache. */
+  readonly cache: string;
+  /** Where the user's programs keep their data. */
+  readonly dataFolder: string;
+  readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -181,7 +193,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
 
   const notices = createNoticeLog();
   start("desktop", session, async (bus) => {
-    const stop = await serveDesktop(bus, options.focus, options.screen, notices);
+    const stop = await serveDesktop(bus, options.focus, options.screen, notices, () => {
+      options.restart();
+    });
     const stops = [
       options.screen.onHolders(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
@@ -244,8 +258,19 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     }),
   );
+  const turns = createTurns();
+  start("keyring", session, (bus) =>
+    serveKeyring(bus, {
+      ...options.keyring,
+      data: options.dataFolder,
+      turns,
+      locked: () => options.lock.locked(),
+      signal: ended.signal,
+    }),
+  );
   start("permission", system, (bus) =>
     servePolkitAgent(bus, {
+      turns,
       session: process.env["XDG_SESSION_ID"] ?? "",
       uid: userInfo().uid,
       userName,
@@ -309,6 +334,24 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       network.dispose();
+    };
+  });
+  start("updates", system, () => {
+    const updates = linuxUpdates({
+      system: () => system,
+      session: () => session,
+      cache: options.cache,
+      daily: true,
+    });
+    const unbind = bindSeam("bindSystemUpdatesHost", () => bindSystemUpdatesHost(updates));
+    if (!updates) return unbind;
+    const hide = showUpdates(updates, () => {
+      void openApp("software-update");
+    });
+    return () => {
+      hide();
+      unbind();
+      updates.dispose();
     };
   });
   start("bluetooth", system, (bus) => {

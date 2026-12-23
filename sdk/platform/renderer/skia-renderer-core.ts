@@ -9701,12 +9701,15 @@ export class SkiaWidgetRenderer
       }
       for (const tree of trees) if (!current(tree)) return this.#unpresented(tree);
       let css: OutputDamage = late;
-      if (drained.length) {
+      // An effect that ended while it was drawn may have shown or hidden
+      // roots that are none of its own (a palette, with its window).
+      const turned = trees.some((tree, i) => tree.visible !== presentations[i]?.visible);
+      if (drained.length || turned) {
         // A drained root, or one a drain callback moved, prepares again; a
         // root a callback hid does not.
         for (const tree of trees) if (tree.visible && !tree.isPrepared()) prepare(tree);
         late = takeLate();
-        // Shown, hidden, moved or restacked by the drain; content changes
+        // Shown, hidden, moved or restacked meanwhile; content changes
         // are in `late`.
         const geometryOnly = (list: readonly RootPresentation[]) =>
           list.map((presentation) => ({ ...presentation, content: NO_DAMAGE }));

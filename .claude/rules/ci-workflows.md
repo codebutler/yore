@@ -151,7 +151,8 @@ provisions.
 
 Pinned to Node 22:
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
-  install, Atlas streaming edition, Machines guest-services). Push to `main`
+  install, Atlas streaming edition, Machines guest-services, two computers
+  sharing files: `neighbors`). Push to `main`
   + `workflow_dispatch` (every scenario); the catalog commit is skipped at
   job level (see "Catalog rebuild")
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
@@ -250,8 +251,11 @@ Pinned to Node 22:
 No pin needed (no ambient-node step):
 - `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
   screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
-  pool. It needs Docker on the runner, which nothing else here does; it has
-  not run in CI yet.
+  pool. It needs Docker on the runner, which nothing else
+  here does; it has not run in CI yet.
+  The pacman packages that are published are not built by any workflow, and no
+  runner may ever get their key: the Docker daemon is shared with jobs that run
+  pull request code (docs/linux-packages.md).
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
   `pull_request_target`, push to `main`/`wrench-integration`,
   `workflow_dispatch`; the catalog commit is skipped at job level),

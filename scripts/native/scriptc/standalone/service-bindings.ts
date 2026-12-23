@@ -198,6 +198,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screensaver.ts",
     linuxOnly: true,
   },
+  // What updates wait, and the service that installs them.
+  {
+    service: "sdk/platform/system-updates.ts",
+    binding: "shell/platforms/linux-app/services/updates.ts",
+    linuxOnly: true,
+  },
   {
     service: "sdk/platform/battery.ts",
     binding: "shell/platforms/linux-app/services/battery.ts",
@@ -219,6 +225,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/platform/screen-awake.ts",
     binding: "shell/platforms/linux-app/services/screen-awake.ts",
+    linuxOnly: true,
+  },
+  // The passwords other programs keep, for the panel that shows them.
+  {
+    service: "sdk/platform/secrets.ts",
+    binding: "shell/platforms/linux-app/services/secrets.ts",
     linuxOnly: true,
   },
   // A player other programs and the play keys can steer.

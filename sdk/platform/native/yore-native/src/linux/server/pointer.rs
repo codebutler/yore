@@ -16,7 +16,7 @@ use smithay::wayland::pointer_constraints::{
     PointerConstraint, PointerConstraintsHandler, with_pointer_constraint,
 };
 
-use super::{Kind, State, root_of, surfaces};
+use super::{Kind, State, now_ms, root_of, surfaces};
 
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -78,7 +78,7 @@ impl State {
     fn wished_hold(&self) -> Option<(Held, bool)> {
         let surface = self.pointer.current_focus()?;
         let root = root_of(&surface);
-        if self.keyboard.current_focus().map(|focus| root_of(&focus)) != Some(root.clone()) {
+        if self.keyboard.current_focus().map(|focus| root_of(&focus.0)) != Some(root.clone()) {
             return None;
         }
         let id = self.id_of(&root).filter(|&id| id == self.hold.allowed)?;
@@ -164,7 +164,7 @@ impl State {
         let event = RelativeMotionEvent {
             delta,
             delta_unaccel: delta,
-            utime: self.started.elapsed().as_micros() as u64,
+            utime: (now_ms() * 1000.0) as u64,
         };
         pointer.relative_motion(self, Some((surface, self.hold.origin)), &event);
         pointer.frame(self);

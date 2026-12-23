@@ -4637,7 +4637,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabIndex()` → `gui/toolkit.Widget.tabIndex` — `tabIndex()`. Sets the widget's place in the Tab order; -1 takes it out.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value as Num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `getTabIndex()` → `gui/toolkit.Widget.getTabIndex` — `getTabIndex() as Num or Null`. The widget's place in the Tab order (-1: reachable only by a press), or null where none was set.
-- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.
+- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves, or is taken out of the window (a long list's row scrolled far away).
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
@@ -7897,11 +7897,11 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 
-A verified host advertisement formatted for a picker list.
+A host advertisement formatted for a picker list.
 
-- `key` — `key as String`. The verified public key used to connect to this desktop.
+- `key` — `key as String`. The public key used to connect to this desktop.
 - `name` — `name as String`. The host's advertised display name.
-- `detail` — `detail as String`. A short key hint shown alongside the display name.
+- `detail` — `detail as String`. A short key hint shown alongside the display name, or why this desktop cannot be used: it needs a newer Yore, or did not prove its key.
 
 ## RemoteDesktopDiscoveryHostsEvent (value, import "net/remote-desktop-client")
 

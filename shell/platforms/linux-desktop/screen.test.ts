@@ -52,6 +52,7 @@ beforeEach(() => {
       keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
       ask: () => asked,
       freePointer: () => calls.push("pointer free"),
+      letGo: () => calls.push("keys let go"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
     power: (over) => calls.push(over ? "power, locked" : "power"),
@@ -81,7 +82,8 @@ test("a saver and the lock screen take the pointer from the program that holds i
   screensaverActive.set(false);
   screen.lockChanged(true);
   screen.lockChanged(false);
-  expect(calls).toEqual(["pointer free", "pointer free"]);
+  // A key held while it is locked types nothing more.
+  expect(calls).toEqual(["pointer free", "pointer free", "keys let go"]);
 });
 
 test("over a locked screen the first key only takes the saver away", () => {
@@ -174,6 +176,52 @@ test("a finger is the user's doing, and the one that takes a saver away does not
   expect(screen.take(finger(2, 3))).toBe(true);
   expect(screen.take(finger(3, 3))).toBe(true);
   expect(screen.take(finger(1, 3))).toBe(false);
+});
+
+test("a held key types only where it was pressed: on the locked screen, or off it", () => {
+  const key = (kind: number, evdev: number, repeat = 0) => {
+    const made = event(kind);
+    made.values[13] = evdev;
+    made.values[9] = repeat;
+    return made;
+  };
+  const typed = (evdev: number, repeat = 0) => [
+    screen.take(key(6, evdev, repeat)),
+    screen.take(event(8)),
+  ];
+  const lock = (on: boolean) => {
+    locked = on;
+    screen.lockChanged(on);
+    calls = [];
+  };
+  expect(typed(30)).toEqual([false, false]);
+  expect(typed(30, 1)).toEqual([false, false]);
+  lock(true);
+  // Still down from before: no part of the password.
+  typed(30, 1);
+  expect(calls).toEqual([]);
+  typed(31);
+  typed(31, 1);
+  expect(calls.filter((call) => call.startsWith("password"))).toEqual([
+    "password 6",
+    "password 8",
+    "password 6",
+    "password 8",
+  ]);
+  // The Return that unlocked it opens nothing on the desktop.
+  typed(28);
+  lock(false);
+  expect(typed(28, 1)).toEqual([true, true]);
+  screen.take(key(7, 28));
+  expect(typed(28)).toEqual([false, false]);
+  // Nor is the key that only took the saver away typed by being held.
+  lock(true);
+  screensaverActive.set(true);
+  typed(32);
+  screensaverActive.set(false);
+  calls = [];
+  typed(32, 1);
+  expect(calls).toEqual([]);
 });
 
 test("the key that lights a dark screen types nothing, and the next one does", () => {

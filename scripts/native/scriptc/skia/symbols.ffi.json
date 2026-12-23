@@ -1005,6 +1005,24 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_clipboard_write_secret",
+      "symbol": "ys_host_clipboard_write_secret",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_forget_secret",
+      "symbol": "ys_host_clipboard_forget_secret",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_holds_secret",
+      "symbol": "ys_host_clipboard_holds_secret",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_file_export",
       "symbol": "ys_host_file_export",
       "params": ["u32", "mutable-bytes", "mutable-bytes"],

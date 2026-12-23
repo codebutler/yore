@@ -31,8 +31,10 @@ import { createRealFileSystem } from "../../../sdk/system/files/internal/real-fi
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import { getIdentitySync, getSharingEnabledSync } from "../../../sdk/system/neighbors/identity.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
+import { UNPROVEN } from "../../../sdk/system/yorenet/internal/peer-proof.ts";
 import * as client from "../../../sdk/system/neighbors/internal/client.ts";
-import { getRoster } from "../../../sdk/system/neighbors/internal/lobby.ts";
+import { useThumbnailMaker } from "../../../sdk/system/neighbors/internal/host-thumbnails.ts";
+import { getRoster, getUnproven } from "../../../sdk/system/neighbors/internal/lobby.ts";
 import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
 import {
   disconnect,
@@ -78,6 +80,12 @@ const files: NeighborFiles = {
   // This computer is its own neighbor, where it shares anything.
   ownIdentity: () => (getSharingEnabledSync() ? getIdentitySync() : null),
   getPeers: getRoster,
+  unusable: () =>
+    getUnproven().map(({ hostname, pubkey, standing }) => ({
+      hostname,
+      pubkey,
+      ...UNPROVEN[standing],
+    })),
   list: async (pubkey, path) => (await client.list(pubkey, path)) as NetFsProxyEntry[],
   stat: async (pubkey, path) => (await client.stat(pubkey, path)) as NetFsProxyEntry | null,
   read: async (pubkey, path) => (await client.read(pubkey, path)) as NetFsProxyEntry | null,
@@ -173,6 +181,8 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
+    // Nothing here draws: neighbors keep their glyphs for this computer's files.
+    push(useThumbnailMaker(() => "none"));
     await neighbors.startNeighbors();
     push(neighbors.stop);
     push(() => disconnect());

@@ -47,13 +47,15 @@ struct Known {
 /// The devices of Bluetooth that are there.
 #[derive(Default)]
 pub struct Strangers {
-    let_in: LetIn,
+    /// None until somebody has said: the devices are read from when they are
+    /// opened, which is before that, and nothing of Bluetooth's is heard then.
+    let_in: Option<LetIn>,
     all: Vec<Known>,
 }
 
 /// Something about a stranger, told as an event's text: address and name, a
 /// line each.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct News {
     pub about: String,
     pub what: What,
@@ -163,9 +165,10 @@ impl Strangers {
     }
 
     /// One that has no address cannot be let in, and says nothing but media
-    /// keys.
+    /// keys. Of nobody is it known before there was a list.
     fn is_stranger(&self, known: &Known) -> bool {
-        !known.address.is_empty() && !self.let_in.has(&known.address)
+        let let_in = self.let_in.as_ref();
+        !known.address.is_empty() && let_in.is_some_and(|all| !all.has(&known.address))
     }
 
     /// Whether an event is heard; what a digit tells comes with it.
@@ -183,7 +186,10 @@ impl Strangers {
             }
             _ => None,
         };
-        match self.let_in.judge(&known.address, key) {
+        let Some(let_in) = &self.let_in else {
+            return (false, None);
+        };
+        match let_in.judge(&known.address, key) {
             Verdict::Heard => (true, None),
             Verdict::Dropped => (false, None),
             Verdict::Typed(digit) => (false, Some((news(known, What::Typed), digit))),
@@ -193,15 +199,18 @@ impl Strangers {
     /// Takes another list. The strangers there are now, and whether one that
     /// was heard is one of them: what it holds down is to be let go.
     pub fn set(&mut self, let_in: LetIn) -> (Vec<News>, bool) {
+        let first = self.let_in.is_none();
         let before: Vec<bool> = self.all.iter().map(|each| self.is_stranger(each)).collect();
-        self.let_in.addresses = let_in
-            .addresses
-            .map(|all| all.iter().map(|each| address(each)).collect());
+        self.let_in = Some(LetIn {
+            addresses: let_in
+                .addresses
+                .map(|all| all.iter().map(|each| address(each)).collect()),
+        });
         let mut out: Vec<News> = Vec::new();
         let mut lost = false;
         for (known, was) in self.all.iter().zip(before) {
             let is = self.is_stranger(known);
-            lost |= is && !was;
+            lost |= is && !was && !first;
             if is != was {
                 let what = if is { What::Came } else { What::Left };
                 let one = news(known, what);

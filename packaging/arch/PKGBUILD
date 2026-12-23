@@ -7,7 +7,8 @@
 # libdatachannel) are fetched at pinned commits into $YORE_LINUX_CACHE, which
 # is kept, so that only the first build takes long. So is the Bun that compiles
 # Yore ahead of time and runs it (vendor/bun/build-linux.sh); YORE_LINUX_JIT=1
-# packages bundles for the system's Bun instead.
+# packages bundles for the system's Bun instead. YORE_LINUX_STAGE is a tree that
+# is built already, of version YORE_LINUX_VERSION (make-package.sh).
 pkgname=yore-desktop
 pkgver=0.1.0
 pkgrel=1
@@ -15,32 +16,43 @@ pkgdesc="Personal computing that turned out another way: a Wayland desktop and i
 arch=(aarch64 x86_64)
 url="https://yore.computer/"
 license=(custom)
+# A library is named by its file: makepkg writes down the version of it that Yore
+# was built with, and pacman puts no other in its place under Yore. (Mesa names
+# none for libgbm.)
 depends=(
   avahi
   cups
   dbus
-  ffmpeg
-  fontconfig
+  fakeroot
   fuse3
   glibc
   ipp-usb
+  libEGL.so
+  libGLESv2.so
+  libavcodec.so
+  libavformat.so
+  libavutil.so
+  libfontconfig.so
   libgcc
-  libglvnd
-  libinput
-  libpipewire
+  libinput.so
+  libpipewire-0.3.so
   libpulse
+  libseat.so
   libstdc++
-  libxkbcommon
+  libswresample.so
+  libudev.so
+  libwayland-client.so
+  libxkbcommon.so
   mesa
   nss-mdns
+  oo7
+  pacman
   pam
   pipewire-pulse
   polkit
-  seatd
   shared-mime-info
   systemd
   udisks2
-  wayland
   wireplumber
   xdg-desktop-portal
   xdg-user-dirs
@@ -71,11 +83,12 @@ optdepends=(
   'fcitx5: input methods'
   'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
   'greetd: a login screen'
+  'flatpak: programs from Flathub'
   'greetd-tuigreet: the login in text that takes over when the login screen fails'
 )
 # Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
 options=(!strip !debug)
-backup=(etc/pam.d/yore)
+backup=(etc/pam.d/yore etc/pam.d/yore-check etc/pam.d/yore-login)
 install=yore-desktop.install
 
 _repository="$(cd "$startdir/../.." && pwd)"
@@ -83,11 +96,13 @@ export YORE_LINUX_CACHE="${YORE_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/yor
 export YORE_LINUX_BUN="${YORE_LINUX_BUN:-/usr/bin/bun}"
 
 pkgver() {
+  [ -z "${YORE_LINUX_STAGE:-}" ] || { printf %s "$YORE_LINUX_VERSION"; return; }
   cd "$_repository"
   printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
 build() {
+  [ -z "${YORE_LINUX_STAGE:-}" ] || return 0
   export JOBS="${JOBS:-$(nproc)}"
   cd "$_repository"
   bun install --frozen-lockfile
@@ -98,6 +113,10 @@ build() {
 }
 
 package() {
+  if [ -n "${YORE_LINUX_STAGE:-}" ]; then
+    cp -a --no-preserve=ownership "$YORE_LINUX_STAGE/." "$pkgdir/"
+    return
+  fi
   cd "$_repository"
   if [ "${YORE_LINUX_JIT:-0}" = 1 ]; then
     bun scripts/native/package-linux-desktop.mjs --out "$pkgdir" --jit

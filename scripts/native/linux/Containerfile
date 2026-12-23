@@ -1,7 +1,8 @@
 # The Linux build container for the Yore desktop (build-skia.sh, build-natives.sh, build-apps.ts).
 # Its base is the Arch Linux ARM root filesystem the QEMU image is made from,
 # so a library built here links against what the guest has.
-FROM yore-archlinuxarm:base
+ARG BASE=yore-archlinuxarm:base
+FROM $BASE
 RUN sed -i 's/^#\?DisableSandbox.*/DisableSandbox/; s/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
  && pacman-key --init && pacman-key --populate archlinuxarm \
  && pacman -Rdd --noconfirm linux-aarch64 linux-firmware 2>/dev/null; true

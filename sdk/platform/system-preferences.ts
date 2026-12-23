@@ -11,10 +11,10 @@ export function systemPreference<const Key extends string>(key: Key): Key {
   return key;
 }
 
-/** Declares what a system service records of its own, a key per item: every
- *  app's part of the service writes it, and reads what the others wrote. Gives
- *  back the prefix of those keys. */
-export function systemRecords(prefix: string): string {
+/** Declares every key that begins with `prefix`: what a system service records
+ *  of its own, a key per item. Every app's part of the service writes it, and
+ *  reads what the others wrote. */
+export function systemPreferencePrefix(prefix: string): string {
   prefixes.add(prefix);
   return prefix;
 }

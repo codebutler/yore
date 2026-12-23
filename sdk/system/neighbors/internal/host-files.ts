@@ -7,15 +7,16 @@ import {
   isWritablePath,
   list as vfsList,
   move as vfsMove,
-  readBlob,
   remove as vfsRemove,
   stat as vfsStat,
   write as vfsWrite,
   writeBlob,
 } from "../../files.ts";
 import type { FileIcon } from "../../files/internal/entries.ts";
-import { isFileInside, readFileRange } from "../../files/internal/files-binding.ts";
+import { isFileInside } from "../../files/internal/files-binding.ts";
 import { toVfsIcon } from "../../files/internal/icons.ts";
+import { mimeForName } from "../../files/internal/mime.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
 import {
   KIND_BYTES,
   KIND_LIST,
@@ -25,6 +26,7 @@ import {
   MAX_BYTES,
   MAX_PART_BYTES,
 } from "./protocol.ts";
+import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
 export function home(): string {
@@ -46,8 +48,8 @@ interface FileEntry {
   icon?: unknown;
   creator?: string;
   size?: number;
+  mime?: unknown;
   body?: unknown;
-  file?: unknown;
   target?: unknown;
 }
 
@@ -103,16 +105,13 @@ function toLocal(remotePath: string) {
 
 // At-or-under one of the shared roots.
 export function isVisible(remotePath: string, shared: SharedPaths) {
-  for (const sp of shared) {
-    if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
-  }
-  return false;
+  return isInside(remotePath, shared);
 }
 
 // Visible, and still inside the shared folder once links are followed: a
 // link in it to somewhere else shares nothing.
-async function isShared(remotePath: string, shared: SharedPaths): Promise<boolean> {
-  const root = shared.find((sp) => remotePath === sp || remotePath.startsWith(sp + "/"));
+export async function isShared(remotePath: string, shared: SharedPaths): Promise<boolean> {
+  const root = shared.find((sp) => isInside(remotePath, [sp]));
   return root !== undefined && (await isFileInside(toLocal(remotePath), toLocal(root)));
 }
 
@@ -187,6 +186,14 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
   return { ok: true, data: sanitizeEntry(s, home().length) };
 }
 
+/** What an alias or a shortcut points at, as a neighbor may know it: a web
+ *  address, or a place in the shared folders. */
+function targetThere({ type, target }: FileEntry, shared: SharedPaths): string | null {
+  const inHome = typeof target === "string" && target.startsWith(home() + "/");
+  if (!inHome) return webAddress(type, target);
+  return sharedTarget({ type, target: target.slice(home().length) }, shared);
+}
+
 async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   if (!(await isShared(remotePath, shared))) return { ok: false, error: "ENOENT" };
   let s: FileEntry | null;
@@ -200,29 +207,37 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   // data:image/png;base64,… strings. Either way, .length is an OK
   // approximation for the wire-size guard.
   let body = s.body;
-  // A file that is no text has its bytes elsewhere: they go as a data URL.
-  if (body == null && s.type === "file" && !s.file && !s.target) {
-    if ((s.size ?? 0) > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
-    const blob = await readBlob(s.path);
-    body = `data:${blob.type || "application/octet-stream"};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
+  let words = typeof body === "string" && s.type !== "image";
+  // A file kept as bytes, or one that came with Yore: words go as they are,
+  // the rest as a data URL.
+  if (body == null && s.type !== "folder" && !s.target) {
+    const stored = await readPart(s.path, 0, MAX_BYTES, (size) => (size * 4) / 3 <= MAX_BYTES);
+    if (!stored.bytes) return { ok: false, error: "ETOOBIG" };
+    const mime = (typeof s.mime === "string" && s.mime) || stored.type || mimeForName(s.name);
+    const text = wordsIn(stored.bytes, s.type, mime);
+    if (text !== null) {
+      body = text;
+      words = true;
+    } else body = `data:${mime};base64,${bytesToBase64(stored.bytes)}`;
   }
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
+  const target = targetThere(s, shared);
   return {
     ok: true,
     data: {
       ...sanitizeEntry(s, home().length),
       body: body ?? null,
-      // Pass through fields apps rely on (Amp reads `file` URL paths).
-      ...(s.file ? { file: s.file } : {}),
-      ...(s.target ? { target: s.target } : {}),
+      // Or words that look like a data URL would be taken for one.
+      ...(words ? { text: true } : {}),
+      ...(target === null ? {} : { target }),
     },
   };
 }
 
-// Part of a file, for a peer that reads it as one (a file too long to send
-// whole, or a player seeking in it).
+// Part of a file, for a peer that needs no more of it (the start, which tells
+// its type) or reads it as one.
 async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths): Promise<HostResp> {
   const { at, count } = (asked && typeof asked === "object" ? asked : {}) as {
     at?: unknown;
@@ -242,10 +257,44 @@ async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths):
   const entry = (await vfsStat(toLocal(remotePath)).catch(() => null)) as FileEntry | null;
   if (!entry) return { ok: false, error: "ENOENT" };
   if (entry.type === "folder") return { ok: false, error: "EISDIR" };
-  // Only a file that says how long it is has bytes to give a part of.
-  if (typeof entry.size !== "number") return { ok: false, error: "EINVAL" };
-  const bytes = await readFileRange(entry.path, at, count);
-  return { ok: true, data: { bytes: bytesToBase64(bytes), size: entry.size } };
+  const { bytes, size } = await readPart(entry.path, at, count);
+  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size } };
+}
+
+/** Up to `count` bytes of a file from `at`, and what it says of itself: it is
+ *  not read whole for them. No bytes when `fits` refuses its size. */
+async function readPart(
+  path: string,
+  at: number,
+  count: number,
+  fits: (size: number) => boolean = () => true,
+): Promise<{ bytes: Uint8Array | null; size: number; type: string }> {
+  const source = await openReadSource(path);
+  const { size } = source;
+  if (source instanceof Blob) {
+    const part = source.slice(at, at + count);
+    const bytes = fits(size) ? new Uint8Array(await part.arrayBuffer()) : null;
+    return { bytes, size, type: source.type };
+  }
+  try {
+    if (!fits(size)) return { bytes: null, size, type: "" };
+    // A reader may give less than it is asked for.
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    for (const most = Math.min(count, size - at); got < most; ) {
+      const part = await source.read(at + got, most - got);
+      if (!part.length) break;
+      parts.push(part);
+      got += part.length;
+    }
+    return {
+      bytes: new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()),
+      size,
+      type: "",
+    };
+  } finally {
+    await source.close();
+  }
 }
 
 /** What is no file: a neighbor may leave none of these. */

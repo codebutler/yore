@@ -5,6 +5,7 @@
  * @wren-service
  */
 import { Widget, Window } from "../gui/toolkit.ts";
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { parseRemoteDesktopAddress, type RemoteDesktopAddress } from "./remote-desktop-address.ts";
 import { RemoteDesktopSurface } from "./remote-desktop-surface.ts";
@@ -14,13 +15,14 @@ export function resolveRemoteDesktopAddress(value: string): RemoteDesktopAddress
   return parseRemoteDesktopAddress(value);
 }
 
-/** A verified host advertisement formatted for a picker list. */
+/** A host advertisement formatted for a picker list. */
 export interface RemoteDesktopHostItem {
-  /** The verified public key used to connect to this desktop. */
+  /** The public key used to connect to this desktop. */
   readonly key: string;
   /** The host's advertised display name. */
   readonly name: string;
-  /** A short key hint shown alongside the display name. */
+  /** A short key hint shown alongside the display name, or why this desktop
+   *  cannot be used: it needs a newer Yore, or did not prove its key. */
   readonly detail: string;
 }
 
@@ -52,7 +54,7 @@ export class RemoteDesktopDiscovery {
       this.#hosts = hosts.map((host) => ({
         key: host.pubkey,
         name: host.name,
-        detail: `${host.pubkey.slice(0, 12)}…`,
+        detail: host.unproven ? UNPROVEN[host.unproven].label : `${host.pubkey.slice(0, 12)}…`,
       }));
       for (const handler of this.#handlers) handler(this.#hosts);
     });

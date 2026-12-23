@@ -13,6 +13,8 @@ import {
 } from "../../../../sdk/system/files/internal/user-fs-transfer.ts";
 
 export interface ArchiveParts {
+  /** The largest file, and the most of its JSON, that is read into memory. */
+  readonly most: { readonly fileBytes: number; readonly storageBytes: number };
   /** Before anything else. */
   readonly header?: (header: ProfileBundleHeader) => void;
   /** Preferences and what services keep, as JSON. */
@@ -26,6 +28,9 @@ export interface ArchiveParts {
   /** Called with the bytes read so far. */
   readonly progress?: (bytes: number) => void;
 }
+
+/** (An encrypted key and a name take a few hundred.) */
+const IDENTITY_BYTES = 1024 * 1024;
 
 /** What one section holds. Ends with the section. */
 async function* contentOf(
@@ -43,10 +48,14 @@ async function* contentOf(
   }
 }
 
-async function textOf(chunks: AsyncIterable<Uint8Array>): Promise<string> {
+async function textOf(chunks: AsyncIterable<Uint8Array>, most: number): Promise<string> {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const parts: string[] = [];
-  for await (const chunk of chunks) parts.push(decoder.decode(chunk, { stream: true }));
+  let bytes = 0;
+  for await (const chunk of chunks) {
+    if ((bytes += chunk.length) > most) throw new TypeError("a part of it is too large");
+    parts.push(decoder.decode(chunk, { stream: true }));
+  }
   parts.push(decoder.decode());
   return parts.join("");
 }
@@ -73,10 +82,10 @@ export async function readArchive(
       else if (event.kind === "section-start") {
         const { section } = event;
         const chunks = contentOf(events, progress);
-        if (section === "storage" && parts.storage) await parts.storage(await textOf(chunks));
-        else if (section === "identity" && parts.identity) parts.identity(await textOf(chunks));
+        if (section === "storage" && parts.storage) await parts.storage(await textOf(chunks, parts.most.storageBytes));
+        else if (section === "identity" && parts.identity) parts.identity(await textOf(chunks, IDENTITY_BYTES));
         else if (section === "user-fs" && parts.file)
-          for await (const item of parseUserFsTransfer(chunks)) await parts.file(item);
+          for await (const item of parseUserFsTransfer(chunks, { maxBlobBytes: parts.most.fileBytes })) await parts.file(item);
         else {
           let bytes = 0;
           for await (const chunk of chunks) bytes += chunk.length;

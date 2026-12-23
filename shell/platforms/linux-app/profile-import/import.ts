@@ -23,6 +23,7 @@ import { readArchive } from "./archive.ts";
 import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
 import { bringRows, bringSettings } from "./settings.ts";
+import { realPlaces, settling } from "./settled.ts";
 import { Tally } from "./tally.ts";
 
 type SettingsStore = Pick<KeyValueStorage, "get" | "set">;
@@ -47,6 +48,16 @@ type Tell = (progress: ProfileExportProgress) => void;
 const CHUNK = 1024 * 1024;
 /** What must stay free beside what is brought. */
 const SPARE_BYTES = 512 * 1024 * 1024;
+
+/** More than any profile has: an archive may be anybody's. */
+const MOST = {
+  items: 500_000,
+  versions: 2_000_000,
+  /** One file, which is in memory while it is written. */
+  fileBytes: 1024 ** 3,
+  /** Preferences and services' rows, which are one text. */
+  storageBytes: 512 * 1024 * 1024,
+};
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -117,9 +128,11 @@ async function look(
   const sizes = new Map<string, number>();
   const versions = new Map<string, number>();
   const parts = new Map<string, number>();
+  let older = 0;
   const got: { header?: ProfileBundleHeader; storage?: Seen["storage"]; envelope?: string } = {};
   await readArchive(bytesOf(blob), {
     progress,
+    most: MOST,
     header(header) {
       got.header = header;
     },
@@ -132,11 +145,14 @@ async function look(
     file(entry) {
       if (entry.kind === "record") {
         const item = itemOf(entry.value);
+        if (items.size >= MOST.items) throw new TypeError("it has more files than a profile has");
+        if (items.has(item.id)) throw new TypeError("two files in it are one");
         items.set(item.id, item);
         if (item.type !== "folder" && isRow(entry.value))
           sizes.set(item.id, contentIn(entry.value).size);
       } else if (entry.kind === "version" && isRow(entry.value)) {
         const id = text(entry.value["recordId"]);
+        if (++older > MOST.versions) throw new TypeError("it has more versions than a profile has");
         versions.set(id, (versions.get(id) ?? 0) + 1);
       }
     },
@@ -153,14 +169,14 @@ async function look(
     if (item.type === "folder" || !isInHome(item)) continue;
     const place = placeOf(item, items, places);
     const bytes = sizes.get(item.id) ?? 0;
-    if (place.kind === "document") {
+    if (place.kind === "document" || (place.kind === "aside" && !place.apps)) {
       documents.files++;
       documents.bytes += bytes;
       documents.versions += versions.get(item.id) ?? 0;
-    } else if (place.kind === "app") {
+    } else if (place.kind !== "left") {
       apps.files++;
       apps.bytes += bytes;
-      ids.add(place.app);
+      if (place.kind === "app") ids.add(place.app);
     }
   }
   const contents = {
@@ -178,7 +194,8 @@ export async function openProfileArchive(
   to: ProfileImportTo,
   onProgress?: Tell,
 ): Promise<ProfileArchive> {
-  const { files, places } = to;
+  const { files } = to;
+  const places = await realPlaces(files, to.places);
   const known = await files.stat(path);
   if (known?.kind !== "file") throw new Error(`There is no file ${path}.`);
   const blob = files.openBlob
@@ -205,6 +222,9 @@ export async function openProfileArchive(
     if (at.startsWith("/")) return at.slice(0, at.lastIndexOf("/"));
     return at.includes("/") ? at.slice(0, at.indexOf("/")) : "your home folder";
   };
+
+  /** For what would not end up where it seems to. */
+  const elsewhere = (real: string) => `${places.beside}/Set Aside/${shown(real).replace(/^\/+/, "")}`;
 
   /** Puts a file of an app where the app looks for it. Another one there stays
    *  the app's, or goes beside, as was chosen. */
@@ -242,6 +262,7 @@ export async function openProfileArchive(
   ): Promise<void> {
     /** Where each file of the archive is now, for its versions. */
     const where = new Map<string, string>();
+    const settles = await settling(files, places);
 
     const bringItem = async (item: ArchivedItem, value: Row) => {
       const place = placeOf(item, seen.items, places);
@@ -249,15 +270,31 @@ export async function openProfileArchive(
         if (item.type !== "folder") tally.left(place.why);
         return;
       }
-      if (place.kind === "document" ? !choices.documents : !choices.apps) return;
+      const isApps = place.kind === "app" || (place.kind === "aside" && place.apps);
+      if (isApps ? !choices.apps : !choices.documents) return;
       try {
         if (item.type === "folder") {
-          if (place.kind === "document" && !(await files.stat(place.path)))
+          if (
+            place.kind === "document" &&
+            (await settles(place)) &&
+            !(await files.stat(place.path))
+          )
             await files.mkdir(place.path, true);
           return;
         }
         const bytes = await bytesIn(value);
         const modifiedAt = amount(value["modifiedAt"]);
+        if (place.kind === "aside" || !(await settles(place))) {
+          const at = place.kind === "aside" ? place.path : elsewhere(place.path);
+          const put = await putFile(files, at, bytes, modifiedAt);
+          where.set(item.id, put.path);
+          if (put.how === "same") tally.same++;
+          else
+            tally.setAside(
+              place.kind === "aside" ? place.from : folderShown(place.path),
+            );
+          return;
+        }
         if (place.kind === "app") {
           where.set(item.id, await putData(place, bytes, modifiedAt, choices, tally));
           return;
@@ -294,6 +331,7 @@ export async function openProfileArchive(
 
     await readArchive(bytesOf(blob), {
       progress,
+      most: MOST,
       async file(entry) {
         if ((entry.kind !== "record" && entry.kind !== "version") || !isRow(entry.value)) return;
         if (entry.kind === "version") return bringVersion(entry.value);
@@ -333,13 +371,15 @@ export async function openProfileArchive(
     if (choices.apps) {
       const own = to.appSettings();
       try {
-        tally.settings = await bringSettings(seen.storage.settings, {
+        const settings = await bringSettings(seen.storage.settings, {
           system: to.settings,
           apps: own,
           places,
           replace: choices.prefer === "archive",
           exists: async (each) => (await files.stat(each)) !== null,
         });
+        tally.settings = settings.brought;
+        tally.settingsLeft = settings.left;
       } finally {
         own.close();
       }

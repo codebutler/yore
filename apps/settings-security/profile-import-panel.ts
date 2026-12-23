@@ -43,6 +43,20 @@ export function buildProfileImportPanel(
     if (path) await profile.open(path);
   }
 
+  /** Whom mail and messages reach is no small thing: it is asked by itself. */
+  async function bring(): Promise<void> {
+    const who = profile.beThem.get() ? owner.get() : null;
+    if (who && !who.isOurs) {
+      const name = who.screenName ?? "somebody without a name";
+      const sure = await confirmDialog(
+        `Be ${name} on this computer from now on? What you send is signed as ${name} (${who.pubkey.slice(0, 12)}…), and whoever gave you this profile may be ${name} too. Who you are now is kept, to be again. Do this only with a profile of your own.`,
+        { title: "Who You Are", okLabel: `Be ${name}`, parent: window },
+      );
+      if (!sure) return;
+    }
+    await profile.bring();
+  }
+
   const check = (state: typeof profile.documents, label: () => string) => {
     const box = new Checkbox().bindChecked(state).bindEnabled(idle);
     box.onChange((on) => {
@@ -117,7 +131,7 @@ export function buildProfileImportPanel(
     .child(identity)
     .child(
       hint(
-        "Nothing of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents.",
+        "Nothing of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents. So does what may be a program: nothing from a profile starts by itself.",
       ),
     )
     .child(
@@ -128,7 +142,7 @@ export function buildProfileImportPanel(
             .tint()
             .text("Bring It")
             .bindEnabled(profile.canBring)
-            .onClick(() => void profile.bring()),
+            .onClick(() => void bring()),
         ),
     );
 

@@ -29,9 +29,9 @@ The first time you run a script or a Wrench app that was not written on this com
 
 On Linux, **Choose a Profile…** opens an archive that Yore exported in a web browser and brings what is in it to this computer. It is read through first, so a damaged or incomplete one brings nothing. Then you choose:
 
-- **Documents** go into your own folders: Documents, Pictures, Music and so on, with their dates and older versions. Nothing of yours is replaced: another file of the same name keeps it, and the one that comes gets a number. Hidden files of the home folder and apps you installed go into a folder _Yore Profile_ in your documents; open an app there to install it.
-- **What apps keep**: their files and settings, posts, chats and web pages. Where an app has something else on this computer, you choose whose it goes on with; the other goes into the _Yore Profile_ folder. An app’s own setting that you already changed here stays. Quit the apps first.
-- **Who you are**: with the passphrase of the export you are its user on this computer too, once Yore was restarted. Who you were is kept, and **Be Again…** makes you that one again.
+- **Documents** go into your own folders: Documents, Pictures, Music and so on, with their dates and older versions. Nothing of yours is replaced: another file of the same name keeps it, and the one that comes gets a number. Whatever may be a program or a script (apps you installed, Buzz’s scripts, droplets, the pages of your site, the emulators’ software) and hidden files of the home folder go into a folder _Yore Profile_ in your documents, under _Set Aside_. Nothing there starts by itself; open or move only what you know.
+- **What apps keep**: their files and settings, posts, chats and web pages. Where an app has something else on this computer, you choose whose it goes on with; the other goes into the _Yore Profile_ folder. How apps look is brought too, unless you changed it here; a setting that says what an app loads or runs is not. Quit the apps first.
+- **Who you are**: with the passphrase of the export you are its user on this computer too, once you said so and Yore was restarted. Who you were is kept, and **Be Again…** makes you that one again.
 
 It then says what was brought, and what was not: packages and the disks of Linux and Mac systems are installed again, synced folders are joined again in Settings ▸ Sync, and what was in the Trash stays behind. An archive that is brought twice brings nothing the second time.
 

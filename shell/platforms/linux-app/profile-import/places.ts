@@ -1,6 +1,10 @@
 // Where a file of the browser's Home has its place on this computer. There
 // Home, the apps' data and the Trash were one tree of Yore's; here they are the
 // user's own folders, some of which other programs read.
+//
+// An archive may be anybody's: whoever sends one chose every name in it. So
+// only what is known to be read as data goes where an app reads it, and all
+// else is set aside, in a folder nothing starts anything from.
 
 /** One item of the archive's tree. */
 export interface ArchivedItem {
@@ -13,10 +17,11 @@ export interface ArchivedItem {
 
 export interface RealPlaces {
   readonly home: string;
-  /** The user's folders, by the name they have in the browser's Home. */
-  readonly folders: Readonly<Record<string, string>>;
+  /** The user's folders, by the name they have in the browser's Home; null for
+   *  one that has no place of its own here. */
+  readonly folders: Readonly<Record<string, string | null>>;
   readonly appData: (app: string) => string;
-  /** For what has no place of its own, or a file of this computer has it. */
+  /** For what is set aside, and what there are two of. */
   readonly beside: string;
 }
 
@@ -28,26 +33,63 @@ export type Place =
   | { readonly kind: "document"; readonly path: string }
   /** `rest`: the path in the app's folder. */
   | { readonly kind: "app"; readonly app: string; readonly rest: string; readonly path: string }
+  /** Set aside. `from`: the folder of the archive it was in; `apps`: it comes
+   *  with what apps keep, not with the documents. */
+  | { readonly kind: "aside"; readonly from: string; readonly apps: boolean; readonly path: string }
   | { readonly kind: "left"; readonly why: Unbrought };
 
-/** Data folders that are no app's own documents: what they say is true of the
- *  other computer only, or can be had anew. */
-const NOT_APPS: Readonly<Record<string, Unbrought>> = {
-  packages: "packages",
-  linux: "machines",
-  Linux: "machines",
-  "linux-debian": "machines",
-  champagne: "machines",
-  launcher: "desktop",
-  startup: "desktop",
-  sharing: "network",
-  vnet: "network",
-  appletalk: "network",
+/** Data folders that say what is true of the other computer only, or that can
+ *  be had anew. */
+const LEFT: ReadonlyMap<string, Unbrought> = new Map([
+  ["packages", "packages"],
+  ["linux", "machines"],
+  ["Linux", "machines"],
+  ["linux-debian", "machines"],
+  ["champagne", "machines"],
+  ["launcher", "desktop"],
+  ["startup", "desktop"],
+  ["sharing", "network"],
+  ["vnet", "network"],
+  ["appletalk", "network"],
   // It has the name this device goes by among the user's others: two devices
   // of one name would take each other's changes for their own.
-  sync: "sync",
-  gecko: "browsing",
-};
+  ["sync", "sync"],
+  ["gecko", "browsing"],
+]);
+
+/** The apps whose folders hold data only, and in them the folders that do
+ *  (absent: all of it). An app that keeps scripts, programs or pages with
+ *  programs in them (Buzz, Scribe, Slide, Wrench, the site's settings, the
+ *  emulators) is not here, nor may one be added that starts any by itself. */
+const DATA_ONLY: ReadonlyMap<string, readonly string[] | null> = new Map([
+  ["beacon", null],
+  ["calendar", null],
+  ["cards", null],
+  ["chirp", null],
+  ["classicube", null],
+  ["doom", null],
+  ["mail", null],
+  ["stickies", null],
+  ["tasks", null],
+  ["brush", ["Drafts"]],
+  ["burst", ["Drafts"]],
+  ["groove", ["Drafts"]],
+  ["page", ["Drafts"]],
+  ["sheet", ["Drafts"]],
+  ["text", ["Drafts"]],
+]);
+
+/** Files that are programs, wherever they are. */
+const PROGRAMS = /\.(?:wap|wrench|wren|droplet|desktop|appimage|sh|exe|com|bat|js|mjs|ts|py)$/i;
+/** Files the desktop would take for a program of this computer. */
+const STARTERS = /\.(?:desktop|appimage)$/i;
+
+/** Folders of Home whose files run when somebody looks at them: a page of the
+ *  site may have a program in it. */
+const RUNS_PAGES = "Site";
+
+/** The most folders something is in. */
+const DEEPEST = 64;
 
 const EXTENSIONS: Readonly<Record<string, string>> = {
   "text/plain": ".txt",
@@ -89,12 +131,20 @@ function trailOf(items: ReadonlyMap<string, ArchivedItem>, item: ArchivedItem): 
   const seen = new Set<string>();
   for (let at: ArchivedItem | undefined = item; at; at = items.get(at.parentId ?? "")) {
     if (at.parentId === null) return names.reverse();
-    if (seen.has(at.id)) return null;
+    if (seen.has(at.id) || seen.size > DEEPEST) return null;
     seen.add(at.id);
     names.push(realName(at.name, at === item && at.type !== "folder" ? at.mime : ""));
   }
   return null;
 }
+
+/** What is set aside of `trail`. */
+const aside = (trail: readonly string[], places: RealPlaces, apps: boolean): Place => ({
+  kind: "aside",
+  from: trail.slice(0, -1).slice(0, 3).join("/") || "Home",
+  apps,
+  path: [places.beside, "Set Aside", ...trail].join("/"),
+});
 
 export function placeOf(
   item: ArchivedItem,
@@ -103,37 +153,41 @@ export function placeOf(
 ): Place {
   const trail = trailOf(items, item);
   if (!trail) return { kind: "left", why: "trash" };
-  const [first = "", second, ...deep] = trail;
+  const [first = "", ...inFirst] = trail;
+  const isFolder = item.type === "folder";
+  /** As it will be: what is taken out of a name must not make it a program. */
+  const name = trail[trail.length - 1] ?? "";
   if (first === "Trash") return { kind: "left", why: "trash" };
   if (item.type === "alias" || item.type === "shortcut") return { kind: "left", why: "links" };
   if (first === "Library") {
-    if (second === undefined || deep.length === 0)
-      // An app's own folder is made with what is in it; a file beside those is
-      // nobody's.
-      return item.type === "folder"
-        ? { kind: "left", why: "desktop" }
-        : { kind: "document", path: [places.beside, ...trail].join("/") };
-    const why = NOT_APPS[second];
+    const [app, ...inApp] = inFirst;
+    // An app's folder is made with what is in it.
+    if (isFolder) return { kind: "left", why: "desktop" };
+    if (app === undefined || inApp.length === 0) return aside(trail, places, true);
+    const why = LEFT.get(app);
     if (why) return { kind: "left", why };
-    // The apps the user made or installed: here each is a program, which is
-    // installed by opening it.
-    if (second === "apps")
-      return item.type === "folder"
-        ? { kind: "left", why: "desktop" }
-        : { kind: "document", path: [places.beside, "Apps", ...deep.slice(-1)].join("/") };
-    const rest = deep.join("/");
-    return { kind: "app", app: second, rest, path: `${places.appData(second)}/${rest}` };
+    const data = DATA_ONLY.get(app);
+    if (
+      data === undefined ||
+      (data !== null && !data.includes(inApp[0] ?? "")) ||
+      PROGRAMS.test(name)
+    )
+      return aside(trail, places, true);
+    const rest = inApp.join("/");
+    return { kind: "app", app, rest, path: `${places.appData(app)}/${rest}` };
   }
-  const folder = places.folders[first];
-  if (folder)
-    return second === undefined
-      ? { kind: "left", why: "desktop" }
-      : { kind: "document", path: [folder, second, ...deep].join("/") };
+  const isNamed = Object.hasOwn(places.folders, first);
+  // The user has such a folder, whatever it is called here.
+  if (isFolder && (isNamed ? inFirst.length === 0 : first.startsWith(".")))
+    return { kind: "left", why: "desktop" };
   // Hidden files of the home folder are other programs' settings, some of
-  // which are run: an archive does not get to write one.
-  if (first.startsWith("."))
-    return { kind: "document", path: [places.beside, ...trail].join("/") };
-  return { kind: "document", path: [places.home, ...trail].join("/") };
+  // which are run.
+  if (first === RUNS_PAGES || first.startsWith(".") || STARTERS.test(name))
+    return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
+  if (!isNamed) return { kind: "document", path: [places.home, ...trail].join("/") };
+  const folder = places.folders[first];
+  if (folder) return { kind: "document", path: [folder, ...inFirst].join("/") };
+  return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
 }
 
 /** `value` with each path in the browser's Home that a string of it is made
@@ -143,7 +197,8 @@ export function withRealPaths(value: string, places: RealPlaces): string {
     if (path === "/Home") return places.home;
     if (!path.startsWith("/Home/")) return path;
     const [first = "", ...rest] = path.slice("/Home/".length).split("/");
-    if (first === "Library" && rest[0]) return [places.appData(rest[0]), ...rest.slice(1)].join("/");
+    if (first === "Library" && rest[0] && DATA_ONLY.has(rest[0]))
+      return [places.appData(rest[0]), ...rest.slice(1)].join("/");
     return [places.folders[first] ?? `${places.home}/${first}`, ...rest].join("/");
   };
   const walk = (part: unknown): unknown => {

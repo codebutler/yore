@@ -34,6 +34,7 @@ import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
 import {
   bindRealFileVersions,
+  bringVersion,
   earlierVersions,
   takeOverVersions,
   versionsNotice,
@@ -302,6 +303,25 @@ test("a named version stays when the others go", async () => {
   // The same content can be kept again.
   await fs.checkpoint(path);
   expect(await kept(path)).toEqual(["draft"]);
+});
+
+test("a version that comes from elsewhere is kept once, with its time and name", async () => {
+  const path = join(docs, "letter.txt");
+  await writeFile(path, "now");
+  const id = await idOf(path);
+  const version = {
+    ts: Date.now() - HOUR,
+    name: "draft.txt",
+    reason: "checkpoint",
+    label: "Sent",
+    bytes: new TextEncoder().encode("then"),
+  };
+  expect(await bringVersion(id, version)).toBe(true);
+  expect(await bringVersion(id, version)).toBe(true);
+  const rows = await fs.listVersionsById(id);
+  expect(rows.map(({ ts, label }) => ({ ts, label }))).toEqual([{ ts: version.ts, label: "Sent" }]);
+  expect(await kept(path)).toEqual(["then"]);
+  expect(await readFile(path, "utf8")).toBe("now");
 });
 
 test("a large file is kept too, and one that never changes much takes little more", async () => {

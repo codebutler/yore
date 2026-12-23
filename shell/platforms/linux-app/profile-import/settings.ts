@@ -11,7 +11,7 @@ import { withRealPaths, type RealPlaces } from "./places.ts";
 
 /** Preferences of the whole system that are the user's taste. (One that ends
  *  in a dot stands for all that begin with it.) */
-export const TASTE = [
+const TASTE = [
   "yore.accent",
   "yore.colorScheme",
   "yore.textCaretStyle",
@@ -28,25 +28,30 @@ export const TASTE = [
   "yore.nostr.",
   "yore.mail.",
 ];
-/** … and those that are true of one computer only. */
-export const OF_ONE_COMPUTER = [
-  "yore-volume",
-  "yore-muted",
-  "yore.keyboard",
-  "yore.keyboard.",
-  "yore.pointer",
-  "yore.monitors.",
-  "yore.power",
-  "yore.notices",
-  "yore.vnet.",
-  "yore.remoteDesktop.",
-  "yore.shellServer.",
-  "yore.netweb.",
-  "yore.scripts.",
-  "yore.yorenet.",
+/** Apps' own: how they are laid out and look. A setting that says what is
+ *  loaded, run or let in (Buzz's scripts, where a system's disk is fetched
+ *  from, a terminal's shell) is nobody's to bring, so one that is not named
+ *  here stays in the archive. */
+const LOOKS = [
+  "yore-color-picker.recents",
+  "yore-dock.",
+  "yore-groove-state",
+  "yore-pumpkin-mode",
+  "yore-splitter.",
+  "yore-table.",
+  "yore-tool-palette.",
+  "yore-toolbar.",
+  "yore.atlas.",
+  "yore.file-picker.view",
+  "yore.filer.iconSize",
+  "yore.files.showHidden",
+  "yore.text.previewSplit",
+  "yore.text.wordWrap",
 ];
+/** Longer than any of them is. */
+const LONGEST = 256 * 1024;
 
-export const isAmong = (key: string, names: readonly string[]): boolean =>
+const isAmong = (key: string, names: readonly string[]): boolean =>
   names.some((name) => (name.endsWith(".") ? key.startsWith(name) : key === name));
 
 const PICTURE = "yore.desktop.picture";
@@ -74,22 +79,29 @@ export interface SettingsTo {
   readonly exists: (path: string) => Promise<boolean>;
 }
 
-/** Puts the settings in; how many were. */
+/** Puts the settings in; how many were, and how many are not brought. */
 export async function bringSettings(
   settings: ProfileStorageSnapshot["settings"],
   { system, apps, places, replace, exists }: SettingsTo,
-): Promise<number> {
+): Promise<{ readonly brought: number; readonly left: number }> {
   let brought = 0;
+  let left = 0;
   for (const [key, stored] of settings) {
-    if (isAmong(key, OF_ONE_COMPUTER)) continue;
-    const to = isAmong(key, TASTE) ? system : apps;
+    const to = isAmong(key, TASTE) ? system : isAmong(key, LOOKS) ? apps : null;
+    if (!to || stored.length > LONGEST) {
+      left++;
+      continue;
+    }
     if (!replace && to.get(key) !== null) continue;
     const value = withRealPaths(stored, places);
-    if (key === PICTURE && !(await hasPicture(value, exists))) continue;
+    if (key === PICTURE && !(await hasPicture(value, exists))) {
+      left++;
+      continue;
+    }
     to.set(key, value);
     brought++;
   }
-  return brought;
+  return { brought, left };
 }
 
 /** Adds the rows services kept (posts read, chats, buddies) that are not here

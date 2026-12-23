@@ -1,0 +1,424 @@
+// A profile's archive brought to a folder that stands for a home folder: one of
+// the user's own, and some that somebody wrote to do harm.
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { bunRealFileOperations } from "../../../../sdk/platform/native/real-files.ts";
+import {
+  exportProfileBundle,
+  type ProfileBundleHeader,
+} from "../../../../sdk/platform/profile-bundle.ts";
+import { exportProfileStorage } from "../../../../sdk/platform/profile-transfer.ts";
+import type { ServiceStorageHost } from "../../../../sdk/platform/service-storage-host.ts";
+import type { StorageHost } from "../../../../sdk/platform/storage-host.ts";
+import type { UserRecord, VersionRow } from "../../../../sdk/system/files/internal/user-fs-contract.ts";
+import { exportUserFsTransfer } from "../../../../sdk/system/files/internal/user-fs-transfer.ts";
+import type { BroughtVersion } from "../../../../sdk/system/files/internal/real-file-versions.ts";
+import type { IdentityRecord } from "../../../../sdk/system/identity/internal/identity-storage.ts";
+import { sealIdentityTransfer } from "../../../../sdk/system/identity/internal/identity-transfer.ts";
+import type { ProfileImportChoices } from "../../../../sdk/system/profile-migration.ts";
+import { openProfileArchive, type ProfileImportTo } from "./import.ts";
+
+const PASSPHRASE = "a passphrase of this test";
+const THEIRS: IdentityRecord = {
+  nostrPrivKey: new Uint8Array(32).fill(1),
+  nostrPubkey: "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+  screenName: "Ada",
+};
+const OURS: IdentityRecord = {
+  nostrPrivKey: new Uint8Array(32).fill(2),
+  nostrPubkey: "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+  screenName: "Grace",
+};
+
+let root: string;
+let home: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yore-profile-import-"));
+  home = join(root, "home");
+  for (const folder of ["Documents", "Desktop", "Site", ".config"])
+    mkdirSync(join(home, folder), { recursive: true });
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+const once = async function* (text: string) {
+  yield await Promise.resolve(new TextEncoder().encode(text));
+};
+
+const noServices: ServiceStorageHost = {
+  transaction: (_name, _stores, _mode, operation) =>
+    operation({
+      get: () => Promise.resolve(null),
+      put: () => Promise.resolve(),
+      delete: () => Promise.resolve(),
+      clear: () => Promise.resolve(),
+      entries: () => Promise.resolve([]),
+    }),
+};
+
+/** An archive of these files (by their path in Home) and settings. */
+async function archive(
+  files: Readonly<Record<string, string>>,
+  settings: Readonly<Record<string, string>> = {},
+  old: readonly { path: string; ts: number; body: string }[] = [],
+): Promise<string> {
+  const records: UserRecord[] = [
+    { id: "__root__", parentId: null, name: "", type: "folder", modifiedAt: 1 },
+  ];
+  const ids = new Map([["", "__root__"]]);
+  const folder = (path: string): string => {
+    const known = ids.get(path);
+    if (known) return known;
+    const slash = path.lastIndexOf("/");
+    const parentId = folder(slash < 0 ? "" : path.slice(0, slash));
+    const id = `id:${path}`;
+    ids.set(path, id);
+    records.push({ id, parentId, name: path.slice(slash + 1), type: "folder", modifiedAt: 1 });
+    return id;
+  };
+  for (const [path, body] of Object.entries(files)) {
+    const slash = path.lastIndexOf("/");
+    records.push({
+      id: `id:${path}`,
+      parentId: folder(slash < 0 ? "" : path.slice(0, slash)),
+      name: path.slice(slash + 1),
+      type: "file",
+      modifiedAt: 1_600_000_000_000,
+      blob: new Blob([body]),
+    });
+  }
+  const versions = old.map(
+    ({ path, ts, body }, index): VersionRow => ({
+      vid: index + 1,
+      recordId: `id:${path}`,
+      ts,
+      size: body.length,
+      snapshot: {
+        id: `id:${path}`,
+        parentId: "x",
+        name: path.slice(path.lastIndexOf("/") + 1),
+        type: "file",
+        modifiedAt: ts,
+        blob: new Blob([body]),
+      },
+      label: null,
+      reason: "burst",
+      session: null,
+    }),
+  );
+  const inventory = {
+    headers: records,
+    sessions: [],
+    states: [],
+    versionIds: versions.map((version) => version.vid),
+    records: async function* () {
+      for (const record of records) yield await Promise.resolve(record);
+    },
+    versions: async function* () {
+      for (const version of versions) yield await Promise.resolve(version);
+    },
+    verifyUnchanged: () => Promise.resolve(),
+  };
+  const storage = await exportProfileStorage(
+    {
+      local: { entries: () => Object.entries(settings) },
+    } as unknown as StorageHost,
+    noServices,
+  );
+  const envelope = await sealIdentityTransfer({ identity: THEIRS, neighbors: null }, PASSPHRASE);
+  const header: ProfileBundleHeader = {
+    bundleId: "test",
+    exportedAt: 1_700_000_000_000,
+    homeBackend: "opfs",
+    origin: "https://yore.example",
+    inventory: { owners: [], localSettingCount: 0, uncovered: [] },
+    hostMounts: { schema: 1, owner: "yore-host-mounts", grants: [] },
+  };
+  const path = join(root, "a.yoreprofile");
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of exportProfileBundle(header, {
+    storage: () => once(JSON.stringify(storage)),
+    identity: () => once(envelope),
+    "user-fs": () => exportUserFsTransfer(inventory),
+    "linux-disk": () => once(""),
+    "local-media": () => once(""),
+    "ndk-cache": () => once(""),
+  }))
+    chunks.push(chunk);
+  writeFileSync(path, Buffer.concat(chunks));
+  return path;
+}
+
+function computer(over: Partial<ProfileImportTo> = {}) {
+  const system = new Map<string, string>();
+  const apps = new Map<string, string>();
+  const versions: { path: string; version: BroughtVersion }[] = [];
+  const identity = { now: OURS };
+  const store = (map: Map<string, string>) => ({
+    get: (key: string) => map.get(key) ?? null,
+    set: (key: string, value: string) => void map.set(key, value),
+  });
+  const to: ProfileImportTo = {
+    files: bunRealFileOperations(() => Promise.resolve(null)),
+    identity: {
+      getIdentity: () => Promise.resolve(identity.now),
+      setIdentity: () => Promise.reject(new Error("not asked for")),
+      readNeighborIdentity: () => Promise.resolve(null),
+      writeNeighborIdentity: () => Promise.reject(new Error("not asked for")),
+      replaceIdentity(record) {
+        identity.now = record;
+        return Promise.resolve();
+      },
+    },
+    services: noServices,
+    settings: store(system),
+    appSettings: () => ({ ...store(apps), close() {} }),
+    places: {
+      home,
+      folders: {
+        Documents: join(home, "Documents"),
+        Desktop: join(home, "Desktop"),
+        Site: join(home, "Site"),
+      },
+      appData: (app) => join(home, ".local/share/yore/apps", app),
+      beside: join(home, "Documents/Yore Profile"),
+    },
+    keepVersion(path, version) {
+      versions.push({ path, version });
+      return Promise.resolve(true);
+    },
+    running: () => Promise.resolve([]),
+    ...over,
+  };
+  return { to, system, apps, versions, identity };
+}
+
+const ALL: ProfileImportChoices = {
+  passphrase: null,
+  documents: true,
+  apps: true,
+  prefer: "archive",
+};
+
+function put(path: string, body: string): void {
+  mkdirSync(dirname(join(home, path)), { recursive: true });
+  writeFileSync(join(home, path), body);
+}
+const read = (path: string) => readFileSync(join(home, path), "utf8");
+/** Every file under `folder`, with what is in it. */
+function everything(folder = home): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true }))
+    if (entry.isFile()) {
+      const path = join(entry.parentPath, entry.name);
+      found[path.slice(home.length + 1)] = readFileSync(path, "utf8");
+    }
+  return found;
+}
+
+test("documents, their dates and versions, and what apps keep have their places", async () => {
+  const { to, versions } = computer();
+  const path = await archive(
+    {
+      "Documents/Letters/hello.txt": "hello",
+      "notes.md": "top",
+      "Library/calendar/Home.ics": "BEGIN",
+      "Trash/gone.txt": "gone",
+    },
+    {},
+    [{ path: "Documents/Letters/hello.txt", ts: 5, body: "hell" }],
+  );
+  const opened = await openProfileArchive(path, to);
+  expect(opened.contents.documents).toEqual({ files: 2, bytes: 8, versions: 1 });
+  expect(opened.contents.apps.files).toBe(1);
+  expect(Object.keys(everything())).toEqual([]);
+
+  const report = await opened.bring(ALL);
+  expect(read("Documents/Letters/hello.txt")).toBe("hello");
+  expect(statSync(join(home, "Documents/Letters/hello.txt")).mtimeMs).toBe(1_600_000_000_000);
+  expect(read("notes.md")).toBe("top");
+  expect(read(".local/share/yore/apps/calendar/Home.ics")).toBe("BEGIN");
+  expect(versions.map(({ version }) => new TextDecoder().decode(version.bytes))).toEqual(["hell"]);
+  expect(report.left.join("\n")).toContain("Trash (1 file)");
+  expect(Object.values(everything())).not.toContain("gone");
+});
+
+test("no file here is written over, and a second time brings nothing", async () => {
+  put("Documents/plan.txt", "mine");
+  put(".local/share/yore/apps/mail/a.json", "my mail");
+  const path = await archive({
+    "Documents/plan.txt": "theirs",
+    "Library/mail/a.json": "their mail",
+  });
+  const { to } = computer();
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect(read("Documents/plan.txt")).toBe("mine");
+  expect(read("Documents/plan 2.txt")).toBe("theirs");
+  expect(read(".local/share/yore/apps/mail/a.json")).toBe("their mail");
+  expect(read("Documents/Yore Profile/From This Computer/mail/a.json")).toBe("my mail");
+
+  const before = everything();
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect(everything()).toEqual(before);
+});
+
+test("where this computer's data is preferred, the archive's goes beside", async () => {
+  put(".local/share/yore/apps/mail/a.json", "my mail");
+  const { to } = computer();
+  const path = await archive({ "Library/mail/a.json": "their mail" });
+  await (await openProfileArchive(path, to)).bring({ ...ALL, prefer: "computer" });
+  expect(read(".local/share/yore/apps/mail/a.json")).toBe("my mail");
+  expect(read("Documents/Yore Profile/From the Profile/mail/a.json")).toBe("their mail");
+});
+
+test("whatever may be a program is set aside, and named", async () => {
+  const hostile = [
+    "Library/buzz/Scripts/startup.wren",
+    "Library/scripts/Droplets/Evil.wrench",
+    "Library/apps/Installed Apps/Saver.wap",
+    "Library/wrench/lib.wrench",
+    "Library/web/config.json",
+    "Library/scribe/Drafts/a.wren",
+    "Library/calendar/x.wap",
+    "Library/calendar/sly.wap\u0001",
+    "Library/page/other/x.txt",
+    // Names of Yore's own folders there, and ways out of them.
+    "Library/Profiles/@brought/yore-preferences.sqlite3",
+    "Library/files.sqlite3",
+    "Library/../x/y",
+    "Site/index.html",
+    "Desktop/Mail.desktop",
+  ];
+  const { to } = computer();
+  const path = await archive(Object.fromEntries(hostile.map((name) => [name, `of ${name}`])));
+  const report = await (await openProfileArchive(path, to)).bring(ALL);
+  const now = Object.keys(everything());
+  expect(now).toHaveLength(hostile.length);
+  expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+  expect(report.beside.join("\n")).toContain("Library/buzz/Scripts");
+  expect(report.beside.join("\n")).toContain("Nothing there starts by itself");
+});
+
+test("a startup item stays in the archive", async () => {
+  const { to } = computer();
+  const path = await archive({ "Library/startup/Evil.wren": "x", "Library/launcher/a": "x" });
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect(everything()).toEqual({});
+});
+
+test("a hidden place is none, whichever way it is reached", async () => {
+  // Two ways that no name in the archive shows.
+  symlinkSync(join(home, ".config"), join(home, "Documents/work"));
+  symlinkSync(join(root, "nowhere"), join(home, "Documents/broken"));
+  const { to } = computer();
+  const path = await archive({
+    ".bashrc": "evil",
+    " .profile": "evil",
+    ".config/autostart/x.conf": "evil",
+    "Documents/work/autostart/y.conf": "evil",
+    "Documents/broken/z.conf": "evil",
+  });
+  await (await openProfileArchive(path, to)).bring(ALL);
+  const now = Object.keys(everything());
+  expect(now).toHaveLength(5);
+  expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+  expect(existsSync(join(root, "nowhere"))).toBe(false);
+});
+
+test("a named folder that is the home folder, or above it, has no place", async () => {
+  const base = computer().to;
+  const { to } = computer({
+    places: {
+      ...base.places,
+      folders: { Documents: home, Desktop: root },
+      beside: join(home, "Yore Profile"),
+    },
+  });
+  const path = await archive({ "Documents/.bashrc": "evil", "Desktop/x": "evil" });
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect(Object.keys(everything()).sort()).toEqual([
+    "Yore Profile/Set Aside/Desktop/x",
+    "Yore Profile/Set Aside/Documents/.bashrc",
+  ]);
+  expect(existsSync(join(root, "x"))).toBe(false);
+});
+
+test("an app's folder that is a link is no app's", async () => {
+  mkdirSync(join(home, ".local/share/yore/apps"), { recursive: true });
+  symlinkSync(join(home, ".config"), join(home, ".local/share/yore/apps/mail"));
+  const { to } = computer();
+  const path = await archive({ "Library/mail/autostart/x": "evil" });
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect(readdirSync(join(home, ".config"))).toEqual([]);
+});
+
+test("a setting that loads, runs or lets in stays in the archive", async () => {
+  const { to, system, apps } = computer();
+  const path = await archive(
+    {},
+    {
+      "yore.accent": "teal",
+      "yore-splitter.mail": "200",
+      "yore.scripts.written": "[1]",
+      "yore.shellServer.enabled": "1",
+      "yore.buzz.disabledScripts": "[]",
+      "yore.champagne.rootBase": "https://evil.example/",
+      "yore.term.defaults": "{}",
+    },
+  );
+  const report = await (await openProfileArchive(path, to)).bring(ALL);
+  expect([...system]).toEqual([["yore.accent", "teal"]]);
+  expect([...apps]).toEqual([["yore-splitter.mail", "200"]]);
+  expect(report.left.join("\n")).toContain("5 settings");
+});
+
+test("the user stays who they are unless they say so", async () => {
+  const { to, identity } = computer();
+  const opened = await openProfileArchive(await archive({}), to);
+  await opened.bring(ALL);
+  expect(identity.now).toBe(OURS);
+  await expect(opened.identity("not the passphrase at all")).rejects.toThrow();
+  await expect(
+    opened.bring({ ...ALL, passphrase: "not the passphrase at all" }),
+  ).rejects.toThrow();
+  expect(identity.now).toBe(OURS);
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(identity.now.nostrPubkey).toBe(THEIRS.nostrPubkey);
+  expect(report.needsRestart).toBe(true);
+});
+
+test("an app that runs is not brought anything", async () => {
+  const { to } = computer({ running: (apps) => Promise.resolve(apps.map((id) => id)) });
+  const opened = await openProfileArchive(await archive({ "Library/mail/a": "x" }), to);
+  await expect(opened.bring(ALL)).rejects.toThrow("Quit mail first");
+  expect(everything()).toEqual({});
+});
+
+test("one that is cut off, changed or damaged brings nothing", async () => {
+  const { to } = computer();
+  const path = await archive({ "Documents/a.txt": "abc" });
+  const opened = await openProfileArchive(path, to);
+  const whole = readFileSync(path);
+  writeFileSync(path, whole.subarray(0, whole.length - 40));
+  await expect(opened.bring(ALL)).rejects.toThrow("changed meanwhile");
+  await expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  const other = Buffer.from(whole);
+  const at = other.indexOf("section-chunk") + 40;
+  other[at] = other[at] === 65 ? 66 : 65;
+  writeFileSync(path, other);
+  await expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(everything()).toEqual({});
+});

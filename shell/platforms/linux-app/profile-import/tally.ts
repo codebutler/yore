@@ -40,7 +40,10 @@ export class Tally {
   versions = 0;
   versionsLost = 0;
   settings = 0;
+  settingsLeft = 0;
   rows = 0;
+  /** How many files were set aside, by the folder they were in. */
+  readonly #aside = new Map<string, number>();
   /** Who the user became. */
   became: string | null = null;
 
@@ -49,6 +52,9 @@ export class Tally {
   }
   app(name: string): void {
     this.#apps.set(name, (this.#apps.get(name) ?? 0) + 1);
+  }
+  setAside(from: string): void {
+    this.#aside.set(from, (this.#aside.get(from) ?? 0) + 1);
   }
   left(why: Unbrought): void {
     this.#left.set(why, (this.#left.get(why) ?? 0) + 1);
@@ -86,6 +92,14 @@ export class Tally {
     if (this.same)
       brought.push(`${some(this.same, "file")} ${isOrAre(this.same, "was", "were")} here already.`);
 
+    if (this.#aside.size) {
+      const files = [...this.#aside.values()].reduce((all, one) => all + one, 0);
+      const folders = [...this.#aside.keys()];
+      const named = folders.slice(0, 8).join(", ") + (folders.length > 8 ? " and others" : "");
+      beside.push(
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside, because ${isOrAre(files, "it", "they")} may be programs or scripts, or settings of other programs. Nothing there starts by itself. Open or move only what you know.`,
+      );
+    }
     if (this.numbered)
       beside.push(
         `${some(this.numbered, "file")} got a number after the name: there was another of that name.`,
@@ -100,6 +114,10 @@ export class Tally {
     if (this.versionsLost)
       left.push(
         `${some(this.versionsLost, "older version")}: too large, of a key, or there was no space.`,
+      );
+    if (this.settingsLeft)
+      left.push(
+        `${some(this.settingsLeft, "setting")} of the other computer, or that say what an app loads and runs.`,
       );
     for (const [why, count] of this.#left) left.push(WHY[why](count));
     if (about.folders.length)

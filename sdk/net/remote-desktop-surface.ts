@@ -1,5 +1,4 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
-import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
@@ -10,6 +9,7 @@ import {
 } from "../system/clipboard.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import {
   type HostCaps,
   type RemoteAudioFrame,

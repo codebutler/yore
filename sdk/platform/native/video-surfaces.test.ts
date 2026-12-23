@@ -147,8 +147,8 @@ function player(film: Film, sound?: AudioMedia) {
     commits: () => commits,
     result: (requestId: number) =>
       events.find((e) => e.type === "media-play-result" && e.requestId === requestId),
-    playing: () => events.findLast((e) => e.type === "media-playing")?.playing ?? false,
-    time: () => events.findLast((e) => e.type === "media-time"),
+    playing: () => events.filter((e) => e.type === "media-playing").at(-1)?.playing ?? false,
+    time: () => events.filter((e) => e.type === "media-time").at(-1),
   };
 }
 const HD = { width: 1280, height: 720 };
@@ -209,7 +209,7 @@ test("the sound is the clock, until it is over", async () => {
   await p.seen();
   p.surface.command({ type: "pause" });
   const paused = p.time();
-  expect(paused?.type === "media-time" && paused.currentTime).toBeCloseTo(0.3, 1);
+  expect(paused?.currentTime).toBeCloseTo(0.3, 1);
   await p.play(2);
   sound.at.now = 1;
   p.clock.now = 1600;

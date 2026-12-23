@@ -67,6 +67,7 @@ import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { publishSharing, shareNothing } from "./shared-folders.ts";
+import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -74,8 +75,6 @@ const RETRY_FIRST_MS = 15_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** How long the end waits for files on their way to a neighbor. */
 const LAST_FILES_MS = 5000;
-/** An end of its own may take this long, as `TimeoutStopSec` has it. */
-const LONGEST_END_MS = 15_000;
 
 /** Writes `bytes` into `folder` as `name`, or as the next free name like it;
  *  the path it got. */
@@ -333,21 +332,12 @@ export async function runYoreNetDaemon(options: {
     const runtime = process.env["XDG_RUNTIME_DIR"];
     const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;
     let closed: Promise<void> | null = null;
-    const closeDesktop = () => (closed ??= desktop?.stop() ?? Promise.resolve());
-    push(closeDesktop);
+    const screen = () => (closed ??= desktop?.stop() ?? Promise.resolve());
+    push(screen);
     // It reads what was set as it is loaded.
     const { startSharingService } = await import("./sharing.ts");
     const sharing = await startSharingService(bus, desktop?.user ?? null);
     push(sharing.stop);
-    /** Whatever the rest of the end waits for, others have nothing from now on. */
-    const withhold = () => {
-      unpublish();
-      neighbors.withholdFiles();
-      sharing.hangUp();
-      closeDesktop().catch((error: unknown) => {
-        console.warn("[yore-netd] ending:", error);
-      });
-    };
     push(startSyncService(bus));
     if (login)
       push(
@@ -367,10 +357,18 @@ export async function runYoreNetDaemon(options: {
         push(
           followPresence(login, uid, presence, (now) => {
             console.log(`[yore-netd] the user was ${presence} and is ${now}: starting again`);
-            // systemd bounds only an end that it asked for.
-            setTimeout(() => process.exit(END_STATUS.again), LONGEST_END_MS);
-            done("again");
-            if (now !== "here") withhold();
+            startAgain(now, {
+              given: {
+                networkShares: unpublish,
+                neighborShares: neighbors.withholdFiles,
+                screen,
+                shells: sharing.hangUp,
+              },
+              end() {
+                done("again");
+              },
+              exit: () => process.exit(END_STATUS.again),
+            });
           }),
         );
     });

@@ -134,8 +134,15 @@ export function unpackMacArchive(file: string, { disk, coming }: MacDisk): Promi
           { from: out, to: "/out", writable: true },
         ],
         [
-          ...["unar", "-quiet", "-no-directory", "-force-overwrite", "-forks", "hidden"],
-          ...["-output-directory", "/out", `/in/${basename(file)}`],
+          "unar",
+          "-quiet",
+          "-no-directory",
+          "-force-overwrite",
+          "-forks",
+          "hidden",
+          "-output-directory",
+          "/out",
+          `/in/${basename(file)}`,
         ],
       );
       if (!(await readdir(out)).length) throw new Error("There is nothing in it.");

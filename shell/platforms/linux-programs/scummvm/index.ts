@@ -72,7 +72,9 @@ export function create(context: AppFactoryContext) {
           environment: {
             HOME: home,
             // What it keeps besides is for this once.
-            ...{ XDG_CONFIG_HOME: "/tmp", XDG_DATA_HOME: "/tmp", XDG_CACHE_HOME: "/tmp" },
+            XDG_CONFIG_HOME: "/tmp",
+            XDG_DATA_HOME: "/tmp",
+            XDG_CACHE_HOME: "/tmp",
           },
           controllers: true,
         },

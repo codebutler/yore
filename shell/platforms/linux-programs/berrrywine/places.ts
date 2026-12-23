@@ -447,8 +447,17 @@ export async function openPlaces(options: PlacesOptions) {
     return {
       command: [
         // For nothing but to lay the changes over the base.
-        ...["bwrap", "--dev-bind", "/", "/", "--overlay-src", join(folder, place.base)],
-        ...["--overlay", inside(place, "changes"), inside(place, "work"), drive, "--"],
+        "bwrap",
+        "--dev-bind",
+        "/",
+        "/",
+        "--overlay-src",
+        join(folder, place.base),
+        "--overlay",
+        inside(place, "changes"),
+        inside(place, "work"),
+        drive,
+        "--",
         ...agentCommand(inside(place, "more"), place.registry ? REGISTRY_FILE : "", command),
       ],
       files: [],

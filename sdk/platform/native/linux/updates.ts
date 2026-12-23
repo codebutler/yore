@@ -350,7 +350,7 @@ export function linuxUpdates(options: {
         if (over) {
           readKept();
           // Nothing it brought waits any more. What still does is counted next.
-          if (found && now.kind === "update" && now.outcome === "done")
+          if (found && now?.kind === "update" && now.outcome === "done")
             found = { ...found, waiting: [] };
         }
         changed();

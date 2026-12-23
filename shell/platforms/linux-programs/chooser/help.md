@@ -72,6 +72,11 @@ Only what it offers has a button:
 - **Shell** opens a command line on it in Terminal. Somebody there is asked
   first.
 
+Anybody can give their computer any name. What nobody can choose is the start of
+its key, which stands behind each one with Yore. **Known** are the computers you
+have said Always Allow to. One that has the name of such a computer and another
+key says so in red, **Not the “kitchen” you know**: type no password there.
+
 **Unverified** means that the computer did not prove who it is, so nothing is
 sent to it. **Needs a newer Yore** means that it is too old to prove it.
 
@@ -87,5 +92,5 @@ example. What is connected through them goes.
 ## Keys
 
 The arrows go through the icons, and Tab goes on to the list. In the list,
-Enter joins, connects or adds the one you picked, and Escape calls off what it is
-doing.
+Enter joins, connects or adds the one you picked, or opens the files of a
+computer, and Escape calls off what it is doing.

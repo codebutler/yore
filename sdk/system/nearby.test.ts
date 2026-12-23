@@ -546,8 +546,21 @@ test("computers with Yore and servers of this network are one kind, each with wh
       {
         id: key,
         name: "Ada",
+        known: true,
+        poses: null,
         folder: "/run/neighbors/Ada",
         web: true,
+        screen: false,
+        shell: true,
+        why: null,
+      },
+      {
+        id: "b".repeat(64),
+        name: "Ada",
+        known: false,
+        poses: "Ada",
+        folder: null,
+        web: false,
         screen: false,
         shell: true,
         why: null,
@@ -583,11 +596,22 @@ test("computers with Yore and servers of this network are one kind, each with wh
   hears([
     { name: "NAS", kind: "sftp", address: "sftp://nas.local" },
     { name: "NAS", kind: "smb", address: "smb://nas.local" },
+    { name: "NAS", kind: "smb", address: "smb://stranger.local" },
   ]);
-  expect(things().map(({ label, offers }) => [label, offers])).toEqual([
+  const seen = things();
+  expect(seen.map(({ label, offers }) => [label, offers])).toEqual([
     ["Ada", { files: "/run/neighbors/Ada", web: `yore://${key}/`, shell: key }],
-    // A server that can be spoken to in two ways is one, opened in the better.
+    ["Ada", { shell: "b".repeat(64) }],
+    // A server that can be spoken to in two ways is one, opened in the better;
+    // another that takes its name hides it from nobody.
     ["NAS", { files: "smb://nas.local" }],
+    ["NAS", { files: "smb://stranger.local" }],
+  ]);
+  expect(seen.map(({ trouble, about }) => trouble ?? about)).toEqual([
+    "Known",
+    "Not the “Ada” you know",
+    "Windows sharing at nas.local",
+    "Windows sharing at stranger.local",
   ]);
   stop();
   yore.set({ network: "offline", error: "No relay answers", computers: [] });

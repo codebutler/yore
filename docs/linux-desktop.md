@@ -501,7 +501,9 @@ share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key
 whose folders, site, screen and shell there are, and says so on the bus
 (`sdk/platform/computers.ts`); only what a computer that proved its key offers is
 offered. Whose screen can be seen is asked only while the window shows them. The
-others come from Avahi, as in Filer's Connect to File Server…. The Chooser opens
+others come from Avahi, as in Filer's Connect to File Server…. A computer's
+name is its own choice, so each shows the start of its key, and one with the name of a
+computer the user always lets in, and another key, says so in red. The Chooser opens
 nothing itself: a folder opens in Filer, a site in Surf, a screen in Porthole, a
 shell in Terminal.
 

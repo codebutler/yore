@@ -156,7 +156,7 @@ export async function restoreThere(
   filesIn: (folder: string) => Promise<Pick<FilesThere, "size" | "remove" | "rename">>,
   namesFor: (path: string) => NamesBeside,
 ): Promise<PutRight[]> {
-  for (const key of noRenames) if (key.startsWith(`${volume}\0`)) noRenames.delete(key);
+  for (const key of mayRename.keys()) if (key.startsWith(`${volume}\0`)) mayRename.delete(key);
   const done: PutRight[] = [];
   for (const note of readNotes()) {
     if (note.volume !== volume || underWay.has(note.made)) continue;
@@ -177,7 +177,8 @@ async function putRight(
   files: Pick<FilesThere, "size" | "remove" | "rename">,
   namesFor: (path: string) => NamesBeside,
 ): Promise<{ found: boolean; right: PutRight | null }> {
-  const there = (await sizeOrTaken(files, path)) !== null;
+  const now = await sizeOrTaken(files, path);
+  const there = now !== null;
   const long = await files.size(made);
   const isWhole = long !== null && long === whole;
   // Another file may have that name by now; the size tells most of them.
@@ -196,8 +197,11 @@ async function putRight(
   const isBack = !there && old !== null;
   if (isBack) await files.rename(old, path);
   if (long !== null) await files.remove(made);
+  // Any disk may have a file of that name. Once the new one was whole, only that
+  // one there, or either of the two, says that it is this disk.
+  const isPlaced = there && (whole === null || now === whole);
   return {
-    found: there || isBack || long !== null,
+    found: isPlaced || old !== null || long !== null,
     right: isBack ? { path, is: "before", other: null } : null,
   };
 }
@@ -274,15 +278,35 @@ async function freeName(
   throw new YoreError(`There are too many copies at ${name(1)}`, "EEXIST");
 }
 
-/** Folders where files may not be renamed, until their disk is visited again. */
-const noRenames = new Set<string>();
+/** Removes the file at `path`; false when it may still be there. One that is not
+ *  there cannot be removed, and is gone all the same. */
+const isRemoved = (files: FilesThere, path: string): Promise<boolean> =>
+  files.remove(path).then(
+    () => true,
+    () =>
+      files.size(path).then(
+        (size) => size === null,
+        () => false,
+      ),
+  );
 
-/** Makes the empty file `names.made` for a new file at `path`; false when that
- *  folder lets nobody rename it. That has to be known before anything is
- *  written: a refusal at the end is one that Linux does not pass on. */
-async function makeBeside(files: FilesThere, note: Note, names: NamesBeside): Promise<boolean> {
-  const key = [note.volume, note.folder, names.folder].join("\0");
-  if (noRenames.has(key)) return false;
+/** Whether files may be renamed in a folder, until its disk is visited again. */
+const mayRename = new Map<string, boolean>();
+const folderKey = ({ volume, folder }: Note, names: NamesBeside) =>
+  [volume, folder, names.folder].join("\0");
+
+/** Finds out whether files may be renamed in the folder of `path`, with an empty
+ *  file that is `names.made` then. That has to be known before anything is
+ *  written: a refusal at the end is one that Linux does not pass on. Says how
+ *  `names.made` is to be opened; null when they may not. */
+async function tryRename(
+  files: FilesThere,
+  note: Note,
+  names: NamesBeside,
+): Promise<"there" | "new" | null> {
+  const key = folderKey(note, names);
+  const known = mayRename.get(key);
+  if (known !== undefined) return known ? "new" : null;
   const { tried } = names;
   const trial: Note = { ...note, made: tried };
   underWay.add(tried);
@@ -293,18 +317,15 @@ async function makeBeside(files: FilesThere, note: Note, names: NamesBeside): Pr
     try {
       await files.rename(tried, names.made);
       isLeft = false;
-      return true;
+      mayRename.set(key, true);
+      return "there";
     } catch (error) {
       if (!(error instanceof YoreError && error.code === "EACCES")) throw error;
-      noRenames.add(key);
-      return false;
+      mayRename.set(key, false);
+      return null;
     }
   } finally {
-    if (isLeft)
-      isLeft = await files.remove(tried).then(
-        () => false,
-        () => true,
-      );
+    if (isLeft) isLeft = !(await isRemoved(files, tried));
     underWay.delete(tried);
     keepNote(trial, isLeft);
   }
@@ -322,7 +343,7 @@ export async function writeThere(
   const there = await files.size(path);
   // One that is added to stays itself. Any other is made beside its place, a new
   // one too: somebody else may save one of that name in the meantime.
-  const adds = append && there !== null;
+  let adds = append && there !== null;
   const { made } = names;
   const note: Note = { ...place, path, made, whole: null, aside: null, size: there ?? 0 };
   if (!adds) {
@@ -336,30 +357,31 @@ export async function writeThere(
   /** Takes what was made away again; when that fails, the next visit does. While
    *  the old file may be away from its place, it stays: it may be the only one. */
   const clear = async () => {
-    const isLeft =
-      note.aside !== null ||
-      (await files.remove(made).then(
-        () => false,
-        () => true,
-      ));
-    settle(isLeft);
+    settle(note.aside !== null || !(await isRemoved(files, made)));
   };
   /** The file is written at its place. */
   let inPlace = adds;
   let file: OpenedFile;
   try {
-    if (!adds && there === null) inPlace = !(await makeBeside(files, note, names));
+    const how = adds ? "there" : await tryRename(files, note, names);
+    if (how === null) {
+      inPlace = true;
+      settle(false);
+      // Nor is there anything to lose in an empty one: Linux makes a file first
+      // and writes it then.
+      adds = there === 0;
+      if (there !== null && !adds)
+        throw new YoreError(`The file at ${path} may not be replaced in that folder`, "EACCES");
+    }
     // One of that name that came meanwhile is not touched: `new` makes one.
-    if (inPlace && !adds) settle(false);
-    const isMade = adds || (there === null && !inPlace);
-    file = await files.open(inPlace ? path : made, isMade ? "there" : "new");
+    file = await files.open(inPlace ? path : made, how ?? (adds ? "there" : "new"));
   } catch (error) {
     // Nobody else has this name: it may be there though the answer got lost.
     if (!inPlace) await clear();
     throw error;
   }
   const at = inPlace ? path : made;
-  const from = adds ? there : 0;
+  const from = adds ? (there ?? 0) : 0;
   /** How long the file may be there, with a piece that failed halfway. */
   let most = from;
   let size = from;
@@ -389,7 +411,7 @@ export async function writeThere(
       : {}),
     async finish() {
       await close();
-      if (!adds) await files.dress?.(at);
+      if (!adds || !append) await files.dress?.(at);
       const now = await files.size(at);
       if (now !== size)
         throw new YoreError(
@@ -399,9 +421,14 @@ export async function writeThere(
       if (!inPlace) {
         note.whole = size;
         keepNote(note, true);
-        if (there === null) await files.rename(made, path);
-        else if (files.replace) await files.replace(made, path);
-        else await swapFiles(files, names, note);
+        try {
+          if (there === null) await files.rename(made, path);
+          else if (files.replace) await files.replace(made, path);
+          else await swapFiles(files, names, note);
+        } catch (error) {
+          mayRename.delete(folderKey(note, names)); // it may be so no longer
+          throw error;
+        }
         settle(false);
       }
       done = true;

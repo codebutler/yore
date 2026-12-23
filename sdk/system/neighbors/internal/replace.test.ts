@@ -34,9 +34,11 @@ const visit = (world: { there: FilesThere }, volume = "disk", restore = restoreT
   );
 const local = new Map<string, string>();
 let unbind = () => {};
-beforeEach(() => {
+beforeEach(async () => {
   local.clear();
   unbind = bindTestStorage(local);
+  // What was learnt of a folder is asked again at the next visit.
+  await visit(folder({}));
 });
 afterEach(() => {
   unbind();
@@ -59,7 +61,10 @@ function folder(start: Record<string, string>) {
     });
   const calls = {
     size: (path: string) => act(`size ${path}`, () => files.get(path)?.length ?? null),
-    remove: (path: string) => act(`remove ${path}`, () => void files.delete(path)),
+    remove: (path: string) =>
+      act(`remove ${path}`, () => {
+        if (!files.delete(path)) throw new Error(`no ${path}`);
+      }),
     rename: (from: string, to: string) =>
       act(`rename ${from}`, () => {
         const text = files.get(from);
@@ -152,7 +157,6 @@ describe("a folder where files may be made and not renamed", () => {
     return { world, open: () => writeThere(world.there, "a", false, own, only) };
   };
   beforeEach(async () => {
-    // What was learnt of a folder is asked again at the next visit.
     await visit(folder({}), only.volume);
   });
 
@@ -188,12 +192,13 @@ describe("a folder where files may be made and not renamed", () => {
   });
 
   test("never over a file that is there, and never away with another's", async () => {
+    // It is refused before anything is written: later is too late for Linux.
     const { world, open } = start({ a: "old" });
-    const writer = await open();
-    await writer.write(enc.encode("newer"));
-    expect(await failure(writer.finish())).toContain("denied");
-    await writer.drop();
-    expect(world.left()).toEqual({ a: "old" });
+    for (const _ of [1, 2]) {
+      expect(await failure(open())).toContain("may not be replaced");
+      expect(world.left()).toEqual({ a: "old" });
+      expect(local.size).toBe(0);
+    }
     // Made by somebody after it was looked for.
     const late = start();
     const before = { ...late.world.there };
@@ -212,6 +217,31 @@ describe("a folder where files may be made and not renamed", () => {
       await part.drop();
       expect(gone.world.left()).toEqual({ a: theirs });
     }
+  });
+
+  test("an empty one that is there, as Linux makes it, is filled", async () => {
+    const { world, open } = start({ a: "" });
+    const writer = await open();
+    await writer.write(enc.encode("new"));
+    await writer.finish();
+    await writer.drop();
+    expect(world.left()).toEqual({ a: "new" });
+    world.files.set("a", "");
+    const other = await open();
+    await other.write(enc.encode("new"));
+    await other.drop();
+    expect(world.left()).toEqual({ a: "" });
+  });
+
+  test("one that forbids it from now on is found out by the next file", async () => {
+    const { world, open } = start({ a: "old" });
+    world.denies = NEVER;
+    const writer = await open();
+    world.denies = /rename/;
+    expect(await failure(writer.finish())).toContain("denied");
+    await writer.drop();
+    expect(await failure(open())).toContain("may not be replaced");
+    expect(world.left()).toEqual({ a: "old" });
   });
 
   test("only a refusal for want of the right leads there", async () => {
@@ -244,6 +274,40 @@ describe("a folder where files may be made and not renamed", () => {
     await writer.finish();
     expect(world.left()).toEqual({ a: "new" });
   });
+});
+
+test("a folder is tried once on a visit", async () => {
+  const world = folder({});
+  const seen: string[] = [];
+  const there: FilesThere = {
+    ...world.there,
+    rename: (from, to) => {
+      seen.push(from);
+      return world.there.rename(from, to);
+    },
+  };
+  for (const name of ["a", "b", "c"]) {
+    const writer = await writeThere(there, name, false, names, place);
+    await writer.write(enc.encode(name));
+    await writer.finish();
+  }
+  expect(seen).toEqual(["try", "new", "new", "new"]);
+  expect(world.left()).toEqual({ a: "a", b: "b", c: "c" });
+  await visit(world);
+  await (await writeThere(there, "d", false, names, place)).drop();
+  expect(seen.filter((name) => name === "try")).toHaveLength(2);
+});
+
+test("what never was there is not kept in mind, and what may be there is", async () => {
+  const world = folder({});
+  world.denies = /open/;
+  for (let n = 0; n < 3; n++) expect(await failure(put(world, "new"))).toContain("denied");
+  expect(local.size).toBe(0);
+  // The connection is gone: nobody knows.
+  world.denies = NEVER;
+  world.fails = /open|remove|size try/;
+  expect(await failure(put(world, "new"))).toContain("open try");
+  expect(local.size).toBe(1);
 });
 
 test("until the new file is whole, the old one is there", async () => {
@@ -378,6 +442,7 @@ test("wherever this computer goes away, the next visit puts it right", async () 
           };
         }),
       };
+      await visit(world); // so that it tries the folder each time
       // Its own names, as those under way are not touched while this one runs.
       const own = { ...names, made: `new${String(gone)}` };
       const work = (async () => {
@@ -440,6 +505,11 @@ test("a visit touches nothing that is being written, or is not what was noted", 
   expect(local.size).toBe(1);
   expect(await after({ aside: "old" }, /rename/)).toEqual({ aside: "old" });
   expect(local.size).toBe(1);
+  // Nor when that other disk has a file of that name, unless it is the new one.
+  expect(await after({ a: "theirs" })).toEqual({ a: "theirs" });
+  expect(local.size).toBe(1);
+  expect(await after({ a: "newer" })).toEqual({ a: "newer" });
+  expect(local.size).toBe(0);
   local.set("yore.neighbors.replacing", "{");
   expect(await visit(world)).toEqual([]);
 });

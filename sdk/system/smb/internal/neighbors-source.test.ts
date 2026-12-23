@@ -625,11 +625,19 @@ describe("Yore's files and a share, through the VFS", () => {
         // it itself when it hears that a write failed.
         const file = await fs.create(`${share}/log`);
         await file.write(0, enc.encode("some"));
+        // In its place, and not beside it until the file is closed.
+        expect(files()).toEqual([...before, "/in.txt", "/log"]);
         guest.full = true;
         expect(await heard(file.write(4, enc.encode(" more")))).toBe("ENOSPC");
         await heard(file.close());
         guest.full = false;
-        expect(there("log")).toBe("");
+        // An SMB1 server cannot cut a file.
+        expect(there("log")).toBe(port === 139 ? "some" : "");
+        guest.files.delete("/Home/Public/log");
+        const whole = await fs.create(`${share}/log`);
+        await whole.write(0, enc.encode("all of it"));
+        await whole.close();
+        expect(there("log")).toBe("all of it");
         guest.files.delete("/Home/Public/log");
         // One that is there is not written over.
         const other = { type: "file", blob: new Blob(["other"]) };

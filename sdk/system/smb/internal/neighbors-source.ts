@@ -574,13 +574,14 @@ export class SmbNeighbors implements NeighborSource {
     const { modifiedAt } = record as { modifiedAt?: unknown };
     const mtimeMs = typeof modifiedAt === "number" ? modifiedAt : undefined;
     const names = namesBeside(relPath, "\\");
-    let there: SmbFileStat | null = null;
-    /** What was found at its place to begin with. */
-    let first: { readonly isThere: boolean } | null = null;
+    /** What was seen last of the file beside its place, and of the one at it. */
+    const seen: { made: SmbFileStat | null; there: SmbFileStat | null } = {
+      made: null,
+      there: null,
+    };
     const files = filesOf(share, mtimeMs, (path, stat) => {
-      // What is written: a file that is replaced is only what was there before.
-      first ??= { isThere: stat !== null };
-      if (path === names.made || (path === relPath && (append || !first.isThere))) there = stat;
+      if (path === names.made) seen.made = stat;
+      else if (path === relPath) seen.there = stat;
     });
     const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
     const writer = await coded(writeThere(files, relPath, append, names, place));
@@ -598,7 +599,8 @@ export class SmbNeighbors implements NeighborSource {
             await writer.finish();
             const name = remote.slice(remote.lastIndexOf("/") + 1);
             const parent = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
-            // As it was seen there last, but for its passing name.
+            // The one that was written: made beside its place, or at it.
+            const there = seen.made ?? seen.there;
             if (!there) throw new YoreError(`${remote} is not there after writing it`, "EIO");
             return this.#toRecord(hostId, shareName, parent, { ...there, name });
           })(),

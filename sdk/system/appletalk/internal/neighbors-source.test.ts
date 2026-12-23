@@ -377,12 +377,13 @@ describe("a guest session", () => {
     let renames = 0;
     refuses((call) => (call.op === OP.volumeRename && ++renames === 2 ? AFP.accessDenied : null));
     expect(await code(replace(large))).toBe("EACCES");
+    // The old one aside, the new one refused, the old one back.
     expect(renames).toBe(3);
     // The connection is as good as gone while the two change places: the old one
     // is left under a name that says what it is, and the new one gets its place at
-    // the next visit.
+    // the next visit. The folder is tried again first, after that refusal.
     renames = 0;
-    refuses((call) => (call.op === OP.volumeRename && ++renames > 1 ? AFP.accessDenied : null));
+    refuses((call) => (call.op === OP.volumeRename && ++renames > 2 ? AFP.accessDenied : null));
     expect(await code(replace(large))).toBe("EIO");
     host.override = null;
     expect(host.find(1, "Letter")).toBeNull();
@@ -427,7 +428,10 @@ describe("a guest session", () => {
     await more.finish();
     expect(text("Log.txt")).toBe("one two more");
 
-    // Where nothing may be renamed, a new file is written at its place.
+    // Where nothing may be renamed, as is found out once on a visit, a new file is
+    // written at its place, and none is replaced.
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
     refuses((call) => (call.op === OP.volumeRename ? AFP.accessDenied : null));
     await fs.write(`${at}/Dropped`, {
       blob: new Blob(["words"]),
@@ -435,6 +439,8 @@ describe("a guest session", () => {
       macCreator: "MSWD",
     });
     expect(text("Dropped")).toBe("words");
+    expect(await code(replace(large))).toBe("EACCES");
+    expect(text("Letter")).toBe("by its id");
     const dropped = required(host.find(1, "Dropped"), "Dropped");
     expect(String.fromCharCode(...dropped.finderInfo.subarray(0, 8))).toBe("WDBNMSWD");
     writes = 0;

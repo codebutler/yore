@@ -254,6 +254,11 @@ const form = `# A form of my site
 
 <p id="answer">Sent: <?= Req.post("note") || "nothing" ?></p>
 <form method="post"><input name="note" value="Hello café"><button id="send">Send</button></form>`;
+const elsewhere = `# A form to another address
+
+<form method="post" action="yore://HOST/local-pages/form.md"><input name="note" value="Hello café"><button id="send">Send</button></form>
+
+<a id="app" href="buzz:hello">Open Buzz</a>`;
 /** A one-page PDF, its cross-reference table included. */
 function onePagePdf() {
   const words = "BT /F1 24 Tf 40 120 Td (A local PDF) Tj ET";
@@ -360,7 +365,9 @@ try {
         await f.writeBlob(folder + '/paper.pdf', bytes(${JSON.stringify(onePagePdf())}));
       }
       await f.write(site + '/form.md', { type: 'webpage', name: 'form.md', body: ${JSON.stringify(form)} });
-      return { site, host: (await web.getWebIdentity()).hostname };
+      const host = (await web.getWebIdentity()).hostname;
+      await f.write(site + '/elsewhere.md', { type: 'webpage', name: 'elsewhere.md', body: ${JSON.stringify(elsewhere)}.replace('HOST', host) });
+      return { site, host };
     })()`),
   );
   evaluate(
@@ -445,6 +452,48 @@ try {
     await sendForm("the YoreNet site");
     command(["screenshot", join(out, "yorenet-form.png")]);
     check("a form of a YoreNet site is answered", true);
+  });
+
+  await step("a form to another address, and an app link, are asked about", async () => {
+    /** @param {string} words */
+    const question = (words) =>
+      until("the question", () => snapshot().includes(words) && snapshot());
+    /** @param {string} name */
+    const answer = (name) =>
+      hostAction(
+        command,
+        ["find", "role", "button", "click", "--name", name, "--exact"],
+        /** @type {Record<string, unknown>} */ ({}),
+      );
+    const show = async () => {
+      open(`file://${site}/elsewhere.md`);
+      await until("the page", () => guest("!!document.querySelector('#app')"));
+    };
+    await show();
+    press("#send");
+    await question("wants to send a form to your own site");
+    command(["screenshot", join(out, "question-form.png")]);
+    answer("Send");
+    await until("the answer", () =>
+      guest("document.querySelector('#answer')?.textContent === 'Sent: Hello café'"),
+    );
+    check("a form goes to another address once the user agrees", true);
+    await show();
+    press("#app");
+    await question("wants to open Buzz");
+    command(["screenshot", join(out, "question-app.png")]);
+    // Enter answers with the button that has the focus.
+    command(["press", "Enter"]);
+    await until("the question to close", () => !snapshot().includes("wants to open Buzz"));
+    check(
+      "Enter opens nothing",
+      evaluate("import('/sdk/system/apps.ts').then((a) => a.appWindows('buzz').length === 0)"),
+    );
+    press("#app");
+    const said = await until("the refusal", () =>
+      guest("document.contentType === 'text/plain' && document.body.textContent"),
+    );
+    check("the page cannot ask again at once", !snapshot().includes("wants to open Buzz"), said);
   });
 
   await step("Save Link, Image and Page As", async () => {

@@ -19,7 +19,8 @@ export type KeyboardChoice = Pick<KeyboardLayout, "layout" | "variant">;
 export type GreeterEnd = "started" | "again" | "text" | "fault";
 
 export interface GreeterChoices {
-  readonly users: readonly LoginUser[];
+  /** Null until they are read; none where they cannot be listed. */
+  readonly users: readonly LoginUser[] | null;
   readonly desktops: readonly LoginDesktop[];
   readonly layouts: readonly KeyboardLayout[];
   /** What the computer can do and may from here. */
@@ -33,6 +34,7 @@ export interface Greeter {
   readonly lastUser: string | null;
   /** The keyboard in use. */
   readonly keyboard: KeyboardChoice;
+  readonly capsLock: ReadSignal<boolean>;
   /** The desktop `user` gets: the one they had last. */
   desktopOf(user: string): LoginDesktop;
   setDesktop(user: string, desktop: string): void;
@@ -80,6 +82,7 @@ export function createGreeter(options: {
   readonly memory: string;
   readonly choices: ReadSignal<GreeterChoices>;
   readonly keyboard: KeyboardChoice;
+  readonly capsLock: ReadSignal<boolean>;
   readonly act: (action: ComputerAction) => Promise<void>;
   readonly end: (how: GreeterEnd) => void;
 }): Greeter {
@@ -145,6 +148,7 @@ export function createGreeter(options: {
     choices,
     lastUser: remembered.user,
     keyboard: options.keyboard,
+    capsLock: options.capsLock,
     desktopOf,
     setDesktop(user, desktop) {
       remember({ desktops: { ...remembered.desktops, [user]: desktop } });

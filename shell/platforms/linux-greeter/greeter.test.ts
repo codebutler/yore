@@ -38,6 +38,7 @@ function screen(folder = mkdtempSync(join(tmpdir(), "yore-login-")), gone = fals
       actions: [],
     }),
     keyboard: { layout: "us", variant: "" },
+    capsLock: signal(false),
     act: () => Promise.resolve(),
     end: (how) => said.push(existsSync(join(folder, "started")) ? `${how}, as the file says` : how),
   });

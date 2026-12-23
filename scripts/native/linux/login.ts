@@ -33,7 +33,7 @@ import {
   type GreeterEnd,
 } from "../../../shell/platforms/linux-greeter/greeter.ts";
 import { listLayouts } from "../../../shell/platforms/linux-greeter/layouts.ts";
-import { openTestView } from "../../../shell/platforms/linux-greeter/test-view.ts";
+import { openLoginView } from "../../../shell/platforms/linux-greeter/view.ts";
 import { listUsers } from "../../../shell/platforms/linux-greeter/users.ts";
 import {
   presentLinuxSurface,
@@ -58,6 +58,10 @@ const ENDING_MS = 1500;
 const CTRL = new Set([29, 97]);
 const ALT = new Set([56, 100]);
 const BACKSPACE = 14;
+/** The window's events of a key, and its bit for Caps Lock. */
+const KEY_DOWN = 6;
+const KEY_UP = 7;
+const CAPS_LOCK = 0x2000;
 
 /** Runs the login screen; how it ended. */
 export async function runLinuxLogin(options: LinuxLoginOptions): Promise<GreeterEnd> {
@@ -141,7 +145,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           );
         });
         const choices = signal<GreeterChoices>({
-          users: [],
+          users: null,
           desktops: listDesktops(folders.dataDirs, {
             locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
           }),
@@ -159,6 +163,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             },
           );
         };
+        const capsLock = signal(false);
         const key = (name: string) => process.env[name] ?? "";
         const greeter = createGreeter({
           greetd,
@@ -166,6 +171,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           memory: join(folders.home, "choices.json"),
           choices,
           keyboard: { layout: key("XKB_DEFAULT_LAYOUT"), variant: key("XKB_DEFAULT_VARIANT") },
+          capsLock,
           act: async (action) => {
             await actOnComputer(await system, action);
           },
@@ -190,10 +196,17 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           windows,
           signal: ended.signal,
           async start() {
-            stops.push(openTestView(surface.environment, greeter));
+            stops.push(openLoginView(surface.environment, greeter));
             add(
               "users",
-              listUsers().then((users) => ({ users })),
+              listUsers().then(
+                (users) => ({ users }),
+                (error: unknown) => {
+                  // One can still type a name.
+                  choices.set({ ...choices.get(), users: [] });
+                  throw error;
+                },
+              ),
             );
             add(
               "layouts",
@@ -221,7 +234,12 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             });
           },
           pump() {},
-          take: () => false,
+          take({ values }) {
+            const kind = values[0];
+            if (kind === KEY_DOWN || kind === KEY_UP)
+              capsLock.set(((values[8] ?? 0) & CAPS_LOCK) !== 0);
+            return false;
+          },
           typing: () => false,
           key(evdev, down, _repeat, route) {
             if (down) held.add(evdev);

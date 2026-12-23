@@ -4,6 +4,7 @@ import { itemAt } from "../sdk/std/array.ts";
 import { appPath, type AppManifest } from "../sdk/system/apps.ts";
 import { madeAppRegistryFields } from "../sdk/system/scripting/internal/droplet-manifest.ts";
 import { defaultRunTarget, type ProjectDoc } from "../sdk/wren/runtime/project-model.ts";
+import type * as MadeApp from "../sdk/wren/runtime/made-app.ts";
 import type { AdmitProgram, CarriedProject } from "../sdk/wren/runtime/made-app.ts";
 
 type MadeKind = "app" | "wallpaper" | "saver";
@@ -30,7 +31,7 @@ function installedApp(
   const verbNames = Object.keys(manifest.verbs ?? {});
   // A saver from the user's files is asked about before it covers the screen.
   const ahead = kind === "saver" && !shipped && admit !== undefined;
-  const program = (runtime: typeof import("../sdk/wren/runtime/made-app.ts"), ask = admit) =>
+  const program = (runtime: typeof MadeApp, ask = admit) =>
     runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried, shipped, ask);
   const startAhead: AdmitProgram = async (file) => {
     const start = await import("../sdk/system/scripting/internal/script-run.ts");

@@ -23,6 +23,8 @@ export const hostLive = new Map<
   string,
   {
     peerId: string;
+    /** Whose computer it is: proven, and to stay so. */
+    pubkey: string;
     push(b: Uint8Array): void;
     hangup(): void;
     resize(cols: number, rows: number): void;
@@ -34,12 +36,18 @@ export const clientLive = new Map<
   string,
   {
     peerId: string;
+    pubkey: string;
     push(b: Uint8Array): void;
-    hangup(): void;
+    /** `why` is shown in the terminal. */
+    hangup(why?: string): void;
   }
 >();
 
-let wired = false;
+type IsProven = (peerId: string, pubkey: string) => boolean;
+
+/** The room's actions that are wired; a new room has new ones. */
+let wired: ShellActions | null = null;
+let isProven: IsProven = () => false;
 
 function isResizePayload(value: unknown): value is ResizePayload {
   return (
@@ -67,11 +75,22 @@ function isHangupPayload(value: unknown): value is HangupPayload {
   );
 }
 
-function fromBoundPeer(expected: string, sender: string | typeof SELF, kind: string): boolean {
-  const actual = sender === SELF ? getTrystero().selfId : sender;
-  if (actual === expected) return true;
-  dbg("frame reject", kind, "transport peer mismatch", actual);
+function fromBoundPeer(
+  bound: { peerId: string; pubkey: string },
+  sender: string | typeof SELF,
+  kind: string,
+): boolean {
+  if (sender === SELF) return getTrystero().selfId === bound.peerId;
+  if (sender === bound.peerId && isProven(sender, bound.pubkey)) return true;
+  dbg("frame reject", kind, "not the session's computer", sender);
   return false;
+}
+
+/** Ends every session with `peerId`: it is not proven any more whose it is. */
+export function hangUpPeer(peerId: string): void {
+  for (const row of [...hostLive.values()]) if (row.peerId === peerId) row.hangup();
+  for (const row of [...clientLive.values()])
+    if (row.peerId === peerId) row.hangup("The connection to this computer has ended.");
 }
 
 export function onOffer(handler: OfferHandler): () => void {
@@ -84,9 +103,10 @@ export function onDecide(handler: DecideHandler): () => void {
   return () => decideHandlers.delete(handler);
 }
 
-export function wireP2pRecv(actions: ShellActions) {
-  if (wired) return;
-  wired = true;
+export function wireP2pRecv(actions: ShellActions, proven: IsProven) {
+  if (wired === actions) return;
+  wired = actions;
+  isProven = proven;
 
   actions.recvOffer((payload, peerId) => {
     for (const h of offerHandlers) {
@@ -120,26 +140,25 @@ export function wireP2pRecv(actions: ShellActions) {
       return;
     }
     const host = hostLive.get(meta.sid);
-    if (host && fromBoundPeer(host.peerId, peerId, "data")) host.push(bytes);
+    if (host && fromBoundPeer(host, peerId, "data")) host.push(bytes);
     const client = clientLive.get(meta.sid);
-    if (client && fromBoundPeer(client.peerId, peerId, "data")) client.push(bytes);
+    if (client && fromBoundPeer(client, peerId, "data")) client.push(bytes);
   });
 
   actions.recvResize((payload: unknown, peerId) => {
     if (!isResizePayload(payload) || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
     if (payload.cols > 0 && payload.rows > 0) {
       const host = hostLive.get(payload.sid);
-      if (host && fromBoundPeer(host.peerId, peerId, "resize"))
-        host.resize(payload.cols, payload.rows);
+      if (host && fromBoundPeer(host, peerId, "resize")) host.resize(payload.cols, payload.rows);
     }
   });
 
   actions.recvHangup((payload: unknown, peerId) => {
     if (!isHangupPayload(payload) || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
     const host = hostLive.get(payload.sid);
-    if (host && fromBoundPeer(host.peerId, peerId, "hangup")) host.hangup();
+    if (host && fromBoundPeer(host, peerId, "hangup")) host.hangup();
     const client = clientLive.get(payload.sid);
-    if (client && fromBoundPeer(client.peerId, peerId, "hangup")) client.hangup();
+    if (client && fromBoundPeer(client, peerId, "hangup")) client.hangup();
   });
 }
 
@@ -148,5 +167,6 @@ export function resetP2pWireForTests() {
   decideHandlers.clear();
   hostLive.clear();
   clientLive.clear();
-  wired = false;
+  wired = null;
+  isProven = () => false;
 }

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   followCameraUse,
+  mountDevices,
   openingsOf,
   parseEvents,
   type OpenEvent,
@@ -28,17 +29,31 @@ let shared: readonly number[];
 const video = (name = "video0") => join(root, "dev", name);
 
 /** A process that has `file` open; one that hides cannot be looked into. */
-function runs(pid: number, name: string, file: string | null, flags = 0o2) {
+function runs(
+  pid: number,
+  name: string,
+  file: string | null,
+  { flags = 0o2, mount = 24, ino = file === null ? 0 : statSync(file).ino } = {},
+) {
   const folder = join(root, "proc", String(pid));
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "status"), `Name:\t${name}\nPPid:\t1\n`);
+  // Its own file system at /dev has a number of its own.
+  writeFileSync(
+    join(folder, "mountinfo"),
+    [
+      "24 1 0:5 / /dev rw,nosuid shared:2 - devtmpfs devtmpfs rw",
+      "77 24 0:99 / /dev rw - fuse theirs rw",
+      "",
+    ].join("\n"),
+  );
   if (file === null) return;
   mkdirSync(join(folder, "fd"));
   symlinkSync(file, join(folder, "fd", "3"));
   mkdirSync(join(folder, "fdinfo"));
   writeFileSync(
     join(folder, "fdinfo", "3"),
-    `pos:\t0\nflags:\t0${flags.toString(8)}\nino:\t${String(statSync(file).ino)}\n`,
+    `pos:\t0\nflags:\t0${flags.toString(8)}\nmnt_id:\t${String(mount)}\nino:\t${String(ino)}\n`,
   );
 }
 const ends = (pid: number) => {
@@ -63,10 +78,10 @@ function follow(shownMs: number) {
       lookMs: 5,
       shownMs,
       againMs: 20,
-      // Here a device is a file of its own.
       nodeOf: async (path) => {
-        const { ino } = await stat(path);
-        return { ino, rdev: ino };
+        // A file of a program's may never answer.
+        if (!path.startsWith(join(root, "dev"))) return new Promise(() => {});
+        return { ino: (await stat(path)).ino, dev: 5 };
       },
       same: (one, other) => shared.includes(one.pid) && shared.includes(other.pid),
       roots: {
@@ -168,11 +183,9 @@ test("nobody covers for one that hides", async () => {
   held(2);
   runs(5, "wireplumber", video("media0"));
   // It names the node and has not opened it.
-  runs(6, "helper", video("media0"), 0o10000000);
-  // A file of that name in a /dev of its own.
-  mkdirSync(video("own"));
-  writeFileSync(video("own/media0"), "");
-  runs(8, "other", video("own/media0"));
+  runs(6, "helper", video("media0"), { flags: 0o10000000 });
+  // A file of that name, and of that number, in a /dev of its own.
+  runs(8, "other", video("media0"), { mount: 77 });
   follow(0);
   await says("A program");
 });
@@ -219,6 +232,44 @@ test("a quick use is shown for a while", async () => {
   did("closed");
   await says("A program");
   await says();
+});
+
+test("a look that takes too long says that there may be somebody, and does not stop the next", async () => {
+  runs(7, "helper", video());
+  let isStuck = true;
+  stop = followCameraUse(
+    (programs) => {
+      said = programs;
+    },
+    () => null,
+    {
+      lookMs: 5,
+      shownMs: 0,
+      againMs: 20,
+      limitMs: 30,
+      nodeOf: async (path) =>
+        isStuck ? new Promise(() => {}) : { ino: (await stat(path)).ino, dev: 5 },
+      same: () => false,
+      roots: {
+        dev: join(root, "dev"),
+        udev: join(root, "udev"),
+        proc: join(root, "proc"),
+        sys: join(root, "sys"),
+      },
+      opens: () => ({ add() {}, heard: () => events.splice(0), close() {} }),
+    },
+  );
+  await says("A program");
+  isStuck = false;
+  await says("helper");
+});
+
+test("a mount's file system has the number that stat gives", () => {
+  const devices = mountDevices(
+    "36 35 98:0 /mnt1 /mnt2 rw - ext3 /dev/root rw\n40 1 259:300 / / rw\n",
+  );
+  expect(devices.get("36")).toBe(98 * 256);
+  expect(devices.get("40")).toBe(259 * 256 + 0x100000 + 44);
 });
 
 test("what the kernel gives is read event by event", () => {

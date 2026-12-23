@@ -7,6 +7,7 @@
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
+//   usr/lib/yore/session/share/        yore-share, the file server
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
@@ -62,36 +63,56 @@ function contentFiles(): string[] {
     );
 }
 
-/** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
- *  and no app, window or renderer in it. */
+/** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module
+ *  and the workers it starts, and no app, window or renderer in it. */
 async function buildService(usr: string, name: string, sources?: string): Promise<void> {
   const out = join(usr, "lib/yore/session", name);
   const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  const folder = sources
+    ? join(sources, name, "source")
+    : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
+  mkdirSync(folder, { recursive: true });
+  const programs = packagedWorkers([relative(repository, launcher)], []).programs;
+  const workers: ReadonlyMap<string, string> = new Map(
+    programs.map((program) => [program, moduleWorkerEntryName(program)]),
+  );
+  const entry = join(folder, "main.ts");
+  writeFileSync(
+    entry,
+    workers.size
+      ? [
+          ...packagedResourceRootLines("linux"),
+          `await import(${JSON.stringify(launcher)});`,
+          "",
+        ].join("\n")
+      : `import ${JSON.stringify(launcher)};\n`,
+  );
   const build = await Bun.build({
-    entrypoints: [launcher],
+    entrypoints: [entry],
     target: "bun",
     format: "esm",
     outdir: out,
     naming: "main.mjs",
     metafile: true,
-    plugins: [compiledResourcePaths(repository, new Map())],
+    plugins: [compiledResourcePaths(repository, workers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
   if (sources) {
     rmSync(join(out, "main.mjs"));
-    const folder = join(sources, name, "source");
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "main.ts"), `import ${JSON.stringify(launcher)};\n`);
     writeProgramSource(folder, {
       entry: "main.ts",
       named: [],
       painters: [],
       tasks: [],
-      workers: [],
+      workers: programs,
       webAssembly: [],
     });
+  } else {
+    await bundleBunModuleWorkers(folder, workers, repository, new Map(), "linux");
+    for (const file of workers.values()) cpSync(join(folder, file), join(out, file));
+    rmSync(folder, { recursive: true });
   }
   symlinkSync("../../bun", join(out, `yore-${name}`));
   mkdirSync(join(usr, "bin"), { recursive: true });
@@ -207,6 +228,10 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-machines.service", "lib/systemd/system/yore-machines.service"],
       ["yore-machines.nft", "lib/yore/yore-machines.nft"],
       ["70-yore-machines.rules", "lib/udev/rules.d/70-yore-machines.rules"],
+      ["yore-share@.socket", "lib/systemd/system/yore-share@.socket"],
+      ["yore-share@.service", "lib/systemd/system/yore-share@.service"],
+      ["yore-share-machines@.socket", "lib/systemd/system/yore-share-machines@.socket"],
+      ["yore-share-machines@.service", "lib/systemd/system/yore-share-machines@.service"],
       [
         "computer.yore.Updates.service",
         "share/dbus-1/system-services/computer.yore.Updates.service",
@@ -219,6 +244,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     }
     await buildService(usr, "netd", sources);
     await buildService(usr, "updates", sources);
+    await buildService(usr, "share", sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)

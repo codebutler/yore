@@ -233,6 +233,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/secrets.ts",
     linuxOnly: true,
   },
+  // Yore's file server gives the shared folders to other computers.
+  {
+    service: "sdk/platform/folder-sharing.ts",
+    binding: "shell/platforms/linux-app/services/folder-sharing.ts",
+    linuxOnly: true,
+  },
   // The system's QEMU runs the machines.
   {
     service: "sdk/platform/machine-host.ts",

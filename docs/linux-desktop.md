@@ -15,6 +15,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-share` | The shared folders for other computers and for machines (SMB), only while somebody uses them | `shell/platforms/linux-share/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
@@ -533,6 +534,43 @@ QEMU's packages are optional; without them the app says which to install.
   snapshots of the WebAssembly emulators cannot be read; the app says so and leaves
   them.
 
+### Shared folders
+
+Settings ▸ YoreNet ▸ File Sharing lists the folders this computer shares. Neighbors
+get them over YoreNet; two switches below give the same folders to others, over
+SMB, from Yore's own server (`yore-share`, no Samba):
+
+- **Computers on this network** (Windows, macOS, Linux): SMB 2.0.2 to 3.1.1, never
+  SMB1. Nobody is a guest: there is one name and one password, chosen there, of
+  8 letters or more, and not the login's. Yore keeps its NT hash, which is as good
+  as the password for this server and for nothing else, in
+  `~/.config/yore/file-sharing.json` (only the user reads it). Every message is
+  signed; with SMB 3.1.1 (Windows 10 and newer, macOS, Linux) it is also encrypted
+  (AES-128-GCM). Only computers in a private network or one this computer is in
+  are heard. Five wrong passwords end a connection, 20 from one address or 300
+  from all within 10 minutes turn new tries away.
+- **Machines on this computer**: on `yore-machines` alone, without a password, SMB1
+  too, on ports 445 and 139, with the names and announcements old Windows looks for
+  (137 and 138), so it is in their Network Neighborhood.
+
+**Others may change it** at a folder lets both change what is in it; without it they
+only look. Links are neither shown nor followed. Files whose names begin with a dot
+are hidden files for the network and not there for machines.
+
+How it runs: systemd holds the ports (`yore-share@<uid>.socket`,
+`yore-share-machines@<uid>.socket`, enabled by the switches, for which polkit asks
+an administrator) and starts `yore-share` as the user when somebody comes; it has no
+capabilities, and leaves after 10 minutes with nobody there. The first is there
+while the user is logged in, the second while the machines' network is. What to
+share it reads in `$XDG_RUNTIME_DIR/yore/sharing.json`, which `yore-netd` writes. One
+user of a computer can have each switch on.
+
+A firewall has to let it through: with firewalld, `firewall-cmd --add-service=samba`
+in the network's zone, and in `nm-shared` for machines. Not there: notice of changes
+(an open Explorer window shows them after F5), waiting for a lock, encryption with
+SMB 3.0, and being found by itself in Windows' Network or the Finder's sidebar
+(type `\\<address>` or `smb://<address>`).
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another
@@ -920,7 +958,7 @@ they saved with what was typed.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.
-- Machines: sharing files with old systems over their network (put them on a disc
+- Machines: sharing files with Macs over their network (put them on a disc
   instead). Systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
   Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
@@ -935,7 +973,7 @@ they saved with what was typed.
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
 - Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
-- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
+- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.
 

@@ -3,22 +3,22 @@
 // are this user's, written to no disk, and tied to our connection to the bus:
 // when that closes, with the last machine or with the program, they are gone.
 //
-// Nothing of Yore's listens on it by itself, and what else listens on this
-// computer the machines cannot reach: a guard systemd starts with the bridge
-// (yore-machines.service) has the kernel see to that. Without the guard there
-// is no network.
+// Nothing of Yore's listens on it unless the user has it so
+// (folder-sharing.ts), and what else listens on this computer the machines
+// cannot reach: a guard systemd starts with the bridge (yore-machines.service)
+// has the kernel see to that. Without the guard there is no network.
 import { closeSync, openSync } from "node:fs";
 import { userInfo } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32 } from "node:zlib";
 import { connectDBus, systemBusAddress, type DBusConnection } from "../dbus/connection.ts";
-import { number, readProperties, text } from "../dbus/objects.ts";
+import { list, number, properties, readProperties, text } from "../dbus/objects.ts";
 import { Variant, type DBusValue } from "../dbus/wire.ts";
 import { control } from "../open-files.ts";
 
 const NM = "org.freedesktop.NetworkManager";
 const ROOT = "/org/freedesktop/NetworkManager";
-const BRIDGE = "yore-machines";
+export const BRIDGE = "yore-machines";
 const GUARD = "yore-machines.service";
 const SYSTEMD = "org.freedesktop.systemd1";
 const GUARD_MS = 8000;
@@ -77,6 +77,34 @@ function openPort(name: string, offload: boolean): number {
   if (control(file, TUNSETIFF, request)) return file;
   closeSync(file);
   throw new Error(`The network port ${name} cannot be opened`);
+}
+
+/** Whether the machines' network that is there is `user`'s, not that of somebody
+ *  else who runs machines on this computer. */
+export async function isOwnBridge(bus: DBusConnection, user: string): Promise<boolean> {
+  const call = async (path: string, member: string, iface = NM, body: readonly DBusValue[] = []) =>
+    (
+      await bus.call({
+        destination: NM,
+        path,
+        interface: iface,
+        member,
+        signature: body.length ? "s" : "",
+        body,
+      })
+    )[0];
+  try {
+    const device = text(await call(ROOT, "GetDeviceByIpIface", NM, [BRIDGE]));
+    const { ActiveConnection } = await readProperties(bus, NM, device, `${NM}.Device`);
+    const active = `${NM}.Connection.Active`;
+    const { Connection } = await readProperties(bus, NM, text(ActiveConnection), active);
+    // (NetworkManager tells nobody else what is only one user's.)
+    const all = await call(text(Connection), "GetSettings", `${NM}.Settings.Connection`);
+    const connection = all instanceof Map ? (all.get("connection") as DBusValue) : undefined;
+    return list(properties(connection)["permissions"]).includes(`user:${user}:`);
+  } catch {
+    return false;
+  }
 }
 
 export interface MachinePort {

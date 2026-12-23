@@ -9,6 +9,8 @@
     "../../linux/desktop.ts",
     "../../linux/login.ts",
     "../../../../shell/platforms/linux-netd/daemon.ts",
+    "../../linux/share-launcher.ts",
+    "../../../../sdk/platform/native/linux/listening-worker.ts",
     "../../../../shell/platforms/linux-updates/daemon.ts",
     "../../../../shell/platforms/linux-desktop/screen-pixels.ts",
     "../../../../sdk/platform/native/linux/cast.ts",

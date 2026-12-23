@@ -7,5 +7,7 @@ import { readSystemClipboard } from "../../system/clipboard.ts";
  *  password somebody copied to paste once is no guest's to have. */
 export async function readClipboardForGuest(): Promise<string | null> {
   if (await clipboardHoldsSecret()) return null;
-  return readSystemClipboard();
+  const text = await readSystemClipboard();
+  // One may have been copied while it was read.
+  return (await clipboardHoldsSecret()) ? null : text;
 }

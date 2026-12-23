@@ -97,35 +97,44 @@ test("a copied picture is one for other programs too", async () => {
   expect(server.clipboardTypes()).toContain("text/plain;charset=utf-8");
 });
 
-test("a copied secret is not kept, and leaves the clipboard after a while", async () => {
-  for (const order of ["told after it", "told before it"]) {
-    const server = fakeServer({ "text/plain": "hunter2" });
+const HINT = "x-kde-passwordManagerHint";
+
+test("a copied secret leaves the clipboard after a while", async () => {
+  for (const order of ["told after it", "told before it", "told before word of it"]) {
+    const there: Record<string, string> = {};
+    const server = fakeServer(there);
     const clipboard = createLinuxClipboard(() => server);
-    if (order === "told before it") clipboard.forget(60);
-    clipboard.copied(["text/plain"]);
-    if (order === "told after it") clipboard.forget(60);
-    await settled();
-    // Its program ends: the desktop has nothing to offer in its place.
-    clipboard.copied(null);
-    expect(server.copied).toEqual([]);
+    if (order === "told before it") clipboard.forget(30);
+    Object.assign(there, { "text/plain": "hunter2", [HINT]: "secret" });
+    if (order === "told before word of it") clipboard.forget(30);
+    clipboard.copied(Object.keys(there));
+    if (order === "told after it") clipboard.forget(30);
+    expect(clipboard.readText()).toBe("hunter2");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(server.clipboardTypes()).toEqual([]);
   }
-  const server = fakeServer({ "text/plain": "hunter2" });
-  const clipboard = createLinuxClipboard(() => server);
-  clipboard.copied(["text/plain"]);
-  clipboard.forget(30);
-  expect(clipboard.readText()).toBe("hunter2");
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(server.clipboardTypes()).toEqual([]);
 });
 
-test("what is copied after a secret stays", async () => {
-  const there: Record<string, string> = { "text/plain": "hunter2" };
-  const server = fakeServer(there);
-  const clipboard = createLinuxClipboard(() => server);
-  clipboard.forget(40);
-  clipboard.copied(["text/plain"]);
-  there["text/plain"] = "mine";
-  clipboard.copied(["text/plain"]);
-  await new Promise((resolve) => setTimeout(resolve, 70));
-  expect(clipboard.readText()).toBe("mine");
+test("only a secret is ever cleared, and what is copied after one stays", async () => {
+  const after = async (first: Record<string, string>, then?: Record<string, string>) => {
+    const there = { ...first };
+    const server = fakeServer(there);
+    const clipboard = createLinuxClipboard(() => server);
+    clipboard.copied(Object.keys(there));
+    clipboard.forget(30);
+    if (then) {
+      // At once: well within the time that word of the secret may take.
+      Reflect.deleteProperty(there, HINT);
+      Object.assign(there, then);
+      clipboard.copied(Object.keys(there));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    // It is kept as anything is, for when its program leaves.
+    clipboard.copied(null);
+    return clipboard.readText();
+  };
+  expect(await after({ "text/plain": "hunter2", [HINT]: "secret" }, { "text/plain": "mine" })).toBe(
+    "mine",
+  );
+  expect(await after({ "text/plain": "another's" })).toBe("another's");
 });

@@ -30,8 +30,9 @@ export interface LinuxClipboard {
   writeText(text: string): boolean;
   /** A program copied something, or (null) left with what it had copied. */
   copied(types: readonly string[] | null): void;
-  /** What a program has just copied is a secret: it is not kept, and is gone
-   *  after `ms` unless something else was copied by then. */
+  /** The secret a program has just copied, one with a password manager's hint,
+   *  is gone after `ms` unless something else was copied by then. Nothing else
+   *  is ever taken for it. */
   forget(ms: number): void;
 }
 
@@ -40,9 +41,13 @@ export function createLinuxClipboard(
 ): LinuxClipboard {
   let kept: ReadonlyMap<string, Uint8Array> = new Map();
   let turn = 0;
-  /** The copied secret: the turn it was copied in, and until when that may
-   *  still come. */
-  let secret: { turn: number; until: number; gone: ReturnType<typeof setTimeout> } | null = null;
+  /** The copied secret: the turn it was copied in (null: not heard of yet), and
+   *  until when word of it may still come. */
+  let secret: {
+    turn: number | null;
+    until: number;
+    gone: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   /** Reads `mime` to its end; each step waits for more, or says when to give
    *  up. */
@@ -167,13 +172,14 @@ export function createLinuxClipboard(
         return;
       }
       kept = new Map();
-      if (secret && performance.now() < secret.until) {
-        // This is the one it was told of.
-        secret.until = 0;
-        secret.turn = mine;
+      if (types.includes(SECRET)) {
+        if (secret && performance.now() < secret.until) {
+          // This is the one it was told of.
+          secret.until = 0;
+          secret.turn = mine;
+        }
         return;
       }
-      if (types.includes(SECRET)) return;
       void (async () => {
         const found = new Map<string, Uint8Array>();
         let room = KEPT_BYTES;
@@ -191,10 +197,8 @@ export function createLinuxClipboard(
     },
     forget(ms) {
       clearTimeout(secret?.gone);
-      // Nothing being read of it is kept either.
-      kept = new Map();
       const mine = {
-        turn: ++turn,
+        turn: has(SECRET) ? turn : null,
         until: performance.now() + COMES_MS,
         gone: setTimeout(gone, ms),
       };

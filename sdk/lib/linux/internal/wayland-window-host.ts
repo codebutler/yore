@@ -511,8 +511,11 @@ export const waylandWindowHost: WaylandWindowHost = {
  *  falling back to the desktop's last copied snapshot when system read fails. */
 export async function readHostWaylandClipboard(): Promise<WaylandClipboardData | null> {
   // The guest is given it by itself, as its window comes to the front.
-  if (await clipboardHoldsSecret().catch(() => false)) return null;
+  const secret = () => clipboardHoldsSecret().catch(() => false);
+  if (await secret()) return null;
   const fromSystem = sanitizeClipboardData(await readClipboardData().catch(() => null));
+  // One may have been copied while it was read.
+  if (await secret()) return null;
   if (fromSystem) return fromSystem;
   return sanitizeClipboardData(lastCopiedData());
 }

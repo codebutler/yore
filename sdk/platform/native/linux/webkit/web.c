@@ -1630,16 +1630,17 @@ API int32_t yore_web_next(double *values, uint8_t *text, uint32_t capacity) {
   pthread_mutex_lock(&lock);
   Message *m = g_queue_peek_head(&events);
   if (!m) woken = false;
-  if (m && m->text->len <= capacity) {
+  int32_t length = m ? (int32_t)m->text->len : -1;
+  // One that has no room stays, and a newer one may take its place at once.
+  bool took = m && (uint32_t)length <= capacity;
+  if (took) {
     g_queue_pop_head(&events);
     gpointer key = once(m);
     if (key) g_hash_table_remove(newest, key);
     if (m->kind == EV_CONSOLE) lines--;
   }
   pthread_mutex_unlock(&lock);
-  if (!m) return -1;
-  int32_t length = (int32_t)m->text->len;
-  if ((uint32_t)length > capacity) return length;
+  if (!took) return length;
   values[0] = m->kind;
   values[1] = m->view;
   memcpy(values + 2, m->n, sizeof m->n);

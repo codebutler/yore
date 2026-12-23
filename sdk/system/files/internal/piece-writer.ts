@@ -25,7 +25,8 @@ export interface PieceWriter {
   readonly size: number;
   /** Resolves when all of it is kept there. */
   write(bytes: Uint8Array<ArrayBuffer>): Promise<void>;
-  /** Cuts the file. Absent: it can only grow there. */
+  /** Cuts the file, but not what was there before: that is only replaced.
+   *  Absent: it can only grow there. */
   truncate?(size: number): Promise<void>;
   /** The file is whole. A file that it replaces is there as it was until now.
    *  Its record says the size that computer has. */
@@ -57,6 +58,12 @@ export function statedSize(size: unknown, path: string): number {
 
 export const closeSource = (source: PieceSource): Promise<void> =>
   source instanceof Blob ? Promise.resolve() : source.close();
+
+/** The first `size` bytes of a file. */
+const startOf = (source: PieceSource, size: number): PieceSource =>
+  source instanceof Blob
+    ? source.slice(0, size)
+    : { size, read: (at, count) => source.read(at, count), close: () => source.close() };
 
 /** Gives all of a file to `write`, a piece at a time, and closes it: exactly as
  *  many bytes as it said it has, or an error. */
@@ -106,12 +113,15 @@ export async function writeThrough(
   {
     from,
     open,
+    read,
     changed,
     registry,
   }: {
     /** The size to go on from, or null to begin anew. */
     from: number | null;
     open: (append: boolean) => Promise<PieceWriter | null>;
+    /** What is there now. */
+    read: () => Promise<PieceSource>;
     /** The file is another one now. */
     changed: (record: object) => void;
     registry: LiveWriterRegistry;
@@ -121,6 +131,8 @@ export async function writeThrough(
   // every file so, also the ones it only reads.
   let to = from === null ? await open(false) : null;
   if (from === null && !to) return null;
+  /** How much of it is the file that was there. */
+  let old = from ?? 0;
   let failure: { error: unknown } | null = null;
   let closing: Promise<void> | null = null;
 
@@ -183,10 +195,13 @@ export async function writeThrough(
         throw new RangeError(`${path} cannot be cut to ${String(size)} bytes`);
       await inTurn(async () => {
         if (size === writer.size) return;
-        if (size === 0) {
+        if (size === 0 || size < old) {
+          // The file that was there stays until the shorter one is whole.
           await to?.drop();
           to = null;
-          to = await begin(false);
+          const anew = (to = await begin(false));
+          old = 0;
+          if (size > 0) await pour(startOf(await read(), size), (bytes) => anew.write(bytes));
           return;
         }
         const file = (to ??= await begin(true));

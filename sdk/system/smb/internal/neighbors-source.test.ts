@@ -566,6 +566,35 @@ describe("Yore's files and a share, through the VFS", () => {
     },
   );
 
+  test.each(DIALECTS)("%s: a file that is cut and fails then is as it was", async (_name, port) => {
+    const { guest, vfs, share, there, end } = await world(port);
+    const { stop, fs, only } = linux(vfs);
+    try {
+      await vfs.write(`${share}/log`, { type: "file", blob: new Blob(["twenty letters here!"]) });
+      for (const full of [true, false]) {
+        const file = await vfs.openWrite(`${share}/log`, { append: true });
+        await file.truncate(6);
+        expect(there("log")).toBe("twenty letters here!");
+        guest.full = full;
+        await file.write(new Blob([" more"])).catch(() => {});
+        guest.full = false;
+        await file.close().catch(() => {});
+        expect(there("log")).toBe(full ? "twenty letters here!" : "twenty more");
+      }
+      const guests = await fs.open(`${share}/log`, { ...only, read: true, write: true });
+      await guests.setattr({ size: 3 });
+      guest.full = true;
+      await Promise.resolve(guests.write(3, enc.encode("x"))).catch(() => {});
+      await Promise.resolve(guests.close()).catch(() => {});
+      guest.full = false;
+      expect(there("log")).toBe("twenty more");
+      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
+    } finally {
+      await stop();
+      await end();
+    }
+  });
+
   test.each(DIALECTS)(
     "%s: a large file goes there and back, and takes another's place whole",
     async (_name, port) => {

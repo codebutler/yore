@@ -745,6 +745,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       open: async (goOn) =>
         (await fs.openWriter?.(subPathFor(backend, path), { append: goOn, size: null, record })) ??
         null,
+      read: () => openReadSource(path),
       changed,
       registry: liveWriters,
     });

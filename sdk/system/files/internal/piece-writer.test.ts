@@ -9,7 +9,9 @@ function far(there: string | null = null, limits: { room?: number; cuts?: boolea
   const state = { file: there };
   const open = (append: boolean): Promise<PieceWriter> => {
     done.push(append ? "go on" : "begin");
-    let text = append ? (state.file ?? "") : "";
+    // One that goes on changes the file itself, as it is there.
+    const before = state.file ?? "";
+    let text = append ? before : "";
     return Promise.resolve({
       get size() {
         return text.length;
@@ -19,12 +21,14 @@ function far(there: string | null = null, limits: { room?: number; cuts?: boolea
         if (text.length + bytes.length > room)
           return Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
         text += new TextDecoder().decode(bytes);
+        if (append) state.file = text;
         return Promise.resolve();
       },
       ...(cuts
         ? {
             truncate(size: number) {
-              text = text.slice(0, size);
+              text = text.slice(0, size).padEnd(size, "\0");
+              if (append) state.file = text;
               return Promise.resolve();
             },
           }
@@ -36,6 +40,7 @@ function far(there: string | null = null, limits: { room?: number; cuts?: boolea
       },
       drop() {
         done.push("drop");
+        if (append) state.file = text.slice(0, before.length).padEnd(before.length, "\0");
         return Promise.resolve();
       },
     });
@@ -49,6 +54,7 @@ function far(there: string | null = null, limits: { room?: number; cuts?: boolea
     writeThrough("/f", {
       from,
       open: opener,
+      read: () => Promise.resolve(new Blob([state.file ?? ""])),
       registry,
       changed: (record) => sizes.push((record as { size: number }).size),
     });
@@ -129,7 +135,31 @@ test("cut: to nothing it begins anew; elsewhere only where that computer can", a
   await cut.close();
   expect(state.file).toBe("ne");
   const grows = await far("abc", { cuts: false }).writer(3);
-  expect(await code(grows.truncate(2))).toBe("ENOTSUP");
+  await grows.write(bytes("def"));
+  expect(await code(grows.truncate(5))).toBe("ENOTSUP");
+});
+
+test("one that is cut and fails then is as it was: no part of it, and no zeros", async () => {
+  for (const cuts of [true, false])
+    for (const added of ["", "and more"]) {
+      const { state, writer } = far("precious words", { cuts, room: 30 });
+      const start = async () => {
+        const file = await writer(14);
+        if (added) await file.write(bytes(added));
+        await file.truncate(8);
+        expect(file.size).toBe(8);
+        // Nothing is lost before the shorter one is whole.
+        expect(state.file).toBe("precious words");
+        await file.write(bytes(" few"));
+        return file;
+      };
+      const lost = await start();
+      expect(await code(lost.write(bytes("far more than there is room for")))).toBe("ENOSPC");
+      expect(state.file).toBe("precious words");
+      const kept = await start();
+      await kept.close();
+      expect(state.file).toBe("precious few");
+    }
 });
 
 test("abort leaves what was there; no writer there means none here", async () => {

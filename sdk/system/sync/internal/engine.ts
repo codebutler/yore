@@ -1034,6 +1034,11 @@ async function reconcileLocalTree(
   for (const [rel, prev] of Object.entries(share.synced)) {
     if (prev.deleted || tree.has(rel) || pathUnavailable(rel, scan.unavailable)) continue;
     if (ignore.isIgnored(rel, prev.type === "folder")) continue;
+    // A link that leads nowhere just now is not listed, and is there.
+    if (await throughLink(joinRoot(share.localRoot, rel), share.localRoot)) {
+      scan.unavailable.add(rel);
+      continue;
+    }
     const seq = bumpSeq(share);
     const ent: SyncEntry = {
       ...prev,

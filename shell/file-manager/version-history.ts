@@ -41,6 +41,7 @@ import {
   type SavedVersionView,
 } from "../../sdk/system/documents/internal/version-groups.ts";
 import { askToClearHistory } from "../../sdk/system/documents/internal/clear-history.ts";
+import { earlierOffer, takeOver } from "../../sdk/system/documents/internal/earlier-versions.ts";
 import { restoreOrAsk } from "../../sdk/system/documents/internal/restore-version.ts";
 import { appFaceOf } from "../../sdk/system/documents/internal/app-face.ts";
 import { fillVersionPreview } from "../../sdk/system/documents/internal/version-preview.ts";
@@ -88,9 +89,29 @@ export async function openVersionHistory(
     status.text("Cleared the history.");
     await refresh();
   });
+  const offer = new Text().size(13).grow().minW(0).foreground(tk.foregroundColor(0.75));
+  const offered = new Box()
+    .flexRow()
+    .items("center")
+    .gap(8)
+    .mT(6)
+    .child(offer)
+    .child(
+      new Button("Take Over")
+        .minW(0)
+        .flexNone()
+        .tooltip("Make them older versions of this file")
+        .onClick(async () => {
+          if (!(await takeOver(entry.id, parent))) return;
+          status.text("Took over the versions.");
+          await refresh();
+        }),
+    );
+  offered.setHidden(true);
   body
     .child(list)
     .child(notice)
+    .child(offered)
     .child(new Box().flexRow().items("center").gap(8).mT(6).child(status.grow()).child(clear));
 
   function clearList() {
@@ -225,7 +246,9 @@ export async function openVersionHistory(
       listVersionsById(entry.id),
       listSessionsById(entry.id),
     ]);
-    const said = await versionsNotice(entry.id);
+    const [said, offers] = await Promise.all([versionsNotice(entry.id), earlierOffer(entry.id)]);
+    offer.text(offers ?? "");
+    offered.setHidden(offers === null);
     notice.text(said ?? "").setHidden(said === null);
     clear.setHidden(versions.length === 0);
     if (versions.length === 0) {

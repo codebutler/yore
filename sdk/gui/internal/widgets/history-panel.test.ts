@@ -81,6 +81,7 @@ function setup() {
   const canRestore = signal(true);
   const versionsUnavailable = signal(false);
   const versionsNotice = signal<string | null>(null);
+  const earlierOffer = signal<string | null>(null);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
@@ -90,6 +91,8 @@ function setup() {
     canRestore,
     versionsUnavailable,
     versionsNotice,
+    earlierOffer,
+    onTakeOver: () => log.push("take-over"),
     onJump: (n) => {
       log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
@@ -141,6 +144,7 @@ function setup() {
     canRestore,
     versionsUnavailable,
     versionsNotice,
+    earlierOffer,
     log,
     panel,
     renderer,
@@ -337,6 +341,15 @@ test("a file that keeps no versions says so and offers no Name This Version…",
   expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
   expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
   expect(widgetKernel(footer).state.layout.hidden).toBe(true);
+});
+
+test("an earlier file's versions are offered while there are some", () => {
+  const { earlierOffer, log, renderer, button, text } = setup();
+  const offer = "An earlier file of this name has 2 versions.";
+  earlierOffer.set(offer);
+  expect(text(offer)).toBeDefined();
+  renderer.emit(press(button("Take Over").id));
+  expect(log).toEqual(["take-over"]);
 });
 
 test("what is true of all saved versions is said above them", () => {

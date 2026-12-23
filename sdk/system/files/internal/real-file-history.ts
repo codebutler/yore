@@ -19,12 +19,12 @@
 //
 // Versions are a file's: of its inode, born when it was. Its path is only
 // where to look for it. A new file that has the name of one that is gone
-// starts with none, unless it took that one's place in a save (`adopt`); the
-// others stay with the file that is gone, to be restored or cleared.
+// starts with none, unless it took that one's place in a save (`adopt`). The
+// others stay with the file that is gone, to be restored, cleared, or taken
+// over by the new one when the user says so.
 
 import { YoreError } from "../../../std/errors.ts";
 import type { RealStat } from "../../../platform/real-files.ts";
-import { sameDocument } from "./content-likeness.ts";
 import { encodeStreams, disposeChunkWorker } from "./chunk-client.ts";
 import { decodeChunk, encodeStream, type EncodedChunk } from "./chunk-codec.ts";
 import type {
@@ -37,6 +37,7 @@ import { usageOf } from "./history-usage.ts";
 import { isPrivateKey, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
 import { mimeForName } from "./mime.ts";
 import type {
+  FileAt,
   FileContent,
   FileMoment,
   FileSave,
@@ -59,7 +60,7 @@ import {
 } from "./version-ledger.ts";
 import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "./version-store.ts";
 import { lettingGoOrder, VERSIONS_CAP } from "./versions-cap.ts";
-import { SESSION_PROTECT_MS, sessionsToSweep, type SessionRow } from "./versions-policy.ts";
+import { sessionsToSweep, type SessionRow } from "./versions-policy.ts";
 
 /** Whose session a change another program made is (app-face.ts names it). */
 export const OUTSIDE_APP = "outside";
@@ -86,8 +87,13 @@ const OUTSIDE_EVERY_MS = 60_000;
 /** A list of versions waits this long for what is still being recorded. */
 const LIST_WAIT_MS = 1000;
 const SWEEP_AFTER_MS = 5000;
-/** The files a sweep asks after, of those with no recent version. */
+/** The files a sweep asks after. */
 const SWEEP_FILES = 50;
+/** How long the versions without a name of a deleted file stay, from when it
+ *  was found to be gone. */
+const GONE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** What editors add to a file's name when they put a new one in its place. */
+const BACKUPS = ["~", ".bak", ".orig"];
 /** No new version is kept with less than this part of the volume free, … */
 const LEAST_FREE_PART = 0.05;
 /** … which on a large one is no more than this, and on a small one no less. */
@@ -128,6 +134,17 @@ const HOME_VOLUME = 0;
 
 const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(stat.size)}`;
 
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+function newestOf(tx: VersionTransaction, id: string): LedgerVersion | null {
+  return tx
+    .listVersions(id)
+    .reduce<LedgerVersion | null>(
+      (last, one) => (last && (last.ts - one.ts || last.vid - one.vid) > 0 ? last : one),
+      null,
+    );
+}
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function message(error: unknown): string {
@@ -157,7 +174,7 @@ function recordOf(
   file: Pick<FileMoment, "id" | "path" | "stat">,
   versioning: boolean,
 ): LedgerRecord {
-  const name = file.path.slice(file.path.lastIndexOf("/") + 1);
+  const name = nameOf(file.path);
   const { size, modifiedAt } = file.stat;
   return {
     id: file.id,
@@ -371,49 +388,59 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   // ── Which file is it ─────────────────────────────────────────────────
   /** Another program that saves a file may put a new one in its place, and
    *  that has an id of its own. What was kept of the file that was there is
-   *  its history when it is seen to have taken that one's place, or when most
-   *  of its content is that one's. In doubt it has none. */
-  async function adopt(
-    { id, path, stat }: Pick<FileMoment, "id" | "path" | "stat">,
-    content: () => Promise<Uint8Array | null>,
-  ): Promise<void> {
+   *  its history when it is seen to have taken that one's place, or when that
+   *  one is its backup now. Else it has none, and is offered what there is
+   *  (`earlier`): a likeness of name or content does not tell them apart. */
+  async function adopt({ id, path, stat }: FileAt): Promise<void> {
     if (adopted.has(id)) return;
-    const others = await store.run((tx) => (tx.file(id) ? [] : tx.filesAt(path)));
+    const others = await store.run((tx) =>
+      tx.file(id)
+        ? []
+        : [
+            ...tx.filesAt(path),
+            // (Seen as it was renamed; its last version has the name it had.)
+            ...BACKUPS.flatMap((ending) => tx.filesAt(path + ending)).filter(
+              (other) => newestOf(tx, other.id)?.snapshot.name === nameOf(path),
+            ),
+          ],
+    );
     for (const other of others) {
       if (other.device !== volumeOf(stat)) continue;
       const found = await whereIs(other);
-      if (found.state === "here")
-        await store.run((tx) => {
-          tx.setPath(other.id, found.path);
-        });
-      if (found.state === "here" || found.state === "away") continue;
-      if (!filesOf().replaced(other.id, stat) && !(await isLike(other.id, stat, content))) continue;
+      if (found.state === "away") continue;
+      if (found.state === "here") {
+        if (found.path !== other.path)
+          await store.run((tx) => {
+            tx.setPath(other.id, found.path);
+          });
+        if (!BACKUPS.some((ending) => found.path === path + ending)) continue;
+      } else if (!filesOf().replaced(other.id, stat)) continue;
       await store.run((tx) => {
         tx.rename(other.id, id);
+        tx.setPath(id, path);
       });
       break;
     }
     adopted.add(id);
   }
 
-  /** Whether the content is, for the most part, the newest version's. */
-  async function isLike(
-    id: string,
-    stat: RealStat,
-    content: () => Promise<Uint8Array | null>,
-  ): Promise<boolean> {
-    if (stat.size > COMPARE_MOST) return false;
-    const newest = await store.run((tx) =>
+  /** The files with versions that had the name of `file` before it, and are
+   *  not found any more. */
+  async function earlierThan({ id, path, stat }: FileAt): Promise<VersionedFile[]> {
+    const others = await store.run((tx) =>
       tx
-        .listVersions(id)
-        .reduce<LedgerVersion | null>(
-          (last, one) => (last && (last.ts - one.ts || last.vid - one.vid) > 0 ? last : one),
-          null,
+        .filesAt(path)
+        .filter(
+          (other) =>
+            other.id !== id && other.device === volumeOf(stat) && newestOf(tx, other.id) !== null,
         ),
     );
-    if (!newest || newest.size > COMPARE_MOST) return false;
-    const [then, now] = [await contentOf(id, newest.vid), await content()];
-    return then !== null && now !== null && sameDocument(then.bytes, now);
+    const found: VersionedFile[] = [];
+    for (const other of others) {
+      const { state } = await whereIs(other);
+      if (state === "gone" || state === "lost") found.push(other);
+    }
+    return found;
   }
 
   /** A version and its content, or null when it is not there (any more). */
@@ -447,10 +474,6 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     }
     return { version, bytes };
   }
-
-  /** `adopt` for a file as it is. */
-  const adoptFor = (file: FileMoment) =>
-    adopt(file, () => file.content?.read() ?? Promise.resolve(null));
 
   /** The volume a file is on, as the store names it. */
   const volumeOf = (stat: RealStat) => (stat.device === homeDevice ? HOME_VOLUME : stat.device);
@@ -494,7 +517,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   }
 
   async function lookAt(file: FileMoment, app: string | undefined): Promise<void> {
-    await adoptFor(file);
+    await adopt(file);
     const signature = signatureOf(file.stat);
     const last = await store.run(async (tx) => {
       const known = tx.file(file.id);
@@ -591,7 +614,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const found = await store.run((tx) => ({
       sessions: tx.openSessions(),
       unfinished: tx.unfinished(),
-      quiet: tx.quietFiles(now - SESSION_PROTECT_MS, SWEEP_FILES),
+      files: tx.files(),
     }));
     const alive = await store.alive([
       ...found.sessions.flatMap(({ tab }) => (tab ? [tab] : [])),
@@ -612,21 +635,43 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         }),
       );
     }
-    // A file that another program deleted for certain, a month after its last
-    // version: only what has a name stays.
-    for (const file of found.quiet) {
-      const now = await whereIs(file);
-      if (now.state === "here" && now.path !== file.path)
-        await store.run((tx) => {
-          tx.setPath(file.id, now.path);
-        });
-      if (now.state !== "gone") continue;
-      await store.run(async (tx) => {
-        const kept = await tx.versionMeta(file.id);
-        for (const { vid, label } of kept) if (!label) await tx.deleteVersion(vid);
-        if (!kept.some(({ label }) => label)) tx.forget([file.id]);
-      });
+    const isOver = ({ goneAt }: VersionedFile) => goneAt !== null && goneAt <= now - GONE_KEPT_MS;
+    const others = found.files.filter((file) => !isOver(file));
+    for (let i = others.length - 1; i > 0; i--) {
+      const at = Math.floor(Math.random() * (i + 1));
+      [others[i], others[at]] = [others[at], others[i]] as [VersionedFile, VersionedFile];
     }
+    for (const file of [...found.files.filter(isOver), ...others].slice(0, SWEEP_FILES))
+      await askAfter(file, now);
+  }
+
+  /** Looks for a file the store knows. Of one that another program deleted for
+   *  certain only what has a name stays, after a month. */
+  async function askAfter(file: VersionedFile, now: number): Promise<void> {
+    const at = await whereIs(file);
+    if (at.state === "here") {
+      if (at.path !== file.path || file.goneAt !== null)
+        await store.run((tx) => {
+          tx.setPath(file.id, at.path);
+          tx.setGone(file.id, null);
+        });
+      return;
+    }
+    if (at.state !== "gone") return;
+    // The file at its place may be the same one, saved anew.
+    const { path } = file;
+    const stat = await filesOf().ops.stat(path);
+    if (stat && (await keeps(path, stat))) {
+      await adopt({ id: filesOf().idAt(path, stat), path, stat });
+      if (await store.run((tx) => tx.file(file.id) === null)) return;
+    }
+    await store.run(async (tx) => {
+      if (file.goneAt === null) tx.setGone(file.id, now);
+      if (file.goneAt === null || file.goneAt > now - GONE_KEPT_MS) return;
+      const kept = await tx.versionMeta(file.id);
+      for (const { vid, label } of kept) if (!label) await tx.deleteVersion(vid);
+      if (!kept.some(({ label }) => label)) tx.forget([file.id]);
+    });
   }
 
   async function fileNow(id: string): Promise<FileMoment | null> {
@@ -675,10 +720,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
 
   async function countSave(save: FileSave, sid: string | null, now: number): Promise<void> {
     const { id, path, before, after, bytes, context } = save;
-    await adopt(
-      { id, path, stat: before?.stat ?? after },
-      async () => (await before?.content?.read()) ?? bytes,
-    );
+    await adopt({ id, path, stat: before?.stat ?? after });
     if (before && before.stat.size === bytes.length && bytes.length <= COMPARE_MOST) {
       const old = await before.content?.read();
       if (old && sameBytes(old, bytes)) {
@@ -713,7 +755,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     label: string | null,
   ): Promise<VersionListRow> {
     return closing(file, async () => {
-      await adoptFor(file);
+      await adopt(file);
       const { answer: vid, kept } = await keep(file, async (tx) =>
         captureLive(tx, await liveOf(tx, file), reason, Date.now(), label),
       );
@@ -856,6 +898,18 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       }
       return { bytes, namedBytes, limit: cap, files: found };
     },
+    async earlier(file) {
+      if (Number.isNaN(homeDevice)) await findHome();
+      const others = await earlierThan(file);
+      return store.run((tx) => others.reduce((sum, { id }) => sum + tx.listVersions(id).length, 0));
+    },
+    takeOver: (file) =>
+      asked(async () => {
+        const others = await earlierThan(file);
+        await store.run((tx) => {
+          for (const other of others) tx.rename(other.id, file.id);
+        });
+      }),
     give: (id, to, stat) =>
       asked(() =>
         store.run(async (tx) => {
@@ -863,19 +917,15 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
           tx.putFile(fileRow(to.id, to.path, stat));
           // The file is its newest version.
           const state = await tx.getState(to.id);
-          const newest = tx
-            .listVersions(to.id)
-            .reduce((last, one) =>
-              one.ts > last.ts || (one.ts === last.ts && one.vid > last.vid) ? one : last,
-            );
-          if (state)
+          const newest = newestOf(tx, to.id);
+          if (state && newest)
             await tx.putState({ ...state, capturedVid: newest.vid, capturedRev: state.rev });
         }),
       ),
     begin: (file, { app, participants }) =>
       asked<SessionInfo>((answer) =>
         closing(file, async () => {
-          await adoptFor(file);
+          await adopt(file);
           // Whoever opened the file does not wait for its first version.
           const { answer: row } = await keep(
             file,
@@ -899,7 +949,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     end: (id, sid, file) =>
       asked<undefined>((answer) =>
         closing(file, async () => {
-          if (file) await adoptFor(file);
+          if (file) await adopt(file);
           await keep(
             file,
             async (tx) => {

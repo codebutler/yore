@@ -30,7 +30,12 @@ import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
-import { bindRealFileVersions, versionsNotice } from "./real-file-versions.ts";
+import {
+  bindRealFileVersions,
+  earlierVersions,
+  takeOverVersions,
+  versionsNotice,
+} from "./real-file-versions.ts";
 import type { RealFileVersionStore } from "./version-store.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -328,21 +333,10 @@ test("a change of another program is kept once Yore sees it, and named as such",
   expect(apps).toContain("outside");
 }, 15_000);
 
-test("the history goes on when another program replaced the file while no Yore ran", async () => {
-  const path = join(docs, "a.txt");
-  const text = "A letter that is long enough to be known again. ".repeat(4);
-  await fs.writeText(path, text);
-  const first = await idOf(path);
-  await fs.checkpoint(path);
-  await stop();
-  await saveElsewhere(path, `${text}And more.`);
-  start();
-  expect(await idOf(path)).not.toBe(first);
-  await fs.writeText(path, "mine again");
-  expect(await kept(path)).toEqual([`${text}And more.`, text]);
-});
-
 // ── Whose versions they are ──────────────────────────────────────────
+/** What another file's history has to give the file at `path`. */
+const offered = async (path: string) => earlierVersions(await idOf(path));
+const takeOver = async (path: string) => takeOverVersions(await idOf(path));
 const gone = async () =>
   (await historyUsage())?.files.filter(({ state }) => state === "gone").map(({ path }) => path);
 
@@ -364,6 +358,50 @@ for (const held of onLinux ? [true] : [true, false]) {
     expect(await gone()).toEqual([path]);
   });
 
+  test(`a file another program replaced while no Yore ran is offered the versions (${finds})`, async () => {
+    await restart({ held });
+    const path = join(docs, "a.txt");
+    const text = "The same form, filled in by somebody. ".repeat(4);
+    await fs.writeText(path, text);
+    await fs.checkpoint(path, { label: "Handed in" });
+    await stop();
+    await saveElsewhere(path, `${text}And more.`);
+    start({ held });
+    // Not by likeness: nobody knows whether it is the same document.
+    await fs.writeText(path, "and on");
+    expect(await kept(path)).toEqual([`${text}And more.`]);
+    expect(await offered(path)).toBe(1);
+    await takeOver(path);
+    expect(await kept(path)).toEqual([`${text}And more.`, text]);
+    expect(await offered(path)).toBe(0);
+    expect(await gone()).toEqual([]);
+    // It goes on from there, in the next program too.
+    await fs.checkpoint(path);
+    await restart({ held });
+    expect(await kept(path)).toEqual(["and on", `${text}And more.`, text]);
+  });
+
+  for (const seen of [true, false])
+    test(`the backup an editor makes leaves the versions to the document (${finds}, ${seen ? "" : "not "}seen)`, async () => {
+      await restart({ held });
+      const path = join(docs, "notes.txt");
+      await fs.writeText(path, "one");
+      await fs.checkpoint(path, { label: "First" });
+      const watching = seen ? fs.watch(docs, () => {}) : null;
+      if (!seen) await stop();
+      await rename(path, `${path}~`);
+      await writeFile(path, "two");
+      if (!seen) start({ held });
+      if (seen) {
+        for (const name of ["notes.txt~", "notes.txt"]) heard(name);
+        await Bun.sleep(300);
+      }
+      watching?.cancel();
+      await fs.checkpoint(path);
+      expect(await kept(path)).toEqual(["two", "one"]);
+      expect(await kept(`${path}~`)).toEqual([]);
+    });
+
   test(`a file another program moved away keeps its versions (${finds})`, async () => {
     await restart({ held });
     const [path, moved] = [join(docs, "a.txt"), join(docs, "b.txt")];
@@ -377,6 +415,7 @@ for (const held of onLinux ? [true] : [true, false]) {
     expect(await kept(path)).toEqual(["another"]);
     expect(await kept(moved)).toEqual(["one"]);
     expect(await gone()).toEqual([]);
+    expect(await offered(path)).toBe(0);
   });
 
   test(`deleting a folder forgets what was in it then, and no more (${finds})`, async () => {
@@ -487,7 +526,17 @@ test("a file that is gone can be had again, with its versions", async () => {
   expect(await gone()).toEqual([]);
 });
 
-test("a month after another program deleted a file only its named versions are left", async () => {
+/** A program begins `days` later, and looks after the files (`sweep`). */
+async function later(days: number): Promise<void> {
+  setSystemTime(Date.now() + days * 24 * HOUR);
+  start({ held: false });
+  await historyUsage();
+  await Bun.sleep(5200);
+  // (Its end waits for what it began.)
+  await restart({ held: false });
+}
+
+test("a month after a file was found to be deleted only its named versions are left", async () => {
   const [path, named] = [join(docs, "a.txt"), join(docs, "b.txt")];
   for (const at of [path, named]) {
     await fs.writeText(at, "one");
@@ -496,16 +545,38 @@ test("a month after another program deleted a file only its named versions are l
   await fs.writeText(named, "two");
   await fs.checkpoint(named, { label: "Sent" });
   await stop();
+  const left = async () =>
+    (await historyUsage())?.files
+      .map(({ path, versions, named }) => [path, versions, named])
+      .sort();
   await rm(path);
   await rm(named);
-  setSystemTime(Date.now() + 40 * 24 * HOUR);
-  start({ held: false });
-  await historyUsage();
-  await Bun.sleep(6000);
-  const files = (await historyUsage())?.files;
-  expect(files?.map(({ path, versions, named }) => [path, versions, named])).toEqual([
-    [named, 1, 1],
+  // Its last version is older than a month; that it is gone is news.
+  await later(40);
+  expect(await left()).toEqual([
+    [path, 1, 0],
+    [named, 2, 1],
   ]);
+  await stop();
+  await later(29);
+  expect(await left()).toHaveLength(2);
+  await stop();
+  await later(2);
+  expect(await left()).toEqual([[named, 1, 1]]);
+}, 30_000);
+
+test("versions go to the file that was saved anew before any of them goes", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  const born = (await stat(path)).birthtimeMs;
+  await stop();
+  // (A safe save on a Mac gives the new file the time the old one was made.)
+  await saveElsewhere(path, "two");
+  made.set((await stat(path)).ino, born);
+  await later(40);
+  expect(await kept(path)).toEqual(["one"]);
+  expect(await gone()).toEqual([]);
 }, 15_000);
 
 test("what is on a disk that is not here, or cannot be found, is not let go", async () => {
@@ -763,6 +834,19 @@ test("a store that never answers holds up no save", async () => {
   await stop();
   start();
 }, 20_000);
+
+test("a store of the first version is read, and goes on", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  const database = bunSqliteFileHost.open(DATABASE(), { create: false });
+  database.exec("ALTER TABLE files DROP COLUMN gone; PRAGMA user_version=1");
+  database.close();
+  start();
+  expect(await kept(path)).toEqual(["one"]);
+  expect((await historyUsage())?.files).toHaveLength(1);
+});
 
 test("a program that ended in the middle leaves nothing half kept", async () => {
   const path = join(docs, "a.txt");

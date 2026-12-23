@@ -51,11 +51,15 @@ export interface FileContent {
   close(): void;
 }
 
-/** A file at one moment. Given to the history, which closes it. */
-export interface FileMoment {
+/** A file, where it is and as it is there. */
+export interface FileAt {
   readonly id: string;
   readonly path: string;
   readonly stat: RealStat;
+}
+
+/** A file at one moment. Given to the history, which closes it. */
+export interface FileMoment extends FileAt {
   /** Null for a file whose versions are not kept. */
   readonly content: FileContent | null;
 }
@@ -110,9 +114,18 @@ export interface RealFileHistory {
   delete(id: string, vid: number): Promise<void>;
   /** Deletes every version of the file, or of all files, named ones too. */
   clear(id?: string): Promise<void>;
+  /** How many versions there are of earlier files that had the file's name and
+   *  are not found any more. */
+  earlier(file: FileAt): Promise<number>;
+  /** Makes those the file's, beside its own. */
+  takeOver(file: FileAt): Promise<void>;
   /** What was kept of the file `id`, which is no more, is the history of the
    *  file `to`, made of its newest version. */
-  give(id: string, to: Omit<VersionedFile, "letGoAt" | "signature">, stat: RealStat): Promise<void>;
+  give(
+    id: string,
+    to: Pick<VersionedFile, "id" | "path" | "device">,
+    stat: RealStat,
+  ): Promise<void>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
@@ -159,4 +172,25 @@ export function realFileHistory(files: VersionedFiles): RealFileHistory | null {
  *  the files are Yore's own. */
 export function versionsNotice(id: string): Promise<string | null> {
   return attached ? attached.history.notice(id) : Promise.resolve(null);
+}
+
+async function fileOf(id: string): Promise<FileAt | null> {
+  const files = attached?.files;
+  const path = (await files?.pathOf(id)) ?? null;
+  const stat = path === null ? null : ((await files?.ops.stat(path)) ?? null);
+  return path !== null && stat ? { id, path, stat } : null;
+}
+
+/** `RealFileHistory.earlier` of the file `id`: what whoever shows its versions
+ *  offers beside them. 0 where the files are Yore's own. */
+export async function earlierVersions(id: string): Promise<number> {
+  const file = await fileOf(id);
+  return file && attached ? attached.history.earlier(file) : 0;
+}
+
+export async function takeOverVersions(id: string): Promise<void> {
+  const file = await fileOf(id);
+  if (!file || !attached) return;
+  await attached.history.takeOver(file);
+  attached.files.changed(id);
 }

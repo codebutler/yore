@@ -225,8 +225,10 @@ folder: one store for all programs, which only the user can read
 
 - **Whose they are.** A version is of a file: its inode, born when it was. The
   path is only where to look for it. So a rename keeps the versions, and a new
-  file at an old name starts with none, unless it took the old one's place in one
-  step (a save by another program) or is mostly the same text. The kernel finds a
+  file at an old name starts with none, unless it was seen to take the old one's
+  place in one step (a save by another program), or the old one is its backup now
+  (`notes.txt~`, `.bak`, `.orig`). Else its history offers what there is: "An
+  earlier file of this name has 2 versions", with **Take Over**. The kernel finds a
   file by its inode only while it is held open; else Yore looks in the folder it
   was in and in the Trash. What is not found is under **Files That Are Gone** in
   Settings ▸ Security ▸ File History, to be restored or cleared.
@@ -234,14 +236,18 @@ folder: one store for all programs, which only the user can read
   a file's only one last. Those with a name never go, and are counted beside that.
   No new ones are made with less than 5 % of the disk free, or 10 GB on a disk
   larger than 200 GB; never with less than 1 GB.
-- **What has none:** files of 64 MB or more; keys, keyrings and the stores of
-  password managers (`kept-paths.ts`); volumes that say no birth time; and
-  volumes other than the home's that are encrypted, can be taken away or are on
-  another computer (`sdk/platform/native/linux/foreign-volume.ts`).
+- **What has none:** files of 64 MB or more; keys and certificates' files, private
+  keys by their first line, what programs and browsers keep passwords in, keyrings
+  and the stores of password managers (`kept-paths.ts`; what the store has of such
+  files goes); volumes that say no birth time; volumes other than the home's that
+  are encrypted, can be taken away or are on another computer, and folders
+  encrypted with another key than the store's folder
+  (`sdk/platform/native/linux/foreign-volume.ts`).
 - **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
   versions at once, and the store gives the space back, overwritten. Of a file
   that another program certainly deleted (Yore held it open) the versions
-  without a name go after a month; of one that is only not found, none.
+  without a name go a month after that was found; of one that is only not found,
+  none.
 - **Restoring** first keeps what the file holds now, safely on the disk, or says
   why it cannot and asks.
 

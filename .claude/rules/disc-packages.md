@@ -738,6 +738,13 @@ of the image SHA-256. The workflow uploads both files before updating
 `linux-debian/latest.json`, whose URLs are site-relative under
 `/packages/linux-debian/<version>/`.
 
+## `arch/` — pacman's repository, not a disc package
+
+`pc-packages/arch/<architecture>/` holds the Linux desktop's signed pacman packages
+and their database, served by the production Worker (`/packages/arch/`): packages
+immutable, `yore.db`/`yore.files` and their signatures `no-store`, uploaded last. It
+is not in the catalog here. See docs/linux-desktop.md § Updates.
+
 ## `champagne-root` — Mac OS X 10.6.7, read in place in pieces
 
 The system the Champagne app runs Snow Leopard programs on. A `remote-image`

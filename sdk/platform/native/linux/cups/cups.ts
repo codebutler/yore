@@ -38,7 +38,8 @@ import {
   type IppRequest,
 } from "./ipp.ts";
 import { switchOnPrinting } from "./switch-on.ts";
-import { followFile, openKept, readText, replaceFile, type KeptPrinter } from "./kept.ts";
+import { followFile, readText, replaceFile } from "../kept-file.ts";
+import { openKept, type KeptPrinter } from "./kept.ts";
 import { defaultOf, withDefault } from "./lpoptions.ts";
 
 const SOCKET = "/run/cups/cups.sock";

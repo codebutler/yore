@@ -20,7 +20,7 @@ icons=$root/var/lib/AccountsService/icons
 records=$root/var/lib/AccountsService/users
 
 no() {
-  echo "$1" >&2
+  printf '%s\n' "$1" >&2
   exit 3
 }
 
@@ -29,7 +29,9 @@ no() {
 is_person() {
   case $1 in "" | *[!a-z0-9_-]* | [!a-z_]*) return 1 ;; esac
   entry=$(grep "^$1:" "$root/etc/passwd") || return 1
-  uid=$(echo "$entry" | cut -d: -f3) home=$(echo "$entry" | cut -d: -f6) shell=$(echo "$entry" | cut -d: -f7)
+  # Never by echo: dash's reads \072 as a colon, and people write part of theirs.
+  part() { printf '%s\n' "$entry" | cut -d: -f"$1"; }
+  uid=$(part 3) home=$(part 6) shell=$(part 7)
   limit() { sed -nE "s/^[[:space:]]*$1[[:space:]]+([0-9]+).*/\1/p" "$root/etc/login.defs" 2>/dev/null | tail -1; }
   least=$(limit UID_MIN) most=$(limit UID_MAX)
   [ "$uid" -ge "${least:-1000}" ] && [ "$uid" -le "${most:-60000}" ] || return 1
@@ -64,7 +66,7 @@ read_password() {
 set_password() {
   # printf is the shell's own, so the password is in no process's arguments.
   said=$(printf '%s:%s\n' "$1" "$password" | chpasswd 2>&1) || {
-    echo "$said" >&2
+    printf '%s\n' "$said" >&2
     return 1
   }
 }
@@ -165,6 +167,9 @@ case ${1:-} in
     done
     # Jobs that would run for the next one of that name.
     ! command -v crontab >/dev/null || crontab -r -u "$name" 2>/dev/null
+    if command -v atq >/dev/null; then
+      for job in $(atq | awk -v name="$name" '$NF == name { print $1 }'); do atrm "$job"; done
+    fi
     if [ "$3" = delete ]; then
       # It deletes the folder that is theirs, and no other.
       userdel -r -- "$name" >/dev/null 2>&1
@@ -175,6 +180,11 @@ case ${1:-} in
     fi
     said=$(userdel -- "$name" 2>&1) || no "$said"
     forget_picture
+    # What the system wrote to them is not for the next one of that name.
+    mail=$root/var/mail/$name
+    if [ -f "$mail" ] && [ ! -L "$mail" ]; then
+      chown root:root -- "$mail" && mv -T -- "$mail" "$mail.removed.$(date +%s)"
+    fi
     # A folder that is not theirs (a home shared, or none) is left as it is.
     [ -d "$home" ] && [ ! -L "$home" ] && [ "$(stat -c %u -- "$home")" = "$uid" ] || exit 0
     # The next user may get their number, or their name, and is somebody else.
@@ -188,7 +198,7 @@ case ${1:-} in
       mv -- "$home" "$kept" 2>/dev/null || kept=$home
     fi
     chown root:root -- "$kept" && chmod 700 -- "$kept" || no "$name was removed. Their files are in $kept."
-    echo "$kept"
+    printf '%s\n' "$kept"
     ;;
   *) no "yore-users: count, add, administrator, password, picture, own-picture or remove" ;;
 esac

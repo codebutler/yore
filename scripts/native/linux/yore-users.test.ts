@@ -28,6 +28,8 @@ function computer(
     readonly administrators?: string;
     readonly sessions?: string;
     readonly me?: number;
+    /** What Grace wrote about herself (chfn). */
+    readonly about?: string;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "yore-users-"));
@@ -48,7 +50,7 @@ function computer(
     [
       "root:x:0:0::/root:/bin/bash",
       `ada:x:59998:1::${root}/home/ada:/bin/bash`,
-      `grace:x:${String(GRACE)}:1::${root}/home/grace:/bin/bash`,
+      `grace:x:${String(GRACE)}:1:${options.about ?? ""}:${root}/home/grace:/bin/bash`,
       "greeter:x:101:1::/:/usr/bin/nologin",
       "",
     ].join("\n"),
@@ -101,6 +103,15 @@ test("nobody is removed who is there, asks, or is the last administrator", () =>
   for (const name of ["greeter", "root", "nobody-knows", "../ada", "ada:x", ""])
     expect(run(["remove", name, "delete"]).status).toBe(3);
   expect(told() + here.told()).not.toContain("userdel");
+});
+
+test("what somebody writes about themselves is not read as where their files are", () => {
+  // The echo of some shells makes colons of the first, and ends at the second.
+  for (const about of ["Grace,\\0072/home/ada\\0072/bin/false\\0072", "Grace,\\c"]) {
+    const { root, run } = computer({ about });
+    expect(run(["count", "grace"]).out).toBe(`2 8 ${root}/home/grace`);
+    expect(run(["remove", "grace", "keep"]).out).toBe(join(root, "home/grace.removed"));
+  }
 });
 
 test("files that are kept are out of the way of the next one of that name", () => {

@@ -48,6 +48,6 @@ test("nothing plays once the user is back", async () => {
 });
 
 test("a shuffle keeps every saver", () => {
-  expect(shuffled(["a", "b", "c", "d"]).toSorted()).toEqual(["a", "b", "c", "d"]);
+  expect(shuffled(["a", "b", "c", "d"]).sort()).toEqual(["a", "b", "c", "d"]);
   expect(shuffled(["a", "b", "c"], () => 0)).toEqual(["b", "c", "a"]);
 });

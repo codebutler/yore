@@ -1,10 +1,15 @@
 // How the desktop's process ends, and what yore-session makes of it.
 
-/** Why the desktop ended. */
-export type DesktopEnd = "logoff" | "restart";
+import type { DesktopEnd } from "../../../shell/platforms/linux-desktop/session-end.ts";
 
-/** The exit status that says so (yore-session). */
-export const END_STATUS: Readonly<Record<DesktopEnd, number>> = { logoff: 0, restart: 75 };
+/** The exit status that says how it ended (yore-session). A fault counts
+ *  against a desktop that keeps failing; a restart the user asked for does
+ *  not. */
+export const END_STATUS: Readonly<Record<DesktopEnd, number>> = {
+  logoff: 0,
+  restart: 75,
+  fault: 70,
+};
 
 const ENDING_MS = 5000;
 

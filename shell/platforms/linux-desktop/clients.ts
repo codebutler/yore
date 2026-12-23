@@ -51,6 +51,7 @@ import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
 import { FramePace } from "./pace.ts";
+import type { OpenWindow } from "./session-end.ts";
 import { resizeMeter, type ResizeMeter } from "./resize-meter.ts";
 import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
 
@@ -287,8 +288,10 @@ export interface LinuxClients {
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
   /** The apps with a window, by the ids the desktop knows them by. */
   programs(): readonly string[];
-  /** The open windows and the processes they are of. */
-  windows(): readonly { readonly window: WaylandWindow; readonly pid: number }[];
+  /** The open windows, and whose they are. */
+  windows(): readonly OpenWindow[];
+  /** Asks a window to close. */
+  close(id: number): void;
   /** The process of the active window; 0 when that is no client's. */
   focusedPid(): number;
   /** Until released, the windows program `app` opens belong to window
@@ -1543,8 +1546,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       ),
     windows: () =>
       [...toplevels.values()].flatMap((top) =>
-        top.win ? [{ window: top.win, pid: top.pid }] : [],
+        top.win
+          ? [
+              {
+                id: top.id,
+                pid: top.pid,
+                label: options.identify(top.appId, top.pid).label || top.title || "A program",
+                own: isYores(top),
+                child: top.parent !== 0,
+              },
+            ]
+          : [],
       ),
+    close(id) {
+      server.close(id);
+    },
     focusedPid: () =>
       [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active)?.pid ?? 0,
     openOver(asker, app) {

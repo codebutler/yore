@@ -259,6 +259,19 @@ export function findExecutable(name: string, path: string): string | null {
   return null;
 }
 
+/** How long programs have to end when they are told to. */
+const STOP_MS = 3000;
+
+/** Whether process `pid` still runs. */
+export function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What a terminal program is started in, by what is installed. */
 const TERMINALS: readonly (readonly string[])[] = [
   ["yore-terminal", "-e"],
@@ -325,6 +338,9 @@ export interface LinuxPrograms {
   /** Those that open a file of this name, the user's default first. */
   openers(file: { readonly name: string; readonly mime?: string }): readonly string[];
   identify(appId: string, pid: number): ClientIdentity;
+  /** Tells the programs to end and waits a moment for it: those started here,
+   *  and with `whole`, for a session of its own, those Yore's apps started. */
+  stopAll(whole: boolean): Promise<void>;
   dispose(): void;
 }
 
@@ -602,6 +618,38 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       const own = id === undefined ? undefined : entries.get(id);
       if (id !== undefined && own) return { app: id, label: own.name };
       return { app: appId || "program", label: appId || "Program" };
+    },
+    async stopAll(whole) {
+      const { XDG_RUNTIME_DIR: runtime, PATH: path = "/usr/bin" } = options.environment();
+      const systemctl =
+        whole && runtime && existsSync(join(runtime, "systemd/private"))
+          ? findExecutable("systemctl", path)
+          : null;
+      // It returns once they ended. One that takes longer is not waited for.
+      const stopped =
+        systemctl !== null &&
+        (await new Promise<boolean>((resolve) => {
+          execFile(
+            systemctl,
+            ["--user", "stop", "app-yore-*.scope"],
+            { timeout: STOP_MS, env: options.environment() },
+            (error) => {
+              resolve(!error || error.killed === true);
+            },
+          );
+        }));
+      if (stopped) return;
+      const pids = [...started.keys()];
+      for (const pid of pids)
+        try {
+          // Each leads a group of its own.
+          process.kill(-pid, "SIGTERM");
+        } catch {
+          // It just ended.
+        }
+      const late = performance.now() + STOP_MS;
+      while (pids.some(isRunning) && performance.now() < late)
+        await new Promise((resolve) => setTimeout(resolve, 20));
     },
     dispose() {
       disposed = true;

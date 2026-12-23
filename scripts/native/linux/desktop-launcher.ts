@@ -10,7 +10,8 @@ import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { withBunPackagedPlatform } from "../scriptc/standalone/bun-launcher.ts";
 import { nativeSystemWorkerFactories } from "../system-worker-factories.ts";
 import { runLinuxDesktop } from "./desktop.ts";
-import { END_STATUS, type DesktopEnd } from "./ending.ts";
+import { END_STATUS } from "./ending.ts";
+import type { DesktopEnd } from "../../../shell/platforms/linux-desktop/session-end.ts";
 
 /** `--size 1280x800`: the nested window's. */
 function windowSize(args: readonly string[]): { width: number; height: number } {

@@ -111,14 +111,26 @@ Pointer acceleration is always in what is told, and the place a program would
 like the pointer at afterwards is ignored. When Yore is a window of another
 desktop, a program can hold the pointer still but not keep it inside.
 
-**The lock screen** takes every key and press before anything else hears them
-(`lock.ts`). A drive plugged in while it is up is mounted after it
-(`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
-
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
+
+**The lock screen** takes every key and press before anything else hears them
+(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+
+**Ending the session** (`session-end.ts`). Programs lose the display with the
+desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
+asks about unsaved documents as it always does, and ask every other program's
+windows to close. After three seconds a dialog names what is still open: Cancel
+stays, and leaves that alone (what had already closed stays closed). It is a
+window beside the others, so a program's own question can be answered. Then what
+still runs with no window gets a SIGTERM and three seconds. An end nobody asked for
+(the login manager's, or the crash screen's restart) does only that last part. A
+restart runs the startup items again. `yore-session` counts a restart after a fault
+as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within a minute
+of its start, gives the login back.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The

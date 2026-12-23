@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { watchEnding, type DesktopEnd } from "./ending.ts";
+import type { DesktopEnd } from "../../../shell/platforms/linux-desktop/session-end.ts";
+import { watchEnding } from "./ending.ts";
 
 test("a desktop that does not finish ending still ends as what it was asked for", async () => {
   const status = (end: DesktopEnd) =>

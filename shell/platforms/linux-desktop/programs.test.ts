@@ -178,6 +178,43 @@ printf '%s\\n' "$@" > "${said}.new"; mv "${said}.new" "${said}"`,
   }
 });
 
+test("the programs of a session are told to end, and are waited for", async () => {
+  const data = folder();
+  const runtime = folder();
+  const said = join(data, "said");
+  const script = (name: string, body: string) => {
+    writeFileSync(join(data, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(data, name), 0o755);
+  };
+  write(data, "idle.desktop", entryText({ Name: "Idle", Exec: "idle" }));
+  script(
+    "idle",
+    `trap 'sleep 0.2; echo ended > "${said}"; exit' TERM
+echo ready > "${said}.ready"
+while :; do sleep 0.05; done`,
+  );
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    environment: () => ({ PATH: `${data}:/usr/bin:/bin`, XDG_RUNTIME_DIR: runtime }),
+    activationToken: () => "",
+    register() {},
+    unregister() {},
+  });
+  await programs.start("idle");
+  for (let i = 0; i < 200 && !existsSync(`${said}.ready`); i++) await Bun.sleep(10);
+  await programs.stopAll(true);
+  expect(readFileSync(said, "utf8")).toBe("ended\n");
+
+  // The service manager also knows those that programs started.
+  mkdirSync(join(runtime, "systemd/private"), { recursive: true });
+  script("systemctl", `echo "$@" > "${said}"`);
+  await programs.stopAll(false);
+  expect(readFileSync(said, "utf8")).toBe("ended\n");
+  await programs.stopAll(true);
+  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope\n");
+  programs.dispose();
+});
+
 test("an address goes to the user's own program for its scheme, whichever is asked", async () => {
   const bin = folder();
   const data = folder();

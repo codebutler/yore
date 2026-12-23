@@ -2,6 +2,8 @@
 // desktop through `org.freedesktop.portal.*` reaches Yore here. A file is
 // picked in Yore's own picker, a program of its own; the look (dark or light,
 // the accent colour) is told to every program that asks, as it changes.
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import {
   DBusError,
   type DBusConnection,
@@ -53,6 +55,31 @@ const bytes = (value: DBusValue | undefined): string =>
 /** Whether `name` is a file's own name, not a path. */
 const isFileName = (name: string): boolean =>
   name !== "" && name !== "." && name !== ".." && !name.includes("/");
+
+/** Whether anything is at `path`, a link that leads nowhere included. */
+const isTaken = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => true,
+    (error: unknown) => {
+      if ((error as { code?: unknown }).code === "ENOENT") return false;
+      throw error;
+    },
+  );
+
+/** `names` as paths in `folder`, each one that is taken with a number: the
+ *  program writes over whatever is at the path it is given. */
+async function freePaths(folder: string, names: readonly string[]): Promise<string[]> {
+  const paths: string[] = [];
+  for (const name of names) {
+    const dot = name.lastIndexOf(".");
+    const at = dot > 0 ? dot : name.length;
+    let path = join(folder, name);
+    for (let n = 2; paths.includes(path) || (await isTaken(path)); n++)
+      path = join(folder, `${name.slice(0, at)} ${String(n)}${name.slice(at)}`);
+    paths.push(path);
+  }
+  return paths;
+}
 
 const uri = (path: string): string => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
@@ -107,7 +134,9 @@ export async function servePortal(
     handle: string,
     request: PickRequest,
     asker: { readonly parent: string; readonly app: string },
-    answer: (paths: readonly string[]) => ReadonlyMap<string, Variant>,
+    answer: (
+      paths: readonly string[],
+    ) => ReadonlyMap<string, Variant> | Promise<ReadonlyMap<string, Variant>>,
   ): Promise<readonly DBusValue[]> => {
     const stop = bus.serve(handle, [
       {
@@ -126,7 +155,7 @@ export async function servePortal(
     ]);
     try {
       const paths = await options.pick(request, asker);
-      return paths?.length ? [DONE, answer(paths)] : [CANCELLED, new Map()];
+      return paths?.length ? [DONE, await answer(paths)] : [CANCELLED, new Map()];
     } catch (error) {
       console.warn("[portal] no file was picked:", String(error));
       return [FAILED, new Map()];
@@ -235,8 +264,11 @@ export async function servePortal(
             // Each is a name in the folder the user picks, and nothing that
             // leads out of it.
             if (!names.length || !names.every(isFileName)) return [FAILED, new Map()];
-            return picking(text(handle), { ...request, mode: "folder" }, asker, ([folder = "/"]) =>
-              uris(names.map((name) => `${folder === "/" ? "" : folder}/${name}`)),
+            return picking(
+              text(handle),
+              { ...request, mode: "folder" },
+              asker,
+              async ([folder = "/"]) => uris(await freePaths(folder, names)),
             );
           },
         },

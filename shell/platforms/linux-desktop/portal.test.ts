@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type {
   DBusConnection,
   DBusInterface,
@@ -225,6 +228,43 @@ test("names that lead out of the folder the user picks are refused before they a
   ]);
   // Who asks, and for which of its windows, goes with it.
   expect(askers).toEqual([{ app: "org.example.Shots", parent: "wayland:abc" }]);
+});
+
+test("files saved together never go to a name that is taken", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-portal-"));
+  try {
+    writeFileSync(join(folder, "a.txt"), "mine");
+    writeFileSync(join(folder, "a 2.txt"), "mine too");
+    writeFileSync(join(folder, ".profile"), "mine");
+    // One that leads nowhere is written through.
+    symlinkSync(join(folder, "elsewhere"), join(folder, "link"));
+    const { bus, call } = fakeBus();
+    await servePortal(bus, {
+      pick: () => Promise.resolve([folder]),
+      cancel: () => Promise.resolve(),
+      look: () => ({ dark: false, accent: [0, 0, 0] }),
+      onLook: () => () => {},
+      stayAwake: () => () => {},
+    });
+    const names = ["a.txt", ".profile", "link", "b.txt", "b.txt"];
+    const files = new Variant(
+      "aay",
+      names.map((name) => file(name).value),
+    );
+    const [code, results] =
+      (await call(DESKTOP, "SaveFiles", ["/r/1", "", "", "", new Map([["files", files]])])) ?? [];
+    expect(code).toBe(0);
+    const uris = (results as Map<string, Variant>).get("uris")?.value as string[];
+    expect(uris.map((each) => decodeURIComponent(each.slice(each.lastIndexOf("/") + 1)))).toEqual([
+      "a 3.txt",
+      ".profile 2",
+      "link 2",
+      "b.txt",
+      "b 2.txt",
+    ]);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });
 
 test("a program that keeps the screen on does so until it closes its request", async () => {

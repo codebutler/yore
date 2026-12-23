@@ -31,7 +31,8 @@ import { receiverClasses } from "../typing/ops.ts";
 import { importSpans } from "./imports.ts";
 import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
-import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
+import type { IndexOccurrence } from "./symbols.ts";
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import type {
   TypingLevel,
   DiagnosticCode,

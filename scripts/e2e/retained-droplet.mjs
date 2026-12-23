@@ -34,6 +34,9 @@ try {
         "}",
       ].join("\n"),
     });
+    // As if typed in Scribe: a script from elsewhere asks before it runs.
+    const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+    await noteScriptEdited(entry.id, "", entry.body);
     const droplets = await import("/sdk/wren/droplets.ts");
     await droplets.runWrenEntry(entry);
   });

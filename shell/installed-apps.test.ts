@@ -55,9 +55,12 @@ test("one discovery session registers native and Wrap files and rejects invalid 
     await vfs.mkdir("/Home/Library/apps");
     await vfs.mkdir("/Home/Library/apps/Installed Apps");
     await vfs.mkdir("/Home/Library/apps/Installed Apps/Accessories");
-    await vfs.write(backing, { type: "wap", body: source });
+    await vfs.write(backing, { type: "wap", body: source, shipped: true });
     stop = await startInstalledApps();
     expect(propertyAt(APPS, "nativeFixture")?.label).toBe("Native Fixture");
+    // What ships is told by where a file is served, not by what it says.
+    expect(propertyAt(APPS, "nativeFixture")?.shipped).toBe(true);
+    expect(propertyAt(APPS, "calc")?.shipped).toBe(false);
     expect(propertyAt(APPS, "calc")?.installedPath).toBe(path);
 
     await vfs.patch(backing, { body: "invalid: [" });
@@ -132,8 +135,10 @@ test("native-style bundled and nested installed Waps both register", async () =>
       body: await readFile(fileURLToPath(game.url), "utf8"),
     });
     stop = await startInstalledApps();
-    expect(propertyAt(APPS, "calc")?.installedPath).toBe(calc.path);
-    expect(Object.values(APPS).some((app) => app.installedPath === nestedPath)).toBe(true);
+    expect(propertyAt(APPS, "calc")).toMatchObject({ installedPath: calc.path, shipped: true });
+    expect(Object.values(APPS).find((app) => app.installedPath === nestedPath)).toMatchObject({
+      shipped: false,
+    });
   } finally {
     await stop?.();
     await owner?.dispose();

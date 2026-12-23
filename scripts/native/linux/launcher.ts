@@ -49,6 +49,10 @@ export async function runLinuxPackagedApp(
         library: join(lib, "libyore-skia.so"),
         yoga: join(lib, "libyore-yoga.so"),
         sdl: join(lib, "libSDL3.so.0"),
+        soundAs: {
+          name: pkg.catalog[pkg.initialApp]?.label ?? name,
+          icon: `computer.yore.${name}`,
+        },
         inodePath: linuxInodePath,
         inodePathNeedsHold: true,
         workers: app,

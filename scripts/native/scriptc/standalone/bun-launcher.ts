@@ -35,7 +35,7 @@ import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backend
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
-import { createSdlAudio } from "../../../../sdk/platform/native/audio/sdl.ts";
+import { createSdlAudio, type SoundIdentity } from "../../../../sdk/platform/native/audio/sdl.ts";
 import { paceAudioOutput } from "../../../../sdk/platform/native/audio/pacer.ts";
 import type {
   PackagedAppPlatform,
@@ -89,8 +89,8 @@ function layoutEngine(bundled: string): LayoutYogaEngine {
  *  on a timer while something plays (the app's loop pumps nothing).
  *  `YORE_AUDIO_PACE_DEBUG=1` logs the pump's `[audio-pace]` lines: pumps,
  *  the longest gap between them, and pumps that found the queue empty. */
-function openAudio(sdl: string): PackagedAudio {
-  const output = createSdlAudio(sdl);
+function openAudio(sdl: string, as?: SoundIdentity): PackagedAudio {
+  const output = createSdlAudio(sdl, as);
   const stop = paceAudioOutput(output, {
     onError: (error) => {
       console.error("[audio] pump failed", error);
@@ -204,6 +204,8 @@ export interface BunPackagedLibraries {
   readonly yoga: string;
   /** SDL, for the sound output. */
   readonly sdl: string;
+  /** Who plays, where the executable is not the app's own (Linux). */
+  readonly soundAs?: SoundIdentity;
   /** Where an inode is now (macOS's /.vol), or null where the OS cannot say. */
   readonly inodePath: PackagedAppPlatform["inodePath"];
   /** It finds only files the app holds open (Linux's /proc). */
@@ -252,7 +254,7 @@ export async function withBunPackagedPlatform(
         inodePath: paths.inodePath,
         ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,
-        audio: () => openAudio(paths.sdl),
+        audio: () => openAudio(paths.sdl, paths.soundAs),
         painterWorker() {
           const raw = worker("painter-worker.mjs", () => new Worker("./painter-worker.mjs"));
           return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {

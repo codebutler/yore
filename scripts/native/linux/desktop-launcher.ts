@@ -36,6 +36,7 @@ export async function runLinuxDesktopProcess() {
       library: join(lib, "libyore-skia.so"),
       yoga: join(lib, "libyore-yoga.so"),
       sdl: join(lib, "libSDL3.so.0"),
+      soundAs: { name: "Yore", icon: "user-desktop" },
       inodePath: linuxInodePath,
       inodePathNeedsHold: true,
       workers: folder,

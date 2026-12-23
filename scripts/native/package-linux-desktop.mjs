@@ -1,7 +1,8 @@
 // Builds the whole of Yore for Linux into a file tree a package holds:
 //   bun scripts/native/package-linux-desktop.mjs --out <root> [--jobs <n>] [--keep] [--jit]
 //
-//   usr/bin/               yore-session, yore-compositor, yore-netd, yore-<app>
+//   usr/bin/               yore-session, yore-compositor, yore-netd,
+//                          yore-updates, yore-<app>
 //   usr/lib/yore/          Bun, the native libraries, the desktop and its apps:
 //                          one program, compiled ahead of time (build-program.ts)
 //   usr/share/, etc/       the session, the apps' .desktop files and icons, PAM
@@ -135,6 +136,7 @@ export function treeProblems(root) {
     "usr/bin/yore-session",
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
+    "usr/bin/yore-updates",
     "usr/lib/yore/bun",
     "usr/lib/yore/yore-launch",
     "usr/lib/yore/yore-pam-helper",
@@ -146,6 +148,10 @@ export function treeProblems(root) {
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",
+    "usr/lib/systemd/system/yore-updates.service",
+    "usr/share/dbus-1/system-services/computer.yore.Updates.service",
+    "usr/share/dbus-1/system.d/computer.yore.Updates.conf",
+    "usr/share/polkit-1/actions/computer.yore.updates.policy",
     "etc/pam.d/yore",
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);

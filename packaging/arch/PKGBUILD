@@ -17,6 +17,7 @@ url="https://yore.computer/"
 license=(custom)
 depends=(
   dbus
+  fakeroot
   ffmpeg
   fontconfig
   fuse3
@@ -28,6 +29,7 @@ depends=(
   libstdc++
   libxkbcommon
   mesa
+  pacman
   pam
   polkit
   seatd

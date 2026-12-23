@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  installedVersion,
+  keepOnly,
+  keepPackage,
+  packageVersion,
+  passedOver,
+  previousPackage,
+  setPassedOver,
+  setReplaced,
+} from "./kept-packages.ts";
+
+let root = "";
+let cache = "";
+let kept = "";
+const file = (version: string) => `yore-desktop-${version}-aarch64.pkg.tar.zst`;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yore-kept-packages-"));
+  cache = join(root, "cache");
+  kept = join(root, "kept");
+  mkdirSync(cache);
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("only a package file of Yore's own has a version", () => {
+  expect(packageVersion(file("0.1.0.r3869.g29414fd-1"))).toBe("0.1.0.r3869.g29414fd-1");
+  expect(packageVersion("yore-desktop-1:2-1-any.pkg.tar.xz")).toBe("1:2-1");
+  expect(packageVersion("yore-desktop-1-1-any.pkg.tar.xz.sig")).toBeNull();
+  expect(packageVersion("yore-desktop-extras-1-1-any.pkg.tar.xz")).toBeNull();
+  expect(packageVersion("mesa-1-1-any.pkg.tar.xz")).toBeNull();
+});
+
+test("the installed version is what pacman's database says", () => {
+  expect(installedVersion(root)).toBeNull();
+  mkdirSync(join(root, "local", "yore-desktop-extras-9-9"), { recursive: true });
+  expect(installedVersion(root)).toBeNull();
+  mkdirSync(join(root, "local", "yore-desktop-0.1.0.r1.gabc-1"));
+  expect(installedVersion(root)).toBe("0.1.0.r1.gabc-1");
+});
+
+test("the way back outlives pacman's cache, and takes no room of its own", () => {
+  writeFileSync(join(cache, file("1-1")), "one");
+  writeFileSync(join(cache, `${file("1-1")}.sig`), "signature");
+  expect(keepPackage("1-1", [cache], kept)).toBe(true);
+  expect(statSync(join(kept, file("1-1"))).nlink).toBe(2);
+  rmSync(cache, { recursive: true });
+  expect(previousPackage("2-1", kept)).toEqual({ version: "1-1", file: join(kept, file("1-1")) });
+  expect(readdirSync(kept).sort()).toEqual([file("1-1"), `${file("1-1")}.sig`]);
+  // It is no way back from itself.
+  expect(previousPackage("1-1", kept)).toBeNull();
+  expect(keepPackage("2-1", [cache], kept)).toBe(false);
+});
+
+test("a package with no signature is kept without one", () => {
+  writeFileSync(join(cache, file("1-1")), "one");
+  expect(keepPackage("1-1", [cache], kept)).toBe(true);
+  expect(readdirSync(kept)).toEqual([file("1-1")]);
+});
+
+test("what was gone back from is no way back, and older packages go", () => {
+  for (const version of ["1-1", "2-1", "3-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  keepOnly(["2-1", "3-1"], kept);
+  expect(readdirSync(kept).sort()).toEqual([file("2-1"), file("3-1")]);
+  setPassedOver("3-1", kept);
+  expect(passedOver(kept)).toBe("3-1");
+  expect(previousPackage("2-1", kept)).toBeNull();
+  keepOnly(["2-1"], kept);
+  expect(passedOver(kept)).toBe("3-1");
+  setPassedOver(null, kept);
+  expect(passedOver(kept)).toBeNull();
+});
+
+test("the way back is the version the last update replaced, whatever else was left there", () => {
+  for (const version of ["1-1", "3-1", "9-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("3-1", kept);
+  expect(previousPackage("10-1", kept)?.version).toBe("3-1");
+  // An update that brought no new Yore replaced nothing.
+  keepOnly(["1-1", "3-1"], kept);
+  expect(previousPackage("3-1", kept)?.version).toBe("1-1");
+});

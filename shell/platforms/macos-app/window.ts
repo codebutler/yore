@@ -29,6 +29,7 @@ import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { readWebAsset } from "../../../sdk/platform/native/web-asset.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
@@ -204,9 +205,10 @@ export function assetService(readAsset: AssetReader): UiEnvironmentServices["ass
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       if (path.startsWith("data:")) return imageDataUrl(path).bytes;
-      // A picture in a file, whose Blob the VFS gives an address (readURL), or
-      // one on the web, as in a post Beacon reads.
-      if (/^(blob|https?):/.test(path)) {
+      // One on the web, as in a post Beacon reads.
+      if (/^https?:/i.test(path)) return readWebAsset(path, signal);
+      // A picture in a file, whose Blob the VFS gives an address (readURL).
+      if (path.startsWith("blob:")) {
         const reply = await fetch(path, signal ? { signal } : {});
         if (!reply.ok) throw new Error(`${path}: HTTP ${String(reply.status)}`);
         return new Uint8Array(await reply.arrayBuffer());

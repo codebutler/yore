@@ -122,23 +122,29 @@ test("a launch overtaken by the app's quit or restart is no failure", async () =
   await runWithLaunchFailing(new AppRuntimeDisposedError());
 }, 20_000);
 
-test("a picture on the web is fetched, and never taken for a file of the app's", async () => {
+test("a picture's address reaches neither this computer nor a file of the app's", async () => {
+  let reached = 0;
   using site = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (request) =>
-      new URL(request.url).pathname === "/a.png"
-        ? new Response(new Uint8Array([1, 2, 3]))
-        : new Response("no such picture", { status: 404 }),
+    fetch: () => {
+      reached += 1;
+      return new Response(new Uint8Array([1, 2, 3]));
+    },
   });
   const files: string[] = [];
   const assets = assetService((path) => {
     files.push(path);
     return Promise.resolve(new Uint8Array([9]).buffer);
   });
-  expect(await assets.read(new URL("/a.png", site.url).href)).toEqual(new Uint8Array([1, 2, 3]));
-  expect(await outcome(assets.read(new URL("/b.png", site.url).href))).toContain("HTTP 404");
-  expect(files).toEqual([]);
+  for (const host of ["127.0.0.1", "localhost"])
+    expect(await outcome(assets.read(`http://${host}:${String(site.port)}/a.png`))).toContain(
+      "this computer or its network",
+    );
+  expect({ reached, files }).toEqual({ reached: 0, files: [] });
+  const url = URL.createObjectURL(new Blob([new Uint8Array([4, 5])]));
+  expect(await assets.read(url)).toEqual(new Uint8Array([4, 5]));
+  URL.revokeObjectURL(url);
   expect(await assets.read("img/a.png")).toEqual(new Uint8Array([9]));
 });
 

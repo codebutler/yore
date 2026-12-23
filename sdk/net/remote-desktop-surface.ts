@@ -1,4 +1,5 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
@@ -203,7 +204,11 @@ export class RemoteDesktopSurface extends Widget {
         this.#releaseDirectory = release;
         this.#stopHosts = directory.onHosts((hosts) => {
           const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
-          if (host) this.#connectHost(directory, host);
+          if (!host) return;
+          if (!host.unproven) this.#connectHost(directory, host);
+          // It may prove its key yet: an update, or a reload.
+          else if (!this.#connection && !this.#connecting)
+            this.#reportStatus(UNPROVEN[host.unproven].reason);
         });
         return undefined;
       })

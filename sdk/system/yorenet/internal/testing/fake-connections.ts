@@ -2,6 +2,7 @@
 // what a proof reads of one, the two descriptions with their certificates.
 
 import { watchedPeerConnection } from "../../../../platform/connection-prints.ts";
+import type { PeerProof } from "../peer-proof.ts";
 import { bytesToHex } from "../../../../std/hex.ts";
 
 class FakeConnection {
@@ -116,4 +117,31 @@ export function joinRooms(a: FakeRoom, aId: string, b: FakeRoom, bId: string) {
   a.join(bId, toB);
   b.join(aId, toA);
   return { toA, toB };
+}
+
+/** Proofs a test decides: `keys` is who has proven what, by peer id. */
+export function decidedProof(keys: ReadonlyMap<string, string>): PeerProof & {
+  /** Tells whoever listens that `keys` says something else of a peer now. */
+  changed(peerId: string): void;
+} {
+  const listeners = new Set<(peerId: string) => void>();
+  const keyOf = (peerId: string) => keys.get(peerId) ?? null;
+  return {
+    keyOf,
+    keys: () => new Map(keys),
+    standing: (peerId) => (keys.has(peerId) ? "proven" : "failed"),
+    verdict: () => "failed",
+    ask: () => {},
+    whenProven: (peerId) => Promise.resolve(keyOf(peerId)),
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    stop: () => {
+      listeners.clear();
+    },
+    changed(peerId) {
+      for (const fn of [...listeners]) fn(peerId);
+    },
+  };
 }

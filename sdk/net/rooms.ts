@@ -36,6 +36,7 @@ import type { Program } from "../system/program/internal/program.ts";
 import { ensureOnline } from "../system/yorenet.ts";
 import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 import { roomsWorkerTransport } from "../system/yorenet/internal/rooms-transport.ts";
+import { noteNativeRoom } from "./internal/room-proof.ts";
 
 /** The name every program's rooms share unless it gives its own `app`. */
 const PROGRAM_APP = "yore-rooms";
@@ -371,7 +372,11 @@ export class Room {
   readonly #onLeft: (() => void)[] = [];
 
   static {
-    makeRoom = (name, native, self) => new Room(name, native, self);
+    makeRoom = (name, native, self) => {
+      const room = new Room(name, native, self);
+      noteNativeRoom(room, native);
+      return room;
+    };
     whenLeft = (room, fn) => void room.#onLeft.push(fn);
   }
 

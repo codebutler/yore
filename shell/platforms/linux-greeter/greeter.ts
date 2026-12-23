@@ -137,7 +137,8 @@ export function createGreeter(options: {
   };
   const desktopOf = (user: string) => {
     const { desktops } = choices.get();
-    const wanted = picked.get(user) ?? remembered.desktops[user];
+    // One may be chosen before the name is typed.
+    const wanted = picked.get(user) ?? picked.get("") ?? remembered.desktops[user];
     return (
       desktops.find((each) => each.id === wanted) ??
       desktops.find((each) => each.id === YORE.id) ??

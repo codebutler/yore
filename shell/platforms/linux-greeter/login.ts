@@ -127,7 +127,9 @@ export function createLogin(options: {
     // greetd's own words are PAM's name for the error, or may even hold what
     // was typed.
     const messages = say(
-      error.refused ? "You could not be logged in." : "The login service could not do that.",
+      error.refused
+        ? "You could not be logged in."
+        : "The login service could not do that. Ctrl+Alt+Backspace gives a login in text.",
       true,
     );
     // Asked again at once; one that failed with nothing asked would only fail

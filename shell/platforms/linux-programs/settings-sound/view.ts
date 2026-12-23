@@ -24,9 +24,13 @@ import {
   type SoundPart,
 } from "../../../../sdk/platform/system-sound.ts";
 import { alertDialog } from "../../../../sdk/system/dialog.ts";
+import { plainName } from "../../../../sdk/std/plain-name.ts";
 import { note, range, row, rows } from "../panel-parts.ts";
 
 const SILENT: SoundLevel = { volume: 0, muted: true, balance: null };
+
+/** How long the sound may take to answer. */
+const ANSWER_MS = 3000;
 
 type Device = ReadSignal<SoundDevice | undefined>;
 
@@ -44,6 +48,16 @@ function soundView(cx: ViewCx): { root: Window } {
         devices.set(host.devices());
       }),
     );
+  // Null is the sound's silence, and also the time before its first word.
+  const waited = signal(false);
+  const wait = setTimeout(() => {
+    waited.set(true);
+  }, ANSWER_MS);
+  onCleanup(() => {
+    clearTimeout(wait);
+  });
+  const isThere = computed(() => devices.get() !== null);
+  const isMissing = computed(() => waited.get() && !isThere.get());
   const outputs = computed(() => devices.get()?.outputs ?? []);
   const inputs = computed(() => devices.get()?.inputs ?? []);
   const programs = computed(() => devices.get()?.programs ?? []);
@@ -60,7 +74,9 @@ function soundView(cx: ViewCx): { root: Window } {
       .grow()
       .minW(0)
       .ariaLabel(label)
-      .bindEntries(computed(() => all.get().map((one) => ({ value: one.id, label: one.label }))))
+      .bindEntries(
+        computed(() => all.get().map((one) => ({ value: one.id, label: plainName(one.label) }))),
+      )
       .bindValue(computed(() => chosen.get()?.id ?? ""))
       .onChange((id) => {
         choose(id)?.catch((error: unknown) => {
@@ -158,7 +174,7 @@ function soundView(cx: ViewCx): { root: Window } {
             .bindText(
               computed(() => {
                 const now = program.get();
-                return now ? [now.label, now.plays].filter(Boolean).join(": ") : "";
+                return now ? plainName([now.label, now.plays].filter(Boolean).join(": ")) : "";
               }),
             ),
         )
@@ -174,6 +190,7 @@ function soundView(cx: ViewCx): { root: Window } {
     new Box().flexCol().gap(4).maxH(132).scrollY(),
   ).bindVisible(computed(() => programs.get().length > 0));
 
+  const shows = computed(() => !isMissing.get());
   const listens = computed(() => inputs.get().length > 0);
   return {
     root: cx.window
@@ -181,48 +198,53 @@ function soundView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
+      .child(note("The computer's sound does not answer.").bindVisible(isMissing))
       .child(
-        new Frame().section("speaker", "Speakers").child(
-          rows(
-            row(
-              "Device",
-              chooser("Speakers", outputs, output, (id) => host?.chooseOutput(id)),
-            ),
-            row("Volume", loudness("the output", PLAYS, levelOf(output), outputPart)),
-            range({
-              label: "Balance",
-              from: "Left",
-              to: "Right",
-              min: -1,
-              max: 1,
-              step: 0.1,
-              live: true,
-              value: computed(() => output.get()?.level.balance ?? 0),
-              change: (balance) => {
-                const part = outputPart();
-                if (part) host?.setLevel(part, { balance });
-              },
-            }).bindVisible(computed(() => typeof output.get()?.level.balance === "number")),
-            new Box()
-              .flexRow()
-              .items("center")
-              .gap(8)
-              .child(
-                new Button("Test")
-                  .bindEnabled(computed(() => !testing.get() && output.get() !== undefined))
-                  .onClick(test),
-              )
-              .child(
-                new Text("A note at the left, then one at the right.")
-                  .size(14)
-                  .foreground(fg(0.65)),
+        new Frame()
+          .section("speaker", "Speakers")
+          .bindVisible(shows)
+          .child(
+            rows(
+              row(
+                "Device",
+                chooser("Speakers", outputs, output, (id) => host?.chooseOutput(id)),
               ),
+              row("Volume", loudness("the output", PLAYS, levelOf(output), outputPart)),
+              range({
+                label: "Balance",
+                from: "Left",
+                to: "Right",
+                min: -1,
+                max: 1,
+                step: 0.1,
+                live: true,
+                value: computed(() => output.get()?.level.balance ?? 0),
+                change: (balance) => {
+                  const part = outputPart();
+                  if (part) host?.setLevel(part, { balance });
+                },
+              }).bindVisible(computed(() => typeof output.get()?.level.balance === "number")),
+              new Box()
+                .flexRow()
+                .items("center")
+                .gap(8)
+                .child(
+                  new Button("Test")
+                    .bindEnabled(computed(() => !testing.get() && output.get() !== undefined))
+                    .onClick(test),
+                )
+                .child(
+                  new Text("A note at the left, then one at the right.")
+                    .size(14)
+                    .foreground(fg(0.65)),
+                ),
+            ),
           ),
-        ),
       )
       .child(
         new Frame()
           .section("mic", "Microphone")
+          .bindVisible(shows)
           .child(
             rows(
               row(
@@ -240,15 +262,22 @@ function soundView(cx: ViewCx): { root: Window } {
               ),
             ).bindVisible(listens),
           )
-          .child(rows(note("There is no microphone.")).bindVisible(computed(() => !listens.get()))),
+          .child(
+            rows(note("There is no microphone.")).bindVisible(
+              computed(() => isThere.get() && !listens.get()),
+            ),
+          ),
       )
       .child(
         new Frame()
           .section("app", "Programs")
+          .bindVisible(shows)
           .child(
             rows(
               programRows,
-              note("Nothing plays now.").bindVisible(computed(() => programs.get().length === 0)),
+              note("Nothing plays now.").bindVisible(
+                computed(() => isThere.get() && programs.get().length === 0),
+              ),
             ),
           ),
       ),

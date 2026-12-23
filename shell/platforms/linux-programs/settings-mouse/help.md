@@ -6,16 +6,16 @@ touchpad you plug in.
 ## Mouse
 
 - **Pointer speed** is how far the pointer goes when you move the mouse.
-- **Turning the wheel pushes the page** has the page move with your finger, as
+- **Natural scrolling** has the page move with your finger, as
   on a phone, instead of against it.
-- **Left-handed** swaps the two buttons. It holds for a touchpad's too.
+- **Left-handed** swaps the two buttons, a touchpad's too.
 
 ## Touchpad
 
 This part is there when the computer has a touchpad.
 
 - **Pointer speed** is its own, apart from the mouse's.
-- **The page follows the fingers** is the usual way. Without it two fingers
+- **Natural scrolling** has the page follow the fingers, which is the usual way. Without it two fingers
   scroll like a wheel.
 - **A tap clicks**, with one finger, and is a right click with two. A tap and a
   drag moves what is under the pointer.

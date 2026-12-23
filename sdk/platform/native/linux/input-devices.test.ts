@@ -41,13 +41,28 @@ test("each keyboard and pointer is one device, whatever parts the kernel makes o
     part("0003", "Low Keyboard Consumer Control", "usb-2/input1", "kbd event10", "B: KEY=3f 0"),
     part("0003", "Low Keyboard", "usb-2/input0", "sysrq kbd event9 leds", FULL),
     part("0005", "Travel Keyboard", "aa:bb", "sysrq kbd event11 leds", FULL),
+    part("0005", "Magic Trackpad", "aa:bb", "mouse3 event13", "U: Uniq=cc:dd", "B: PROP=5"),
     part("0003", "A program's own", "", "sysrq kbd event12", FULL),
   ].join("\n\n");
   expect(parseInputDevices(listing)).toEqual([
-    { id: "isa0060/serio0", name: "AT Translated Set 2 keyboard", kind: "keyboard", builtIn: true },
-    { id: "i2c-ELAN0001:00", name: "ELAN Touchpad", kind: "touchpad", builtIn: true },
-    { id: "usb-1", name: "Gamer Mouse", kind: "mouse", builtIn: false },
-    { id: "usb-2", name: "Low Keyboard", kind: "keyboard", builtIn: false },
+    {
+      id: "isa0060/serio0",
+      name: "AT Translated Set 2 keyboard",
+      kind: "keyboard",
+      builtIn: true,
+      bluetooth: false,
+    },
+    {
+      id: "i2c-ELAN0001:00",
+      name: "ELAN Touchpad",
+      kind: "touchpad",
+      builtIn: true,
+      bluetooth: false,
+    },
+    { id: "usb-1", name: "Gamer Mouse", kind: "mouse", builtIn: false, bluetooth: false },
+    { id: "usb-2", name: "Low Keyboard", kind: "keyboard", builtIn: false, bluetooth: false },
+    { id: "cc:dd", name: "Magic Trackpad", kind: "touchpad", builtIn: false, bluetooth: true },
+    { id: "aa:bb", name: "Travel Keyboard", kind: "keyboard", builtIn: false, bluetooth: true },
   ]);
   expect(parseInputDevices("")).toEqual([]);
 });

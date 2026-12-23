@@ -1,6 +1,5 @@
-// The keyboards and pointers plugged into the computer, or built into it,
-// where Yore runs on one that says so (Linux). Those on Bluetooth are
-// bluetooth.ts's.
+// The keyboards and pointers the computer has, where Yore runs on one that says
+// so (Linux). Which on Bluetooth it could have besides is bluetooth.ts's.
 
 export interface InputDevice {
   /** Where it is plugged in: the same for as long as it is there. */
@@ -8,6 +7,7 @@ export interface InputDevice {
   readonly name: string;
   readonly kind: "keyboard" | "mouse" | "touchpad";
   readonly builtIn: boolean;
+  readonly bluetooth: boolean;
 }
 
 /** What a keyboard can type by, in xkb's names: `de` and `nodeadkeys` (no

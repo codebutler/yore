@@ -132,7 +132,9 @@ function computer(has: {
     }),
     bindInputDevicesHost({
       layouts: () => Promise.resolve([]),
-      read: () => [{ id: "ps2", name: "Keyboard", kind: "keyboard", builtIn: true }],
+      read: () => [
+        { id: "ps2", name: "Keyboard", kind: "keyboard", builtIn: true, bluetooth: false },
+      ],
       subscribe: () => () => {},
     }),
   );

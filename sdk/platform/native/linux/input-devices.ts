@@ -4,8 +4,8 @@ import type { InputDevice, InputDevicesHost } from "../../input-devices.ts";
 import { listLayouts } from "./keyboard-layouts.ts";
 
 const BLUETOOTH = "0005";
-/** The PS/2 ports, I2C and SPI: what is soldered to the board. */
-const BUILT_IN = new Set(["0011", "0018", "001c"]);
+/** The PS/2 ports, I2C, SPI and RMI (many touchpads): what is soldered to the board. */
+const BUILT_IN = new Set(["0011", "0018", "001c", "001d"]);
 /** The kernel's bits of the letters' first row (KEY_Q to KEY_P). A remote's or
  *  a power button's keys are no keyboard. */
 const LETTERS = 0x3ffn << 16n;
@@ -37,12 +37,18 @@ export function parseInputDevices(listing: string): readonly InputDevice[] {
   for (const block of listing.split(/\n\s*\n/)) {
     const field = (key: string) => new RegExp(`^${key}(.*)$`, "m").exec(block)?.[1]?.trim() ?? "";
     const bus = /^I: Bus=([\da-f]{4})/im.exec(block)?.[1]?.toLowerCase() ?? "";
-    const id = field("P: Phys=").replace(/\/input\d+$/, "");
+    const bluetooth = bus === BLUETOOTH;
+    // On Bluetooth all have the place of the one radio, and an address each.
+    const place = (bluetooth && field("U: Uniq=")) || field("P: Phys=");
+    const id = place.replace(/\/input\d+$/, "");
     const name = field('N: Name="').replace(/"$/, "").trim();
     const kind = kindOf(field);
     // What a program makes up is plugged in nowhere.
-    if (!id || !name || !kind || bus === BLUETOOTH) continue;
-    devices.set(id, [...(devices.get(id) ?? []), { id, name, kind, builtIn: BUILT_IN.has(bus) }]);
+    if (!id || !name || !kind) continue;
+    devices.set(id, [
+      ...(devices.get(id) ?? []),
+      { id, name, kind, builtIn: BUILT_IN.has(bus), bluetooth },
+    ]);
   }
   return [...devices.values()]
     .flatMap((parts) => {

@@ -59,21 +59,21 @@ function notificationsView(cx: ViewCx): { root: Window } {
     settings.set(noticeSettings());
   };
   const notices = signal<readonly Notice[]>([]);
+  /** One that is as it was keeps its row. */
+  const read = (now: readonly Notice[]) => {
+    const known = new Map(notices.get().map((each) => [JSON.stringify(each), each]));
+    notices.set(now.map((each) => known.get(JSON.stringify(each)) ?? each));
+  };
   const host = noticesHost();
   if (host) {
-    const read = () => {
-      host.read().then(
-        (now) => {
-          notices.set(now);
-        },
-        () => {
-          // Another desktop: it does not say.
-          notices.set([]);
-        },
-      );
+    const ask = () => {
+      host.read().then(read, () => {
+        // Another desktop: it does not say.
+        notices.set([]);
+      });
     };
-    onCleanup(host.subscribe(read));
-    read();
+    onCleanup(host.subscribe(ask));
+    ask();
   }
   const programs = computed(() => programsOf(notices.get(), settings.get()));
   const none = computed(() => notices.get().length === 0);
@@ -118,7 +118,9 @@ function notificationsView(cx: ViewCx): { root: Window } {
     .child(
       new Box().flexRow().child(
         new Button("Clear").bindEnabled(computed(() => !none.get())).onClick(() => {
-          void host?.clear();
+          host?.clear().catch((error: unknown) => {
+            console.warn("[notifications] they are not cleared:", String(error));
+          });
         }),
       ),
     );
@@ -129,15 +131,17 @@ function notificationsView(cx: ViewCx): { root: Window } {
     .child(note("Those with a tick may show you something. A program is listed once it has."))
     .child(
       each(
-        programs,
-        ({ program, name }) =>
-          new Checkbox(name)
+        computed(() => programs.get().map(({ program }) => program)),
+        (program) => {
+          const name = programs.get().find((each) => each.program === program)?.name ?? program;
+          return new Checkbox(name)
             .flexNone()
             .bindChecked(computed(() => !Object.hasOwn(settings.get().muted, program)))
             .onChange((may) => {
               const { [program]: _was, ...others } = settings.get().muted;
               change({ muted: may ? others : { ...others, [program]: name } });
-            }),
+            });
+        },
         new Box().flexCol().gap(4).grow().minH(0).p(8).scrollY().border(fg(0.2)),
       ),
     );

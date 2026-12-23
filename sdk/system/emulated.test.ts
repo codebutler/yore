@@ -32,6 +32,7 @@ const {
   OwnClipboard,
   ownFolder,
   programView,
+  TakenFolder,
 } = await import("./emulated.ts");
 
 const saved = new Map<string, "always" | "never">();
@@ -226,6 +227,40 @@ function diskOf(paths: string[], links: Record<string, string> | null = null) {
   };
   return { files, done };
 }
+test("a program's view asks the disk for the move it was asked for", async () => {
+  const { files } = diskOf(["/Home/a.txt", "/Home/b.txt"]);
+  const asked: unknown[] = [];
+  const move: DriveFiles["move"] = (...args) => Promise.resolve(asked.push(args));
+  const view = programView({ ...files, move }, "/Home");
+  await view.move("/Home/a.txt", "/Home/b.txt", { overwrite: true });
+  await view.move("/Home/a.txt", "/Home/c.txt");
+  expect(asked).toEqual([
+    ["/Home/a.txt", "/Home/b.txt", { overwrite: true }],
+    ["/Home/a.txt", "/Home/c.txt", undefined],
+  ]);
+});
+test("a folder with a hidden file in it neither goes nor has its place taken", async () => {
+  const { files, done } = diskOf(["/Home/Old", "/Home/Old/.keep", "/Home/New", "/Home/Game"]);
+  const kept: DriveFiles = {
+    ...files,
+    stat: (path) => Promise.resolve({ name: path.slice(6), type: "folder" }),
+    list: async (path, options) =>
+      (await files.list(path)).filter(
+        ({ name = "" }) => options?.hidden === true || !name.startsWith("."),
+      ),
+  };
+  const view = programView((await TakenFolder.take(kept, "/Home/Game")).over(kept), "/Home");
+  expect(await view.list("/Home/Old")).toEqual([]);
+  const tries = [
+    view.remove("/Home/Old"),
+    view.move("/Home/New", "/Home/Old", { overwrite: true }),
+  ];
+  expect(await Promise.allSettled(tries)).toMatchObject([
+    { reason: { code: "ENOTEMPTY" } },
+    { reason: { code: "ENOTEMPTY" } },
+  ]);
+  expect(done).toEqual([]);
+});
 const namesIn = async (files: DriveFiles, path: string) =>
   (await files.list(path)).map(({ name }) => name);
 /** Every way to a path is closed, and nothing was done. */

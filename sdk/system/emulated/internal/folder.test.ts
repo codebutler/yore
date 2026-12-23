@@ -37,7 +37,9 @@ const files = {
     for (const it of disk.keys()) if (it === path || it.startsWith(`${path}/`)) disk.delete(it);
     return Promise.resolve();
   },
-  move: async (from, to) => {
+  move: async (from, to, opts) => {
+    if (disk.has(to) && !opts?.overwrite) throw new Error(`EEXIST: ${to}`);
+    disk.delete(to);
     for (const [it, { record, text }] of Array.from(disk))
       if (it === from || it.startsWith(`${from}/`)) {
         disk.delete(it);
@@ -149,6 +151,43 @@ test("what it moves in and out goes along", async () => {
   expect(await drive.stat("/Home/letter")).toBeNull();
   expect(await names(drive, "/Home/Game")).toEqual(["game", "letter"]);
   expect(await read(drive, "/Home/Levels/one")).toBe("1");
+});
+
+test("a program puts a finished file in the place of the old one, as the disk lets it", async () => {
+  const drive = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  await write(drive, "/Home/Game/new", "new code");
+  const [refused] = await Promise.allSettled([drive.move("/Home/Game/new", "/Home/Game/game")]);
+  expect(refused.status).toBe("rejected");
+  expect(await read(drive, "/Home/Game/game")).toBe("code");
+  await drive.move("/Home/Game/new", "/Home/Game/game", { overwrite: true });
+  for (const it of [drive, files]) {
+    expect(await read(it, "/Home/Game/game")).toBe("new code");
+    expect(await names(it, "/Home/Game")).toEqual(["Levels", "game"]);
+  }
+});
+
+test("a move goes over no folder that has something in it, whoever put it there", async () => {
+  const drive = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  const over = { overwrite: true };
+  await drive.remove("/Home/Game/Levels/one");
+  put("/Home/Game/Levels/two", "2");
+  await drive.mkdir("/Home/Game/New");
+  const code = async (from: string, to: string) =>
+    drive.move(from, to, over).then(
+      () => "moved",
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code("/Home/Game/New", "/Home/Game/Levels")).toBe("ENOTEMPTY");
+  expect(await code("/Home/Game/game", "/Home/Game/Levels")).toBe("EISDIR");
+  expect(await code("/Home/Game/New", "/Home/Game/game")).toBe("ENOTDIR");
+  expect(await read(files, "/Home/Game/Levels/two")).toBe("2");
+  await files.remove("/Home/Game/Levels/two");
+  expect(await code("/Home/Game/New", "/Home/Game/Levels")).toBe("moved");
+  // A link to a folder is a file: another takes its place, and the folder stays.
+  put("/Home/Game/link", "", { type: "folder", linkTarget: "/Home/Game/Levels" });
+  const again = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  await again.move("/Home/Game/game", "/Home/Game/link", over);
+  expect(await names(files, "/Home/Game")).toEqual(["Levels", "link"]);
 });
 
 test("a folder that somebody else put something in stays", async () => {

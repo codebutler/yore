@@ -12,7 +12,7 @@ import type {
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import type { FileEntry } from "./entries.ts";
-import { mayReplace, mustBeEmpty } from "./folder-rules.ts";
+import { moveOne, removeOne } from "../../emulated/internal/folder.ts";
 import { isOver } from "./piece-writer.ts";
 
 /** The desktop's growing-file writer (Files.openWrite). */
@@ -94,7 +94,7 @@ class UnkeptFiles {
       throw new YoreError(`${path} is not written: a part of it was lost`, "EIO");
   }
 
-  /** The file at `path` begins anew, empty. */
+  /** The file at `path` begins anew, empty, or is not wanted any more. */
   begun(path: string): void {
     this.#files.delete(path);
   }
@@ -114,7 +114,6 @@ class UnkeptFiles {
 
   /** Throws where `path` may be the only copy of a file that was not kept. */
   async removing(path: string, sizeOf: () => Promise<number>): Promise<void> {
-    this.#files.delete(path);
     if (this.#files.size === 0) return;
     const size = await sizeOf();
     if (size === 0) return; // nothing to lose
@@ -236,17 +235,36 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
     },
     mkdir: (path) => files.mkdir(path),
     async remove(path) {
-      await mustBeEmpty(files, path);
-      await told(() => unkept.removing(path, () => sizeOf(path)));
-      return files.remove(path);
+      // Also of one that never got there.
+      unkept.begun(path);
+      await removeOne(
+        {
+          stat: (it) => files.stat(it),
+          list: (it, options) => files.list(it, options),
+          async remove(it) {
+            await told(() => unkept.removing(it, () => sizeOf(it)));
+            await files.remove(it);
+          },
+        },
+        path,
+      );
     },
-    async move(src, dst) {
-      await mayReplace(files, src, dst);
-      await told(() => {
-        unkept.moving(src);
-      });
-      return files.move(src, dst);
-    },
+    move: (src, dst) =>
+      moveOne(
+        {
+          stat: (it) => files.stat(it),
+          list: (it, options) => files.list(it, options),
+          async move(from, to) {
+            await told(() => {
+              unkept.moving(from);
+            });
+            return files.move(from, to);
+          },
+        },
+        src,
+        dst,
+        { overwrite: true },
+      ),
   };
   const openWrite = files.openWrite?.bind(files);
   if (openWrite)

@@ -12,7 +12,7 @@ import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.t
 
 import { YoreError } from "../../../../std/errors.ts";
 import type * as VfsModule from "../../../../system/files.ts";
-import { mayReplace, mustBeEmpty } from "../../../../system/files/internal/folder-rules.ts";
+import { moveOne, removeOne } from "../../../../system/emulated/internal/folder.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
@@ -153,12 +153,10 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       if (!parentStat) throw new YoreError(`Missing parent: ${parent}`, "ENOENT");
       if (parentStat.type !== TYPE_DIR)
         throw new YoreError(`Not a directory: ${parent}`, "ENOTDIR");
-      await mayReplace(vfs, src, dst);
-      await vfs.move(src, dst);
+      await moveOne(vfs, src, dst, { overwrite: true });
     },
     async remove(path: string) {
-      await mustBeEmpty(vfs, path);
-      await vfs.remove(path);
+      await removeOne(vfs, path);
     },
   };
 

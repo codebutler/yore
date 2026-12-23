@@ -37,7 +37,7 @@
 //     stamp it) and only falls back to a full `readBlob` for records that don't
 //     carry a size (notes/images/static assets); stat is never cached.
 
-import { mayReplace, mustBeEmpty } from "../../../system/files/internal/folder-rules.ts";
+import { moveOne, removeOne } from "../../../system/emulated/internal/folder.ts";
 import { VfsError, ERRNO, normPath } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The async, promise-returning form of SyncVfs the servicer awaits, plus the
@@ -247,8 +247,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
     async remove(path) {
       try {
-        await mustBeEmpty(vfs, full(path));
-        await vfs.remove(full(path));
+        await removeOne(vfs, full(path));
       } catch (e) {
         wrap(e, path);
       }
@@ -257,8 +256,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
     async move(src, dst) {
       try {
-        await mayReplace(vfs, full(src), full(dst));
-        await vfs.move(full(src), full(dst));
+        await moveOne(vfs, full(src), full(dst), { overwrite: true });
       } catch (e) {
         wrap(e, src);
       }

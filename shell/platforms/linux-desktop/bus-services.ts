@@ -28,7 +28,8 @@ import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
 import { bindBluetoothHost } from "../../../sdk/platform/bluetooth.ts";
-import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
+import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
+import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
@@ -263,7 +264,21 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     };
   });
   start("bluetooth", system, (bus) => {
-    const bluetooth = openBluez(bus);
+    const keyboards = openKeyboardList();
+    const bluetooth = openBluez(bus, { keyboards });
+    // Whoever has a keyboard from before there was a list keeps it.
+    const begin = () => {
+      const state = bluetooth.read();
+      if (!state) return;
+      began();
+      try {
+        if (keyboards.addresses() === null) keyboards.add(pairedInputs(state));
+      } catch (error) {
+        console.warn("[bluetooth] every paired device may type:", String(error));
+      }
+    };
+    const began = bluetooth.subscribe(begin);
+    begin();
     const unbind = bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth));
     showBluetooth(ended.signal, () => void dispatchUrl("chooser:sound"));
     return () => {

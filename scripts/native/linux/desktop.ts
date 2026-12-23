@@ -35,6 +35,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
@@ -81,6 +82,8 @@ import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
+import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
 import { neighborsFolder } from "../../../shell/platforms/linux-app/folders.ts";
@@ -326,6 +329,21 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     if (options.display) {
       push(followMonitorChoices(options.display));
       push(followPointerSettings(options.display));
+    }
+    let isLocked = () => true;
+    /** Before the devices are first heard. */
+    const strangers =
+      options.display &&
+      createStrangers({
+        letIn: options.display.letIn.bind(options.display),
+        list: openKeyboardList(),
+        lasting: () => !isLocked(),
+      });
+    if (strangers) {
+      push(() => {
+        strangers.dispose();
+      });
+      strangers.start();
     }
     push(bindIdentityPersistence(stored.identity));
     push(bindWorkerHost(nativeWorkerHost));
@@ -613,7 +631,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           writeFileSync(begun, "");
           const lock = createScreenLock({
             marker,
-            open: () => openLockScreen(surface.environment, userName()),
+            open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
             check: (password, help) =>
               checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, {
                 signal: AbortSignal.any([end.signal, help.signal]),
@@ -634,8 +652,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              // Whoever let a keyboard in there may not have been the user.
+              if (!locked) strangers?.forgetGuests();
             },
           });
+          isLocked = () => lock.locked();
+          if (strangers) releases.push(askAboutStrangers(strangers));
           releases.push(() => {
             lock.dispose();
           });
@@ -1047,7 +1069,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             pump: () => {
               made.pump();
             },
-            take: (event) => watched.take(event),
+            take: (event) => watched.take(event) || (strangers?.take(event) ?? false),
             typing: () => lock.locked(),
             key: (evdev, down, repeat, route) => {
               if (services.key(evdev, down)) return;

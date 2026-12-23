@@ -343,6 +343,31 @@ greetd` says why).
 ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
 deleted.
 
+### Bluetooth keyboards
+
+Anything in the room can call itself headphones and then type. So of what comes
+over Bluetooth, whoever paired it, the desktop hears only the devices the user
+has said yes to: the kernel's node says that it is Bluetooth's and whose
+(`display/strangers.rs`), and no key, media key, press or move of another one
+goes anywhere. The buttons of headphones, which BlueZ passes on, are heard, but
+as media keys only.
+
+A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
+the answer to its question about headphones that can type. The yes is an address
+in the user's file in `/var/lib/yore-keyboards`; the login screen and the
+desktop take everybody's together. The first desktop that finds no file there
+lists the paired devices that are shown as something to type or point with.
+Until then everything is heard, as before.
+
+Nobody is locked out by it. The login screen, the lock and the desktop show a
+six-digit number for a keyboard that is not listed, and it is let in once the
+number is typed on it: whoever types it can read the screen. The number is
+another after each wrong one, and after ten the keyboard is not listened to
+until the login screen or the desktop starts again. At the login and the lock
+it is let in only until the user is inside, where the desktop asks again and
+remembers the answer. A mouse is let in on the desktop only. The login in text
+and other desktops hear every device.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -425,8 +450,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
   addresses. The choice of microphone. The choice of printer, copies and
   orientation.
-- Printers and shared folders in the Chooser. A device that offers to type only
-  after it was trusted is not asked about.
+- Printers and shared folders in the Chooser.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off and offers no X11 session.

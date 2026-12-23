@@ -16,6 +16,7 @@ mod layout;
 mod pointer;
 mod scancodes;
 mod screen;
+mod strangers;
 mod trouble;
 mod turn;
 
@@ -1084,6 +1085,28 @@ pub unsafe extern "C" fn ys_display_devices(json: *const u8, bytes: usize) -> c_
             .map_err(text)?;
         required(|display| {
             display.state.input.devices.set(setup);
+            Ok(1)
+        })
+    })
+}
+
+/// Says which devices of Bluetooth are heard, from `strangers::LetIn` as JSON.
+/// Of the others the window hears that they came or left, and their digits
+/// (event 41).
+///
+/// # Safety
+/// `json` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_display_let_in(json: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!json.is_null(), "missing list of devices")?;
+        let list = serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
+            .map_err(text)?;
+        required(|display| {
+            let state = &mut display.state;
+            if state.input.let_in(list, now_ms(), &mut state.events) {
+                state.held.up();
+            }
             Ok(1)
         })
     })

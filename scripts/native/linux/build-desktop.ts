@@ -195,6 +195,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-login-screen", "bin/yore-login-screen"],
       ["greetd-options", "lib/yore/greetd/greetd-options"],
       ["greetd.conf", "lib/yore/greetd/greetd.conf"],
+      ["yore-keyboards.conf", "lib/tmpfiles.d/yore-keyboards.conf"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
       ["yore.portal", "share/xdg-desktop-portal/portals/yore.portal"],
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],

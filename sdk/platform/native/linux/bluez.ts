@@ -9,6 +9,7 @@ import {
   type PairingHelp,
   type PairingQuestion,
 } from "../../bluetooth.ts";
+import { openKeyboardList, type KeyboardList } from "./bluetooth-keyboards.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import {
   followObjects,
@@ -123,6 +124,11 @@ export function readBluetooth(objects: ManagedObjects): BluetoothState | null {
   };
 }
 
+/** The addresses of what is paired and shown as something to type or point
+ *  with. What only offers it beside is asked about when it comes. */
+export const pairedInputs = (state: BluetoothState): readonly string[] =>
+  state.devices.filter((each) => each.paired && INPUTS.includes(each.kind)).map(({ id }) => id);
+
 /** Whether BlueZ answered with its error `name`. */
 const isError = (error: unknown, name: string): boolean =>
   error instanceof DBusError && error.code === `${BLUEZ}.Error.${name}`;
@@ -157,9 +163,16 @@ export function openBluez(
     readonly settleMs?: number;
     /** The wait before it is tried again. */
     readonly againMs?: number;
+    /** Who may type and point: the display hears nobody else. */
+    readonly keyboards?: Pick<KeyboardList, "add" | "remove">;
   } = {},
 ): BluetoothHost & { dispose(): void } {
-  const { unblock = unblockBluetooth, settleMs = SETTLE_MS, againMs = 1000 } = options;
+  const {
+    unblock = unblockBluetooth,
+    settleMs = SETTLE_MS,
+    againMs = 1000,
+    keyboards = openKeyboardList(),
+  } = options;
   const listeners = new Set<() => void>();
   let objects: ManagedObjects = new Map();
   let state: BluetoothState | null = null;
@@ -287,7 +300,7 @@ export function openBluez(
   });
   /** The user allowed it by connecting the device. */
   const allow = ([path, service]: readonly DBusValue[]) => {
-    if (path !== pairing?.path) throw rejected();
+    if (!pairing || path !== pairing.path) throw rejected();
     if (!pairing.mayType && isTyping(text(service).toLowerCase())) throw rejected();
     return undefined;
   };
@@ -324,8 +337,27 @@ export function openBluez(
     },
   ]);
 
-  const remove = (path: string) =>
-    call(text(objects.get(path)?.[DEVICE]?.["Adapter"]), ADAPTER, "RemoveDevice", "o", [path]);
+  const remove = async (path: string) => {
+    const { Adapter: adapter, Address: address } = objects.get(path)?.[DEVICE] ?? {};
+    await call(text(adapter), ADAPTER, "RemoveDevice", "o", [path]);
+    try {
+      keyboards.remove(text(address));
+    } catch (error) {
+      console.warn("[bluetooth] it is still on the list of keyboards:", String(error));
+    }
+  };
+
+  /** The user said yes to it as something to type or point with. By the
+   *  address it has now: one of Low Energy tells its own as it is paired. */
+  const hear = async (path: string) => {
+    try {
+      const device = await readProperties(bus, BLUEZ, path, DEVICE);
+      keyboards.add([text(device["Address"])]);
+    } catch (error) {
+      // The desktop asks about it itself then.
+      console.warn("[bluetooth] what may type is not remembered:", String(error));
+    }
+  };
 
   /** Pairs with a device the user was shown as `kind`. */
   const pair = async (path: string, kind: BluetoothKind, help: PairingHelp) => {
@@ -381,6 +413,7 @@ export function openBluez(
       help.signal.throwIfAborted();
       // All it offers is known only now.
       await askTyping();
+      if (pairing.mayType) await hear(path);
       // It may connect by itself from now on.
       await writeProperty(bus, BLUEZ, path, DEVICE, "Trusted", new Variant("b", true));
       help.signal.throwIfAborted();
@@ -463,7 +496,7 @@ export function openBluez(
         if (device && (!device.paired || (device.alsoTypes && !isTrusted))) {
           await pair(path, device.kind, help);
           isNew = !device.paired;
-        }
+        } else if (device && INPUTS.includes(device.kind)) await hear(path);
         help.signal.throwIfAborted();
         help.signal.addEventListener("abort", leave, { once: true });
         await connect(path);

@@ -8,6 +8,7 @@ import {
   Select,
   signal,
   untrack,
+  type ReadSignal,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { root } from "../../../sdk/std/signal.ts";
@@ -23,6 +24,8 @@ import {
   logOnRow,
   openLogOnScreen,
 } from "../log-on-screen.ts";
+import { strangerRow } from "../linux-desktop/stranger-view.ts";
+import type { Stranger } from "../linux-desktop/strangers.ts";
 import type { Greeter, KeyboardChoice } from "./greeter.ts";
 
 const ACTIONS: readonly (readonly [ComputerAction, string])[] = [
@@ -35,7 +38,12 @@ const keyOf = ({ layout, variant }: KeyboardChoice) => `${layout} ${variant}`;
 const chooser = (label: string) => new Select().ariaLabel(label).grow().minW(0);
 
 /** Shows it until the returned function runs. */
-export function openLoginView(environment: UiEnvironment, greeter: Greeter): () => void {
+export function openLoginView(
+  environment: UiEnvironment,
+  greeter: Greeter,
+  /** A keyboard that is not let in yet. */
+  stranger: ReadSignal<Stranger | null> = signal(null),
+): () => void {
   return root((dispose) => {
     const { login, choices, keyboard, capsLock } = greeter;
     const { state } = login;
@@ -177,6 +185,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
           answer,
         ),
         logOnNote(note),
+        strangerRow(stranger),
         logOnRow("Desktop:", desktops),
         logOnRow("Keyboard:", keyboards).bindVisible(computed(() => layouts.get().length > 0)),
       ],

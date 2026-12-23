@@ -142,6 +142,8 @@ export function createScreen(options: ScreenOptions): Screen {
   const touches = (values: NativeSkiaEvent["values"]): boolean => {
     const kind = values[0] ?? 0;
     if (kind === 3 || kind === 5 || kind === 6) return true;
+    // A digit of a keyboard that is not let in yet: its number is on the screen.
+    if (kind === 41) return values[4] === 2;
     if (kind === FINGER) return values[4] === 1;
     if (kind !== 2) return false;
     travelled += Math.abs(values[6] ?? 0) + Math.abs(values[7] ?? 0);

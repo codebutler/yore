@@ -66,6 +66,8 @@ export class RemoteDesktopSurface extends Widget {
   #status = "Waiting for this desktop to advertise on YoreNet…";
   #connecting = false;
   #control = false;
+  /** Control was asked for, and is not answered yet. */
+  #asking = false;
   #fit = true;
   #pointerLocked = false;
   #lastHostPoint: { x: number; y: number } = { x: 0, y: 0 };
@@ -345,6 +347,8 @@ export class RemoteDesktopSurface extends Widget {
   #showWaits(waits: HostWaits): void {
     this.#waits = waits.waits ? waits : null;
     this.#waiting.hidden(!waits.waits);
+    // A desktop drawn by a compositor puts a canvas above what lies over it.
+    this.#screen.opacity(waits.waits ? 0 : 1);
     if (!waits.waits) return;
     const password = waits.question !== null;
     this.#waitingText.text(
@@ -352,7 +356,9 @@ export class RemoteDesktopSurface extends Widget {
         ? "Somebody is using that computer: the question is theirs to answer."
         : password
           ? "This computer is asking for a password. It can only be typed there."
-          : "This computer shows its user something private.",
+          : this.#asking
+            ? "Whoever is there is asked whether you may use this computer."
+            : "This computer shows its user something private.",
     );
     this.#waitingCancel.enabled(true).hidden(!password || !this.#control);
   }
@@ -394,8 +400,8 @@ export class RemoteDesktopSurface extends Widget {
       return;
     }
     if (this.#suspended()) return;
-    if (this.#connection?.requestControl())
-      this.#reportStatus("Waiting for host to approve control…");
+    this.#asking = this.#connection?.requestControl() ?? false;
+    if (this.#asking) this.#reportStatus("Waiting for host to approve control…");
   }
 
   releaseControl(): void {
@@ -526,6 +532,7 @@ export class RemoteDesktopSurface extends Widget {
       for (const handler of this.#controlLostHandlers) handler();
     }
     this.#control = value;
+    this.#asking = false;
     if (!value) this.#heldPointers.clear();
     if (this.#waits) this.#showWaits({ ...this.#waits, refused: false });
     this.#changed();

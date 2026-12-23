@@ -17,14 +17,21 @@ const ONCE = "Allow Once";
 const isAnswer = (value: unknown): value is VisitAnswer =>
   value === "always" || value === "once" || value === "block";
 
-/** The user's answer. Never settles once `signal` aborts. */
-export async function askAboutVisit(
-  { title, message }: Shown,
-  signal: AbortSignal,
-): Promise<VisitAnswer> {
-  const answer = await customDialog({
+export interface AskedVisit {
+  /** The user's answer. Never settles once `signal` aborts. */
+  readonly answer: Promise<VisitAnswer>;
+  /** The question is off the screen: it still shows while it leaves. */
+  readonly gone: Promise<void>;
+}
+
+export function askAboutVisit({ title, message }: Shown, signal: AbortSignal): AskedVisit {
+  const body = new Text(message).preWrap().maxW(452);
+  const gone = new Promise<void>((resolve) => {
+    body.own(resolve);
+  });
+  const dialog = customDialog({
     title,
-    body: new Text(message).preWrap().maxW(452),
+    body,
     // What Enter and Escape press, once the user went to it.
     okLabel: "Deny",
     cancel: false,
@@ -36,6 +43,9 @@ export async function askAboutVisit(
     agree: [ALWAYS, ONCE],
     modal: false,
     signal,
-  }).result();
-  return isAnswer(answer) ? answer : "deny";
+  });
+  return {
+    answer: dialog.result().then((answer) => (isAnswer(answer) ? answer : "deny")),
+    gone,
+  };
 }

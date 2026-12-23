@@ -1549,9 +1549,11 @@ they saved with what was typed.
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
-  pointer. A letter goes to a program by its place on the keyboard, so a visitor
-  with another layout types this computer's; an accent put together, or an emoji,
-  reaches only programs that say they have a text field.
+  pointer. A sign of the visitor's keyboard that the key at its place does not
+  type here is written where a program says it has a text field; elsewhere (X11
+  programs, games) that program gets the key, and an accent put together or an
+  emoji is lost. Signs a Mac makes with Option are its Alt+letters, but for
+  ASCII's (`@`, `[`).
 - YoreNet in the tray, with its notices. AppleTalk: old Macs are neither in
   Neighbors nor in the Chooser.
 - Settings for the virtual network emulators use. Contact cards that follow a

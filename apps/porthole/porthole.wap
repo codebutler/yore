@@ -253,7 +253,8 @@ windows:
       import "gui/commands" for CommandRunEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
-      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem
+      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem, RemoteDesktopViewer, RemoteDesktopViewerCloseEvent
+      import "system/notify" for Notify
       import "system/program" for Program, UrlEvent
 
       // The window: desktops is a cell of the desktops YoreNet finds, shown by the
@@ -325,7 +326,9 @@ windows:
         }
         disconnectRun(e as CommandRunEvent) {
           var tab = active.value
-          if (tab != null) tab.viewer.disconnect()
+          if (tab == null) return
+          tab.leaving = true
+          tab.viewer.disconnect()
         }
         desktopOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
           var host = picked.value
@@ -359,7 +362,11 @@ windows:
           var host = desktops.value.where {|h as RemoteDesktopHostItem| h.key == key }.toList
           var tab = DesktopTab.new(key, host.isEmpty ? "Key %(key[0..7])…" : host[0].name)
           _tabs[key] = tab
-          tab.viewer.onClose {|event| closeTab_(key) }
+          tab.viewer.onClose {|event as RemoteDesktopViewerCloseEvent(of RemoteDesktopViewer)|
+            // Its tab goes, and with it the only place that could say why.
+            if (!tab.leaving) Notify.show(event.reason, {"title": tab.title, "timeout": 10000})
+            closeTab_(key)
+          }
           tabs.set(tabs.value + [{"id": key, "title": tab.title, "icon": "monitor", "closable": true}])
           documents.activeTab(key)
           active.set(tab)
@@ -472,6 +479,7 @@ modules:
         _hasFrame as Signal(of Bool)
         _controlling as Signal(of Bool)
         _fitting as Signal(of Bool)
+        _leaving as Bool
 
         construct new(key as String, title as String) {
           _key = key
@@ -481,6 +489,7 @@ modules:
           _hasFrame = Signal.new(false)
           _controlling = Signal.new(false)
           _fitting = Signal.new(true)
+          _leaving = false
           _viewer.onStatus {|event as RemoteDesktopViewerStatusEvent| _status.set(event.text) }
           _viewer.onChange {|event as RemoteDesktopViewerChangeEvent| changed_() }
         }
@@ -489,6 +498,9 @@ modules:
         title { _title }
         title=(value as String) { _title = value }
         viewer { _viewer }
+        // Its end is the user's own doing.
+        leaving { _leaving }
+        leaving=(value as Bool) { _leaving = value }
         status { _status }
         hasFrame { _hasFrame }
         controlling { _controlling }
@@ -500,6 +512,44 @@ modules:
           _fitting.set(_viewer.fitting)
         }
       }
+resources:
+  - name: Help.md
+    text: |
+      # Porthole
+
+      See another Yore desktop in a window, and use it once whoever is there agrees.
+
+      ## Open a desktop
+
+      - **Desktops** lists the computers on YoreNet that let others ask. Double-click
+        one. Each opens in a tab of its own.
+      - A computer that is not in the list: choose **Connect to desktop** in the
+        toolbar and enter its public key, its `npub`, or an invite link you were sent.
+      - The other computer asks its user. Until they answer you see nothing, and they
+        may say no.
+
+      ## Use it
+
+      - **Request control** asks a second time, now for the mouse and the keyboard.
+        Before that you can only look. The same button gives control back.
+      - What you type reaches the other computer. For a key your browser or this
+        desktop keeps to itself, `Escape` among them, use **Send key or shortcut**:
+        `Escape`, or `Ctrl+Shift+P`.
+      - **Show remote desktop at actual size** turns off fitting it into the window.
+      - A key or a click at the other computer takes control back at once. Ask again
+        to go on.
+
+      ## When the picture stops
+
+      - The other computer is asking its user something, or for a password. A notice
+        says so where the picture was. You can cancel a password question if you have
+        control, but a password can only be typed there.
+      - The visit ends when that computer locks, starts its screen saver, or goes
+        offline. Its tab closes, and a notice says why.
+
+      ## Let others see this desktop
+
+      That is in Settings ▸ YoreNet ▸ Remote Desktop. It is off until you turn it on.
 tests:
   - id: t_1
     name: PortholeTests

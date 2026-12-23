@@ -40,6 +40,15 @@ const LOCKS: ReadonlySet<number> = new Set([58, 69, 70]);
 export const isComposed = ({ values }: Pick<NativeSkiaEvent, "values">): boolean =>
   values[0] === TEXT && values[COMPOSED] === 1;
 
+/** What a key types, when it is a sign: a visitor's keyboard may have another
+ *  there than the one here, and it is theirs that is meant. Not of a shortcut,
+ *  which goes by the key. Alt is one too, but for the signs a Mac or AltGr
+ *  makes with it (`@`, `[`); a Mac's other ones are its Alt+letters. */
+const signOf = ({ key, modifiers }: Pick<DesktopKeySample, "key" | "modifiers">): string => {
+  if (Array.from(key).length !== 1 || modifiers?.ctrl || modifiers?.meta) return "";
+  return !modifiers?.alt || /[!-/:-@[-`{-~]/.test(key) ? key : "";
+};
+
 /** The size of the desktop as a visitor is told it, and gives places in: whole
  *  numbers, and no more than the protocol takes. */
 export function toldSize({ width, height }: { readonly width: number; readonly height: number }) {
@@ -77,6 +86,7 @@ export interface RemoteInput {
   dispose(): void;
 }
 
+/** A key pressed has the sign it types as its text. */
 function event(kind: number, slots: Readonly<Record<number, number>> = {}, text = "") {
   const values = new Float64Array(SLOTS);
   values[0] = kind;
@@ -255,7 +265,7 @@ export function createRemoteInput(options: {
     typed = sample.key === "Enter" ? "\n" : sample.key;
     const again = keys.has(evdev);
     keys.set(evdev, { code, slots });
-    yield event(KEY_DOWN, { ...slots, 8: modifiers, 9: again ? 1 : 0 });
+    yield event(KEY_DOWN, { ...slots, 8: modifiers, 9: again ? 1 : 0 }, signOf(sample));
   }
 
   function* made(next: Sample): Generator<RemoteEvent, void, undefined> {

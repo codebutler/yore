@@ -185,6 +185,18 @@ test("the keys that compose a word are not typed too", () => {
   expect(heard()).toEqual(["preedit に", "text に"]);
 });
 
+test("a key says which sign it types on their keyboard, but for a shortcut", () => {
+  const signs = () => Array.from(remote.events(), (event) => event?.text);
+  key("down", "KeyQ", "a");
+  key("down", "Digit2", "é");
+  key("down", "Enter", "Enter");
+  key("down", "KeyC", "c", { modifiers: { ...NONE, ctrl: true } });
+  key("down", "KeyF", "f", { modifiers: { ...NONE, alt: true } });
+  key("down", "KeyL", "@", { modifiers: { ...NONE, alt: true } });
+  key("down", "KeyS", "ß", { modifiers: { ...NONE, alt: true } });
+  expect(signs()).toEqual(["a", "é", "", "", "", "@", ""]);
+});
+
 test("a desktop larger than the protocol takes is told smaller, and a place on it found again", () => {
   expect(toldSize({ width: 5120, height: 1440 })).toEqual({ width: 4096, height: 1152 });
   expect(toldSize({ width: 1280.4, height: 720 })).toEqual({ width: 1280, height: 720 });
@@ -192,7 +204,7 @@ test("a desktop larger than the protocol takes is told smaller, and a place on i
 
 test("text no key made is known from what a key typed", () => {
   const composed = () =>
-    Array.from(remote.events()).flatMap((event) => (event?.text ? [isComposed(event)] : []));
+    Array.from(remote.events()).flatMap((event) => (event?.values[0] === 8 ? [isComposed(event)] : []));
   key("down", "KeyA", "a");
   remote.input.text("a");
   remote.input.text("\u{1f642}");
@@ -314,6 +326,21 @@ test("a question for a password waits for whoever is here, and the visit with it
   expect([gate.visiting(), remote.active()]).toEqual(["yes", true]);
   key("down", "KeyB", "b");
   expect(heard()).toEqual(["down 48"]);
+});
+
+test("a visit goes on as soon as the question is off the screen", async () => {
+  const question = Promise.withResolvers<undefined>();
+  gate.keepPrivate()(question.promise);
+  expect(gate.visiting()).toBe("waits");
+  question.resolve(undefined);
+  await question.promise;
+  await Promise.resolve();
+  expect(gate.visiting()).toBe("yes");
+  // And once only, though its time comes too.
+  const next = gate.keepPrivate();
+  jest.advanceTimersByTime(5000);
+  expect(gate.visiting()).toBe("waits");
+  next();
 });
 
 test("locked is over, whatever is asked meanwhile", () => {

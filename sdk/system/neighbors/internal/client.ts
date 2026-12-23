@@ -19,17 +19,21 @@ import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { YoreError } from "../../../std/errors.ts";
+import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import {
   KIND_LIST,
   KIND_STAT,
   KIND_READ,
   KIND_WRITE,
   KIND_UNWATCH,
+  KIND_THUMBNAIL,
+  THUMBNAIL_TIMEOUT_MS,
   PROTOCOL_VERSION,
   REQ_TIMEOUT_MS,
   newReqId,
 } from "./protocol.ts";
 import { OpenFolders } from "./watch-table.ts";
+import { ThumbnailClient } from "./client-thumbnails.ts";
 
 const LIST_TTL_MS = 5000;
 const STAT_TTL_MS = 5000;
@@ -88,6 +92,7 @@ export function stop() {
   listCache.clear();
   statCache.clear();
   readCache.clear();
+  thumbnails.clear();
   started = false;
 }
 
@@ -96,6 +101,7 @@ export function evictForPubkey(pubkey: string) {
   for (const k of Array.from(listCache.keys())) if (k.startsWith(prefix)) listCache.delete(k);
   for (const k of Array.from(statCache.keys())) if (k.startsWith(prefix)) statCache.delete(k);
   for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
+  thumbnails.forget(pubkey);
 }
 
 /**
@@ -111,6 +117,7 @@ export function resolvePeer(pubkey: string): string | typeof SELF | null {
 function sendAndWait(
   pubkey: string,
   body: { kind: string; path: string; payload?: unknown },
+  timeoutMs = REQ_TIMEOUT_MS,
 ): Promise<NfsResp> {
   // Own-pubkey requests loop back through the host handler via SELF —
   // the same req→serve→resp path a remote peer would take.
@@ -125,7 +132,7 @@ function sendAndWait(
     const timer = setTimeout(() => {
       pending.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
-    }, REQ_TIMEOUT_MS);
+    }, timeoutMs);
     pending.set(reqId, { resolve, timer });
     try {
       // Fabric's wrappedSend catches native send rejection; the response owns settlement.
@@ -161,6 +168,18 @@ export async function watchClose(pubkey: string, path: string) {
 export function onShareListChange(fn: (pubkey: string) => void): () => void {
   shareListListeners.add(fn);
   return () => shareListListeners.delete(fn);
+}
+
+const thumbnails = new ThumbnailClient({
+  connection: resolvePeer,
+  send: (pubkey, path, px) =>
+    sendAndWait(pubkey, { kind: KIND_THUMBNAIL, path, payload: { px } }, THUMBNAIL_TIMEOUT_MS),
+});
+
+/** The small picture a peer makes of one of its files, or null when that file
+ *  has none. Rejects when it cannot be had now (see client-thumbnails.ts). */
+export function thumbnail(pubkey: string, remotePath: string, ask: ThumbnailAsk) {
+  return thumbnails.get(pubkey, remotePath, ask);
 }
 
 export async function list(pubkey: string, remotePath: string) {

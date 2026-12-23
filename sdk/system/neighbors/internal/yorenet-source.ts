@@ -339,6 +339,8 @@ export const yoreNetSource: NeighborSource = {
       return shapeRemoteEntry(rec as RemoteEntry, pubkey);
     },
 
+    thumbnail: (pubkey, remote, ask) => client.thumbnail(pubkey, remote, ask),
+
     async write(
       pubkey: string,
       remote: string,

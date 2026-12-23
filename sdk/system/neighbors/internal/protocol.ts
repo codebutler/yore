@@ -27,6 +27,23 @@ export const KIND_WRITE = "write";
  *  a client that predates it never sends it, and the host keeps a list's
  *  watch until the peer leaves, as before. */
 export const KIND_UNWATCH = "unwatch";
+/** A small picture of a file, made by the host: `payload` is `{ px }`, one of
+ *  THUMBNAIL_SIZES. The answer is `{ type: THUMBNAIL_TYPE, bytes: <base64>,
+ *  modifiedAt, size? }`, a picture that fits a `px` square and is at most
+ *  MAX_THUMBNAIL_BYTES long, with the time and length of the file it shows;
+ *  or null, when this file has none. A host gives one only of a file the peer
+ *  may read. Errors of its own: ENOTSUP, this host draws none at all; EBUSY,
+ *  too many are waiting; ERANGE, a size that is not offered.
+ *  Added within protocol version 2: a host that predates it answers EINVAL,
+ *  as for any unknown kind. After EINVAL or ENOTSUP the client does not ask
+ *  that host again until it leaves and comes back. */
+export const KIND_THUMBNAIL = "thumbnail";
+export const THUMBNAIL_SIZES: readonly number[] = [32, 64, 128, 256];
+/** The one lossy format that every host encodes (native ones write no WebP). */
+export const THUMBNAIL_TYPE = "image/jpeg";
+export const MAX_THUMBNAIL_BYTES = 64 * 1024;
+/** How long an answer is waited for; a host drops what has waited as long. */
+export const THUMBNAIL_TIMEOUT_MS = 20_000;
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";

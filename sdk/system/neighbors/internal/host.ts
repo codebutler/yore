@@ -25,6 +25,7 @@ import {
   KIND_STAT,
   KIND_READ,
   KIND_WRITE,
+  KIND_THUMBNAIL,
   KIND_UNWATCH,
   MAX_BYTES,
   PROTOCOL_VERSION,
@@ -40,6 +41,7 @@ import {
 } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
+import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
 function home(): string {
@@ -85,6 +87,7 @@ interface SanitizedEntry {
 }
 
 let started = false;
+const thumbnails = new ThumbnailHost();
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
@@ -104,6 +107,7 @@ export function start() {
   unsubVfs = vfsWatch(home(), handleLocalChange);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
+    thumbnails.forget(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
     if (!enabled) clearPushState();
@@ -122,6 +126,7 @@ export function stop() {
   unsubShared?.();
   unsubVfs = unsubLeave = unsubEnabled = unsubShared = null;
   clearPushState();
+  thumbnails.clear();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -169,6 +174,16 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
+    if (payload.kind === KIND_THUMBNAIL) {
+      thumbnails.ask({
+        peer: peerKey(peerId),
+        payload: payload.payload,
+        file: () => readableFile(remotePath),
+        respond,
+      });
+      return;
+    }
+
     const shared = await getSharedPaths();
 
     switch (payload.kind) {
@@ -207,6 +222,18 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
   }
+}
+
+/** The file at `remotePath`, if a neighbor may read it now: what is shared
+ *  can change while a request waits for its turn. */
+async function readableFile(
+  remotePath: string,
+): Promise<{ ok: true; file: HostFile } | { ok: false; error: string }> {
+  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  const seen = await doStat(remotePath, await getSharedPaths());
+  if (!seen.ok) return seen;
+  const file = (await vfsStat(home() + remotePath)) as HostFile | null;
+  return file ? { ok: true, file } : { ok: false, error: "ENOENT" };
 }
 
 function peerKey(peerId: string | typeof SELF) {

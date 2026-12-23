@@ -1,0 +1,400 @@
+// The host and the client as they are, over a transport that carries what
+// they send as JSON, with real files and a drawing engine made of numbers.
+
+import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bindPixelEncodingHost } from "../../../platform/pixel-encoding.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import { bindThumbnailEngine, type ThumbnailSource } from "../../../platform/thumbnails.ts";
+import { bytesToBase64 } from "../../../std/internal/base64.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { property } from "../../bus.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
+import { mkdir, stat, write } from "../../files.ts";
+import { vfsFolder } from "../../files/internal/vfs-folders.ts";
+
+type Json = Record<string, unknown>;
+type Hear = (payload: unknown, peer: string) => unknown;
+
+const BOB = "b".repeat(64);
+const JPEG = "image/jpeg";
+let peer: string | null = "bob-1";
+let sharing = true;
+let shared = ["/Shared"];
+/** Requests as they crossed, by path. */
+let asked: string[] = [];
+/** Answers in place of the host (null: silence), or undefined to let it. */
+let instead: ((request: Json) => Json | null | undefined) | null = null;
+let hostHears: Hear = () => {};
+let clientHears: Hear = () => {};
+const leaving = new Set<(peer: string) => void>();
+const answered: Json[] = [];
+/** Hears the host's answers in place of the client. */
+let hearsAnswer: ((answer: Json) => void) | null = null;
+
+const actions = {
+  sendReq(payload: Json) {
+    const request = JSON.parse(JSON.stringify(payload)) as Json;
+    if (request["kind"] === "thumbnail") asked.push(String(request["path"]));
+    const answer = instead?.(request);
+    if (answer === undefined) hostHears(request, "me-1");
+    else if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, "bob-1");
+    return Promise.resolve();
+  },
+  recvReq: (fn: Hear) => (hostHears = fn),
+  sendResp(payload: Json) {
+    const answer = JSON.parse(JSON.stringify(payload)) as Json;
+    answered.push(answer);
+    if (hearsAnswer) hearsAnswer(answer);
+    else clientHears(answer, "bob-1");
+    return Promise.resolve();
+  },
+  recvResp: (fn: Hear) => (clientHears = fn),
+  sendEvt: () => Promise.resolve(),
+  recvEvt: () => {},
+};
+await mock.module("./lobby.ts", () => ({
+  getActions: () => actions,
+  getRoster: () => (peer ? [{ hostname: "Bob", pubkey: BOB, peerId: peer }] : []),
+  findPeerByPubkey: () => peer,
+  onPeerLeave: (fn: (peer: string) => void) => {
+    leaving.add(fn);
+    return () => leaving.delete(fn);
+  },
+}));
+const sharedPathsProp = property("test.thumbnails.shared", shared);
+const sharingEnabledProp = property("test.thumbnails.enabled", true);
+await mock.module("../identity.ts", () => ({
+  sharedPathsProp,
+  sharingEnabledProp,
+  getIdentitySync: () => ({ pubkey: "a".repeat(64), hostname: "Me" }),
+  getSharedPaths: () => Promise.resolve(shared),
+  getSharingEnabled: () => Promise.resolve(sharing),
+}));
+
+const host = await import("./host.ts");
+const client = await import("./client.ts");
+const maker = await import("./thumbnail-maker.ts");
+const { pictureIn, offeredSize } = await import("./client-thumbnails.ts");
+
+/** The opening of a JPEG that says it is this large, and filler. */
+function jpeg(width: number, height: number, length = 40): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(length);
+  bytes.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8]);
+  bytes.set([height >> 8, height & 255, width >> 8, width & 255, 3], 7);
+  return bytes;
+}
+const square = (px: number): CanvasPixels => ({
+  width: px,
+  height: px,
+  data: new Uint8ClampedArray(px * px * 4),
+});
+
+let drawn: ThumbnailSource[] = [];
+let drawing: (() => Promise<unknown>) | null = null;
+let atOnce = 0;
+let most = 0;
+let length = 40;
+let folder = "";
+let home = "";
+let vfs: ReturnType<typeof createNativeVfs>;
+const undo: (() => void)[] = [];
+
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "yore-thumbnails-"));
+  vfs = createNativeVfs({ rootDirectory: folder, catalog: [] });
+  await vfs.init();
+  undo.push(bindFileSystem(vfs));
+  home = vfsFolder("home");
+  for (const name of ["/Shared", "/Private"])
+    if (!(await stat(home + name))) await mkdir(home + name);
+  undo.push(
+    bindThumbnailEngine({
+      async render(source, px) {
+        drawn.push(source);
+        most = Math.max(most, ++atOnce);
+        await drawing?.();
+        atOnce--;
+        return square(px);
+      },
+    }),
+    bindPixelEncodingHost({
+      encodePixels: ({ width, height }, { type }) =>
+        Promise.resolve(new Blob([jpeg(width, height, length)], { type })),
+    }),
+  );
+  host.start();
+  client.start();
+  await maker.start();
+});
+afterAll(async () => {
+  maker.stop();
+  client.stop();
+  host.stop();
+  for (const one of undo.reverse()) one();
+  await vfs.dispose();
+  await rm(folder, { recursive: true, force: true });
+});
+let runs = 0;
+beforeEach(() => {
+  // Another connection each time: what the last test's host could do is gone.
+  peer = `bob-${String(++runs)}`;
+  sharing = true;
+  shared = ["/Shared"];
+  asked = [];
+  answered.length = 0;
+  instead = null;
+  drawn = [];
+  drawing = null;
+  most = 0;
+  length = 40;
+});
+
+const image = (width = 100, height = 80) =>
+  ({ type: "image", blob: new Blob([jpeg(width, height)], { type: JPEG }) }) as const;
+/** Writes a file and tells what a view that listed it would ask with. */
+async function put(path: string, record: object): Promise<ThumbnailAsk> {
+  const made = await write(home + path, record as never);
+  return { type: String(made.type), modifiedAt: made.modifiedAt, px: 48, signal: never };
+}
+const never = new AbortController().signal;
+const failure = (promise: Promise<unknown>) =>
+  promise.then(
+    () => "answered",
+    (error: unknown) => (error as { code?: string }).code,
+  );
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+}
+async function until(done: () => boolean) {
+  while (!done()) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+test("a shared picture comes as a small JPEG, made once", async () => {
+  const ask = await put("/Shared/one.png", image());
+  const made = await client.thumbnail(BOB, "/Shared/one.png", ask);
+  expect(made?.type).toBe(JPEG);
+  expect(made?.size).toBe(40);
+  // The next size offered, and the whole answer is far from the file.
+  expect(answered[0]?.["data"]).toMatchObject({ type: JPEG, modifiedAt: ask.modifiedAt });
+  await client.thumbnail(BOB, "/Shared/one.png", ask);
+  expect(asked).toHaveLength(1);
+  client.evictForPubkey(BOB); // the host kept it too
+  await client.thumbnail(BOB, "/Shared/one.png", ask);
+  expect(asked).toHaveLength(2);
+  expect(drawn).toHaveLength(1);
+});
+
+test("notes have one, an alias, a folder and a missing file have none", async () => {
+  const note = await put("/Shared/note", { type: "note", body: "Milk\nBread" });
+  expect(await client.thumbnail(BOB, "/Shared/note", note)).not.toBeNull();
+  expect(drawn).toEqual([{ kind: "text", lines: ["Milk", "Bread"] }]);
+  // The client asks for no such type; a host that is asked anyway answers none.
+  await put("/Private/secret.png", image());
+  await put("/Shared/link", { type: "alias", target: `${home}/Private/secret.png` });
+  expect(await client.thumbnail(BOB, "/Shared/link", { ...note, type: "alias" })).toBeNull();
+  expect(asked).toEqual(["/Shared/note"]);
+  expect(await client.thumbnail(BOB, "/Shared/link", { ...note, type: "image" })).toBeNull();
+  expect(await client.thumbnail(BOB, "/Shared", { ...note, type: "image" })).toBeNull();
+  expect(await failure(client.thumbnail(BOB, "/Shared/gone", note))).toBe("ENOENT");
+  expect(drawn).toHaveLength(1);
+});
+
+test("what a neighbor may not read has no picture either", async () => {
+  const ask = await put("/Private/mine.png", image());
+  const inside = await put("/Shared/theirs.png", image());
+  expect(await failure(client.thumbnail(BOB, "/Private/mine.png", ask))).toBe("ENOENT");
+  for (const path of [
+    "/Shared/../Private/mine.png",
+    "Private/mine.png",
+    "/Shared/..",
+    "/SharedX",
+  ]) {
+    answered.length = 0;
+    hostHears({ v: 2, reqId: "x", kind: "thumbnail", path, payload: { px: 64 } }, "p");
+    await until(() => answered.length === 1);
+    expect(answered[0]?.["ok"]).toBe(false);
+  }
+  sharing = false;
+  expect(await failure(client.thumbnail(BOB, "/Shared/theirs.png", inside))).toBe("EOFFLINE");
+  expect(drawn).toEqual([]);
+});
+
+test("a share that ends while a request waits gives nothing, though the picture is kept", async () => {
+  const first = await put("/Shared/kept.png", image());
+  await client.thumbnail(BOB, "/Shared/kept.png", first);
+  client.evictForPubkey(BOB);
+  const slow = await put("/Shared/slow.png", image());
+  const { open, opened } = gate();
+  drawing = () => opened;
+  const running = client.thumbnail(BOB, "/Shared/slow.png", slow);
+  const waiting = failure(client.thumbnail(BOB, "/Shared/kept.png", first));
+  await until(() => drawn.length === 2);
+  shared = [];
+  open();
+  await running;
+  expect(await waiting).toBe("ENOENT");
+});
+
+test("a host that predates thumbnails is asked once", async () => {
+  const ask = await put("/Shared/old.png", image());
+  instead = () => ({ ok: false, error: "EINVAL" });
+  const both = [1, 2, 3].map((n) => failure(client.thumbnail(BOB, `/Shared/${String(n)}`, ask)));
+  expect(await Promise.all(both)).toEqual(["EINVAL", "ENOTSUP", "ENOTSUP"]);
+  // Disconnecting does not make it newer; coming back may.
+  client.evictForPubkey(BOB);
+  expect(await failure(client.thumbnail(BOB, "/Shared/4", ask))).toBe("ENOTSUP");
+  expect(asked).toHaveLength(1);
+  instead = null;
+  peer = "bob-again";
+  expect(await client.thumbnail(BOB, "/Shared/old.png", ask)).not.toBeNull();
+});
+
+test("a host with nothing to draw with says so once", async () => {
+  const ask = await put("/Shared/blank.png", image());
+  maker.stop();
+  try {
+    expect(await failure(client.thumbnail(BOB, "/Shared/blank.png", ask))).toBe("ENOTSUP");
+    expect(await failure(client.thumbnail(BOB, "/Shared/other.png", ask))).toBe("ENOTSUP");
+    expect(asked).toHaveLength(1);
+  } finally {
+    await maker.start();
+  }
+});
+
+test("a size that is not offered is refused without calling the host old", async () => {
+  expect([1, 32, 33, 128, 9000].map(offeredSize)).toEqual([32, 32, 64, 128, 256]);
+  for (const px of [48, 0, -1, 1e9, "64", null]) {
+    answered.length = 0;
+    hostHears(
+      { v: 2, reqId: "x", kind: "thumbnail", path: "/Shared/one.png", payload: { px } },
+      "p",
+    );
+    await until(() => answered.length === 1);
+    expect(answered[0]).toMatchObject({ ok: false, error: "ERANGE" });
+  }
+});
+
+test("an answer is a short JPEG that fits, or it is nothing", () => {
+  const answer = (bytes: Uint8Array, type = JPEG) => ({ type, bytes: bytesToBase64(bytes) });
+  expect(pictureIn(answer(jpeg(64, 40)), 64)?.size).toBe(40);
+  const png = new Uint8Array(40);
+  png.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 9]);
+  png.set([0, 0, 0, 9], 20);
+  for (const bad of [
+    null,
+    7,
+    {},
+    { type: JPEG },
+    { type: JPEG, bytes: "not base64!" },
+    { type: JPEG, bytes: [1, 2, 3] },
+    answer(jpeg(65, 40)), // larger than was asked for
+    answer(jpeg(60_000, 60_000)), // unpacks to 14 GB
+    answer(jpeg(0, 40)),
+    answer(jpeg(64, 40, 64 * 1024 + 1)), // over the length allowed
+    answer(jpeg(64, 40).slice(0, 9)), // cut off
+    answer(png), // another format under a JPEG's name
+    answer(png, "image/png"),
+    answer(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"), "image/svg+xml"),
+    answer(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>")),
+  ])
+    expect(pictureIn(bad, 64)).toBeNull();
+});
+
+test("a picture too long to send is none", async () => {
+  const ask = await put("/Shared/long.png", image());
+  length = 64 * 1024 + 1;
+  expect(await client.thumbnail(BOB, "/Shared/long.png", ask)).toBeNull();
+});
+
+test("a picture that is too much to unpack is not drawn", async () => {
+  for (const [name, record] of [
+    ["huge.png", image(20_000, 20_000)],
+    ["unsaid.png", { type: "image", blob: new Blob(["what is this"]) }],
+  ] as const) {
+    const ask = await put(`/Shared/${name}`, record);
+    expect(await client.thumbnail(BOB, `/Shared/${name}`, ask)).toBeNull();
+  }
+  expect(drawn).toEqual([]);
+});
+
+test("a changed file has a new picture", async () => {
+  const before = await put("/Shared/changes.png", image());
+  await client.thumbnail(BOB, "/Shared/changes.png", before);
+  await until(() => Date.now() > (before.modifiedAt ?? 0));
+  const after = await put("/Shared/changes.png", image(90, 90));
+  expect(after.modifiedAt).not.toBe(before.modifiedAt);
+  await client.thumbnail(BOB, "/Shared/changes.png", after);
+  expect(drawn).toHaveLength(2);
+  // An answer about a newer file is shown but not kept for the old listing.
+  await client.thumbnail(BOB, "/Shared/changes.png", { ...after, modifiedAt: 5 });
+  await client.thumbnail(BOB, "/Shared/changes.png", { ...after, modifiedAt: 5 });
+  expect(asked).toHaveLength(4);
+});
+
+test("a flood: one at a time for a peer, two in all, a few waiting, the rest refused", async () => {
+  await put("/Shared/flood.png", image());
+  const { open, opened } = gate();
+  drawing = () => opened;
+  const answers = new Map<string, Json>();
+  hearsAnswer = (answer) => answers.set(String(answer["reqId"]), answer);
+  try {
+    for (const from of ["p", "q", "r"])
+      for (let n = 0; n < 30; n++)
+        hostHears(
+          {
+            v: 2,
+            reqId: `${from}${String(n)}`,
+            kind: "thumbnail",
+            path: "/Shared/flood.png",
+            payload: { px: [32, 64, 128, 256][n % 4] },
+          },
+          from,
+        );
+    // One running and eight waiting for p and for q, eight waiting for r.
+    await until(() => answers.size === 90 - 26);
+    expect([...answers.values()].every((answer) => answer["error"] === "EBUSY")).toBe(true);
+    // q leaves: what it waited for goes, and it hears nothing more.
+    for (const left of leaving) left("q");
+    open();
+    await until(() => answers.size === 90 - 9);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answers.size).toBe(90 - 9);
+    expect(most).toBe(2);
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("a tile nobody looks at any more is not asked for", async () => {
+  const ask = await put("/Shared/view.png", image());
+  const { open, opened } = gate();
+  drawing = () => opened;
+  const first = client.thumbnail(BOB, "/Shared/view.png", ask);
+  const gone = new AbortController();
+  const second = failure(
+    client.thumbnail(BOB, "/Shared/scrolled.png", { ...ask, signal: gone.signal }),
+  );
+  gone.abort();
+  expect(await second).toBe("ECANCELLED");
+  open();
+  await first;
+  expect(asked).toEqual(["/Shared/view.png"]);
+});
+
+test("a neighbor that is gone is not asked, and one that leaves frees who waits", async () => {
+  const ask = await put("/Shared/bye.png", image());
+  instead = () => null;
+  void client.thumbnail(BOB, "/Shared/bye.png", ask).catch(() => {});
+  const waiting = failure(client.thumbnail(BOB, "/Shared/later.png", ask));
+  peer = null;
+  client.evictForPubkey(BOB); // what the roster's change does
+  expect(await waiting).toBe("EOFFLINE");
+  expect(await failure(client.thumbnail(BOB, "/Shared/bye.png", ask))).toBe("EOFFLINE");
+  expect(asked).toHaveLength(1);
+});

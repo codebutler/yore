@@ -6,12 +6,17 @@
 #   yore-start-up line on|off            the kernel's line, once you said yes
 #
 # The picture is plymouth's, so it is in the image the computer starts from.
-# Before that one is touched a second is made without it, with an entry of its
-# own in the boot menu: the way back, should the picture keep somebody out. No
-# image takes another's place before it was looked into, and what fails halfway
-# is taken back. Without `splash` in the kernel's line plymouth shows text, so
-# nothing is seen until `line on`; `plymouth.enable=0` there, typed in the boot
-# menu, starts without the picture as well.
+# Before that one is touched the boot menu gets a second entry for it, with
+# `plymouth.enable=0` in the kernel's line: nothing of the picture runs then. It
+# is the way back, should the picture keep somebody out. It has no image of its
+# own, which would have to be kept up with every kernel, and would take the room
+# the next kernel needs. What plymouth puts into an image is programs and
+# pictures, and no module of the kernel.
+#
+# No image takes another's place before it was looked into, what fails halfway is
+# taken back, and the entry goes only when no image has the picture any more. A
+# look that fails proves nothing. Without `splash` in the kernel's line plymouth
+# shows text, so nothing is seen until `line on`.
 
 root=${YORE_START_UP_ROOT:-}
 lib=$root/usr/lib/yore/start-up
@@ -19,8 +24,11 @@ themes=$root/usr/share/plymouth/themes
 conf=$root/etc/mkinitcpio.conf.d/zz-yore-start-up.conf
 plymouth=$root/etc/plymouth/plymouthd.conf
 units=$root/etc/systemd/system
+initcpio=$root/etc/initcpio
+menu=$root/boot/grub/grub.cfg
+settings=$root/etc/default/grub
 grub=$root/etc/grub.d/42_yore_text
-kept=$root/var/lib/yore-start-up.line
+state=$root/var/lib/yore-start-up
 MARK="# Yore's start-up picture"
 WORDS="quiet splash loglevel=3"
 umask 022
@@ -33,18 +41,35 @@ drop() { rm -f "${1:?}"; }
 # version.
 ours() { [ ! -L "$1" ] && [ -f "$1" ] && head -n 2 "$1" 2>/dev/null | grep -q "^$MARK"; }
 free() { ours "$1" || { [ ! -e "$1" ] && [ ! -L "$1" ]; }; }
-# Standard input becomes the file `$1`, or nothing changes.
-put() {
-  free "$1" || { say "${1#"$root"} is not Yore's"; return 1; }
+# `$1` takes the place of `$2`, or nothing changes. It is on the disk before it
+# has the name: nothing orders the two on the disks computers start from.
+place() {
   # Nothing that reads such a folder reads a file of this ending.
-  mkdir -p "${1%/*}" && cat >"$1.new" && chmod "${2:-0644}" "$1.new" && mv -f "$1.new" "$1" && return
-  drop "$1.new"
-  say "${1#"$root"} could not be written (as root?)"
+  if mkdir -p "${2%/*}" && cp "$1" "$2.new" && chmod "${3:-0644}" "$2.new" && sync && cmp -s "$1" "$2.new" &&
+    mv -f "$2.new" "$2"; then
+    sync
+    return
+  fi
+  drop "$2.new"
+  say "${2#"$root"} could not be written (as root?)"
   return 1
 }
+# Standard input becomes the file `$1`, which is Yore's.
+put() {
+  free "$1" || { say "${1#"$root"} is not Yore's"; return 1; }
+  cat >"$work/put" && place "$work/put" "$1" "${2:-0644}"
+}
 
-work=""
-trap '[ -z "$work" ] || rm -rf "${work:?}"' EXIT
+work="" undo=""
+finish() {
+  trap '' HUP INT TERM
+  if [ -n "$undo" ]; then
+    undo=""
+    if take_back; then say "it is off"; fi
+  fi
+  [ -z "$work" ] || rm -rf "${work:?}"
+}
+trap finish EXIT
 trap 'exit 1' HUP INT TERM
 
 # The kernels: a line each of the preset and the names in it, the first of which
@@ -52,21 +77,78 @@ trap 'exit 1' HUP INT TERM
 kernels() {
   for preset in "$root"/etc/mkinitcpio.d/*.preset; do
     [ -f "$preset" ] || continue
-    bash -c '. "$1" >/dev/null 2>&1; printf "%s %s\n" "$1" "${PRESETS[*]}"' - "$preset"
+    bash -c '. "$1" >/dev/null 2>&1; printf "%s %s\n" "$1" "${PRESETS[*]}"' - "$preset" </dev/null
   done
 }
-# The image `$2` of the preset `$1`.
+# What the preset `$1` calls `$2_$3`.
+says() { bash -c '. "$1" >/dev/null 2>&1; one=$2_$3; printf "%s\n" "${!one}"' - "$1" "$2" "$3" </dev/null; }
 image_of() {
-  bash -c '. "$1" >/dev/null 2>&1; one=$2_image; printf "%s\n" "${!one:-$ALL_image}"' - "$1" "$2"
+  one=$(says "$1" "$2" image)
+  if [ -n "$one" ]; then echo "$one"; else says "$1" ALL image; fi
 }
-text_of() { echo "${1%.img}-yore-text.img"; }
 
-holds() { lsinitcpio -l "$1" 2>/dev/null | grep -qE "$2"; }
+# Whether what is asked can be seen and changed at all: a /boot that is not
+# mounted looks like one without the picture.
+boot_there() {
+  for at in /boot /efi /boot/efi; do
+    awk -v at="$at" '$1 !~ /^#/ && $2 == at { found = 1 } END { exit !found }' "$root/etc/fstab" 2>/dev/null || continue
+    # One that is mounted when it is asked for is asked for.
+    ls "$root$at/" >/dev/null 2>&1
+    awk -v at="$at" '$2 == at && $3 != "autofs" { found = 1 } END { exit !found }' "$root/proc/mounts" 2>/dev/null && continue
+    say "$at is not mounted: nothing was looked into, and nothing changed"
+    return 1
+  done
+  while read -r preset names; do
+    image=$(image_of "$preset" "${names%% *}")
+    # One file of kernel and image: `on` says so.
+    [ -n "$image" ] || continue
+    if [ -d "${image%/*}" ] && [ ! -x "${image%/*}" ]; then
+      say "only root can look into ${image%/*}"
+      return 1
+    fi
+    if [ ! -f "$image" ]; then
+      say "${image#"$root"}, which ${preset#"$root"} names, is not there (is /boot mounted?): nothing was changed"
+      return 1
+    fi
+  done <"$work/kernels"
+}
+make_work() {
+  [ -z "$work" ] || return 0
+  work=$(mktemp -d "${TMPDIR:-/var/tmp}/yore-start-up.XXXXXX") || no "there is no room for a file"
+  kernels >"$work/kernels"
+}
+# One at a time: a second one waits, and pacman's hook does too.
+lock() {
+  mkdir -p "$root/run" || no "/run cannot be written"
+  exec 9>"$root/run/yore-start-up.lock"
+  flock -n 9 && return
+  say "another yore-start-up is at work: waiting for it"
+  flock 9 || no "it is not known if another yore-start-up is at work"
+}
+start_work() {
+  [ "$(id -u)" = 0 ] || [ -n "$root" ] || no "this changes how the computer starts: run it as root"
+  make_work
+  boot_there || exit 1
+}
+
 PICTURE="(^|/)usr/share/plymouth/themes/yore[^/]*/yore\.script$"
+# What stops plymouth for the entry: its unit's condition, or our own hook.
+STOPS="(^|/)(usr/lib/systemd/system/plymouth-start\.service|hooks/yore-start-up)$"
+listed() { grep -qE "$1" "$work/list"; }
+# Whether the image `$1` has the picture: has, not, or unknown.
+look() {
+  if ! lsinitcpio -l "$1" </dev/null >"$work/list" 2>/dev/null || ! listed "(^|/)init$"; then
+    echo unknown
+  elif listed "$PICTURE"; then
+    echo has
+  else
+    echo not
+  fi
+}
 
-# Builds the image `$2` of the preset `$1` as `$3`, with the picture, as it
-# comes, or without it (picture, plain, text). It is built elsewhere, looked
-# into, and only then put there.
+# Builds the image `$2` of the preset `$1` in the place of `$3`, with the picture
+# or without it (`$4`: has, not), which is a matter of the configuration. It is
+# built elsewhere, looked into, and only then put there.
 build() {
   new=$work/new.img
   {
@@ -75,36 +157,36 @@ build() {
     printf '\nPRESETS=(yore)\nyore_image=%s\n' "$new"
     printf '[ -z "$%s" ] || yore_%s=$%s\n' "$2_kver" kver "$2_kver" "$2_config" config "$2_config"
     # shellcheck disable=SC2016
-    printf 'yore_options=(${%s[*]} %s)\n' "$2_options" "$([ "$4" != text ] || echo "-S plymouth,yore-start-up")"
+    printf 'yore_options=(${%s[*]})\n' "$2_options"
   } >"$work/yore.preset"
   drop "$new"
-  if ! mkinitcpio -p "$work/yore.preset" >"$work/log" 2>&1 || [ ! -s "$new" ]; then
+  if ! mkinitcpio -p "$work/yore.preset" </dev/null >"$work/log" 2>&1 || [ ! -s "$new" ]; then
     cat "$work/log" >&2
     say "mkinitcpio could not build ${3#"$root"}"
     return 1
   fi
-  holds "$new" "(^|/)init$" || { say "the image built for ${3#"$root"} is not whole"; return 1; }
-  if [ "$4" = picture ]; then
-    if ! holds "$new" "(^|/)usr/bin/plymouthd$" || ! holds "$new" "$PICTURE"; then
-      say "the image built has no picture in it: does ${1#"$root"} name a configuration of its own?"
-      return 1
-    fi
-  elif holds "$new" "$PICTURE"; then
+  is=$(look "$new")
+  if [ "$is" = unknown ]; then
+    say "the image built for ${3#"$root"} is not whole, or lsinitcpio cannot look into it"
+    return 1
+  fi
+  if [ "$4" = not ] && [ "$is" = has ]; then
     say "the image built still has the picture in it"
     return 1
   fi
+  if [ "$4" = has ]; then
+    if [ "$is" = not ] || ! listed "(^|/)usr/bin/plymouthd$"; then
+      say "the image built has no picture in it: does ${1#"$root"} name a configuration of its own?"
+      return 1
+    fi
+    listed "$STOPS" || { say "the image built could not be started without the picture"; return 1; }
+  fi
   room=$(df -Pk "${3%/*}" | awk 'NR == 2 { print $4 }')
   if [ "$(du -k "$new" | cut -f1)" -ge "$((room - 4096))" ]; then
-    say "there is no room for another image in ${3%/*}"
+    say "there is no room for another image in ${3%/*}, and one is needed for a moment"
     return 1
   fi
-  if cp "$new" "$3.new" && cmp -s "$new" "$3.new" && chmod 0600 "$3.new" && mv -f "$3.new" "$3"; then
-    sync
-    return
-  fi
-  drop "$3.new"
-  say "${3#"$root"} could not be written"
-  return 1
+  place "$new" "$3" 0600
 }
 
 boots() { printf '%s\n' "$root/boot" "$root/efi" "$root/boot/efi"; }
@@ -120,35 +202,82 @@ entries_of() {
     done
   done
 }
-# Entries without the picture for those. systemd-boot starts the first of its
+# Those of all kernels, a line each.
+all_entries() {
+  while read -r preset names; do entries_of "$(image_of "$preset" "${names%% *}")"; done <"$work/kernels" | sort -u
+}
+text_entry_of() { echo "${1%/*}/-yore-text-${1##*/}"; }
+# The entry `$1` as one without the picture. systemd-boot starts the first of its
 # list where nobody chose. Those without a sort-key come after those with one,
 # and by name one with a dash before it is the last.
+text_entry() {
+  echo "$MARK: the same start without it (yore-start-up)"
+  awk -v words="$WORDS" '
+    BEGIN { split(words, list, " "); for (i in list) drop[list[i]] = 1 }
+    $1 == "sort-key" { next }
+    $1 == "title" { print $0 " (start as text)"; next }
+    $1 == "options" {
+      line = "options"
+      for (i = 2; i <= NF; i++) if (!($i in drop)) line = line " " $i
+      print line
+      next
+    }
+    { print }
+    END { print "options plymouth.enable=0" }' "$1"
+}
+# An entry without the picture for each there is now, and none for one that went.
 write_entries() {
-  entries_of "$1" | while read -r entry; do
-    path=${1#"${entry%/loader/entries/*}"}
-    {
-      echo "$MARK: the same start without it (yore-start-up)"
-      awk -v from="$path" -v to="$(text_of "$path")" '
-        $1 == "sort-key" { next }
-        $1 == "title" { print $0 " (start as text)"; next }
-        $1 == "initrd" && $2 == from { print "initrd", to; next }
-        $1 == "options" {
-          line = "options"
-          for (i = 2; i <= NF; i++) if ($i != "quiet" && $i != "splash") line = line " " $i
-          print line
-          next
-        }
-        { print }
-        END { print "options plymouth.enable=0" }' "$entry"
-    } | put "${entry%/*}/-yore-text-${entry##*/}" || exit 1
+  all_entries >"$work/entries"
+  while read -r entry; do
+    text_entry "$entry" >"$work/text"
+    cmp -s "$work/text" "$(text_entry_of "$entry")" || put "$(text_entry_of "$entry")" <"$work/text" || return 1
+  done <"$work/entries"
+  text_entries >"$work/texts"
+  while read -r text; do
+    name=${text##*/}
+    grep -qxF "${text%/*}/${name#-yore-text-}" "$work/entries" || drop "$text"
+  done <"$work/texts"
+  sync
+}
+# Ours, in every menu of systemd-boot.
+text_entries() {
+  boots | while read -r boot; do
+    for entry in "$boot"/loader/entries/-yore-text-*.conf; do if ours "$entry"; then echo "$entry"; fi; done
   done
 }
-has_grub() { [ -f "$root/boot/grub/grub.cfg" ] && [ -x "$root/etc/grub.d/10_linux" ] && command -v grub-mkconfig >/dev/null; }
-write_grub() {
-  grub-mkconfig -o "$root/boot/grub/grub.cfg" >"$work/log" 2>&1 && return
-  cat "$work/log" >&2
-  say "grub-mkconfig failed: look at GRUB's menu before the next start"
-  return 1
+
+make_menu() {
+  [ -x "$root/etc/grub.d/10_linux" ] && command -v grub-mkconfig >/dev/null || return 1
+  drop "$work/grub.cfg"
+  grub-mkconfig -o "$work/grub.cfg" </dev/null >"$work/log" 2>&1 && [ -s "$work/grub.cfg" ]
+}
+# GRUB's menu is only ever replaced where it is, letter for letter, what
+# grub-mkconfig makes: then nothing in it is somebody's own.
+menu_is_made() { make_menu && cmp -s "$work/grub.cfg" "$menu"; }
+menu_has_text() { grep -qE '^[[:blank:]]*linux[a-z0-9]*[[:blank:]].*[[:blank:]]plymouth\.enable=0([[:blank:]]|$)' "$menu"; }
+# Makes the menu anew. There is a copy of the one before as long as this is on.
+write_menu() {
+  if ! make_menu; then
+    cat "$work/log" >&2
+    say "grub-mkconfig failed: GRUB's menu is as it was"
+    return 1
+  fi
+  [ -e "$menu.before-yore" ] || place "$menu" "$menu.before-yore" 0600 || return 1
+  place "$work/grub.cfg" "$menu" 0600
+}
+# What somebody has to put into a menu of their own.
+say_menu() {
+  say "GRUB's menu, ${menu#"$root"}, is not what grub-mkconfig makes here, so it is left alone. Nothing was changed."
+  say "If nobody wrote it by hand, run: grub-mkconfig -o ${menu#"$root"}"
+  say "If it is yours, add a way to start without the picture, and then run this again:"
+  sh "$lib/grub" "$menu" >"$work/lines"
+  if [ -s "$work/lines" ]; then
+    cat "$work/lines" >&2
+  else
+    say "a copy of the entry you start with, and in its line \"linux\" also: plymouth.enable=0"
+  fi
+  say "(--without-entry does it without one)"
+  exit 1
 }
 
 # The picture for the way the login screen was last shown.
@@ -180,8 +309,12 @@ remove_units() {
   drop "$link"
   systemctl daemon-reload || say "systemd did not read its units again: it does when the computer starts"
 }
+# The hook is only among mkinitcpio's while the picture is on: a file of the
+# package there would make every start image anew at each update of Yore.
 write_configuration() {
-  put "$conf" <"$lib/mkinitcpio.conf" || return 1
+  put "$initcpio/install/yore-start-up" 0755 <"$lib/initcpio-install" &&
+    put "$initcpio/hooks/yore-start-up" 0755 <"$lib/initcpio-hook" &&
+    put "$conf" <"$lib/mkinitcpio.conf" || return 1
   # plymouth has one file for this, and it may be somebody's.
   if ! ours "$plymouth" && [ -e "$plymouth" ]; then
     mv "$plymouth" "$plymouth.before-yore" || return 1
@@ -196,101 +329,140 @@ DeviceScale=1
 END
 }
 remove_configuration() {
-  ! ours "$conf" || drop "$conf"
-  if ours "$plymouth"; then
-    drop "$plymouth"
-    [ ! -e "$plymouth.before-yore" ] || mv "$plymouth.before-yore" "$plymouth"
-  fi
+  for file in "$conf" "$initcpio/install/yore-start-up" "$initcpio/hooks/yore-start-up"; do
+    ! ours "$file" || drop "$file"
+  done
+  ! ours "$plymouth" || drop "$plymouth"
+  if [ ! -e "$plymouth" ] && [ -e "$plymouth.before-yore" ]; then mv "$plymouth.before-yore" "$plymouth"; fi
 }
-# The images with the picture in them get one without it.
+# Every image with the picture in it gets one without it. It ends well only when
+# each was looked into and has none.
 clean_images() {
-  kernels | while read -r preset names; do
+  clean=0
+  if [ ! -s "$work/kernels" ]; then
+    say "there is no kernel in /etc/mkinitcpio.d, so no image could be looked into"
+    return 1
+  fi
+  while read -r preset names; do
     for name in $names; do
       image=$(image_of "$preset" "$name")
-      if [ -f "$image" ] && holds "$image" "$PICTURE"; then build "$preset" "$name" "$image" plain || exit 1; fi
+      if [ -z "$image" ] || [ ! -f "$image" ]; then continue; fi
+      case $(look "$image") in
+        not) ;;
+        has) build "$preset" "$name" "$image" not || clean=1 ;;
+        *)
+          say "${image#"$root"} could not be looked into"
+          clean=1
+          ;;
+      esac
     done
-  done
+  done <"$work/kernels"
+  return "$clean"
 }
-remove_text() {
+remove_entries() {
+  text_entries >"$work/texts"
+  while read -r text; do drop "$text"; done <"$work/texts"
   if ours "$grub"; then
+    made=""
+    ! menu_is_made || made=1
     drop "$grub"
-    if has_grub; then write_grub; fi
+    if { [ -z "$made" ] || ! write_menu; } && menu_has_text; then
+      say "GRUB's menu is as it was. Its entry \"(start as text)\" does no harm; the next grub-mkconfig takes it out"
+    fi
   fi
-  boots | while read -r boot; do
-    for entry in "$boot"/loader/entries/-yore-text-*.conf; do ! ours "$entry" || drop "$entry"; done
-  done
-  kernels | while read -r preset names; do drop "$(text_of "$(image_of "$preset" "${names%% *}")")"; done
+}
+any_picture() {
+  while read -r preset names; do
+    for name in $names; do
+      image=$(image_of "$preset" "$name")
+      [ -z "$image" ] || [ ! -r "$image" ] || [ "$(look "$image")" != has ] || return 0
+    done
+  done <"$work/kernels"
+  return 1
+}
+# With neither the picture nor words in the kernel's line nothing of it stays.
+forget() {
+  if [ -e "$state/on" ] || [ -s "$state/line" ]; then return; fi
+  drop "$menu.before-yore"
+  rmdir "$state" 2>/dev/null
 }
 take_back() {
   remove_units
   remove_configuration
-  if clean_images; then
-    remove_text
-    return 0
+  sync
+  if ! clean_images; then
+    say "an image may still have the picture, so the entry without it stays: yore-start-up off tries again"
+    return 1
   fi
-  say "an image with the picture is still there, and so is the entry without it"
-  return 1
-}
-
-start_work() {
-  [ "$(id -u)" = 0 ] || [ -n "$root" ] || no "this changes how the computer starts: run it as root"
-  work=$(mktemp -d "${TMPDIR:-/var/tmp}/yore-start-up.XXXXXX") || no "there is no room for a file"
-}
-# Before anything with the picture is there.
-no_text() {
-  [ -n "$was_on" ] || remove_text
-  no "$1; nothing else was changed"
+  remove_entries
+  drop "$state/on"
+  forget
 }
 
 on() {
-  was_on=$(theme_on) picture=$(theme)
-  for part in "$lib/mkinitcpio.conf" "$lib/plymouth-quit.conf" "$lib/plymouth-quit-wait.conf" "$lib/hand-over" \
-    "$lib/disk-check" "$lib/grub" "$themes/yore/yore.script" "$themes/$picture/$picture.plymouth" \
-    "$root/usr/lib/initcpio/install/yore-start-up"; do
-    [ -s "$part" ] || no "the package is not whole, ${part#"$root"} is missing: install it again"
+  picture=$(theme)
+  for part in mkinitcpio.conf plymouth-quit.conf plymouth-quit-wait.conf hand-over disk-check grub initcpio-install initcpio-hook; do
+    [ -s "$lib/$part" ] || no "the package is not whole, /usr/lib/yore/start-up/$part is missing: install it again"
+  done
+  for part in yore/yore.script "$picture/$picture.plymouth"; do
+    [ -s "$themes/$part" ] || no "the package is not whole, the picture $part is missing: install it again"
   done
   if [ ! -e "$root/usr/lib/plymouth/script.so" ] || [ ! -e "$root/usr/lib/initcpio/install/plymouth" ]; then
     no "plymouth is not installed: pacman -S plymouth"
   fi
+  grep -qxF 'ConditionKernelCommandLine=!plymouth.enable=0' "$root/usr/lib/systemd/system/plymouth-start.service" 2>/dev/null ||
+    no "this plymouth does not know plymouth.enable=0, so there would be no way to start without it"
   command -v mkinitcpio >/dev/null && command -v lsinitcpio >/dev/null || no "only images made by mkinitcpio are known here"
-  for file in "$conf" "$quit" "$wait" "$grub"; do free "$file" || no "${file#"$root"} is not Yore's"; done
+  [ ! -e "$root/var/lib/pacman/db.lck" ] || no "pacman is at work, and may be making an image: run this when it is done"
+  for file in "$conf" "$quit" "$wait" "$grub" "$initcpio/install/yore-start-up" "$initcpio/hooks/yore-start-up"; do
+    free "$file" || no "${file#"$root"} is not Yore's"
+  done
   ours "$plymouth" || [ ! -e "$plymouth.before-yore" ] || no "${plymouth#"$root"}.before-yore is in the way"
-  kernels >"$work/kernels"
   [ -s "$work/kernels" ] || no "there is no kernel in /etc/mkinitcpio.d"
-  menu=""
   while read -r preset names; do
-    image=$(image_of "$preset" "${names%% *}")
-    [ -n "$image" ] || no "${preset#"$root"} makes one file of kernel and image, which is not known here: nothing was changed"
-    [ -f "$image" ] || no "${image#"$root"}, which ${preset#"$root"} names, is not there"
-    [ -z "$(entries_of "$image")" ] || menu=systemd-boot
+    for name in $names; do
+      for kind in uki efi_image; do
+        [ -z "$(says "$preset" "$name" "$kind")" ] ||
+          no "${preset#"$root"} makes one file of kernel and image, which is not known here: nothing was changed"
+      done
+    done
+    [ -n "$(image_of "$preset" "${names%% *}")" ] || no "${preset#"$root"} names no image: nothing was changed"
   done <"$work/kernels"
-  [ -n "$menu" ] || ! has_grub || menu=GRUB
-  [ -n "$menu" ] || [ "$1" = --without-entry ] ||
+
+  # Each menu that is there gets the entry: it is not known which one is used.
+  menus="" write=""
+  [ -z "$(all_entries)" ] || menus=systemd-boot
+  if [ -f "$menu" ]; then
+    if menu_is_made; then
+      write=1 menus="${menus:+$menus and }GRUB"
+    elif menu_has_text; then
+      menus="${menus:+$menus and }GRUB"
+    elif [ "$1" != --without-entry ]; then
+      say_menu
+    fi
+  fi
+  [ -n "$menus" ] || [ "$1" = --without-entry ] ||
     no "no boot menu is known here (systemd-boot, GRUB), so there would be no way back in one. Nothing was changed; --without-entry does it all the same"
 
-  echo "The image without the picture is made first."
-  while read -r preset names; do
-    image=$(image_of "$preset" "${names%% *}")
-    build "$preset" "${names%% *}" "$(text_of "$image")" text && write_entries "$image" ||
-      no_text "there is no way to start without the picture"
-  done <"$work/kernels"
-  if [ "$menu" = GRUB ]; then
-    put "$grub" 0755 <"$lib/grub" && write_grub && grep -q "yore-text" "$root/boot/grub/grub.cfg" ||
-      no_text "GRUB has no entry without the picture"
+  undo=1
+  mkdir -p "$state" && : >"$state/on" || no "${state#"$root"} could not be written"
+  echo "The way to start without the picture is made first."
+  write_entries || no "there is no way to start without the picture"
+  if [ -n "$write" ]; then
+    put "$grub" 0755 <"$lib/grub" && write_menu && menu_has_text || no "GRUB has no entry without the picture"
   fi
+  # All of it is on the disk before the first image changes.
+  sync
 
   echo "The image with the picture."
-  if ! write_configuration || ! write_units; then
-    take_back
-    no "it is off"
-  fi
+  write_configuration && write_units || exit 1
+  sync
   while read -r preset names; do
-    build "$preset" "${names%% *}" "$(image_of "$preset" "${names%% *}")" picture && continue
-    take_back
-    no "it is off"
+    build "$preset" "${names%% *}" "$(image_of "$preset" "${names%% *}")" has || exit 1
   done <"$work/kernels"
+  undo=""
   echo "Yore's start-up picture is on, from the next start."
-  [ -z "$menu" ] || echo "The entry \"... (start as text)\" in the menu of $menu starts without it."
+  [ -z "$menus" ] || echo "The entry \"... (start as text)\" in the menu of $menus starts without it."
   has_splash || echo "It is only seen with \`splash\` in the kernel's line: yore-start-up line on"
 }
 
@@ -299,103 +471,140 @@ has_splash() { grep -qw splash "$root/proc/cmdline" 2>/dev/null; }
 off() {
   take_back || exit 1
   echo "Yore's start-up picture is off, from the next start."
-  [ ! -s "$kept" ] || echo "The kernel's line is as it was: yore-start-up line off"
+  [ ! -s "$state/line" ] || echo "The kernel's line is as it was: yore-start-up line off"
 }
 
-# pacman's hook, after each change of a kernel or of what goes into an image:
-# the image with the picture is the kernel's own and is made anew by
-# mkinitcpio's hook, and this is the other.
-renew() {
-  [ -n "$(theme_on)" ] || exit 0
-  start_work
-  kernels | while read -r preset names; do
-    text=$(text_of "$(image_of "$preset" "${names%% *}")")
-    build "$preset" "${names%% *}" "$text" text || say "${text#"$root"} is still the one before: do not count on it"
-  done
-}
+# pacman's hook, after a kernel came or went: its entries. GRUB's menu makes its
+# own whenever it is made.
+renew() { write_entries || say "there may be a kernel without a way to start without the picture: yore-start-up status"; }
 
 status() {
-  if [ -z "$(theme_on)" ]; then
-    echo "off"
-    exit 0
+  if [ -e "$state/on" ]; then echo "on"; else echo "off"; fi
+  boot_there || exit 1
+  if [ -e "$state/on" ]; then
+    if [ -z "$(theme_on)" ]; then
+      echo "it was not turned off to the end: yore-start-up off"
+    elif [ "$(theme_on)" != "$(theme)" ]; then
+      echo "the login screen was last shown in another size or colour than the picture: yore-start-up on"
+    fi
   fi
-  echo "on"
-  [ "$(theme_on)" = "$(theme)" ] || echo "the login screen was last shown in another size or colour than the picture: yore-start-up on"
-  kernels | while read -r preset names; do
-    image=$(image_of "$preset" "${names%% *}")
-    if [ ! -r "$image" ]; then
-      echo "only root can look into ${image#"$root"}"
-      continue
-    fi
-    if holds "$image" "$PICTURE"; then has="has"; else has="does not have"; fi
-    echo "${image#"$root"} $has the picture"
-    text=$(text_of "$image")
-    if [ ! -s "$text" ]; then
-      echo "${text#"$root"} is missing, so there is no way back in the boot menu: yore-start-up on"
-    elif [ "$(($(date -r "$image" +%s) - $(date -r "$text" +%s)))" -gt 3600 ]; then
-      echo "${text#"$root"} is older than ${image#"$root"}: yore-start-up on"
-    fi
-  done
+  while read -r preset names; do
+    for name in $names; do
+      image=$(image_of "$preset" "$name")
+      if [ -z "$image" ] || [ ! -f "$image" ]; then continue; fi
+      if [ ! -r "$image" ]; then
+        echo "only root can look into ${image#"$root"}"
+        continue
+      fi
+      case $(look "$image") in
+        has)
+          echo "${image#"$root"} has the picture"
+          [ -e "$state/on" ] || echo "it should not: yore-start-up off"
+          ;;
+        not) [ ! -e "$state/on" ] || echo "${image#"$root"} does not have the picture" ;;
+        *) [ ! -e "$state/on" ] || echo "${image#"$root"} could not be looked into" ;;
+      esac
+    done
+  done <"$work/kernels"
+  [ -e "$state/on" ] || exit 0
+  all_entries >"$work/entries"
+  while read -r entry; do
+    text=$(text_entry_of "$entry")
+    text_entry "$entry" | cmp -s - "$text" ||
+      echo "${entry#"$root"} has no entry like it without the picture, or an old one: yore-start-up on"
+  done <"$work/entries"
+  if [ -f "$menu" ] && ! menu_has_text; then echo "GRUB's menu has no entry without the picture: yore-start-up on"; fi
   has_splash || echo "this start had no \`splash\` in the kernel's line, so no picture"
   # plymouth shows text wherever a serial console listens.
   ! grep -q "console=tty[A-Z]" "$root/proc/cmdline" 2>/dev/null || echo "a serial console is in the kernel's line: plymouth shows text then"
 }
 
-# The lines `$1` as they would be without the words `$2`.
+# The line `$1` as it would be without the words `$2`.
 without() {
   printf '%s\n' "$1" | sed "s/\([\"']\)/ \1 /g" | awk -v words="$2" '
     BEGIN { split(words, list, " "); for (i in list) drop[list[i]] = 1 }
     { line = ""; for (i = 1; i <= NF; i++) if (!($i in drop)) line = line (line == "" ? "" : " ") $i; print line }' |
     sed "s/ *\([\"']\) */\1/g"
 }
-# The kernel's line, wherever the boot menu has it: `$1` on or off.
+# The words of ours in the file `$1`: each file has a line, path|words.
+words_in() { [ ! -f "$state/line" ] || awk -F'|' -v file="${1#"$root"}" '$1 == file { printf "%s ", $2 }' "$state/line"; }
+# The files that have the kernel's line, wherever a boot menu has it.
+files_with_line() {
+  all_entries
+  [ -f "$menu" ] || return 0
+  if [ -f "$settings" ] && menu_is_made; then
+    echo "$settings"
+  else
+    say "GRUB's menu is not what grub-mkconfig makes here, so it is left alone: add \"$WORDS\" there yourself"
+  fi
+}
+# The kernel's line: `$1` on or off.
 line() {
   case $1 in on | off) ;; *) usage ;; esac
   [ ! -f "$root/etc/kernel/cmdline" ] || no "/etc/kernel/cmdline is used here: add or remove \"$WORDS\" there yourself"
-  added=$(cat "$kept" 2>/dev/null)
-  [ "$1" = on ] || [ -n "$added" ] || no "no word in the kernel's line is from here"
-  kernels | while read -r preset names; do entries_of "$(image_of "$preset" "${names%% *}")"; done | sort -u >"$work/files"
-  if [ ! -s "$work/files" ]; then
-    has_grub && [ -f "$root/etc/default/grub" ] || no "the kernel's line is in no place known here: add \"$WORDS\" yourself"
-    echo "$root/etc/default/grub" >"$work/files"
+  if [ "$1" = on ]; then
+    files_with_line >"$work/files"
+    [ -s "$work/files" ] || no "the kernel's line is in no place that can be changed here: add \"$WORDS\" yourself"
+  else
+    [ -s "$state/line" ] || no "no word in the kernel's line is from here"
+    cut -d'|' -f1 "$state/line" | sort -u | while read -r file; do echo "$root$file"; done >"$work/files"
   fi
-  count=0 changes=""
+  : >"$work/record"
+  if [ "$1" = on ] && [ -f "$state/line" ]; then
+    cp "$state/line" "$work/record"
+    cp "$state/line" "$work/record-old"
+  fi
+  : >"$work/changed"
+  count=0 grub_too=""
   while read -r file; do
     count=$((count + 1))
+    if [ ! -f "$file" ]; then
+      [ "$1" = off ] && continue
+      no "${file#"$root"} is not there"
+    fi
     case $file in
-      */default/grub) old=$(grep -m 1 '^GRUB_CMDLINE_LINUX_DEFAULT=' "$file") ;;
-      *) old=$(grep -m 1 '^options[[:blank:]]' "$file") ;;
-    esac
-    [ -n "$old" ] || no "${file#"$root"} has no line for the kernel"
-    case $file in
-      # A line of a script: only its plain form is changed.
-      */default/grub)
+      "$settings")
+        old=$(grep -m 1 '^GRUB_CMDLINE_LINUX_DEFAULT=' "$file")
+        # A line of a script: only its plain form is changed.
         printf '%s\n' "$old" | grep -qE "^[A-Z_]+=(\"[^\"\$\`\\\\]*\"|'[^']*')\$" ||
           no "${file#"$root"} has a line that is not plain: change it yourself"
         ;;
+      *)
+        old=$(grep -m 1 '^options[[:blank:]]' "$file")
+        [ -n "$old" ] || no "${file#"$root"} has no line for the kernel"
+        # A way to start without the picture that somebody has already.
+        case " $old " in *" plymouth.enable=0 "*) continue ;; esac
+        ;;
     esac
     if [ "$1" = on ]; then
-      new=$old
+      new=$old added=""
       for word in $WORDS; do
         # Another level of the kernel's messages is somebody's choice.
         case " $(printf '%s' "$old" | tr "\"'=" '   ') " in *" ${word%%=*} "*) continue ;; esac
         case $file in
-          */default/grub) new=$(printf '%s\n' "$new" | sed "s/\([\"']\)\$/ $word\1/; s/=\([\"']\) /=\1/") ;;
+          "$settings") new=$(printf '%s\n' "$new" | sed "s/\([\"']\)\$/ $word\1/; s/=\([\"']\) /=\1/") ;;
           *) new="$new $word" ;;
         esac
         added="$added $word"
       done
+      [ -z "$added" ] || printf '%s|%s\n' "${file#"$root"}" "${added# }" >>"$work/record"
     else
-      new=$(without "$old" "$added")
+      new=$(without "$old" "$(words_in "$file")")
     fi
     [ "$new" != "$old" ] || continue
     printf '%s\n  now:  %s\n  then: %s\n' "${file#"$root"}" "$old" "$new"
-    old=$old new=$new awk '!done && $0 == ENVIRON["old"] { print ENVIRON["new"]; done = 1; next } { print }' "$file" >"$work/line-$count"
-    changes=1
+    cp "$file" "$work/old-$count"
+    old=$old new=$new awk '!done && $0 == ENVIRON["old"] { print ENVIRON["new"]; done = 1; next } { print }' "$file" >"$work/new-$count"
+    printf '%s %s\n' "$count" "$file" >>"$work/changed"
+    [ "$file" != "$settings" ] || grub_too=1
   done <"$work/files"
-  if [ -z "$changes" ]; then
+  if [ ! -s "$work/changed" ]; then
+    [ "$1" = on ] || { drop "$state/line"; forget; }
     echo "The kernel's line is that way already."
     exit 0
+  fi
+  if [ -n "$grub_too" ] && ! menu_is_made; then
+    no "GRUB's menu is not what grub-mkconfig makes here, so it is left alone: change \"$WORDS\" there yourself"
   fi
   printf 'Change it? [y/N] '
   read -r answer
@@ -404,20 +613,32 @@ line() {
     exit 0
     ;;
   esac
-  count=0
-  while read -r file; do
-    count=$((count + 1))
-    [ -s "$work/line-$count" ] || continue
-    cp -p "$file" "$file.new" && cat "$work/line-$count" >"$file.new" && mv -f "$file.new" "$file" || no "${file#"$root"} could not be written"
-  done <"$work/files"
-  if [ "$1" = on ]; then
-    mkdir -p "${kept%/*}"
-    # shellcheck disable=SC2086
-    printf '%s\n' $added | sort -u | tr '\n' ' ' >"$kept"
-  else
-    drop "$kept"
+  # Nobody waits for an answer, so the lock comes after it.
+  lock
+  while read -r count file; do
+    cmp -s "$file" "$work/old-$count" || no "${file#"$root"} was changed meanwhile: run this again"
+  done <"$work/changed"
+  # What is ours is known before it is there.
+  if [ "$1" = on ]; then place "$work/record" "$state/line" || exit 1; fi
+  changed=1
+  while read -r count file; do
+    place "$work/new-$count" "$file" "$(stat -c %a "$file" 2>/dev/null || echo 0644)" || changed=""
+  done <"$work/changed"
+  if [ -n "$changed" ] && [ -n "$grub_too" ]; then write_menu || changed=""; fi
+  if [ -z "$changed" ]; then
+    while read -r count file; do
+      cmp -s "$work/old-$count" "$file" || place "$work/old-$count" "$file" "$(stat -c %a "$file" 2>/dev/null || echo 0644)"
+    done <"$work/changed"
+    if [ "$1" = on ]; then
+      if [ -s "$work/record-old" ]; then place "$work/record-old" "$state/line"; else drop "$state/line"; fi
+      forget
+    fi
+    no "the kernel's line is as it was"
   fi
-  case $file in */default/grub) write_grub || exit 1 ;; esac
+  if [ "$1" = off ]; then
+    drop "$state/line"
+    forget
+  fi
   sync
   echo "Done, from the next start."
 }
@@ -427,10 +648,21 @@ usage() {
   exit 2
 }
 case $1 in
-  on) start_work; on "$2" ;;
-  off) start_work; off ;;
+  on) start_work; lock; on "$2" ;;
+  off)
+    make_work
+    # Where it was never on nothing is asked of the computer.
+    if [ ! -e "$state/on" ] && ! ours "$conf" && ! any_picture; then
+      echo "Yore's start-up picture is off."
+      exit 0
+    fi
+    start_work; lock; off
+    ;;
   line) start_work; line "$2" ;;
-  status) status ;;
-  renew) renew ;;
+  status) make_work; status ;;
+  renew)
+    [ -e "$state/on" ] || exit 0
+    start_work; lock; renew
+    ;;
   *) usage ;;
 esac

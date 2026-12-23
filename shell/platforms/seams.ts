@@ -97,6 +97,18 @@ export const SEAMS = [
     },
   },
   {
+    seam: "bindShareKeeping",
+    module: "sdk/system/sync/internal/keeping.ts",
+    // YoreOS follows its shared folders in the background (folder-sync); no
+    // process of the packaged apps does yet, and they say so.
+    owner: {
+      yoreos: "shared",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+  },
+  {
     seam: "bindPtyHost",
     module: "sdk/platform/pty.ts",
     // Where Yore's apps run on the user's own Linux, the Terminal runs their

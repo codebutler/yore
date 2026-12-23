@@ -4,7 +4,17 @@ import { Color } from "../../../std/color.ts";
 import { openApp } from "../../../system/apps.ts";
 import { parseSharePayload } from "./calendar-share.ts";
 import { confirmDialog } from "../../../system/dialog.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { joinCalendarLink } from "./sharing.ts";
+
+/** What the card says of a calendar that is in Calendar now: whether it goes
+ *  on following the others is the platform's to say. */
+export function joinedText(result: "added" | "already-here"): string {
+  const done = result === "added" ? "Calendar added." : "Calendar already joined.";
+  return sharesAreKept()
+    ? done
+    : `${done} Changes made by others do not arrive on this computer yet.`;
+}
 
 export function renderShareCard(raw: unknown): Widget {
   const env = raw as { body?: string; fromName?: string } | null;
@@ -30,7 +40,7 @@ export function renderShareCard(raw: unknown): Widget {
           return;
         }
         await openApp("calendar");
-        status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
+        status.text(joinedText(result));
       })
       .catch((error: unknown) => {
         status.text(errorText(error));

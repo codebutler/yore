@@ -56,6 +56,7 @@ import type { AppUrlIntentResult } from "../../sdk/system/apps/internal/app-regi
 import { setShortcutPlatform } from "../../sdk/gui/shortcuts.ts";
 import { installLinkOpener } from "../link-opener.ts";
 import { installCrashScreen, type FaultHost } from "../bsod.ts";
+import { bindShareKeeping } from "../../sdk/system/sync/internal/keeping.ts";
 import { setMainTellHandler } from "../../sdk/system/scripting/internal/tell-transport.ts";
 
 /** What only the host knows. The desktop's boot policy is the same on every
@@ -156,6 +157,8 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(
       bindSeam("bindFilePanelHost", () => bindFilePanelHost(options.platform.filePanels)),
     );
+    // Shared folders are followed in the background, whichever app joined them.
+    cleanup.unshift(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: true })));
     cleanup.unshift(installLinkOpener());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),

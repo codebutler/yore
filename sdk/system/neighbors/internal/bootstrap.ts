@@ -81,6 +81,10 @@ export async function start() {
     console.warn("[net-fs] identity load failed:", e);
   });
 
+  host.restoreArrivals().catch((e: unknown) => {
+    console.warn("[net-fs] unfinished files were not cleared away:", e);
+  });
+
   registerService("sharing", {
     label: "Sharing",
     isActive: isSharingActive,

@@ -5,7 +5,8 @@
 //   The root listing returns the shared folders themselves; non-shared
 //   paths are ENOENT to peers.
 // • Writes are accepted only one segment deep inside a shared folder
-//   (no subfolders, no overwrite), sanitized basename, ≤ MAX_BYTES.
+//   (no subfolders, no overwrite), sanitized basename: ≤ MAX_BYTES in one
+//   request, or ≤ MAX_FILE_BYTES in pieces (arrivals.ts).
 //
 // All paths in the wire protocol are remote-relative — the host's home
 // folder (`folder("home")`) is the peer-visible root. So `/Shared` over the
@@ -19,13 +20,23 @@ import {
   watch as vfsWatch,
   type FileWatch,
   folder,
+  appDataFolder,
+  mkdir,
+  openWrite,
+  patch,
+  readBlob,
+  remove,
+  storageQuotaShortfall,
 } from "../../files.ts";
+import { fileOperation } from "../../files/internal/files-binding.ts";
+import { YoreError } from "../../../std/errors.ts";
 import {
   KIND_LIST,
   KIND_STAT,
   KIND_READ,
   KIND_BYTES,
   KIND_WRITE,
+  KIND_PUT,
   KIND_THUMBNAIL,
   KIND_UNWATCH,
   MAX_BYTES,
@@ -49,6 +60,7 @@ import { findByPubkey, load as loadContacts } from "../../contacts.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
 import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
 import { RequestLines } from "./request-lines.ts";
+import { Arrivals } from "./arrivals.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
@@ -99,6 +111,21 @@ interface SanitizedEntry {
 let started = false;
 const thumbnails = new ThumbnailHost();
 const reads = new RequestLines();
+const arrivals = new Arrivals(
+  {
+    stat: vfsStat,
+    list: (path) => vfsList(path),
+    readBlob,
+    openWrite,
+    write: vfsWrite,
+    patch,
+    mkdir,
+    renameById: (id, to) => fileOperation("renameById")(id, to),
+    remove,
+    storageQuotaShortfall,
+  },
+  () => `${appDataFolder("neighbors")}/Arriving`,
+);
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
@@ -110,6 +137,12 @@ let unsubLeave: (() => void) | null = null;
 let unsubEnabled: (() => void) | null = null;
 let unsubShared: (() => void) | null = null;
 
+/** Puts back and clears away what files on their way left when Yore ended. At
+ *  the start of the desktop, whether or not there is a network then. */
+export function restoreArrivals(): Promise<void> {
+  return arrivals.restore();
+}
+
 export function start() {
   if (started) return;
   const actions = getActions();
@@ -120,11 +153,13 @@ export function start() {
     watches.purgePeer(peerId);
     thumbnails.forget(peerId);
     reads.forget(peerId);
+    arrivals.forget(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
     if (enabled) return;
     clearPushState();
     reads.clear();
+    arrivals.clear();
   });
   unsubShared = sharedPathsProp.on(() => {
     watches.clear();
@@ -142,6 +177,7 @@ export function stop() {
   clearPushState();
   thumbnails.clear();
   reads.clear();
+  arrivals.clear();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -229,7 +265,11 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
         return;
       }
       case KIND_WRITE: {
-        respond(await doWrite(remotePath, payload.payload, shared));
+        respond(await doWrite(who, remotePath, payload.payload, shared));
+        return;
+      }
+      case KIND_PUT: {
+        respond(await doPut(who, peerKey(peerId), remotePath, payload.payload));
         return;
       }
       case KIND_UNWATCH: {
@@ -474,7 +514,8 @@ async function doBytes(remotePath: string, asked: unknown): Promise<HostResp> {
   if (!entry) return { ok: false, error: "ENOENT" };
   if (entry.type === "folder") return { ok: false, error: "EISDIR" };
   const { bytes, size } = await readPart(entry.path, at, count);
-  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size } };
+  const { modifiedAt } = entry;
+  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size, modifiedAt } };
 }
 
 /** Up to `count` bytes of a file from `at`, and what it says of itself: it is
@@ -513,22 +554,55 @@ async function readPart(
   }
 }
 
+/** Why a neighbor may not make a file at `remotePath`, or null. Writes are
+ *  scoped to <sharedRoot>/<filename>: no subfolders, sanitized basename. */
+function refusedThere(remotePath: string, shared: SharedPaths): string | null {
+  const parent = sharedParentOf(remotePath, shared);
+  if (!parent) return "EROFS";
+  const rel = remotePath.slice(parent.length + 1);
+  if (!rel || rel.includes("/")) return "EROFS";
+  if (rel === ".." || rel === ".") return "EINVAL";
+  // Defense in depth: confirm the VFS agrees this is writable.
+  return isWritablePath(toLocal(remotePath)) ? null : "EROFS";
+}
+
+function failed(what: string, error: unknown): HostResp {
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  if (typeof code === "string") return { ok: false, error: code };
+  console.warn(`[net-fs/host] ${what} failed:`, error);
+  return { ok: false, error: "EINTERNAL" };
+}
+
+/** A piece of a file that comes in several. */
+async function doPut(
+  who: string,
+  peer: string,
+  remotePath: string,
+  piece: unknown,
+): Promise<HostResp> {
+  // Asked again for every piece: what is shared can change in between.
+  const may = async () => {
+    const refused = (await getSharingEnabled())
+      ? refusedThere(remotePath, await getSharedPaths())
+      : "EOFFLINE";
+    if (refused) throw new YoreError(refused, refused);
+  };
+  try {
+    return { ok: true, data: await arrivals.take(who, peer, toLocal(remotePath), piece, may) };
+  } catch (error) {
+    return failed("put", error);
+  }
+}
+
 async function doWrite(
+  who: string,
   remotePath: string,
   recordPayload: unknown,
   shared: SharedPaths,
 ): Promise<HostResp> {
-  // Writes are scoped to <sharedRoot>/<filename>. No subfolders, no
-  // overwrite, sanitized basename.
-  const parent = sharedParentOf(remotePath, shared);
-  if (!parent) return { ok: false, error: "EROFS" };
-  const rel = remotePath.slice(parent.length + 1);
-  if (!rel || rel.includes("/")) return { ok: false, error: "EROFS" };
-  if (rel === ".." || rel === ".") return { ok: false, error: "EINVAL" };
-
+  const refused = refusedThere(remotePath, shared);
+  if (refused) return { ok: false, error: refused };
   const localPath = toLocal(remotePath);
-  // Defense in depth: confirm the VFS agrees this is writable.
-  if (!isWritablePath(localPath)) return { ok: false, error: "EROFS" };
 
   if (!recordPayload || typeof recordPayload !== "object") {
     return { ok: false, error: "EINVAL" };
@@ -549,18 +623,18 @@ async function doWrite(
 
   // A peer's body is inline text; anything else is not a note it can send.
   if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
-  const record: { type: string; body: string; creator?: string } = {
+  const says = {
     type: typeof rp.type === "string" ? rp.type : "page",
-    body: body ?? "",
+    ...(typeof rp.creator === "string" ? { creator: rp.creator } : {}),
   };
-  if (typeof rp.creator === "string") record.creator = rp.creator;
 
   try {
-    await vfsWrite(localPath, record);
-    return { ok: true, data: { path: remotePath } };
-  } catch (e) {
-    console.warn("[net-fs/host] write failed:", e);
-    const code = e && typeof e === "object" && "code" in e ? (e as { code: string }).code : null;
-    return { ok: false, error: code ?? "EINTERNAL" };
+    // An empty one may be filled in pieces: a program often makes a file first.
+    if (!body) await arrivals.makeEmpty(who, localPath, says);
+    else await vfsWrite(localPath, { ...says, body });
+    const { size } = await readBlob(localPath);
+    return { ok: true, data: { path: remotePath, size } };
+  } catch (error) {
+    return failed("write", error);
   }
 }

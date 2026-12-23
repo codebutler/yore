@@ -278,6 +278,9 @@ function followPointerSettings(display: LinuxDisplay): () => void {
 /** A little more than the display settings give the user to say that they see
  *  the monitors. */
 const TRIAL_LIMIT_MS = 18_000;
+/** The time between two pictures of a wallpaper or saver where the processor
+ *  draws in place of a GPU. */
+const SOFTWARE_PICTURE_MS = 50;
 
 function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
   const list = screens.map(asMonitor);
@@ -891,6 +894,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
             shut: () => screen?.active() ?? lock.locked(),
+            pictureMs: () => (running().software() ? SOFTWARE_PICTURE_MS : 0),
             holdPointer(hold) {
               surface.peer.relativeMouse(hold === "locked");
               options.display?.confinePointer(hold === "locked" ? null : hold);

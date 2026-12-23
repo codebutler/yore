@@ -135,6 +135,9 @@ export interface LinuxClientsOptions {
   /** A program has the pointer: it stays where it is, or in a part of the
    *  desktop; null: it is free. */
   holdPointer(hold: "locked" | WaylandRect | null): void;
+  /** The least time between two pictures of a wallpaper or saver, in ms: more
+   *  than a frame where drawing is dear (0: every frame). */
+  readonly pictureMs?: () => number;
   /** Keeps room at an edge of that screen, for a panel. */
   reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
@@ -248,6 +251,8 @@ interface Layer {
   /** Its picture's. */
   size: WaylandSize;
   bound: boolean;
+  /** When it was last told to draw on. */
+  presentedAt?: number;
 }
 
 export type OwnLayer = "wallpaper" | "saver";
@@ -422,6 +427,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     popups.get(id)?.rect ??
     layers.get(id)?.rect ??
     null;
+  /** The desktop has shown `id`'s last picture: it may draw the next, a
+   *  wallpaper or saver not before its time. */
+  function presented(id: number) {
+    const layer = layers.get(id);
+    const wait =
+      layer && !layer.asked
+        ? (layer.presentedAt ?? -Infinity) + (options.pictureMs?.() ?? 0) - performance.now()
+        : 0;
+    if (wait > 1) {
+      setTimeout(() => {
+        if (!disposed && layers.get(id) === layer) presented(id);
+      }, wait);
+      return;
+    }
+    if (layer) layer.presentedAt = performance.now();
+    server.presented(id);
+  }
+
   const resizing = (top: Toplevel): boolean =>
     (grab?.id === top.id && grab.edges !== 0) || (top.win !== null && host.isResizing(top.win));
 
@@ -431,7 +454,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     target.bound = true;
     surfaces.claim(id, () =>
       view.transfer(size.width, size.height, () => {
-        if (!disposed && viewOf(id)) server.presented(id);
+        if (!disposed && viewOf(id)) presented(id);
       }),
     );
   }

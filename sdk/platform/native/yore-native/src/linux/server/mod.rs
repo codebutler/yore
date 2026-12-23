@@ -1381,6 +1381,14 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
     })
 }
 
+/// Whether the processor draws in place of a GPU.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_software() -> c_int {
+    main_boundary(-1, || {
+        with_server(|_| Ok(c_int::from(super::gl::is_software())))
+    })
+}
+
 /// The number of the display X11 programs find; -2 where they cannot run.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_wl_x11() -> c_int {

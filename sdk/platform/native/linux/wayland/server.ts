@@ -16,6 +16,7 @@ const symbols = {
   ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_x11: { args: [], returns: "i32" },
+  ys_wl_software: { args: [], returns: "i32" },
   ys_wl_x11_speaker: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
@@ -40,6 +41,7 @@ interface Calls {
   ys_wl_image(host: number, picture: number, opaque: number): number;
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
   ys_wl_x11(): number;
+  ys_wl_software(): number;
   ys_wl_x11_speaker(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_wl_exported(handle: Buffer, bytes: Buffer): number;
@@ -238,6 +240,8 @@ export interface WaylandServer {
   dragFiles(list: string): void;
   /** The display X11 programs find (`$DISPLAY`); null where they cannot run. */
   readonly x11: string | null;
+  /** Whether the processor draws in place of a GPU. */
+  software(): boolean;
   /** The process every X11 program's windows are of; 0 when there is none. */
   x11Speaker(): number;
   output(size: WaylandSize, scale: number): void;
@@ -444,12 +448,14 @@ export function startWaylandServer(
     name.subarray(0, check(s.ys_wl_start(size.width, size.height, scale, name, name))),
   );
   const x11 = check(s.ys_wl_x11());
+  const software = check(s.ys_wl_software()) !== 0;
   const values = new Float64Array(EVENT_VALUES);
   let text = new Uint8Array(4096);
   let rows = new Float64Array(LAYER_VALUES * 8);
   return {
     socket,
     x11: x11 < 0 ? null : `:${String(x11)}`,
+    software: () => software,
     x11Speaker: () => check(s.ys_wl_x11_speaker()),
     dispatch: () => check(s.ys_wl_dispatch()),
     events() {

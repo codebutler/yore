@@ -105,14 +105,14 @@ PipeWire is the name shown.
 ## A switch that was too quick
 
 Printing had a gap that no code of ours would show. Arch installs CUPS and
-leaves it off. Yore's Chooser listed no printers, politely, on a computer that
-could have found three.
+leaves it off. On such a computer Yore's Chooser had no printers to choose from,
+and did not say why.
 
 So the Chooser now offers to switch printing on. It asks systemd, systemd asks
-for a password, and the list fills. The unit test passed. It had a stand-in for
-systemd that said yes, and that was all it had to say.
+for a password, and the list fills. The unit test has a stand-in for systemd, and
+the first one only said yes. Nothing in it could have shown what came next.
 
-The second stand-in was a little more honest. It said yes and started CUPS half a
+The one I made to look at the real window was a little more honest. It said yes and started CUPS half a
 second later, which is what systemd does: its answer means that the job has been
 noted down. The Chooser looked once, too early, saw nothing, and went on saying
 that printing was off. Now it waits until both services say that they run.

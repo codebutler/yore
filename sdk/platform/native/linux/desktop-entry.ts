@@ -3,6 +3,8 @@
 
 /** An application as its `.desktop` file describes it. */
 export interface DesktopEntry {
+  /** The file itself. */
+  readonly file?: string;
   /** The desktop file id: its path under `applications/`, `/` as `-`, with
    *  no `.desktop`. */
   readonly id: string;
@@ -51,6 +53,9 @@ function unescape(value: string): string {
   });
 }
 
+const escape = (value: string) =>
+  value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+
 function list(value: string | undefined): string[] {
   if (value === undefined) return [];
   return value
@@ -73,9 +78,8 @@ export function localeKeys(locale: string): string[] {
   ];
 }
 
-/** The application `text` describes, or null when it is none to run: not an
- *  application, hidden (deleted), or without a name or a command. */
-export function parseDesktopEntry(id: string, text: string, locale = ""): DesktopEntry | null {
+/** The keys of a file's entry, and how a text one is read in `locale`. */
+function readEntry(text: string, locale: string) {
   const keys = new Map<string, string>();
   let inside = false;
   for (const raw of text.split(/\r?\n/)) {
@@ -93,12 +97,53 @@ export function parseDesktopEntry(id: string, text: string, locale = ""): Deskto
     if (!keys.has(key)) keys.set(key, line.slice(at + 1).trim());
   }
   const locales = localeKeys(locale);
-  const text1 = (key: string): string | undefined => {
+  const string = (key: string): string | undefined => {
     const value =
       locales.map((each) => keys.get(`${key}[${each}]`)).find((each) => each !== undefined) ??
       keys.get(key);
     return value === undefined || value === "" ? undefined : unescape(value);
   };
+  return { keys, string };
+}
+
+/** A web address kept in a file (an entry of type Link). */
+export interface DesktopLink {
+  readonly name: string;
+  readonly url: string;
+  /** Yore's own icon for it. */
+  readonly icon?: string;
+}
+
+/** The address `text` keeps, or null: a file from anywhere may name anything,
+ *  so one that leads to a file of this computer is none. */
+export function parseDesktopLink(text: string, locale = ""): DesktopLink | null {
+  const { keys, string } = readEntry(text, locale);
+  const name = string("Name");
+  const url = keys.get("URL");
+  if (keys.get("Type") !== "Link" || keys.get("Hidden") === "true" || !name || !url) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(url) || /^file:/i.test(url)) return null;
+  const icon = keys.get("X-Yore-Icon");
+  return { name, url, ...(icon ? { icon } : {}) };
+}
+
+/** Writes the file of a web address. */
+export function desktopLinkText({ name, url, icon }: DesktopLink): string {
+  return [
+    HEADER,
+    "Type=Link",
+    "Version=1.5",
+    `Name=${escape(name)}`,
+    `URL=${url}`,
+    "Icon=text-html",
+    ...(icon ? [`X-Yore-Icon=${icon}`] : []),
+    "",
+  ].join("\n");
+}
+
+/** The application `text` describes, or null when it is none to run: not an
+ *  application, hidden (deleted), or without a name or a command. */
+export function parseDesktopEntry(id: string, text: string, locale = ""): DesktopEntry | null {
+  const { keys, string: text1 } = readEntry(text, locale);
   const flag = (key: string) => keys.get(key) === "true";
   const name = text1("Name");
   const exec = keys.get("Exec");
@@ -225,8 +270,7 @@ export function desktopEntryText(entry: {
   readonly startupWmClass?: string;
   readonly extra?: Readonly<Record<string, string>>;
 }): string {
-  const string = (value: string) =>
-    value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const string = escape;
   const items = (values: readonly string[]) =>
     values.map((value) => `${string(value).replaceAll(";", "\\;")};`).join("");
   const quoted = (arg: string) =>

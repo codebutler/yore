@@ -3,6 +3,7 @@
 // a Linux session has instead: the XDG folders and Trash, Yore's own file
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
+import { desktopLinkText } from "../../../sdk/platform/native/linux/desktop-entry.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
 import {
@@ -398,6 +399,13 @@ export function linuxAppRoot(
         trash,
         launcher: (path) =>
           launcherAt(path, [folders.data, ...folders.dataDirs], process.env["LANG"] ?? ""),
+        shortcut(name, url, icon) {
+          const label = name.replace(/\.desktop$/, "");
+          return {
+            name: `${label}.desktop`,
+            text: desktopLinkText({ name: label, url, ...(icon ? { icon } : {}) }),
+          };
+        },
       },
       ...(attach ? { attach } : {}),
       opensByItself: () => !told,

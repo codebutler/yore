@@ -23,6 +23,14 @@ export interface RealStat {
    *  reliably; absent elsewhere. With `device` and `inode` it tells a file
    *  from a later one given the same inode number. */
   readonly createdAt?: number;
+  /** The symbolic link this was reached by, when `path` itself is one:
+   *  everything above says what it leads to. */
+  readonly link?: RealLink;
+}
+
+/** A symbolic link: where it leads (absolute), and the link's own inode. */
+export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt"> {
+  readonly target: string;
 }
 
 /** A file kept open. While it is held no other file can have its inode
@@ -89,8 +97,11 @@ export interface RealFileOperations {
   mkdir(path: string, recursive: boolean): Promise<void>;
   move(from: string, to: string): Promise<void>;
   copy(from: string, to: string): Promise<void>;
-  /** Removes a file or an empty folder. */
+  /** Removes a file, a folder whose listing is empty, or a link (never what
+   *  it leads to). */
   remove(path: string): Promise<void>;
+  /** Makes a symbolic link at `path`; rejects with `EEXIST` over an item. */
+  link?(path: string, target: string): Promise<void>;
   /** Opens the regular file at `path` to hold it (see RealFileHold); null
    *  when it is not one or cannot be opened. */
   hold?(path: string): Promise<RealFileHold | null>;

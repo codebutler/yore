@@ -11,6 +11,7 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
@@ -172,7 +173,7 @@ async function buildBody(
     overlayOffset: -2,
     badge: 9,
     accent: 0.85,
-    isAlias: entry.type === "alias" || entry.type === "shortcut",
+    isAlias: isAliasEntry(entry),
     isShared: entry.type === "folder" && typeof entry.path === "string" && isSharedPath(entry.path),
   });
   // A plain file upgrades to its plugin/libmagic-detected icon; an alias

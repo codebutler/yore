@@ -13,18 +13,20 @@ import {
   mkdir,
   readdir,
   readFile,
+  readlink,
   realpath,
   rename,
   rm,
   rmdir,
   stat,
+  symlink,
   unlink,
   writeFile,
   constants,
 } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
@@ -32,6 +34,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../real-files.ts";
+import { YoreError } from "../../std/errors.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 
 // macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
@@ -57,6 +60,18 @@ function code(error: unknown): unknown {
 }
 
 let sequence = 0;
+
+/** What `path` is, and the link it is reached by when it is one. */
+async function statOf(path: string): Promise<RealStat> {
+  const own = await lstat(path);
+  if (!own.isSymbolicLink()) return realStat(own);
+  const { device, inode, createdAt } = realStat(own);
+  const target = resolve(dirname(path), await readlink(path));
+  return {
+    ...realStat(await stat(path)),
+    link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
+  };
+}
 
 /** What watching a folder hands back (node:fs's FSWatcher is one). */
 export interface FolderWatcher {
@@ -124,6 +139,14 @@ export interface BunRealFileOptions {
   readonly inodePathNeedsHold?: boolean;
 }
 
+/** Refuses what has no contents to read to the end: a device, a pipe or a
+ *  socket, where a read has no end (`/dev/zero`) or waits for ever. */
+async function requireContents(path: string): Promise<void> {
+  const info = await stat(path);
+  if (!info.isFile() && !info.isDirectory())
+    throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
+}
+
 export function bunRealFileOperations(
   inodePath: (device: number, inode: number) => Promise<string | null>,
   options: BunRealFileOptions = {},
@@ -158,7 +181,7 @@ export function bunRealFileOperations(
     ...(attributes ? { attributes } : {}),
     async stat(path) {
       try {
-        return realStat(await stat(path));
+        return await statOf(path);
       } catch (error) {
         if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return null;
         throw error;
@@ -169,10 +192,11 @@ export function bunRealFileOperations(
       const items = await Promise.all(
         names.map(async (name) => {
           try {
-            return { name, stat: realStat(await stat(join(path, name))) };
+            return { name, stat: await statOf(join(path, name)) };
           } catch (error) {
-            // Gone between readdir and stat, or a dangling link.
-            if (code(error) === "ENOENT") return null;
+            // Gone between readdir and stat, or a link that leads nowhere
+            // or round to itself.
+            if (code(error) === "ENOENT" || code(error) === "ELOOP") return null;
             throw error;
           }
         }),
@@ -180,9 +204,11 @@ export function bunRealFileOperations(
       return items.filter((item) => item !== null);
     },
     async read(path) {
+      await requireContents(path);
       return new Uint8Array(await readFile(path));
     },
     async readRange(path, at, count) {
+      await requireContents(path);
       const file = await open(path, "r");
       try {
         const bytes = new Uint8Array(count);
@@ -270,10 +296,24 @@ export function bunRealFileOperations(
     async copy(from, to) {
       await copyFile(from, to);
     },
+    async link(path, target) {
+      await symlink(target, path);
+    },
     async remove(path) {
-      const info = await stat(path);
-      if (info.isDirectory()) await rmdir(path);
-      else await unlink(path);
+      const info = await lstat(path);
+      if (info.isDirectory()) {
+        // Links that lead nowhere are in no listing, so all that is left of a
+        // folder that was emptied by one goes with it.
+        const left = await Promise.all(
+          (await readdir(path)).map(async (name) => {
+            const item = join(path, name);
+            const found = await statOf(item).catch(() => null);
+            return found === null && (await lstat(item)).isSymbolicLink() ? item : null;
+          }),
+        );
+        if (left.every((item) => item !== null)) for (const item of left) await unlink(item);
+        await rmdir(path);
+      } else await unlink(path);
     },
     async hold(path): Promise<RealFileHold | null> {
       const info = await stat(path).catch(() => null);

@@ -1,3 +1,4 @@
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { builtinPosition, parseBuiltinPositions } from "./builtin-positions.ts";
 import { shownEntries } from "../../sdk/system/files/hidden.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
@@ -314,7 +315,7 @@ function createDesktop(services: DesktopBackgroundServices) {
       name: nameOf(entry),
       glyph,
       entry, // renderer upgrades generic file glyphs via libmagic detection
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isAlias: isAliasEntry(entry),
       isShared: entry.type === "folder" && isSharedPath(entry.path),
       isBuiltin: false,
       savedPos: entry.x != null && entry.y != null ? { x: entry.x, y: entry.y } : null,

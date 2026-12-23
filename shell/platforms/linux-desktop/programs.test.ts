@@ -175,4 +175,14 @@ test("a launcher stands for an installed program, and a stranger's for nothing",
   expect(launcherAt(join(desktop, "top.desktop"), [data])?.appId).toBe("top");
   expect(launcherAt(join(desktop, "evil.desktop"), [data])).toBeNull();
   expect(launcherAt(join(desktop, "gone.desktop"), [data])).toBeNull();
+  const link = (url: string) => {
+    writeFileSync(
+      join(desktop, "web.desktop"),
+      `[Desktop Entry]\nType=Link\nName=Web\nURL=${url}\n`,
+    );
+    return launcherAt(join(desktop, "web.desktop"), [data]);
+  };
+  expect(link("https://example.com")).toEqual({ label: "Web", url: "https://example.com" });
+  expect(link("file:///etc/passwd")).toBeNull();
+  expect(link("/etc/passwd")).toBeNull();
 });

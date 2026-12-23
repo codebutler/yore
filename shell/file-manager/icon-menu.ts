@@ -1,3 +1,4 @@
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import {
   duplicateFile,
   renameFile,
@@ -229,7 +230,7 @@ const PINNABLE_TYPES = new Set([
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/launcher.
 function pinTargetFor(entry: IconEntry) {
-  if (entry.type === "alias") return entry.target || entry.path;
+  if (entry.type !== "shortcut" && isAliasEntry(entry)) return entry.target || entry.path;
   return entry.path;
 }
 

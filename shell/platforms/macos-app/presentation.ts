@@ -75,7 +75,10 @@ export interface StandaloneRoot {
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
   /** Where the named folders are, and the Trash's own operations. */
-  readonly files?: Pick<RealFileSystemOptions, "folders" | "trash" | "launcher" | "neighbors">;
+  readonly files?: Pick<
+    RealFileSystemOptions,
+    "folders" | "trash" | "launcher" | "shortcut" | "neighbors"
+  >;
   /** Whether the app's windows are hidden, where the root says. */
   readonly visibility?: PackagedSessionOptions["visibility"];
   /** Runs while a session does (a second launch's hand-off, a signal that

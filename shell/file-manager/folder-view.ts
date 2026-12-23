@@ -1,3 +1,4 @@
+import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { effect, untrack } from "../../sdk/std/signal.ts";
 import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
@@ -291,10 +292,10 @@ export function applySyncGlyph(glyph: GlyphSpec | null, state: PathSyncState): G
   return glyph;
 }
 
-function kindLabel(entry: { type: string }) {
-  if (entry.type === "folder") return "Folder";
-  if (entry.type === "alias") return "Alias";
+function kindLabel(entry: { type: string; target?: unknown }) {
   if (entry.type === "shortcut") return "Shortcut";
+  if (isAliasEntry(entry)) return "Alias";
+  if (entry.type === "folder") return "Folder";
   return entry.type || "File";
 }
 
@@ -701,7 +702,7 @@ export function createFolderView(opts: {
         selectable: isGridEntrySelectable(entry),
         dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
         title: (entry.label || entry.name) as string,
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isAlias: isAliasEntry(entry),
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         glyph: undefined as GlyphSpec | null | undefined,
         glyphRequested: false,
@@ -1191,7 +1192,7 @@ export function createFolderView(opts: {
       overlayOffset: -2,
       inside: 18,
       badge: 9,
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isAlias: isAliasEntry(entry),
       isShared: entry.type === "folder" && isSharedPath(entry.path),
       isSyncing: isActivelySyncing(syncStatus),
     });

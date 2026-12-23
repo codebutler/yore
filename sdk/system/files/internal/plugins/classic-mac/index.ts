@@ -260,9 +260,12 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
   // 2. A raw MacBinary container (e.g. on a read-only mount where ingest
   //    folding never ran).
   if (name.endsWith(".bin")) {
+    // The header first: most `.bin` files are not one, and some are huge.
+    const head = await io.readHead(entry.path, 128);
+    if (!head) return null;
+    if (entry.size !== undefined && !parseMacBinary(head, entry.size)) return null;
     const blob = await io.readBlob(entry.path);
     if (!blob) return null;
-    const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
     const header = parseMacBinary(head, blob.size);
     if (!header) return null; // not MacBinary — libmagic's turn
     const fields: Record<string, string> = {

@@ -314,7 +314,7 @@ test("mutations made through the backend notify its watchers", async () => {
   expect(events.some((e) => e.path.endsWith("c.txt"))).toBe(false);
 });
 
-test("history, sessions, aliases, mounts and the Trash are not this backend's", async () => {
+test("history, sessions, mounts and the Trash are not this backend's", async () => {
   const path = `${home}/Documents/a.txt`;
   const id = (await fs.writeText(path, "a")).id ?? "";
   for (const call of [
@@ -331,7 +331,6 @@ test("history, sessions, aliases, mounts and the Trash are not this backend's", 
     () => fs.listSessionsById(id),
     () => fs.beginSession(path),
     () => fs.beginSessionById(id),
-    () => fs.mkAlias(`${home}/Documents/al`, path),
     () => fs.emptyTrash(),
     () => fs.restoreFromTrash(`${home}/.Trash/a.txt`),
     // No file panels bound: nothing to hand the item to.
@@ -1867,4 +1866,71 @@ test("a host that cannot restore or empty the Trash says so", async () => {
     "isn't available",
   );
   expect((await failure(() => fs.emptyTrash()))?.message).toContain("isn't available");
+});
+
+test("telling a file's type reads its first bytes, not the file", async () => {
+  await mkdir(home, { recursive: true });
+  const path = join(home, "disk.img");
+  await fs.write(path, { type: "file", body: "header and the rest" });
+  const whole: string[] = [];
+  const base = testOps(root, home);
+  const files = createRealFileSystem({
+    ops: {
+      ...base,
+      read: (each) => {
+        whole.push(each);
+        return base.read(each);
+      },
+    },
+    appDataRoot: appData,
+  });
+  const source = await files.openReadSource(path);
+  if (source instanceof Blob) throw new Error("the whole file was read");
+  expect(source.size).toBe(19);
+  expect(new TextDecoder().decode(await source.read(0, 6))).toBe("header");
+  await source.close();
+  expect(whole).toEqual([]);
+});
+
+test("a folder of devices can be looked at", async () => {
+  const entry = await fs.stat("/dev/zero");
+  expect(entry?.type).toBe("file");
+  expect(entry?.body).toBeUndefined();
+});
+
+test("an alias is a symbolic link, listed as what it leads to", async () => {
+  const docs = join(home, "Documents");
+  const link = join(home, "Papers");
+  await fs.writeText(join(docs, "a.txt"), "a");
+  const made = await fs.mkAlias(link, docs, { icon: { base: "px-star" }, ordinal: 3 });
+  expect(made).toMatchObject({ type: "folder", name: "Papers", target: docs });
+  expect(await realpath(link)).toBe(docs);
+  await fs.patch(link, { x: 10, y: 20 });
+  // What is kept of the link is the link's own.
+  expect(await fs.stat(link)).toMatchObject({ x: 10, ordinal: 3, icon: { base: "px-star" } });
+  expect((await fs.stat(docs))?.x).toBeUndefined();
+  expect((await fs.resolveAlias(link))?.path).toBe(docs);
+  expect((await failure(() => fs.mkAlias(link, docs)))?.code).toBe("EEXIST");
+  expect((await failure(() => fs.mkAlias(`${home}/none`, `${home}/gone`)))?.code).toBe("ENOENT");
+  await fs.move(link, join(home, "Files"));
+  expect((await fs.stat(join(home, "Files")))?.x).toBe(10);
+});
+
+test("deleting or copying a folder never goes through the links in it", async () => {
+  const docs = join(home, "Documents");
+  await fs.writeText(join(docs, "keep.txt"), "keep");
+  const folder = join(home, "Folder");
+  await fs.mkdir(folder);
+  await fs.mkAlias(join(folder, "docs"), docs);
+  await fs.mkAlias(join(folder, "round"), folder);
+  const id = (await fs.stat(join(docs, "keep.txt")))?.id ?? "";
+  await fs.mkAlias(join(folder, "keep"), join(docs, "keep.txt"));
+  await fs.copy(folder, join(home, "Copy"));
+  expect((await fs.stat(join(home, "Copy/docs")))?.target).toBe(docs);
+  await fs.remove(join(folder, "keep"));
+  await fs.remove(folder);
+  await fs.remove(join(home, "Copy"));
+  // The document its link led to is still known by its id.
+  expect(await fs.pathFor(id)).toBe(join(docs, "keep.txt"));
+  expect(await readdir(docs)).toEqual(["keep.txt"]);
 });

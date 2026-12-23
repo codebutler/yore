@@ -22,6 +22,7 @@ import { basename, join } from "node:path";
 import {
   launchCommands,
   parseDesktopEntry,
+  parseDesktopLink,
   shownIn,
   type DesktopEntry,
   type LaunchTarget,
@@ -94,7 +95,7 @@ export function readDesktopEntries(roots: readonly string[], locale = ""): Deskt
       seen.add(id);
       try {
         const entry = parseDesktopEntry(id, readFileSync(path, "utf8"), locale);
-        if (entry) entries.push(entry);
+        if (entry) entries.push({ ...entry, file: path });
       } catch (error) {
         console.warn(`[linux-desktop] ${path} could not be read:`, error);
       }
@@ -129,9 +130,10 @@ function dictionaryOf(entry: DesktopEntry): Pick<AppManifest, "verbs" | "events"
   }
 }
 
-/** The program a `.desktop` file on the desktop or in a folder starts: a link
- *  to an installed one, or a copy of it. One that names no installed program
- *  is a file like any other: a file that came from anywhere may run anything. */
+/** What a `.desktop` file on the desktop or in a folder opens: a web address, or
+ *  a program (a link to an installed one, or a copy of it). One that names no
+ *  installed program is a file like any other: a file that came from anywhere
+ *  may run anything. */
 export function launcherAt(path: string, dataFolders: readonly string[], locale = "") {
   if (!path.endsWith(".desktop")) return null;
   try {
@@ -143,6 +145,11 @@ export function launcherAt(path: string, dataFolders: readonly string[], locale 
       .find((folder) => real.startsWith(folder));
     let id = installed ? real.slice(installed.length, -".desktop".length).replaceAll("/", "-") : "";
     const text = readFileSync(real, "utf8");
+    const link = parseDesktopLink(text, locale);
+    if (link) {
+      const { name, ...rest } = link;
+      return { label: name, ...rest };
+    }
     if (!installed) {
       const name = basename(real);
       const same = dataFolders
@@ -386,6 +393,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       label: entry.name,
       kind: "app",
       category: programCategory(entry),
+      ...(entry.file ? { installedPath: entry.file } : {}),
       icon: entry.extra["X-Yore-Icon"] ?? "px-app",
       ...(entry.comment ? { description: entry.comment } : {}),
       keywords: [...entry.keywords],

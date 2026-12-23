@@ -3,7 +3,7 @@
 // No inode database, no version ledger: a path is a real absolute path, and
 // every operation goes through the platform's RealFileOperations
 // (sdk/platform/real-files.ts). What a Mac file cannot carry — versions,
-// sessions, aliases, Yore-only folders — rejects with ENOTSUP. Removable
+// sessions, Yore-only folders — rejects with ENOTSUP. Removable
 // volumes (an installed disc at /Discs/<Volume>) mount over it through
 // removable-mounts.ts, the VFS's mount()/unmount() contract.
 //
@@ -63,18 +63,24 @@ export interface RealFileSystemOptions {
   /** Putting back and emptying what is in the Trash, where the host can
    *  (macOS leaves both to Finder). */
   readonly trash?: RealTrash;
-  /** The program the file at `path` stands for, where the host has files that
-   *  do (Linux's `.desktop` files): it opens that, and wears its icon. */
+  /** The program or web address the file at `path` stands for, where the host
+   *  has files that do (Linux's `.desktop` files): it opens that, and wears its
+   *  icon. */
   readonly launcher?: (path: string) => RealLauncher | null;
+  /** The file such a host keeps a web address in, from its name. */
+  readonly shortcut?: (
+    name: string,
+    url: string,
+    icon: string | null,
+  ) => { readonly name: string; readonly text: string };
   /** The folder the neighbors' shared folders are mounted at, while it is. */
   readonly neighbors?: () => string | null;
 }
 
-export interface RealLauncher {
-  readonly appId: string;
+export type RealLauncher = {
   readonly label: string;
   readonly icon?: string;
-}
+} & ({ readonly appId: string } | { readonly url: string });
 
 /** A host's Trash, beside `FilePanelHost.trash`, which moves items to it. */
 export interface RealTrash {
@@ -140,7 +146,18 @@ const STORED_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
   },
   x: (value) => typeof value === "number" && Number.isFinite(value),
   y: (value) => typeof value === "number" && Number.isFinite(value),
+  // Its place along Quick Launch.
+  ordinal: (value) => typeof value === "number" && Number.isFinite(value),
 };
+
+/** The item itself where `stat` was reached by a link: the link. What Yore
+ *  keeps about a link is the link's, not its target's. */
+function own(stat: RealStat): RealStat {
+  if (!stat.link) return stat;
+  const { device, inode, createdAt } = stat.link;
+  const base = { kind: "file" as const, size: 0, modifiedAt: 0, device, inode };
+  return createdAt === undefined ? base : { ...base, createdAt };
+}
 
 /**
  * Fields that vouch for a file's content: an installed disc's receipt (its
@@ -628,6 +645,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  attribute where the volume keeps them, else in its record. None when it
    *  has none or they cannot be read. */
   async function storedFields(path: string, stat: RealStat): Promise<Record<string, unknown>> {
+    // A link takes no attribute: asking for one asks its target.
+    if (stat.link) return allowedFields({ ...recordOf(path, own(stat))?.fields });
     if (attributes && useAttributes(stat.device)) {
       try {
         const bytes = await attributes.get(path, STORED_FIELDS);
@@ -656,8 +675,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     for (const [key, value] of fields)
       if (value === null || value === undefined) next.delete(key);
       else next.set(key, value);
-    const record = recordOf(path, stat);
-    if (attributes && useAttributes(stat.device)) {
+    const itself = own(stat);
+    const record = recordOf(path, itself);
+    if (attributes && !stat.link && useAttributes(stat.device)) {
       try {
         if (next.size)
           await attributes.set(
@@ -676,7 +696,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     store.put(
       recordFor(
         path,
-        stat,
+        itself,
         record?.id ?? null,
         next.size ? Object.fromEntries(next) : null,
         record?.receipt ?? null,
@@ -863,22 +883,30 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
-    const stored = { ...(await storedFields(path, stat)), ...receiptFields(path, stat) };
+    const { link } = stat;
+    const stored = {
+      ...(await storedFields(path, stat)),
+      ...receiptFields(path, stat),
+      // What a link leads to: a Yore alias has its target in the same field.
+      ...(link ? { target: link.target } : {}),
+    };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
-    const launcher = options.launcher?.(path);
+    const launcher = options.launcher?.(link?.target ?? path);
     if (launcher)
       return {
+        // An icon given to this one is worn before the program's.
+        ...(launcher.icon ? { icon: { base: launcher.icon } } : {}),
         ...stored,
         id,
-        type: "app",
-        launchable: true,
+        ...("url" in launcher
+          ? { type: "shortcut", target: launcher.url }
+          : { type: "app", launchable: true, appId: launcher.appId }),
         name,
         path,
         parent: dirname(path),
-        appId: launcher.appId,
-        label: launcher.label,
-        ...(launcher.icon ? { icon: { base: launcher.icon } } : {}),
+        // A link with a name of its own goes by it.
+        label: link && name !== basename(link.target) ? name : launcher.label,
         size: stat.size,
         modifiedAt: stat.modifiedAt,
         writable,
@@ -1113,7 +1141,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const named = isTextMime(mime);
     if (!named && mime !== "application/octet-stream") return entry;
     if (typeof entry.size === "number" && entry.size > TEXT_BODY_MAX) return entry;
-    const bytes = await ops.read(entry.path);
+    let bytes: Uint8Array;
+    try {
+      bytes = await ops.read(entry.path);
+    } catch (error) {
+      // A device or a pipe has no text, and is there all the same.
+      if (errorCode(error) === "ENOTSUP") return entry;
+      throw error;
+    }
     if (!named && bytes.includes(0)) return entry;
     try {
       return { ...entry, body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
@@ -1153,6 +1188,21 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     path = normalize(path);
     const bytes = await ops.read(path);
     return new Blob([bytes.slice()], { type: mimeForName(basename(path)) });
+  }
+
+  /** The file to be read a part at a time: a type is told from its first
+   *  bytes, whatever its size. */
+  async function openReadSource(path: string) {
+    path = normalize(path);
+    const readRange = ops.readRange?.bind(ops);
+    if (!readRange) return readBlob(path);
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    return {
+      size: info.size,
+      read: (at: number, count: number) => readRange(path, at, count),
+      close: () => Promise.resolve(),
+    };
   }
 
   async function readText(path: string): Promise<string> {
@@ -1204,7 +1254,45 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function write(path: string, record: WriteRecord, _opts?: WriteOptions) {
     path = normalize(path);
     if (record.type === "folder") return mkdir(path);
+    if (record.type === "shortcut") return writeShortcut(path, record);
     return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path)));
+  }
+
+  /** Writes the file this host keeps a web address in, named as it names one. */
+  async function writeShortcut(path: string, record: WriteRecord): Promise<FileEntry> {
+    const { target, icon } = record as { target?: unknown; icon?: unknown };
+    if (!options.shortcut) throw unsupported("A web shortcut");
+    if (typeof target !== "string" || !target)
+      throw new YoreError(`EINVAL: ${path} has no address`, "EINVAL");
+    const base = typeof icon === "object" && icon !== null && "base" in icon ? icon.base : icon;
+    const file = options.shortcut(
+      basename(path),
+      target,
+      typeof base === "string" && GLYPH.test(base) ? base : null,
+    );
+    return writeBytes(join(dirname(path), file.name), new TextEncoder().encode(file.text));
+  }
+
+  /** A link to `target`, with the Yore-only fields `extra` carries. */
+  async function mkAlias(path: string, target: string, extra?: object): Promise<FileEntry> {
+    path = normalize(path);
+    target = normalize(target);
+    if (!ops.link) throw unsupported("Links");
+    if (!target.startsWith("/") || !(await ops.stat(target))) throw notFound(target);
+    await ops.link(path, target);
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    if (extra) await storeFields(path, info, { ...extra });
+    notify(path);
+    return entryFor(path, info);
+  }
+
+  /** What `path` is, or what it leads to when it is a link. */
+  async function resolveAlias(path: string): Promise<FileEntry | null> {
+    path = normalize(path);
+    const info = await ops.stat(path);
+    const real = info?.link ? await ops.realPath?.(path).catch(() => null) : null;
+    return stat(real ?? path);
   }
 
   /** Refuses new content for a file that is not as its writer knew it. */
@@ -1368,21 +1456,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const replaced = await ops.stat(to);
     await ops.move(from, to);
     // What the move replaced is gone (a case-only rename replaces nothing).
-    if (replaced && !(replaced.device === info.device && replaced.inode === info.inode))
-      forget(to, replaced);
+    const [before, now] = [replaced && own(replaced), own(info)];
+    if (before && !(before.device === now.device && before.inode === now.inode)) forget(to, before);
     records.movePaths(from, to);
     unclaimed.delete(from);
     unclaimed.delete(to);
     const moved = await ops.stat(to);
     if (!moved) throw notFound(to);
-    notifyMove(from, to, idFor(moved, to), moved);
+    if (moved.link) {
+      // The document it leads to has not moved.
+      vacate(from);
+      notify(from, { kind: "remove" });
+      notify(to);
+    } else notifyMove(from, to, idFor(moved, to), moved);
     return entryFor(to, moved);
   }
 
   async function copyInto(from: string, to: string): Promise<void> {
     const info = await ops.stat(from);
     if (!info) throw notFound(from);
-    if (info.kind === "directory") {
+    // A link is copied as one: what it leads to may be anything, itself included.
+    if (info.link && ops.link) await ops.link(to, info.link.target);
+    else if (info.kind === "directory") {
       await ops.mkdir(to, false);
       for (const item of await ops.list(from))
         await copyInto(join(from, item.name), join(to, item.name));
@@ -1408,6 +1503,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   async function removeTree(path: string, info: RealStat): Promise<void> {
+    // A link goes by itself; what it leads to is not in this folder.
+    if (info.link) {
+      await ops.remove(path);
+      forget(path, own(info));
+      return;
+    }
     if (info.kind === "directory")
       for (const item of await ops.list(path)) await removeTree(join(path, item.name), item.stat);
     await ops.remove(path);
@@ -1418,6 +1519,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     path = normalize(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
+    if (info.link) {
+      await removeTree(path, info);
+      vacate(path);
+      notify(path, { kind: "remove" });
+      return;
+    }
     const id = idFor(info, path);
     await removeTree(path, info);
     retire(id);
@@ -1477,6 +1584,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const trashed = await panels.trash(path);
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
+    if (info.link) {
+      vacate(path);
+      notify(path, { kind: "remove" });
+      return trashed;
+    }
     unclaimed.delete(path);
     dropUrl(id);
     seen.delete(id);
@@ -1560,7 +1672,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     readBlob,
     ...(ops.readRange ? { readRange: ops.readRange.bind(ops) } : {}),
     ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
-    openReadSource: readBlob,
+    openReadSource,
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
@@ -1617,9 +1729,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     remove: (path: string) => inOrder(order, [normalize(path)], () => remove(path)),
     copy: (from: string, to: string) =>
       inOrder(order, [normalize(from), normalize(to)], () => copy(from, to)),
-    mkAlias: () => Promise.reject(unsupported("Aliases")),
-    // A real file is never a Yore alias: resolving one is the file itself.
-    resolveAlias: (path: string) => stat(path),
+    mkAlias: (path: string, target: string, extra?: object) =>
+      inOrder(order, [normalize(path)], () => mkAlias(path, target, extra)),
+    resolveAlias,
     moveToTrash: (path: string) => inOrder(order, [normalize(path)], () => moveToTrash(path)),
     restoreFromTrash: (path: string) =>
       inOrder(order, [normalize(path)], () => restoreFromTrash(normalize(path))),

@@ -27,6 +27,7 @@ import {
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { readBlob, resolveAlias } from "../../files.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
 
@@ -42,6 +43,8 @@ export interface ThumbnailEntry {
 /** Larger files keep their glyph: decoding them for an icon costs too much. */
 export const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 export const MAX_PDF_BYTES = 60 * 1024 * 1024;
+/** Where a movie would be read whole into memory; elsewhere its size is free. */
+export const MAX_READ_MOVIE_BYTES = 100 * 1024 * 1024;
 const TEXT_BYTES = 4096;
 const TEXT_LINES = 48;
 const MAX_RUNNING = 2;
@@ -74,10 +77,30 @@ export function openingLines(text: string): string[] {
   return text.slice(0, TEXT_BYTES).split(/\r?\n/).slice(0, TEXT_LINES);
 }
 
+/** The file's first `count` bytes as text; the rest is not read. */
+async function openingText(path: string, count: number): Promise<string> {
+  const source = await openReadSource(path);
+  if (source instanceof Blob) return source.slice(0, count).text();
+  try {
+    return new TextDecoder().decode(await source.read(0, Math.min(count, source.size)));
+  } finally {
+    await source.close();
+  }
+}
+
+/** A movie's bytes: a host that has them without reading the file gives them
+ *  whatever their size. */
+async function movieSource(path: string): Promise<ThumbnailSource | null> {
+  const source = await openReadSource(path);
+  if (source instanceof Blob) return { kind: "video", bytes: source };
+  await source.close();
+  if (source.size > MAX_READ_MOVIE_BYTES) return null;
+  return { kind: "video", bytes: await readBlob(path) };
+}
+
 async function textOf(entry: ThumbnailEntry, path: string): Promise<string | null> {
-  const blob = await readBlob(path);
-  const text = await blob.slice(0, entry.type === "page" ? undefined : TEXT_BYTES).text();
-  if (entry.type !== "page") return text;
+  if (entry.type !== "page") return openingText(path, TEXT_BYTES);
+  const text = await (await readBlob(path)).text();
   const [{ safeRichTextDocumentPreview }, { richTextDocumentPolicy }] = await Promise.all([
     import("../../../gui/rich-text-preview.ts"),
     import("../../../gui/rich-text-codec.ts"),
@@ -121,7 +144,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
     case "image":
       return imageSource(size, path);
     case "movie":
-      return { kind: "video", bytes: await readBlob(path) };
+      return movieSource(path);
     case "page":
     case "note":
     case "txt":
@@ -136,7 +159,7 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
         case "image":
           return imageSource(size, path);
         case "video":
-          return { kind: "video", bytes: await readBlob(path) };
+          return movieSource(path);
         case "pdf":
           return size > MAX_PDF_BYTES ? null : pdfPage(path, px);
         case "text": {

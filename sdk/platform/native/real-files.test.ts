@@ -241,3 +241,11 @@ test("a hold is the opener's descriptor, and a FIFO is never held", async () => 
   const refusing = bunRealFileOperations(macInodePath, { openHeld: () => Promise.resolve(null) });
   expect(await refusing.hold?.(join(root, "b.txt"))).toBeNull();
 });
+
+test("a device or a pipe is there, and is never read", async () => {
+  const zero = "/dev/zero";
+  expect((await ops().stat(zero))?.kind).toBe("file");
+  const said = (error: unknown) => String(error);
+  expect(await ops().read(zero).catch(said)).toContain("not a file");
+  expect(await ops().readRange?.(zero, 0, 16).catch(said)).toContain("not a file");
+});

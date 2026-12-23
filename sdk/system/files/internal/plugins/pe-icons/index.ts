@@ -33,6 +33,7 @@ interface VfsEntryish {
   path?: string | null;
   name?: string;
   origName?: string;
+  size?: number;
 }
 
 function entryName(entry: VfsEntryish): string {
@@ -57,6 +58,10 @@ async function iconGlyph(
   return url ? { fileImg: url } : null;
 }
 
+/** A program is read whole for its icon; one larger (an installer that holds
+ *  what it installs) keeps its glyph. */
+const MAX_PROGRAM_BYTES = 100 * 1024 * 1024;
+
 /** Provider hook for type-detect.js's chain. */
 export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   const name = entryName(entry);
@@ -71,7 +76,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
     return { mime: "image/vnd.microsoft.icon", kind: "image", description: "Windows icon", icon };
   }
 
-  if (/\.(exe|dll|scr)$/.test(name)) {
+  if (/\.(exe|dll|scr)$/.test(name) && (entry.size ?? 0) <= MAX_PROGRAM_BYTES) {
     const blob = await io.readBlob(entry.path);
     if (!blob) return null;
     const bytes = new Uint8Array(await blob.arrayBuffer());

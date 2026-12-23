@@ -341,10 +341,10 @@ export class MarkdownView extends Widget {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Column
+   * import "gui/toolkit" for Box
    * import "gui/content" for MarkdownView
    * var page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")
-   * var pane = Column.new(page.pictureBar(), page)
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
    * ```
    */
   pictureBar(): Notice {
@@ -362,10 +362,10 @@ export class MarkdownView extends Widget {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Column
+   * import "gui/toolkit" for Box
    * import "gui/content" for MarkdownView
    * var page = MarkdownView.new()
-   * var pane = Column.new(page.pictureBar(), page)
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
    * page.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")
    * ```
    */

@@ -602,7 +602,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const last = kept.get(id)?.stat();
     if (last?.links !== 0) return ended.get(id) ?? null;
     const known = records.byId(id) ?? inodeOfId(id);
-    return known && known.inode !== last.inode ? null : last.changedAt;
+    if (!known) return last.changedAt;
+    // (Moved to another disk it may have the same number there.)
+    const born = known.createdAt ?? null;
+    const same =
+      known.inode === last.inode &&
+      (born === null || last.createdAt === undefined
+        ? known.device === last.device
+        : sameMoment(born, last.createdAt));
+    return same ? last.changedAt : null;
   }
 
   /** `id` names nothing any more. */

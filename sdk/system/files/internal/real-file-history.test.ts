@@ -2,6 +2,7 @@
 // has: what is kept, whose it is, what another program does to it, and that a
 // save is a save whatever becomes of its history.
 
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import {
   appendFile,
@@ -59,6 +60,8 @@ interface Program {
   readonly foreign?: (path: string) => boolean;
   /** Whether the volume says when a file was made. */
   readonly born?: boolean;
+  /** When the look after all files begins, and how long it reads. */
+  readonly sweep?: { readonly afterMs?: number; readonly lookMs?: number };
 }
 
 const GB = 1024 ** 3;
@@ -83,6 +86,11 @@ const made = new Map<number, number>();
 /** The folders the program listed. */
 const listed: string[] = [];
 
+/** What the program read of files, by path. */
+const reads = new Map<string, { starts: number; wholes: number }>();
+/** That the look after all files is done. */
+let swept: Promise<unknown> = Promise.resolve();
+
 /** The inodes the program opened to hold them. */
 const opened = new Set<number>();
 
@@ -101,7 +109,10 @@ function start({
   held = onLinux,
   foreign,
   born = true,
+  sweep,
 }: Program = {}): void {
+  const sweeping = Promise.withResolvers<undefined>();
+  swept = sweeping.promise;
   const records = createSqliteRealFileRecords(join(root, "files.sqlite3"), bunSqliteFileHost);
   const release = bindRealFileVersions(
     createRealFileVersions({
@@ -110,8 +121,19 @@ function start({
       ...(cap === undefined ? {} : { cap }),
       ...(foreign ? { foreign } : {}),
       tell: (message) => told.push(message),
+      sweep: {
+        ...sweep,
+        done: () => {
+          sweeping.resolve(undefined);
+        },
+      },
     }),
   );
+  const count = (path: string, what: "starts" | "wholes") => {
+    const of = reads.get(path) ?? { starts: 0, wholes: 0 };
+    of[what]++;
+    reads.set(path, of);
+  };
   opened.clear();
   const operations = bunRealFileOperations(held ? findHeld : findInode, {
     attributes: bunRealFileAttributes(),
@@ -141,6 +163,14 @@ function start({
       list: (path) => {
         listed.push(path);
         return operations.list(path);
+      },
+      read: (path) => {
+        count(path, "wholes");
+        return operations.read(path);
+      },
+      readRange: (path, at, length) => {
+        count(path, "starts");
+        return operations.readRange?.(path, at, length) ?? Promise.reject(new Error("no ranges"));
       },
       homeDirectory: () => root,
       space: () => Promise.resolve({ free, total: 100 * GB }),
@@ -536,16 +566,24 @@ test("a file that is gone can be had again, with its versions", async () => {
 
 /** A program begins `days` later, and looks after the files (`sweep`). Yore
  *  ran on some days between, or not (`idle`). */
-async function later(days: number, held = false, idle = false): Promise<void> {
+async function later(
+  days: number,
+  held = false,
+  idle = false,
+  { lookMs }: { lookMs?: number } = {},
+): Promise<void> {
   const runs = idle ? 1 : Math.max(1, Math.min(days, 4));
   for (let run = runs; run > 0; run--) {
     setSystemTime(Date.now() + (run === runs ? days - runs + 1 : 1) * 24 * HOUR);
-    start({ held });
+    const last = run === 1;
+    start({
+      held,
+      ...(last ? { sweep: { afterMs: 50, ...(lookMs === undefined ? {} : { lookMs }) } } : {}),
+    });
     await historyUsage();
-    if (run > 1) await stop();
+    if (!last) await stop();
   }
-  await Bun.sleep(5200);
-  // (Its end waits for what it began.)
+  await swept;
   await restart({ held });
 }
 
@@ -752,6 +790,152 @@ test("any doubt whether a file is gone, and its month starts anew", async () => 
   await later(11);
   expect(await gone()).toEqual([]);
 }, 45_000);
+
+/** A program begins, and looks after the files at once. */
+async function look(lookMs = 60_000): Promise<void> {
+  start({ held: false, sweep: { afterMs: 0, lookMs } });
+  await fs.stat(docs);
+  await historyUsage();
+}
+
+/** Files that were deleted a month ago, beside others as large that begin the
+ *  same way. */
+async function manyAlike(deleted: number, others: number, size = 64 * 1024): Promise<string[]> {
+  const content = (name: string) => {
+    const bytes = new Uint8Array(size).fill(7);
+    bytes.set(new TextEncoder().encode(name), size - 100);
+    return bytes;
+  };
+  const names = Array.from({ length: deleted }, (_, i) => join(docs, `gone-${String(i)}.raw`));
+  for (const path of names) {
+    await fs.write(path, { type: "file", blob: new Blob([content(path)]) });
+    await fs.checkpoint(path);
+  }
+  await stop();
+  for (const path of names) await rm(path);
+  for (let i = 0; i < others; i++) {
+    const path = join(docs, `other-${String(i)}.raw`);
+    await writeFile(path, content(path));
+  }
+  start({ held: false });
+  expect(await gone()).toHaveLength(deleted);
+  await stop();
+  // On some days between Yore ran.
+  for (const days of [28, 1, 1]) {
+    setSystemTime(Date.now() + days * 24 * HOUR);
+    start({ held: false });
+    await historyUsage();
+    await stop();
+  }
+  setSystemTime(Date.now() + 24 * HOUR);
+  reads.clear();
+  return names;
+}
+
+test("each file is read once for all that are gone, and nobody waits for it", async () => {
+  await manyAlike(20, 400);
+  await look();
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const ended = { yes: false };
+  const end = swept.then(() => {
+    ended.yes = true;
+  });
+  const read = () => [...reads.values()].reduce((sum, { wholes }) => sum + wholes, 0);
+  while (read() < 20 && !ended.yes) await Bun.sleep(1);
+  await fs.checkpoint(path);
+  // The version was made in the middle of it.
+  expect(ended.yes).toBe(false);
+  expect(read()).toBeLessThan(400);
+  await end;
+  const others = [...reads].filter(([at]) => at.includes("other-"));
+  expect(others).toHaveLength(400);
+  expect(others.every(([, { starts, wholes }]) => starts === 1 && wholes === 1)).toBe(true);
+  expect(await gone()).toEqual([]);
+}, 60_000);
+
+test("a file that begins otherwise is not read to its end", async () => {
+  await manyAlike(2, 3);
+  for (let i = 0; i < 3; i++) {
+    const path = join(docs, `other-${String(i)}.raw`);
+    const bytes = await readFile(path);
+    bytes[0] = i;
+    await writeFile(path, bytes);
+  }
+  await look();
+  await swept;
+  const others = [...reads].filter(([at]) => at.includes("other-"));
+  expect(others.map(([, count]) => count)).toEqual(
+    Array.from({ length: 3 }, () => ({ starts: 1, wholes: 0 })),
+  );
+  expect(await gone()).toEqual([]);
+}, 30_000);
+
+test("the end of a program does not wait for that look, and keeps what was saved", async () => {
+  const names = await manyAlike(20, 400);
+  await look();
+  const path = join(docs, "a.txt");
+  await writeFile(path, "from elsewhere");
+  while (![...reads.values()].some(({ wholes }) => wholes > 0)) await Bun.sleep(1);
+  await fs.writeText(path, "one");
+  await stop();
+  // It read on for no more than the file it had begun.
+  const read = [...reads].filter(([at]) => at.includes("other-")).length;
+  expect(read).toBeLessThan(400);
+  await swept;
+  expect([...reads].filter(([at]) => at.includes("other-")).length).toBeLessThanOrEqual(read + 1);
+  start({ held: false });
+  expect(await gone()).toHaveLength(names.length);
+  expect(await kept(path)).toEqual(["from elsewhere"]);
+}, 60_000);
+
+test("a look that takes too long lets nothing go, and is tried on another day", async () => {
+  const [path] = await manyAlike(1, 2);
+  if (path === undefined) throw new Error("no file");
+  const since = await goneAt(path);
+  await look(-1);
+  await swept;
+  expect(await gone()).toEqual([path]);
+  // Not on this one again, though there is time now.
+  await stop();
+  await look();
+  await swept;
+  expect(await gone()).toEqual([path]);
+  await stop();
+  // Its month goes on.
+  expect(await goneAt(path)).toBe(since);
+  await later(3);
+  expect(await gone()).toEqual([]);
+}, 30_000);
+
+test("a link left where a file was says that it may have been moved", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  await rm(path);
+  await symlink(join(root, "Elsewhere/a.txt"), path);
+  await goneAt(path, Date.now());
+  await later(31);
+  expect(await gone()).toEqual([path]);
+}, 15_000);
+
+test("a day an older Yore did not note begins to count when a newer one runs", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  await rm(path);
+  await goneAt(path, Date.now());
+  const older = (statement: string) => {
+    const database = new Database(DATABASE());
+    database.run(statement);
+    database.close();
+  };
+  older("UPDATE files SET gone_day = NULL");
+  await later(31);
+  expect(await gone()).toEqual([]);
+}, 15_000);
 
 test("versions go to the file that was saved anew before any of them goes", async () => {
   const path = join(docs, "a.txt");

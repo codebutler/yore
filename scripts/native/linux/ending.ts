@@ -16,7 +16,6 @@ export const END_STATUS: Readonly<Record<DesktopEnd, number>> = {
  *  a session starts is told by a file: a status can be a fault's. */
 export const LOGIN_STATUS: Readonly<Record<GreeterEnd, number>> = {
   started: 0,
-  again: 75,
   text: 76,
   fault: 70,
 };

@@ -429,8 +429,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   after it was trusted is not asked about.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- The login screen does not turn idle screens off, offers no X11 session, and
-  starts again to change the keyboard's layout.
+- The login screen does not turn idle screens off and offers no X11 session.
 - Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
   pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

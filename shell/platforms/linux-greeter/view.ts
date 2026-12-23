@@ -126,27 +126,34 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       });
     const layouts = computed(() => {
       const all = choices.get().layouts;
-      const now = keyOf(keyboard);
+      const now = keyboard.get();
       // One the list does not name, as two layouts at once, is still in use.
-      return all.some((each) => keyOf(each) === now) || !keyboard.layout
+      return all.some((each) => keyOf(each) === keyOf(now)) || !now.layout
         ? all
-        : [
-            { ...keyboard, name: [keyboard.layout, keyboard.variant].filter(Boolean).join(" ") },
-            ...all,
-          ];
+        : [{ ...now, name: [now.layout, now.variant].filter(Boolean).join(" ") }, ...all];
     });
+    /** Told anew when a choice was turned down. */
+    const turnedDown = signal(0);
     const keyboards = chooser("Keyboard")
       .bindEntries(
         computed(() => layouts.get().map((each) => ({ value: keyOf(each), label: each.name }))),
       )
-      // With none set, it is xkb's own.
-      .value(keyOf(keyboard.layout ? keyboard : { layout: "us", variant: "" }))
+      .bindValue(
+        computed(() => {
+          turnedDown.get();
+          const now = keyboard.get();
+          // With none set, it is xkb's own.
+          return keyOf(now.layout ? now : { layout: "us", variant: "" });
+        }),
+      )
       .onChange((key) => {
         const chosen = layouts.get().find((each) => keyOf(each) === key);
         if (!chosen) return;
+        failed.set("");
         try {
           greeter.setKeyboard(chosen);
         } catch (error) {
+          turnedDown.set(turnedDown.get() + 1);
           tell(error);
         }
       });

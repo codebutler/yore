@@ -99,7 +99,7 @@ esac`,
   test("one that fails is tried once more, and then a login in text takes over", () => {
     for (const fault of ["exit 0", `${shown}; exit 0`, "exit 70", "exit 1", `${shown}; kill -9 $$`])
       expect(computer({ turns: [fault] }).login()).toEqual([screen, screen, "cancel", "text", 0]);
-    // To be started again, or text, are only said by one that was seen.
+    // That it is to be text is only said by one that was seen.
     for (const status of Object.values(LOGIN_STATUS))
       expect(computer({ turns: [`exit ${String(status)}`] }).login()).toEqual([
         screen,
@@ -149,30 +149,27 @@ esac`,
     expect(pc.login()).toEqual(["text", 0]);
   });
 
-  test("a keyboard that the login screen cannot do is not tried again", () => {
-    const again = `${shown}; printf 'xx\\n\\n' > "$2/keyboard"; exit ${String(LOGIN_STATUS.again)}`;
-    expect(computer({ turns: [again, "exit 70", `${starts}; exit 0`] }).login()).toEqual([
-      screen,
-      "screen --login xx/",
-      screen,
-      0,
-    ]);
+  test("the keyboard chosen last is taken over, and not again after a fault", () => {
+    const pc = computer({
+      turns: [
+        `[ ! -e "$2/keyboard" ] || exit 70; printf 'de\\nnodeadkeys\\n' > "$2/keyboard"; ${starts}`,
+        starts,
+      ],
+    });
+    expect(pc.login()).toEqual([screen, 0]);
+    expect(pc.login()).toEqual(["screen --login de/nodeadkeys", screen, 0]);
+  });
+
+  test("only a name is taken for a layout", () => {
+    const pc = computer({ turns: [`printf 'a;b\\n\\n' > "$2/keyboard"; ${starts}`, starts] });
+    expect(pc.login()).toEqual([screen, 0]);
+    expect(pc.login()).toEqual([screen, 0]);
   });
 
   test("the user can ask for the text login, for this time", () => {
     const pc = computer({ turns: [`${shown}; exit ${String(LOGIN_STATUS.text)}`] });
     expect(pc.login()).toEqual([screen, "text", 0]);
     expect(pc.login()).toEqual([screen, "text", 0]);
-  });
-
-  test("another keyboard starts it again, and only a name is taken for one", () => {
-    const again = `exit ${String(LOGIN_STATUS.again)}`;
-    const chosen = (lines: string) => `${shown}; printf '${lines}' > "$2/keyboard"; ${again}`;
-    expect(
-      computer({
-        turns: [chosen("de\\nnodeadkeys\\n"), chosen("fr\\n\\n"), chosen("a;b\\n\\n"), starts],
-      }).login(),
-    ).toEqual([screen, "screen --login de/nodeadkeys", "screen --login fr/", screen, 0]);
   });
 
   test("with no login screen, no tuigreet, or one that fails, there is still a login", () => {

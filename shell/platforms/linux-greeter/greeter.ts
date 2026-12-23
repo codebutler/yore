@@ -2,11 +2,11 @@
 // login itself (login.ts) it holds what there is to choose, remembers what was
 // chosen, and tells its script (scripts/native/linux/session/yore-greeter) how
 // it goes, by files in the folder it was given.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Greetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { ComputerAction } from "../../../sdk/platform/session.ts";
-import type { ReadSignal } from "../../../sdk/std/signal.ts";
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import { sessionStart, YORE, type LoginDesktop } from "./desktops.ts";
 import type { KeyboardLayout } from "../../../sdk/platform/input-devices.ts";
 import { createLogin, type Login } from "./login.ts";
@@ -14,9 +14,9 @@ import type { LoginUser } from "./users.ts";
 
 export type KeyboardChoice = Pick<KeyboardLayout, "layout" | "variant">;
 
-/** How it ends: the session starts, the screen starts again with another
- *  keyboard, the user wants to log in in text, or it cannot go on. */
-export type GreeterEnd = "started" | "again" | "text" | "fault";
+/** How it ends: the session starts, the user wants to log in in text, or it
+ *  cannot go on. */
+export type GreeterEnd = "started" | "text" | "fault";
 
 export interface GreeterChoices {
   /** Null until they are read; none where they cannot be listed. */
@@ -30,15 +30,16 @@ export interface GreeterChoices {
 export interface Greeter {
   readonly login: Login;
   readonly choices: ReadSignal<GreeterChoices>;
-  /** Who logged in last, or was typing when the keyboard changed. */
+  /** Who logged in last. */
   readonly lastUser: string | null;
   /** The keyboard in use. */
-  readonly keyboard: KeyboardChoice;
+  readonly keyboard: ReadSignal<KeyboardChoice>;
   readonly capsLock: ReadSignal<boolean>;
   /** The desktop `user` gets: the one they had last. */
   desktopOf(user: string): LoginDesktop;
   setDesktop(user: string, desktop: string): void;
-  /** Starts this screen again with another keyboard. */
+  /** Types by another layout from now on, here and in the session. Throws,
+   *  changing nothing, for one that there is not. */
   setKeyboard(keyboard: KeyboardChoice): void;
   act(action: ComputerAction): Promise<void>;
   /** Leaves for the login in text. */
@@ -82,6 +83,8 @@ export function createGreeter(options: {
   readonly memory: string;
   readonly choices: ReadSignal<GreeterChoices>;
   readonly keyboard: KeyboardChoice & { readonly model?: string; readonly options?: string };
+  /** Makes the keys type by it; it may throw. */
+  readonly typeBy: (keyboard: KeyboardChoice) => void;
   readonly capsLock: ReadSignal<boolean>;
   readonly act: (action: ComputerAction) => Promise<void>;
   readonly end: (how: GreeterEnd) => void;
@@ -116,17 +119,7 @@ export function createGreeter(options: {
    *  it may be a password typed in the wrong field. */
   const isKnown = (user: string) =>
     choices.get().users?.some((each) => each.name === user) ?? false;
-  /** Who was chosen before the keyboard was; for this start only. */
-  const handedOn = () => {
-    const file = join(run, "user");
-    try {
-      const user = readFileSync(file, "utf8");
-      rmSync(file);
-      return user;
-    } catch {
-      return null;
-    }
-  };
+  const keyboard = signal<KeyboardChoice>(options.keyboard);
   /** The desktops chosen here, by user. */
   const picked = new Map<string, string>();
   let ended = false;
@@ -169,25 +162,22 @@ export function createGreeter(options: {
   return {
     login,
     choices,
-    lastUser: handedOn() ?? remembered.user,
-    keyboard: options.keyboard,
+    lastUser: remembered.user,
+    keyboard,
     capsLock: options.capsLock,
     desktopOf,
     setDesktop(user, desktop) {
       picked.set(user, desktop);
       if (isKnown(user)) remember({ desktops: { ...remembered.desktops, [user]: desktop } });
     },
-    setKeyboard(keyboard) {
+    setKeyboard({ layout, variant }) {
       const { layouts } = choices.get();
-      const isListed = layouts.some(
-        (each) => each.layout === keyboard.layout && each.variant === keyboard.variant,
-      );
-      if (!isKeyboard(keyboard) || !isListed)
-        throw new Error(`This is no keyboard layout: ${keyboard.layout}`);
-      writeFileSync(join(run, "keyboard"), `${keyboard.layout}\n${keyboard.variant}\n`);
-      const { user } = login.state.get();
-      if (user !== null && isKnown(user)) writeFileSync(join(run, "user"), user);
-      end("again");
+      const isListed = layouts.some((each) => each.layout === layout && each.variant === variant);
+      if (!isKeyboard({ layout, variant }) || !isListed)
+        throw new Error(`This is no keyboard layout: ${layout}`);
+      options.typeBy({ layout, variant });
+      keyboard.set({ layout, variant });
+      writeFileSync(join(run, "keyboard"), `${layout}\n${variant}\n`);
     },
     act: (action) => options.act(action),
     leaveForText() {

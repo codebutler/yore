@@ -21,6 +21,7 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
@@ -53,8 +54,9 @@ export interface LinuxLoginOptions {
   /** The script's folder. */
   readonly run: string;
   readonly size: { readonly width: number; readonly height: number };
-  /** Null in a window of another session. */
+  /** Null in a window of another session, as is its keyboard. */
   readonly display: LinuxDisplay | null;
+  readonly keyboard: LinuxKeyboard | null;
 }
 
 const BEAT_MS = 2000;
@@ -71,7 +73,7 @@ const CAPS_LOCK = 0x2000;
 
 /** Runs the login screen; how it ended. */
 export async function runLinuxLogin(options: LinuxLoginOptions): Promise<GreeterEnd> {
-  const { platform, folders, run } = options;
+  const { platform, folders, run, keyboard } = options;
   const socket = process.env["GREETD_SOCK"];
   if (!socket) throw new Error("There is no greetd to log in with ($GREETD_SOCK)");
   // Before the display is taken: with none there is nothing to show.
@@ -181,6 +183,17 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             variant: key("XKB_DEFAULT_VARIANT"),
             model: key("XKB_DEFAULT_MODEL"),
             options: key("XKB_DEFAULT_OPTIONS"),
+          },
+          typeBy({ layout, variant }) {
+            // In another desktop's window the keyboard is that desktop's.
+            keyboard?.configure({
+              layouts: [{ layout, variant }],
+              active: 0,
+              model: key("XKB_DEFAULT_MODEL"),
+              options: key("XKB_DEFAULT_OPTIONS"),
+              delay: 400,
+              rate: 30,
+            });
           },
           capsLock,
           act: async (action) => {

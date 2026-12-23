@@ -65,6 +65,7 @@ test("one who was refused before a question can try again, however many there ar
           actions: [],
         }),
         keyboard: { layout: "", variant: "" },
+        typeBy() {},
         capsLock: signal(false),
         act: () => Promise.resolve(),
         end() {},

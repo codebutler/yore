@@ -31,6 +31,12 @@ export const bindings: readonly ServiceBinding[] = [
     setSharePaused: async (a, _c) => {
       await M.setSharePaused(a.id, a.paused);
     },
+    answer: async (a, c) => {
+      await M.answer(a.id, a.question, a.choice, { program: c.program });
+    },
+    moveShare: async (a, c) => {
+      await M.moveShare(a.id, a.folder, { program: c.program });
+    },
     setShareOfflineRelay: async (a, _c) => {
       await M.setShareOfflineRelay(a.id, a.enabled);
     },

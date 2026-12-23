@@ -3,6 +3,7 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { SyncQuestion } from "./SyncQuestion.ts";
 
 export const SyncShare = defineValue("SyncShare", {
   module: "system/sync",
@@ -18,6 +19,8 @@ export const SyncShare = defineValue("SyncShare", {
     isOwner: t.bool,
     role: t.string,
     offlineRelay: t.bool,
+    question: t.optional(t.value(SyncQuestion)),
+    problems: t.list(t.string),
   },
   fieldDocs: {
     id: "Its id (what `invite`, `leaveShare` and `setSharePaused` take).",
@@ -28,5 +31,7 @@ export const SyncShare = defineValue("SyncShare", {
     isOwner: "Whether this desktop started it.",
     role: 'Access role on this desktop: `"read-write"` or `"read-only"`.',
     offlineRelay: "Whether encrypted Blossom offline blob relay is enabled for this share.",
+    question: "What it waits for, or null while it goes on by itself.",
+    problems: "What is not in step, and why, a sentence each.",
   },
 });

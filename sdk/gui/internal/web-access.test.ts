@@ -132,7 +132,7 @@ test("a page that is shown while its program may not use the network leads nowhe
     '<a href="x">one</a><AREA\nhref="x"><svg><a xlink:href="x">two</a></svg>' +
     '<form action="x"></form><iframe srcdoc="<a href=x>"></iframe>' +
     '<meta http-equiv="refresh" content="0;x"><abbr>three</abbr>' +
-    '<math><mi href="x">four</mi></math><p><template ShadowRootMode="open"></template></p>';
+    '<math><mi href="x">four</mi></math><p><template ShadowRootMode="open"><template shadowroot=open></template></template></p>';
   const page = make(() => new WebView().sandbox({ sameOrigin: true }).document(html));
   recordingEnvironment().environment.mount(page);
   await answer("no");
@@ -140,7 +140,8 @@ test("a page that is shown while its program may not use the network leads nowhe
   // The desktop hears of these links.
   expect(sent()).toContain('<a href="x">one</a>');
   expect(sent()).toContain("form-action 'none'");
-  expect(sent()).not.toMatch(/shadowrootmode/i);
+  expect(sent()).not.toMatch(/shadowroot/i);
+  expect(shown(page).content.webHeld).toBe(true);
   expect(sent()).not.toMatch(/<(?:iframe|meta http-equiv="refresh)/);
   // Of these it does not.
   page.sandbox({ forms: true });

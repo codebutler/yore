@@ -199,7 +199,7 @@ export function heldContent(
   const html = changes.webDocument ?? ("webSandbox" in changes ? whole.webDocument : undefined);
   if (html !== undefined) {
     const page = pageBeforeAccess(access, html, whole.webSandbox);
-    held = { ...(held ?? changes), webDocument: page.html ?? undefined };
+    held = { ...(held ?? changes), webDocument: page.html ?? undefined, webHeld: true };
     waits ||= page.waits;
   }
   return { changes: held ?? changes, waits };

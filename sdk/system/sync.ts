@@ -31,8 +31,41 @@ import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { parseSyncJoinParams } from "./sync/invite.ts";
-import { getSyncStatus } from "./sync/internal/status.ts";
+import {
+  getSyncStatus,
+  statusProp,
+  type ShareStatusView,
+  type StopAnswer,
+} from "./sync/internal/status.ts";
+import {
+  LET_OUT_LABEL,
+  letOutWords,
+  listQuestion,
+  problemWords,
+  questionRules,
+  stopWords,
+} from "./sync/internal/stop-words.ts";
 import type { ShareRecord } from "./sync/internal/shares.ts";
+
+/** One thing the user can say to a `SyncQuestion`. */
+export interface SyncAnswer {
+  /** What `answer` takes. */
+  readonly id: string;
+  /** What a button for it says. */
+  readonly label: string;
+}
+
+/** What a share waits for the user to say before it goes on. */
+export interface SyncQuestion {
+  /** Which question it is: an answer is one to this and no other. */
+  readonly id: string;
+  /** What happened, and what did not happen because of it. */
+  readonly text: string;
+  /** What can be said to it, the harmless answer first. */
+  readonly answers: SyncAnswer[];
+  /** Whether the folder is not where it was: `moveShare` says where it is. */
+  readonly folderMissing: boolean;
+}
 
 /** A folder this desktop syncs. */
 export interface SyncShare {
@@ -52,6 +85,10 @@ export interface SyncShare {
   readonly role: string;
   /** Whether encrypted Blossom offline blob relay is enabled for this share. */
   readonly offlineRelay: boolean;
+  /** What it waits for, or null while it goes on by itself. */
+  readonly question: SyncQuestion | null;
+  /** What is not in step, and why, a sentence each. */
+  readonly problems: string[];
 }
 
 /** A folder offered by another desktop signed into the same Yore/Nostr account. */
@@ -108,7 +145,29 @@ async function loadSyncInternals() {
   return { sharesMod, keysMod };
 }
 
+function questionOf(view: ShareStatusView): SyncQuestion | null {
+  if (view.paused) return null;
+  const { stopped, letOut } = view;
+  if (stopped) {
+    const { text, choices } = stopWords(stopped, view.role);
+    return {
+      id: String(stopped.question),
+      text,
+      answers: choices.map(({ answer: id, label }) => ({ id, label })),
+      folderMissing: stopped.from === undefined && ["gone", "other", "empty"].includes(stopped.why),
+    };
+  }
+  if (!letOut) return null;
+  return {
+    id: listQuestion(letOut),
+    text: letOutWords(letOut),
+    answers: [{ id: "agree", label: LET_OUT_LABEL }],
+    folderMissing: false,
+  };
+}
+
 function share(rec: ShareRecord, me: string | undefined): SyncShare {
+  const view = statusProp.get().shares.find(({ id }) => id === rec.id);
   return {
     id: rec.id,
     name: rec.name,
@@ -118,6 +177,8 @@ function share(rec: ShareRecord, me: string | undefined): SyncShare {
     isOwner: !!me && rec.creatorPubkey === me,
     role: rec.role === "read-only" ? "read-only" : "read-write",
     offlineRelay: rec.offlineRelay === true,
+    question: view ? questionOf(view) : null,
+    problems: (view?.problems ?? []).map(problemWords),
   };
 }
 
@@ -230,6 +291,49 @@ export async function setSharePaused(id: string, paused: boolean): Promise<void>
   if (remote) return remote.setSharePaused(id, paused);
   const { sharesMod } = await loadSyncInternals();
   await sharesMod.setSharePaused(id, paused);
+}
+
+/**
+ * Says to the share `id` what the user answered to its `question`: the ids of the two.
+ *
+ * An answer to a question that is not asked any more does nothing. A program
+ * is asked once whether it may pair this desktop's folders with others.
+ */
+export async function answer(
+  id: string,
+  question: string,
+  choice: string,
+  options: SyncCaller = {},
+): Promise<void> {
+  await checkProgramMay(options.program, "sync");
+  const remote = syncWorkerTransport();
+  if (remote) return remote.answer(id, question, choice);
+  const engine = await import("./sync/internal/engine.ts");
+  const rules = questionRules(question);
+  if (rules) {
+    if (choice === "agree") await engine.agreeToList(id, rules);
+    return;
+  }
+  const known: readonly string[] = ["delete", "keep", "again"] satisfies StopAnswer[];
+  if (!known.includes(choice)) throw new Error(`Sync.answer: "${choice}" is no answer.`);
+  await engine.answerStop(id, Number(question), choice as StopAnswer);
+}
+
+/**
+ * Goes on with the share `id` in `folder`, where its folder was moved to.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function moveShare(
+  id: string,
+  folder: string,
+  options: SyncCaller = {},
+): Promise<void> {
+  await checkProgramMay(options.program, "sync");
+  const remote = syncWorkerTransport();
+  if (remote) return remote.moveShare(id, folder);
+  const { sharesMod } = await loadSyncInternals();
+  await sharesMod.moveShare(id, folder);
 }
 
 /** Enables or disables encrypted Blossom offline blob relay for the share `id`. */

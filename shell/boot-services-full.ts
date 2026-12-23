@@ -187,6 +187,14 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { setSharePaused } = await import("../sdk/system/sync.ts");
             return setSharePaused(id as string, paused as boolean);
           },
+          "sync.answer": async (id, question, choice) => {
+            const { answer } = await import("../sdk/system/sync.ts");
+            return answer(id as string, question as string, choice as string);
+          },
+          "sync.moveShare": async (id, folder) => {
+            const { moveShare } = await import("../sdk/system/sync.ts");
+            return moveShare(id as string, folder as string);
+          },
           "sync.setShareOfflineRelay": async (id, enabled) => {
             const { setShareOfflineRelay } = await import("../sdk/system/sync.ts");
             return setShareOfflineRelay(id as string, enabled as boolean);

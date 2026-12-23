@@ -1,12 +1,14 @@
 // Headless mutations for Sync settings, over the public Sync service.
 
 import {
+  answer,
   createShare,
   devices,
   invite,
   joinFromDevice,
   joinShare,
   leaveShare,
+  moveShare,
   setShareOfflineRelay,
   setSharePaused,
   shares,
@@ -73,6 +75,15 @@ export async function removeShare(id: string): Promise<void> {
 
 export async function pauseShare(id: string, paused: boolean): Promise<void> {
   return setSharePaused(id, paused);
+}
+
+/** Says what the user answered to what the share asks. */
+export async function answerShare(share: SyncShare, answerId: string): Promise<void> {
+  if (share.question) await answer(share.id, share.question.id, answerId);
+}
+
+export async function putShareIn(id: string, folder: string): Promise<void> {
+  return moveShare(id, folder);
 }
 
 export async function toggleOfflineRelay(id: string, enabled: boolean): Promise<void> {

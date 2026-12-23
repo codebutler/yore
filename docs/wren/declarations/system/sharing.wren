@@ -19,7 +19,7 @@ class Sharing {
   static shellServing as Bool // read-only
 
   // Whether `path` may never be shared (the Trash, the Desktop, the programs'
-  // data folders).
+  // data folders, the home folder that holds them).
   static isReserved(path as String) as Bool
 
   // This desktop's name as its neighbors see it.

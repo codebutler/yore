@@ -3,6 +3,7 @@
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { appDataFolder } from "../../files.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import {
   generateKeypair,
@@ -12,6 +13,7 @@ import {
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { defaultSyncRoot } from "./folders.ts";
+import { holdsProgramData } from "../../sharing/internal/reserved.ts";
 import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -56,6 +58,9 @@ export async function createShare(opts: {
   const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   if (!folderPolicyForPath(localRoot).sync) {
     throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
+  }
+  if (holdsProgramData(localRoot, { appDataFolder })) {
+    throw new YoreError(`${localRoot} holds every program's data and can't be synced.`, "EACCES");
   }
   await ensureLocalRoot(localRoot, name);
   const writePair = generateKeypair();

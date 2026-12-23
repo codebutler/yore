@@ -11,7 +11,7 @@ import { createMemoryByteTree, createMemoryMetaStore } from "./backends/memory-t
 import { createTreeUserFs, createTreeUserFsStorage } from "./backends/tree-user-fs.ts";
 import { createVfsInstance } from "./vfs-instance.ts";
 import { QUIET_MS } from "./versions-policy.ts";
-import { isReservedIn } from "../../sharing/internal/reserved.ts";
+import { holdsProgramData, isReservedIn } from "../../sharing/internal/reserved.ts";
 import { vfsAppDataFolder, vfsFolder } from "./vfs-folders.ts";
 
 describe("folder-wide policy for /Home/Library/linux", () => {
@@ -59,6 +59,21 @@ describe("folder-wide policy for /Home/Library/linux", () => {
         appDataFolder: vfsAppDataFolder,
       }),
     ).toBe(true);
+  });
+
+  test("a folder that holds every program's data is never given away", () => {
+    const folders = { folder: vfsFolder, appDataFolder: vfsAppDataFolder };
+    for (const path of ["/", "/Home", "/Home/", "/Home/Library"]) {
+      expect(holdsProgramData(path, folders), path).toBe(true);
+      expect(isReservedIn(path, folders), path).toBe(true);
+    }
+    for (const path of ["/Home/Documents", "/Home/Lib", "/Home/Library Books"]) {
+      expect(holdsProgramData(path, folders), path).toBe(false);
+      expect(isReservedIn(path, folders), path).toBe(false);
+    }
+    // One program's own folder holds only its own data, but is still never shared.
+    expect(holdsProgramData("/Home/Library/cards", folders)).toBe(false);
+    expect(isReservedIn("/Home/Library/cards", folders)).toBe(true);
   });
 
   test("supports explicit versioning opt-in for guest home or per-record override", () => {

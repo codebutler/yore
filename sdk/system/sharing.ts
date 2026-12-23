@@ -62,7 +62,7 @@ export interface SharingOptions {
   readonly program?: Program;
 }
 
-/** Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders). */
+/** Whether `path` may never be shared (the Trash, the Desktop, the programs' data folders, the home folder that holds them). */
 export function isReserved(path: string): boolean {
   return isReservedIn(path, { folder, appDataFolder });
 }

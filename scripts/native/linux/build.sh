@@ -12,7 +12,9 @@ here="$(cd "$(dirname "$0")/../../.." && pwd)"
 image=yore-linux-build:latest
 "$here/scripts/native/linux/base-image.sh"
 docker build -t "$image" -f "$here/scripts/native/linux/Containerfile" "$here/scripts/native/linux"
-docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e JOBS="${JOBS:-4}" -e JIT="${JIT:-0}" "$image" bash -euo pipefail -c '
+# Whose tree it is (make-package.sh).
+commit="$(git -C "$here" describe --always --dirty --exclude '*')"
+docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e COMMIT="$commit" -e JOBS="${JOBS:-4}" -e JIT="${JIT:-0}" "$image" bash -euo pipefail -c '
   export YORE_LINUX_BUN=/b/bun/bun
   [ -x "$YORE_LINUX_BUN" ] || { mkdir -p /b/bun; pacman -Sy --noconfirm bun >/dev/null; install -m 755 /usr/bin/bun "$YORE_LINUX_BUN"; }
   [ -f /b/skia-cache/skia/out/NativeLinux/libskia.a ] || scripts/native/linux/build-skia.sh
@@ -22,5 +24,6 @@ docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e JOBS="${JOB
   # A tree of its own first: an app that is no longer made leaves nothing behind.
   rm -rf /b/stage.new
   "$YORE_LINUX_BUN" scripts/native/package-linux-desktop.mjs --out /b/stage.new "${options[@]}"
-  rm -rf /b/stage
-  mv /b/stage.new /b/stage'
+  rm -rf /b/stage /b/stage.commit
+  mv /b/stage.new /b/stage
+  echo "$COMMIT" > /b/stage.commit'

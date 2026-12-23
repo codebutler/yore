@@ -1,0 +1,137 @@
+name: Linux packages
+
+# Builds Yore for Arch Linux ARM as pacman packages, and with `publish` signs
+# them and puts them in the repository pacman updates from:
+# https://yore.computer/packages/arch/aarch64/ (docs/linux-desktop.md,
+# "Updates").
+#
+# Manual only: what is published here is offered to every computer that has
+# the repository. The secrets are in the environment `linux-packages`, which
+# can ask its owner before each use, and are given only to the second job. That
+# one starts from a clean checkout and runs nothing that the build made.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Sign the packages and publish them (only from main)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Hours, the first time: it builds Skia and Bun. The heavy pool, with Docker
+    # (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          # The version counts the commits.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: scripts/native/linux/build.sh
+      - run: scripts/native/linux/make-package.sh "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/packages/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    environment: linux-packages
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: ${{ runner.temp }}/packages
+
+      - name: Build the container that has pacman's tools
+        run: |
+          scripts/native/linux/base-image.sh
+          docker build -t yore-linux-build:latest -f scripts/native/linux/Containerfile scripts/native/linux
+
+      - name: Fetch the database that is served now
+        id: served
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previous"
+          host=https://yore.computer/packages/arch/aarch64
+          # None (404) is a first release. Any other failure stops it here:
+          # without the old one, every package in it would be taken back.
+          status=$(curl -sS -o "$RUNNER_TEMP/previous/yore.db" -w '%{http_code}' "$host/yore.db")
+          case "$status" in
+            200)
+              for file in yore.db.sig yore.files yore.files.sig; do
+                curl -fsS -o "$RUNNER_TEMP/previous/$file" "$host/$file"
+              done
+              echo "previous=--previous /previous" >> "$GITHUB_OUTPUT" ;;
+            404)
+              rm "$RUNNER_TEMP/previous/yore.db"
+              echo "previous=" >> "$GITHUB_OUTPUT" ;;
+            *) echo "$host answers $status"; exit 1 ;;
+          esac
+
+      - name: Sign
+        env:
+          YORE_PACMAN_SIGNING_KEY: ${{ secrets.YORE_PACMAN_SIGNING_KEY }}
+          YORE_PACMAN_SIGNING_PASSPHRASE: ${{ secrets.YORE_PACMAN_SIGNING_PASSPHRASE }}
+          PREVIOUS: ${{ steps.served.outputs.previous }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/repository"
+          # $PREVIOUS is two words or none.
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e YORE_PACMAN_SIGNING_KEY -e YORE_PACMAN_SIGNING_PASSPHRASE \
+            -v "$PWD/scripts/native/linux/make-repository.sh":/make-repository.sh:ro \
+            -v "$RUNNER_TEMP/packages":/packages:ro -v "$RUNNER_TEMP/previous":/previous:ro \
+            -v "$RUNNER_TEMP/repository":/repository \
+            yore-linux-build:latest /make-repository.sh --packages /packages --out /repository $PREVIOUS
+
+      # The apt rclone is too old for R2 (501s), so install the upstream build.
+      - name: Install rclone (S3 → R2)
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload the packages, then the database that names them
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/repository"
+          host=https://yore.computer/packages/arch/aarch64
+          put() {
+            rclone copyto "$1" "r2:pc-packages/arch/aarch64/$1" \
+              --header-upload "Content-Type: application/octet-stream" \
+              --no-check-dest --s3-no-check-bucket --s3-chunk-size 64M -v
+          }
+          for file in *.pkg.tar.*; do
+            put "$file"
+            curl -fsI "$host/$file" | grep -i "^content-length: $(stat -c %s "$file")"
+          done
+          # pacman reads one right after the other: they change together.
+          for file in yore.files yore.files.sig yore.db yore.db.sig; do put "$file"; done
+          curl -fsS "$host/yore.db" | cmp - yore.db
+          ls -l | tee -a "$GITHUB_STEP_SUMMARY"

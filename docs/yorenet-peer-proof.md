@@ -65,6 +65,7 @@ YoreLink have no such question.
 
 A name that somebody gave themselves is shown in a question or a notice through
 `shownName` (`sdk/std/shown-name.ts`): one line, nothing unseen, not too long.
+What is stored or sent on keeps the name as it was written.
 
 What is open to everybody stays so: a shared folder can still be used by a computer
 that proved nothing.

@@ -27,10 +27,11 @@ export const WebView = defineClass("WebView", {
         { scripts: t.optional(t.bool), sameOrigin: t.optional(t.bool), forms: t.optional(t.bool) },
         "WebViewSandbox",
       ),
-      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
+      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.",
       {
         wren: { get: "return this.getSandbox()", set: "this.sandbox(value)" },
         reads: t.optional(t.value(WebViewSandbox)),
+        docs: "A page that runs scripts always has an origin of its own: it cannot\nread the desktop's storage or files, nor load the site's own scripts.",
       },
     ),
     bordered: prop(
@@ -92,13 +93,17 @@ export const WebView = defineClass("WebView", {
         ),
       },
       t.void,
-      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
-      { fluent: true, nowait: true },
+      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: "A page that runs scripts always has an origin of its own: it cannot\nread the desktop's storage or files, nor load the site's own scripts.",
+      },
     ),
     getSandbox: method(
       {},
       t.optional(t.value(WebViewSandbox)),
-      "What the page may do, or null where the view was never sandboxed (the desktop's own permissions).",
+      "What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms).",
     ),
     bordered: method(
       { value: t.optional(t.bool) },
@@ -122,7 +127,7 @@ export const WebView = defineClass("WebView", {
     Load: event({ e: t.value(WebViewLoadEvent) }, "The page finished loading."),
     Message: event(
       { e: t.value(WebViewMessageEvent) },
-      "A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.",
+      'A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.',
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

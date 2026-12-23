@@ -4,6 +4,7 @@
 import type { Canvas } from "../../../gui/toolkit.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import type { StartEngine } from "../../../platform/native/linux/engine/contract.ts";
+import { base64ToBytes, bytesToBase64 } from "../../../std/internal/base64.ts";
 import { bindEngineInput } from "../../internal/engine-input.ts";
 import { showEngine } from "../../internal/engine-view.ts";
 import type { FlashEngine, FlashLaunch, FlashSession } from "./engine.ts";
@@ -58,7 +59,7 @@ async function start(
       pixels: PIXELS,
       own(kind, bytes) {
         const { name, rest } = hearName(bytes);
-        if (kind === HEAR.keep) kept.keep(name, rest.toBase64());
+        if (kind === HEAR.keep) kept.keep(name, bytesToBase64(rest));
         else if (kind === HEAR.forget) kept.keep(name, null);
       },
     },
@@ -82,7 +83,7 @@ async function start(
   };
   try {
     for (const [name, value] of kept.entries)
-      if (isSharedObjectValue(value)) engine.say(SAY.kept, sayName(name), Uint8Array.fromBase64(value));
+      if (isSharedObjectValue(value)) engine.say(SAY.kept, sayName(name), base64ToBytes(value));
     load();
     await view.ready;
     signal.throwIfAborted();

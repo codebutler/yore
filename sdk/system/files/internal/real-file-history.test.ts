@@ -15,6 +15,7 @@ import {
   rm,
   stat,
   symlink,
+  truncate,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -79,6 +80,9 @@ async function findInode(device: number, inode: number): Promise<string | null> 
 /** When the disk says the files with these inodes were made. */
 const made = new Map<number, number>();
 
+/** The folders the program listed. */
+const listed: string[] = [];
+
 /** The inodes the program opened to hold them. */
 const opened = new Set<number>();
 
@@ -133,6 +137,10 @@ function start({
         if (!found || born) return found;
         const { createdAt: _none, ...rest } = found;
         return rest;
+      },
+      list: (path) => {
+        listed.push(path);
+        return operations.list(path);
       },
       homeDirectory: () => root,
       space: () => Promise.resolve({ free, total: 100 * GB }),
@@ -696,6 +704,32 @@ test("what is cleared is gone from the disk too: one file's, or all", async () =
   expect(await stored("bdghmnrtlc2")).toBe(false);
 });
 
+test("one version deleted is gone from the disk too", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "qzjxkvwpfy1");
+  const { vid = 0 } = (await fs.checkpoint(path)) ?? {};
+  await fs.writeText(path, "two");
+  await fs.checkpoint(path);
+  await fs.deleteVersionById(await idOf(path), vid);
+  expect(await kept(path)).toEqual(["two"]);
+  expect(await stored("qzjxkvwpfy1")).toBe(false);
+});
+
+test("many files that are gone are looked for together", async () => {
+  await restart({ held: true });
+  const names = Array.from({ length: 12 }, (_, i) => join(docs, `${String(i)}.txt`));
+  for (const path of names) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+  }
+  await stop();
+  for (const path of names) await rm(path);
+  start({ held: true });
+  listed.length = 0;
+  expect(await gone()).toHaveLength(names.length);
+  expect(listed.filter((path) => path === docs)).toHaveLength(1);
+});
+
 // ── Putting back ─────────────────────────────────────────────────────
 test("a version is put back once what is there is safe, or when told to all the same", async () => {
   const path = join(docs, "a.txt");
@@ -706,6 +740,21 @@ test("a version is put back once what is there is safe, or when told to all the 
   const id = await idOf(path);
   expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
   expect(await readFile(path, "utf8")).toBe("two");
+  await fs.restoreVersionById(id, vid, { anyway: true });
+  expect(await readFile(path, "utf8")).toBe("one");
+});
+
+test("a file that grew too large has the versions there are, and gets no more", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const { vid = 0 } = (await fs.checkpoint(path, { label: "Small" })) ?? {};
+  await truncate(path, 64 * 1024 * 1024);
+  const id = await idOf(path);
+  expect(await fs.listVersionsById(id)).toHaveLength(1);
+  expect(await versionsNotice(id)).toContain("as large as this");
+  expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
+  // What it holds now is not kept: that is asked.
+  expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
   await fs.restoreVersionById(id, vid, { anyway: true });
   expect(await readFile(path, "utf8")).toBe("one");
 });
@@ -789,6 +838,25 @@ test("an almost full disk gets no new versions, and that is said once", async ()
   await fs.checkpoint(path);
   expect(await kept(path)).toEqual(["two 1", "one"]);
   expect(await versionsNotice(await idOf(path))).toBeNull();
+});
+
+test("a disk at the limit is not said to be full again with every file", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  // (5 GB must be free.)
+  for (const [free, low, times] of [
+    [4.9, true, 1],
+    [5.1, true, 1],
+    [4.9, true, 1],
+    [6.3, false, 1],
+    [5.1, false, 1],
+    [4.9, true, 2],
+  ] as const) {
+    await restart({ free: free * GB });
+    await fs.listVersions(path);
+    const full = (await versionsNotice(await idOf(path))) !== null;
+    expect([free, full, told.length]).toEqual([free, low, times]);
+  }
 });
 
 // ── A save is a save ─────────────────────────────────────────────────

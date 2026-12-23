@@ -58,6 +58,7 @@ import {
   NOT_KEPT,
   realFileHistory,
   type FileMoment,
+  type FolderLists,
   type VersionedFiles,
   type Whereabouts,
 } from "./real-file-versions.ts";
@@ -1216,11 +1217,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // ── Versions ─────────────────────────────────────────────────────────
   /** Where a file with versions is. One whose path the host cannot find by
    *  its inode is looked for where it was and in the Trash. */
-  async function find({
-    id,
-    path,
-    device,
-  }: Parameters<VersionedFiles["find"]>[0]): Promise<Whereabouts> {
+  async function find(
+    { id, path, device }: Parameters<VersionedFiles["find"]>[0],
+    lists: FolderLists = new Map(),
+  ): Promise<Whereabouts> {
+    const listed = (folder: string) => {
+      let items = lists.get(folder);
+      if (!items) lists.set(folder, (items = ops.list(folder).catch(() => [])));
+      return items;
+    };
     const known = gone.has(id) ? null : (records.byId(id) ?? inodeOfId(id));
     const isIt = (stat: RealStat) =>
       known !== null &&
@@ -1243,7 +1248,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return { state: "gone" };
     if (known)
       for (const place of new Set([dirname(path), folder("trash")]))
-        for (const { name, stat } of await ops.list(place).catch(() => []))
+        for (const { name, stat } of await listed(place))
           if (isIt(stat)) return { state: "here", path: join(place, name) };
     return { state: "lost" };
   }
@@ -1286,13 +1291,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return past;
   }
 
-  /** The history, for whoever asks for the versions of the file `id`. */
-  async function historyOf(id: string) {
+  /** The history, for whoever asks for the versions of the file `id`: to
+   *  make one, or to use those there are, of a file that is too large now
+   *  too. */
+  async function historyOf(id: string, use: "make" | "read" = "read") {
     const past = historyHere();
     const path = await requirePath(id);
     const stat = await ops.stat(path);
-    if (!stat || !(await past.keeps(path, stat))) throw unsupported("Version history of this file");
-    return past;
+    if (stat && (await past.keeps(path, stat))) return past;
+    if (use === "read" && (await past.versions(id)).length) return past;
+    throw unsupported("Version history of this file");
   }
 
   async function idOf(path: string): Promise<string> {
@@ -1304,7 +1312,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** `run`, given the file `id` as it is between two saves. It only puts
    *  itself in line there, and the next save does not wait for its answer. */
   async function withMoment<T>(id: string, run: (file: FileMoment) => Promise<T>): Promise<T> {
-    const past = await historyOf(id);
+    const past = await historyOf(id, "make");
     const asked = await atIdPath(order, id, async (path) => {
       const stat = await ops.stat(path);
       if (!stat) throw notFound(path);
@@ -2240,18 +2248,26 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (!options.trash) throw unsupported("Emptying the Trash");
       const past = history();
       const files = new Map<string, string>();
+      const places = past ? [folder("trash"), ...((await options.trash.elsewhere?.()) ?? [])] : [];
       if (past)
-        for (const path of [folder("trash"), ...((await options.trash.elsewhere?.()) ?? [])]) {
+        for (const path of places) {
           const stat = await ops.stat(path).catch(() => null);
           if (stat) for await (const [at, id] of filesFrom(path, stat)) files.set(at, id);
         }
       try {
         await options.trash.empty();
       } finally {
+        // Usually nothing is left, and no file need be asked after.
+        let left = false;
+        for (const place of places)
+          left ||= await ops
+            .stat(place)
+            .then(async (stat) => stat !== null && (await ops.list(place)).length > 0)
+            .catch(() => true);
         const deleted: string[] = [];
         for (const [path, id] of files) {
           unclaimed.delete(path);
-          if (!(await ops.stat(path).catch(() => null))) deleted.push(id);
+          if (!left || !(await ops.stat(path).catch(() => true))) deleted.push(id);
         }
         if (deleted.length) past?.removed(deleted);
       }

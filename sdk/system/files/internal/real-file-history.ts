@@ -41,6 +41,7 @@ import type {
   FileContent,
   FileMoment,
   FileSave,
+  FolderLists,
   RealFileHistory,
   RealFileVersions,
   VersionedFiles,
@@ -99,6 +100,9 @@ const LEAST_FREE_PART = 0.05;
 /** … which on a large one is no more than this, and on a small one no less. */
 const LEAST_FREE_MOST = 10 * 1024 ** 3;
 const LEAST_FREE = 1024 ** 3;
+/** Versions are made again only with this much more, so that a disk at the
+ *  limit is not full again with the next file. */
+const FREE_AGAIN = 1.25;
 
 /** The space that must be free on a volume of `total` bytes. */
 export const leastFree = (total: number): number =>
@@ -133,6 +137,11 @@ const KEYS_NOTE = "keys";
 const HOME_VOLUME = 0;
 
 const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(stat.size)}`;
+
+const notKept = (stat: RealStat) =>
+  stat.size >= LARGEST
+    ? "No versions are kept of a file as large as this."
+    : "No versions are kept of this file.";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -300,7 +309,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const space = await filesOf()
       .space()
       .catch(() => null);
-    const now = space !== null && space.free < leastFree(space.total);
+    const was = low ?? (await store.run((tx) => tx.noted(LOW_NOTE)));
+    const now = space ? space.free < leastFree(space.total) * (was ? FREE_AGAIN : 1) : was;
     if (now !== low) {
       low = now;
       if (await store.run((tx) => tx.note(LOW_NOTE, now))) if (now) options.tell?.(LOW_SPACE);
@@ -478,8 +488,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   /** The volume a file is on, as the store names it. */
   const volumeOf = (stat: RealStat) => (stat.device === homeDevice ? HOME_VOLUME : stat.device);
 
-  const whereIs = (file: VersionedFile) =>
-    filesOf().find(file.device === HOME_VOLUME ? { ...file, device: homeDevice } : file);
+  const whereIs = (file: VersionedFile, lists?: FolderLists) =>
+    filesOf().find(file.device === HOME_VOLUME ? { ...file, device: homeDevice } : file, lists);
 
   async function findHome(): Promise<void> {
     const { ops } = filesOf();
@@ -641,14 +651,15 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       const at = Math.floor(Math.random() * (i + 1));
       [others[i], others[at]] = [others[at], others[i]] as [VersionedFile, VersionedFile];
     }
+    const lists: FolderLists = new Map();
     for (const file of [...found.files.filter(isOver), ...others].slice(0, SWEEP_FILES))
-      await askAfter(file, now);
+      await askAfter(file, now, lists);
   }
 
   /** Looks for a file the store knows. Of one that another program deleted for
    *  certain only what has a name stays, after a month. */
-  async function askAfter(file: VersionedFile, now: number): Promise<void> {
-    const at = await whereIs(file);
+  async function askAfter(file: VersionedFile, now: number, lists: FolderLists): Promise<void> {
+    const at = await whereIs(file, lists);
     if (at.state === "here") {
       if (at.path !== file.path || file.goneAt !== null)
         await store.run((tx) => {
@@ -755,6 +766,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     label: string | null,
   ): Promise<VersionListRow> {
     return closing(file, async () => {
+      if (!file.content && !(await keeps(file.path, file.stat)))
+        throw new YoreError(notKept(file.stat), "ENOTSUP");
       await adopt(file);
       const { answer: vid, kept } = await keep(file, async (tx) =>
         captureLive(tx, await liveOf(tx, file), reason, Date.now(), label),
@@ -856,11 +869,12 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         return row && listRow(row);
       }),
     delete: (id, vid) =>
-      asked(() =>
-        store.run(async (tx) => {
+      asked(async () => {
+        await store.run(async (tx) => {
           if ((await tx.getVersion(vid))?.recordId === id) await tx.deleteVersion(vid);
-        }),
-      ),
+        });
+        await store.giveBack();
+      }),
     clear: (id) =>
       asked(async () => {
         const ids = id === undefined ? await store.run((tx) => tx.filesWithHistory()) : [id];
@@ -885,10 +899,11 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       });
       const { bytes, namedBytes, records } = usageOf(sizes);
       const found: HistoryFile[] = [];
+      const lists: FolderLists = new Map();
       for (const { recordId, ...kept } of records) {
         const file = known.get(recordId);
         if (!file) continue;
-        const now = await whereIs(file);
+        const now = await whereIs(file, lists);
         found.push({
           id: recordId,
           path: now.state === "here" ? now.path : file.path,
@@ -971,6 +986,9 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     async notice(id) {
       if (failed !== null) return `No new versions are kept: ${failed}`;
       try {
+        const path = await filesOf().pathOf(id);
+        const stat = path === null ? null : await filesOf().ops.stat(path);
+        if (path !== null && stat && !(await keeps(path, stat))) return notKept(stat);
         if (await isLow()) return LOW_SPACE;
         const letGoAt = await store.run((tx) => tx.file(id)?.letGoAt ?? null);
         return letGoAt === null

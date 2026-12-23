@@ -75,15 +75,15 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── data ──
   async function refresh(): Promise<void> {
-    const [decisions] = await Promise.allSettled([
-      loadDecisions(),
+    // Each is shown as soon as it is there.
+    await Promise.allSettled([
+      loadDecisions().then((decisions) => {
+        perms.set(decisions.apps);
+        programs.set(decisions.programs);
+      }),
       profileTab.refresh(),
       historyTab.refresh(),
     ]);
-    if (decisions.status === "fulfilled") {
-      perms.set(decisions.value.apps);
-      programs.set(decisions.value.programs);
-    }
   }
 
   async function setPermission(key: string, value: string): Promise<void> {

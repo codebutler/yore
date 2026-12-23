@@ -13,6 +13,9 @@ import type {
 } from "./file-records.ts";
 import type { VersionedFile } from "./version-store.ts";
 
+/** The folders `find` listed already. */
+export type FolderLists = Map<string, ReturnType<RealFileOperations["list"]>>;
+
 /** What the history asks of the filesystem it is of. */
 export interface VersionedFiles {
   readonly ops: RealFileOperations;
@@ -21,8 +24,12 @@ export interface VersionedFiles {
   /** Where the file `id` is, or null when that is not known. */
   pathOf(id: string): Promise<string | null>;
   /** The same of a file the history knows, looking for it where it was, and
-   *  what became of it when it is not found. */
-  find(file: Pick<VersionedFile, "id" | "path" | "device">): Promise<Whereabouts>;
+   *  what became of it when it is not found. `lists`: for several one after
+   *  another, so that a folder is listed once for all of them. */
+  find(
+    file: Pick<VersionedFile, "id" | "path" | "device">,
+    lists?: FolderLists,
+  ): Promise<Whereabouts>;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;

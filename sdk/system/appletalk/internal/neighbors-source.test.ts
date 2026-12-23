@@ -378,6 +378,23 @@ describe("a guest session", () => {
     refuses((call) => (call.op === OP.volumeRename && ++renames === 2 ? AFP.accessDenied : null));
     expect(await code(replace(large))).toBe("EACCES");
     expect(renames).toBe(3);
+    // The connection is as good as gone while the two change places: the old one
+    // is left under a name that says what it is, and goes back at the next visit.
+    renames = 0;
+    refuses((call) => (call.op === OP.volumeRename && ++renames > 1 ? AFP.accessDenied : null));
+    expect(await code(replace(large))).toBe("EIO");
+    host.override = null;
+    expect(host.find(1, "Letter")).toBeNull();
+    expect(text("Letter (old copy)")).toBe("by its id");
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    notices.length = 0;
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
+    expect(text("Letter")).toBe("by its id");
+    expect(host.find(1, "Letter (old copy)")).toBeNull();
+    expect(notices.join()).toContain("“Letter” is as it was");
+    before.id = ((await fs.stat(`${at}/Letter`)) as { id: string }).id;
+    expect(names()).toEqual([]);
+
     // Less of it is there than was sent.
     refuses((call) => {
       if (call.op !== OP.forkClose) return null;

@@ -57,8 +57,9 @@ import {
   type PieceWriterAsk,
 } from "../../files/internal/piece-writer.ts";
 import {
-  passingName,
-  swapFiles,
+  namesBeside,
+  putBackNotice,
+  restoreThere,
   writeThere,
   type FilesThere,
   type OpenedFile,
@@ -296,6 +297,36 @@ function codeError(error: unknown, fallback = "EIO"): YoreError {
   }
   return new YoreError(error instanceof Error ? error.message : String(error), fallback);
 }
+
+/** A file there, or null when there is none of that name. */
+async function fileInfo(
+  session: AfpSession,
+  volume: number,
+  dir: number,
+  item: string,
+): Promise<AfpEntry | null> {
+  try {
+    const entry = await session.getInfo(volume, dir, item);
+    if (entry.dir) throw new YoreError(`${item} is a folder.`, "EISDIR");
+    return entry;
+  } catch (error) {
+    if (isStatus(error, AFP_ERR.objectNotFound)) return null;
+    throw error;
+  }
+}
+
+/** What is done with the files of one folder there, by name. */
+const itemsOf = (session: AfpSession, volume: number, dir: number) => ({
+  size: async (item: string) => (await fileInfo(session, volume, dir, item))?.dataLength ?? null,
+  remove: (item: string) => session.deleteItem(volume, dir, item),
+  rename: (from: string, to: string) => session.renameItem(volume, dir, from, to),
+});
+
+/** One disk of one Mac, from visit to visit: its address is another each time. */
+const volumeKey = (mac: Mac, volume: string) => `afp:${nameOf(mac)}:${volume}`;
+
+/** How many letters a name has at most on a classic Mac. */
+const MAC_NAME_MAX = 31;
 
 const tooLarge = () => new YoreError("A classic Mac file holds at most 2 GB.", "EFBIG");
 
@@ -881,7 +912,11 @@ export class AppleTalkNeighbors implements ClientRole {
     } catch (error) {
       dbg("mac", id, "root info failed", String(error));
     }
+    const back = await restoreThere(volumeKey(mac, volume), async (folder) =>
+      itemsOf(session, vol.id, (await this.#dir(session, mount, folder)).id),
+    );
     mac.mounts.set(volume, mount);
+    for (const name of back) this.#notice(putBackNotice(name));
     dbg(
       "mac",
       id,
@@ -1267,7 +1302,7 @@ export class AppleTalkNeighbors implements ClientRole {
     remote: string,
     { append, size, record }: PieceWriterAsk,
   ): Promise<PieceWriter> {
-    const { session, mount, rel } = this.#where(id, remote);
+    const { mac, session, mount, rel } = this.#where(id, remote);
     const volume = mount.vol.id;
     const name = this.#nameFor(leafOf(rel));
     const forks = record.forks as Record<string, unknown> | undefined;
@@ -1276,16 +1311,7 @@ export class AppleTalkNeighbors implements ClientRole {
     if ((size ?? 0) + (rsrc?.size ?? 0) > mount.vol.bytesFree)
       throw new YoreError(`There is not enough room on “${mount.segment}”.`, "ENOSPC");
     const dir = (await this.#dir(session, mount, parentOf(rel))).id;
-    const info = async (item: string): Promise<AfpEntry | null> => {
-      try {
-        const entry = await session.getInfo(volume, dir, item);
-        if (entry.dir) throw new YoreError(`${remote} is a folder.`, "EISDIR");
-        return entry;
-      } catch (error) {
-        if (isStatus(error, AFP_ERR.objectNotFound)) return null;
-        throw error;
-      }
-    };
+    const info = (item: string) => fileInfo(session, volume, dir, item);
     const open = (item: string, resource: boolean) =>
       this.#forkWriter(session, mount, dir, item, resource);
 
@@ -1318,16 +1344,11 @@ export class AppleTalkNeighbors implements ClientRole {
         throw new YoreError(`The resource fork of ${remote} did not arrive whole.`, "EIO");
     };
 
-    const calls = {
-      size: async (item: string) => (await info(item))?.dataLength ?? null,
-      remove: (item: string) => session.deleteItem(volume, dir, item),
-      rename: (from: string, to: string) => session.renameItem(volume, dir, from, to),
-    };
     const had = await info(name).catch((error: unknown) => {
       throw codeError(error);
     });
     const files: FilesThere = {
-      ...calls,
+      ...itemsOf(session, volume, dir),
       async open(item, how) {
         if (how === "there") return open(item, false);
         await session.createFile(volume, dir, item);
@@ -1361,12 +1382,6 @@ export class AppleTalkNeighbors implements ClientRole {
           ...(old ? { created: old.created } : {}),
         });
       },
-      async replace(made, item) {
-        await swapFiles(calls, made, item, passingName());
-        const now = await info(item);
-        if (now && had)
-          mount.renumbered.set(now.nodeId, mount.renumbered.get(had.nodeId) ?? had.nodeId);
-      },
     };
     /** What the Mac says of it, and nothing that was known of it before. */
     const told = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -1378,7 +1393,9 @@ export class AppleTalkNeighbors implements ClientRole {
         this.#invalidate(mount, rel);
       }
     };
-    const writer = await told(() => writeThere(files, name, passingName(), append));
+    const place = { volume: volumeKey(mac, mount.name), folder: parentOf(rel) };
+    const names = namesBeside(name, undefined, MAC_NAME_MAX);
+    const writer = await told(() => writeThere(files, name, append, names, place));
     return {
       get size() {
         return writer.size;
@@ -1388,6 +1405,10 @@ export class AppleTalkNeighbors implements ClientRole {
       finish: () =>
         told(async () => {
           await writer.finish();
+          // A new file in the old one's place is the same one here.
+          const now = had && (await info(name));
+          if (now && now.nodeId !== had.nodeId)
+            mount.renumbered.set(now.nodeId, mount.renumbered.get(had.nodeId) ?? had.nodeId);
           this.#invalidate(mount, rel);
           dbg("mac", id, "wrote", remote, writer.size, rsrc ? `rsrc ${String(rsrc.size)}` : "");
           const after = await this.stat(id, remote);

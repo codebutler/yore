@@ -43,6 +43,13 @@ then renamed over it. SMB2 can do that in one step. SMB1 and the classic Mac
 cannot rename onto a file that is there, so the old one steps aside first, and
 is put back if the new one does not make it.
 
+That leaves one bad moment. If the laptop's lid closes between the two renames,
+there is no file at the place at all, only the old one under another name. The
+first name was `~yore-1a2b3c4d.tmp`, which tells nobody anything, and looks like
+something to delete. It is "Letter (old copy).txt" now. Yore also notes what it
+is about to do, and at the next visit to that disk it puts the old file back if
+its place is still empty.
+
 The Mac had more to lose than bytes. A classic file has a resource fork, a type
 and creator, and a date, and other programs point to it by number. The old
 writer changed the file in place and kept all of that without trying. A new

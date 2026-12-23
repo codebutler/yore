@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { portFs, serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
 import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { ninePVfs, type NinePFiles } from "../../files/internal/ninep-vfs.ts";
 import { createVfsInstance } from "../../files/internal/vfs-instance.ts";
 import {
@@ -36,8 +37,10 @@ function makeGuestServer(): {
   fullAtClose: boolean;
   /** It takes no Unicode, as Windows 95 does. */
   oem: boolean;
+  /** How many renames it does before it refuses them. */
+  renames: number;
 } {
-  const guest = { full: false, fullAtClose: false, oem: false };
+  const guest = { full: false, fullAtClose: false, oem: false, renames: Infinity };
   let nextId = 1;
   const byId = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
   const byPath = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
@@ -153,7 +156,10 @@ function makeGuestServer(): {
     setEndOfFile: (h, s) => host.setEndOfFile(h, s),
     setMtime: (h, m) => host.setBasicInfo(h, m),
     setDeleteOnClose: (h, f) => host.setDeleteOnClose(h, f),
-    rename: (h, t, r) => host.rename(h, t, r),
+    rename: (h, t, r) =>
+      guest.renames-- > 0
+        ? host.rename(h, t, r)
+        : Promise.reject(new SmbStatusError(NTSTATUS.ACCESS_DENIED, "refused")),
     statHandle: (h) => host.statHandle(h),
     queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
     fsSpace: (_s, name) => host.fsSpace(name),
@@ -336,6 +342,7 @@ describe("Yore's files and a share, through the VFS", () => {
     await vfs.list("/Neighbors/WINXP");
     const share = "/Neighbors/WINXP/Public";
     return {
+      source,
       guest,
       vfs,
       share,
@@ -579,7 +586,8 @@ describe("Yore's files and a share, through the VFS", () => {
   );
 
   test("a file with a letter outside ASCII on Windows 95 is replaced under its own name", async () => {
-    const { guest, vfs, share, there, end } = await world(139, true);
+    const unbind = bindTestStorage(new Map());
+    const { guest, source, vfs, share, there, end } = await world(139, true);
     const code = (path: string) =>
       vfs.write(path, { type: "file", blob: new Blob(["newest"]) }).then(
         () => "",
@@ -602,8 +610,25 @@ describe("Yore's files and a share, through the VFS", () => {
       guest.full = true;
       expect(await code(`${share}/\u00e5.txt`)).toBe("ENOSPC");
       expect(there("\u00e5.txt")).toBe("newer");
+      guest.full = false;
+
+      // The connection is as good as gone while the two change places: the old
+      // one is left under a name that says what it is, until the next visit.
+      const notices: string[] = [];
+      source.onNotice((text) => notices.push(text));
+      guest.renames = 1;
+      expect(await code(`${share}/\u00e5.txt`)).toBe("EIO");
+      expect(there("\u00e5.txt")).toBeUndefined();
+      expect(there("\u00e5 (old copy).txt")).toBe("newer");
+      guest.renames = Infinity;
+      await source.unmountVolume("10.0.2.100", "Public");
+      expect(await source.mountVolume("10.0.2.100", "Public")).toEqual({ ok: true });
+      expect(there("\u00e5.txt")).toBe("newer");
+      expect(there("\u00e5 (old copy).txt")).toBeUndefined();
+      expect(notices.join()).toContain("“\u00e5.txt” is as it was");
       expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
     } finally {
+      unbind();
       await end();
     }
   });

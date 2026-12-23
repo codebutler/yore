@@ -1,12 +1,34 @@
 // Writing a file on another computer: what is there at every moment, and after
 // each thing that can fail.
 
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { passingName, swapFiles, writeThere, type FilesThere } from "./replace.ts";
+import {
+  namesBeside,
+  oldCopyName,
+  passingName,
+  restoreThere,
+  writeThere,
+  type FilesThere,
+} from "./replace.ts";
 
 const enc = new TextEncoder();
 const NEVER = /^$/;
+const place = { volume: "disk", folder: "" };
+const names = {
+  made: "new",
+  old: (count: number) => (count > 1 ? `aside${String(count)}` : "aside"),
+};
+const local = new Map<string, string>();
+let unbind = () => {};
+beforeEach(() => {
+  local.clear();
+  unbind = bindTestStorage(local);
+});
+afterEach(() => {
+  unbind();
+});
 
 /** A folder there. `fails` tells which calls do, by their words; with `lost`
  *  the work is done and only its answer does not come. */
@@ -34,7 +56,6 @@ function folder(start: Record<string, string>) {
   };
   const there: FilesThere = {
     ...calls,
-    replace: (made, path) => swapFiles(calls, made, path, "aside"),
     open: (path, how) =>
       act(`open ${path}`, () => {
         if (files.has(path) === (how === "new")) throw new Error(`${path} is not ${how}`);
@@ -56,7 +77,7 @@ function folder(start: Record<string, string>) {
 type World = ReturnType<typeof folder>;
 
 async function put({ there }: World, text: string, append = false): Promise<void> {
-  const writer = await writeThere(there, "a", "new", append);
+  const writer = await writeThere(there, "a", append, names, place);
   try {
     for (const some of text.match(/.{1,3}/g) ?? []) await writer.write(enc.encode(some));
     await writer.finish();
@@ -86,7 +107,7 @@ test("a new file, one that is replaced, one that is added to, an empty one", asy
 
 test("until the new file is whole, the old one is there", async () => {
   const world = folder({ a: "old" });
-  const writer = await writeThere(world.there, "a", "new", false);
+  const writer = await writeThere(world.there, "a", false, names, place);
   await writer.write(enc.encode("newer"));
   expect(world.left()).toEqual({ a: "old", new: "newer" });
   await writer.drop();
@@ -110,11 +131,126 @@ test("an old file that cannot be put back is named", async () => {
   const world = Object.assign(folder({ a: "old" }), { fails: /rename (new|aside)/ });
   expect(await failure(put(world, "newer"))).toContain("may be at aside now");
   expect(world.left()).toEqual({ aside: "old" });
+  // The next visit does it, and a later one has nothing to do.
+  world.fails = NEVER;
+  expect(await restoreThere("another disk", () => Promise.resolve(world.there))).toEqual([]);
+  expect(await restoreThere("disk", () => Promise.resolve(world.there))).toEqual(["a"]);
+  expect(world.left()).toEqual({ a: "old" });
+  expect(local.size).toBe(0);
+});
+
+test("one that has another name for the old file by now takes the next", async () => {
+  const world = Object.assign(folder({ a: "old", aside: "somebody's" }), { fails: /rename new/ });
+  expect(await failure(put(world, "newer"))).toContain("rename new");
+  expect(world.left()).toEqual({ a: "old", aside: "somebody's" });
+  world.fails = /remove aside2/;
+  await put(world, "newer");
+  expect(world.left()).toEqual({ a: "newer", aside: "somebody's", aside2: "old" });
+});
+
+test("wherever this computer goes away, the next visit puts it right", async () => {
+  // It goes away at the nth call: nothing after it is done, not even tidying.
+  let putBack = 0;
+  for (let gone = 0; ; gone++) {
+    const world = folder({ a: "old" });
+    let calls = 0;
+    const stops =
+      <A extends unknown[], T>(work: (...args: A) => Promise<T>) =>
+      (...args: A): Promise<T> =>
+        calls++ < gone ? work(...args) : new Promise<T>(() => {});
+    const there = world.there;
+    const until: FilesThere = {
+      size: stops((path: string) => there.size(path)),
+      remove: stops((path: string) => there.remove(path)),
+      rename: stops((from: string, to: string) => there.rename(from, to)),
+      open: stops(async (path: string, how: "there" | "new") => {
+        const file = await there.open(path, how);
+        return {
+          write: stops((at: number, bytes: Uint8Array) => file.write(at, bytes)),
+          close: stops(() => file.close()),
+        };
+      }),
+    };
+    // Its own names, as those under way are not touched while this one runs.
+    const own = { made: `new${String(gone)}`, old: names.old };
+    const work = (async () => {
+      const writer = await writeThere(until, "a", false, own, place);
+      await writer.write(enc.encode("newer"));
+      await writer.finish();
+      return "done";
+    })();
+    const ended = await Promise.race([
+      work,
+      new Promise<string>((resolve) => {
+        setTimeout(() => {
+          resolve("gone");
+        }, 5);
+      }),
+    ]);
+    if (ended === "done") {
+      expect(world.left()).toEqual({ a: "newer" });
+      expect(local.size).toBe(0);
+      expect(putBack).toBeGreaterThan(0);
+      return;
+    }
+    // A computer that starts again knows only what it noted.
+    const { restoreThere: after } = (await import(
+      `./replace.ts?start=${String(gone)}`
+    )) as typeof import("./replace.ts");
+    const back = await after("disk", () => Promise.resolve(there));
+    putBack += back.length;
+    const { a, aside, ...others } = world.left();
+    expect([gone, others]).toEqual([gone, {}]);
+    // Once the new one is there, the old one may be left, under its clear name.
+    expect(a === "old" ? aside : (aside ?? "old")).toBe(a === "old" ? undefined : "old");
+    expect(back.length === 0 || a === "old").toBe(true);
+    expect(["old", "newer"]).toContain(a ?? "");
+    expect(local.size).toBe(0);
+  }
+});
+
+test("a visit touches nothing that is being written, or is not what was noted", async () => {
+  const world = folder({ a: "old" });
+  const writer = await writeThere(world.there, "a", false, names, place);
+  await writer.write(enc.encode("newer"));
+  expect(await restoreThere("disk", () => Promise.resolve(world.there))).toEqual([]);
+  expect(world.left()).toEqual({ a: "old", new: "newer" });
+  await writer.finish();
+
+  const note = { volume: "disk", folder: "", path: "a", made: "gone", aside: "aside", size: 3 };
+  const visit = async (files: Record<string, string>, fails = NEVER) => {
+    local.set("yore.neighbors.replacing", JSON.stringify([note, "nonsense", { volume: "disk" }]));
+    const there = Object.assign(folder(files), { fails });
+    await restoreThere("disk", () => Promise.resolve(there.there));
+    return there.left();
+  };
+  // Somebody made another file of that name, or the name is another file's.
+  expect(await visit({ a: "theirs", aside: "old" })).toEqual({ a: "theirs", aside: "old" });
+  expect(await visit({ aside: "longer" })).toEqual({ aside: "longer" });
+  expect(local.size).toBe(0);
+  // What did not work is tried again.
+  expect(await visit({ aside: "old" }, /rename/)).toEqual({ aside: "old" });
+  expect(local.size).toBe(1);
+  local.set("yore.neighbors.replacing", "{");
+  expect(await restoreThere("disk", () => Promise.resolve(world.there))).toEqual([]);
+});
+
+test("the old file has a name that says what it is", () => {
+  expect(oldCopyName("Letter.txt")).toBe("Letter (old copy).txt");
+  expect(oldCopyName("Letter", 2)).toBe("Letter (old copy 2)");
+  expect(oldCopyName("Dr. Smith's Letter", 1, 31)).toBe("Dr. Smith's Letter (old copy)");
+  expect(oldCopyName(".profile")).toBe(".profile (old copy)");
+  const long = oldCopyName("A classic Mac's longest name.txt", 1, 31);
+  expect(long).toHaveLength(31);
+  expect(long).toEndWith(" (old copy).txt");
+  const beside = namesBeside("Letters\\To B.txt", "\\");
+  expect(beside.old(1)).toBe("Letters\\To B (old copy).txt");
+  expect(beside.made).toMatch(/^Letters\\~yore-[\da-f]{8}\.tmp$/);
 });
 
 test("a file that lacks some of what was sent takes no other's place", async () => {
   const world = folder({ a: "old" });
-  const writer = await writeThere(world.there, "a", "new", false);
+  const writer = await writeThere(world.there, "a", false, names, place);
   await writer.write(enc.encode("newer"));
   world.files.set("new", "new");
   expect(await failure(writer.finish())).toContain("Only 3 of 5 bytes");
@@ -124,7 +260,7 @@ test("a file that lacks some of what was sent takes no other's place", async () 
 
 test("what was added goes again when it cannot be finished", async () => {
   const world = folder({ a: "old" });
-  const writer = await writeThere(world.there, "a", "new", true);
+  const writer = await writeThere(world.there, "a", true, names, place);
   await writer.write(enc.encode(" and"));
   world.fails = /write a/;
   expect(await failure(writer.write(enc.encode(" more")))).not.toBe("");

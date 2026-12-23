@@ -7,12 +7,7 @@
 // timeout, pagination cap) and never logging credentials or hashes.
 
 import { YoreError } from "../../../std/errors.ts";
-import {
-  besidePath,
-  passingName,
-  swapFiles,
-  type OpenedFile,
-} from "../../neighbors/internal/replace.ts";
+import type { OpenedFile } from "../../neighbors/internal/replace.ts";
 import {
   concatBytes,
   encodeOem,
@@ -147,9 +142,12 @@ export interface SmbShareClient {
   ): Promise<OpenedFile>;
   mkdir(relPath: string): Promise<void>;
   rename(fromRel: string, toRel: string, replaceIfExists?: boolean): Promise<void>;
-  /** Puts the file `madeRel` at the place of the one at `relPath`, which is
-   *  there as it was when that fails. */
-  replace(madeRel: string, relPath: string): Promise<void>;
+  /** Whether `rename` can put a file at the place of another, in one step. SMB1
+   *  cannot. */
+  readonly oneStepReplace: boolean;
+  /** A rename that takes no other file's place, to a name whose letters are
+   *  plain or those of a name this server gave: it gets them as it gave them. */
+  renameBack(fromRel: string, toRel: string): Promise<void>;
   remove(relPath: string, isDir?: boolean): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -888,7 +886,8 @@ async function handshakeSmb2(
 
           rename,
 
-          replace: (madeRel, relPath) => rename(madeRel, relPath, true),
+          oneStepReplace: true,
+          renameBack: (fromRel, toRel) => rename(fromRel, toRel, false),
 
           async remove(relPath: string, isDir = false) {
             const { fileId } = await openPath(
@@ -1610,15 +1609,8 @@ async function handshakeSmb1(
             await rename(fromRel, toRel);
           },
 
-          // SMB1 has no rename that takes another file's place. The name is one
-          // that its listing gave, so it gets the same letters again.
-          replace: (madeRel, relPath) =>
-            swapFiles(
-              { size: async (path) => (await stat(path))?.size ?? null, remove, rename },
-              madeRel,
-              relPath,
-              besidePath(relPath, "\\", passingName()),
-            ),
+          oneStepReplace: false,
+          renameBack: rename,
 
           remove,
 

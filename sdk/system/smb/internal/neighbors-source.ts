@@ -18,8 +18,9 @@ import { contentBlob } from "../../files/internal/record-content.ts";
 import { contentOf } from "../../files/internal/written-content.ts";
 import { writeWhole, type PieceWriter } from "../../files/internal/piece-writer.ts";
 import {
-  besidePath,
-  passingName,
+  namesBeside,
+  putBackNotice,
+  restoreThere,
   writeThere,
   type FilesThere,
 } from "../../neighbors/internal/replace.ts";
@@ -111,6 +112,27 @@ const coded = <T>(work: Promise<T>): Promise<T> =>
       throw new YoreError(error.message, CODES[error.status] ?? "EIO");
     throw error;
   });
+
+/** What is done with the files of a share, by path; `seen` hears of each that
+ *  is looked at. */
+const filesOf = (
+  share: SmbShareClient,
+  mtimeMs?: number,
+  seen?: (path: string, stat: SmbFileStat | null) => void,
+): FilesThere => ({
+  async size(path) {
+    const stat = await share.stat(path);
+    seen?.(path, stat);
+    if (stat?.isDir) throw new YoreError(`${path} is a folder`, "EISDIR");
+    return stat?.size ?? null;
+  },
+  open: (path, how) => share.openWriter(path, how, { mtimeMs }),
+  remove: (path) => share.remove(path),
+  rename: (from, to) => share.renameBack(from, to),
+  ...(share.oneStepReplace
+    ? { replace: (made: string, path: string) => share.rename(made, path, true) }
+    : {}),
+});
 
 const HOST_TTL_MS = 120_000;
 const PROBE_TIMEOUT_MS = 1200;
@@ -459,8 +481,12 @@ export class SmbNeighbors implements NeighborSource {
 
     try {
       const share = await active.session.connectShare(volumeId, password);
+      const volume = this.#volumeKey(hostId, volumeId);
+      const back = await restoreThere(volume, () => Promise.resolve(filesOf(share)));
       active.mounted.set(volumeId, { share, readOnly: false });
       this.#emitChange(hostId);
+      for (const path of back)
+        for (const fn of this.#noticeListeners) fn(putBackNotice(path.replaceAll("\\", "/")));
       return { ok: true };
     } catch (err) {
       if (
@@ -485,6 +511,11 @@ export class SmbNeighbors implements NeighborSource {
     active.mounted.delete(volumeId);
     await m.share.disconnect().catch(() => {});
     this.#emitChange(hostId);
+  }
+
+  /** One disk there, also when its computer has another address the next time. */
+  #volumeKey(hostId: string, share: string): string {
+    return `smb:${(this.#hosts.get(hostId)?.name ?? hostId).toUpperCase()}:${share}`;
   }
 
   #resolveSharePath(
@@ -537,19 +568,13 @@ export class SmbNeighbors implements NeighborSource {
     const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
     const { modifiedAt } = record as { modifiedAt?: unknown };
     const mtimeMs = typeof modifiedAt === "number" ? modifiedAt : undefined;
+    const names = namesBeside(relPath, "\\");
     let there: SmbFileStat | null = null;
-    const files: FilesThere = {
-      async size(path) {
-        there = await share.stat(path);
-        if (there?.isDir) throw new YoreError(`${remote} is a folder`, "EISDIR");
-        return there?.size ?? null;
-      },
-      open: (path, how) => share.openWriter(path, how, { mtimeMs }),
-      remove: (path) => share.remove(path),
-      replace: (made, path) => share.replace(made, path),
-    };
-    const beside = besidePath(relPath, "\\", passingName());
-    const writer = await coded(writeThere(files, relPath, beside, append));
+    const files = filesOf(share, mtimeMs, (path, stat) => {
+      if (path === relPath || path === names.made) there = stat;
+    });
+    const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
+    const writer = await coded(writeThere(files, relPath, append, names, place));
     return {
       get size() {
         return writer.size;

@@ -56,6 +56,7 @@ import { busNotices } from "../linux-app/notices.ts";
 import { openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
+import { startRemoteDesktop } from "./remote-desktop.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -255,6 +256,8 @@ export async function runYoreNetDaemon(options: {
     push(() => {
       for (const stop of quiet) stop();
     });
+    const runtime = process.env["XDG_RUNTIME_DIR"];
+    if (runtime) push(await startRemoteDesktop({ runtime, bus }));
 
     push(startSyncService(bus));
     push(

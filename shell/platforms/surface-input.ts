@@ -22,6 +22,8 @@ import type { DesktopPointerSample, RawInputSample } from "../../sdk/platform/in
 import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
+  nativeMouseButton,
+  nativeMouseButtons,
 } from "../../sdk/platform/native/native-input-decoder.ts";
 import {
   isUnnamedKey,
@@ -136,9 +138,8 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
   );
 
   function mouse(kind: number, value: (index: number) => number) {
-    const button = value(4) === 3 ? 2 : value(4) === 2 ? 1 : 0;
-    const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-    if (kind === 2) buttons = (value(5) & 1) | ((value(5) & 2) << 1) | ((value(5) & 4) >> 1);
+    const { button, bit } = nativeMouseButton(value(4));
+    if (kind === 2) buttons = nativeMouseButtons(value(5));
     if (kind === 3) buttons |= bit;
     if (kind === 4) buttons &= ~bit;
     const at = { x: value(2), y: value(3) };

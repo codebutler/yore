@@ -6,6 +6,13 @@ import type {
   SkiaApi as CanvasKit,
   SkiaSurface as Surface,
 } from "../../../sdk/platform/renderer/skia-api.ts";
+import {
+  FULL_DAMAGE,
+  isEmpty,
+  NO_DAMAGE,
+  unionDamage,
+  type OutputDamage,
+} from "../../../sdk/platform/renderer/output-damage.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import type { CastPixels } from "../../../sdk/platform/native/linux/cast.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
@@ -21,9 +28,45 @@ export interface PixelOptions {
   readonly pointer: boolean;
 }
 
+/** A place in a picture, in its pixels. */
+export interface PicturePart {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What changed since the picture before, or all of it. */
+export interface PicturePatch {
+  /** The whole picture's size. */
+  readonly width: number;
+  readonly height: number;
+  readonly parts: readonly PicturePart[];
+  /** The parts' pixels (RGBA), one after another. */
+  readonly data: Uint8Array;
+}
+
+/** How large a picture of the desktop may be: a larger one is made smaller. */
+export interface PictureLimits {
+  readonly side: number;
+  readonly pixels: number;
+}
+
+/** A part of the desktop as someone keeps looking at it: only what changed is
+ *  read again. */
+export interface PictureTrack {
+  /** The next picture; null when there is none of the area now, and then the
+   *  one after it has all that this one lacked. Rejects as `still` does. */
+  next(area: () => DesktopRect | null): Promise<PicturePatch | null>;
+  stop(): void;
+}
+
 export interface ScreenPixels {
   /** One picture; null when what it is of is gone. */
   still(source: PictureSource, options: PixelOptions): Promise<CastPixels | null>;
+  /** `changed` is told once after each picture, when the desktop looks
+   *  different from it. */
+  track(limits: PictureLimits, changed: () => void): PictureTrack;
   /** The picture the next time the desktop draws, however long that is; the
    *  answer gives up on it. */
   next(
@@ -55,7 +98,7 @@ export function createScreenPixels(host: {
     watchRoot(id: WidgetId): () => void;
   };
   scale(): number;
-  onFrame(listener: (picture: Surface) => void): () => void;
+  onFrame(listener: (picture: Surface, changed: OutputDamage) => void): () => void;
   drawFrame(): void;
   pointer(): DrawnPointer | null;
 }): ScreenPixels {
@@ -148,27 +191,141 @@ export function createScreenPixels(host: {
     }
   }
 
+  /** Draws a frame, and answers with what `take` makes of it. */
+  const drawn = <T>(take: (picture: Surface) => T): Promise<T> =>
+    new Promise((resolve, reject) => {
+      const end = () => {
+        clearTimeout(limit);
+        stop();
+      };
+      const limit = setTimeout(() => {
+        end();
+        reject(new Error("The screens are off, or show another session"));
+      }, FRAME_WAIT_MS);
+      const stop = host.onFrame((picture) => {
+        end();
+        try {
+          resolve(take(picture));
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+      host.drawFrame();
+    });
+
+  /** The parts of `picture` that changed, those of `area` in it. */
+  function patch(
+    picture: Surface,
+    area: DesktopRect,
+    limits: PictureLimits,
+    changed: (place: string) => OutputDamage,
+  ): (PicturePatch & { readonly place: string }) | null {
+    const scale = host.scale();
+    const x = Math.max(0, Math.round(area.left * scale));
+    const y = Math.max(0, Math.round(area.top * scale));
+    const wide = Math.min(picture.width() - x, Math.round(area.width * scale));
+    const high = Math.min(picture.height() - y, Math.round(area.height * scale));
+    if (wide < 1 || high < 1) return null;
+    const shrunk = Math.min(
+      1,
+      limits.side / wide,
+      limits.side / high,
+      Math.sqrt(limits.pixels / (wide * high)),
+    );
+    const width = Math.max(1, Math.floor(wide * shrunk));
+    const height = Math.max(1, Math.floor(high * shrunk));
+    const place = [x, y, wide, high, width, height].join(" ");
+    const damage = changed(place);
+    const whole = { x: 0, y: 0, width, height };
+    // A smaller picture's pixel has something of those around it.
+    const edge = shrunk < 1 ? 2 : 0;
+    const parts =
+      damage.kind === "full"
+        ? [whole]
+        : damage.rects.flatMap((rect) => {
+            const left = Math.max(0, Math.floor((rect.left - x) * shrunk) - edge);
+            const top = Math.max(0, Math.floor((rect.top - y) * shrunk) - edge);
+            const right = Math.min(width, Math.ceil((rect.right - x) * shrunk) + edge);
+            const bottom = Math.min(height, Math.ceil((rect.bottom - y) * shrunk) + edge);
+            return right > left && bottom > top
+              ? [{ x: left, y: top, width: right - left, height: bottom - top }]
+              : [];
+          });
+    const data = new Uint8Array(
+      parts.reduce((sum, part) => sum + part.width * part.height * 4, 0),
+    );
+    const put = (from: Surface, left: number, top: number): boolean => {
+      let at = 0;
+      for (const part of parts) {
+        const pixels = read(from, left + part.x, top + part.y, part.width, part.height);
+        if (!pixels) return false;
+        data.set(pixels.data, at);
+        at += pixels.data.length;
+      }
+      return true;
+    };
+    if (shrunk === 1 || !parts.length)
+      return put(picture, x, y) ? { width, height, parts, data, place } : null;
+    const copy = offscreen(picture, width, height);
+    if (!copy) return null;
+    const all = picture.makeImageSnapshot();
+    try {
+      copy
+        .getCanvas()
+        .drawImageRectOptions(
+          all,
+          kit.LTRBRect(x, y, x + wide, y + high),
+          kit.LTRBRect(0, 0, width, height),
+          kit.FilterMode.Linear,
+          kit.MipmapMode.None,
+        );
+      return put(copy, 0, 0) ? { width, height, parts, data, place } : null;
+    } finally {
+      all.delete();
+      copy.dispose();
+    }
+  }
+
   return {
-    still: (source, options) =>
-      new Promise((resolve, reject) => {
-        const end = () => {
-          clearTimeout(limit);
-          stop();
-        };
-        const limit = setTimeout(() => {
-          end();
-          reject(new Error("The screens are off, or show another session"));
-        }, FRAME_WAIT_MS);
-        const stop = host.onFrame((picture) => {
-          end();
+    still: (source, options) => drawn((picture) => take(picture, source, options)),
+    track(limits, changed) {
+      let missed: OutputDamage = NO_DAMAGE;
+      let place = "";
+      let told = false;
+      /** The frame that is drawn for a picture is not news. */
+      let reading = false;
+      const tell = () => {
+        if (told || reading || isEmpty(missed)) return;
+        told = true;
+        changed();
+      };
+      const stop = host.onFrame((picture, now) => {
+        missed = unionDamage(missed, now, { width: picture.width(), height: picture.height() });
+        tell();
+      });
+      return {
+        async next(area) {
+          reading = true;
           try {
-            resolve(take(picture, source, options));
-          } catch (error) {
-            reject(error instanceof Error ? error : new Error(String(error)));
+            return await drawn((picture) => {
+              const seen = area();
+              const made =
+                seen &&
+                patch(picture, seen, limits, (at) => (at === place ? missed : FULL_DAMAGE));
+              if (!made) return null;
+              ({ place } = made);
+              missed = NO_DAMAGE;
+              told = false;
+              return made;
+            });
+          } finally {
+            reading = false;
+            tell();
           }
-        });
-        host.drawFrame();
-      }),
+        },
+        stop,
+      };
+    },
     next(source, options, heard) {
       const stop = host.onFrame((picture) => {
         stop();

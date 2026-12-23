@@ -169,6 +169,7 @@ function rig() {
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
+      write: (text) => calls.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
@@ -642,6 +643,21 @@ test("closing a window closes nothing its program still has a use for", async ()
   expect(asked(calls)).toEqual(["asked 1 to close", "asked 11 to close", "asked 21 to close"]);
 });
 
+test("two windows closed one after the other each take their palette along", async () => {
+  const { calls, say, appear, make, closing } = rig();
+  for (const id of [1, 2, 3, 4]) appear(id, 1);
+  await make();
+  say(child(3, 1), child(4, 2));
+  calls.length = 0;
+  for (const id of [1, 2]) {
+    closing.get(`wayland-${String(id)}`)?.();
+    say({ type: "destroyed", id });
+    await Bun.sleep(300);
+  }
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls).slice(2)).toEqual(["asked 3 to close", "asked 4 to close"]);
+});
+
 test("a window that was kept after all takes nothing along when it goes later", async () => {
   const { calls, say, appear, make, closing, keys } = rig();
   for (const id of [1, 2]) appear(id);
@@ -992,6 +1008,23 @@ test("a drop nothing came of does not keep the next drag from ending", async () 
   clients.moved({ x: 10, y: 10 });
   clients.release({ x: 10, y: 10 }, () => undefined);
   expect(calls).toEqual(["over 1 10,10", "button 0 up"]);
+});
+
+test("a drag that is taken back is dropped nowhere, and the next one is as ever", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  clients.letGo();
+  expect(calls.filter((call) => /over|button/.test(call))).toEqual([]);
+  say({ type: "drag-started", files: true });
+  clients.moved({ x: 10, y: 10 });
+  calls.length = 0;
+  clients.letGo();
+  expect(calls).toEqual(["over nothing", "button 0 up"]);
+  say({ type: "drag-ended", taken: false });
+  calls.length = 0;
+  clients.letGo();
+  expect(calls).toEqual([]);
 });
 
 test("files of the desktop's own go to the program under the pointer, or back to the desktop", async () => {

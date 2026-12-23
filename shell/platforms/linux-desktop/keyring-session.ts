@@ -43,6 +43,9 @@ export interface KeyringSession {
   readonly atLogin: boolean;
   /** The screen is locked: its password unlocks the keyring too. */
   locked(): boolean;
+  /** Keeps those who look from another computer out of a question, which
+   *  `cancel` takes away unanswered. */
+  keepPrivate(cancel: () => void): () => void;
   checkLogin(password: string, signal: AbortSignal): ReturnType<KeyringLogin["checkLogin"]>;
   readonly signal: AbortSignal;
 }
@@ -85,13 +88,28 @@ export async function serveKeyring(
   /** What has just unlocked the login keyring, wiped once it was used. */
   let opened: { readonly password: Uint8Array; forget(): void } | null = null;
 
+  const ask = async (question: SecretQuestion, given: AbortSignal) => {
+    const cancelled = new AbortController();
+    const release = session.keepPrivate(() => {
+      cancelled.abort();
+    });
+    // A dialog that is taken away never answers.
+    given.addEventListener("abort", release, { once: true });
+    if (given.aborted) release();
+    try {
+      return await askSecret(question, given, cancelled.signal);
+    } finally {
+      given.removeEventListener("abort", release);
+      release();
+    }
+  };
   const unlocks = ({ asker, kind, choosing }: SecretQuestion) =>
     asker.keyring && kind === "password" && !choosing;
   const answerOf = async (
     question: SecretQuestion,
     given: AbortSignal,
   ): Promise<SecretAnswer | null> => {
-    if (!unlocks(question)) return await askSecret(question, given);
+    if (!unlocks(question)) return await ask(question, given);
     // It was asked while the user typed that password for our own question.
     if (opened && !question.warning) {
       const password = opened.password.slice();
@@ -99,7 +117,7 @@ export async function serveKeyring(
       return { password, chosen: question.chosen };
     }
     const first = await asksForFirstPassword(bus, data, question.asker).catch(() => false);
-    const answer = await askSecret(first ? firstPassword(question) : question, given);
+    const answer = await ask(first ? firstPassword(question) : question, given);
     refused ||= answer === null && !given.aborted;
     return answer;
   };
@@ -129,7 +147,7 @@ export async function serveKeyring(
         renewed: () => renewedKeyring(bus, wait),
         gavePassword,
         secrets,
-        ask: (question) => askSecret(question, signal),
+        ask: (question) => ask(question, signal),
         checkLogin: (typed) => session.checkLogin(new TextDecoder().decode(typed), signal),
         tell(message) {
           if (!signal.aborted) void alertDialog(message, { title: "Password Keyring", signal });

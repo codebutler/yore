@@ -32,12 +32,12 @@ function screen(folder = mkdtempSync(join(tmpdir(), "yore-login-")), gone = fals
     run: folder,
     memory: join(folder, "state/choices.json"),
     choices: signal<GreeterChoices>({
-      users: [],
+      users: [{ name: "ada", label: "Ada" }],
       desktops: [YORE, PLASMA],
-      layouts: [],
+      layouts: [{ layout: "de", variant: "nodeadkeys", name: "German (no dead keys)" }],
       actions: [],
     }),
-    keyboard: { layout: "us", variant: "" },
+    keyboard: { layout: "us", variant: "", options: "ctrl:nocaps" },
     capsLock: signal(false),
     act: () => Promise.resolve(),
     end: (how) => said.push(existsSync(join(folder, "started")) ? `${how}, as the file says` : how),
@@ -63,18 +63,33 @@ test("the script is told that a session starts, and who and what is remembered",
 
 test("another keyboard starts it again, for the same user, and goes on into the session", async () => {
   const first = screen();
-  expect(() => {
-    first.greeter.setKeyboard({ layout: "de\n; reboot", variant: "" });
-  }).toThrow("no keyboard layout");
+  // One that is not on the computer would leave no login screen.
+  for (const layout of ["de\n; reboot", "xx"])
+    expect(() => {
+      first.greeter.setKeyboard({ layout, variant: "" });
+    }).toThrow("no keyboard layout");
+  first.greeter.login.choose("ada");
   first.greeter.setKeyboard({ layout: "de", variant: "nodeadkeys" });
   expect(first.said).toEqual(["again"]);
   expect(readFileSync(join(first.folder, "keyboard"), "utf8")).toBe("de\nnodeadkeys\n");
   const second = screen(first.folder);
+  expect(second.greeter.lastUser).toBe("ada");
   second.greeter.login.choose("ada");
   await Bun.sleep(2);
   expect(second.said[0]).toBe(
-    "yore-session XDG_CURRENT_DESKTOP=Yore XKB_DEFAULT_LAYOUT=de XKB_DEFAULT_VARIANT=nodeadkeys",
+    "yore-session XDG_CURRENT_DESKTOP=Yore XKB_DEFAULT_LAYOUT=de XKB_DEFAULT_VARIANT=nodeadkeys XKB_DEFAULT_OPTIONS=ctrl:nocaps",
   );
+});
+
+test("a name nobody was let in by is kept nowhere: it may be a password", () => {
+  const first = screen();
+  first.greeter.login.choose("sesame");
+  first.greeter.setDesktop("sesame", "plasma");
+  expect(first.greeter.desktopOf("sesame")).toBe(PLASMA);
+  first.greeter.setKeyboard({ layout: "de", variant: "nodeadkeys" });
+  expect(existsSync(join(first.folder, "user"))).toBe(false);
+  expect(existsSync(join(first.folder, "state/choices.json"))).toBe(false);
+  expect(screen(first.folder).greeter.lastUser).toBe(null);
 });
 
 test("with greetd gone it is a fault, told once", async () => {

@@ -2,7 +2,7 @@
 // login itself (login.ts) it holds what there is to choose, remembers what was
 // chosen, and tells its script (scripts/native/linux/session/yore-greeter) how
 // it goes, by files in the folder it was given.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Greetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { ComputerAction } from "../../../sdk/platform/session.ts";
@@ -81,7 +81,7 @@ export function createGreeter(options: {
   /** What is remembered; it may be lost. */
   readonly memory: string;
   readonly choices: ReadSignal<GreeterChoices>;
-  readonly keyboard: KeyboardChoice;
+  readonly keyboard: KeyboardChoice & { readonly model?: string; readonly options?: string };
   readonly capsLock: ReadSignal<boolean>;
   readonly act: (action: ComputerAction) => Promise<void>;
   readonly end: (how: GreeterEnd) => void;
@@ -107,11 +107,28 @@ export function createGreeter(options: {
   const chosen = () => {
     try {
       const [layout = "", variant = ""] = readFileSync(join(run, "keyboard"), "utf8").split("\n");
-      return isKeyboard({ layout, variant }) ? { layout, variant } : null;
+      return isKeyboard({ layout, variant }) ? { ...options.keyboard, layout, variant } : null;
     } catch {
       return null;
     }
   };
+  /** One of the computer's people. Another name is only remembered once let in:
+   *  it may be a password typed in the wrong field. */
+  const isKnown = (user: string) =>
+    choices.get().users?.some((each) => each.name === user) ?? false;
+  /** Who was chosen before the keyboard was; for this start only. */
+  const handedOn = () => {
+    const file = join(run, "user");
+    try {
+      const user = readFileSync(file, "utf8");
+      rmSync(file);
+      return user;
+    } catch {
+      return null;
+    }
+  };
+  /** The desktops chosen here, by user. */
+  const picked = new Map<string, string>();
   let ended = false;
   const end = (how: GreeterEnd) => {
     if (ended) return;
@@ -120,8 +137,9 @@ export function createGreeter(options: {
   };
   const desktopOf = (user: string) => {
     const { desktops } = choices.get();
+    const wanted = picked.get(user) ?? remembered.desktops[user];
     return (
-      desktops.find((each) => each.id === remembered.desktops[user]) ??
+      desktops.find((each) => each.id === wanted) ??
       desktops.find((each) => each.id === YORE.id) ??
       YORE
     );
@@ -134,7 +152,11 @@ export function createGreeter(options: {
       try {
         writeFileSync(join(run, "started"), "");
       } finally {
-        remember({ user });
+        const desktop = picked.get(user);
+        remember({
+          user,
+          ...(desktop ? { desktops: { ...remembered.desktops, [user]: desktop } } : {}),
+        });
         end("started");
       }
     },
@@ -146,17 +168,24 @@ export function createGreeter(options: {
   return {
     login,
     choices,
-    lastUser: remembered.user,
+    lastUser: handedOn() ?? remembered.user,
     keyboard: options.keyboard,
     capsLock: options.capsLock,
     desktopOf,
     setDesktop(user, desktop) {
-      remember({ desktops: { ...remembered.desktops, [user]: desktop } });
+      picked.set(user, desktop);
+      if (isKnown(user)) remember({ desktops: { ...remembered.desktops, [user]: desktop } });
     },
     setKeyboard(keyboard) {
-      if (!isKeyboard(keyboard)) throw new Error(`This is no keyboard layout: ${keyboard.layout}`);
+      const { layouts } = choices.get();
+      const isListed = layouts.some(
+        (each) => each.layout === keyboard.layout && each.variant === keyboard.variant,
+      );
+      if (!isKeyboard(keyboard) || !isListed)
+        throw new Error(`This is no keyboard layout: ${keyboard.layout}`);
       writeFileSync(join(run, "keyboard"), `${keyboard.layout}\n${keyboard.variant}\n`);
-      remember({ user: login.state.get().user ?? remembered.user });
+      const { user } = login.state.get();
+      if (user !== null && isKnown(user)) writeFileSync(join(run, "user"), user);
       end("again");
     },
     act: (action) => options.act(action),

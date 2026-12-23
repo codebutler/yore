@@ -91,7 +91,14 @@ const forShell = (argument: string) =>
  *  type the password. */
 export function sessionStart(
   desktop: LoginDesktop,
-  keyboard: { readonly layout: string; readonly variant: string } | null,
+  keyboard: {
+    readonly layout: string;
+    readonly variant: string;
+    /** The computer's own, which go with any layout: what kind of keyboard it
+     *  is, and Caps Lock as Ctrl. */
+    readonly model?: string;
+    readonly options?: string;
+  } | null,
 ): SessionStart {
   return {
     command: desktop.command.map(forShell),
@@ -100,7 +107,12 @@ export function sessionStart(
       `XDG_SESSION_DESKTOP=${desktop.names[0]?.toLowerCase() ?? desktop.id}`,
       ...(desktop.names.length ? [`XDG_CURRENT_DESKTOP=${desktop.names.join(":")}`] : []),
       ...(keyboard?.layout
-        ? [`XKB_DEFAULT_LAYOUT=${keyboard.layout}`, `XKB_DEFAULT_VARIANT=${keyboard.variant}`]
+        ? [
+            `XKB_DEFAULT_LAYOUT=${keyboard.layout}`,
+            `XKB_DEFAULT_VARIANT=${keyboard.variant}`,
+            ...(keyboard.model ? [`XKB_DEFAULT_MODEL=${keyboard.model}`] : []),
+            ...(keyboard.options ? [`XKB_DEFAULT_OPTIONS=${keyboard.options}`] : []),
+          ]
         : []),
     ],
   };

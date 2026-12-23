@@ -124,9 +124,10 @@ export function createLogin(options: {
   const refused = (mine: number, error: GreetdError) => {
     if (mine !== turn) return;
     const { user } = state.get();
-    // greetd's own words are PAM's name for the error.
+    // greetd's own words are PAM's name for the error, or may even hold what
+    // was typed.
     const messages = say(
-      error.refused ? "You could not be logged in." : `The login failed: ${error.message}`,
+      error.refused ? "You could not be logged in." : "The login service could not do that.",
       true,
     );
     // Asked again at once; one that failed with nothing asked would only fail

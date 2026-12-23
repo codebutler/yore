@@ -1,5 +1,7 @@
 // Path helpers for folder-sync. Leaf-safe (no VFS / DOM).
 
+import { REAL_WRITE_TEMP_PREFIX } from "../../../platform/real-files.ts";
+
 /** Relative path inside a share root: no leading slash, no "..", no NUL. */
 export function sanitizeRelPath(raw: string): string | null {
   if (typeof raw !== "string" || !raw) return null;
@@ -33,16 +35,20 @@ export function isUnderRoot(localRoot: string, absPath: string): boolean {
   return absPath === root || absPath.startsWith(root + "/");
 }
 
-export function conflictName(basename: string, hostname: string, when = new Date()): string {
-  const stamp = when.toISOString().slice(0, 10);
-  const safeHost = (hostname || "peer").replace(/[\\/:*?"<>|]/g, "_").slice(0, 32);
+/** What the version of `basename` made on `hostname` is called beside the one
+ *  that has the name: "Letter (from Laptop).txt". */
+export function conflictName(basename: string, hostname: string): string {
+  const safeHost = (hostname || "peer").replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").slice(0, 32);
   const dot = basename.lastIndexOf(".");
-  if (dot > 0) {
-    const stem = basename.slice(0, dot);
-    const ext = basename.slice(dot);
-    return `${stem} (conflicted copy from ${safeHost} ${stamp})${ext}`;
-  }
-  return `${basename} (conflicted copy from ${safeHost} ${stamp})`;
+  return dot > 0
+    ? `${basename.slice(0, dot)} (from ${safeHost})${basename.slice(dot)}`
+    : `${basename} (from ${safeHost})`;
+}
+
+/** Whether a file is one Yore is just writing (`REAL_WRITE_TEMP_PREFIX`), or
+ *  left behind when it was stopped in the middle: never a file of the user's. */
+export function isOwnName(rel: string): boolean {
+  return basename(rel).startsWith(REAL_WRITE_TEMP_PREFIX);
 }
 
 export function basename(path: string): string {

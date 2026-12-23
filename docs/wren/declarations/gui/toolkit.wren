@@ -4921,9 +4921,9 @@ class Input is TextControl {
   // where none were set.
   getNumericBounds() as NumericBounds or Null
 
-  // The field of dialogs: a text field's border and background, with a wash
-  // under the pointer. Focused it keeps both, pointer or not: in the window's
-  // own colour it would read as no field at all.
+  // The field of dialogs: a text field's border and background, which it
+  // keeps while focused and under the pointer (its border is stronger then):
+  // in the window's own colour it would read as no field at all.
   flat() as Input
 }
 

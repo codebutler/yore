@@ -148,9 +148,9 @@ export class Input extends TextControl {
     };
   }
 
-  /** The field of dialogs: a text field's border and background, with a wash
-   * under the pointer. Focused it keeps both, pointer or not: in the window's
-   * own colour it would read as no field at all. */
+  /** The field of dialogs: a text field's border and background, which it
+   * keeps while focused and under the pointer (its border is stronger then):
+   * in the window's own colour it would read as no field at all. */
   flat(): this {
     return this.uiFont()
       .size(14)
@@ -162,14 +162,10 @@ export class Input extends TextControl {
       .padX(6)
       .boxBorder()
       .minW(0)
-      .paintState("hover", new Style().background(accentColor(0.06)).border(accentColor(0.25)))
+      .paintState("hover", new Style().border(accentColor(0.6)))
       .paintState(
         "focus",
-        new Style()
-          .background(inputColor())
-          .border(accentColor(0.4))
-          .foreground(foregroundColor())
-          .focusRing(),
+        new Style().background(inputColor()).foreground(foregroundColor()).focusRing(),
       );
   }
 }

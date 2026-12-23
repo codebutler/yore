@@ -5223,7 +5223,7 @@ A one-line text field.
 - `getType()` → `gui/toolkit.Input.getType` — `getType() as "text" or "url" or "date" or "time" or "number" or "password" or Null`. The field's type, or null for a plain text field that was never given one.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `getNumericBounds()` → `gui/toolkit.Input.getNumericBounds` — `getNumericBounds() as NumericBounds or Null`. The smallest and largest number the field takes, and its step, or null where none were set.
-- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The field of dialogs: a text field's border and background, with a wash under the pointer. Focused it keeps both, pointer or not: in the window's own colour it would read as no field at all.
+- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The field of dialogs: a text field's border and background, which it keeps while focused and under the pointer (its border is stronger then): in the window's own colour it would read as no field at all.
 
 ## Listbox (class is Widget, import "gui/toolkit")
 

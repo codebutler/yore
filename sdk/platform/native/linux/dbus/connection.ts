@@ -351,13 +351,27 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     if (!held) {
       const made = (held = { owner: "", uses: 0 });
       senders.set(wanted, made);
-      bus("AddMatch", "s", [ownerRule(wanted)])
-        .then(() => bus("GetNameOwner", "s", [wanted]))
-        .then(([owner]) => {
-          made.owner = asText(owner);
-        })
-        // Nobody has it yet: the bus says when somebody does.
-        .catch(() => {});
+      bus("AddMatch", "s", [ownerRule(wanted)]).catch(() => {});
+      if (!closed) {
+        // Asked before whatever is asked of the service next, and known as the
+        // answer is read: a signal of the service's may come right behind it.
+        const asked = send({
+          type: MESSAGE.call,
+          destination: BUS,
+          path: BUS_PATH,
+          interface: BUS,
+          member: "GetNameOwner",
+          signature: "s",
+          body: [wanted],
+        });
+        waiting.set(asked, {
+          resolve([owner]) {
+            made.owner = asText(owner);
+          },
+          // Nobody has it yet: the bus says when somebody does.
+          reject() {},
+        });
+      }
     }
     held.uses++;
     return () => {

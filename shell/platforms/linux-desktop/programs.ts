@@ -411,13 +411,13 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       program = systemdRun;
     }
     // The desktop waits until the new process has gone to its folder and
-    // become the program: where that may take for ever, both are `env`'s to do.
+    // become the program: where that may take for ever, both are a shell's to do.
     let folder = homedir();
     const isFolderNear = !entry.path || isNear(entry.path);
     if (entry.path && isFolderNear && existsSync(entry.path)) folder = entry.path;
     if (!isFolderNear || !isNear(program)) {
-      args = [...(isFolderNear ? [] : [`--chdir=${entry.path}`]), program, ...args];
-      program = "/usr/bin/env";
+      args = ["-c", 'cd "$0"; exec "$@"', isFolderNear ? folder : entry.path, program, ...args];
+      program = "/bin/sh";
     }
     return new Promise((resolve, reject) => {
       const child = spawn(program, args, {

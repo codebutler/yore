@@ -107,6 +107,10 @@ int main(int argc, char **argv) {
     argc--;
   }
   setenv("YORE_APP", app, 1);
+  // How many files may be waited for at once. Bun's own number is that of the
+  // processors: with two, two files on a server that is gone would stop every
+  // other file of the program. A thread is made when it is needed.
+  setenv("UV_THREADPOOL_SIZE", "64", 0);
   if (app != wap) unsetenv("YORE_INSTANCE");
   char runtime[PATH_MAX], program[PATH_MAX];
   const char *kinds[] = {"session", "apps"};

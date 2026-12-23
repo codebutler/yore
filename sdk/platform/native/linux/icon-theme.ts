@@ -3,6 +3,7 @@
 // then loose pictures.
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { isNear } from "./near-files.ts";
 
 /** No icon is this big. */
 const MOST_BYTES = 4 * 1024 * 1024;
@@ -133,9 +134,10 @@ export function createIconTheme(options: {
     /** The file of icon `name` for a picture `size` pixels wide; `folder` is
      *  one the program keeps icons of its own in. */
     find(name: string, size: number, folder = ""): string | null {
-      if (isAbsolute(name)) return isPicture(name) ? name : null;
+      // What another program names is looked at only where that is no wait.
+      if (isAbsolute(name)) return isNear(name) && isPicture(name) ? name : null;
       if (!name || name.includes("/")) return null;
-      const extra = isAbsolute(folder) ? [folder] : [];
+      const extra = isNear(folder) ? [folder] : [];
       const seen = new Set<string>();
       const themed =
         inTheme(options.theme, name, size, extra, seen) ??

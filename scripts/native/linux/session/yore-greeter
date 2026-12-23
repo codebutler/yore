@@ -1,8 +1,5 @@
 #!/bin/sh
-# Yore's login screen, as greetd's greeter:
-#   [default_session]
-#   command = "yore-greeter"
-#   user = "greeter"
+# Yore's login screen, as greetd's greeter (yore-login-screen on).
 #
 # Whatever goes wrong here, somebody must still be able to log in. A greeter
 # that ends with no session to start ends greetd with it, so this ends by itself

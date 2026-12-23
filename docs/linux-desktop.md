@@ -217,7 +217,8 @@ does not beat for 15 is ended, and what greetd had begun with it is called off
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
 login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
-on. Only who was let in is remembered. It is installed and not switched on.
+on. Only who was let in is remembered. It is installed and
+not switched on (`yore-login-screen`, below).
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -315,14 +316,20 @@ screen.
 
 ### The login screen
 
-Keep a root shell open on another console the first time (Ctrl+Alt+F3), and
-`greetd-tuigreet` installed. Then, in `/etc/greetd/config.toml`:
+`yore-login-screen on`, as root, makes it greetd's; `off` gives the login back
+that `/etc/greetd/config.toml` names, and `status` says which it is and why. Keep
+a root shell open on another console the first time (Ctrl+Alt+F3).
 
-```toml
-[default_session]
-command = "yore-greeter"
-user = "greeter"
-```
+Nothing in `/etc/greetd` is changed. On is one file,
+`/etc/systemd/system/greetd.service.d/yore.conf`, which asks
+`/usr/lib/yore/greetd/greetd-options` before each start of greetd. That script
+looks at every part (the PAM service `yore-login` and what it includes, the login
+screen, its user) and writes a configuration to `/run`: greetd's own, an
+automatic login (`[initial_session]`) and another PAM service named there kept,
+with Yore's login screen in it. When a part is missing or damaged, when the
+script itself is, hangs or is gone with the package, or when greetd was started
+three times in 40 seconds, greetd gets its own configuration (`journalctl -u
+greetd` says why).
 
 `systemctl restart greetd` ends the session that is on it. Its log is
 `/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for

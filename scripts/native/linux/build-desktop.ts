@@ -8,7 +8,7 @@
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/bin/yore-session               the login session around it
-//   usr/bin/yore-greeter               the login screen, for a greetd told to use it
+//   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
 //   usr/share/wayland-sessions/        what a login manager offers
 //
 // Its graph holds no app: they are other programs' (check below).
@@ -192,7 +192,9 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     for (const [name, to] of [
       ["yore-session", "bin/yore-session"],
       ["yore-greeter", "bin/yore-greeter"],
-      ["greetd.conf", "lib/systemd/system/greetd.service.d/yore.conf"],
+      ["yore-login-screen", "bin/yore-login-screen"],
+      ["greetd-options", "lib/yore/greetd/greetd-options"],
+      ["greetd.conf", "lib/yore/greetd/greetd.conf"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
       ["yore.portal", "share/xdg-desktop-portal/portals/yore.portal"],
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],

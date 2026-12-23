@@ -1,0 +1,5 @@
+# Before the package goes, so does the one file it had put elsewhere: the login
+# screen is greetd's own again.
+pre_remove() {
+  yore-login-screen off || true
+}

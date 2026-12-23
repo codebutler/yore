@@ -72,6 +72,7 @@ optdepends=(
 # Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
 options=(!strip !debug)
 backup=(etc/pam.d/yore)
+install=yore-desktop.install
 
 _repository="$(cd "$startdir/../.." && pwd)"
 export YORE_LINUX_CACHE="${YORE_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/yore-linux}"

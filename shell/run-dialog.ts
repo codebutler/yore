@@ -23,7 +23,6 @@ import type {
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp } from "../sdk/system/apps.ts";
-import { Surf } from "../sdk/system/scripting/clients.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
@@ -201,19 +200,14 @@ async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Surf app, always navigate (don't toggle).
-  if (/^https?:\/\//i.test(value)) {
-    await Surf.openWindow({ url: value });
-    return true;
-  }
-
-  // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
+  // 1. A web address, or a registered scheme (e.g. buzz:xyz) → the openUrl of
+  //    the app that claims it.
   const parsed = parseSchemeUrl(value);
-  if (parsed && hasScheme(parsed.scheme)) {
+  if (/^https?:\/\//i.test(value) || (parsed && hasScheme(parsed.scheme))) {
     return dispatchUrl(value);
   }
 
-  // 3. VFS path.
+  // 2. VFS path.
   if (value.startsWith("/")) {
     let entry;
     try {
@@ -226,7 +220,7 @@ async function dispatch(raw: string) {
     return true;
   }
 
-  // 4. App id or label, exact case-insensitive match.
+  // 3. App id or label, exact case-insensitive match.
   const needle = value.toLowerCase();
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
@@ -236,9 +230,8 @@ async function dispatch(raw: string) {
     }
   }
 
-  // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  await Surf.openWindow({ url: "https://" + value });
-  return true;
+  // 4. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
+  return dispatchUrl("https://" + value);
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use

@@ -61,7 +61,7 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
+import { dispatchUrl } from "../../sdk/system/urls.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
@@ -238,13 +238,13 @@ function helpView(
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in Surf. onLink consumes every link, so a page's links never
+  // links open in the browser. onLink consumes every link, so a page's links never
   // reach the desktop's default opener.
   const article = new MarkdownView().onLink((href) => {
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
-      ownNavigation(() => Surf.openTab({ url: href }));
+      ownNavigation(() => dispatchUrl(href));
     }
   });
   const articlePane = new Box()

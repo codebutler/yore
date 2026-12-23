@@ -48,7 +48,7 @@ import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { liveMenu, openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
+import { dispatchUrl } from "../../sdk/system/urls.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
@@ -1009,7 +1009,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
 
   async function openExternal(url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) return;
-    await Surf.openTab({ url });
+    await dispatchUrl(url);
   }
 
   // Add to List ▸ — one checkable row per list, kept current as it opens

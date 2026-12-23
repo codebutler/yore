@@ -2,7 +2,7 @@ import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
+import { setUrlsWorkerTransport } from "../../sdk/system/urls/internal/transport.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window, MarkdownView } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -180,7 +180,7 @@ test("a pending catalog cannot republish a Help view after disposal", async () =
   }
 });
 
-test("article links retain native work when Surf closes Help during the callback", async () => {
+test("article links retain native work when the browser closes Help during the callback", async () => {
   const host = recordingEnvironment();
   // This test needs the environment's retirement owner and the same empty
   // geometry supplied by MeasuringRenderer in the other Help fixtures.
@@ -199,15 +199,17 @@ test("article links retain native work when Surf closes Help during the callback
   let rejectOperation = (_error: unknown): void => {
     throw new Error("executor missing");
   };
-  const operation = new Promise<void>((_resolve, reject) => {
+  const operation = new Promise<boolean>((_resolve, reject) => {
     rejectOperation = reject;
   });
   const calls: string[] = [];
-  const openTab = spyOn(Surf, "openTab").mockImplementation(({ url }) => {
-    calls.push(url);
-    view.dispose();
-    win.dispose();
-    return operation;
+  const release = setUrlsWorkerTransport({
+    dispatchUrl(url) {
+      calls.push(url);
+      view.dispose();
+      win.dispose();
+      return operation;
+    },
   });
   try {
     const article = requiredFixtureValue(findArticle(win), "Help article");
@@ -226,7 +228,7 @@ test("article links retain native work when Surf closes Help during the callback
     );
     await Promise.resolve();
     expect(settled).toBe(false);
-    const failure = new Error("Surf failed");
+    const failure = new Error("The browser failed");
     rejectOperation(failure);
     try {
       await retirement;
@@ -236,7 +238,7 @@ test("article links retain native work when Surf closes Help during the callback
     }
     await observe;
   } finally {
-    openTab.mockRestore();
+    release();
     view.dispose();
     win.dispose();
     host.environment.dispose();

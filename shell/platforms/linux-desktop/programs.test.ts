@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -128,7 +129,6 @@ test("a program starts in a process of its own, with the file, the display and a
       openMimes: ["text/plain", "inode/directory"],
       schemes: ["https"],
     });
-    expect(programs.opener("x-scheme-handler/https")).toBe("probe");
     const module = await manifest?.module();
     const instance = module?.create?.(null as never);
     await instance?.openFile?.({ path: "/tmp/a file.txt" });
@@ -138,6 +138,56 @@ test("a program starts in a process of its own, with the file, the display and a
     programs.dispose();
   }
   expect(registered.size).toBe(0);
+});
+
+test("an address goes to the user's own program for its scheme, whichever is asked", async () => {
+  const bin = folder();
+  const data = folder();
+  const config = folder();
+  const said = join(folder(), "said");
+  const browser = join(bin, "browser");
+  writeFileSync(browser, `#!/bin/sh\necho "$*" >> ${said}\n`);
+  chmodSync(browser, 0o755);
+  for (const name of ["first", "second"])
+    write(
+      data,
+      `${name}.desktop`,
+      entryText({ Name: name, Exec: `browser ${name} %u`, MimeType: "x-scheme-handler/https;" }),
+    );
+  writeFileSync(
+    join(config, "mimeapps.list"),
+    "[Default Applications]\nx-scheme-handler/https=second.desktop\n",
+  );
+  const registered = new Map<string, AppManifest>();
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    configFolders: [config],
+    environment: () => ({ PATH: `${bin}:/usr/bin:/bin` }),
+    activationToken: () => "",
+    register: (id, manifest) => void registered.set(id, manifest),
+    unregister: (id) => void registered.delete(id),
+  });
+  const heard = async (lines: number) => {
+    for (let i = 0; i < 100; i++) {
+      if (existsSync(said) && readFileSync(said, "utf8").split("\n").length > lines) break;
+      await Bun.sleep(10);
+    }
+    return readFileSync(said, "utf8");
+  };
+  try {
+    await programs.openAddress("https://example.com/a");
+    expect(await heard(1)).toBe("second https://example.com/a\n");
+    const instance = (await registered.get("first")?.module())?.create?.(null as never);
+    await instance?.openUrl?.("https://example.com/b", null as never);
+    expect(await heard(2)).toBe("second https://example.com/a\nsecond https://example.com/b\n");
+    let message = "";
+    await programs.openAddress("gopher://example.com").catch((error: unknown) => {
+      message = String(error);
+    });
+    expect(message).toContain("No program opens “gopher:”");
+  } finally {
+    programs.dispose();
+  }
 });
 
 test("a program that is not installed says so", async () => {

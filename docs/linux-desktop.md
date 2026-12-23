@@ -50,6 +50,10 @@ go to the system's own services over D-Bus, spoken by our own TypeScript
 (`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do
 yet is left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
+A web link goes to the system's browser: Surf has no page engine here yet, so
+its package does not claim `http` and `https` (`NOT_CLAIMED`, same file). A link
+in a Yore app, one in the desktop and `xdg-open` all follow `mimeapps.list`; the
+guest image names Firefox in `/etc/xdg/mimeapps.list`.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which

@@ -280,8 +280,9 @@ export interface LinuxPrograms {
   start(id: string, target?: LaunchTarget, told?: boolean): Promise<void>;
   /** Starts what `entry`, of any folder, says. */
   run(entry: DesktopEntry, target?: LaunchTarget, how?: RunHow): Promise<void>;
-  /** The program that opens content of `type`: Yore's own before another. */
-  opener(type: string): string | null;
+  /** Opens an address in the program that opens its scheme, the user's default
+   *  first. */
+  openAddress(url: string): Promise<void>;
   /** Those that open a file of this name, the user's default first. */
   openers(file: { readonly name: string; readonly mime?: string }): readonly string[];
   identify(appId: string, pid: number): ClientIdentity;
@@ -462,7 +463,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
           create: () => ({
             show: () => start(id),
             openFile: (file: unknown) => start(id, { files: [pathOf(file)] }),
-            openUrl: (url: string | URL) => start(id, { urls: [String(url)] }),
+            // Another that claims the scheme too may be the user's default.
+            openUrl: (url: string | URL) => openAddress(String(url), id),
           }),
         }),
     };
@@ -484,6 +486,13 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       }),
       claims.map((entry) => ({ id: entry.id, types: entry.mimeTypes })),
     ).map(programId);
+  }
+
+  async function openAddress(url: string, otherwise?: string): Promise<void> {
+    const scheme = url.slice(0, url.indexOf(":")).toLowerCase();
+    const id = openersFor([`x-scheme-handler/${scheme}`])[0] ?? otherwise;
+    if (!id) throw new Error(`No program opens “${scheme}:” addresses.`);
+    await start(id, { urls: [url] });
   }
 
   function scan() {
@@ -547,7 +556,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     all: () => entries,
     start,
     run,
-    opener: (type) => openersFor([type])[0] ?? null,
+    openAddress,
     openers({ name, mime }) {
       types ??= readMimeDatabase(options.dataFolders);
       const type = types.typeOf(name) ?? mime;

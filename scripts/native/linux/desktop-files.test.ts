@@ -4,7 +4,7 @@ import {
   parseDesktopEntry,
 } from "../../../sdk/platform/native/linux/desktop-entry.ts";
 import { appFolder } from "../../../sdk/system/apps/internal/app-categories.ts";
-import { linuxManifest, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
+import { linuxManifest, NOT_CLAIMED, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
 
@@ -65,6 +65,18 @@ test("what is left out of Linux names an app there is, and says why", () => {
     expect(APP_TABLE[id]?.label).toBeString();
     expect(reason.length).toBeGreaterThan(20);
   }
+});
+
+test("a scheme an app cannot open yet is not offered to it", () => {
+  for (const [id, { schemes, reason }] of Object.entries(NOT_CLAIMED)) {
+    expect(reason.length).toBeGreaterThan(20);
+    const types = openedTypes(linuxManifest(id), SYSTEM);
+    for (const scheme of schemes) {
+      expect(APP_TABLE[id]?.schemes).toContain(scheme);
+      expect(types).not.toContain(`x-scheme-handler/${scheme}`);
+    }
+  }
+  expect(openedTypes(linuxManifest("surf"), SYSTEM)).toContain("x-scheme-handler/yore");
 });
 
 test("every packaged app has a folder of its own on the Start menu", () => {

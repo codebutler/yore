@@ -5,7 +5,6 @@ import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { getClipboardText, readSystemClipboard } from "../../sdk/system/clipboard.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
@@ -84,14 +83,7 @@ const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;
 
 async function openTerminalLink(url: string): Promise<void> {
-  if (!url) return;
-  if (isInternalUrl(url)) {
-    await dispatchUrl(url);
-    return;
-  }
-  if (/^https?:\/\//i.test(url)) {
-    await Surf.openWindow({ url });
-  }
+  if (isInternalUrl(url) || /^https?:\/\//i.test(url)) await dispatchUrl(url);
 }
 
 export interface TerminalDriverCallbacks {

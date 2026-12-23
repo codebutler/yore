@@ -77,6 +77,17 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   cam: "no camera is read yet",
 };
 
+/** Schemes an app's manifest claims that it cannot open on Linux yet, and why:
+ *  the system must not hand it their links. */
+export const NOT_CLAIMED: Readonly<
+  Record<string, { readonly schemes: readonly string[]; readonly reason: string }>
+> = {
+  surf: {
+    schemes: ["http", "https"],
+    reason: "it has no page engine here: a web link is the system's browser's",
+  },
+};
+
 /** Every app that can be packaged: not the wallpapers and savers, which are
  *  one program, `yore-wallpaper`, told which to run. */
 export function packagedAppIds(): string[] {
@@ -109,7 +120,9 @@ export function appDictionary(id: string): Record<string, unknown> | null {
 
 export function linuxManifest(id: string): LinuxManifest {
   const manifest = APP_TABLE[id];
-  const base = bundleManifest(id);
+  const { schemes, ...bundled } = bundleManifest(id);
+  const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
+  const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
   if (manifest)
     return {
       ...base,

@@ -644,7 +644,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               launchLink: () => null,
               // A web address goes to the program that opens them.
               openHttp: async (url) => {
-                await openWeb(installed(), url);
+                await installed().openAddress(url);
                 return Object.freeze({ disposition: "delegated", target: "external-os" });
               },
               desktop: PLAIN_DESKTOP_PRESENTATION,
@@ -935,12 +935,4 @@ function createPrintKeys() {
 
 function never(): never {
   throw new Error("The Linux root has no file panels");
-}
-
-/** Opens a web address in the program that takes them: Surf where it is
- *  installed, else the first that says it does. */
-async function openWeb(programs: LinuxPrograms, url: string): Promise<void> {
-  const id = programs.opener("x-scheme-handler/https");
-  if (!id) throw new Error("No web browser is installed.");
-  await programs.start(id, { urls: [url] });
 }

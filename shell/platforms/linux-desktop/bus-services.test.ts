@@ -22,7 +22,13 @@ import { busNotices } from "../linux-app/notices.ts";
 import { layoutOf, showStatusIcons } from "../linux-app/status-icons.ts";
 import { installAppRuntimeFixture } from "../../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { plainBody, readActions, serveNotifications } from "./notifications.ts";
-import { itemAddress, menuOfLayout, pickPixmap, serveStatusItems } from "./status-items.ts";
+import {
+  itemAddress,
+  menuOfLayout,
+  pickPixmap,
+  serveStatusItems,
+  themePicture,
+} from "./status-items.ts";
 
 installAppRuntimeFixture(beforeAll, afterAll);
 
@@ -176,6 +182,17 @@ test("an app's tray icon shows in the desktop's tray, with its menu", async () =
   removeIcon("demo");
   await until(() => theirs() === undefined);
   stop();
+});
+
+test("a symbolic icon is a shape for the tray's colour, any other a picture", async () => {
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  const read = (file: string) =>
+    themePicture(file, new TextEncoder().encode("<svg/>"), () => Promise.resolve(pixels));
+  expect(await read("/i/input-keyboard-symbolic.svg")).toEqual({
+    mask: "data:image/svg+xml;base64,PHN2Zy8+",
+  });
+  expect(await read("/i/go-next-symbolic-rtl.svg")).toHaveProperty("mask");
+  expect(await read("/i/symbolic/input-keyboard.svg")).toEqual({ pixels });
 });
 
 test("values of a foreign item's tooltip are plain text", async () => {

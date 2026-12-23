@@ -37,7 +37,7 @@ import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
-import { serveStatusItems } from "./status-items.ts";
+import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showBattery, showNetwork } from "./status-tray.ts";
 
 const TRAY_PICTURE = 32;
@@ -155,7 +155,10 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     serveStatusItems(bus, {
       async icon(name, folder) {
         const file = options.icons.find(name, TRAY_PICTURE, folder);
-        return file ? options.decode(await readFile(file), TRAY_PICTURE) : null;
+        if (!file) return null;
+        return themePicture(file, await readFile(file), (bytes) =>
+          options.decode(bytes, TRAY_PICTURE),
+        );
       },
     }),
   );

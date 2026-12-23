@@ -87,9 +87,26 @@ export function itemAddress(service: string, sender: string): { name: string; pa
   return { name: service, path: "/StatusNotifierItem" };
 }
 
+/** An item's picture: one in its own colours, or the shape of one that takes
+ *  the tray's. */
+export type StatusPicture = { readonly pixels: CanvasPixels } | { readonly mask: string };
+
+/** An icon theme's file as a picture. One named `-symbolic` is drawn in a
+ *  single colour that stands for the text's around it. */
+export async function themePicture(
+  file: string,
+  bytes: Uint8Array,
+  decode: (bytes: Uint8Array) => Promise<CanvasPixels>,
+): Promise<StatusPicture> {
+  const type = /-symbolic(?:-ltr|-rtl)?\.(svg|png)$/.exec(file)?.[1];
+  if (!type) return { pixels: await decode(bytes) };
+  const mime = type === "svg" ? "image/svg+xml" : "image/png";
+  return { mask: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}` };
+}
+
 export interface StatusItemsOptions {
   /** The picture of an icon theme's icon, or null where there is none. */
-  icon(name: string, folder: string): Promise<CanvasPixels | null>;
+  icon(name: string, folder: string): Promise<StatusPicture | null>;
 }
 
 export async function serveStatusItems(
@@ -143,18 +160,19 @@ export async function serveStatusItems(
       });
       if (items.has(key) && iconById(id)) patchIcon(id, { menu: menuOfLayout(layout, activate) });
     };
-    const picture = async (item: Properties): Promise<CanvasPixels | null> => {
+    const picture = async (item: Properties): Promise<StatusPicture | null> => {
       const urgent = item["Status"] === "NeedsAttention";
       const name = (urgent && text(item["AttentionIconName"])) || text(item["IconName"]);
       const drawn =
         (urgent && pickPixmap(item["AttentionIconPixmap"])) || pickPixmap(item["IconPixmap"]);
       // A name is a sharper picture where the theme has it.
-      return (name ? await options.icon(name, text(item["IconThemePath"])) : null) ?? drawn;
+      const themed = name ? await options.icon(name, text(item["IconThemePath"])) : null;
+      return themed ?? (drawn && { pixels: drawn });
     };
     const refresh = async () => {
       const mine = ++refreshing;
       const item = await readProperties(bus, address.name, address.path, ITEM);
-      const pixels = item["YoreIcon"] ? null : await picture(item);
+      const shown = item["YoreIcon"] ? null : await picture(item);
       if (mine !== refreshing || !items.has(key)) return;
       if (item["Status"] === "Passive") {
         removeIcon(id);
@@ -165,7 +183,8 @@ export async function serveStatusItems(
       const look = {
         label: plain(text(title)) || text(item["Title"]) || text(item["Id"]),
         icon: text(item["YoreIcon"]) || "px-app",
-        pixels,
+        pixels: shown && "pixels" in shown ? shown.pixels : null,
+        mask: shown && "mask" in shown ? shown.mask : null,
         attention: item["Status"] === "NeedsAttention",
       };
       if (fresh) putIcon({ id, ...look });

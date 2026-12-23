@@ -23,6 +23,7 @@ import {
   type SystemNetworkState,
 } from "../../sdk/system/connections.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
+import { plainName } from "../../sdk/std/plain-name.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 
 const KIND: Readonly<Record<NetworkDevice["kind"], string>> = {
@@ -91,7 +92,7 @@ function connectionsView(cx: ViewCx): { root: Window } {
       computed(() =>
         devices.get().map((each) => ({
           id: each.name,
-          label: each.connection || KIND[each.kind],
+          label: each.connection ? plainName(each.connection) : KIND[each.kind],
           leading: new Icon(each.kind === "wifi" ? "wifi" : "server"),
           detail: each.name,
         })),
@@ -197,9 +198,9 @@ function connectionsView(cx: ViewCx): { root: Window } {
     .foreground(fg(0.9))
     .child(body)
     .child(
-      new EmptyState("NetworkManager, which sets up the network, is not running.").bindVisible(
-        computed(() => !managed.get()),
-      ),
+      new EmptyState("NetworkManager, which sets up the network, is not running.")
+        .grow()
+        .bindVisible(computed(() => !managed.get())),
     )
     .child(
       new StatusBar().bindText(computed(() => busy.get() || REACH[state.get()?.reach ?? "none"])),

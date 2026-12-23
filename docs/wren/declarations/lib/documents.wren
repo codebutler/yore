@@ -4,10 +4,11 @@
 // body-less annotated Wren, for reading. The VM never compiles it.
 
 record DocumentKindSpec {
-  type as String
+  type as String or Null
   label as String
   icon as String or Null
-  content as "text" or "json" or Null
+  content as "text" or "json" or "view" or Null
+  exts as List(of String) or Null
   exports as List(of String) or Null
   share as Bool or Null
   scheme as String or Null
@@ -32,7 +33,8 @@ class Documents {
 // chrome. The program makes each window when `onOpen` asks, with the document
 // in its options; the kind does the rest.
 class DocumentKind {
-  // The type its files are written with.
+  // The type its files are written with ("" for a kind that only views
+  // files).
   type as String // read-only
 
   // Its folders' name.
@@ -51,7 +53,8 @@ class DocumentKind {
   // `opened`, when given, runs once with the draft's own event after its
   // `onOpen` handler finished and a window showed it (never for another
   // document, so a program can finish setting up the draft it made). Not
-  // called when no window showed it.
+  // called when no window showed it. A kind that only views files makes none:
+  // it fails with `VIEW_ONLY`.
   create() as Bool
 
   // Makes a new draft and asks `onOpen` for a window for it — what the
@@ -61,8 +64,14 @@ class DocumentKind {
   // `opened`, when given, runs once with the draft's own event after its
   // `onOpen` handler finished and a window showed it (never for another
   // document, so a program can finish setting up the draft it made). Not
-  // called when no window showed it.
+  // called when no window showed it. A kind that only views files makes none:
+  // it fails with `VIEW_ONLY`.
   create(opened as Fn(DocumentOpen)) as Bool
+
+  // Shows the desktop's Open dialog for these documents and opens what the
+  // user picks, as the title palette's Open… does. False when they picked
+  // nothing. Needs an `onOpen` handler.
+  choose() as Bool
 
   // Opens an invite someone sent (`<scheme>:join?…`) in a window of its own:
   // a peer's copy, with no file, read only until the host is there. A session
@@ -73,16 +82,20 @@ class DocumentKind {
 
   // The launch: opens the files the program was launched with (and the
   // invites), else — unless `options.drafts` is false — the drafts it left,
-  // else a new draft. From then on the kind takes its files and invites the
-  // desktop asks the program to open (`Program.openFile` included), and opens
-  // them at once; before, they wait. Needs an `onOpen` handler.
+  // else a new draft; a kind that only views files shows the Open dialog
+  // instead (`choose`), and no window when nothing is picked. From then on
+  // the kind takes its files and invites the desktop asks the program to open
+  // (`Program.openFile` included), and opens them at once; before, they wait.
+  // Needs an `onOpen` handler.
   start()
 
   // The launch: opens the files the program was launched with (and the
   // invites), else — unless `options.drafts` is false — the drafts it left,
-  // else a new draft. From then on the kind takes its files and invites the
-  // desktop asks the program to open (`Program.openFile` included), and opens
-  // them at once; before, they wait. Needs an `onOpen` handler.
+  // else a new draft; a kind that only views files shows the Open dialog
+  // instead (`choose`), and no window when nothing is picked. From then on
+  // the kind takes its files and invites the desktop asks the program to open
+  // (`Program.openFile` included), and opens them at once; before, they wait.
+  // Needs an `onOpen` handler.
   start(options as DocumentStartOptions)
 
   // The kind wants a window for `e.document`: a file to show, or a peer's

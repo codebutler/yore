@@ -144,6 +144,7 @@ import { docFormId } from "./form-copies.ts";
 import {
   formBaseName,
   formBaseSource,
+  documentsRelaunchSource,
   newCopySource,
   runnableFormCode,
   programErrorText,
@@ -164,6 +165,7 @@ import {
   answersAsk,
   deliverIntent,
   noteLaunchUrl,
+  waitingIntents,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
@@ -381,6 +383,10 @@ export interface RunInfo {
    *  name. Absent: an IDE run reads the project's folder (`file`'s); a made
    *  app has none unless it ships with the desktop (made-app.ts). */
   readonly readResource?: (name: string) => Promise<Uint8Array>;
+  /** Started for a file action that runs in the background: the program
+   *  loads, but its startup object waits for `begin()`. It ends once the
+   *  action's handler is done and nothing it opened is left. */
+  readonly background?: boolean;
   /** A made wallpaper or screensaver: the first form shown is
    *  put full-desktop as that kind's layer instead of in a window, sized to
    *  the desktop (its anchored controls follow). Other forms show in windows. */
@@ -433,9 +439,14 @@ export interface RunHandle {
    *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
    *  first listens. Ignored once the run has ended. */
   deliver(intent: ProgramIntent): void;
+  /** Run the startup object of a run started in the background (its app was
+   *  launched meanwhile). False when it has run, or was never held back. */
+  begin(): boolean;
   /** A relaunch: show every loaded form's window, the hidden ones too. */
   raise(): void;
-  /** A relaunch with Launch "new window": a new copy of the startup form. */
+  /** A relaunch with Launch "new window": a new copy of the startup form (a
+   *  document app: a new document, or the Open dialog of one that only
+   *  views files). */
   newWindow(): void;
   /** `Apps.tell(app, verb, args)`: the program's `Verbs.<verb>(args)`, run
    *  between events; resolves with what it returned. */
@@ -702,6 +713,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  start): verb calls queue behind it. */
   let startupDone: () => void = () => {};
   const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
+  /** Launches that came while the program was loading: it hears them once
+   *  its forms exist, so a handler a module subscribed as it loaded can show
+   *  one. */
+  const early: ProgramIntent[] = [];
+  /** The startup object waits for `begin()` (RunInfo.background). */
+  let held = info.background === true;
+  /** The relaunch of a document app under way: its Open dialog is up. */
+  let relaunching = false;
   /** True once the startup step has run: a URL delivered before it is the
    *  one the program was launched with (Program.launchUrl). */
   let startedUp = false;
@@ -727,10 +746,29 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
-   *  form, shown (Main.run() has no form to copy: its forms show again). */
+   *  form, shown (Main.run() has no form to copy: its forms show again). A
+   *  document app's form shows a document, so its kind opens one. */
   function newWindow(): void {
     if (over()) return;
     const startup = project.project.startup;
+    if (docSpec && docForm && startup === docForm.id) {
+      // One at a time: the launch's Open dialog, or the last relaunch's, is
+      // still up.
+      if (!startedUp || relaunching) return;
+      relaunching = true;
+      const source = documentsRelaunchSource(docSpec.content === "view");
+      guard(async () => {
+        try {
+          if (state !== "running") return;
+          const { rc, reports } = await interpret(source, true);
+          const runtime = rc === 0 ? undefined : stoppedBy(reports);
+          if (runtime) await runtimeError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
+        } finally {
+          relaunching = false;
+        }
+      });
+      return;
+    }
     const design = startup === STARTUP_MAIN ? undefined : designs.get(startup);
     if (!design) {
       raise();
@@ -1598,6 +1636,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     end();
   }
 
+  /** The program as prepared to run, once it is. */
+  let toStart: PreparedProgram | null = null;
   /** The libraries the project imports (F12), once they are read. */
   let resolved: ResolvedLibraries | null = null;
 
@@ -1628,7 +1668,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     const prepared = preparation.program;
-    const startup = project.project.startup;
+    toStart = prepared;
     resolved = prepared.resolved;
     try {
       const created = await session.open(prepared, {
@@ -1804,6 +1844,39 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
+    for (const intent of early.splice(0)) deliverIntent(program, intent);
+    if (held) runInBackground();
+    else startUp(prepared);
+  }
+
+  /** The program is loaded for a file action alone, and its handler has it
+   *  now. The run ends when nothing is left to do; an action nothing answers
+   *  is said, never dropped. */
+  function runInBackground(): void {
+    const [unheard] = waitingIntents(program, "action");
+    if (unheard) {
+      cb.output({
+        kind: "error",
+        text: `Nothing answers the file action "${unheard.action}": subscribe with Program.onFileAction in a module, outside its classes.`,
+        stopped: true,
+      });
+      end();
+      return;
+    }
+    maybeEnd();
+  }
+
+  /** The startup object of a run held back, once its app is launched. */
+  function begin(): boolean {
+    if (!held || over()) return false;
+    held = false;
+    // Still loading: the start goes on to it.
+    if (state === "running" && toStart) startUp(toStart);
+    return true;
+  }
+
+  function startUp(prepared: PreparedProgram): void {
+    const startup = project.project.startup;
     // The startup object runs as the first step: the startup form's show()
     // (the form's Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
@@ -1891,8 +1964,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             text: `An invite arrived after the form loaded: ${taker.name} hosts; put the invite in its ${taker.row} row and run again to join.`,
           });
       }
-      deliverIntent(program, intent);
+      if (state === "starting") early.push(intent);
+      else deliverIntent(program, intent);
     },
+    begin,
     raise,
     newWindow,
     callVerb,

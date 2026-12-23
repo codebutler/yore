@@ -19,6 +19,7 @@ export const ICON_ASSETS = {
   overflow: "img/icons/pixelarticons-pro/chevrons-right.picon",
   filter: "img/icons/pixelarticons/filter.svg",
   hdd: "img/icons/pixelarticons-pro/hard-drive.picon",
+  server: "img/icons/pixelarticons/server.svg",
   wifi: "img/icons/pixelarticons/wifi.svg",
   bluetooth: "img/icons/pixelarticons/v1/bluetooth.svg",
   headphone: "img/icons/pixelarticons/headphone.svg",

@@ -15,7 +15,9 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
 import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
@@ -333,6 +335,7 @@ export function bindLinuxAppSeams(options: {
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
   const yoreNet = linuxYoreNetService(sessionBus);
+  const servers = linuxFileServers({ bus: sessionBus, config: options.folders.config });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -353,6 +356,11 @@ export function bindLinuxAppSeams(options: {
     announceDrives(drives),
     () => {
       drives.dispose();
+    },
+    bindSeam("bindFileServersHost", () => bindFileServersHost(servers)),
+    announceServers(servers),
+    () => {
+      servers.dispose();
     },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {

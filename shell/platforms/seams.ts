@@ -171,6 +171,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindFileServersHost",
+    module: "sdk/platform/file-servers.ts",
+    // yore-mounts', as Filer's Places and the Chooser show them.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindYoreNetServiceHost",
     module: "sdk/platform/yorenet-service.ts",
     // yore-netd's, as Settings ▸ YoreNet reads it.

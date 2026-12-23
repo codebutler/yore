@@ -36,7 +36,7 @@ describe("Sync Status window helpers and actions", () => {
   test("fileUrlForPath encodes conflict filenames and round-trips through Filer filePathOfUrl", () => {
     const paths = [
       "/Home/Sync/Docs/notes.txt",
-      "/Home/Sync/Docs/notes (conflicted copy from Studio 2026-12-09).txt",
+      "/Home/Sync/Docs/notes (from Studio).txt",
       "/Home/Sync/Docs/100% #1 ?draft.md",
     ];
     for (const p of paths) {
@@ -73,8 +73,8 @@ describe("Sync Status window helpers and actions", () => {
     };
     const conflict: ConflictRow = {
       shareId: "s1",
-      path: "notes (conflicted copy from Studio 2026-12-09).txt",
-      absPath: "/Home/Documents/notes (conflicted copy from Studio 2026-12-09).txt",
+      path: "notes (from Studio).txt",
+      absPath: "/Home/Documents/notes (from Studio).txt",
       at: 1_700_000_000_000,
       peerHostname: "Studio",
     };
@@ -133,10 +133,7 @@ describe("Sync Status window helpers and actions", () => {
       pressButton(host, findBtn("Copy invite", 0));
       pressButton(host, findBtn("Open folder", 0));
       pressButton(host, findBtn("Open folder", 1));
-      pressButton(
-        host,
-        findBtn("notes (conflicted copy from Studio 2026-12-09).txt (from Studio)"),
-      );
+      pressButton(host, findBtn("notes (from Studio).txt (from Studio)"));
       pressButton(host, findBtn("Clear"));
       pressButton(host, findBtn("Sync Settings…"));
 
@@ -146,7 +143,7 @@ describe("Sync Status window helpers and actions", () => {
         "copy:sync:join?s=abc&k=123",
         "open:/Home/Documents",
         "open:/Home/Sync/Photos",
-        "reveal:/Home/Documents/notes (conflicted copy from Studio 2026-12-09).txt",
+        "reveal:/Home/Documents/notes (from Studio).txt",
         "clear-conflicts",
         "open-settings",
       ]);
@@ -297,5 +294,58 @@ describe("Sync Status window helpers and actions", () => {
       icon: "px-sync",
       attention: true,
     });
+    // A folder that waits for an answer comes before everything else.
+    expect(
+      syncTrayState([], [{ ...share, stopped: { why: "empty", files: 3, known: 3 } }], 2),
+    ).toEqual({ label: "Sync — “Docs” stopped", icon: "px-sync", attention: true });
+  });
+
+  test("a stopped share says what happened, and its buttons answer", () => {
+    const host = recordingEnvironment();
+    const win = new Window({ frame: { name: "sync-stopped" } });
+    const body = new Box();
+    win.child(body);
+    host.environment.mount(win);
+    const share: ShareStatusView = {
+      id: "s1",
+      name: "Docs",
+      localRoot: "/Home/Sync/Docs",
+      inviteUrl: "sync:join?s=1&k=2",
+      peers: [],
+      lastSyncAt: 1000,
+      paused: false,
+      stopped: { why: "many", files: 25, known: 40 },
+      problems: [{ path: "film.mov", why: "large" }],
+    };
+    const answers: string[] = [];
+    const actions: SyncStatusActions = {
+      togglePause: () => {},
+      copyInvite: () => {},
+      openFolder: () => {},
+      revealConflict: () => {},
+      clearConflicts: () => {},
+      openSettings: () => {},
+      answerStop: (each, answer) => void answers.push(`${each.id}:${answer}`),
+    };
+    try {
+      renderSyncStatusBody(body, { transfers: [], shares: [share], conflicts: [] }, actions);
+      const all = nodes(body);
+      const texts = all.filter((n): n is Text => n instanceof Text).map((t) => t.getText());
+      expect(texts).toContain("25 of 40 files are gone. The other computers were not told.");
+      expect(texts).toContain("film.mov is larger than 64 MB and is not synced.");
+      const buttons = all.filter((n): n is Button => n instanceof Button);
+      for (const label of ["Get Them Back", "Delete Everywhere"])
+        pressButton(
+          host,
+          required(
+            buttons.find((b) => b.getText() === label),
+            label,
+          ),
+        );
+      expect(answers).toEqual(["s1:keep", "s1:delete"]);
+    } finally {
+      win.dispose();
+      host.environment.dispose();
+    }
   });
 });

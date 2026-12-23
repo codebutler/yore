@@ -107,7 +107,9 @@ export async function writeHttpResponse(
     ...res.headers,
   };
   if (!headers["content-type"] && bodyBytes.length) {
-    headers["content-type"] = "text/html; charset=utf-8";
+    // What nobody called a page is not shown as one.
+    headers["content-type"] = "text/plain; charset=utf-8";
+    headers["x-content-type-options"] = "nosniff";
   }
   const statusText = res.statusText || statusTextFor(res.status);
   let head = `HTTP/1.1 ${String(res.status)} ${statusText}\r\n`;
@@ -138,6 +140,7 @@ function statusTextFor(code: number): string {
     403: "Forbidden",
     404: "Not Found",
     405: "Method Not Allowed",
+    429: "Too Many Requests",
     421: "Misdirected Request",
     500: "Internal Server Error",
     503: "Service Unavailable",

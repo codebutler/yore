@@ -19,6 +19,12 @@ off to start offline. Changes are saved for the next boot and do not change
 the current connection; use **Connect / Disconnect** for that. Apps can still
 connect to YoreNet when needed.
 
+On a Linux desktop, **Go on with sync and the web site after I log out** keeps
+those two going while nobody is logged in, also from when the computer starts.
+It is off until you switch it on. Shared folders, the remote shell and the
+remote desktop stay out of reach until you log in. If your home folder is
+locked until then, nothing can go on before your first login.
+
 ### TURN relay
 
 If a direct connection cannot reach another desktop, enter a TURN URL,
@@ -166,9 +172,13 @@ computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under
-`/Home/Site` and published to `/Home/Library/web/Public` — so peers can
-browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
-"not sharing" error.
+`/Home/Site` and published to `/Home/Library/web/Public` — so everybody on
+YoreNet can visit it in Surf at `yore://<your pubkey>/`. While off, visitors
+see a real "not sharing" error.
+
+A page's scripts have a few seconds for each visit. When very many ask at
+once, some are told that the site is busy; when the store below is full,
+nothing more is kept until something is removed.
 
 Below the switch, a row of sub-views inspects the live server:
 
@@ -210,3 +220,7 @@ Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
+
+On Linux it is a shell of this computer, over YoreNet only: you are asked who
+may have one, the tray shows who has, and it ends when the screen locks or the
+screen saver starts. Whoever has a shell can do everything you can.

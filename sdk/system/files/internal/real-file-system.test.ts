@@ -2212,3 +2212,25 @@ test.skipIf(process.platform !== "linux")(
   },
   20_000,
 );
+
+test("a folder is known again after a restart, at home by its inode and birth alone", async () => {
+  const path = join(home, "Documents");
+  /** The file system after a start that gave the disks other numbers; the
+   *  folder is on one of its own where `apart`. */
+  const files = (device: number, apart = false) => {
+    const ops = testOps(root, home);
+    const stat: RealFileOperations["stat"] = async (at) => {
+      const found = await ops.stat(at);
+      return found && { ...found, device: apart && at === path ? device + 1 : device };
+    };
+    return createRealFileSystem({ ops: { ...ops, stat }, appDataRoot: appData });
+  };
+  const known = await files(7).lastingId(path);
+  expect(await files(9).lastingId(path)).toBe(known);
+  // Another disk may be a copy, with the same numbers in it.
+  expect(await files(7, true).lastingId(path)).not.toBe(known);
+  await rm(path, { recursive: true });
+  expect(await files(7).lastingId(path)).toBeNull();
+  await mkdir(path);
+  expect(await files(7).lastingId(path)).not.toBe(known);
+});

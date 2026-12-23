@@ -18,10 +18,13 @@ import { fileSockets } from "../../../sdk/platform/native/linux/dbus/files.ts";
 import type { NamedIcons } from "./named-icons.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import type { PrintingHost } from "../../../sdk/platform/printing.ts";
 import { stat, writeBlob } from "../../../sdk/system/files.ts";
+import { sharingEnabledProp } from "../../../sdk/system/neighbors/identity.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import {
   followLoginSession,
@@ -65,6 +68,11 @@ import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
 import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 import { showUpdates } from "./updates-tray.ts";
+import { showSharingIcon } from "../../tray/sharing-icon.ts";
+import { showSyncIcon } from "../../tray/sync-icon.ts";
+import { followRemoteDesktop } from "../linux-app/remote-desktop-service.ts";
+import { followSharing } from "../linux-app/sharing-service.ts";
+import { followSync } from "../linux-app/sync-service.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -139,6 +147,8 @@ export interface BusServicesOptions {
   restart(): void;
   /** The user's cache. */
   readonly cache: string;
+  /** The user's settings. */
+  readonly config: string;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
   readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
@@ -385,6 +395,28 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       updates.dispose();
     };
   });
+  start("sync", session, (bus) => {
+    const release = followSync(() => Promise.resolve(bus));
+    const hide = showSyncIcon({ open: () => void openApp("settings-sync") });
+    return () => {
+      hide();
+      release();
+    };
+  });
+  start("sharing", session, (bus) => {
+    // Until `yore-netd` says otherwise.
+    sharingEnabledProp.set(false);
+    const releases = [
+      followSharing(() => Promise.resolve(bus)),
+      followRemoteDesktop(() => Promise.resolve(bus)),
+      // Whoever sees the desktop or has a shell has an icon of their own
+      // (visitors.ts).
+      showSharingIcon(),
+    ];
+    return () => {
+      for (const release of releases.reverse()) release();
+    };
+  });
   start("bluetooth", system, (bus) => {
     const keyboards = openKeyboardList();
     const bluetooth = openBluez(bus, { keyboards });
@@ -455,6 +487,21 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       quiet();
       unbind();
       drives.dispose();
+    };
+  });
+  // The desktop reads nothing over the network for a picture of it.
+  start("file servers", session, (bus) => {
+    const servers = linuxFileServers({
+      bus: () => Promise.resolve(bus),
+      systemBus: () => system,
+      config: options.config,
+    });
+    const unbind = bindSeam("bindFileServersHost", () => bindFileServersHost(servers));
+    const quiet = announceServers(servers);
+    return () => {
+      quiet();
+      unbind();
+      servers.dispose();
     };
   });
   showQuiet(ended.signal);

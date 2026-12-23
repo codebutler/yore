@@ -119,7 +119,7 @@ while :; do
     75)
       failures=0
       # It may be another version now, and so is YoreNet's.
-      ! command -v systemctl >/dev/null || systemctl --user try-restart yore-netd.service 2>/dev/null
+      ! command -v systemctl >/dev/null || systemctl --user try-restart yore-netd.service yore-mounts.service 2>/dev/null
       continue ;;
   esac
   echo "[yore-session] the desktop ended with status $status" >>"$log"
@@ -140,6 +140,9 @@ while :; do
 done
 if command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
   systemctl --user stop yore-session.target 2>/dev/null
+  # Sync and the web site go on, where the user has it so.
+  ! systemctl --user -q is-enabled yore-netd-away.service 2>/dev/null ||
+    systemctl --user --no-block start yore-netd-away.service 2>/dev/null
   systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
 fi
 exit 0

@@ -47,10 +47,18 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
   return clean ? `${clean} (${short})` : short;
 };
 
+const WHAT_THEY_CAN =
+  "can do everything you can: open and change your files, run programs, and send things in your name.";
+
 function worded(question: VisitQuestion): Shown {
+  if (question.grant === "shell")
+    return {
+      title: "Remote Shell",
+      message: `${who(question)} wants to open a shell on this computer.\n\nWhoever has one ${WHAT_THEY_CAN}\n\nAlways Allow lets them in from now on without asking, also when nobody is here. A shell ends when the screen locks or the screen saver starts.`,
+    };
   const wants =
     question.grant === "control"
-      ? "wants to use your desktop.\n\nWhoever uses it can do everything you can: open and change your files, run programs, and send things in your name."
+      ? "wants to use your desktop.\n\nWhoever uses it " + WHAT_THEY_CAN
       : "wants to see your desktop, with everything on it.";
   const allowed = question.grant === "control" ? "lets them in" : "lets them see it";
   return {
@@ -92,12 +100,12 @@ export function createVisitors(options: {
   };
 
   const menu = () => {
-    const items: Menu[] = [new Menu("Remote Desktop").header()];
+    const items: Menu[] = [new Menu("From Other Computers").header()];
     for (const visitor of here) {
       items.push(
-        new Menu(`${visitor.control ? "Controlled by" : "Viewed by"} ${who(visitor)}`).enabled(
-          false,
-        ),
+        new Menu(
+          `${visitor.shell ? "Shell of" : visitor.control ? "Controlled by" : "Viewed by"} ${who(visitor)}`,
+        ).enabled(false),
       );
       if (visitor.control)
         items.push(
@@ -121,13 +129,14 @@ export function createVisitors(options: {
     }
     const controlling = here.find(({ control }) => control);
     const [first] = here;
-    const named = controlling ?? first;
+    const viewing = here.find(({ shell }) => !shell);
+    const named = controlling ?? viewing ?? first;
     const more = here.length > 1 ? ` and ${String(here.length - 1)} more` : "";
     tray.add({
       id: ICON,
       icon: "px-monitor",
       label: named
-        ? `Your desktop is ${controlling ? "controlled" : "viewed"} by ${who(named)}${more}`
+        ? `${named.shell ? "A shell is open for" : `Your desktop is ${controlling ? "controlled" : "viewed"} by`} ${who(named)}${more}`
         : "",
       color: Color.danger,
       attention: controlling !== undefined,
@@ -139,11 +148,14 @@ export function createVisitors(options: {
   const announce = (visitors: readonly Visitor[]) => {
     for (const visitor of visitors) {
       const before = here.find(({ id }) => id === visitor.id);
-      const asked = agreed.delete(`view ${visitor.key}`);
+      const asked = agreed.delete(`${visitor.shell ? "shell" : "view"} ${visitor.key}`);
       const askedControl = visitor.control && agreed.delete(`control ${visitor.key}`);
       if (visitor.control && !before?.control) {
         if (!askedControl) options.notify(`${who(visitor)} uses your desktop now.`);
-      } else if (!before && !asked) options.notify(`${who(visitor)} sees your desktop now.`);
+      } else if (!before && !asked)
+        options.notify(
+          `${who(visitor)} ${visitor.shell ? "has a shell on this computer" : "sees your desktop"} now.`,
+        );
     }
   };
 
@@ -197,7 +209,7 @@ export function createVisitors(options: {
 
   return {
     set,
-    any: () => here.some(({ id }) => !ending.has(`visit ${id}`)),
+    any: () => here.some(({ id, shell }) => !shell && !ending.has(`visit ${id}`)),
     ask(id, question) {
       withdraw(id);
       // Nobody is here to answer. And while someone uses the desktop from

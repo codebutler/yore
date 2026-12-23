@@ -16,6 +16,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-mounts` | The folders of file servers (FUSE): runs only while one is connected | `shell/platforms/linux-mounts/` |
 | `yore-share` | The shared folders for other computers and for machines (SMB), only while somebody uses them | `shell/platforms/linux-share/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
@@ -455,7 +456,8 @@ The portal is part of the desktop's process, so what programs hand over is bound
 eight dialogs and files are open at once, a document is read only after the user
 has said yes, and one after the other, so that one of them at most is in memory. A
 file belongs to what reads it until the read has ended, also when the program has
-taken the request back.
+taken the request back. What the user has said yes to is printed even then. CUPS has
+a minute, and a second for each megabyte, to take a document.
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice, and printers are one model: kinds, the things found of each, and what can be
@@ -466,8 +468,8 @@ computer cannot have is not listed. Pairing questions come to an agent of our ow
 device that offers to type and calls itself something else (headphones) is
 trusted only once the user has said so. The **Chooser**
 (`linux-programs/chooser/`) shows the model and does none of the work;
-`chooser:wifi`, `chooser:sound`, `chooser:input` and `chooser:printer` open it at a kind, as the
-tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
+`chooser:wifi`, `chooser:sound`, `chooser:input`, `chooser:printer` and
+`chooser:computer` open it at a kind, as the tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
 Network shows each connection's addresses, router and name servers, and has a
 button that opens it.
 
@@ -493,6 +495,36 @@ on; the window unrolls for the password of a disk and for how far a disk check
 is. Its pictures are drawn from the login screen itself (`draw.ts`), at the
 scales a login has by itself. It is installed and not switched on
 (`yore-start-up`, below).
+
+**Computers** in the Chooser are those YoreNet finds and those of this network that
+share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key,
+whose folders, site, screen and shell there are, and says so on the bus
+(`sdk/platform/computers.ts`); only what a computer that proved its key offers is
+offered. Whose screen can be seen is asked only while the window shows them. The
+others come from Avahi, as in Filer's Connect to File Server…. The Chooser opens
+nothing itself: a folder opens in Filer, a site in Surf, a screen in Porthole, a
+shell in Terminal.
+
+**The web site and the shell** (Settings ▸ YoreNet) are `yore-netd`'s too, each
+with a switch, both off at first, whatever apps run. (`linux-netd/sharing.ts`)
+- The site is for everybody on YoreNet. Its scripts run in a worker with a limit on
+  time and memory (`pages.ts`), and a visitor has a few requests at a time.
+- A shell (`remote-shell.ts`, `shells.ts`) is the user's own, on a terminal device
+  and in a scope of its own (`systemd-run`), held while the network is slower than
+  it writes. It goes by the rules of the desktop's visitors below: the user is asked,
+  sees who has one and can end it, and there is none while the desktop is locked.
+  Telnet and SSH of the virtual network are not served.
+- The tray says what is shared and who came for files or the site in the last half
+  minute, and has the four switches (`shell/tray/sharing-icon.ts`, as in YoreOS).
+  Whoever sees the desktop or has a shell has an icon of their own (`visitors.ts`).
+
+**After logging out** `yore-netd` ends, unless the user has sync and the web site go
+on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user's services
+(`loginctl enable-linger`) and runs it as `yore-netd-away.service`, also from when the
+computer starts: with `--away` it is known by its name, but has no neighbors' folders,
+shares no file, and gives nobody the desktop or a shell. The next login takes over from
+it. A home folder that is locked until the user logs in has nothing to serve before.
+(`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
 Porthole, and lets it be used from there once the user agrees. Two processes do it:
@@ -614,10 +646,9 @@ links to Yore's own pages that the user presses, and the page's console.
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
   by a link the user presses: anything else would tell the site who visits that
-  page. Surf browses YoreNet itself and serves nobody: it cannot run the scripts
-  in the user's pages, and a page that cannot be made is answered with an error,
-  never with its source. The user's own site opens in Surf, except its scripted
-  pages, which say so.
+  page. Surf browses YoreNet itself and serves nobody: the user's own site comes
+  from `yore-netd`, as it does for everybody else. A page that cannot be made is
+  answered with an error, never with its source.
 - *This computer's files.* Only a page the user opened as a file gets any: those
   in its folder and below, and elsewhere folders (which show a page in them) and
   what pages are made of (`mayReadFile`), but nothing hidden. A link the user
@@ -663,6 +694,47 @@ unless the user went on to something else.
 types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
+
+### File servers
+
+Filer's **Connect to File Server…** makes a folder of another computer one of
+this computer, for every program: `smb://` (Windows, Samba, a NAS), `sftp://`
+(anything with SSH) and `https://` (WebDAV). It lists the servers that say they
+are there (Avahi) and takes an address. The folder is
+`$XDG_RUNTIME_DIR/yore/servers/<name>`, stands in Places with an Eject button,
+and keeps its place there when it is not connected: nothing is connected before
+it is opened. A password goes to the keyring only when that is ticked, in the
+form in which GNOME's and KDE's programs keep theirs.
+
+`yore-mounts` serves them (`linux-mounts/`), started by the bus with the first
+one, and ended a minute after the last. It is a process of its own because
+whoever works in such a folder waits for whoever serves it. The FUSE part is
+ours (`sdk/platform/native/linux/fuse/`): `reader.c` reads each mount's requests
+on a thread of its own, `files.ts` answers them.
+
+- **A server that is gone holds up nothing.** A question has ten seconds, then the
+  program gets an error, and the next ones get theirs at once for three seconds.
+  Places says that it is not there. No thumbnails are made in such a folder and
+  the tree does not look into it.
+- **What a server says is a stranger's word.** A name with a slash or a NUL is not
+  shown, a link is followed only inside its own folder, and the mount is `nosuid`,
+  `nodev`, `noexec` and this user's alone.
+- **A write that fails is heard at the write**, for a write is answered once the
+  server has it. WebDAV cannot do that: it takes whole files only, so a file that
+  is written to is one of this computer (`~/.cache/yore/sending`) until its program
+  closes it or syncs it, and that is where a failure is heard. Two programs that
+  write to one file there at once have the same copy; another computer that does is
+  overwritten.
+- After a lost connection a file that is read goes on, if it is still the same one.
+  One that is written to does not, and its program is told.
+
+SMB is version 2 and 3.0 with every answer's signature checked. A server that
+wants encryption, or offers no more than SMB 1, is refused with a sentence that
+says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+`~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
+with its key's fingerprint. A password is given to `ssh` through a pipe, never as
+an argument. WebDAV checks the certificate, and sends no password without one. NFS
+folders are those an administrator mounted.
 
 ### Machines
 
@@ -1319,24 +1391,26 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Sharing `~/Site` or a shell with neighbors: only files and the desktop are.
-  `yore-netd` should serve the site, with the scripts in it.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
   pointer. A letter goes to a program by its place on the keyboard, so a visitor
   with another layout types this computer's; an accent put together, or an emoji,
   reaches only programs that say they have a text field.
-- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk.
+- YoreNet in the tray, with its notices. AppleTalk: old Macs are neither in
+  Neighbors nor in the Chooser.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.
 
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
-  addresses. Shared folders in the Chooser.
+  addresses.
 - A printer that needs its maker's driver, and the choice of tray or quality.
   Several pages on a sheet. Through the portal: the current page or a selection,
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
+- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+  computer does not trust or that wants a digest password, and the times of files
+  on web servers other than Nextcloud and ownCloud.
 - The login screen does not turn idle screens off and offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

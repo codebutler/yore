@@ -27,11 +27,14 @@ function mayFail(what, path) {
   }
 }
 
+/** What is free on the disk, where the test says it. @type {number | null} */
+let free = null;
 const disk = bunRealFileOperations(() => Promise.resolve(null));
 /** @type {RealFileOperations} */
 const ops = {
   ...disk,
   homeDirectory: () => home,
+  space: () => Promise.resolve({ free: free ?? 2 ** 40, total: 2 ** 41 }),
   list: async (path) => {
     mayFail("list", path);
     return disk.list(path);
@@ -134,6 +137,7 @@ Object.assign(engine.syncTimes, {
   // Always as soon: how long a test takes does not lengthen the next wait.
   stoppedRetryMaxMs: 300,
   answerMs: 900,
+  roomCheckMs: 200,
 });
 const store = await import("./store.ts");
 const status = await import("./status.ts");
@@ -150,6 +154,7 @@ const root = join(home, "Family");
  *   kind: string;
  *   payload: unknown;
  *   bytes?: Uint8Array;
+ *   left?: number;
  *   end: string;
  *   what?: string;
  *   answer: StopAnswer;
@@ -209,6 +214,9 @@ const commands = {
   refuse({ end, what }) {
     if (what) refused.set(end, what);
     else refused.delete(end);
+  },
+  space({ left }) {
+    free = left ?? null;
   },
   answer: ({ answer, question }) => engine.answerStop(SHARE, question, answer),
   agree: ({ rules }) => engine.agreeToList(SHARE, rules),

@@ -155,6 +155,8 @@ export const SMB2_SHARE_TYPE = {
 export const SMB2_SHAREFLAG = {
   MANUAL_CACHING: 0x00000000,
   NO_CACHING: 0x00000030,
+  /** "The server requires encryption of remote file access messages on this share." */
+  ENCRYPT_DATA: 0x00008000,
 } as const;
 
 /** [MS-SMB2] Section 2.2.15 & 2.2.16 CLOSE Flags. */
@@ -641,6 +643,17 @@ export function encodeFsSizeInfo(totalBytes: number, freeBytes: number): Uint8Ar
   dv.setUint32(16, sectorsPerUnit, true);
   dv.setUint32(20, bytesPerSector, true);
   return out;
+}
+
+/** What FileFsFullSizeInformation says, in bytes: `free` for this user. */
+export function parseFsFullSizeInfo(buf: Uint8Array): { total: number; free: number } | null {
+  if (buf.length < 32) return null;
+  const dv = new DataView(buf.buffer, buf.byteOffset, 32);
+  const unit = dv.getUint32(24, true) * dv.getUint32(28, true);
+  return {
+    total: Number(dv.getBigUint64(0, true)) * unit,
+    free: Number(dv.getBigUint64(8, true)) * unit,
+  };
 }
 
 /** [MS-FSCC] §2.5.4 FileFsFullSizeInformation (32 bytes). */
@@ -1218,6 +1231,27 @@ export function buildSmb2SetInfoRequest(opts: {
   body.set(opts.buffer, 32);
   const hdr = encodeSmb2Header({
     command: SMB2_CMD.SET_INFO,
+    creditRequest: 1,
+    messageId: opts.messageId,
+    sessionId: opts.sessionId,
+    treeId: opts.treeId,
+  });
+  return concatBytes(hdr, body);
+}
+
+/** Build an SMB2 FLUSH Request ([MS-SMB2] §2.2.17). */
+export function buildSmb2FlushRequest(opts: {
+  readonly messageId: bigint;
+  readonly sessionId: bigint;
+  readonly treeId: number;
+  readonly fileId: Smb2FileId;
+}): Uint8Array {
+  const body = new Uint8Array(24);
+  const dv = new DataView(body.buffer);
+  dv.setUint16(0, 24, true); // StructureSize
+  writeFileId(dv, 8, opts.fileId);
+  const hdr = encodeSmb2Header({
+    command: SMB2_CMD.FLUSH,
     creditRequest: 1,
     messageId: opts.messageId,
     sessionId: opts.sessionId,

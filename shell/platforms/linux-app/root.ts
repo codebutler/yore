@@ -15,9 +15,11 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { bindGamepadHost } from "../../../sdk/platform/gamepads.ts";
 import { clearNativeGamepads, nativeGamepadHost } from "../../../sdk/platform/native/gamepads.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
 import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
@@ -73,6 +75,7 @@ import {
   type LinuxPrograms,
 } from "../linux-desktop/programs.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { yoreNetAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
@@ -100,6 +103,9 @@ import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
+
+/** The user's services are kept after logging out for YoreNet alone. */
+const KEPT_FOR_AWAY = "yore.yorenet.kept-for-away";
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
@@ -336,7 +342,26 @@ export function bindLinuxAppSeams(options: {
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
-  const yoreNet = linuxYoreNetService(sessionBus);
+  const yoreNet = linuxYoreNetService(
+    sessionBus,
+    yoreNetAway({
+      session: sessionBus,
+      system,
+      uid: userInfo().uid,
+      kept: {
+        get: () => storageHost().local.get(KEPT_FOR_AWAY) === "1",
+        set(on) {
+          if (on) storageHost().local.set(KEPT_FOR_AWAY, "1");
+          else storageHost().local.delete(KEPT_FOR_AWAY);
+        },
+      },
+    }),
+  );
+  const servers = linuxFileServers({
+    bus: sessionBus,
+    systemBus: system,
+    config: options.folders.config,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -357,6 +382,11 @@ export function bindLinuxAppSeams(options: {
     announceDrives(drives),
     () => {
       drives.dispose();
+    },
+    bindSeam("bindFileServersHost", () => bindFileServersHost(servers)),
+    announceServers(servers),
+    () => {
+      servers.dispose();
     },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {

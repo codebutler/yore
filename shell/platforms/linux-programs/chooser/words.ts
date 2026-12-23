@@ -2,6 +2,7 @@
 import type {
   NearbyKind,
   NearbyKindId,
+  NearbyOffer,
   NearbyQuestion,
   NearbyThing,
 } from "../../../../sdk/system/nearby.ts";
@@ -18,6 +19,7 @@ export const KINDS: Readonly<
   },
   input: { label: "Keyboards & Mice", icon: "px-keyboard", ask: "Choose a keyboard or a mouse:" },
   printer: { label: "Printers", icon: "px-printer", ask: "Choose a printer:" },
+  computer: { label: "Computers", icon: "px-computer", ask: "Choose a computer:" },
 };
 export const isKind = (id: string): id is NearbyKindId => Object.hasOwn(KINDS, id);
 
@@ -26,6 +28,8 @@ export const radioName = (kind: NearbyKindId) => (kind === "wifi" ? "Wi-Fi" : "B
 const ICONS: Readonly<Record<NearbyThing["what"], IconName>> = {
   network: "px-wifi",
   printer: "px-printer",
+  computer: "px-computer",
+  server: "px-server",
   headphones: "px-headphone",
   speaker: "px-speaker",
   speakers: "px-speaker",
@@ -64,8 +68,22 @@ function printerState({ state, inUse, trouble }: NearbyThing): string {
   return inUse ? "Default" : "Ready";
 }
 
+/** What a computer offers, by its button, in the order they stand. */
+export const OFFERS: Readonly<Record<NearbyOffer, string>> = {
+  files: "Files",
+  web: "Web Site",
+  screen: "Screen",
+  shell: "Shell",
+};
+export const offersOf = ({ offers }: NearbyThing): readonly (readonly [NearbyOffer, string])[] =>
+  (Object.keys(OFFERS) as NearbyOffer[]).flatMap((offer) => {
+    const where = offers[offer];
+    return where === undefined ? [] : [[offer, where] as const];
+  });
+
 function stateOf(kind: NearbyKindId, thing: NearbyThing): string {
   if (kind === "printer") return printerState(thing);
+  if (kind === "computer") return thing.trouble ?? thing.about;
   const { state, question } = thing;
   if (state === "refused")
     return question?.kind === "password" ? "Wrong password" : "Did not connect";
@@ -110,6 +128,16 @@ export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [stri
       "Printing is switched off.",
       "CUPS prints and Avahi finds printers. Both are installed, and do not run on this computer.",
     ];
+  if (id === "computer")
+    return isOff
+      ? [
+          "No computer is found on this network.",
+          "Those with Yore, here or far away, are found over YoreNet, which is not connected.",
+        ]
+      : [
+          "No other computer is found yet.",
+          "Those with Yore, and those of this network that share folders, turn up here by themselves.",
+        ];
   if (id === "printer")
     return [
       why === null ? "No printer is there yet." : "Printers cannot be looked for.",
@@ -126,9 +154,27 @@ export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [stri
     : ["Nothing is in reach yet.", "Switch it on, and hold its button until the light blinks."];
 }
 
+/** What is switched on from here where it is off. */
+export function switchOnOf(kind: NearbyKindId): { readonly verb: string; readonly note: string } {
+  return kind === "computer"
+    ? {
+        verb: "Connect to YoreNet",
+        note: "Everybody on YoreNet then sees this computer's name.",
+      }
+    : {
+        // What finds printers (Avahi) also says that this computer is there.
+        verb: "Switch On Printing…",
+        note: "Other computers on this network then see this one's name.",
+      };
+}
+
 /** The line at the bottom: what the picked thing waits for, else how the
  *  search goes. */
 export function statusOf(kind: NearbyKind, picked: NearbyThing | null): string {
+  if (kind.id === "computer") {
+    if (kind.isOff) return kind.why ?? "YoreNet is not connected";
+    return `Looking for computers… ${String(kind.things.length)} found`;
+  }
   if (kind.isOff) return "Printing is switched off";
   if (kind.why !== null) return kind.why;
   if (kind.id === "printer") {

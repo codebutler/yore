@@ -9916,6 +9916,8 @@ Folder sync: folders this desktop keeps in step with other desktops over YoreNet
 - `static invite(_,_)` → `system/sync.Sync.invite` — `invite(id as String, options as SyncInviteOptions) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
 - `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id as String)`. Stops syncing the share `id` here (the folder's files stay).
 - `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the share `id` on this desktop.
+- `static answer(_,_,_)` → `system/sync.Sync.answer` — `answer(id as String, question as String, choice as String)`. Says to the share `id` what the user answered to its `question`: the ids of the two.
+- `static moveShare(_,_)` → `system/sync.Sync.moveShare` — `moveShare(id as String, folder as String)`. Goes on with the share `id` in `folder`, where its folder was moved to.
 - `static setShareOfflineRelay(_,_)` → `system/sync.Sync.setShareOfflineRelay` — `setShareOfflineRelay(id as String, enabled as Bool)`. Enables or disables encrypted Blossom offline blob relay for the share `id`.
 - `static devices()` → `system/sync.Sync.devices` — `devices() as List(of SyncDevice)`. Other online desktops discovered under the same Yore/Nostr account.
 - `static joinFromDevice(_,_)` → `system/sync.Sync.joinFromDevice` — `joinFromDevice(deviceId as String, roomId as String) as SyncShare`. Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
@@ -9934,6 +9936,8 @@ A folder this desktop syncs.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 - `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.
 - `offlineRelay` — `offlineRelay as Bool`. Whether encrypted Blossom offline blob relay is enabled for this share.
+- `question` — `question as SyncQuestion or Null`. What it waits for, or null while it goes on by itself.
+- `problems` — `problems as List(of String)`. What is not in step, and why, a sentence each.
 
 ## SyncDevice (value, import "system/sync")
 
@@ -9945,6 +9949,15 @@ Another desktop discovered under the same Yore/Nostr account.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
 - `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
 
+## SyncQuestion (value, import "system/sync")
+
+What a share waits for the user to say before it goes on.
+
+- `id` — `id as String`. Which question it is: an answer is one to this and no other.
+- `text` — `text as String`. What happened, and what did not happen because of it.
+- `answers` — `answers as List(of SyncAnswer)`. What can be said to it, the harmless answer first.
+- `folderMissing` — `folderMissing as Bool`. Whether the folder is not where it was: `moveShare` says where it is.
+
 ## SyncDeviceShare (value, import "system/sync")
 
 A folder offered by another desktop signed into the same Yore/Nostr account.
@@ -9953,6 +9966,13 @@ A folder offered by another desktop signed into the same Yore/Nostr account.
 - `name` — `name as String`. The folder's name on that device.
 - `role` — `role as String`. Role offered by that device (`"read-write"` or `"read-only"`).
 - `joined` — `joined as Bool`. Whether this desktop is already syncing that folder.
+
+## SyncAnswer (value, import "system/sync")
+
+One thing the user can say to a `SyncQuestion`.
+
+- `id` — `id as String`. What `answer` takes.
+- `label` — `label as String`. What a button for it says.
 
 ## Terminal (service, import "system/terminal")
 

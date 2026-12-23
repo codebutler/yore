@@ -20,6 +20,7 @@ function admission(answers: (VisitAnswer | null)[]) {
       asked.push(grant);
       return Promise.resolve(answers.shift() ?? null);
     },
+    ["view", "control"],
   );
   const wants = (grant: string, more: Partial<PeerRequest> = {}) =>
     made.ask({ pubkey: KEY, name: "Ada", grant, title: "", wants: "", ...more });

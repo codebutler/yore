@@ -192,6 +192,25 @@ export function renderPage(body: string, ctx: RenderCtx = {}): Promise<string> {
   return run;
 }
 
+/** What a site's visitors can have it keep, in characters. Every page is given
+ *  all of it. */
+const STORE_MAX = 1_000_000;
+
+/** Whether `writes` would make a full store fuller. */
+function overfills(
+  store: Readonly<Record<string, unknown>>,
+  writes: readonly [string, string][],
+): boolean {
+  const size = (all: Iterable<readonly [string, unknown]>) => {
+    let sum = 0;
+    for (const [key, value] of all) sum += key.length + String(value).length;
+    return sum;
+  };
+  const before = new Map(Object.entries(store));
+  const after = size(new Map([...before, ...writes]));
+  return after > STORE_MAX && after > size(before);
+}
+
 async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   // Reads: from the supplied overlay if any (Spin's "Preview store"), else
   // straight from the real IDB. Writes are routed below.
@@ -291,9 +310,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       await vm.interpret(code);
       outputs.push(buf);
     }
-  } catch (e) {
-    console.warn("[net-web] page script failed:", e);
   } finally {
+    // A script's own mistakes are reported (onError) and the page goes on. What
+    // throws here is the end of the VM, and of the page.
     void vm.dispose().catch((error: unknown) => {
       console.warn("[net-web] page script disposal failed:", error);
     });
@@ -323,6 +342,13 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   //   preview + overlay → into the overlay map (visible to the next render)
   //   preview, no overlay → discarded (Spin's old sandboxed behavior)
   //   non-preview → flush to the real IDB
+  if (!ctx.preview && writes.length && overfills(store, writes)) {
+    const full = "The site's store is full";
+    // Who sends something in is told that it is not kept; who reads still can.
+    if (ctx.method === "POST") throw new Error(full);
+    console.warn("[net-web] not kept:", full);
+    writes.length = 0;
+  }
   for (const [k, raw] of writes) {
     const n = Number(raw);
     const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;

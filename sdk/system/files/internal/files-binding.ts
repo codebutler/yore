@@ -1,4 +1,5 @@
 import type { FileChange } from "../../files.ts";
+import type { RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
 
@@ -9,6 +10,10 @@ export type FileSystemHost = AppVfs &
   Partial<Pick<VfsInstance, "init" | "mount">> & {
     /** Where the files are the computer's own (see RealFileOperations). */
     readonly realPath?: (path: string) => Promise<string | null>;
+    /** The space of the disk `path` is on. */
+    readonly spaceAt?: (path: string) => Promise<RealSpace | null>;
+    /** See `lastingId`. */
+    readonly lastingId?: (path: string) => Promise<string | null>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -40,6 +45,17 @@ export async function isFileInside(path: string, root: string): Promise<boolean>
   } catch {
     return false;
   }
+}
+/** The space of the disk `path` is on; null where that is not known. */
+export async function spaceAt(path: string): Promise<RealSpace | null> {
+  return (await (boundFileSystem() as FileSystemHost).spaceAt?.(path)) ?? null;
+}
+/** What tells the folder at `path` from another in its place, today and after
+ *  the computer started again; null when nothing is there. */
+export async function lastingId(path: string): Promise<string | null> {
+  const files = boundFileSystem() as FileSystemHost;
+  if (files.lastingId) return files.lastingId(path);
+  return (await files.stat(path))?.id ?? null;
 }
 /** Where `path` is once every symbolic link on the way is followed; null when
  *  nothing is there. */

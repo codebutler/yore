@@ -12,6 +12,7 @@ import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {
   getWebIdentity,
+  followServing,
   servingEnabledProp,
   getServingEnabledSync,
   setServingEnabled,
@@ -23,6 +24,7 @@ import * as client from "./client.ts";
 
 let booted = false;
 let unsubscribe: Array<() => unknown> = [];
+let unfollow: (() => void) | null = null;
 // The resolved value is never read (see ensureNetworkForBrowse below) — only
 // used as an in-flight guard — so `unknown` rather than typing out
 // ensureOnline()'s (untyped-JS) resolution value.
@@ -37,6 +39,7 @@ function isWebActive() {
 export async function start() {
   if (lobby.isHosting()) return;
   lobby.setHosting(true);
+  unfollow = followServing();
   registerService("web-server", {
     label: "Web Server",
     isActive: isWebActive,
@@ -101,6 +104,8 @@ export function stop() {
   if (!booted) return;
   booted = false;
   lobby.setHosting(false);
+  unfollow?.();
+  unfollow = null;
   for (const off of unsubscribe.splice(0)) off();
   try {
     client.stop();

@@ -53,6 +53,7 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
+import { fileServersHost } from "../../../platform/file-servers.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
 import type { VersionRow, WriteCtx } from "./file-records.ts";
@@ -1086,7 +1087,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
             // reports do not.
             if (normalize(path) !== dir) diskChanged(normalize(path));
           },
-          { recursive },
+          {
+            recursive,
+            onLost: () => {
+              for (const s of subscribers)
+                if (`${dir}/`.startsWith(s.prefix) || s.prefix.startsWith(`${dir}/`))
+                  s.fn({ path: s.prefix, kind: "lost" });
+            },
+          },
         );
         diskWatches.set(dir, { recursive, stop });
       } catch (error) {
@@ -1585,12 +1593,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     };
   }
 
-  /** Whether the file at `path` is a neighbor's, or a link on the way leads to
-   *  one: reading it sends it over YoreNet. */
+  const serverFolders = () =>
+    (fileServersHost()?.read() ?? []).flatMap(({ path }) => (path === null ? [] : [path]));
+
+  /** Whether the file at `path` is a neighbor's or a file server's, or a link on
+   *  the way leads to one: reading it sends it over the network. */
   async function onNeighbor(path: string): Promise<boolean> {
     const shared = options.neighbors?.();
-    if (!shared) return false;
-    const inShared = (at: string) => at === shared || at.startsWith(`${shared}/`);
+    const folders = [...(shared ? [shared] : []), ...serverFolders()];
+    if (!folders.length) return false;
+    const inShared = (at: string) =>
+      folders.some((folder) => at === folder || at.startsWith(`${folder}/`));
     // By name first: following a neighbor's path would ask the neighbor.
     if (inShared(path)) return true;
     const real = await ops.realPath?.(path).catch(() => null);
@@ -2240,6 +2253,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
+    spaceAt: async (path: string) => (await ops.space?.(normalize(path))) ?? null,
+    // A disk's number is given anew when it is plugged in, and some file
+    // systems' at each start. It is left out only where the user's home is:
+    // there is one of those, while two sticks may be copies of each other.
+    async lastingId(path: string) {
+      const stat = await ops.stat(normalize(path));
+      if (!stat) return null;
+      const home = await ops.stat(ops.homeDirectory()).catch(() => null);
+      return `folder:${inodeKey({ ...stat, device: stat.device === home?.device ? 0 : stat.device })}`;
+    },
     openReadSource,
     // A folder's icons are drawn without its files where those are a
     // neighbor's: their names say what they are.
@@ -2271,6 +2294,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           backend: "drive",
           writable: drive.readOnly ? ("no" as const) : ("yes" as const),
         })),
+        ...serverFolders().map((path) => ({
+          path,
+          backend: "server",
+          // What may be written there only the server knows.
+          writable: "partial" as const,
+        })),
         ...(neighbors
           ? [{ path: neighbors, backend: "neighbors", writable: "partial" as const }]
           : []),
@@ -2281,7 +2310,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     },
     isEjectable: (path) =>
       typeof path === "string" &&
-      (driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)),
+      ((driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)) ||
+        serverFolders().includes(normalize(path))),
     write: (path: string, record: WriteRecord, opts?: WriteOptions) =>
       inOrder(order, [normalize(path)], () => write(path, record, opts)),
     openWrite,

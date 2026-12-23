@@ -192,6 +192,29 @@ function commitWatch(database: SqliteDatabase, name: string) {
   };
 }
 
+/** The shared settings as a process's whole storage; what another process sets
+ *  is heard as an outside change of every key. */
+export function followOtherProcesses(
+  store: Pick<SharedYoreStore, "preferences" | "watch">,
+): StorageHost {
+  const { local, session } = store.preferences;
+  return {
+    local,
+    session,
+    onLocalChange(listener) {
+      const stops = [
+        store.preferences.onLocalChange(listener),
+        store.watch(() => {
+          listener({ key: null, origin: "external" });
+        }),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+  };
+}
+
 /** An app's storage with the system preferences routed to the shared store:
  *  a Settings value it writes reaches every app, its own keys stay in its
  *  profile, and another app's change is heard as an outside change of every

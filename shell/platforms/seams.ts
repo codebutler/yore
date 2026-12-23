@@ -99,8 +99,9 @@ export const SEAMS = [
   {
     seam: "bindShareKeeping",
     module: "sdk/system/sync/internal/keeping.ts",
-    // YoreOS follows its shared folders in the background (folder-sync); no
-    // process of the packaged apps does yet, and they say so.
+    // YoreOS follows its shared folders in the background (folder-sync), as
+    // `yore-netd` does on Linux; no process of the other packaged apps does
+    // yet, and they say so.
     owner: {
       yoreos: "shared",
       "macos-app": "platform",
@@ -162,6 +163,31 @@ export const SEAMS = [
     seam: "bindDriveHost",
     module: "sdk/platform/drives.ts",
     // The Linux desktop's, which mounts what is plugged in, and its apps'.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindFileServersHost",
+    module: "sdk/platform/file-servers.ts",
+    // yore-mounts', as Filer's Places and the Chooser show them.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputersHost",
+    module: "sdk/platform/computers.ts",
+    // yore-netd's, as the Chooser lists them. Elsewhere Neighbors, Surf,
+    // Porthole and Terminal each look for their own.
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",

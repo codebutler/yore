@@ -228,6 +228,18 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: `${SERVICES}/letter-cards.ts`,
     bunOnly: true,
   },
+  // The synced folders, which `yore-netd` keeps in step.
+  {
+    service: "sdk/system/sync/internal/status.ts",
+    binding: "shell/platforms/linux-app/services/sync.ts",
+    linuxOnly: true,
+  },
+  // The user's web site and what else neighbors are served, by `yore-netd`.
+  {
+    service: "sdk/system/web/config.ts",
+    binding: "shell/platforms/linux-app/services/sharing.ts",
+    linuxOnly: true,
+  },
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {
     service: "shell/taskbar/quick-launch.ts",
@@ -284,6 +296,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/platform/secrets.ts",
     binding: "shell/platforms/linux-app/services/secrets.ts",
+    linuxOnly: true,
+  },
+  // The computers yore-netd finds, and what they offer.
+  {
+    service: "sdk/platform/computers.ts",
+    binding: "shell/platforms/linux-app/services/computers.ts",
     linuxOnly: true,
   },
   // Who sees and uses the desktop from afar, which yore-netd serves.

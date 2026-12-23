@@ -11,7 +11,8 @@
 // gets between the two: this keeps programs apart, not one that goes to
 // lengths (bus-peer.ts).
 
-/** Someone who sees the desktop, and uses it when `control` is set. */
+/** Someone who sees the desktop, and uses it when `control` is set; or, when
+ *  `shell` is, has a shell and nothing of the desktop. */
 export interface Visitor {
   readonly id: string;
   /** The name they go by, which they chose. */
@@ -19,11 +20,13 @@ export interface Visitor {
   /** The key they proved to have. */
   readonly key: string;
   readonly control: boolean;
+  readonly shell?: boolean;
 }
 
-/** Asked of the user: whether someone may see the desktop, or use it. */
+/** Asked of the user: whether someone may see the desktop, use it, or have a
+ *  shell. */
 export interface VisitQuestion {
-  readonly grant: "view" | "control";
+  readonly grant: "view" | "control" | "shell";
   /** As a visitor's. */
   readonly name: string;
   readonly key: string;

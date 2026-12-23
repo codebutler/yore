@@ -102,7 +102,7 @@ export interface AccountDeviceView {
   unproven?: string;
 }
 
-interface Snapshot {
+export interface Snapshot {
   enabled: boolean;
   transfers: TransferRow[];
   shares: ShareStatusView[];
@@ -172,9 +172,8 @@ export function getSnapshot(): Snapshot {
 }
 
 export function getSyncStatus(absPath: string): PathSyncState {
-  if (syncWorkerTransport()) {
-    return propertyAt(statusProp.get().pathStates, absPath) || "idle";
-  }
+  const remote = syncWorkerTransport();
+  if (remote) return remote.pathState(absPath);
   return propertyAt(snap.pathStates, absPath) || "idle";
 }
 
@@ -268,6 +267,10 @@ export function addConflict(row: ConflictRow) {
 }
 
 export function clearConflicts() {
+  if (serviceActions?.clearConflicts) {
+    void serviceActions.clearConflicts();
+    return;
+  }
   snap = { ...snap, conflicts: [] };
   publish();
 }
@@ -283,6 +286,8 @@ export interface SyncServiceActions {
   setSharePaused(shareId: string, paused: boolean): Promise<void>;
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
+  /** Where the list is kept by another program. */
+  clearConflicts?(): Promise<void>;
   answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
   agreeToList?(shareId: string, letOut: readonly string[]): Promise<void>;
 }

@@ -177,7 +177,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function toggleServing(on: boolean): void {
     setServingEnabled(on);
-    notify(on ? "Serving on — peers can reach your site." : "Serving off.");
+    notify(on ? "Everybody on YoreNet can visit your site now." : "Your site is switched off.");
   }
 
   function visitSite(): void {
@@ -547,7 +547,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const header = serviceHeader({
     icon: "globe",
     name: "Web Site",
-    desc: "Peers browse your site in Surf; edit its pages in Spin.",
+    desc: "Everybody on YoreNet can visit it, in Surf. Edit its pages in Spin.",
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",

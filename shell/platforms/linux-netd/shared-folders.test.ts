@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { describeSharing } from "./sharing.ts";
+import { describeSharing } from "./shared-folders.ts";
 
 const choice = {
   network: true,

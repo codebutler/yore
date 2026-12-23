@@ -29,6 +29,7 @@ import {
   MANY_DELETIONS_PART,
   MAX_FILE_BYTES,
   REQ_TIMEOUT_MS,
+  ROOM_CHECK_MS,
   STOPPED_RETRY_MAX_MS,
   STOPPED_RETRY_MS,
   newReqId,
@@ -57,11 +58,13 @@ import {
   lookAt,
   lookAtRoot,
   spelledHere,
+  wouldFill,
   type Look,
   type ProblemReason,
   type StopReason,
   unseen,
 } from "./disk.ts";
+import { libraryRoot } from "./folders.ts";
 import { walkLocalTree } from "./manifest.ts";
 import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
 import {
@@ -111,6 +114,7 @@ export const syncTimes = {
   stoppedRetryMaxMs: STOPPED_RETRY_MAX_MS,
   /** How long somebody may take over the next piece of a file. */
   answerMs: REQ_TIMEOUT_MS,
+  roomCheckMs: ROOM_CHECK_MS,
 };
 
 interface DownloadState {
@@ -151,6 +155,8 @@ interface Session {
   held: HeldDeletions | null;
   /** The second look at files that are not there. */
   confirm: ReturnType<typeof setTimeout> | null;
+  /** The next look whether a full disk has room again. */
+  roomLook: ReturnType<typeof setTimeout> | null;
   ignore: SyncIgnoreMatcher;
   relayPushPromise: Promise<void> | null;
   resumeDebug: boolean;
@@ -647,7 +653,7 @@ function adopt(session: Session, remote: SyncEntry, ours: SyncEntry | null): voi
   );
   share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
   const was = session.problems.get(remote.path);
-  if (was === "trash" || was === "write") session.problems.delete(remote.path);
+  if (was === "trash" || was === "write" || was === "full") session.problems.delete(remote.path);
 }
 
 /** Notes `entry` as made here, to be told. */
@@ -741,9 +747,34 @@ async function applyRemoteEntry(
     session.problems.set(remote.path, "large");
     return [];
   }
+  if (await wouldFill(diskFolders(session.share), remote.size)) {
+    session.problems.set(remote.path, "full");
+    waitForRoom(session);
+    return [];
+  }
+  if (session.problems.get(remote.path) === "full") session.problems.delete(remote.path);
   if (peer.peerId.startsWith(RELAY_PEER_PREFIX))
     return downloadFromOfflineRelay(session, remote, peer);
   return requestDownload(session, remote, peer);
+}
+
+/** Where what comes is put together, and where it goes. */
+const diskFolders = (share: ShareRecord) => [libraryRoot(), share.localRoot];
+
+/** Asks for what did not come once the disk has room for any file. */
+function waitForRoom(session: Session): void {
+  session.roomLook ??= timer(() => {
+    session.roomLook = null;
+    later(session, async () => {
+      if (await wouldFill(diskFolders(session.share), MAX_FILE_BYTES)) {
+        waitForRoom(session);
+        return;
+      }
+      for (const [path, why] of session.problems) if (why === "full") session.problems.delete(path);
+      publishShares();
+      askManifests(session);
+    });
+  }, syncTimes.roomCheckMs);
 }
 
 /** Puts what came in its place, by what is there now: between the asking and
@@ -1332,6 +1363,7 @@ async function pushEntriesToOfflineRelay(
       }
       try {
         const abs = joinRoot(share.localRoot, entry.path);
+        if (await throughLink(abs, share.localRoot)) continue;
         const blob = await readBlob(abs);
         if (blob.size > MAX_FILE_BYTES) continue;
         // Another file by now: it goes out once it was looked at.
@@ -2169,6 +2201,10 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     unsubVfs = vfsWatch(share.localRoot, (evt) => {
       const s = sessionRef.s;
       if (!s || s.share.paused) return;
+      if (evt.kind === "lost") {
+        later(s, () => takeList(s));
+        return;
+      }
       const p = evt.path || evt.to;
       if (p && isUnderRoot(share.localRoot, p) && folderPolicyForPath(p).sync) pending.add(p);
       if (evt.from && isUnderRoot(share.localRoot, evt.from) && folderPolicyForPath(evt.from).sync)
@@ -2201,6 +2237,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     problems,
     held: null,
     confirm: null,
+    roomLook: null,
     ignore,
     relayPushPromise: null,
     resumeDebug,
@@ -2241,6 +2278,7 @@ async function closeSession(shareId: string): Promise<void> {
   if (s.debounce) clearTimeout(s.debounce);
   if (s.confirm) clearTimeout(s.confirm);
   if (s.hastyTimer) clearTimeout(s.hastyTimer);
+  if (s.roomLook) clearTimeout(s.roomLook);
   try {
     s.unsubVfs.cancel();
   } catch {

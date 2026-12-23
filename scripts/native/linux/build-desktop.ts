@@ -7,6 +7,7 @@
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
+//   usr/lib/yore/session/mounts/       yore-mounts, the file servers'
 //   usr/lib/yore/session/share/        yore-share, the file server
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
@@ -48,6 +49,10 @@ import { shareAssets } from "./share-assets.ts";
 const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
 
+/** Files that what yore-netd starts reads: Wren, for the scripts in the pages of
+ *  the user's web site. */
+const NETD_FILES = ["vendor/wren/wren.wasm"];
+
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
 /** What a new home folder is given (shell/system-defaults.ts). */
@@ -63,9 +68,14 @@ function contentFiles(): string[] {
     );
 }
 
-/** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module
- *  and the workers it starts, and no app, window or renderer in it. */
-async function buildService(usr: string, name: string, sources?: string): Promise<void> {
+/** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
+ *  the workers it starts, the files they read, and no app, window or renderer in it. */
+async function buildService(
+  usr: string,
+  name: string,
+  sources?: string,
+  files: readonly string[] = [],
+): Promise<void> {
   const out = join(usr, "lib/yore/session", name);
   const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
   rmSync(out, { recursive: true, force: true });
@@ -110,12 +120,21 @@ async function buildService(usr: string, name: string, sources?: string): Promis
       painters: [],
       tasks: [],
       workers: programs,
-      webAssembly: [],
+      webAssembly: files.filter((path) => holdsWebAssembly(path)),
     });
   } else {
     await bundleBunModuleWorkers(folder, workers, repository, new Map(), "linux");
     for (const file of workers.values()) cpSync(join(folder, file), join(out, file));
     rmSync(folder, { recursive: true });
+  }
+  if (files.length) {
+    const resources = mkdtempSync(join(tmpdir(), `yore-linux-${name}-files-`));
+    try {
+      stageBundleAssets(repository, resources, [...files]);
+      shareAssets(resources, join(usr, "lib/yore/assets"));
+    } finally {
+      rmSync(resources, { recursive: true, force: true });
+    }
   }
   symlinkSync("../../bun", join(out, `yore-${name}`));
   mkdirSync(join(usr, "bin"), { recursive: true });
@@ -240,7 +259,13 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
+      ["yore-netd-away.service", "lib/systemd/user/yore-netd-away.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
+      ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
+      [
+        "computer.yore.FileServers.service",
+        "share/dbus-1/services/computer.yore.FileServers.service",
+      ],
       ["yore-updates.service", "lib/systemd/system/yore-updates.service"],
       ["yore-machines.service", "lib/systemd/system/yore-machines.service"],
       ["yore-machines.nft", "lib/yore/yore-machines.nft"],
@@ -259,7 +284,8 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
-    await buildService(usr, "netd", sources);
+    await buildService(usr, "netd", sources, NETD_FILES);
+    await buildService(usr, "mounts", sources);
     await buildService(usr, "updates", sources);
     await buildService(usr, "share", sources);
     // The pictures of the start, light and dark, for each scale of the login.

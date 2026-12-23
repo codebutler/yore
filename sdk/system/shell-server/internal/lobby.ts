@@ -85,6 +85,7 @@ export interface RosterRec {
 }
 
 let room: ShellRoom | null = null;
+let hosting = false;
 let proof: PeerProof | null = null;
 let actions: ShellActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
@@ -140,6 +141,12 @@ export async function provenKey(
 
 export function getActions(): ShellActions | null {
   return actions;
+}
+
+/** Whether this process gives others a shell; peers are told. A program that
+ *  only opens theirs announces none, whatever the switch says. */
+export function setHosting(on: boolean) {
+  hosting = on;
 }
 
 export function isStarted() {
@@ -204,7 +211,7 @@ export async function start() {
         v: PROTOCOL_VERSION,
         hostname,
         pubkey: sys.nostrPubkey,
-        serving: getServingEnabledSync(),
+        serving: hosting && getServingEnabledSync(),
         ts: Date.now(),
       };
       const sig = await signSystem(sys.nostrPubkey, HELLO_TAG, helloFields(hello, trystero.selfId));

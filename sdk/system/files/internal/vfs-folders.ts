@@ -27,6 +27,11 @@ export function vfsFolder(name: FolderName): string {
   return path;
 }
 
+/** Every named folder's path. */
+export function vfsFolders(): string[] {
+  return Object.values(FOLDERS);
+}
+
 /** Refuse an id that is not exactly one path segment. Shared by every backend. */
 export function checkAppDataId(id: string): void {
   if (id === "" || id === "." || id === ".." || id.includes("/") || id.includes("\0"))

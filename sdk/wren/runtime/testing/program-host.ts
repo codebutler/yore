@@ -998,6 +998,7 @@ export async function startProgramHost(
     // were queued the same way before this call; their interprets may have
     // run already, so the errors are those since the last settle ended.
     settled: () => settledFrom(settledErrors),
+    parked: () => bindings?.parked() ?? false,
   };
   fakes.timers.attach(timerHost);
 

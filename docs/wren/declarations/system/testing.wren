@@ -233,6 +233,9 @@ class Fake {
   // The test's address book: what the program's Contacts reads and changes.
   static contacts as FakeContacts // read-only
 
+  // The test's archives: what the program's Archive opens.
+  static archives as FakeArchives // read-only
+
   // The test's terminal: the arguments a terminal program starts with, the
   // lines typed into it, and what it wrote.
   static terminal as FakeTerminal // read-only
@@ -418,6 +421,21 @@ class FakeContacts {
   // none) under `screenName`, and waits until the program has heard it; false
   // when no card is linked to them or nothing changed.
   publish(pubkey as String, card as ContactCard, screenName as String) as Bool
+}
+
+// The archives of a test: put one at a path, and the program's Archive opens
+// it.
+class FakeArchives {
+  // Puts an archive at `path` holding `files`: each one's path inside the
+  // archive, and its text.
+  add(path as String, files as Map(of String, String))
+
+  // Encrypts every file in the archive at `path`; aborts with NOT_FOUND when
+  // there is none.
+  lock(path as String, password as String)
+
+  // Gives the file at `inside`, in the archive at `path`, an icon of its own.
+  icon(path as String, inside as String, url as String)
 }
 
 // The terminal of a test: the arguments a terminal program starts with, the

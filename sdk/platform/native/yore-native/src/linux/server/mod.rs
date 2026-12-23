@@ -501,6 +501,7 @@ impl Server {
             .dispatch(Some(Duration::ZERO), &mut self.state)
             .map_err(|error| error.to_string())?;
         self.state.look_after_clipboard();
+        self.state.look_after_gpu_buffers();
         self.state.look_after_hold();
         self.flush();
         Ok(())

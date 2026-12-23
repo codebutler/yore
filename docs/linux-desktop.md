@@ -1482,6 +1482,10 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
+- A Mac program with the user's files sees a hidden file of the home folder that is
+  made while it runs. Showing it the entries by name, as ScummVM has them, would
+  close that, but it could then save, rename and delete nothing right in the home
+  folder.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the

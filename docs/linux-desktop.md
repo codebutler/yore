@@ -436,6 +436,13 @@ first. A window of an X11 program is never asked this way: one that cannot be
 asked is closed by ending its program. A program that draws its own close button
 closes its own palettes; the desktop does not see that press.
 
+**Which new window comes to the front.** One of the program that has the
+keyboard; the first one of a program the user just started, if they pressed
+nothing since; and the next one of a program whose active window just closed:
+one the user pressed in last or closed, or one that showed itself while the
+program started and that they left alone. That holds for five seconds and one
+window, and ends with a key or a press. Any other window waits to be picked.
+
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a
 backdrop holds (Quick Look): there is no desktop in an app's window to cover,

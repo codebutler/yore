@@ -66,6 +66,9 @@ const LEFT_OVER_MS = 1000;
 /** A window asked to close that is used, and still there after this long, was
  *  kept ("Save?", Cancel). */
 const KEPT_MS = 2000;
+/** How long after the user closed a program's window its next one is still what
+ *  they wait for. */
+const NEXT_WINDOW_MS = 5000;
 
 /** A key as its event tells it. */
 export interface KeyStroke {
@@ -176,6 +179,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** It was asked to close: until when (`performance.now()`) its going is the
    *  answer to that. */
   closing?: number;
+  /** When it last came to the front (`performance.now()`). */
+  fronted?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -387,6 +392,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let disposed = false;
   let grab: Grab | null = null;
   let lastInput = 0;
+  /** Whose window the last key or press was for; 0: no program's. */
+  let inputOf: number | string = 0;
+  /** The program whose active window went as the user would have it, for as
+   *  long as they press nothing more: its next window is what they wait for. */
+  let awaited: {
+    readonly of: number | string;
+    readonly input: number;
+    readonly until: number;
+  } | null = null;
   /** The program that may bring its next window forward. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
   let pressed = 0;
@@ -504,6 +518,31 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     } finally {
       byUser = false;
     }
+  }
+
+  /** The program a window is of. All X11 windows are one process's: there it
+   *  is the app they say. */
+  const programOf = (top: Toplevel): number | string =>
+    top.pid !== 0 && top.pid === server.x11Speaker() ? (top.app ?? top.appId) : top.pid;
+
+  /** The active window goes. Its program's next one is waited for where that is
+   *  the user's doing (they closed it, or pressed in it last), and where they
+   *  did nothing since it came, as with a picture shown while a program
+   *  starts. */
+  function awaitNext(top: Toplevel) {
+    const of = programOf(top);
+    if (!of) return;
+    const now = performance.now();
+    if (now < (top.closing ?? 0) || inputOf === of || lastInput < (top.fronted ?? 0))
+      awaited = { of, input: lastInput, until: now + NEXT_WINDOW_MS };
+  }
+
+  /** Whether this new window is the one the user waits for. */
+  function isAwaited(top: Toplevel): boolean {
+    if (awaited?.of !== programOf(top)) return false;
+    const { input, until } = awaited;
+    awaited = null;
+    return input === lastInput && performance.now() < until;
   }
 
   /** The window surface `id` is of; 0 for one outside any window. */
@@ -972,6 +1011,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const active = (on: boolean) => {
       if (on) {
+        top.fronted = performance.now();
         if (byUser) turnedTo(top.id);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
@@ -1042,7 +1082,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // would bring both back, or go to their desktop, while the user types.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
-    // (Those it opens with it are made after it.)
+    // (Those it opens with it are made after it.) And the next one of a program
+    // whose window the user just closed, a question they answered say.
+    const next = isAwaited(top);
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
     );
@@ -1050,9 +1092,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (
       (parent && host.frameState(parent).active) ||
       ((!parent || host.isPresented(parent)) &&
-        [...toplevels.values()].some(
-          (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
-        )) ||
+        (next ||
+          [...toplevels.values()].some(
+            (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+          ))) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
@@ -1616,6 +1659,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!top.win) return;
     const under = toplevels.get(top.sheetOn);
     const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);
+    if (hadKeys) awaitNext(top);
     host.setCloseAction(top.win, null);
     host.close(top.win);
     // The window under it has the keyboard again.
@@ -1674,6 +1718,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       lastInput = performance.now();
       pressed = 0;
       asUser(route);
+      const on = toplevels.get(windowOf(pressed));
+      inputOf = on ? programOf(on) : 0;
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
@@ -1724,12 +1770,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
+        if (down) inputOf = 0;
         if (down && !repeat) freePointer();
         hand(true);
         return;
       }
       const before = mayHold;
+      const to = [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
       asUser(route);
+      if (down) inputOf = heard && to ? programOf(to) : 0;
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       hand(heard || its);

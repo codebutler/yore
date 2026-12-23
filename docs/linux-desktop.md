@@ -209,8 +209,10 @@ links to Yore's own pages that the user presses, and the page's console.
   never with its source. The user's own site opens in Surf, except its scripted
   pages, which say so.
 - *This computer's files.* Only a page the user opened as a file gets any: those
-  in its folder and below, and elsewhere what pages are made of (`mayReadFile`),
-  but nothing hidden. A page it leads to has the rights of the first.
+  in its folder and below, and elsewhere folders' lists of pages and what pages
+  are made of (`mayReadFile`), but nothing hidden. A link the user presses in it
+  opens any file, as a page of its own; one it goes to by itself keeps the
+  rights of the first.
 - *Left to WebKit's sandbox.* The app holds a request against where it or the
   user sent the page (`refused` in `addresses.ts`), not against what the page's
   process says. A process that a page has taken over still knows three things

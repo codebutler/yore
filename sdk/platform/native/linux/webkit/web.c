@@ -941,9 +941,12 @@ static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, 
   } else if (!strcmp(what, "document")) {
     g_free(page->origin);
     page->origin = g_strdup(text);
-  } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text) && !of_files(text)) {
-    // `yes`: in a new page.
-    if (yes) emit_text(EV_NEW_WINDOW, page->id, text);
+  } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text)) {
+    // In a page of the same kind the link does the rest itself. No other leads
+    // to a file. `yes`: in a new page.
+    if (alike(text, whose(page))) send_to(page, text);
+    else if (of_files(text)) return TRUE;
+    else if (yes) emit_text(EV_NEW_WINDOW, page->id, text);
     else go(page, text);
   }
   return TRUE;
@@ -989,7 +992,7 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
       bool within = part && here && strcspn(here, "#") == (size_t)(part - address) &&
                     !strncmp(here, address, part - address);
       if (within || sent_to(page, address) ||
-          (how == WEBKIT_NAVIGATION_TYPE_OTHER && strcmp(address, "about:blank")))
+          (how == WEBKIT_NAVIGATION_TYPE_OTHER && !g_str_has_prefix(address, "about:blank")))
         return FALSE;
       webkit_policy_decision_ignore(decision);
       return TRUE;

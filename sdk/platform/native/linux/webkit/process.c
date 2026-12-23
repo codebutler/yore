@@ -25,17 +25,21 @@ static void on_console(WebKitWebPage *page, WebKitConsoleMessage *message, gpoin
 G_GNUC_END_IGNORE_DEPRECATIONS
 
 /// A page that Back or Forward brings again begins no document: it says whose
-/// it is once more. And a link to one of the app's pages, pressed in a page of
-/// another kind, by a press no script can make. `apart`: in a new page.
+/// it is once more. And a link to one of the app's pages, by a press no script
+/// can make; in a page of another kind only the app follows it. `apart`: in a
+/// new page.
 static const char watch[] =
     "addEventListener('pageshow', (e) => { if (e.isTrusted && e.persisted) shown(origin); });"
     "for (const kind of ['click', 'auxclick']) addEventListener(kind, (e) => {"
     "  if (!e.isTrusted || e.defaultPrevented || e.button > 1) return;"
     "  const link = e.composedPath().find((n) => (n.localName === 'a' || n.localName === 'area') && n.href);"
     "  const to = link && URL.parse(link.href);"
-    "  if (!to || origin.startsWith(to.protocol) || !own.includes(to.protocol)) return;"
-    "  e.preventDefault();"
-    "  pressed(to.href, e.button === 1 || e.ctrlKey || link.target === '_blank');"
+    "  if (!to || !own.includes(to.protocol)) return;"
+    "  const apart = e.button === 1 || e.ctrlKey || link.target === '_blank';"
+    "  const alike = origin.startsWith(to.protocol);"
+    "  if (alike && apart) return;"
+    "  if (!alike) e.preventDefault();"
+    "  pressed(to.href, apart);"
     "})";
 
 static void on_shown(const char *origin, WebKitWebPage *page) {

@@ -11,7 +11,11 @@ import { MAX_THUMBNAIL_BYTES, THUMBNAIL_SIZES, THUMBNAIL_TYPE } from "./protocol
 
 /** Requests a neighbor has from us at once. */
 const AT_ONCE = 3;
-const KEPT = 128;
+const KEPT_PER_NEIGHBOR = 128;
+const KEPT = 512;
+/** How long to leave one alone that is busy or did not answer in time, once,
+ *  and again, … before those who wait hear that there is no answer. */
+const PAUSES_MS = [4000, 8000, 16_000, 32_000];
 
 export interface ThumbnailTransport {
   /** The neighbor's connection now, null when it is gone. One that left and
@@ -39,6 +43,10 @@ interface Neighbor {
   able: boolean | null;
   running: number;
   waiting: Waiting[];
+  /** How often it was left alone since it last answered. */
+  pauses: number;
+  /** Runs while it is left alone. */
+  pause: ReturnType<typeof setTimeout> | null;
 }
 
 const unavailable = (path: string, code: string) =>
@@ -80,8 +88,8 @@ export class ThumbnailClient {
   }
 
   /** The picture, or null when this file has none. Rejects when there is no
-   *  answer now: the neighbor is gone or busy, makes no thumbnails, or nobody
-   *  waits any more. */
+   *  answer: the neighbor is gone, stays busy, makes no thumbnails, or nobody
+   *  waits any more. One that is busy is asked again while somebody waits. */
   get(pubkey: string, path: string, ask: ThumbnailAsk): Promise<Blob | null> {
     if (!mayHaveThumbnail(ask.type)) return Promise.resolve(null);
     const px = offeredSize(ask.px);
@@ -96,7 +104,7 @@ export class ThumbnailClient {
     let neighbor = this.#neighbors.get(pubkey);
     if (neighbor?.connection !== connection) {
       this.#drop(pubkey);
-      neighbor = { connection, able: null, running: 0, waiting: [] };
+      neighbor = { connection, able: null, running: 0, waiting: [], pauses: 0, pause: null };
       this.#neighbors.set(pubkey, neighbor);
     }
     if (neighbor.able === false) return Promise.reject(unavailable(path, "ENOTSUP"));
@@ -142,6 +150,10 @@ export class ThumbnailClient {
   #keep(key: string, picture: Blob | null): void {
     this.#kept.delete(key);
     this.#kept.set(key, picture);
+    // One neighbor's folder does not push out what another's needs.
+    const theirs = `${key.slice(0, key.indexOf("|"))}|`;
+    const kept = [...this.#kept.keys()].filter((other) => other.startsWith(theirs));
+    if (kept[0] !== undefined && kept.length > KEPT_PER_NEIGHBOR) this.#kept.delete(kept[0]);
     for (const oldest of this.#kept.keys()) {
       if (this.#kept.size <= KEPT) break;
       this.#kept.delete(oldest);
@@ -155,17 +167,41 @@ export class ThumbnailClient {
   #drop(pubkey: string): void {
     const neighbor = this.#neighbors.get(pubkey);
     this.#neighbors.delete(pubkey);
-    if (neighbor) this.#refuse(neighbor, "EOFFLINE");
+    if (!neighbor) return;
+    if (neighbor.pause) clearTimeout(neighbor.pause);
+    this.#refuse(neighbor, "EOFFLINE");
+  }
+
+  /** Leaves it alone for a while, `one` first in line after that; false when
+   *  it was often enough. */
+  #later(pubkey: string, neighbor: Neighbor, one: Waiting): boolean {
+    if (!neighbor.pause) {
+      const pause = PAUSES_MS[neighbor.pauses++];
+      if (pause === undefined) {
+        neighbor.pauses = 0;
+        return false;
+      }
+      neighbor.pause = setTimeout(() => {
+        neighbor.pause = null;
+        this.#pump(pubkey, neighbor);
+      }, pause);
+    }
+    if (!one.ask.signal.aborted) neighbor.waiting.unshift(one);
+    else one.reject(unavailable(one.path, "ECANCELLED"));
+    return true;
   }
 
   #pump(pubkey: string, neighbor: Neighbor): void {
+    if (neighbor.pause) return;
     // One request until it has shown that it knows the question.
     while (neighbor.running < (neighbor.able ? AT_ONCE : 1)) {
       const one = neighbor.waiting.shift();
       if (!one) return;
       neighbor.running++;
       void this.#ask(pubkey, neighbor, one)
-        .then(one.resolve, one.reject)
+        .then((picture) => {
+          if (picture !== undefined) one.resolve(picture);
+        }, one.reject)
         .finally(() => {
           neighbor.running--;
           this.#pump(pubkey, neighbor);
@@ -173,7 +209,8 @@ export class ThumbnailClient {
     }
   }
 
-  async #ask(pubkey: string, neighbor: Neighbor, one: Waiting): Promise<Blob | null> {
+  /** Undefined when it is to be asked again later. */
+  async #ask(pubkey: string, neighbor: Neighbor, one: Waiting): Promise<Blob | null | undefined> {
     const { path, px, ask } = one;
     const answer = await this.#transport.send(pubkey, path, px);
     if (!answer.ok) {
@@ -181,13 +218,15 @@ export class ThumbnailClient {
       if (code === "EINVAL" || code === "ENOTSUP") {
         neighbor.able = false;
         this.#refuse(neighbor, "ENOTSUP");
-      } else if (code === "ETIMEDOUT" || code === "EOFFLINE") this.#refuse(neighbor, code);
-      // One that has drawn for us is only full; one that never has may have
-      // just started, and the rest would hear the same.
-      else if (code === "EBUSY" && !neighbor.able) this.#refuse(neighbor, code);
+      } else if (code === "EBUSY" || code === "ETIMEDOUT") {
+        if (this.#neighbors.get(pubkey) === neighbor && this.#later(pubkey, neighbor, one))
+          return undefined;
+        this.#refuse(neighbor, code);
+      } else if (code === "EOFFLINE") this.#refuse(neighbor, code);
       throw unavailable(path, code);
     }
     neighbor.able = true;
+    neighbor.pauses = 0;
     const picture = pictureIn(answer.data, px);
     // Of the version that was asked for: a file that changed meanwhile is
     // asked for again once its new listing is here.

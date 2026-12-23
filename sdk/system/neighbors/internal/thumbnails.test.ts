@@ -299,17 +299,16 @@ test("a host with nothing to draw with says so once", async () => {
 test("a host that has only just started is busy, and gives the picture later", async () => {
   const ask = await put("/Shared/early.png", image());
   maker.stop();
+  hearsAnswer = () => {};
   try {
-    const both = ["early", "too"].map((name) =>
-      failure(client.thumbnail(BOB, `/Shared/${name}.png`, ask)),
-    );
-    expect(await Promise.all(both)).toEqual(["EBUSY", "EBUSY"]);
-    expect(asked).toHaveLength(1); // the second would hear the same
+    askAs("p", "early.png");
+    await until(() => answered.length === 1);
+    expect(answered[0]).toMatchObject({ ok: false, error: "EBUSY" });
   } finally {
+    hearsAnswer = null;
     await maker.start();
   }
   expect(await client.thumbnail(BOB, "/Shared/early.png", ask)).not.toBeNull();
-  expect(asked).toHaveLength(2);
 });
 
 test("a part of a file is that part, of a file a neighbor may read", async () => {

@@ -1129,7 +1129,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   /** Whether what is at this path is on another computer (a promise, as an
    *  app in a worker asks over messages). */
   function isElsewhere(path: string): Promise<boolean> {
-    return Promise.resolve(backendFor(normalize(path))?.fs.elsewhere === true);
+    return promiseFrom(() => backendFor(normalize(path))?.fs.elsewhere === true);
   }
 
   /** The first `count` bytes of a file that is not to be read whole to tell

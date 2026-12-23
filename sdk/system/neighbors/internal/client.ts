@@ -270,7 +270,9 @@ export async function readPart(
     throw new YoreError(`Unable to read ${remotePath}`, resp.error || "EIO");
   }
   const bytes = (resp.data as { bytes?: unknown } | null | undefined)?.bytes;
-  if (typeof bytes !== "string") throw new YoreError(`Unable to read ${remotePath}`, "EIO");
+  // Not more than was asked for, whatever it sends.
+  if (typeof bytes !== "string" || bytes.length > Math.ceil(count / 3) * 4)
+    throw new YoreError(`Unable to read ${remotePath}`, "EIO");
   return base64ToBytes(bytes);
 }
 

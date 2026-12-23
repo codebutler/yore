@@ -1115,6 +1115,11 @@ export class RemoteRoot implements WidgetRoot {
     }
   }
 
+  /** Whether main asks for each next frame of a canvas drawn in a worker. */
+  #displayPaced(): boolean {
+    return !(this.environment?.services.selfPacedCanvases?.() ?? false);
+  }
+
   command(command: RenderCommand): RenderResult {
     this.flush();
     if (this.#stopped) return { type: "none" };
@@ -1167,6 +1172,7 @@ export class RemoteRoot implements WidgetRoot {
             id: command.id,
             width: command.action.width,
             height: command.action.height,
+            displayPaced: this.#displayPaced(),
           }),
         };
       }
@@ -1179,6 +1185,7 @@ export class RemoteRoot implements WidgetRoot {
             width: command.action.width,
             height: command.action.height,
             context: command.action.context,
+            displayPaced: this.#displayPaced(),
           }),
         };
       }

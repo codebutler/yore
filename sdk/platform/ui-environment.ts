@@ -96,6 +96,13 @@ export interface UiEnvironmentServices {
     /** The primary pointing device cannot hover precisely. */
     coarse?(): boolean;
   };
+  /** The host presents a canvas drawn in a worker by itself, with no frame
+   *  callback after a commit (the DOM without its compositor): an animated
+   *  canvas runs on its own frame clock. Absent or false: the renderer shows
+   *  the frames and asks for each next one. The renderer's own transfer
+   *  tokens say the same (`displayPaced`); this is for an app worker, which
+   *  must know before main has answered. */
+  selfPacedCanvases?(this: void): boolean;
   /** Synchronous host pointer observation for GUI gestures that must stop a
    *  default action before the next renderer event. */
   readonly pointerAction?: {

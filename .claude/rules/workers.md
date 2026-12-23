@@ -143,6 +143,11 @@ presents the worker's frames itself: the worker keeps its own
 `requestAnimationFrame`, posts no commits, and stays immune to a stalled main
 thread — which is the reason the work is in a worker at all. Forward
 `transfer.displayPaced` to the worker in its init message.
+An app worker's targets are placeholders made before main has answered, so
+they take the same value from `UiEnvironmentServices.selfPacedCanvases` (sent
+with main's `viewport` message). A placeholder that promised callbacks nobody
+sends froze every animated canvas after two frames in browsers without
+html-in-canvas.
 
 Callbacks follow **presentation**. A window is presented when the desktop
 draws it or a live consumer shows it (a taskbar preview, via

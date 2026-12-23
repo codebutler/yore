@@ -23,6 +23,7 @@ import { RemoteRoot } from "./remote-root.ts";
 import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
 import { createShadowNode, ShadowTree } from "./shadow-tree.ts";
 import { screenlessEnvironment } from "./sandbox-environment.ts";
+import { UiEnvironment } from "../../platform/ui-environment.ts";
 import { run } from "../styled-text.ts";
 import {
   answerSyncValueRead,
@@ -1959,6 +1960,47 @@ test("ShadowTree forwards capture-pointer, release-pointer, and RemoteRoot answe
   });
   expect(codeDoc).toEqual({ type: "code-editor", result: { type: "string", value: "" } });
   h.dispose();
+});
+
+test("a worker's canvases are paced as main's renderer paces them", () => {
+  // Without the DOM compositor no frame callback follows a commit: a canvas
+  // told it was display-paced drew two frames and stopped.
+  for (const selfPaced of [true, false]) {
+    const screen = screenlessEnvironment();
+    const environment = new UiEnvironment(
+      { ...screen.environment.services, selfPacedCanvases: () => selfPaced },
+      () => {
+        throw new Error("nothing mounts here");
+      },
+      () => {},
+    );
+    const canvas = new Box();
+    let seq = 0;
+    const root = new RemoteRoot(new Box().child(canvas), {
+      window: -1,
+      overlay: true,
+      environment,
+      post: () => ++seq,
+    });
+    root.attach();
+    const drawing = root.command({
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "begin-drawing", width: 200, height: 100 },
+    });
+    const transfer = root.command({
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "transfer-to-worker", width: 200, height: 100, context: "webgl" },
+    });
+    if (drawing.type !== "canvas-drawing" || transfer.type !== "canvas-transfer")
+      throw new Error("no canvas targets");
+    expect(drawing.target.displayPaced).toBe(!selfPaced);
+    expect(transfer.transfer.displayPaced).toBe(!selfPaced);
+    root.dispose();
+    environment.dispose();
+    screen.environment.dispose();
+  }
 });
 
 test("MirroredMenu preserves trailingIcon and RemoteRoot mirrors CodeEditor history", async () => {

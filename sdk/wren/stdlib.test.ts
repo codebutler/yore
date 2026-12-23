@@ -565,7 +565,8 @@ var Watch = FolderAction.watch("/Home/Inbox", {"onAdd": Fn.new {|e| System.print
       ).toBe(0);
       busEmit("vfs.itemAdded", { path: "/Home/Elsewhere/b.txt" });
       busEmit("vfs.itemAdded", { path: "/Home/Inbox/a.txt" });
-      await until(() => vm.output() !== "", "the watch's handler");
+      // A worker VM's text and its newline arrive as two messages.
+      await until(() => vm.output().endsWith("\n"), "the watch's handler");
       expect(vm.output()).toBe("/Home/Inbox/a.txt\n");
       expect(await vm.interpret("Watch.stop()")).toBe(0);
       busEmit("vfs.itemAdded", { path: "/Home/Inbox/c.txt" });

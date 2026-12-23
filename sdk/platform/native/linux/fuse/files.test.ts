@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { YoreError } from "../../../../std/errors.ts";
 import { createFileServer, linkInside, type FileFacts, type FileVolume } from "./files.ts";
-import { connectionOf } from "./mount.ts";
+import { requestsFrom } from "./mount.ts";
 import { OP } from "./wire.ts";
 
 const utf8 = new TextEncoder();
@@ -442,12 +442,20 @@ test("a file that is opened too late is closed again", async () => {
   expect(await errorOf(OP.OPEN, node, 0, 0)).toBe(0);
 });
 
-test("a mount's connection is found by its folder", () => {
-  const mounts = [
-    "22 1 0:20 / /run rw - tmpfs run rw",
-    "90 22 0:48 / /run/user/1/My\\040files rw,nosuid - fuse.yore-mount yore-mount rw",
-    "91 90 0:51 / /run/user/1/My\\040files rw,nosuid - fuse.yore-mount yore-mount rw",
-  ].join("\n");
-  expect(connectionOf(mounts, "/run/user/1/My files")).toBe("51");
-  expect(connectionOf(mounts, "/run/user/1")).toBeNull();
+test("requests come whole, however the socket cuts them", () => {
+  const request = (length: number, fill: number) => {
+    const bytes = new Uint8Array(length).fill(fill);
+    new DataView(bytes.buffer).setUint32(0, length, true);
+    return bytes;
+  };
+  const all = [request(40, 1), request(300, 2), request(41, 3)];
+  const bytes = new Uint8Array(all.flatMap((each) => [...each]));
+  for (const size of [1, 3, 39, 40, 41, 200, bytes.length]) {
+    const got: Uint8Array[] = [];
+    const take = requestsFrom((each) => {
+      got.push(each);
+    });
+    for (let at = 0; at < bytes.length; at += size) take(bytes.slice(at, at + size));
+    expect(got).toEqual(all);
+  }
 });

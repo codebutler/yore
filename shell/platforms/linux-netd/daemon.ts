@@ -149,6 +149,8 @@ export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
   /** The WebRTC library. */
   readonly rtc: string;
+  /** What reads the mount's requests (fuse/reader.c). */
+  readonly fuse: string;
   readonly ended: AbortSignal;
 }): Promise<void> {
   const { folders, ended } = options;
@@ -240,8 +242,11 @@ export async function runYoreNetDaemon(options: {
       });
       return Promise.resolve();
     };
-    const mount = await mountFuse(folder, "yore-neighbors", (host) =>
-      createFuseServer(neighborsVolume(files), { ...host, unsent }),
+    const mount = await mountFuse(
+      folder,
+      "yore-neighbors",
+      (host) => createFuseServer(neighborsVolume(files), { ...host, unsent }),
+      options.fuse,
     );
     push(() => mount.unmount(true));
     push(() => mount.finish(LAST_FILES_MS));
@@ -277,7 +282,12 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
     });
   let status = 0;
   try {
-    await runYoreNetDaemon({ folders, rtc: join(lib, "libyore-rtc.so"), ended: ended.signal });
+    await runYoreNetDaemon({
+      folders,
+      rtc: join(lib, "libyore-rtc.so"),
+      fuse: join(lib, "libyore-fuse.so"),
+      ended: ended.signal,
+    });
   } catch (error) {
     console.error("[yore-netd]", error instanceof Error ? error.message : error);
     status = 1;

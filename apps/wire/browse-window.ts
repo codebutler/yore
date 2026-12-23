@@ -8,7 +8,7 @@
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
-import { computed, effect, signal } from "../../sdk/std/signal.ts";
+import { computed, effect, onCleanup, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -16,6 +16,7 @@ import {
   DataTable,
   EmptyState,
   Icon as TableCellIcon,
+  Notice,
   ToolbarItem,
   windowColor as bgWindow,
   Text,
@@ -75,6 +76,13 @@ function browseView(cx: ViewCx, pubkey: string) {
   const pathSig = signal("/");
   const rowsSig = signal<BrowseEntry[]>([]);
   const statusSig = signal("Loading…");
+  const unprovenSig = signal("");
+  const readUnproven = () => {
+    const peerId = peerState.peerIdFor(pubkey);
+    unprovenSig.set(peerId ? peerState.unproven(peerId, pubkey) : "");
+  };
+  onCleanup(peerState.subscribe(readUnproven));
+  readUnproven();
 
   async function navigate(path: string): Promise<void> {
     pathSig.set(path);
@@ -206,7 +214,24 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.flexCol().fill().background(bgWindow()).child(area);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .child(
+      new Notice("error")
+        .flexNone()
+        .padX(8)
+        .padY(4)
+        .bindText(
+          computed(
+            () =>
+              `${unprovenSig.get()}. The computer that goes by this name has not proven that it is theirs.`,
+          ),
+        )
+        .bindVisible(computed(() => unprovenSig.get() !== "")),
+    )
+    .child(area);
 
   void navigate("/");
 

@@ -13,6 +13,13 @@ type ChunkMeta = Parameters<typeof net.send.xfChunk>[1];
 async function fixture() {
   await transfer.cancelAll();
   peers.upsert("peer", { pubkey: "pubkey", screenName: "Peer" });
+  peers.prove({
+    keyOf: (peer) => (peer === "peer" ? "pubkey" : null),
+    unproven: () => "",
+    ask() {},
+    proves: () => Promise.resolve(true),
+    onChange: () => () => {},
+  });
   const chunks: { bytes: Uint8Array; meta: ChunkMeta; peer: string }[] = [];
   const queued: Parameters<typeof net.send.xfQueued>[0][] = [];
   const errors: Parameters<typeof net.send.xfErr>[0][] = [];

@@ -33,6 +33,8 @@ export interface SearchRow {
   type: string;
   sources: number;
   user: string;
+  /** What to say of a user who has not proven to be who they say, or "". */
+  unproven: string;
   userPubkey: string | null;
   peerId: string | null;
   path: string;
@@ -50,6 +52,7 @@ export interface ContactRow {
   pubkey: string;
   name: string;
   online: boolean;
+  unproven: string;
   libCount: number;
 }
 
@@ -72,6 +75,7 @@ export interface TransferRow {
   reqId: string;
   name: string;
   peerScreenName: string;
+  unproven: string;
   bytesTotal: number;
   bytesSent: number;
   status: string;
@@ -272,7 +276,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       for (const file of payload.files || []) {
         const key = file.hash || `${file.name}|${String(file.size)}`;
         const existing = byKey.get(key);
-        if (existing) existing.peers.set(peer.fromPubkey, peer);
+        if (existing) addSource(existing, peer);
         else byKey.set(key, { key, file, peers: new Map([[peer.fromPubkey, peer]]) });
       }
       bump(searchV);
@@ -287,10 +291,20 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     searchActive.set(false);
   }
 
+  /** One source for each key: whoever has proven it, before anybody who has not. */
+  function addSource(g: Group, peer: Peer): void {
+    const known = g.peers.get(peer.fromPubkey);
+    const proven = ({ peerId, fromPubkey }: Peer) => peerState.isProven(peerId, fromPubkey);
+    if (known && proven(known) && !proven(peer)) return;
+    g.peers.set(peer.fromPubkey, peer);
+  }
+
   function sortedPeers(g: Group): Peer[] {
     const peers = [...g.peers.values()];
+    const doubtful = (peer: Peer) => (peerState.unproven(peer.peerId, peer.fromPubkey) ? 1 : 0);
     peers.sort(
       (a, b) =>
+        doubtful(a) - doubtful(b) ||
         (peerState.get(a.peerId)?.lastPing ?? 99999) - (peerState.get(b.peerId)?.lastPing ?? 99999),
     );
     return peers;
@@ -318,6 +332,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
         type: typeText,
         sources: g.peers.size,
         user: primary?.screenName || "?",
+        unproven: primary ? peerState.unproven(primary.peerId, primary.fromPubkey) : "",
         userPubkey: primary?.fromPubkey || null,
         peerId: primary?.peerId || null,
         path: g.file.path,
@@ -386,6 +401,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
         pubkey: b.pubkey,
         name: live?.screenName || b.screenName || "anon",
         online: !!live,
+        unproven: live ? peerState.unproven(live.peerId, b.pubkey) : "",
         libCount: live?.libCount || 0,
       };
     });
@@ -456,6 +472,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       reqId: r.reqId,
       name: r.name,
       peerScreenName: r.peerScreenName || "anon",
+      unproven: r.peerId && r.peerPubkey ? peerState.unproven(r.peerId, r.peerPubkey) : "",
       bytesTotal: r.bytesTotal || 0,
       bytesSent: r.bytesSent || 0,
       status: r.status,
@@ -468,6 +485,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   }
   function transfers(): { downloads: TransferRow[]; uploads: TransferRow[] } {
     const snap = transfersSig.get();
+    peersV.get();
     return {
       downloads: snap.downloads.map(toTransferRow),
       uploads: snap.uploads.map(toTransferRow),

@@ -14,6 +14,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // persist in the background; only quit() tears them down.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { consent } from "../../sdk/net/peer-keys.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { quitApp, toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
@@ -167,6 +169,21 @@ export function create(context: AppFactoryContext) {
         });
       },
     },
+  );
+
+  peerState.askWith(
+    consent((peerId, pubkey) =>
+      confirmDialog(
+        `${peerState.nameFor(pubkey)}: ${peerState.unproven(peerId, pubkey) || "Unverified"}. ` +
+          "The computer that goes by this name has not proven that it is theirs, so the file could come from somebody else.",
+        {
+          parent: app.active()?.root ?? null,
+          title: "Unverified Computer",
+          okLabel: "Download Anyway",
+          signal: startupController.signal,
+        },
+      ),
+    ),
   );
 
   // Publish the receipt before eager cleanup: a callback may request quit again.

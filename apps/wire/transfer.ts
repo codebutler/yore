@@ -53,6 +53,8 @@ export interface DownloadState {
   name: string;
   sourcePath: string;
   peerPubkey: string;
+  /** The computer the file was asked of. Nobody else's bytes are taken. */
+  peerId: string | null;
   peerScreenName: string;
   hash: string | null;
   expectedSize: number;
@@ -425,14 +427,14 @@ export function download({
 }) {
   const run = currentRun;
   if (!isCurrent(run)) return null;
-  const peerId = peerState.peerIdFor(peerPubkey);
-  if (!peerId) return null;
+  if (!peerState.peerIdFor(peerPubkey)) return null;
   const reqId = newReqId();
   const dl: DownloadState = {
     reqId,
     name,
     sourcePath: path,
     peerPubkey,
+    peerId: null,
     peerScreenName: peerScreenName || peerState.nameFor(peerPubkey),
     hash: hash || null,
     expectedSize: size || 0,
@@ -450,16 +452,65 @@ export function download({
     direction: "download",
   };
   claimDownload(dl, run);
+  requestFile(dl, run);
+  return reqId;
+}
+
+/** Asks for the file: the computer that has proven to be the person's, at once.
+ *  While there is none the download waits for one, or for the user to agree to
+ *  the one there is; without either it is paused, and Resume asks again. */
+function requestFile(dl: DownloadState, run: TransferRun, offset?: number): void {
+  const peerId = peerState.peerIdFor(dl.peerPubkey);
+  if (peerId && peerState.mayAsk(peerId, dl.peerPubkey)) {
+    sendRequest(dl, run, peerId, offset);
+    return;
+  }
+  dl.status = "proving";
+  dl.errorCode = undefined;
   notify();
+  void peerState.whereTo(dl.peerPubkey).then(
+    (target) => {
+      if (!isCurrentDownload(dl, run) || dl.status !== "proving") return;
+      if (target) {
+        sendRequest(dl, run, target, offset);
+        return;
+      }
+      dl.status = "paused";
+      dl.errorCode = "EUNPROVEN";
+      run.retirement.own(persistPartial(dl, run));
+      notify();
+    },
+    (error: unknown) => {
+      console.warn("[wire/transfer] could not ask about a peer", error);
+      if (!isCurrentDownload(dl, run)) return;
+      dl.status = "failed";
+      notify();
+    },
+  );
+}
+
+function sendRequest(dl: DownloadState, run: TransferRun, peerId: string, offset?: number): void {
+  dl.peerId = peerId;
+  dl.status = "transferring";
+  dl.errorCode = undefined;
   armTimer(dl);
-  if (!isCurrentDownload(dl, run)) return reqId;
+  notify();
+  if (!isCurrentDownload(dl, run)) return;
   try {
-    net.send.xfReq({ v: PROTOCOL_VERSION, reqId, path, hash: hash || undefined }, peerId);
+    net.send.xfReq(
+      {
+        v: PROTOCOL_VERSION,
+        reqId: dl.reqId,
+        path: dl.sourcePath,
+        hash: dl.hash || undefined,
+        ...(offset === undefined ? {} : { offset }),
+      },
+      peerId,
+    );
   } catch {
     dl.status = "failed";
     notify();
   }
-  return reqId;
 }
 
 function armTimer(dl: DownloadState) {
@@ -493,13 +544,13 @@ function nativeInt32(value: unknown): number {
 // chunk bytes and meta carries the JSON framing. Older callers passed
 // a single object — accept both for backward compat with any in-flight
 // senders mid-upgrade.
-export function handleIncomingChunk(payload: unknown, _peerId: string, meta: unknown) {
+export function handleIncomingChunk(payload: unknown, peerId: string, meta: unknown) {
   const framing = asFraming(meta ?? payload);
   // Native Map lookup accepts any key. A readonly unknown-key view preserves
   // legacy truthiness, repeated getter reads and key identity without a schema assertion.
   const rowsByKey: ReadonlyMap<unknown, DownloadState> = downloads;
   const dl = framing.reqId ? rowsByKey.get(framing.reqId) : undefined;
-  if (!dl || dl.status !== "transferring") return;
+  if (!dl || dl.status !== "transferring" || dl.peerId !== peerId) return;
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
   const seq = nativeInt32(framing.seq ?? 0);
@@ -559,13 +610,14 @@ function failDownload(reqId: string, code: string) {
 
 export function handleIncomingError(
   payload: { reqId: string; error: string } | null | undefined,
-  _peerId: string,
+  peerId: string,
 ) {
   if (!payload || !isCurrent(currentRun)) return;
   // Could be a response to either an upload we're streaming or a
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload.reqId);
   if (dl) {
+    if (dl.peerId !== peerId) return;
     const run = downloadRuns.get(dl);
     if (!run || !isCurrentDownload(dl, run)) return;
     clearTimeout(dl.timer ?? undefined);
@@ -575,7 +627,7 @@ export function handleIncomingError(
     return;
   }
   const up = uploads.get(payload.reqId);
-  if (up) {
+  if (up?.peerId === peerId) {
     up.cancelled = true;
     up.status = payload.error === "ECANCELLED" ? "cancelled" : "failed";
     up.errorCode = payload.error;
@@ -585,10 +637,11 @@ export function handleIncomingError(
 
 export function handleIncomingQueued(
   payload: { reqId: string; position: number } | null | undefined,
+  peerId: string,
 ) {
   if (!payload) return;
   const dl = downloads.get(payload.reqId);
-  if (!dl) return;
+  if (dl?.peerId !== peerId) return;
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
   if (payload.position > 0) {
@@ -707,10 +760,9 @@ export function cancelDownload(reqId: string) {
   if (!dl) return;
   clearTimeout(dl.timer ?? undefined);
   dl.status = "cancelled";
-  const peerId = peerState.peerIdFor(dl.peerPubkey);
-  if (peerId) {
+  if (dl.peerId) {
     try {
-      net.send.xfErr({ v: PROTOCOL_VERSION, reqId, error: "ECANCELLED" }, peerId);
+      net.send.xfErr({ v: PROTOCOL_VERSION, reqId, error: "ECANCELLED" }, dl.peerId);
     } catch {}
   }
   const run = downloadRuns.get(dl);
@@ -905,6 +957,7 @@ async function restorePartials(run: TransferRun, signal?: AbortSignal) {
       name: row.name,
       sourcePath: row.sourcePath,
       peerPubkey: row.peerPubkey,
+      peerId: null,
       peerScreenName: row.peerScreenName,
       hash: row.hash,
       expectedSize: row.expectedSize,
@@ -931,29 +984,8 @@ export function resumeDownload(reqId: string) {
   if (!dl || dl.status !== "paused") return;
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
-  const peerId = peerState.peerIdFor(dl.peerPubkey);
-  if (!peerId) return; // peer offline; user can retry later
-
-  const offset = dl.accumulatedBytes;
-  dl.status = "transferring";
-  armTimer(dl);
-  notify();
-  if (!isCurrentDownload(dl, run)) return;
-  try {
-    net.send.xfReq(
-      {
-        v: PROTOCOL_VERSION,
-        reqId,
-        path: dl.sourcePath,
-        hash: dl.hash || undefined,
-        offset,
-      },
-      peerId,
-    );
-  } catch {
-    dl.status = "failed";
-    notify();
-  }
+  if (!peerState.peerIdFor(dl.peerPubkey)) return; // peer offline; user can retry later
+  requestFile(dl, run, dl.accumulatedBytes);
 }
 
 // ── Utilities ──────────────────────────────────────────────────────

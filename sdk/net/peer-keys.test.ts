@@ -1,0 +1,85 @@
+import { expect, test } from "bun:test";
+import type { RoomProof, Standing } from "../system/yorenet/internal/peer-proof.ts";
+import { noteNativeRoom } from "./internal/room-proof.ts";
+import { consent, peerKeys } from "./peer-keys.ts";
+import type { Room } from "./rooms.ts";
+
+function setup() {
+  const standings = new Map<string, Standing>();
+  const keys = new Map<string, string>();
+  const listeners = new Set<(peer: string) => void>();
+  const asked: string[] = [];
+  const proof: RoomProof = {
+    keyOf: (peer) => keys.get(peer) ?? null,
+    standing: (peer) => standings.get(peer) ?? "waiting",
+    ask: (peer, key) => void asked.push(`${peer} ${key ?? ""}`),
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    stop() {},
+  };
+  const room = {} as unknown as Room;
+  noteNativeRoom(room, {
+    native: {} as never,
+    app: "yore-test",
+    name: "test",
+    proof,
+  });
+  return {
+    asked,
+    listeners,
+    keys: peerKeys(room),
+    becomes(peer: string, standing: Standing, key?: string) {
+      standings.set(peer, standing);
+      if (key) keys.set(peer, key);
+      for (const fn of listeners) fn(peer);
+    },
+  };
+}
+
+test("a peer proves the key it has, and no other", async () => {
+  const t = setup();
+  const { keys, asked, listeners } = t;
+  const bob = keys.proves("peer", "bob");
+  const eve = keys.proves("peer", "eve");
+  expect(asked).toEqual(["peer bob", "peer eve"]);
+  expect(keys.unproven("peer", "bob")).toBe("");
+  t.becomes("another", "failed");
+  t.becomes("peer", "proven", "eve");
+  expect([await bob, await eve]).toEqual([false, true]);
+  expect(listeners.size).toBe(0);
+  expect(await keys.proves("peer", "bob")).toBe(false);
+  expect([keys.unproven("peer", "bob"), keys.unproven("peer", "eve")]).toEqual(["Unverified", ""]);
+});
+
+test("what is said of a peer without a proof tells an older Yore from a failed one", async () => {
+  const t = setup();
+  const { keys } = t;
+  t.becomes("old", "old");
+  t.becomes("false", "failed");
+  expect(await keys.proves("old", "bob")).toBe(false);
+  expect([keys.unproven("old", "bob"), keys.unproven("false", "bob")]).toEqual([
+    "Needs a newer Yore",
+    "Unverified",
+  ]);
+});
+
+test("a yes is for one key at one computer, and one question is open at a time", async () => {
+  const answers: ((yes: boolean) => void)[] = [];
+  const agreed = consent(() => {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    answers.push(resolve);
+    return promise;
+  });
+  const first = agreed.ask("peer", "bob");
+  const second = agreed.ask("peer", "bob");
+  expect(answers).toHaveLength(1);
+  answers[0]?.(false);
+  expect([await first, await second, agreed.given("peer", "bob")]).toEqual([false, false, false]);
+  const again = agreed.ask("peer", "bob");
+  answers[1]?.(true);
+  expect(await again).toBe(true);
+  expect(agreed.given("peer", "bob")).toBe(true);
+  expect([agreed.given("other", "bob"), agreed.given("peer", "eve")]).toEqual([false, false]);
+});

@@ -43,6 +43,7 @@ import {
   allBuddies,
   warningsFor,
 } from "../../sdk/net/chat/store.ts";
+import { consent } from "../../sdk/net/peer-keys.ts";
 import { join as joinChatRoom, curatedRooms, type ChatRoom } from "../../sdk/net/chat.ts";
 import { emit as emitBus } from "../../sdk/system/bus.ts";
 import { containsMentionOf, imScope, statusPhrase, warnDecayLevel } from "./buzz-model.ts";
@@ -364,31 +365,25 @@ export function createBuzzStore(
   }
 
   // ── who a message goes to ───────────────────────────────────────────────
+  const { sendUnproven } = options;
   /** The computers a message is sent to without a proof, as the user has said. */
-  const agreed = new Set<string>();
-  const isAgreed = (pubkey: string, peerId: string) => agreed.has(`${peerId} ${pubkey}`);
-  const asking = new Map<string, Promise<boolean>>();
+  const agreed = consent((_, pubkey) => {
+    const buddy = getByPubkey(pubkey);
+    return buddy && sendUnproven ? sendUnproven(buddy) : Promise.resolve(false);
+  });
   /** The messages whose sender still waits for that: they go out only once. */
   const held = new Set<string>();
   /** Whether what is meant for `pubkey` may go to `peerId` without a question. */
   function mayReach(pubkey: string, peerId: string): boolean {
-    return getByPubkey(pubkey)?.proven === true || isAgreed(pubkey, peerId);
+    return getByPubkey(pubkey)?.proven === true || agreed.given(peerId, pubkey);
   }
   /** The computer a message to `pubkey` goes to, once it has proven to be
    *  theirs or the user has said to send it all the same; null while neither. */
   async function whereTo(pubkey: string): Promise<string | null> {
     const first = findPeerByPubkey(pubkey);
-    if (!first || !isAgreed(pubkey, first)) await whenProven(pubkey);
-    const buddy = getByPubkey(pubkey);
-    if (!buddy) return null;
-    if (!mayReach(pubkey, buddy.peerId) && options.sendUnproven) {
-      let answer = asking.get(pubkey);
-      if (!answer) {
-        answer = options.sendUnproven(buddy).finally(() => asking.delete(pubkey));
-        asking.set(pubkey, answer);
-      }
-      if (await answer) agreed.add(`${buddy.peerId} ${pubkey}`);
-    }
+    if (!first || !agreed.given(first, pubkey)) await whenProven(pubkey);
+    const asked = findPeerByPubkey(pubkey);
+    if (asked && !mayReach(pubkey, asked)) await agreed.ask(asked, pubkey);
     const peerId = findPeerByPubkey(pubkey);
     return peerId && mayReach(pubkey, peerId) ? peerId : null;
   }
@@ -445,7 +440,7 @@ export function createBuzzStore(
     if (!actions) return;
     try {
       await actions.sendIm({ ...payload, sig, proof }, opts.peerId, {
-        evenUnproven: isAgreed(opts.toPubkey, opts.peerId),
+        evenUnproven: agreed.given(opts.peerId, opts.toPubkey),
       });
     } catch (e) {
       console.warn("[Buzz] im send failed", e);

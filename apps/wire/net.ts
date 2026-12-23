@@ -4,6 +4,7 @@
 // wishlist) plug in via callbacks passed to start().
 
 import { join, type Announcement, type Room } from "../../sdk/net/rooms.ts";
+import { peerKeys } from "../../sdk/net/peer-keys.ts";
 import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
@@ -407,6 +408,7 @@ async function startRun(run: WireRun, handlers: WireHandlers): Promise<void> {
     return;
   }
   run.room = joined;
+  peerState.prove(peerKeys(joined));
 
   const sndSrch = channel(run, ACT_SEARCH, (data, peer) => {
     handleSearchQuery(data, peer, sndHit);

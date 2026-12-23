@@ -42,8 +42,10 @@ export function statusLabel(status: string, queuePos?: number, errorCode?: strin
       return queuePos ? `Queued #${String(queuePos)}` : "Queued";
     case "transferring":
       return "Transferring";
+    case "proving":
+      return "Verifying…";
     case "paused":
-      return "Paused";
+      return errorCode === "EUNPROVEN" ? "Unverified" : "Paused";
     case "complete":
       return "Complete";
     case "cancelled":

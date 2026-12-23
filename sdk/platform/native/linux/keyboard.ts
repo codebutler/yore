@@ -5,13 +5,13 @@
 import * as runtimeFFI from "bun:ffi";
 
 const symbols = {
-  ys_keyboard_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_keyboard_configure: { args: ["buffer", "buffer_length", "buffer"], returns: "i32" },
   ys_keyboard_layout: { args: ["i32"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
 interface Calls {
-  ys_keyboard_configure(json: Uint8Array, bytes: Uint8Array): number;
+  ys_keyboard_configure(json: Uint8Array, bytes: Uint8Array, letters: Uint8Array): number;
   ys_keyboard_layout(index: number): number;
   ys_error(): unknown;
 }
@@ -39,8 +39,10 @@ export interface KeyboardSetup {
 
 export interface LinuxKeyboard {
   /** Keys that are held, Caps Lock and Num Lock stay as they are. Throws,
-   *  changing nothing, for a layout that there is not. */
-  configure(setup: KeyboardSetup): void;
+   *  changing nothing, for a layout that there is not. Answers what each key
+   *  types in the first layout that has an ASCII character for it
+   *  (`publishLatinKeys`). */
+  configure(setup: KeyboardSetup): string;
   /** The layout in use, from 0. A key may have changed it, where an option
    *  says so (`grp:alt_shift_toggle`). */
   layout(): number;
@@ -72,7 +74,9 @@ export function openLinuxKeyboard(library: string): LinuxKeyboard {
           rate,
         }),
       );
-      checked(calls.ys_keyboard_configure(json, json));
+      const letters = new Uint8Array(64);
+      checked(calls.ys_keyboard_configure(json, json, letters));
+      return new TextDecoder().decode(letters);
     },
     layout: () => checked(calls.ys_keyboard_layout(-1)),
     choose(index) {

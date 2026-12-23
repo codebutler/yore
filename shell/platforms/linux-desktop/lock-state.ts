@@ -2,7 +2,7 @@
 
 export type LockMode = "waiting" | "checking" | "refused" | "failed";
 /** What can be pressed on the lock screen, and where Tab goes. */
-export type LockControl = "answer" | "sleep" | "ok";
+export type LockControl = "answer" | "keyboard" | "sleep" | "ok";
 export interface LockState {
   readonly mode: LockMode;
   /** What the system asks beside the password (a code), in its own words;
@@ -14,6 +14,8 @@ export interface LockState {
   readonly answer: string;
   readonly message: string;
   readonly capsLock: boolean;
+  /** The layout the keyboard types by, where it has another too. */
+  readonly keyboard: string | null;
   /** Whether the computer can be put to sleep from here. */
   readonly canSleep: boolean;
   readonly focus: LockControl;
@@ -28,6 +30,7 @@ export const LOCK_STATE: LockState = {
   answer: "",
   message: "",
   capsLock: false,
+  keyboard: null,
   canSleep: false,
   focus: "answer",
   pressed: null,

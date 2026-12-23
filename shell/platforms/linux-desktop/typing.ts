@@ -1,8 +1,10 @@
 // The keyboards as the user set them: their layouts and repeat, one layout
-// for another with Ctrl+Alt+Space, and what is in use, said for Settings and
-// the tray.
+// for another with Ctrl+Alt+Space, and what is in use, said for Settings, the
+// tray and the lock screen. While the screen is locked there is always one that
+// has Latin letters: a password may be made of them.
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
+import { publishLatinKeys } from "../../../sdk/platform/native/latin-keys.ts";
 import type { KeyboardLayout } from "../../../sdk/platform/input-devices.ts";
 import {
   activeLayout,
@@ -49,8 +51,16 @@ export interface Typing {
   /** After any key: one may have switched the layout itself (xkb's
    *  `grp:alt_shift_toggle`). */
   look(): void;
+  /** The layout in use, by name, where there are several; null for one. */
+  inUse(): string | null;
+  /** Uses the next one. */
+  next(): void;
+  /** The screen is locked, or no more. */
+  lockChanged(locked: boolean): void;
   dispose(): void;
 }
+
+const US: KeyboardLayoutId = { layout: "us", variant: "" };
 
 export function followKeyboard(options: {
   readonly keyboard: LinuxKeyboard;
@@ -63,22 +73,18 @@ export function followKeyboard(options: {
   let layouts: readonly KeyboardLayoutId[] = own.layouts;
   let active = 0;
   let disposed = false;
+  const nameOf = (id: KeyboardLayoutId) =>
+    names.find((each) => same(each, id))?.name ?? [id.layout, id.variant].filter(Boolean).join(" ");
   const say = () => {
-    publishKeyboard({
-      layouts: layouts.map((id) => ({
-        ...id,
-        name:
-          names.find((each) => same(each, id))?.name ??
-          [id.layout, id.variant].filter(Boolean).join(" "),
-      })),
-      active,
-    });
+    publishKeyboard({ layouts: layouts.map((id) => ({ ...id, name: nameOf(id) })), active });
   };
-  const configure = (wanted: readonly KeyboardLayoutId[]) => {
+  let locked = false;
+  /** Whether one of them has Latin letters. */
+  const configure = (wanted: readonly KeyboardLayoutId[]): boolean => {
     const { delay, rate } = keyboardSettings();
     const last = activeLayout();
     const at = Math.max(0, last ? wanted.findIndex((each) => same(each, last)) : 0);
-    keyboard.configure({
+    const letters = keyboard.configure({
       layouts: wanted,
       active: at,
       model: own.model,
@@ -86,26 +92,33 @@ export function followKeyboard(options: {
       delay,
       rate,
     });
+    publishLatinKeys(letters);
     layouts = wanted;
     active = at;
     say();
+    return /[a-z]/.test(letters);
+  };
+  const use = (wanted: readonly KeyboardLayoutId[]) => {
+    if (configure(wanted) || !locked) return;
+    for (const latin of [...own.layouts, US])
+      if (configure([...wanted.slice(0, MOST_LAYOUTS - 1), latin])) return;
   };
   let applied = "";
   const apply = () => {
     const settings = keyboardSettings();
     // It is heard of at a change of any setting.
-    const wanted = JSON.stringify(settings);
+    const wanted = JSON.stringify([settings, locked]);
     if (wanted === applied) return;
     applied = wanted;
     const chosen = settings.layouts;
     try {
-      configure(chosen.length ? chosen : own.layouts);
+      use(chosen.length ? chosen : own.layouts);
     } catch (error) {
       // One that is no longer there: whoever chose it can still type.
       console.error("[linux-desktop] the keyboard is not as it was chosen:", String(error));
       if (chosen.length)
         try {
-          configure(own.layouts);
+          use(own.layouts);
         } catch (alas) {
           console.error("[linux-desktop] nor as the computer has it:", String(alas));
         }
@@ -141,20 +154,33 @@ export function followKeyboard(options: {
     take(index);
     useLayout(wanted);
   };
+  const next = () => {
+    switchTo((active + 1) % layouts.length);
+  };
   return {
     key(key) {
       if (key.code !== "Space" || !key.ctrl || !key.alt || key.meta || key.shift) return false;
       if (layouts.length < 2) return false;
-      if (key.kind === "down" && !key.repeat) switchTo((active + 1) % layouts.length);
+      if (key.kind === "down" && !key.repeat) next();
       return true;
     },
     look() {
       if (layouts.length > 1) switchTo(keyboard.layout());
     },
+    inUse() {
+      const [now] = layouts.slice(active);
+      return layouts.length > 1 && now ? nameOf(now) : null;
+    },
+    next,
+    lockChanged(now) {
+      locked = now;
+      apply();
+    },
     dispose() {
       disposed = true;
       for (const release of releases) release();
       publishKeyboard(null);
+      publishLatinKeys(null);
     },
   };
 }

@@ -47,12 +47,14 @@ use crate::skia::bridge::*;
 
 use self::egl::Egl;
 use self::held::HeldKey;
+pub(super) use self::input::XKB_OFFSET;
 use self::input::{Asked, Input};
 use self::layout::{
     Choice, Choices, MAX_SCALE, MIN_SCALE, Panel, Place, arrange, default_scale, extent,
     named_scale,
 };
 use self::pointer::{Cursor, Painter};
+pub(super) use self::scancodes::scancode;
 use self::screen::{Monitor, News, Screen, refresh};
 use self::trouble::Answer;
 pub use self::turn::Turn;

@@ -1,3 +1,4 @@
+import { latinKey } from "./latin-keys.ts";
 import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
 
 /**
@@ -7,7 +8,9 @@ import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
  * SDL_keycode.h used by scripts/native/build-macos-sdl3.mjs. `key` is the
  * value SDL reported under its configured SDL_HINT_KEYCODE_OPTIONS policy; it
  * is not evidence of a layout character until that host policy is selected
- * and verified. This mapper never derives text from a scancode or modifier.
+ * and verified. This mapper never derives text from a scancode or modifier;
+ * only a shortcut's letter in a layout that has no Latin ones is named by its
+ * place (latin-keys.ts).
  *
  * The finite legacy keyCode mapping below is Yore compatibility policy for
  * toolkit shortcuts, not a claim of universal browser or keyboard-layout
@@ -416,8 +419,13 @@ export function mapSdlShortcutKey(
   if (physical.location !== observation.location) return unsupported("location-mismatch");
   if (observation.phase === 2 && observation.repeat) return unsupported("repeat-on-keyup");
 
-  const key = reportedKey(observation.keycode);
-  if (key === null) return unsupported("layout-key");
+  const typed = reportedKey(observation.keycode);
+  if (typed === null) return unsupported("layout-key");
+  const modifiers = nativeShortcutModifiers(observation.modifiers);
+  const key =
+    modifiers.ctrl || modifiers.alt || modifiers.meta
+      ? latinKey(typed, observation.scancode, physical.code)
+      : typed;
 
   const value: NativeShortcutKey = Object.freeze({
     kind: observation.phase === 1 ? "down" : "up",
@@ -426,7 +434,7 @@ export function mapSdlShortcutKey(
     keyCode: legacyKeyCode(key, physical.code, physical.location),
     location: physical.location,
     repeat: observation.repeat,
-    modifiers: nativeShortcutModifiers(observation.modifiers),
+    modifiers,
   });
   return Object.freeze({ status: "mapped", value });
 }

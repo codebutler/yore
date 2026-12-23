@@ -18,7 +18,12 @@ function open(
   {
     marker = join(folder, "yore/locked"),
     sleep,
-  }: { marker?: string; sleep?: { offered(): boolean; act(): Promise<void> } } = {},
+    keyboard,
+  }: {
+    marker?: string;
+    sleep?: { offered(): boolean; act(): Promise<void> };
+    keyboard?: { inUse(): string | null; next(): void; look(): void };
+  } = {},
 ) {
   const shown: LockState[] = [];
   let screens = 0;
@@ -28,8 +33,15 @@ function open(
       screens += 1;
       return {
         show: (state) => void shown.push(state),
-        // Sleep is at 10, OK at 20.
-        at: (x) => (x === 10 ? "sleep" : x === 20 ? "ok" : null) satisfies LockControl | null,
+        // Sleep is at 10, OK at 20, the keyboard's layout at 30.
+        at: (x) =>
+          (x === 10
+            ? "sleep"
+            : x === 20
+              ? "ok"
+              : x === 30
+                ? "keyboard"
+                : null) satisfies LockControl | null,
         close: () => {
           screens -= 1;
         },
@@ -37,6 +49,7 @@ function open(
     },
     check,
     ...(sleep ? { sleep } : {}),
+    ...(keyboard ? { keyboard } : {}),
   });
   const event = (kind: number, at: Record<number, number> = {}, text = "") =>
     lock.take({
@@ -314,4 +327,42 @@ test("its buttons are the pointer's, a finger's and Tab's, and Space is no lette
   expect(it.shown.at(-1)).toMatchObject({ focus: "answer", typed: 3 });
   it.event(6, { 6: 9, 7: 43, 8: 1 });
   expect(it.shown.at(-1)?.focus).toBe("ok");
+});
+
+test("locked under Russian, it is switched to type a Latin password", async () => {
+  let layout = "Russian";
+  const given: string[] = [];
+  const it = open(
+    (password) => {
+      given.push(password);
+      return Promise.resolve({ right: password === "sesame" });
+    },
+    {
+      keyboard: {
+        inUse: () => layout,
+        next: () => void (layout = layout === "Russian" ? "English (US)" : "Russian"),
+        look: () => {},
+      },
+    },
+  );
+  it.lock.lock();
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "Russian" });
+  // Ctrl+Alt+Space, held a while.
+  for (const repeat of [0, 1])
+    expect(it.event(6, { 6: 32, 7: 44, 8: 0x140, 9: repeat })).toBe(true);
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "English (US)", typed: 0 });
+  // By the pointer, and back again.
+  for (let times = 0; times < 2; times++) {
+    it.event(3, { 2: 30, 4: 1 });
+    it.event(4, { 2: 30, 4: 1 });
+  }
+  expect(it.shown.at(-1)).toMatchObject({ keyboard: "English (US)", focus: "answer" });
+  // Tab goes there too.
+  it.press(9);
+  expect(it.shown.at(-1)?.focus).toBe("keyboard");
+  it.press(27);
+  it.event(8, {}, "sesame");
+  it.press(13);
+  await settle();
+  expect([given, it.lock.locked()]).toEqual([["sesame"], false]);
 });

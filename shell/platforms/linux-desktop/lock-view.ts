@@ -100,6 +100,11 @@ export function openLockScreen(
     computed(() => state.get().canSleep),
   );
   const ok = press(logOnOk(), "ok");
+  const hasLayouts = computed(() => state.get().keyboard !== null);
+  // Pressed, it is the next one.
+  const layout = press(logOnButton(""), "keyboard").bindText(
+    computed(() => state.get().keyboard ?? ""),
+  );
   const note = computed(() => {
     const { mode, message, capsLock } = state.get();
     if (mode === "checking") return { text: message || "Checking…", error: false };
@@ -108,6 +113,7 @@ export function openLockScreen(
   });
   const controls: readonly (readonly [LockControl, ReadSignal<boolean>, Widget])[] = [
     ["answer", signal(true), field],
+    ["keyboard", hasLayouts, layout],
     ["sleep", computed(() => state.get().canSleep), sleep],
     ["ok", signal(true), ok],
   ];
@@ -119,6 +125,9 @@ export function openLockScreen(
       ...logOnQuestion(
         computed(() => state.get().question),
         field,
+      ),
+      logOnRow("Keyboard:", new Box().flexRow().grow().minW(0).child(layout)).bindVisible(
+        hasLayouts,
       ),
       logOnNote(note),
       strangerRow(stranger),

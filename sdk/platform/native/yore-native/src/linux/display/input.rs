@@ -30,7 +30,7 @@ use super::scancodes::scancode;
 use super::strangers::{LetIn, News, Strangers};
 
 /// `struct xkb_keycode` counts from 8.
-const XKB_OFFSET: u32 = 8;
+pub const XKB_OFFSET: u32 = 8;
 /// The width and height libinput is asked for places in.
 const WHOLE: u32 = 1;
 

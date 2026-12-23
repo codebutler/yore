@@ -10,9 +10,11 @@ import {
   setPointerSettings,
   useLayout,
 } from "../../../sdk/system/input.ts";
+import { latinKey, publishLatinKeys } from "../../../sdk/platform/native/latin-keys.ts";
 import { followKeyboard, ownKeyboard } from "./typing.ts";
 
 const de = { layout: "de", variant: "" };
+const ru = { layout: "ru", variant: "" };
 const us = { layout: "us", variant: "" };
 const dvorak = { layout: "us", variant: "dvorak" };
 
@@ -58,6 +60,7 @@ function start(own = ownKeyboard({ XKB_DEFAULT_LAYOUT: "de" })) {
         if (setup.layouts.some((each) => each.layout === "gone")) throw new Error("no such layout");
         set.push(setup);
         layout = setup.active;
+        return setup.layouts.some((each) => each.layout !== "ru") ? "    abc" : "       ";
       },
       layout: () => layout,
       choose(index) {
@@ -149,4 +152,31 @@ test("settings that nobody can mean are the nearest, or the usual, ones", () => 
     tap: true,
     pauseWhileTyping: true,
   });
+});
+
+test("a locked screen has a layout with Latin letters, whatever the user chose", () => {
+  setKeyboardSettings({ layouts: [ru] });
+  const { typing, set } = start(ownKeyboard({ XKB_DEFAULT_LAYOUT: "ru" }));
+  expect(typing.inUse()).toBeNull();
+  typing.lockChanged(true);
+  expect(set.at(-1)?.layouts).toEqual([ru, us]);
+  expect(typing.inUse()).toBe("ru");
+  typing.next();
+  expect(typing.inUse()).toBe("us");
+  typing.lockChanged(false);
+  expect(set.at(-1)).toMatchObject({ layouts: [ru], active: 0 });
+  // Where there is one, nothing is added.
+  setKeyboardSettings({ layouts: [ru, de] });
+  typing.lockChanged(true);
+  expect(set.at(-1)?.layouts).toEqual([ru, de]);
+});
+
+test("a shortcut has the Latin letter of the user's own layouts, else a US one", () => {
+  const table = " ".repeat(20) + "a";
+  expect(latinKey("й", 20, "KeyQ")).toBe("q");
+  publishLatinKeys(table);
+  expect(latinKey("й", 20, "KeyQ")).toBe("a");
+  expect(latinKey("С", 6, "KeyC")).toBe("C");
+  expect(latinKey("б", 54, "Comma")).toBe(",");
+  for (const key of ["ä", "§", "Enter", "8"]) expect(latinKey(key, 20, "KeyQ")).toBe(key);
 });

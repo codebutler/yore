@@ -654,7 +654,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   },
                 }
               : {}),
+            keyboard: keyboards,
             changed: (locked) => {
+              keyboards.lockChanged(locked);
               tellLogin?.(locked);
               screen?.lockChanged(locked);
               // Whoever let a keyboard in there may not have been the user.

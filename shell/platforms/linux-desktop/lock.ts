@@ -10,6 +10,7 @@
 import { mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { Typing } from "./typing.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 const KEY_DOWN = 6;
@@ -25,7 +26,12 @@ const TAB = 9;
 const SPACE = 32;
 const ESCAPE = 27;
 const SHIFT = 0x3;
+const CTRL = 0xc0;
+const ALT = 0x300;
+const GUI = 0xc00;
 const CAPS_LOCK = 0x2000;
+/** The space bar, wherever its layout has the space. */
+const SPACE_BAR = 44;
 /** The mouse's left button. */
 const PRIMARY = 1;
 /** What a finger does. */
@@ -72,6 +78,8 @@ export function createScreenLock(options: {
   ) => Promise<{ right: boolean; message?: string }>;
   /** Puts the computer to sleep, where it can be. */
   readonly sleep?: { offered(): boolean; act(): Promise<void> };
+  /** The keyboard's layouts: a password is typed by the right one. */
+  readonly keyboard?: Pick<Typing, "inUse" | "next" | "look">;
   readonly changed?: (locked: boolean) => void;
 }): ScreenLock {
   let screen: LockScreen | null = null;
@@ -97,6 +105,7 @@ export function createScreenLock(options: {
     state = {
       ...state,
       canSleep: options.sleep?.offered() ?? false,
+      keyboard: options.keyboard?.inUse() ?? null,
       ...next,
       typed: Array.from(password).length,
     };
@@ -204,7 +213,11 @@ export function createScreenLock(options: {
   };
   const press = (control: LockControl | null) => {
     if (control === "ok") submit();
-    else if (control === "sleep")
+    else if (control === "keyboard") {
+      options.keyboard?.next();
+      // On to the password, which is what it was for.
+      show({ focus: "answer" });
+    } else if (control === "sleep")
       options.sleep?.act().catch((error: unknown) => {
         if (locked)
           show({
@@ -214,7 +227,12 @@ export function createScreenLock(options: {
   };
   /** Moves the focus as Tab does. */
   const move = (by: 1 | -1) => {
-    const controls: LockControl[] = ["answer", ...(state.canSleep ? ["sleep" as const] : []), "ok"];
+    const controls: LockControl[] = [
+      "answer",
+      ...(state.keyboard === null ? [] : ["keyboard" as const]),
+      ...(state.canSleep ? ["sleep" as const] : []),
+      "ok",
+    ];
     const at = controls.indexOf(state.focus) + by + controls.length;
     show({ focus: controls[at % controls.length] ?? "answer" });
   };
@@ -257,8 +275,8 @@ export function createScreenLock(options: {
       password = "";
       state = LOCK_STATE;
       screen = options.open();
-      show({});
       options.changed?.(true);
+      show({});
     },
     unlock,
     take({ values, text }) {
@@ -295,8 +313,17 @@ export function createScreenLock(options: {
       if (kind === KEY_DOWN) {
         pressed.add(key);
         const mods = values[8] ?? 0;
+        // The layouts' own shortcut, which is not the check's to wait for.
+        if (key === SPACE_BAR && mods & CTRL && mods & ALT && !(mods & (SHIFT | GUI))) {
+          if (!values[9]) options.keyboard?.next();
+          show({});
+          return true;
+        }
+        // The key may have switched it by itself (xkb's options).
+        options.keyboard?.look();
         const capsLock = (mods & CAPS_LOCK) !== 0;
-        if (capsLock !== state.capsLock) show({ capsLock });
+        if (capsLock !== state.capsLock || state.keyboard !== (options.keyboard?.inUse() ?? null))
+          show({ capsLock });
         const onButton = state.focus !== "answer";
         if (code === TAB) move(mods & SHIFT ? -1 : 1);
         else if (ENTER.has(code) || (code === SPACE && onButton)) {

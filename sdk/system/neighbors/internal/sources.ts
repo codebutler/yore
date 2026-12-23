@@ -217,7 +217,11 @@ export type NeighborRecord = { readonly path: string } & Record<string, unknown>
  *  never "/" for stat (the composite answers a host's own folder). */
 export interface NeighborHostFs {
   list(host: string, remote: string): Promise<readonly NeighborRecord[]>;
+  /** What a file is, without its content where that takes the network. */
   stat(host: string, remote: string): Promise<NeighborRecord | null>;
+  /** The record with its content. Absent: `stat` has it, or the source
+   *  streams it (`readBlob`). */
+  read?(host: string, remote: string): Promise<NeighborRecord | null>;
   write?(host: string, remote: string, record: object, ctx?: WriteCtx): Promise<NeighborRecord>;
   mkdir?(host: string, remote: string, opts?: object): Promise<NeighborRecord | null>;
   patch?(
@@ -998,7 +1002,14 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return volumeFor(vols, remote);
   }
 
-  async function stat(sub: string): Promise<object | null> {
+  const stat = (sub: string) => record(sub, (fs, host, remote) => fs.stat(host, remote));
+  const read = (sub: string) =>
+    record(sub, (fs, host, remote) => (fs.read ? fs.read(host, remote) : fs.stat(host, remote)));
+
+  async function record(
+    sub: string,
+    ask: (fs: NeighborHostFs, host: string, remote: string) => Promise<NeighborRecord | null>,
+  ): Promise<object | null> {
     const { segment, remote } = splitSub(sub);
     if (segment === null) return rootEntry();
     const placed = await settled(() => resolve(segment));
@@ -1015,7 +1026,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     if (!vol) return null;
     if (remote === rootOf(vol)) return volumeEntry(placed, vol);
     if (!vol.mounted) return null;
-    const rec = await placed.state.source.fs.stat(placed.host.id, remote);
+    const rec = await ask(placed.state.source.fs, placed.host.id, remote);
     return rec ? stamp(segment, rec) : null;
   }
 
@@ -1370,7 +1381,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     stat,
 
     async read(sub: string) {
-      const r = await stat(sub);
+      const r = await read(sub);
       if (!r) throw new YoreError(`No such file: ${sub}`, "ENOENT");
       return r;
     },
@@ -1429,7 +1440,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     statById,
 
     async readById(id: string) {
-      const r = await statById(id);
+      const t = await idTarget(id);
+      const r = t ? await read(localPath(t.segment, t.remote)) : await statById(id);
       if (!r) throw new YoreError(`No file with id ${id}`, "ENOENT");
       return r;
     },

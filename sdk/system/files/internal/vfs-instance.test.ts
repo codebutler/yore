@@ -948,3 +948,46 @@ test("list() overlays live deferred-writer sizes just like stat()", async () => 
     rmSync(rootDirectory, { recursive: true, force: true });
   }
 });
+
+test("a file on another computer is fetched when it is read or copied, not when it is looked up", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
+  const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: root }) });
+  const fetched: string[] = [];
+  const file = { id: "far:1", name: "a.txt", type: "txt", path: "/a.txt" };
+  const picture = { id: "far:2", name: "b.pdf", type: "file", path: "/b.pdf" };
+  const whole = (record: typeof file) =>
+    fixturePromise(() => {
+      fetched.push(record.path);
+      return record === file
+        ? { ...file, body: "words" }
+        : { ...picture, blob: new Blob(["%PDF"]) };
+    });
+  const far: BackendFs = {
+    elsewhere: true,
+    list: () => fixturePromise(() => [file, picture]),
+    stat: (sub) => fixturePromise(() => [file, picture].find((one) => one.path === sub) ?? null),
+    read: (sub) => whole(sub === file.path ? file : picture),
+    ownsId: (id) => id.startsWith("far:"),
+    statById: (id) => fixturePromise(() => (id === file.id ? file : picture)),
+    readById: (id) => whole(id === file.id ? file : picture),
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Far", far, {});
+    expect((await vfs.stat("/Far/a.txt"))?.body).toBeUndefined();
+    expect((await vfs.statById("far:1"))?.path).toBe("/Far/a.txt");
+    await vfs.write("/Home/link", { type: "alias", target: "/Far/a.txt" });
+    expect((await vfs.resolveAlias("/Home/link"))?.path).toBe("/Far/a.txt");
+    expect(fetched).toEqual([]);
+    expect(await vfs.read("/Far/a.txt")).toMatchObject({ path: "/Far/a.txt", body: "words" });
+    expect(await vfs.readById("far:1")).toMatchObject({ path: "/Far/a.txt", body: "words" });
+    expect(await (await vfs.readBlob("/Far/b.pdf")).text()).toBe("%PDF");
+    await vfs.copy("/Far/a.txt", "/Home/a.txt");
+    await vfs.copy("/Far/b.pdf", "/Home/b.pdf");
+    expect((await vfs.read("/Home/a.txt")).body).toBe("words");
+    expect(await (await vfs.readBlob("/Home/b.pdf")).text()).toBe("%PDF");
+  } finally {
+    await vfs.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

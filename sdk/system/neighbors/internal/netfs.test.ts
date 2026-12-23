@@ -18,6 +18,7 @@ const calls: string[] = [];
 const watches: string[] = [];
 let listResult: (remote: string) => unknown[] = () => [];
 let readResult: () => unknown = () => null;
+let statResult: () => unknown = () => null;
 let shareListListener: ((pubkey: string) => void) | null = null;
 
 await mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
@@ -36,6 +37,12 @@ await mock.module("./client.ts", () => ({
     return fixturePromise(() => {
       calls.push(`list ${pubkey.slice(0, 1)} ${remote}`);
       return listResult(remote);
+    });
+  },
+  stat: (pubkey: string, remote: string) => {
+    return fixturePromise(() => {
+      calls.push(`stat ${pubkey.slice(0, 1)} ${remote}`);
+      return statResult();
     });
   },
   read: (pubkey: string, remote: string) => {
@@ -104,6 +111,7 @@ beforeEach(async () => {
   watches.length = 0;
   listResult = (remote) => (remote === "/" ? [sharedFolder] : []);
   readResult = () => null;
+  statResult = () => null;
 });
 
 describe("netFS root", () => {
@@ -415,23 +423,25 @@ describe("this desktop's own entry", () => {
 });
 
 describe("netFS inside a mounted share", () => {
-  test("stat reads the record with its body", async () => {
+  test("stat says what a file is and fetches none of it; read has its body", async () => {
     await openShare();
-    readResult = () => ({
-      id: "x",
-      name: "a.txt",
-      type: "note",
-      body: "yo",
-      path: "/Shared/a.txt",
-    });
-    expect(await netFS.stat("/Bob/Shared/a.txt")).toEqual({
-      id: `netfs:${BOB}:/Shared/a.txt`,
-      name: "a.txt",
-      type: "note",
-      body: "yo",
-      path: "/Bob/Shared/a.txt",
-    });
-    expect(await netFS.read("/Bob/Shared/a.txt")).toMatchObject({ body: "yo" });
+    const file = { id: "x", name: "a.txt", type: "note", path: "/Shared/a.txt" };
+    statResult = () => file;
+    readResult = () => ({ ...file, body: "yo", text: true });
+    calls.length = 0;
+    const seen = { ...file, id: `netfs:${BOB}:/Shared/a.txt`, path: "/Bob/Shared/a.txt" };
+    expect(await netFS.stat("/Bob/Shared/a.txt")).toEqual(seen);
+    expect(await netFS.statById(seen.id)).toEqual(seen);
+    expect(calls).toEqual(["stat b /Shared/a.txt", "stat b /Shared/a.txt"]);
+    expect(await netFS.read("/Bob/Shared/a.txt")).toEqual({ ...seen, body: "yo" });
+    expect(await netFS.readById(seen.id)).toEqual({ ...seen, body: "yo" });
+  });
+
+  test("an alias is looked up with what it points at", async () => {
+    await openShare();
+    statResult = () => ({ name: "to", type: "alias", path: "/Shared/to" });
+    readResult = () => ({ name: "to", type: "alias", path: "/Shared/to", target: "/Home/x" });
+    expect(await netFS.stat("/Bob/Shared/to")).toMatchObject({ target: "/Home/x" });
   });
 
   test("ENOENT is null, other errors propagate, read of nothing throws", async () => {
@@ -447,7 +457,7 @@ describe("netFS inside a mounted share", () => {
       });
       return true;
     });
-    readResult = () => {
+    statResult = () => {
       throw Object.assign(new Error("slow"), { code: "ETIMEDOUT" });
     };
     await rejects(netFS.stat("/Bob/Shared/x"), (actualFailure: unknown) => {
@@ -573,7 +583,7 @@ describe("netFS ids", () => {
   test("statById and pathFor resolve the current host name", async () => {
     expect(await netFS.statById("netfs:")).toMatchObject({ id: "netfs:", path: "/" });
     expect(await netFS.statById(`netfs:${BOB}:/`)).toMatchObject({ path: "/Bob", name: "Bob" });
-    readResult = () => ({ name: "a.txt", type: "note", path: "/Shared/a.txt" });
+    statResult = () => ({ name: "a.txt", type: "note", path: "/Shared/a.txt" });
     // Inside a share only once it is mounted.
     expect(await netFS.statById(`netfs:${BOB}:/Shared/a.txt`)).toBeNull();
     await openShare();

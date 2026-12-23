@@ -593,7 +593,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return false;
   }
 
+  /** The record with its content. `stat` has that too, but for a file on
+   *  another computer: that one is fetched only here. */
   async function read(path: string): Promise<FileEntry> {
+    const backend = backendFor(normalize(path));
+    if (backend?.fs.elsewhere && backend.fs.read)
+      return reshapeOne(backend, await backend.fs.read(subPathFor(backend, normalize(path))));
     const s = await stat(path);
     if (!s) throw new Error("ENOENT: " + path);
     return s;
@@ -900,7 +905,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     // Strip dispatcher-stamped + inode-specific fields. Keep the actual
     // payload (body, type, creator, icon, etc.).
-    const payload = { ...rec };
+    const payload = { ...(backendFor(srcPath)?.fs.elsewhere ? await read(srcPath) : rec) };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
       Reflect.deleteProperty(payload, k);
     }
@@ -1123,8 +1128,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   /** Whether what is at this path is on another computer (a promise, as an
    *  app in a worker asks over messages). */
-  async function isElsewhere(path: string): Promise<boolean> {
-    return backendFor(normalize(path))?.fs.elsewhere === true;
+  function isElsewhere(path: string): Promise<boolean> {
+    return Promise.resolve(backendFor(normalize(path))?.fs.elsewhere === true);
   }
 
   /** The first `count` bytes of a file that is not to be read whole to tell
@@ -1278,6 +1283,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   }
 
   async function readById(id: string): Promise<FileEntry> {
+    const backend = isListingId(id) ? null : backendForId(id);
+    if (backend?.fs.elsewhere && backend.fs.readById)
+      return reshapeOne(backend, await backend.fs.readById(id));
     const r = await statById(id);
     if (!r) throw new Error("ENOENT: id " + id);
     return r;

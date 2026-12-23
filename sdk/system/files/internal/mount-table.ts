@@ -58,7 +58,8 @@ export type BackendFs = {
    *  bytes. Null when there is no such fork. */
   readFork?(sub: string, name: string): Promise<Blob | null>;
   /** Its files are on another computer: reading one takes the network, so
-   *  none is read before somebody asks for it. */
+   *  none is read before somebody asks for it. `stat` need not have a file's
+   *  content; `read` and `readById` do. */
   readonly elsewhere?: true;
   /** How the first bytes of this file are read, where reading files whole
    *  just to tell their type costs too much (they are on another computer);

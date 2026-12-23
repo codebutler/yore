@@ -343,9 +343,21 @@ test("a picture read whole has its bytes, up to what one answer may carry", asyn
     `data:${JPEG};base64,${bytesToBase64(jpeg(10, 10))}`,
   );
   await put("/Shared/empty", { type: "file", blob: new Blob([]) });
-  expect((await read("/Shared/empty")).body ?? null).toBeNull();
+  expect((await read("/Shared/empty")).body).toBe("");
   await put("/Shared/photo.png", { type: "image", blob: new Blob([jpeg(10, 10, 800_000)]) });
   expect(await failure(read("/Shared/photo.png"))).toBe("ETOOBIG");
+});
+
+test("a text arrives as its words, whether kept as words or as bytes", async () => {
+  const words = "Milk é\ndata:";
+  await put("/Shared/kept.txt", { type: "txt", blob: new Blob([words], { type: "text/plain" }) });
+  await put("/Shared/note2", { type: "note", body: words });
+  expect(await client.stat(BOB, "/Shared/kept.txt")).toMatchObject({ size: 13 });
+  for (const path of ["/Shared/kept.txt", "/Shared/note2"])
+    expect(await client.read(BOB, path)).toMatchObject({ body: words, text: true });
+  await put("/Shared/raw.bin", { type: "file", blob: new Blob([new Uint8Array([0, 255])]) });
+  const raw = (await client.read(BOB, "/Shared/raw.bin")) as { body?: unknown };
+  expect(raw.body).toMatch(/^data:.*;base64,AP8=$/);
 });
 
 test("a size that is not offered is refused without calling the host old", async () => {

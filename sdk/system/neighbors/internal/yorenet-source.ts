@@ -36,6 +36,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import * as client from "./client.ts";
 import { getRoster } from "./lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
+import { withContent } from "./remote-content.ts";
 import { MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
@@ -93,6 +94,17 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
     id: idFor(pubkey, remotePath),
     path: remotePath,
   };
+}
+
+/** The record with its content, where a local file's would have it. */
+async function readRemote(pubkey: string, remote: string): Promise<NeighborRecord | null> {
+  try {
+    const rec = (await client.read(pubkey, remote)) as RemoteEntry | null;
+    return rec && shapeRemoteEntry(withContent(rec), pubkey);
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") return null;
+    throw e;
+  }
 }
 
 // Lazy dial: any browse (list) of /Neighbors' root (Filer, terminal, the
@@ -324,20 +336,15 @@ export const yoreNetSource: NeighborSource = {
       return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, pubkey));
     },
 
-    // For file/folder entries inside a peer: fetch with body via client.read
-    // so that consumers calling vfs.read(path) get the body the same way
-    // they would for a local userFS file.
+    // Looking a file up does not fetch it. What an alias points at, only a
+    // read of it says.
     async stat(pubkey: string, remote: string) {
-      let rec: unknown;
-      try {
-        rec = await client.read(pubkey, remote);
-      } catch (e) {
-        if ((e as { code?: string }).code === "ENOENT") return null;
-        throw e;
-      }
-      if (!rec) return null;
-      return shapeRemoteEntry(rec as RemoteEntry, pubkey);
+      const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
+      if (rec?.type === "alias") return readRemote(pubkey, remote);
+      return rec && shapeRemoteEntry(rec, pubkey);
     },
+
+    read: readRemote,
 
     // Null from a neighbor that predates parts of files: the file is not read
     // whole for this, and its type is what its name says.

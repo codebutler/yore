@@ -46,6 +46,7 @@ import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
+import { wordsIn } from "./remote-content.ts";
 import { RequestLines } from "./request-lines.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 
@@ -77,6 +78,7 @@ interface FileEntry {
   type: string;
   path: string;
   modifiedAt: number;
+  size?: number;
   icon?: string;
   creator?: string;
   mime?: unknown;
@@ -90,6 +92,7 @@ interface SanitizedEntry {
   type: string;
   path: string;
   modifiedAt: number;
+  size?: number;
   icon?: string;
   creator?: string;
 }
@@ -334,6 +337,7 @@ function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
   };
   if (e.icon) out.icon = e.icon;
   if (e.creator) out.creator = e.creator;
+  if (typeof e.size === "number") out.size = e.size;
   return out;
 }
 
@@ -389,12 +393,17 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   // data:image/png;base64,… strings. Either way, .length is an OK
   // approximation for the wire-size guard.
   let body = s.body;
-  // A file that is no text has its bytes elsewhere: they go as a data URL.
+  let words = typeof body === "string" && s.type !== "image";
+  // A file kept as bytes: words go as they are, the rest as a data URL.
   if (body == null && s.type !== "folder" && !s.file && !s.target) {
     const stored = await readPart(s.path, 0, MAX_BYTES, (size) => (size * 4) / 3 <= MAX_BYTES);
     if (!stored.bytes) return { ok: false, error: "ETOOBIG" };
     const mime = (typeof s.mime === "string" && s.mime) || stored.type || mimeForName(s.name);
-    if (stored.size > 0) body = `data:${mime};base64,${bytesToBase64(stored.bytes)}`;
+    const text = wordsIn(stored.bytes, s.type, mime);
+    if (text !== null) {
+      body = text;
+      words = true;
+    } else body = `data:${mime};base64,${bytesToBase64(stored.bytes)}`;
   }
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
@@ -404,6 +413,8 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
     data: {
       ...sanitizeEntry(s, home().length),
       body: body ?? null,
+      // Or words that look like a data URL would be taken for one.
+      ...(words ? { text: true } : {}),
       // Pass through fields apps rely on (Amp reads `file` URL paths).
       ...(s.file ? { file: s.file } : {}),
       ...(s.target ? { target: s.target } : {}),

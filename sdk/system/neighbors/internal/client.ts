@@ -284,6 +284,7 @@ export async function write(pubkey: string, remotePath: string, record: Record<s
   // Bust the parent listing so the new file shows up on the next refresh.
   const parent = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
   invalidate(pubkey, parent);
+  invalidate(pubkey, remotePath); // known not to be there until now
   return resp.data;
 }
 

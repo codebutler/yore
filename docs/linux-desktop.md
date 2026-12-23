@@ -501,7 +501,9 @@ share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key
 whose folders, site, screen and shell there are, and says so on the bus
 (`sdk/platform/computers.ts`); only what a computer that proved its key offers is
 offered. Whose screen can be seen is asked only while the window shows them. The
-others come from Avahi, as in Filer's Connect to File Server…. The Chooser opens
+others come from Avahi, as in Filer's Connect to File Server…. A computer's
+name is its own choice, so each shows the start of its key, and one with the name of a
+computer the user always lets in, and another key, says so in red. The Chooser opens
 nothing itself: a folder opens in Filer, a site in Surf, a screen in Porthole, a
 shell in Terminal.
 
@@ -523,7 +525,14 @@ on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user'
 (`loginctl enable-linger`) and runs it as `yore-netd-away.service`, also from when the
 computer starts: with `--away` it is known by its name, but has no neighbors' folders,
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
-it. A home folder that is locked until the user logs in has nothing to serve before.
+it. All other services of the user stay as well, which is systemd's way (Settings says
+so); `yore-session` ends the keyring, which would stay open in memory, however the
+login ends. A home folder that is locked until the user logs in has nothing to serve
+before. `yore-netd` itself asks logind whether the user is there, at its start and from
+then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
+for whoever asks, and a login that was killed ends no service where the services stay.
+With nobody logged in it is what `--away` is, or ends where nothing is to go on; when
+logind does not say, it gives nobody folders, the desktop or a shell.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
@@ -774,9 +783,13 @@ on a thread of its own, `files.ts` answers them.
 - **A write that fails is heard at the write**, for a write is answered once the
   server has it. WebDAV cannot do that: it takes whole files only, so a file that
   is written to is one of this computer (`~/.cache/yore/sending`) until its program
-  closes it or syncs it, and that is where a failure is heard. Two programs that
-  write to one file there at once have the same copy; another computer that does is
-  overwritten.
+  closes it or syncs it, and that is where a failure is heard. One that was not
+  taken is kept in Downloads, with a notice. Two programs that write to one file
+  there at once have the same copy; another computer that does is overwritten.
+- **Nothing goes that was not seen to be meant.** A WebDAV server deletes a folder
+  with all that is in it, so Yore asks for it only when the server's answer was read
+  to its end and names nothing but the folder itself; whatever else it says counts
+  as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
   One that is written to does not, and its program is told.
 
@@ -785,8 +798,29 @@ wants encryption, or offers no more than SMB 1, is refused with a sentence that
 says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
-an argument. WebDAV checks the certificate, and sends no password without one. NFS
+an argument, and only for the user and server that were named: one on the way there
+(`ProxyJump`) that asks for a password, or that nobody here was on, is refused.
+WebDAV checks the certificate, and no password is asked for or sent over plain
+`http`. An SMB server is given no password, but an answer made with it, at which
+one that is not who it says can guess; a long password is safe from that. NFS
 folders are those an administrator mounted.
+
+**Phones and cameras** on a USB cable stand in Places while they are plugged in,
+and are a folder once opened. They speak PTP, or its larger sister MTP, which
+`mtp-client.ts` does over `usb/bulk.c`; no libmtp is needed. udev tells of a new
+one (`70-yore-devices.rules` starts `yore-devices.service`, which calls
+`LookForDevices`), the kernel's file for it goes when it is unplugged.
+
+- An Android phone shows nothing until it is unlocked and its USB setting is
+  "File transfer"; Yore says so. An iPhone shows its photos, once it was told to
+  trust the computer.
+- Files are copied off it and on to it. **What was on it already is not changed,
+  renamed or deleted**, only what this connection put there. A file goes on to it
+  when its program closes it, and one sent again takes the first one's place only
+  once it is there whole.
+- Phones that call their interface by a maker's own class (before Android 8) are
+  found, but no rule of ours lets a user at them: the `libmtp` package has the
+  list.
 
 ### Machines
 
@@ -850,7 +884,10 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
   app with a port on `yore-machines` of its own, and only while such a Mac runs. A
   file's resource fork, type and creator are in `._<name>` beside it, as macOS
-  writes them.
+  writes them. While a Mac's save writes over a file, the old one is beside it, in a
+  folder `.yore-write-macs-…`. If the power goes meanwhile, the server settles
+  it when it starts next: an empty file gets its old content back, and otherwise the
+  old file goes in the Trash, which the app's log says.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot
@@ -1512,9 +1549,11 @@ they saved with what was typed.
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
-  pointer. A letter goes to a program by its place on the keyboard, so a visitor
-  with another layout types this computer's; an accent put together, or an emoji,
-  reaches only programs that say they have a text field.
+  pointer. A sign of the visitor's keyboard that the key at its place does not
+  type here is written where a program says it has a text field; elsewhere (X11
+  programs, games) that program gets the key, and an accent put together or an
+  emoji is lost. Signs a Mac makes with Option are its Alt+letters, but for
+  ASCII's (`@`, `[`).
 - YoreNet in the tray, with its notices. AppleTalk: old Macs are neither in
   Neighbors nor in the Chooser.
 - Settings for the virtual network emulators use. Contact cards that follow a

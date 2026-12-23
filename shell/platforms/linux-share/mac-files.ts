@@ -25,6 +25,7 @@ import { typeCreatorFor } from "../../../sdk/system/appletalk/internal/types.ts"
 import type { ForkBytes, VolumeVfs } from "../../../sdk/system/appletalk/internal/volumes.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
+import { OWN_KEPT } from "./kept-files.ts";
 import { folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
@@ -156,7 +157,7 @@ async function changeBeside(
       change.resource ??
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
     const bytes = appleDouble(finder, resource);
-    if (there) await rewriteInPlace(place, await file.stat(), bytes);
+    if (there) await rewriteInPlace(place, await file.stat(), bytes, OWN_KEPT);
     else await file.writeFile(bytes);
   } finally {
     await file.close();
@@ -398,7 +399,7 @@ export function macFiles(options: {
         if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
         // It stays the file the Mac knows, and what it held is beside it until
         // the new bytes are on the disk.
-        await rewriteInPlace(by, was, bytes);
+        await rewriteInPlace(by, was, bytes, OWN_KEPT);
         return path;
       });
       return mustStat(path);

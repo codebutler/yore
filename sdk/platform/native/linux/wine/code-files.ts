@@ -49,7 +49,9 @@ export async function codeFiles(path: string, deep: boolean): Promise<WindowsCod
         if (!there) continue;
         if (there.isDirectory() && deep) {
           // Not followed, it may lead anywhere; but that it does is part of it.
-          const to = createHash("sha256").update(await readlink(full)).digest("hex");
+          const to = createHash("sha256")
+            .update(await readlink(full))
+            .digest("hex");
           found.push({ path: `${place}/`, digest: to });
         }
         if (!there.isFile()) continue;

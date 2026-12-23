@@ -57,8 +57,8 @@ const calls = {
 export type SyncCalls = typeof calls;
 
 export function startSyncService(bus: DBusConnection): () => Promise<void> {
-  const served = serveOnBus<SyncServiceState>(bus, SYNC_SERVICE, {
-    read() {
+  const served = serveOnBus(bus, SYNC_SERVICE, {
+    read: (): SyncServiceState => {
       const { enabled, transfers, shares, conflicts, devices } = getSnapshot();
       return { enabled, transfers, shares, conflicts, devices };
     },

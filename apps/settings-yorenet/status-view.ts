@@ -302,7 +302,8 @@ export function buildStatusView(): StatusViewHandle {
         hint(
           "Also from when the computer starts, before anybody logs in. Shared folders, the shell and the desktop stay out of reach until you log in.",
         ),
-      );
+      )
+      .child(hint("Other background services of yours keep running then, too."));
   }
 
   const turnPanel = new Frame("TURN relay")

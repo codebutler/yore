@@ -12,7 +12,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codeFiles } from "./code-files.ts";
-import { driveParts, dropCopies, onDrive, registryText, setUpDrive, withIniValue } from "./drive.ts";
+import {
+  driveParts,
+  dropCopies,
+  onDrive,
+  registryText,
+  setUpDrive,
+  withIniValue,
+} from "./drive.ts";
 
 let top = "";
 beforeEach(() => {
@@ -80,7 +87,9 @@ test("a new drive gets the program's files, and INI values over the base's", asy
     version: "nt40",
   });
   expect(hasRegistry).toBe(true);
-  expect(readlinkSync(join(changes, "drive_c/Program Files/Game/a.dat"))).toBe("/folder/data/a.dat");
+  expect(readlinkSync(join(changes, "drive_c/Program Files/Game/a.dat"))).toBe(
+    "/folder/data/a.dat",
+  );
   const ini = readFileSync(join(changes, "drive_c/windows/win.ini"), "utf8");
   expect(ini).toBe("[fonts]\r\n[game]\r\nx=1\r\n");
   const registry = readFileSync(join(changes, "drive_c/windows/temp/yore-setup.reg"), "utf16le");

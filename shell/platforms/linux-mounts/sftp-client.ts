@@ -334,11 +334,16 @@ export class SftpClient {
   async list(path: string): Promise<(SftpFacts & { readonly name: string })[]> {
     const handle = await this.#handle(ASK.opendir, new Writer().text(path));
     const all: (SftpFacts & { name: string })[] = [];
+    let heard = 0;
     try {
       for (;;) {
         const body = await this.#get(SAY.name, ASK.readdir, new Writer().bytes(handle));
-        if (!body) return all;
-        for (let left = body.u32(); left > 0; left--) {
+        const count = body?.u32() ?? 0;
+        // (One that names nothing more has come to its end, too.)
+        if (!body || !count) return all;
+        heard += count;
+        if (heard > MOST_LISTED) throw new YoreError("Too many files", "EOVERFLOW");
+        for (let left = count; left > 0; left--) {
           const bytes = body.bytes();
           body.bytes();
           const facts = body.facts();
@@ -350,7 +355,6 @@ export class SftpClient {
           }
           if (name !== "." && name !== "..") all.push({ ...facts, name });
         }
-        if (all.length > MOST_LISTED) throw new YoreError("Too many files", "EOVERFLOW");
       }
     } finally {
       this.#need(SAY.status, ASK.close, new Writer().bytes(handle)).catch(() => {});
@@ -368,7 +372,10 @@ export class SftpClient {
       (ways.create === "new" ? OPEN.exclusive : 0);
     const handle = await this.#handle(ASK.open, new Writer().text(path).u32(flags).u32(0));
     const about = () => new Writer().bytes(handle);
-    const facts = await this.stat(path, true);
+    const facts = await this.stat(path, true).catch((error: unknown) => {
+      this.#need(SAY.status, ASK.close, about()).catch(() => {});
+      throw error;
+    });
     const readPart = async (at: number, count: number): Promise<Uint8Array> => {
       const body = await this.#get(SAY.data, ASK.read, about().u64(at).u32(count));
       const data = body?.bytes() ?? new Uint8Array(0);

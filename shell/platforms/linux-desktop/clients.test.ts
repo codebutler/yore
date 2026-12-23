@@ -67,6 +67,8 @@ function rig() {
   /** What is said about who has the pointer. */
   const pointing: string[] = [];
   const typed: string[] = [];
+  /** A program has a field that takes text. */
+  let takesText = true;
   /** The lock screen, or a saver, is over everything. */
   let shut = false;
   /** The windows that do not fit on the screen. */
@@ -172,6 +174,9 @@ function rig() {
       zone: ({ width, height }) => told.push(`room ${String(width)}x${String(height)}`),
       zoned: (id, { x, y }) => told.push(`${String(id)} is at ${String(x)},${String(y)}`),
       write: (text) => calls.push(`wrote ${text}`) > 0,
+      // The Q here is another keyboard's A.
+      writeKey: (evdev, text) =>
+        takesText && evdev === 16 && text !== "q" && typed.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
@@ -367,6 +372,7 @@ function rig() {
     keys,
     pointing,
     typed,
+    takesText: (on: boolean) => void (takesText = on),
     apps,
     starts,
     shut: (on: boolean) => void (shut = on),
@@ -1083,6 +1089,51 @@ test("a held key is a program's only while the program has it", async () => {
   d.key(1, "Meta", { meta: true }, () => {}, { time: 500 });
   d.key(1, "Meta", { meta: true }, () => {}, { repeat: true, time: 900 });
   expect(d.typed).toEqual(["30 down at 5", "30 held at 405", "30 down, kept at 500"]);
+  d.clients.dispose();
+});
+
+test("a key of a visitor's keyboard writes its sign where the one here types another", async () => {
+  const d = await pointed();
+  const stroke = (evdev: number, sign: string, down = true) => {
+    d.key(1, sign, {}, () => {}, { evdev, sign, down });
+  };
+  stroke(16, "a");
+  stroke(16, "a", false);
+  // Nobody was told of the key, nor that it went up; the next is one like any.
+  stroke(16, "q");
+  stroke(16, "q", false);
+  // What the desktop keeps is not typed anywhere.
+  d.key(1, "Meta", { meta: true }, () => {}, { evdev: 16, sign: "a" });
+  expect(d.typed).toEqual(["wrote a", "16 down at 0", "16 up at 0", "16 down, kept at 0"]);
+  d.clients.dispose();
+});
+
+test("a visitor's held key goes on and ends as it began, whatever takes text meanwhile", async () => {
+  const d = await pointed();
+  const stroke = (how: Partial<KeyStroke>) => {
+    d.key(1, "a", {}, () => {}, { evdev: 16, sign: "a", ...how });
+  };
+  // Pressed, it opens a field: the program is told of every key it was told is down.
+  d.takesText(false);
+  stroke({});
+  d.takesText(true);
+  stroke({ repeat: true });
+  stroke({ down: false, sign: "" });
+  expect(d.typed.splice(0)).toEqual(["16 down at 0", "16 held at 0", "16 up at 0"]);
+  // Written, and its field goes: nobody hears of a key that was never pressed.
+  stroke({});
+  stroke({ repeat: true });
+  d.takesText(false);
+  stroke({ repeat: true });
+  stroke({ down: false, sign: "" });
+  expect(d.typed.splice(0)).toEqual(["wrote a", "wrote a"]);
+  // Nor does another window's field get the rest of it.
+  d.takesText(true);
+  stroke({});
+  d.windowOf(1).activate();
+  stroke({ repeat: true });
+  stroke({ down: false, sign: "" });
+  expect(d.typed).toEqual(["wrote a"]);
   d.clients.dispose();
 });
 

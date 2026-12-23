@@ -2,6 +2,7 @@
 //! that takes it say to each other passes through Smithay. The list of
 //! candidates is a surface of the first shown at the text cursor of the second.
 
+use smithay::backend::input::Keycode;
 use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
 use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2;
@@ -86,6 +87,19 @@ impl State {
             field.done(false);
         }
         written
+    }
+
+    /// Writes what a key typed on another keyboard, where the key at that place
+    /// (`evdev`, the kernel's number) types something else here. False when it
+    /// does not, or nobody takes text: then the key is pressed.
+    pub(super) fn write_key(&mut self, evdev: u32, text: &str) -> bool {
+        let keyboard = self.keyboard.clone();
+        let here = keyboard.with_xkb_state(self, |context| {
+            let xkb = context.xkb().lock().unwrap();
+            // No reference to it is kept.
+            unsafe { xkb.state() }.key_get_utf8(Keycode::new(evdev + 8))
+        });
+        here != text && self.write_text(text)
     }
 
     /// Asks for the room the list has.

@@ -193,12 +193,12 @@ doom() {
   tar -xzf "$archive" -C "$native/src"
   left_out='src/(i_main|i_video|i_videohr|i_joystick|i_endoom|i_cdmus|i_pcsound|i_midipipe|i_musicpack|i_sdlmusic|icon|d_dedicated|z_native|w_file_win32)\.c|textscreen/txt_(sdl|fileselect)\.c'
   # Its characters are signed and its sums wrap, as in the build whose saved
-  # games, demos and matches these are.
+  # games, demos and matches these are. One file takes <string.h> for granted.
   local flags=(-std=gnu17 -O2 -fPIE -D_GNU_SOURCE -fsigned-char -fwrapv -fno-strict-aliasing
     -I"$port" -I"$game/src" -I"$game/src/doom" -I"$game/opl" -I"$game/textscreen")
   for unit in "$game"/src/*.c "$game"/src/doom/*.c "$game"/textscreen/*.c "$game"/opl/opl{,_sdl,_queue,3}.c; do
     [[ "$unit" =~ $left_out ]] || echo "$unit"
-  done | (cd "$objects" && xargs -P "$jobs" -n 8 cc "${flags[@]}" -w -c)
+  done | (cd "$objects" && xargs -P "$jobs" -n 8 cc "${flags[@]}" -include string.h -w -c)
   cc "${flags[@]}" -Wall -Wextra -Werror -isystem "$game/src" -pie -Wl,-z,relro,-z,now -o "$2/doom.tmp" \
     "$1/engine.c" "$port"/{doom,screen,sound}.c "$objects"/*.o -lm
   mv "$2/doom.tmp" "$2/doom"

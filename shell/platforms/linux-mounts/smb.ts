@@ -199,6 +199,20 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
     }
     return aside;
   };
+  /** When it stays after all. */
+  const putBack = async (share: SmbShareClient, aside: string, path: string): Promise<void> => {
+    try {
+      await share.rename(pathToServer(aside), pathToServer(path), false);
+    } catch (error) {
+      console.warn("[yore-mounts] a file kept another name:", aside, String(error));
+      return;
+    }
+    for (const each of opened)
+      if (each.path === aside) {
+        each.path = path;
+        each.isGone = false;
+      }
+  };
 
   async function open(path: string, ways: OpenWays): Promise<OpenedFile> {
     const place = { path, isGone: false };
@@ -241,7 +255,12 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
     remove: (path) =>
       ask(async (share) => {
         const aside = await setAside(share, path);
-        await share.remove(pathToServer(aside ?? path));
+        try {
+          await share.remove(pathToServer(aside ?? path));
+        } catch (error) {
+          if (aside !== null) await putBack(share, aside, path);
+          throw error;
+        }
       }),
     rename: (from, to, replace) =>
       ask(async (share) => {
@@ -249,8 +268,7 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
         try {
           await share.rename(pathToServer(from), pathToServer(to), replace);
         } catch (error) {
-          if (aside !== null)
-            await share.rename(pathToServer(aside), pathToServer(to), false).catch(() => {});
+          if (aside !== null) await putBack(share, aside, to);
           throw error;
         }
         for (const each of opened)

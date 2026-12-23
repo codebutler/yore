@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { describeSharing } from "./shared-folders.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writePrivately } from "../../../sdk/platform/native/linux/folder-sharing.ts";
+import { descriptionFile, NOTHING_SHARED, readDescription } from "../linux-share/description.ts";
+import { describeSharing, shareNothing } from "./shared-folders.ts";
 
 const choice = {
   network: true,
@@ -29,4 +34,17 @@ test("nobody gets in from the network while it is off, or without a password", (
     describeSharing({ ...choice, ...part }, "ada-pc", "/home/ada", []).network;
   expect(network({ network: false })).toBeNull();
   expect(network({ password: null })).toBeNull();
+});
+
+test("what one that was killed shared is shared no more once the next begins", () => {
+  const runtime = mkdtempSync(join(tmpdir(), "yore-shared-"));
+  try {
+    const file = descriptionFile(runtime);
+    writePrivately(file, describeSharing(choice, "ada-pc", "/home/ada", ["/Shared"]));
+    expect(readDescription(file).folders).toHaveLength(1);
+    shareNothing(runtime);
+    expect(readDescription(file)).toEqual(NOTHING_SHARED);
+  } finally {
+    rmSync(runtime, { recursive: true, force: true });
+  }
 });

@@ -313,9 +313,7 @@ function demosView<P extends ListedProgram>(
           .child(new Text(row.demo.label).textAlign("center").wordBreak("break-word").maxW(100)),
         { id: row.demo.id, selected: row.demo.id === current },
       );
-      grid
-        .tileWidget(row.demo.id)
-        ?.tooltip(`${row.demo.label} · ${statusOf(row)}`);
+      grid.tileWidget(row.demo.id)?.tooltip(`${row.demo.label} · ${statusOf(row)}`);
     }
   });
 
@@ -333,7 +331,9 @@ function demosView<P extends ListedProgram>(
     .padX(10)
     .padY(4)
     .borderBottom(fg(0.18))
-    .bindVisible(computed(() => /^(Downloading|Launching|Preparing|Starting)/.test(statusMessage.get())))
+    .bindVisible(
+      computed(() => /^(Downloading|Launching|Preparing|Starting)/.test(statusMessage.get())),
+    )
     .child(new Text().style("caption").grow().bindText(statusMessage))
     .child(progress);
 

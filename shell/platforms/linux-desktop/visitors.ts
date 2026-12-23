@@ -10,7 +10,7 @@ import type {
   Visitor,
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
-import type { Shown } from "./visit-question.ts";
+import type { AskedVisit, Shown } from "./visit-question.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
 
 const ICON = "remote-desktop";
@@ -72,7 +72,7 @@ export function createVisitors(options: {
   readonly gate: Pick<VisitorGate, "visiting" | "keepPrivate">;
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
   /** Shows a question, until it is answered or `signal` aborts. */
-  show(question: Shown, signal: AbortSignal): Promise<VisitAnswer>;
+  show(question: Shown, signal: AbortSignal): AskedVisit;
   notify(text: string): void;
 }): Visitors {
   const { line, gate, tray } = options;
@@ -180,10 +180,15 @@ export function createVisitors(options: {
     const mine = { id, asked };
     shown = mine;
     // Whoever sees the desktop already does not see this, nor answer it.
-    const release = gate.keepPrivate();
+    const letGo = gate.keepPrivate();
+    const { answer: answered, gone } = options.show(worded(question), asked.signal);
+    // What they do right after a yes is not lost to a question that has left.
+    // A window effect may still show its picture then: nobody else sees that.
+    const release = () => {
+      letGo(here.every(({ key }) => key === question.key) ? gone : undefined);
+    };
     asked.signal.addEventListener("abort", release, { once: true });
-    void options
-      .show(worded(question), asked.signal)
+    void answered
       .catch((error: unknown) => {
         console.error("[linux-desktop] a visitor's question:", error);
         return null;

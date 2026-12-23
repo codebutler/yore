@@ -144,6 +144,7 @@ export type WebRespPayload = WebResp & { v: number; reqId: string };
 
 /** What a page that could not be made (ERENDER) answers to whoever may not be
  *  the site's owner. Why is in the owner's request log. */
+export const SITE_UNREACHABLE = "The computer this site is on cannot be reached now.";
 export const PAGE_FAILED = "The computer that serves this page could not make it.";
 
 // Host-enforced limits.

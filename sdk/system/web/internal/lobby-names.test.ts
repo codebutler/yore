@@ -9,17 +9,30 @@ import * as neighborsIdentity from "../../neighbors/identity.ts";
 import { helloFields } from "../../neighbors/internal/hello.ts";
 import * as neighbors from "../../neighbors/internal/lobby.ts";
 import * as neighborsProtocol from "../../neighbors/internal/protocol.ts";
-import { getServers, hostnameFor, onServersChanged, resolveHost, siteLabel } from "../../web.ts";
+import {
+  fetchHead,
+  fetchPage,
+  fetchPost,
+  getServers,
+  hostnameFor,
+  onServersChanged,
+  resolveHost,
+  siteLabel,
+} from "../../web.ts";
 import * as fabric from "../../yorenet/internal/fabric.ts";
+import * as signatures from "../post-signature.ts";
 import * as protocol from "../protocol.ts";
 import * as lobby from "./lobby.ts";
 
 type Recv = (payload: unknown, peerId: string) => unknown;
 /** room → action → its receiver */
 const rooms = new Map<string, Map<string, Recv>>();
+/** What this computer sent: room, action, payload. */
+let sent: [string, string, unknown][] = [];
 const restore: { mockRestore(): void }[] = [];
 
 beforeEach(async () => {
+  sent = [];
   const me = generateKeypair();
   restore.push(
     spyOn(neighborsIdentity, "getIdentity").mockResolvedValue({
@@ -32,7 +45,10 @@ beforeEach(async () => {
         const heard = new Map<string, Recv>();
         rooms.set(room, heard);
         return {
-          makeAction: (name: string) => [() => {}, (fn: Recv) => heard.set(name, fn)],
+          makeAction: (name: string) => [
+            (payload: unknown) => sent.push([room, name, payload]),
+            (fn: Recv) => heard.set(name, fn),
+          ],
           onPeerJoin() {},
           onPeerLeave() {},
           leave() {},
@@ -94,14 +110,12 @@ test("a site is its computer's once that has signed for the same connection", as
   expect(resolveHost("Friend's PC")).toBeNull();
   expect(resolveHost("")).toBeNull();
   expect(hostnameFor(friend.pubkey)).toBeNull();
-  expect(lobby.findPeerByPubkey(friend.pubkey)).toBeNull();
   // Its key is an address all the same: whoever answers there has to prove it.
   expect(resolveHost(friend.pubkey)).toBe(friend.pubkey);
 
   await friend.signed("Friend's PC");
   expect(getServers().map(siteLabel)).toEqual(["Friend's PC"]);
   expect(resolveHost("friend's pc")).toBe(friend.pubkey);
-  expect(lobby.findPeerByPubkey(friend.pubkey)).toBe("f");
 
   // An older link may have the name as that computer writes it.
   await friend.signed("my.mac");
@@ -118,7 +132,6 @@ test("nobody else has that computer's name, key or place", async () => {
   // Its key, over another connection; also with a copy of what it signed.
   site("o", friend.pubkey, "OLD-PC");
   await friend.signed("OLD-PC", "o");
-  expect(lobby.findPeerByPubkey(friend.pubkey)).toBe("f");
   expect(getServers()).toHaveLength(1);
   expect(lobby.getRoster().map(({ peerId, hostname }) => [peerId, hostname])).toEqual([
     ["f", "OLD-PC"],
@@ -133,6 +146,29 @@ test("nobody else has that computer's name, key or place", async () => {
   expect(getServers().map(siteLabel)).toEqual(["OLD-PC", "Unverified (eeeeeeee)"]);
   expect(resolveHost("OLD-PC")).toBe(friend.pubkey);
 });
+
+test("a site is asked in its key's own room only, whatever the list says", async () => {
+  const friend = computer("f");
+  await friend.signed("KITCHEN-PC");
+  // The same id and the same key, from anybody.
+  site("f", friend.pubkey, "KITCHEN-PC");
+  expect(getServers().map(siteLabel)).toEqual(["KITCHEN-PC"]);
+  const sign = spyOn(signatures, "signPost").mockResolvedValue({ secret: "mine" } as never);
+  try {
+    const answers = await Promise.allSettled([
+      fetchPage(friend.pubkey, "/", {}),
+      fetchHead(friend.pubkey, "/"),
+      fetchPost(friend.pubkey, "/book", { name: "me" }),
+    ]);
+    for (const answer of answers)
+      expect(answer).toMatchObject({ status: "rejected", reason: { code: "EOFFLINE" } });
+  } finally {
+    sign.mockRestore();
+  }
+  const asked = sent.filter(([, action]) => action !== protocol.ACT_HELLO);
+  expect(asked).toEqual([]);
+  expect(JSON.stringify(sent)).not.toContain("mine");
+}, 20_000);
 
 test("a key is a key", () => {
   for (const pubkey of ["", "e", "E".repeat(64), "e".repeat(65), "../x", null])

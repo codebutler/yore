@@ -185,6 +185,7 @@ function wrapTappedPcmOutput(target: PcmOutput): PcmOutput {
       if (hasDesktopAudioTapSubscribers()) emitDesktopAudioPcm(sampleRate, channels);
       target.play(sampleRate, channels);
     },
+    ...(target.queuedFrames ? { queuedFrames: () => target.queuedFrames?.() ?? 0 } : {}),
     close() {
       target.close();
     },

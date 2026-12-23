@@ -34,6 +34,9 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
+import { createBlobAddress } from "../../../platform/blob-files.ts";
+import type { FileContentUrl } from "../../../platform/file-content.ts";
 import type {
   CheckpointOptions,
   FileBase,
@@ -50,6 +53,7 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
+import { fileServersHost } from "../../../platform/file-servers.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
 import type { VersionRow, WriteCtx } from "./file-records.ts";
@@ -100,6 +104,9 @@ export interface RealFileSystemOptions {
   ) => { readonly name: string; readonly text: string };
   /** The folder the neighbors' shared folders are mounted at, while it is. */
   readonly neighbors?: () => string | null;
+  /** Folders with Yore's own things, beside the app data: the settings, the
+   *  services' records. */
+  readonly yoreFolders?: readonly string[];
 }
 
 export type RealLauncher = {
@@ -1083,7 +1090,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
             // reports do not.
             if (normalize(path) !== dir) diskChanged(normalize(path));
           },
-          { recursive },
+          {
+            recursive,
+            onLost: () => {
+              for (const s of subscribers)
+                if (`${dir}/`.startsWith(s.prefix) || s.prefix.startsWith(`${dir}/`))
+                  s.fn({ path: s.prefix, kind: "lost" });
+            },
+          },
         );
         diskWatches.set(dir, { recursive, stop });
       } catch (error) {
@@ -1576,17 +1590,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (!info) throw notFound(path);
     return {
       size: info.size,
+      blobReadsLater: ops.openBlob !== undefined && info.size >= LARGE_FILE,
       read: (offset: number, length: number) => ops.readAt(path, offset, length),
       close: () => Promise.resolve(),
     };
   }
 
-  /** Whether the file at `path` is a neighbor's, or a link on the way leads to
-   *  one: reading it sends it over YoreNet. */
+  const serverFolders = () =>
+    (fileServersHost()?.read() ?? []).flatMap(({ path }) => (path === null ? [] : [path]));
+
+  /** Whether the file at `path` is a neighbor's or a file server's, or a link on
+   *  the way leads to one: reading it sends it over the network. */
   async function onNeighbor(path: string): Promise<boolean> {
     const shared = options.neighbors?.();
-    if (!shared) return false;
-    const inShared = (at: string) => at === shared || at.startsWith(`${shared}/`);
+    const folders = [...(shared ? [shared] : []), ...serverFolders()];
+    if (!folders.length) return false;
+    const inShared = (at: string) =>
+      folders.some((folder) => at === folder || at.startsWith(`${folder}/`));
     // By name first: following a neighbor's path would ask the neighbor.
     if (inShared(path)) return true;
     const real = await ops.realPath?.(path).catch(() => null);
@@ -1599,13 +1619,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The addresses given out, by file. An address does not keep its Blob,
    *  and a large file's is a held file (real-file-blobs.ts). */
-  const urls = new Map<string, { readonly url: string; readonly blob: Blob }>();
+  const urls = new Map<string, { readonly blob: Blob; readonly made: FileContentUrl }>();
   function dropUrl(id: string | undefined): void {
     if (!id) return;
     const held = urls.get(id);
     if (!held) return;
     urls.delete(id);
-    URL.revokeObjectURL(held.url);
+    held.made.release();
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -2211,6 +2231,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   return {
+    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     isUserReadOnly: () => false,
     exists: async (path: string) => (await ops.stat(normalize(path))) !== null,
     readText,
@@ -2235,7 +2256,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
+    spaceAt: async (path: string) => (await ops.space?.(normalize(path))) ?? null,
+    // A disk's number is given anew when it is plugged in, and some file
+    // systems' at each start. It is left out only where the user's home is:
+    // there is one of those, while two sticks may be copies of each other.
+    async lastingId(path: string) {
+      const stat = await ops.stat(normalize(path));
+      if (!stat) return null;
+      const home = await ops.stat(ops.homeDirectory()).catch(() => null);
+      return `folder:${inodeKey({ ...stat, device: stat.device === home?.device ? 0 : stat.device })}`;
+    },
     openReadSource,
     // A folder's icons are drawn without its files where those are a
     // neighbor's: their names say what they are.
@@ -2245,11 +2275,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
-      if (held) return held.url;
+      if (held) return held.made.url;
       const blob = await readBlob(path);
-      const url = URL.createObjectURL(blob);
-      urls.set(id, { url, blob });
-      return url;
+      const made = createReadUrl(blob, (content) => {
+        const { address, ...held } = createBlobAddress(content);
+        return { url: address, ...held };
+      });
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, { blob, made });
+      return made.url;
     },
     readFork: () => Promise.resolve(null),
     // Permissions are the host's: a write that is refused rejects with its error.
@@ -2263,6 +2297,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           backend: "drive",
           writable: drive.readOnly ? ("no" as const) : ("yes" as const),
         })),
+        ...serverFolders().map((path) => ({
+          path,
+          backend: "server",
+          // What may be written there only the server knows.
+          writable: "partial" as const,
+        })),
         ...(neighbors
           ? [{ path: neighbors, backend: "neighbors", writable: "partial" as const }]
           : []),
@@ -2273,7 +2313,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     },
     isEjectable: (path) =>
       typeof path === "string" &&
-      (driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)),
+      ((driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)) ||
+        serverFolders().includes(normalize(path))),
     write: (path: string, record: WriteRecord, opts?: WriteOptions) =>
       inOrder(order, [normalize(path)], () => write(path, record, opts)),
     openWrite,
@@ -2351,6 +2392,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
+    yoreFolders: options.yoreFolders ?? [],
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,
     readVersionById,

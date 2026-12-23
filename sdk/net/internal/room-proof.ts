@@ -3,18 +3,27 @@
 // connections, and a room that only one proven peer takes part in.
 
 import type { JsonValue } from "../../std/json-value.ts";
+import { loadOrCreate } from "../../system/identity/internal/keys.ts";
 import {
   installPeerProof,
+  proofOf,
   type PeerProof,
   type ProofRoom,
+  type RoomProof,
 } from "../../system/yorenet/internal/peer-proof.ts";
 import type { ByteMessage, RoomMessage } from "../rooms.ts";
 
-const natives = new WeakMap<object, ProofRoom>();
+interface Noted {
+  readonly native: ProofRoom;
+  readonly app: string;
+  readonly name: string;
+  proof?: RoomProof;
+}
+const natives = new WeakMap<object, Noted>();
 
 /** rooms.ts says which room of the fabric a Room is. */
-export function noteNativeRoom(room: object, native: ProofRoom): void {
-  natives.set(room, native);
+export function noteNativeRoom(room: object, noted: Noted): void {
+  natives.set(room, noted);
 }
 
 /** The proofs of the peers in `room`; at most once for each. */
@@ -22,9 +31,21 @@ export function proveRoom(
   room: object,
   options: { app: string; room: string; key: () => Promise<string> },
 ): PeerProof {
-  const native = natives.get(room);
+  const native = natives.get(room)?.native;
   if (!native) throw new Error("This room has no connections to prove a key on");
   return installPeerProof(native, options);
+}
+
+/** The proofs of the peers in `room` between ordinary programs, wherever this one
+ *  runs. The same one each time: they end with the room. */
+export function roomProof(room: object): RoomProof {
+  const noted = natives.get(room);
+  if (!noted) throw new Error("This room has no connections to prove a key on");
+  return (noted.proof ??= proofOf(noted.native, {
+    app: noted.app,
+    room: noted.name,
+    key: async () => (await loadOrCreate()).signingPubkey,
+  }));
 }
 
 export interface SessionChannel {

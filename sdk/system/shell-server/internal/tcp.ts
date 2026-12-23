@@ -79,6 +79,7 @@ export function startTelnetTcp(opts: { port?: number } = {}): void {
   handle = registerService({
     port,
     label: "telnetd (Yore Shell)",
+    service: "shell",
     onConnection: onTelnetConnection,
   });
 }

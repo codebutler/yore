@@ -12,6 +12,8 @@ async function desktop(focused: number) {
   let runs = 0;
   const said: unknown[] = [];
   const forgotten: number[] = [];
+  const kept: string[] = [];
+  let gone = (_name: string) => {};
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
       Promise.resolve([Number(String(body?.[0]).slice(3))]),
@@ -21,6 +23,12 @@ async function desktop(focused: number) {
     },
     emit: (_path: string, _interface: string, member: string, answer: { body: unknown }) =>
       void said.push([member, answer.body]),
+    subscribe: (_match: unknown, heard: (signal: { body: unknown[] }) => void) => {
+      gone = (name) => {
+        heard({ body: [name, name, ""] });
+      };
+      return () => {};
+    },
     own: () => Promise.resolve(true),
     disown: () => {},
   } as unknown as DBusConnection;
@@ -47,14 +55,34 @@ async function desktop(focused: number) {
       holders: () => [{ who: "Films", why: "Playing" }],
       onHolders: () => () => {},
     },
-    createNoticeLog(),
-    () => void restarts++,
+    {
+      notices: createNoticeLog(),
+      restart: () => void restarts++,
+      visits: {
+        claim: (secret) => secret === "said on the line",
+        trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
+      },
+      keepPrivate() {
+        kept.push("kept");
+        return () => void kept.push("let go");
+      },
+    },
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised, said, forgotten, runs: () => runs };
+  return {
+    call,
+    kept,
+    gone: (name: string) => {
+      gone(name);
+    },
+    raised,
+    said,
+    forgotten,
+    runs: () => runs,
+  };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -106,4 +134,25 @@ test("only the program the user is in has its copy forgotten, and not after hour
   expect(await it.call("ForgetCopied", 7, 45)).toEqual([true]);
   await it.call("ForgetCopied", 7, 86_400);
   expect(it.forgotten).toEqual([45_000, 600_000]);
+});
+
+test("only YoreNet's own process may say it is the one at the visit's line", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ClaimVisit", 5, "said on the line")).toEqual([true]);
+  expect(await it.call("ClaimVisit", 5, "made up")).toEqual([false]);
+  expect(await it.call("ClaimVisit", 7, "said on the line")).toEqual([false]);
+});
+
+test("a program keeps visitors from its secret until it says so, or is gone", async () => {
+  const it = await desktop(7);
+  await it.call("KeepPrivate", 7, true, false);
+  await it.call("KeepPrivate", 7, true, false);
+  it.gone(":1.8");
+  expect(it.kept).toEqual(["kept"]);
+  await it.call("KeepPrivate", 7, false, false);
+  await it.call("KeepPrivate", 7, false, false);
+  expect(it.kept).toEqual(["kept", "let go"]);
+  await it.call("KeepPrivate", 7, true, false);
+  it.gone(":1.7");
+  expect(it.kept).toEqual(["kept", "let go", "kept", "let go"]);
 });

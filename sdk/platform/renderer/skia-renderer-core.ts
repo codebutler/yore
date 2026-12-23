@@ -10,8 +10,8 @@ import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
 import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
-import { pdfOfPicture } from "./document-pages.ts";
-import { pdfPrintableHeight, pdfPrintableWidth } from "./pdf-image-pages.ts";
+import { pagesOfPicture, type DocumentPages, type PrintDocument } from "./document-pages.ts";
+import { pdfPrintableHeight, pdfPrintableWidth, type PdfPageSetup } from "./pdf-image-pages.ts";
 import { inheritedTypography, printedPages, printedSnapshot } from "./skia-widget-print.ts";
 import {
   installSkiaPerformance,
@@ -987,11 +987,11 @@ export interface SkiaTarget {
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
   readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
-  /** Hosts with a system print dialog (the native desktop) print a finished
-   *  PDF of the widget's document. The host awaits `pdf`, shows its print
-   *  panel and reports a failure of either itself; the promise settles once
-   *  the print was made or cancelled. */
-  readonly printDocument?: (pdf: Promise<Uint8Array>, options: PrintOptions) => Promise<void>;
+  /** Hosts that print a finished document lay it out for the paper the user
+   *  chooses, as often as they like: `layOut` reads the widget as it is then.
+   *  The host shows its print dialog and reports a failure itself; the promise
+   *  settles once the print was made or cancelled. */
+  readonly printDocument?: PrintDocument;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -1282,7 +1282,7 @@ export class SkiaTree {
   readonly masks: SkiaMasks;
   readonly maskSources = new Map<WidgetId, string>();
   /** On a print's own copy of a scene: what each canvas showed when it was
-   *  taken (`#printWidgetPdf`). */
+   *  taken (`#printedWidget`). */
   printedCanvases: ReadonlyMap<WidgetId, Image> | null = null;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
@@ -9909,7 +9909,13 @@ export class SkiaWidgetRenderer
       }
       this.#deliverWorkerFrames(presented, trees, occluded);
       for (const tree of presented) {
-        for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
+        for (const id of tree.presentedCanvases) {
+          const video = tree.videos.get(tree, id);
+          if (!video) continue;
+          const box = tree.layout.has(id) ? tree.layout.get(id).contentRect : null;
+          const { scale } = tree.target;
+          video.presented((box?.width ?? 0) * scale, (box?.height ?? 0) * scale);
+        }
         tree.noteFirstFrame("frame");
       }
       return { drawn: true, damage };
@@ -11133,7 +11139,10 @@ export class SkiaWidgetRenderer
         if (!printDocument) throw new Error("Skia print requires a presentation host");
         return {
           type: "print-task",
-          value: printDocument(this.#printPdf(tree, command.id, command.options), command.options),
+          value: printDocument(
+            (page) => this.#printedPages(tree, command.id, page, command.options.title),
+            command.options,
+          ),
         };
       }
       case "web-view-post-message":
@@ -11148,10 +11157,16 @@ export class SkiaWidgetRenderer
     }
   }
 
-  /** A PDF of what `id` prints, paginated with the print's page setup: the
-   *  document it is, or the one document inside it; else the widget with
-   *  everything under it (`skia-widget-print.ts`). */
-  async #printPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+  /** What `id` prints, on the pages of `page`: the document it is, or the one
+   *  document inside it; else the widget with everything under it
+   *  (`skia-widget-print.ts`). */
+  async #printedPages(
+    tree: SkiaTree,
+    id: WidgetId,
+    page: PdfPageSetup,
+    title: string | undefined,
+  ): Promise<DocumentPages> {
+    if (tree.stopped || !tree.scene.has(id)) throw new Error("What was to be printed is gone");
     const documents: WidgetId[] = [];
     const visit = (at: WidgetId) => {
       if (tree.isRichText(at)) documents.push(at);
@@ -11161,23 +11176,23 @@ export class SkiaWidgetRenderer
     if (documents.length > 1)
       throw new Error("Printing more than one document at once is not available here");
     const [only] = documents;
-    if (only === undefined) return this.#printWidgetPdf(tree, id, options);
+    if (only === undefined) return this.#printedWidget(tree, id, page, title);
     tree.flush();
-    const result = tree.richText(only).command({
-      type: "export-pdf",
-      page: { orientation: options.orientation, margin: options.margin },
-    });
-    if (result?.type !== "bytes-task") throw new Error("Rich-text print produced no document");
-    return result.value;
+    return tree.richText(only).printedPages(page, title);
   }
 
   /** The widget as it is now: everything read from the live tree is read
    *  before the first wait, so it may change or go while its pages are made. */
-  async #printWidgetPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+  async #printedWidget(
+    tree: SkiaTree,
+    id: WidgetId,
+    page: PdfPageSetup,
+    title: string | undefined,
+  ): Promise<DocumentPages> {
     const { target, inputs } = tree;
     const { kit, text } = target;
-    const width = pdfPrintableWidth(options);
-    const height = pdfPrintableHeight(options);
+    const width = pdfPrintableWidth(page);
+    const height = pdfPrintableHeight(page);
     // What was only just put there (`Window.printContent`) hears its size, so
     // a canvas that keeps a picture shows it.
     tree.flush();
@@ -11257,7 +11272,7 @@ export class SkiaWidgetRenderer
         width,
       );
       const extents = paper.printedExtents();
-      return await pdfOfPicture(
+      return await pagesOfPicture(
         kit,
         {
           ...pages,
@@ -11276,7 +11291,7 @@ export class SkiaWidgetRenderer
             });
           },
         },
-        { page: options, title: options.title },
+        { page, title },
       );
     } finally {
       if (copy) renderer.unmount(copy);

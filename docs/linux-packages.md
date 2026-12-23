@@ -142,3 +142,10 @@ with one that it knows.
   says so.
 - **The primary key got out.** There is no way but a new repository key, installed by
   hand on every computer.
+
+## The packages for Windows programs on ARM
+
+`scripts/native/linux/build-wine.sh <folder>` builds `yore-wine` and `yore-wine-fex`
+(`packaging/arch/wine` and `wine-fex`). They change with Wine and FEX, not with Yore,
+so `publish.ts` does not build or publish them: that is still to be written. Only a
+stable Wine is published; while 12.0 is not out the recipe has a release candidate.

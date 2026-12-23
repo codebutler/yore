@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LockControl, LockState } from "./lock-state.ts";
-import { createScreenLock, wasLocked, type LockHelp } from "./lock.ts";
+import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
+import { createScreenLock, isLockKey, wasLocked, type LockHelp } from "./lock.ts";
 
 let folder = "";
 beforeEach(() => {
@@ -406,4 +407,20 @@ test("the password is edited as in any field, and what was selected is replaced"
   it.press(13);
   await settle();
   expect(given).toEqual(["sesame", "sesame"]);
+});
+
+test("Super+L locks, and no other key with an L in it", () => {
+  const key = (of: Partial<KeyInput>) =>
+    isLockKey({ kind: "down", key: "l", code: "KeyL", meta: true, ...of } as KeyInput);
+  expect([key({}), key({ key: "L" })]).toEqual([true, true]);
+  for (const other of [
+    { meta: false },
+    { ctrl: true },
+    { alt: true },
+    { shift: true },
+    { repeat: true },
+    { kind: "up" },
+    { key: "n" },
+  ] as const)
+    expect(key(other)).toBe(false);
 });

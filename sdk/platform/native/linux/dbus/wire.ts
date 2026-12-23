@@ -43,6 +43,11 @@ export interface DBusMessage {
   readonly sender?: string;
   readonly signature?: string;
   readonly body?: readonly DBusValue[];
+  /** How many open files came with it. An `h` is the place of one among them. */
+  readonly fileCount?: number;
+  /** Those files, where the connection takes them; closed once it is answered.
+   *  A method that reads one for longer takes it out of here, and closes it. */
+  readonly files?: number[];
 }
 
 const ALIGN: Readonly<Record<string, number>> = {
@@ -325,6 +330,7 @@ const FIELDS = [
   [6, "s", "destination"],
   [7, "s", "sender"],
   [8, "g", "signature"],
+  [9, "u", "fileCount"],
 ] as const;
 
 export function encodeMessage(message: DBusMessage): Uint8Array {
@@ -364,6 +370,29 @@ export function messageSize(bytes: Uint8Array): number | null {
   const size = Math.ceil((16 + view.getUint32(12, little)) / 8) * 8 + view.getUint32(4, little);
   if (size > MAX_MESSAGE) throw new RangeError("A D-Bus message is too large");
   return size;
+}
+
+/** Cuts a stream into messages. Throws at what is none: nothing after it can be
+ *  read either. */
+export function messageStream(heard: (message: DBusMessage) => void): (bytes: Uint8Array) => void {
+  let pending: Uint8Array[] = [];
+  let held = 0;
+  let need = 16;
+  return (bytes) => {
+    pending.push(bytes);
+    held += bytes.length;
+    if (held < need) return;
+    let all = pending.length === 1 ? bytes : new Uint8Array(Buffer.concat(pending, held));
+    for (;;) {
+      const size = messageSize(all);
+      need = size ?? 16;
+      if (size === null || all.length < size) break;
+      heard(decodeMessage(all.subarray(0, size)));
+      all = all.subarray(size);
+    }
+    pending = all.length ? [all] : [];
+    held = all.length;
+  };
 }
 
 export function decodeMessage(bytes: Uint8Array): DBusMessage {

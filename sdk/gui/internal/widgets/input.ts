@@ -1,10 +1,11 @@
 // Retained Input widget infrastructure (#950).
 
 import { Style } from "../style.ts";
+import { keepContentPrivate } from "../../../platform/private-content.ts";
 import { committedDateInputValue } from "../../../std/date-value.ts";
 import { textEditsChanged } from "../edit-operations.ts";
 import { TextControl } from "./text-control.ts";
-import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
+import { accentColor, foregroundColor, inputColor } from "./widget.ts";
 
 /** How a text field is made: `bare`, with no chrome of its own. */
 export interface InputOptions {
@@ -38,6 +39,10 @@ export interface NumericBounds {
 export class Input extends TextControl {
   #typePlaceholder: string | undefined;
   #dateFocusInstalled = false;
+  /** Once a password's, it holds one, however it shows it now. */
+  #secret = false;
+  #hasFocus = false;
+  #letSee: (() => void) | null = null;
 
   /** Makes a text field; `bare` leaves off its border and background. */
   constructor(opts: InputOptions = {}) {
@@ -49,6 +54,40 @@ export class Input extends TextControl {
   #committedValue(value: string): string {
     const type = this.state.control.inputType;
     return type === "date" || type === "time" ? committedDateInputValue(type, value) : value;
+  }
+
+  /** A password is its user's alone while it is typed, and while it shows. */
+  #keepPrivate(): void {
+    if (!this.#secret) return;
+    const shows = this.state.control.inputType !== "password";
+    const wanted = this.lifecycle === "mounted" && (this.#hasFocus || shows);
+    if (wanted === (this.#letSee !== null)) return;
+    if (!wanted) {
+      this.#letSee?.();
+      this.#letSee = null;
+      return;
+    }
+    this.#letSee = keepContentPrivate(() => {
+      this.type("password");
+      this.blur();
+    });
+  }
+
+  #holdsPassword(): void {
+    if (!this.#secret) {
+      this.#secret = true;
+      this.onFocusEvent(({ focused }) => {
+        this.#hasFocus = focused;
+        this.#keepPrivate();
+      });
+    }
+    this.#keepPrivate();
+  }
+
+  override _publishLifecycle(): void {
+    super._publishLifecycle();
+    if (this.lifecycle !== "mounted") this.#hasFocus = false;
+    this.#keepPrivate();
   }
 
   override value(value: string): this {
@@ -81,6 +120,8 @@ export class Input extends TextControl {
   password(value = true): this {
     this.control({ inputType: value ? "password" : "text" });
     textEditsChanged(this);
+    if (value) this.#holdsPassword();
+    else this.#keepPrivate();
     return this;
   }
 
@@ -121,6 +162,8 @@ export class Input extends TextControl {
     });
     this.#typePlaceholder = placeholder;
     textEditsChanged(this);
+    if (value === "password") this.#holdsPassword();
+    else this.#keepPrivate();
     // Re-commit the text as the new type reads it; a field never given text
     // has nothing to re-commit.
     if (this.state.control.value === undefined) return this;
@@ -148,9 +191,9 @@ export class Input extends TextControl {
     };
   }
 
-  /** The historical flat-input class lost its transparent resting face to
-   * the more-specific global input rule. Preserve what main actually paints:
-   * standard input chrome at rest, with the class's hover/focus refinements. */
+  /** The field of dialogs: a text field's border and background, which it
+   * keeps while focused and under the pointer (its border is stronger then):
+   * in the window's own colour it would read as no field at all. */
   flat(): this {
     return this.uiFont()
       .size(14)
@@ -162,10 +205,10 @@ export class Input extends TextControl {
       .padX(6)
       .boxBorder()
       .minW(0)
-      .paintState("hover", new Style().background(accentColor(0.06)).border(accentColor(0.25)))
+      .paintState("hover", new Style().border(accentColor(0.6)))
       .paintState(
         "focus",
-        new Style().background(windowColor()).foreground(foregroundColor()).focusRing(),
+        new Style().background(inputColor()).foreground(foregroundColor()).focusRing(),
       );
   }
 }

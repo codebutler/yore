@@ -45,7 +45,7 @@ import {
   dedupeName,
 } from "./store.ts";
 import { createQgaClient } from "./guest-agent/qga.ts";
-import { BACKEND_LABELS, GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.ts";
+import { BACKEND_IDS, backendLabel, galleryBackendIds, getBackend } from "./backends/registry.ts";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry, type GalleryViewHandle } from "./gallery-view.ts";
 import { buildSettingsView, type SettingsFieldSpec, type SettingsResult } from "./settings-view.ts";
@@ -221,7 +221,15 @@ export function createMachines(context: AppFactoryContext) {
     const t0 = performance.now();
     const ms = () => `${String(Math.round(performance.now() - t0))}ms`;
     teardownDbg(id, "persist start", opts.mode, opts.destroy ? "destroy" : "");
-    if (handle.saveDisk) {
+    if (handle.persist) {
+      if (opts.mode === "final")
+        try {
+          await handle.persist();
+          teardownDbg(id, "persisted", ms());
+        } catch (err) {
+          console.error("[machines] the machine's state was not saved", err);
+        }
+    } else if (handle.saveDisk) {
       try {
         const disk = await handle.saveDisk();
         teardownDbg(id, "saveDisk", disk.size, "bytes", ms());
@@ -247,7 +255,7 @@ export function createMachines(context: AppFactoryContext) {
         console.error("[machines] nvram flush failed", err);
       }
     }
-    if (opts.mode === "final") {
+    if (opts.mode === "final" && !handle.persist) {
       try {
         const blob = await handle.saveState();
         teardownDbg(id, "saveState", blob.size, "bytes", ms());
@@ -319,13 +327,13 @@ export function createMachines(context: AppFactoryContext) {
     }
   });
 
-  // Resolve every gallery backend's catalog once so the list/details can show
+  // Resolve every backend's catalog once so the list/details can show
   // each VM's OS icon + specs. Keyed by `${backendId}:${profileId}` so profile
   // ids can't collide across backends.
   async function ensureCatalog(): Promise<Map<string, Profile>> {
     if (!catalog) {
       catalog = new Map();
-      for (const id of GALLERY_BACKEND_IDS) {
+      for (const id of BACKEND_IDS) {
         const backend = await getBackend(id);
         // Backends' Profile typedef (backend-types.ts) and view.ts's
         // Profile interface describe the same shape but `config` differs by
@@ -457,13 +465,14 @@ export function createMachines(context: AppFactoryContext) {
     // ONE tile per operating system. An OS bootable under several engines
     // (same profile id in more than one backend's catalog — e.g. classic x86
     // images run by both v86 and QEMU) collapses into one tile carrying every
-    // engine that can run it, in GALLERY_BACKEND_IDS order (first = default).
+    // engine that can run it, in the gallery's order (first = default).
     // Which engine actually launches is the footer dropdown's job, not a
     // per-OS prompt.
     const entries: GalleryEntry[] = [];
     const byId = new Map<string, GalleryEntry>();
     const enginesSeen = new Set<string>();
-    for (const id of GALLERY_BACKEND_IDS) {
+    const backendIds = galleryBackendIds();
+    for (const id of backendIds) {
       const backend = await getBackend(id);
       for (const profile of backend.catalog()) {
         const existing = byId.get(profile.id);
@@ -479,14 +488,15 @@ export function createMachines(context: AppFactoryContext) {
     }
 
     // Dropdown choices: Automatic (each OS on its default engine) + every
-    // engine present in the catalog, in GALLERY_BACKEND_IDS order.
-    const label = (id: string) => BACKEND_LABELS[id] ?? id;
+    // engine present in the catalog, in the gallery's order.
     const engineOptions = [
       { value: "", label: "Automatic" },
-      ...GALLERY_BACKEND_IDS.filter((id) => enginesSeen.has(id)).map((id) => ({
-        value: id,
-        label: label(id),
-      })),
+      ...backendIds
+        .filter((id) => enginesSeen.has(id))
+        .map((id) => ({
+          value: id,
+          label: backendLabel(id),
+        })),
     ];
 
     const win = new Window({
@@ -799,6 +809,10 @@ export function createMachines(context: AppFactoryContext) {
     const catalogProfile = backend.catalog().find((p: { id: string }) => p.id === vm.profileId);
     if (!catalogProfile) {
       await releaseLock();
+      await alertDialog(
+        `"${vm.name}" cannot be started here: ${backend.label} cannot run its system.`,
+        { parent: findManagerWindow() },
+      );
       return;
     }
     // Apply the VM's Settings overrides (keys declared by the backend's
@@ -869,16 +883,17 @@ export function createMachines(context: AppFactoryContext) {
       (err as { message?: string } | undefined)?.message ?? String(err);
     const currentCdState = () => (vmView.cdMediaInserted.get() ? "inserted" : "empty");
 
-    const insertCdBuffer = async (
-      buffer: ArrayBuffer,
-      label: string,
-      hint: string,
-    ): Promise<void> => {
-      if (!handle?.insertCd) return;
+    const canInsert = () => !!(handle?.insertCd ?? handle?.insertCdFile);
+    const insertDisc = async (path: string, label: string, hint: string): Promise<void> => {
+      if (!handle || !canInsert()) return;
       vmView.cdMediaBusy.set(true);
       vmView.statusText.set(`${vm.name} — inserting ${label}…`);
       try {
-        await handle.insertCd(buffer);
+        if (handle.insertCdFile) await handle.insertCdFile(path);
+        else {
+          const { readBlob } = await import("../../sdk/system/files.ts");
+          await handle.insertCd?.(await (await readBlob(path)).arrayBuffer());
+        }
         vmView.cdMediaInserted.set(nextCdMediaState(currentCdState(), "insert") === "inserted");
         vmView.statusText.set(`${vm.name} — inserted ${label} (${hint})`);
       } catch (err) {
@@ -912,7 +927,7 @@ export function createMachines(context: AppFactoryContext) {
     // that expose insertCd (v86 and QEMU); the indicator stays inert otherwise
     // (vmView.canControlCd).
     const insertCdImage = async (): Promise<void> => {
-      if (!handle?.insertCd) return;
+      if (!canInsert()) return;
       try {
         const path = await openFileDialog({
           title: "Insert CD Image",
@@ -921,14 +936,7 @@ export function createMachines(context: AppFactoryContext) {
           parent: win,
         });
         if (!path) return;
-        const { readBlob } = await import("../../sdk/system/files.ts");
-        const blob = await readBlob(path);
-        const name = path.split("/").pop();
-        await insertCdBuffer(
-          await blob.arrayBuffer(),
-          name ?? "CD image",
-          "guest: mount /dev/sr0 /mnt",
-        );
+        await insertDisc(path, path.split("/").pop() ?? "CD image", "guest: mount /dev/sr0 /mnt");
       } catch (err) {
         console.error("[machines] insert CD image failed", err);
         vmView.statusText.set(`${vm.name} — insert CD failed: ${errMessage(err)}`);
@@ -936,20 +944,19 @@ export function createMachines(context: AppFactoryContext) {
     };
 
     // Insert a mirrored upstream tools disc (#641): download it on demand via
-    // the disc-package system (ensurePackageBlob runs the Setup wizard → verify
+    // the disc-package system (ensurePackageFile runs the Setup wizard → verify
     // → persist, or re-uses an already-installed copy) and hot-insert the raw
     // .iso bytes into the running guest's optical drive. A Windows guest then
     // installs the drivers/agents from it. Same insertCd path as a hand-picked
     // .iso; only the source differs.
     const insertToolsDisc = async (pkgId: string): Promise<void> => {
-      if (!handle?.insertCd) return;
+      if (!canInsert()) return;
       try {
         const { getPackage } = await import("../../sdk/system/packages/registry.ts");
         const title = getPackage(pkgId).title;
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
-        const { ensurePackageBlob } = await import("../../sdk/system/packages/blob.ts");
-        const blob = await ensurePackageBlob(pkgId);
-        await insertCdBuffer(await blob.arrayBuffer(), title, "guest: run its installer");
+        const { ensurePackageFile } = await import("../../sdk/system/packages/blob.ts");
+        await insertDisc(await ensurePackageFile(pkgId), title, "guest: run its installer");
       } catch (err) {
         // CancelError = the user backed out of the Setup wizard; just restore
         // the running status rather than flashing a failure.
@@ -1031,7 +1038,10 @@ export function createMachines(context: AppFactoryContext) {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
+    let closed = false;
+    const isClosed = () => closed;
     win.onUnload(() => {
+      closed = true;
       stopAutosave(id);
       const saving = persistVm(id, handle, {
         mode: "final",
@@ -1072,6 +1082,11 @@ export function createMachines(context: AppFactoryContext) {
       await releaseLock();
       return;
     }
+    // The window went while the machine was starting: nothing else ends it.
+    if (isClosed()) {
+      await handle.destroy();
+      return;
+    }
     if (!isDownloading()) vmView.statusText.set(`${vm.name} — running`);
     // The guest turned the machine off itself (Special ▸ Shut Down): that is a
     // Power Off whose save and teardown the manager still owes.
@@ -1091,7 +1106,7 @@ export function createMachines(context: AppFactoryContext) {
     // backend supports removable media (v86 and QEMU do; Mini vMac has no
     // optical drive).
     if (handle.devices) vmView.devices.set(handle.devices);
-    if (handle.insertCd) vmView.canControlCd.set(true);
+    if (canInsert()) vmView.canControlCd.set(true);
     // VirtualBox-style status-bar LEDs: backends that observe per-device IO
     // (NIC frames, audio PCM, …) pulse through onActivity; the view flashes
     // the matching glyph. No-op when the backend omits the channel.

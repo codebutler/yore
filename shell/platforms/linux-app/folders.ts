@@ -28,7 +28,11 @@ export const linuxYoreFolders = (folders: XdgFolders) => ({
 export const neighborsFolder = (folders: XdgFolders): string | null =>
   folders.runtime && join(folders.runtime, "yore/neighbors");
 
-/** That folder while they are mounted there. (Asked of the kernel's list, not
+/** Where `yore-mounts` puts the folders of file servers, each by its name. */
+export const serversFolder = (folders: XdgFolders): string | null =>
+  folders.runtime && join(folders.runtime, "yore/servers");
+
+/** The neighbors' folder while they are mounted there. (Asked of the kernel's list, not
  *  the folder itself: that could wait on what mounts it.) */
 export function mountedNeighbors(folders: XdgFolders): string | null {
   const folder = neighborsFolder(folders);

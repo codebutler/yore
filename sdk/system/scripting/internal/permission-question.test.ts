@@ -15,6 +15,7 @@ import { DesktopWindowSystem } from "../../windows/internal/desktop-window-syste
 import { createMountedWindowHost } from "../../windows/internal/mounted-window-host.ts";
 import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
 import { bindWindowMounts } from "../../windows/mount.ts";
+import { confirmDialog } from "../../dialog.ts";
 import { askPermission, createPermissionGate, PermissionError } from "./permissions.ts";
 
 let host: ReturnType<typeof recordingWindowEnvironment>;
@@ -103,6 +104,15 @@ test.each([false, true])(
     expect(saved).toEqual({});
   },
 );
+
+test("a question a link raised: Cancel answers Enter and Escape", async () => {
+  const answer = confirmDialog("Join?", { okLabel: "Join", defaultButton: "cancel" });
+  const win = await opened;
+  const defaults = buttons(win).filter((button) => button.isDefaultButton());
+  expect(defaults.map((button) => button.getText())).toEqual(["Cancel"]);
+  expect(win.pressWindowAction("default")).toBe(true);
+  expect(await answer).toBe(false);
+});
 
 test("the file is named on a line of its own", async () => {
   const { asked } = gate();

@@ -8,12 +8,16 @@ import type {
 import { number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { Capture } from "./capture.ts";
+import {
+  CANCELLED,
+  DONE,
+  FAILED,
+  NOTHING,
+  runRequest,
+  type PortalAnswer,
+} from "./portal-request.ts";
 
 const SESSION = "org.freedesktop.impl.portal.Session";
-const REQUEST = "org.freedesktop.impl.portal.Request";
-const DONE = 0;
-const CANCELLED = 1;
-const FAILED = 2;
 
 const SCREENS = 1;
 const WINDOWS = 2;
@@ -42,8 +46,6 @@ interface CastSession {
   started: boolean;
 }
 
-type Answer = readonly [number, ReadonlyMap<string, DBusValue>];
-const NOTHING: ReadonlyMap<string, DBusValue> = new Map();
 const uint = (value: number) => new Variant("u", value);
 
 export function capturePortal(
@@ -52,42 +54,10 @@ export function capturePortal(
 ): { readonly interfaces: readonly DBusInterface[]; dispose(): void } {
   const sessions = new Map<string, CastSession>();
 
-  /** Runs one request; its caller may close it meanwhile. */
-  const run = async (
+  const run = (
     handle: DBusValue | undefined,
-    work: (closed: AbortSignal) => Promise<Answer>,
-  ): Promise<readonly DBusValue[]> => {
-    const closed = new AbortController();
-    // What is taken away need not answer.
-    const withdrawn = new Promise<Answer>((resolve) => {
-      closed.signal.addEventListener("abort", () => {
-        resolve([CANCELLED, NOTHING]);
-      });
-    });
-    const stop = bus.serve(text(handle), [
-      {
-        name: REQUEST,
-        methods: {
-          Close: {
-            in: "",
-            out: "",
-            call() {
-              closed.abort();
-              return undefined;
-            },
-          },
-        },
-      },
-    ]);
-    try {
-      return [...(await Promise.race([work(closed.signal), withdrawn]))];
-    } catch (error) {
-      console.warn("[portal] the screen:", String(error));
-      return [FAILED, NOTHING];
-    } finally {
-      stop();
-    }
-  };
+    work: (closed: AbortSignal) => Promise<PortalAnswer>,
+  ) => runRequest(bus, handle, "the screen", work);
 
   function openSession(path: string): CastSession {
     const session: CastSession = {

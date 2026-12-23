@@ -143,7 +143,8 @@ export function openHeld(path: string): Promise<HeldDescriptor | null> {
 }
 
 export interface BunRealFileOptions {
-  /** How a folder is watched (`node:fs` `watch` when none: tests pass a fake). */
+  /** How a folder is watched (`node:fs` `watch` when none). The event "lost"
+   *  says that not everything could be told. */
   readonly watchPath?: (
     path: string,
     options: { recursive: boolean },
@@ -438,8 +439,10 @@ export function bunRealFileOperations(
     },
     watch(path, onChange, watchOptions) {
       const recursive = watchOptions?.recursive ?? true;
-      const watcher = watchFolder(path, { recursive }, (_event, name) => {
-        onChange(name ? join(path, name) : path);
+      const onLost = watchOptions?.onLost;
+      const watcher = watchFolder(path, { recursive }, (event, name) => {
+        if (event === "lost") onLost?.();
+        else onChange(name ? join(path, name) : path);
       });
       // A recursive watch can fail after it starts (EPERM on a protected
       // folder created inside it). An FSWatcher error with no listener would

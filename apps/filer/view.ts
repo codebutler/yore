@@ -114,6 +114,9 @@ interface FilerViewOptions {
   /** Whether one file is selected whose name may be changed, and its edit. */
   canRename: ReadSignal<boolean>;
   onRename: () => void;
+  /** Asks for a file server and goes to its folder; not there where none can
+   *  be connected. */
+  onConnectServer?: () => void;
   /** A match was picked in the Find panel: show it in its folder. */
   onFindReveal: (path: string) => void;
   /** A match was double-clicked: open it. */
@@ -267,6 +270,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
       .shortcut("ctrl+shift+tab")
       .onRun(stepTab(-1)),
   );
+  if (opts.onConnectServer)
+    window.addCommand(
+      new Command("filer.connect-server", "Connect to File Server…")
+        .icon("server")
+        .group("Navigate")
+        .onRun(opts.onConnectServer),
+    );
   const viewCommands: Array<[FilerViewMode, string, string]> = [
     ["list", "as List", "bulletlist"],
     ["icons", "as Icons", "grid-2x2"],

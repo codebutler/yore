@@ -48,6 +48,8 @@ export interface Greeter {
 
 interface Remembered {
   readonly user: string | null;
+  /** Their number, where the computer lists them. */
+  readonly uid: number | null;
   /** Desktops by user. */
   readonly desktops: Readonly<Record<string, string>>;
 }
@@ -60,9 +62,10 @@ export function parseRemembered(text: string): Remembered {
     read = null;
   }
   const kept = (typeof read === "object" && read !== null ? read : {}) as Record<string, unknown>;
-  const { user, desktops } = kept;
+  const { user, uid, desktops } = kept;
   return {
     user: typeof user === "string" ? user : null,
+    uid: typeof uid === "number" && Number.isSafeInteger(uid) && uid >= 0 ? uid : null,
     desktops: Object.fromEntries(
       Object.entries(typeof desktops === "object" && desktops !== null ? desktops : {}).filter(
         (each): each is [string, string] => typeof each[1] === "string",
@@ -94,7 +97,7 @@ export function createGreeter(options: {
   try {
     remembered = parseRemembered(readFileSync(memory, "utf8"));
   } catch {
-    remembered = { user: null, desktops: {} };
+    remembered = parseRemembered("");
   }
   const remember = (next: Partial<Remembered>) => {
     remembered = { ...remembered, ...next };
@@ -149,6 +152,7 @@ export function createGreeter(options: {
         const desktop = picked.get(user);
         remember({
           user,
+          uid: choices.get().users?.find((each) => each.name === user)?.uid ?? null,
           ...(desktop ? { desktops: { ...remembered.desktops, [user]: desktop } } : {}),
         });
         end("started");

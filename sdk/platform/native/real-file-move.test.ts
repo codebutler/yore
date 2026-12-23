@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   chmod,
   chown,
@@ -362,6 +362,30 @@ describe("whoever else can change the folder", () => {
     await writeFile(at("a"), "another");
     expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
     expect(await names()).toEqual(["a", "aside", "secret"]);
+  });
+
+  test("what cannot be put back is whole beside the file, under its name", async () => {
+    await writeFile(at("a"), "what it held", { mode: 0o640 });
+    const was = await lstat(at("a"));
+    const handle = await open(at("a"));
+    const handles = Object.getPrototypeOf(handle) as typeof handle;
+    await handle.close();
+    const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
+    try {
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+      expect(await saved.then(() => "saved", String)).toContain("what it held is in");
+    } finally {
+      cut.mockRestore();
+    }
+    const [kept = ""] = (await names()).filter((name) => name.startsWith(".yore-write-mine-"));
+    expect(await readdir(at(kept))).toEqual(["a"]);
+    expect(await text(at(kept, "a"))).toBe("what it held");
+    expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
+    // One that goes well leaves nothing.
+    await rm(at(kept), { recursive: true });
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), "mine-");
+    expect(await names()).toEqual(["a"]);
+    expect(await text(at("a"))).toBe("new");
   });
 
   test("an open file is copied whole, by the system or byte by byte", async () => {

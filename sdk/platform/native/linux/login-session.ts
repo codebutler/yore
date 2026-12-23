@@ -9,6 +9,15 @@ import { text } from "./dbus/objects.ts";
 const LOGIN = "org.freedesktop.login1";
 const MANAGER = "/org/freedesktop/login1";
 
+/** Calls `awake` each time the computer has slept. */
+export const onAwake = (bus: DBusConnection, awake: () => void): (() => void) =>
+  bus.subscribe(
+    { sender: LOGIN, path: MANAGER, interface: `${LOGIN}.Manager`, member: "PrepareForSleep" },
+    ({ body }) => {
+      if (body?.[0] === false) awake();
+    },
+  );
+
 export interface LoginSession {
   /** Tells logind whether the screen is locked. */
   setLocked(locked: boolean): void;

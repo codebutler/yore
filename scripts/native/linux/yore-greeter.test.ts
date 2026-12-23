@@ -149,6 +149,25 @@ esac`,
     expect(pc.login()).toEqual(["text", 0]);
   });
 
+  test("a password is typed as on the text console, until another keyboard is chosen", () => {
+    const pc = computer({
+      turns: [`printf 'fr\\n\\n' > "$2/keyboard"; ${starts}`, starts],
+    });
+    const file = (name: string, says: string) => {
+      writeFileSync(join(pc.home, name), says);
+      return join(pc.home, name);
+    };
+    const files = {
+      YORE_LOGIN_KEYBOARD: join(import.meta.dir, "session/login-keyboard"),
+      YORE_XKB_CONF: join(pc.home, "none"),
+      YORE_KEYBOARD: join(pc.home, "none"),
+      YORE_VCONSOLE: file("vconsole.conf", "KEYMAP=sg\n"),
+      YORE_KEYMAPS: file("map", "sg\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\n"),
+    };
+    expect(pc.login(files)).toEqual(["screen --login ch/de_nodeadkeys", 0]);
+    expect(pc.login(files)).toEqual(["screen --login fr/", 0]);
+  });
+
   test("the keyboard chosen last is taken over, and not again after a fault", () => {
     const pc = computer({
       turns: [
@@ -196,6 +215,40 @@ esac`,
     expect(pc.login(there)).toEqual([screen, 0]);
     expect(pc.login({ ...there, TMPDIR: closed, XDG_RUNTIME_DIR: closed })).toEqual(["text", 0]);
   });
+
+  test("it asks the start-up picture for the display, and does not wait for ever", () => {
+    const pc = computer({ turns: [`${starts}; exit 0`] });
+    const picture = join(pc.home, "picture");
+    const asks = () => {
+      const did = pc.login({ YORE_HAND_OVER_RUN: picture });
+      return [...did, existsSync(join(pc.run, "ready"))];
+    };
+    mkdirSync(picture);
+    writeFileSync(join(picture, "waiting"), "");
+    // One that never gives it away, and one that did.
+    expect(asks()).toEqual([screen, 0, true]);
+    writeFileSync(join(picture, "free"), "");
+    expect(asks()).toEqual([screen, 0, true]);
+    // Without one nobody is told.
+    rmSync(join(picture, "waiting"));
+    expect(asks()).toEqual([screen, 0, false]);
+    writeFileSync(join(picture, "waiting"), "");
+    const text = computer({});
+    expect(text.login({ YORE_HAND_OVER_RUN: picture })).toEqual(["text", 0]);
+    expect(existsSync(join(text.run, "text"))).toBe(true);
+    // A display that was given away is not enough for text: the picture would
+    // wipe it as it goes.
+    const gone = join(pc.home, "gone");
+    mkdirSync(gone);
+    for (const file of ["waiting", "free"]) writeFileSync(join(gone, file), "");
+    const waits = computer({});
+    const said = join(waits.home, "said");
+    writeFileSync(
+      join(waits.home, "sleep"),
+      `#!/bin/sh\necho wait >> "${said}"\n[ "$(grep -c wait "${said}")" -lt 3 ] || rm -f "${gone}/waiting"\n`,
+    );
+    expect(waits.login({ YORE_HAND_OVER_RUN: gone })).toEqual(["wait", "wait", "wait", "text", 0]);
+  }, 30_000);
 
   test("greetd being stopped stops it, with the login screen", async () => {
     const pc = computer({ turns: [`${shown}; exec /bin/sleep 60`] });

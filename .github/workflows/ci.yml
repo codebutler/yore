@@ -1,23 +1,20 @@
 name: CI
 
+# Runs on READY pull requests only, and in full once a night from nightly.yml
+# (`workflow_call`). There is no run per push to main and none for a draft: in
+# one day 117 PR pushes and 24 merges had each started everything, on one
+# shared Mac, and most of those runs were cancelled by the next one. A PR runs
+# the unit tests near its change (scripts/test-selection.mjs); the night runs
+# them all.
+#
 # PR checks run on `pull_request_target`, NOT `pull_request`: GitHub suppresses
 # `pull_request` events for PRs opened by the Claude GitHub App (App-token
-# recursion prevention — issue #437), so those PRs got zero CI. Working around
-# that with a second `push: claude/**` trigger meant every normal PR ran BOTH
-# events and cancelled one via concurrency — the cancelled `(push)` run showed
-# up as a "failing" row on every PR. `pull_request_target` fires exactly once
-# for EVERY PR (app-created and normal alike — it's the event that already ran
-# on the app-created #427 via pr-preview.yml), so there is one CI run per PR and
-# no duplicate to cancel. `push: main` keeps post-merge coverage, and
-# `push: wrench-integration` gives the long-lived Wrench branch the same net:
-# stacked PRs merge there without update-branch, so a bad combination of two
-# green PRs is caught on the branch (a burst of merges collapses into one run
-# on the newest commit via cancel-in-progress). Generated
-# catalogs (blog/feed.xml, Help's sdk-index.json) are rebuilt on main by
-# rebuild-catalogs.yml — they are not PR gates.
+# recursion prevention — issue #437), so those PRs got zero CI.
+# `pull_request_target` fires exactly once for EVERY PR, app-created or not.
+# Generated catalogs (blog/feed.xml, Help's sdk-index.json) are rebuilt on main
+# by rebuild-catalogs.yml — they are not PR gates.
 #
-# `workflow_dispatch` re-runs CI for a branch when GitHub drops its push event
-# (an outage once left a merge to main with no run at all):
+# `workflow_dispatch` runs everything for any ref:
 #   gh workflow run ci.yml --ref main
 # A dispatch runs the workflow file and code of the ref it is given (github.sha
 # is that ref's head, which the checkout below falls back to), needs write
@@ -32,67 +29,42 @@ name: CI
 # classic "pwn request".
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, closed]
-  push:
-    branches:
-      - main
-      - wrench-integration
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
   pull-requests: read # reads PR changed files (including renames/deletions) for test selection
 
-# New pushes to the same PR (or main) supersede in-flight runs.
-# Closing/merging a PR enters that same group to cancel its obsolete run.
-# The close event skips checks before requesting a runner or joining the Lima queue.
-#
-# rebuild-catalogs.yml's follow-up commit touches only the generated catalogs,
-# and the merge before it already ran CI, so the `checks` job's `if:` skips it.
-# Its run still exists, so it gets a group of its own: in the branch's group
-# it would cancel the in-flight CI of the very merge it follows. The message
-# must match rebuild-catalogs.yml's `git commit -m` exactly.
+# A new push to a PR supersedes its run in flight. Closing or merging the PR, or
+# making it a draft again, enters the same group to cancel that run; the job's
+# `if:` then skips the checks before a runner is requested. In a nightly run
+# `github.workflow` is the caller's name, so the night has a group of its own.
 concurrency:
-  group: >-
-    ${{ github.event_name == 'push' &&
-    github.event.head_commit.message == 'chore: regenerate blog feed and help index' &&
-    format('ci-catalog-{0}', github.run_id) ||
-    format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref_name) }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  # Format, lint, typecheck, and test share one checkout and dependency install.
-  # lint / typecheck / test used to be three separate matrix jobs sharing the
-  # xs pool (2 vCPU). Each individually runs in well under a minute, but under
-  # concurrent-PR load the xs pool — also shared with e2e.yml's `changes` gate
-  # and rebuild-catalogs.yml — queued each one for 5-6+ minutes waiting on a
-  # free runner: the bottleneck was queue depth (one runner request per job),
-  # not job runtime. Merged into one job so a push costs the pool one queue
-  # slot instead of three. Lint/typecheck/test all report even if one fails.
-  # `!cancelled()` lets a superseded run tear down without burning more runner time.
-  #
-  # NOTE: this retires the `check (lint, xs)` / `check (typecheck, sm)` /
-  # `check (test, sm)` required-status contexts in favor of one
-  # `check (checks, xs)` context. The Default Rules ruleset's required checks
-  # list must be updated by hand to match (drop the three old contexts, add
-  # this one) or PRs will park on "expected — waiting" forever.
+  # Format, lint, typecheck, and test share one checkout and dependency install:
+  # one runner request per push, not one per gate. All of them report even if
+  # one fails; `!cancelled()` lets a superseded run tear down at once.
   checks:
-    name: check (checks, xs)
-    # Skip rebuild-catalogs.yml's catalog-only commit on push (see the
-    # concurrency comment above). The run is recorded as skipped, where a
-    # trigger-level paths-ignore left no run at all. Closed PRs cancel their
-    # previous run through workflow concurrency, but do not queue new checks.
-    # Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
-    if: >-
-      github.event.action != 'closed' &&
-      (github.event_name != 'push' ||
-      github.event.head_commit.message != 'chore: regenerate blog feed and help index')
+    # The Default Rules ruleset requires `check (checks, xs)` by this exact name,
+    # and GitHub counts a job skipped by its `if:` as a SUCCESS. A draft's skipped
+    # job must therefore not carry the required name: with it, a draft with
+    # auto-merge on would merge unchecked the moment it was marked ready, before
+    # the ready_for_review run had registered its own check.
+    name: >-
+      ${{ (github.event.action == 'closed' || github.event.pull_request.draft) &&
+      'checks not run' || 'check (checks, xs)' }}
+    if: github.event.action != 'closed' && !github.event.pull_request.draft
     runs-on: [self-hosted, linux, ARM64, lima]
     # Several of these jobs running at once share the Lima host's CPUs. Under
     # that load typecheck and tests balloon from minutes to 15+ minutes and
-    # otherwise healthy tests time out. Queue every checks job, including
-    # post-merge main runs, rather than oversubscribing the host. The workflow
-    # concurrency above still cancels superseded runs of the same PR.
+    # otherwise healthy tests time out. Queue every checks job, the nightly one
+    # included, rather than oversubscribing the host. The workflow concurrency
+    # above still cancels superseded runs of the same PR.
     concurrency:
       group: ci-checks-lima
       queue: max
@@ -106,8 +78,8 @@ jobs:
       # Fetch the PR's changed files (including previous names on renames) via
       # the GitHub API before running PR code, so scripts/test-selection.mjs can
       # scope PR unit tests to the reverse dependency graph of changed code.
-      # Pushes, dispatches, truncated diffs (>= 3000 files), and API failures
-      # fall back to the full suite. GITHUB_TOKEN is scoped only to this step.
+      # Nightly runs, dispatches, truncated diffs (>= 3000 files), and API
+      # failures fall back to the full suite. GITHUB_TOKEN is scoped only to this step.
       - name: Fetch PR changed files
         if: ${{ !cancelled() && github.event_name == 'pull_request_target' }}
         id: changed-files
@@ -151,24 +123,38 @@ jobs:
             console.log(`Recorded ${files.size} changed PR file path(s) (truncated=${truncated})`);
           '
       - run: bun install --frozen-lockfile
+      # `docs=true` when the PR changes only prose and workflow files: then there
+      # is nothing to lint, compile or test, and what checks workflows runs
+      # instead. Anything else, or a branch without the script, runs every step.
+      - name: Scope
+        id: scope
+        if: ${{ !cancelled() && steps.changed-files.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          CI_CHANGED_FILES_PATH: ${{ runner.temp }}/pr-changed-files.json
+        run: if [ -f scripts/ci-scope.mjs ]; then bun scripts/ci-scope.mjs; fi
       - name: format
         if: ${{ !cancelled() }}
         run: bun run format:check
+      - name: workflows
+        if: ${{ !cancelled() && steps.scope.outputs.docs == 'true' }}
+        run: bun run check:workflows
       - name: lint # oxlint (zero warnings tolerated)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: bun run lint
       - name: typecheck # parallel tsc projects + no-DOM / purity gates
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: bun run typecheck
       # The ISO builder (scripts/lib/iso-builder.ts) shells out to xorriso, so the
-      # disc-package round-trip tests need the CLI present. Installed right
+      # disc-package round-trip tests need the CLI present (the runner image has
+      # it; apt is the fallback). Checked right
       # before the step that needs it (not up front) so an apt transient
       # can't block lint/typecheck from running and reporting.
       - name: Install xorriso
-        if: ${{ !cancelled() }}
-        run: sudo apt-get update && sudo apt-get install -y xorriso
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
+        run: command -v xorriso || { sudo apt-get update && sudo apt-get install -y xorriso; }
       - name: test # bun test (pure-logic unit tests; PRs scoped to affected tests)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         env:
           CI_CHANGED_FILES_PATH: ${{ github.event_name == 'pull_request_target' && steps.changed-files.outcome == 'success' && format('{0}/pr-changed-files.json', runner.temp) || '' }}
         run: bun run test
@@ -176,12 +162,12 @@ jobs:
       # Through scripts/test.mjs like the unit tests, so a test that only
       # timed out under the shared runner's load is retried serially too.
       - name: Browser-free calculator scenarios
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: |
           bun run test:renderer
           bun scripts/renderer/check-calculator.mjs --out "$RUNNER_TEMP/calculator-renderer"
       - name: Calculator renderer evidence
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: calculator-renderer

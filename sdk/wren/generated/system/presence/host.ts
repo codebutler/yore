@@ -44,6 +44,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.getByPubkey(a.pubkey);
       return nul(r);
     },
+    whenProven: async (a, _c) => await M.whenProven(a.pubkey),
     getRecord: (a, _c) => {
       const r = M.getRecord(a.peerId);
       return nul(r);

@@ -35,6 +35,21 @@ From here you can:
   program's `C:\` drive, so data files, level packs, and DLLs it needs are
   found as long as they live beside it.
 
+**A program of your own is asked about before it first runs.** **Run** lets it see
+only the folder it is in, or, when it lies among other things (on the Desktop,
+in Downloads), a new folder with a copy of it under
+`/Home/Library/berrrywine/Kept`. It has no network, and web links in it do
+nothing. Paste into it with Ctrl+V: the Paste of its own menus gives only what
+was last copied or pasted there. To work on one of your files with it, put a
+copy into its folder. **Run with My Files** gives it everything: your home folder as
+drive `Z:` (without its Library folder, where the apps keep their data, and without
+hidden files, whose names start with a dot), the clipboard
+and the network. Either way it has a registry of its own. The answer is remembered, also
+for the programs and libraries beside it, and you can change it in
+**Settings ▸ Security**.
+The programs of the catalog are not asked about as long as they are in their own
+folder and unchanged. Help files (`.hlp`) see nothing of yours.
+
 Each program runs in its own window with its own guest desktop. The first
 launch compiles the interpreter (a few seconds, done off-thread and cached for
 the session).

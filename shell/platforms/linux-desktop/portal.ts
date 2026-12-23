@@ -12,16 +12,12 @@ import {
 import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { PickRequest } from "../linux-programs/file-picker/index.ts";
+import { CANCELLED, DONE, FAILED, NOTHING, runRequest } from "./portal-request.ts";
 
 const NAME = "org.freedesktop.impl.portal.desktop.yore";
 const PATH = "/org/freedesktop/portal/desktop";
 const REQUEST = "org.freedesktop.impl.portal.Request";
 const SETTINGS = "org.freedesktop.impl.portal.Settings";
-
-/** How a request ended, as the portal's callers are told. */
-const DONE = 0;
-const CANCELLED = 1;
-const FAILED = 2;
 
 export interface Look {
   readonly dark: boolean;
@@ -45,11 +41,11 @@ export interface PortalOptions {
   /** Keeps the computer from sleeping until released, for `app`, which says
    *  why. */
   keepFromSleep(app: string, why: string): () => void;
-  /** More the same bus name answers at the portal's place. */
-  more?(bus: DBusConnection): {
+  /** More the same bus name answers at the portal's place, each. */
+  readonly more?: readonly ((bus: DBusConnection) => {
     readonly interfaces: readonly DBusInterface[];
     dispose(): void;
-  };
+  })[];
   look(): Look;
   onLook(changed: () => void): () => void;
 }
@@ -134,42 +130,18 @@ export async function servePortal(
   bus: DBusConnection,
   options: PortalOptions,
 ): Promise<() => void> {
-  /** Runs one request, which its caller may close while it is open. */
-  const picking = async (
+  const picking = (
     handle: string,
     request: PickRequest,
     asker: { readonly parent: string; readonly app: string },
     answer: (
       paths: readonly string[],
     ) => ReadonlyMap<string, Variant> | Promise<ReadonlyMap<string, Variant>>,
-  ): Promise<readonly DBusValue[]> => {
-    const closed = new AbortController();
-    const stop = bus.serve(handle, [
-      {
-        name: REQUEST,
-        methods: {
-          Close: {
-            in: "",
-            out: "",
-            call() {
-              closed.abort();
-              return undefined;
-            },
-          },
-        },
-      },
-    ]);
-    try {
-      const paths = await options.pick(request, asker, closed.signal);
-      if (closed.signal.aborted) return [CANCELLED, new Map()];
-      return paths?.length ? [DONE, await answer(paths)] : [CANCELLED, new Map()];
-    } catch (error) {
-      console.warn("[portal] no file was picked:", String(error));
-      return [FAILED, new Map()];
-    } finally {
-      stop();
-    }
-  };
+  ): Promise<readonly DBusValue[]> =>
+    runRequest(bus, handle, "no file was picked", async (closed) => {
+      const paths = await options.pick(request, asker, closed);
+      return paths?.length && !closed.aborted ? [DONE, await answer(paths)] : [CANCELLED, NOTHING];
+    });
   const uris = (paths: readonly string[]) => new Map([["uris", new Variant("as", paths.map(uri))]]);
   const base = (
     handle: DBusValue | undefined,
@@ -215,9 +187,9 @@ export async function servePortal(
 
   /** Ends a hold on idleness, each. */
   const holds = new Set<() => void>();
-  const more = options.more?.(bus);
+  const more = (options.more ?? []).map((each) => each(bus));
   const stop = bus.serve(PATH, [
-    ...(more?.interfaces ?? []),
+    ...more.flatMap((each) => each.interfaces),
     {
       name: "org.freedesktop.impl.portal.FileChooser",
       properties: { version: { signature: "u", read: () => 4 } },
@@ -379,7 +351,7 @@ export async function servePortal(
     bus.disown(NAME);
     quiet();
     for (const each of holds) each();
-    more?.dispose();
+    for (const each of more) each.dispose();
     stop();
   };
 }

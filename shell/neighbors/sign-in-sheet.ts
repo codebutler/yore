@@ -12,6 +12,7 @@
 //
 // What is typed is handed back and dropped: nothing here keeps or logs it.
 
+import { shownName } from "../../sdk/std/shown-name.ts";
 import { customDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import type { NeighborCredentials, NeighborSignInRequest } from "../../sdk/system/neighbors.ts";
 import {
@@ -36,6 +37,7 @@ export async function openNeighborSignIn(
   parent: DialogParent | null,
 ): Promise<NeighborCredentials | null> {
   const { host, volume } = request;
+  const where = shownName(host.name) || "this computer";
   const forVolume = volume !== null;
   const offersGuest = !forVolume && request.methods.includes("guest");
   const offersUser = forVolume || request.methods.includes("password");
@@ -52,8 +54,8 @@ export async function openNeighborSignIn(
       .child(
         new Text(
           forVolume
-            ? `Enter the password for “${volume}” on ${host.name}.`
-            : `Connect to ${host.name}.`,
+            ? `Enter the password for “${shownName(volume)}” on ${where}.`
+            : `Connect to ${where}.`,
         ),
       ),
   );
@@ -103,7 +105,7 @@ export async function openNeighborSignIn(
   const focusName = offersUser && !forVolume && !request.user;
   const dialog = customDialog({
     parent,
-    title: forVolume ? "Volume Password" : `Connect to ${host.name}`,
+    title: forVolume ? "Volume Password" : `Connect to ${where}`,
     body,
     okLabel: forVolume ? "Mount" : "Connect",
     cancelLabel: "Cancel",

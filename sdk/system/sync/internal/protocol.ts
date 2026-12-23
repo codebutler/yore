@@ -22,6 +22,20 @@ export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const REQ_TIMEOUT_MS = 15_000;
 export const HEARTBEAT_MS = 20_000;
 export const LOCAL_DEBOUNCE_MS = 300;
+/** A file that is not there is looked for again after this long, and only
+ *  then taken for deleted. */
+export const DELETION_CONFIRM_MS = 10_000;
+/** How often it is looked whether a full disk has room again. */
+export const ROOM_CHECK_MS = 60_000;
+/** A share that stopped looks again by itself, first after this long. */
+export const STOPPED_RETRY_MS = 15_000;
+export const STOPPED_RETRY_MAX_MS = 5 * 60_000;
+/** Deletions that are not told to anybody before the user was asked: this
+ *  many files, when they are also this part of the folder. */
+export const MANY_DELETIONS = 20;
+export const MANY_DELETIONS_PART = 0.5;
+/** How many versions `SyncEntry.past` names. */
+export const PAST_MAX = 16;
 export const UPLOAD_SLOTS = 2;
 export const DOWNLOAD_SLOTS = 2;
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -52,6 +66,12 @@ export interface SyncEntry {
   deletedAt?: number;
   /** Optional encrypted offline relay pointer for Blossom fallback. */
   blobRef?: BlobRef;
+  /** How often this path was changed, by anybody. Absent: a Yore that does
+   *  not count made it. */
+  rev?: number;
+  /** The versions this one took the place of, the newest first (`versionOf`,
+   *  merge.ts): how a desktop tells a newer file from one changed apart. */
+  past?: string[];
   peer: string;
   seq: number;
 }

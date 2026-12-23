@@ -55,13 +55,16 @@ export function foregroundGroup(stat: string): number | null {
   return Number.isInteger(group) && group > 0 ? group : null;
 }
 
-function openShell(options: PtyOptions): Pty {
-  const user = userInfo();
+export function userShell(): string {
+  const { shell } = userInfo();
   // Bun says "unknown" of a user whose environment names no shell.
-  const own = user.shell === "unknown" ? "" : user.shell;
-  const shell = own || process.env["SHELL"] || "/bin/sh";
+  return (shell === "unknown" ? "" : shell) || process.env["SHELL"] || "/bin/sh";
+}
+
+function openShell(options: PtyOptions): Pty {
+  const shell = userShell();
   const child = Bun.spawn(options.command ?? [shell], {
-    cwd: options.cwd ?? user.homedir,
+    cwd: options.cwd ?? userInfo().homedir,
     env: childEnvironment(process.env, { ...options.env, SHELL: shell }),
     terminal: {
       cols: options.cols,

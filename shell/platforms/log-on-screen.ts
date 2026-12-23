@@ -14,6 +14,7 @@ import {
   dangerColor as danger,
   foregroundColor as fg,
   Icon,
+  inputColor,
   px,
   rgbColor as rgb,
   signal,
@@ -29,6 +30,11 @@ import { formatLocale } from "../../sdk/platform/format-locale.ts";
 import { timeText } from "../../sdk/system/time-format.ts";
 
 const LABEL_WIDTH = 96;
+
+/** The login's window with its four rows and nothing else to say. Every
+ *  window has the upper edge that one has in the middle of the screen, and
+ *  grows downwards: a word under the password moves nothing that is there. */
+export const LOG_ON_HEIGHT = 307;
 
 /** The strip across the top: whose computer this is, and the time. */
 function banner(time: ReadSignal<Date>): Widget {
@@ -94,8 +100,24 @@ export function logOnRow(label: ReadSignal<string> | string, field: Widget): Wid
   return new Box().flexRow().items("center").gap(8).minH(26).children([caption, field]);
 }
 
-/** Whose login it is, where nobody is chosen. */
-export const logOnName = (): Text => new Text().size(16).grow().minW(0).ellipsis();
+/** The dialog's boxes are all as high as a text field, whatever they hold. */
+export const logOnField = <T extends Widget>(field: T): T =>
+  field.grow().minW(0).h(26).padY(3).lineHeight(px(18));
+
+/** The frame of a field that is only drawn: one nobody types in here. */
+export const logOnFrame = (): Box =>
+  logOnField(new Box().flexRow().items("center").padX(6).clip())
+    .border(accent(0.4))
+    .background(inputColor())
+    .size(14)
+    .letterSpacing(0.03);
+
+/** Whose login it is, where that cannot change. */
+export const logOnName = (user: string): Box =>
+  logOnFrame()
+    .role("group")
+    .ariaLabel("User name")
+    .child(new Text().text(user).grow().minW(0).ellipsis());
 
 /** Text of the system's own, which may be long: the field and OK stay on the
  *  screen. */
@@ -144,6 +166,63 @@ export interface LogOnScreen {
   close(): void;
 }
 
+/** The dialog on a screen: no lower than its place, and as high as it has to
+ *  be, up to the whole screen; what is over scrolls between the banner and the
+ *  buttons. */
+export function logOnPlace(options: {
+  readonly title: string;
+  readonly banner: Widget;
+  readonly rows: readonly Widget[];
+  readonly buttons: readonly Widget[];
+}): {
+  readonly place: Box;
+  readonly dialog: Widget;
+  readonly fit: (width: number, height: number) => void;
+} {
+  const body = new Box()
+    .flexCol()
+    .w(430)
+    .size(17)
+    .lineHeight(1.3)
+    .children([
+      options.banner.flexNone(),
+      new Box()
+        .flexCol()
+        .minH(0)
+        .scrollY()
+        .gap(10)
+        .padX(20)
+        .padT(18)
+        .padB(8)
+        .children(options.rows.map((row) => row.flexNone())),
+      new Box()
+        .flexRow()
+        .flexNone()
+        .items("center")
+        .gap(8)
+        .padX(20)
+        .padT(6)
+        .padB(16)
+        .children(options.buttons),
+    ]);
+  const dialog = makeWindowFramePreview(body)
+    .look({ title: options.title, border: "dialog", close: false })
+    .role("dialog")
+    .ariaLabel(options.title);
+  const above = new Box().minH(0).shrink();
+  const place = new Box().absolute().flexCol().items("center").children([above, dialog]);
+  return {
+    place,
+    dialog,
+    fit(width, height) {
+      const { top, bottom } = dialog.getInsets();
+      body.maxH(height - top - bottom);
+      above.h(Math.max(0, Math.floor((height - LOG_ON_HEIGHT) / 2)));
+      place.w(width).h(height);
+    },
+  };
+}
+
 /** Puts the dialog up on the primary screen, over all of them. */
 export function openLogOnScreen(
   environment: UiEnvironment,
@@ -161,31 +240,17 @@ export function openLogOnScreen(
   const clock = setInterval(() => {
     time.set(new Date(now()));
   }, 1000);
-  const body = new Box()
-    .flexCol()
-    .w(430)
-    .size(17)
-    .lineHeight(1.3)
-    .children([
-      banner(time),
-      new Box().flexCol().gap(10).padX(20).padT(18).padB(8).children(options.rows),
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(8)
-        .padX(20)
-        .padT(6)
-        .padB(16)
-        .children([...options.actions, new Box().grow(), options.ok]),
-    ]);
-  const dialog = makeWindowFramePreview(body)
-    .look({ title: options.title, border: "dialog", close: false })
-    .role("dialog")
-    .ariaLabel(options.title);
-  const place = new Box().absolute().flexCol().items("center").justify("center").child(dialog);
+  const { place, fit } = logOnPlace({
+    title: options.title,
+    banner: banner(time),
+    rows: options.rows,
+    buttons: [...options.actions, new Box().grow(), options.ok],
+  });
   const follow = () => {
     const [main] = screens();
-    if (main) place.left(main.left).top(main.top).w(main.width).h(main.height);
+    if (!main) return;
+    place.left(main.left).top(main.top);
+    fit(main.width, main.height);
   };
   follow();
   const unfollow = onScreensChange(follow);

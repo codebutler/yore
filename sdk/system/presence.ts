@@ -31,6 +31,7 @@ export {
   getRoster,
   findPeerByPubkey,
   getByPubkey,
+  whenProven,
   getRecord,
   recordsForPeer,
   getStatus,

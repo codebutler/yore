@@ -7,7 +7,7 @@
 // told by files the script reads: `beat` for as long as pictures are shown and
 // keys can be heard, `started` once greetd has a session. A key that no view hears
 // (Ctrl+Alt+Backspace) leaves for the login in text.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
@@ -19,6 +19,7 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { readLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openLoginKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
@@ -27,11 +28,13 @@ import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pi
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { computed, signal } from "../../../sdk/std/signal.ts";
+import { COLOR_SCHEME_KEY } from "../../../sdk/system/appearance/internal/color-scheme-prefs.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { createDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
 import { listDesktops } from "../../../shell/platforms/linux-greeter/desktops.ts";
 import {
   createGreeter,
+  parseRemembered,
   type GreeterChoices,
   type GreeterEnd,
 } from "../../../shell/platforms/linux-greeter/greeter.ts";
@@ -72,6 +75,15 @@ const BACKSPACE = 14;
 const KEY_DOWN = 6;
 const KEY_UP = 7;
 const CAPS_LOCK = 0x2000;
+
+/** The number of who logged in last. */
+function lastUid(memory: string): number | null {
+  try {
+    return parseRemembered(readFileSync(memory, "utf8")).uid;
+  } catch {
+    return null;
+  }
+}
 
 /** Runs the login screen; how it ended. */
 export async function runLinuxLogin(options: LinuxLoginOptions): Promise<GreeterEnd> {
@@ -115,6 +127,9 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
       storage.dispose();
     });
     releases.push(bindStorageHost(storage));
+    const memory = join(folders.home, "choices.json");
+    const look = readLoginLook(lastUid(memory));
+    storage.local.set(COLOR_SCHEME_KEY, look);
     releases.push(bindMobileHost({ coarsePointer: () => false, initializeShell: () => false }));
     const native = platform.native();
     releases.push(() => {
@@ -191,7 +206,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
         const greeter = createGreeter({
           greetd,
           run,
-          memory: join(folders.home, "choices.json"),
+          memory,
           choices,
           keyboard: {
             layout: key("XKB_DEFAULT_LAYOUT"),
@@ -266,6 +281,14 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
               "power actions",
               system.then(computerActions).then((actions) => ({ actions })),
             );
+            // For the start-up picture, which is to look the same
+            // (start-up/yore-start-up).
+            const { scale } = surface.geometry().geometry;
+            try {
+              writeFileSync(join(folders.home, "shown"), `${String(scale)} ${look}\n`);
+            } catch (error) {
+              console.warn("[login] how it looks is not remembered:", String(error));
+            }
             // Only what reached the screens counts, unless they are another
             // session's now: then nobody waits for this one.
             const isOver = () => ended.signal.aborted;
@@ -291,6 +314,11 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
               capsLock.set(((values[8] ?? 0) & CAPS_LOCK) !== 0);
             return false;
           },
+          // Nobody uses the login screen from another computer.
+          visitor: { here() {}, events: () => [], end() {}, active: () => false },
+          placePointer() {},
+          write() {},
+          letGo() {},
           typing: () => false,
           key({ evdev, down }, route) {
             if (down) held.add(evdev);

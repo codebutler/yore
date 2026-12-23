@@ -13,7 +13,6 @@ use std::thread;
 use std::time::Duration;
 
 use smithay::input::Seat;
-use smithay::reexports::wayland_server::Resource;
 use smithay::wayland::selection::data_device::{
     SelectionRequestError, clear_data_device_selection, request_data_device_client_selection,
     set_data_device_focus, set_data_device_selection,
@@ -33,8 +32,21 @@ pub struct Clipboard {
     own: Option<Offer>,
     /// The desktop's next, as it is put together.
     next: Vec<(String, Arc<[u8]>)>,
+    /// Counts the copies.
+    copies: u64,
     /// A program left: what it had copied may have gone with it.
     pub(super) someone_left: Arc<AtomicBool>,
+}
+
+impl Clipboard {
+    pub(super) fn types(&self) -> &[String] {
+        &self.types
+    }
+
+    /// Which copy it is that is there now.
+    pub(super) fn copy(&self) -> u64 {
+        self.copies
+    }
 }
 
 /// How much is being given now: a thread each.
@@ -124,6 +136,7 @@ impl State {
         let types: Vec<String> = next.iter().map(|(mime, _)| mime.clone()).collect();
         let (display, seat) = (self.display.clone(), self.seat.clone());
         self.clipboard.types.clone_from(&types);
+        self.clipboard.copies += 1;
         if next.is_empty() {
             self.clipboard.own = None;
             clear_data_device_selection(&display, &seat);
@@ -146,18 +159,28 @@ impl State {
             return Err(std::io::Error::last_os_error().to_string());
         }
         let [from, to] = ends.map(|end| unsafe { OwnedFd::from_raw_fd(end) });
-        if let Some(own) = &self.clipboard.own {
-            let Some(data) = find(own, mime) else {
-                return Ok(None);
-            };
-            give(data.clone(), to);
-        } else if request_data_device_client_selection(&self.seat, mime.to_string(), to).is_err() {
+        if !self.give_copied(mime, to) {
             return Ok(None);
         }
         // Only the reader's end: a program may write as it likes.
         let from = from.into_raw_fd();
         unsafe { libc::fcntl(from, libc::F_SETFL, libc::O_NONBLOCK) };
         Ok(Some(from))
+    }
+
+    /// Gives the clipboard's data of type `mime` to whoever reads `to`; false
+    /// when there is no such data.
+    pub(super) fn give_copied(&self, mime: &str, to: OwnedFd) -> bool {
+        match &self.clipboard.own {
+            Some(own) => match find(own, mime) {
+                Some(data) => {
+                    give(data.clone(), to);
+                    true
+                }
+                None => false,
+            },
+            None => request_data_device_client_selection(&self.seat, mime.to_string(), to).is_ok(),
+        }
     }
 
     /// Tells the desktop when a program took what it had copied along.
@@ -170,6 +193,7 @@ impl State {
         }
         if self.selection_left() {
             self.clipboard.types.clear();
+            self.clipboard.copies += 1;
             let (display, seat) = (self.display.clone(), self.seat.clone());
             clear_data_device_selection(&display, &seat);
             self.emit(Kind::Copied, 0, &[1.0], &[]);
@@ -192,10 +216,8 @@ impl State {
         else {
             return false;
         };
-        let focus = self
-            .keyboard
-            .current_focus()
-            .and_then(|focus| focus.0.client());
+        let focus = self.keyboard.current_focus();
+        let focus = self.told_of_copies(focus.as_ref().map(|focus| &focus.0));
         set_data_device_focus(&display, &seat, Some(nobody));
         set_data_device_focus(&display, &seat, focus);
         self.selection_is_gone()
@@ -223,6 +245,7 @@ impl SelectionHandler for State {
             return;
         }
         self.clipboard.own = None;
+        self.clipboard.copies += 1;
         self.clipboard.types = source.map(|source| source.mime_types()).unwrap_or_default();
         let types = self.clipboard_types();
         self.emit(Kind::Copied, 0, &[0.0], types.as_bytes());

@@ -750,7 +750,8 @@ export async function readFork(path: string, name: string) {
 /**
  * A URL for the file at path that a picture or player can load, valid for a few minutes.
  *
- * Call it again to keep it alive.
+ * Call it again to keep it alive. A web page or an SVG at such a URL has an
+ * origin of its own: its scripts cannot reach the desktop.
  */
 export async function readURL(path: string) {
   return fileOperation("readURL")(path);

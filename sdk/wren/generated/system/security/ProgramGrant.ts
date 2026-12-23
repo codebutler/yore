@@ -12,7 +12,7 @@ export const ProgramGrant = defineValue("ProgramGrant", {
   fields: { action: t.string, doing: t.string, value: t.string },
   fieldDocs: {
     action:
-      'What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".',
+      'What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".',
     doing: 'What it lets the program do, as the prompt said it ("send mail as you").',
     value: '"always" or "never".',
   },

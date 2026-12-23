@@ -26,6 +26,7 @@
 // could; a typed address or a Reload fetches it from the desktop
 // (`fetchSourceText`).
 
+import type { EngineSurfaceLocation } from "../../sdk/gui/engines.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { after } from "../../sdk/std/timers.ts";
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
@@ -50,7 +51,6 @@ import {
 import { getAppValue } from "../../sdk/system/prefs.ts";
 import { hostnameFor, onReady, fetchPage } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
-import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
 import {
   fileUrlToVfs,
@@ -83,6 +83,11 @@ export interface SurfTabOptions {
   readonly name: string;
   /** The page asked for a new window (target=_blank, a middle-click). */
   openTab(url: string): unknown;
+  /** Shows a page this one's page opened (a sign-in window), which its engine
+   *  has made already. */
+  openPage(url: string, opened: number): unknown;
+  /** The page closed itself. */
+  close(): unknown;
   /** Wait for layout to settle before the engine reads its size (two frames
    *  in the browser; tests pass an immediate one). */
   readonly frames?: () => Promise<void>;
@@ -129,6 +134,8 @@ export interface SurfTabView {
   /** Open an address. For a `view-source:` address, `source` is its text
    *  when the caller already has it. */
   navigate(url: string, options?: { readonly source?: string }): Promise<void>;
+  /** Show a page another tab's page opened. */
+  showOpened(url: string, opened: number): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goToHistory(index: number): Promise<void>;
@@ -178,7 +185,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   let engineAt: string | null = null;
   const shown = signal(false);
   /** The engine load waiting for this tab to be shown and mounted. */
-  let queued: { url: string; pubkey: string | null } | null = null;
+  let queued: { url: string; pubkey: string | null; opened?: number } | null = null;
   let flushing = false;
   const readQueued = () => queued;
 
@@ -253,8 +260,12 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
-    .onNewWindow((url) => {
-      launch(() => openRequestedLink(url));
+    .onNewWindow((url, opened) => {
+      if (opened === null) launch(() => openRequestedLink(url));
+      else options.openPage(url, opened);
+    })
+    .onPageClose(() => {
+      options.close();
     })
     .onConsole((level, text) => {
       appendConsole(level, text);
@@ -354,7 +365,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     updateNavButtons();
   }
 
-  function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
+  function recordEngineLocation(info: EngineSurfaceLocation, kind: LocationChangeKind): void {
     geckoDebug("Surf location", {
       info,
       kind,
@@ -719,6 +730,19 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     },
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url, options) => load(normalizeInput(url), options?.source),
+    async showOpened(url, opened) {
+      // Where it is, it says itself: until then it is empty, whatever it asked
+      // for, and the page that opened it may write in it.
+      const address = "about:blank";
+      dbg(serial, "opened", url);
+      requestedUrl = address;
+      history.navigate(address);
+      engineAt = address;
+      paintAddress();
+      showPage();
+      queued = { url: address, pubkey: null, opened };
+      await flushLoad();
+    },
     goBack,
     goForward,
     goToHistory,

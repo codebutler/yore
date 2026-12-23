@@ -124,6 +124,7 @@ export interface PageEntry {
   shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
   // Consumed by share.ts / find.ts / float.ts:
+  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
   collabCheckpointDocument: () => Promise<PagePeerSnapshot>;
@@ -777,8 +778,12 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     };
   };
   // A change from the other side that cannot be shown changes nothing here:
-  // the text stays and is saved as before. The binding stops with it, so say so.
+  // the text stays and is saved as before. The binding stops with it, so say so,
+  // once for each time the document is shared.
   let refusalSaid = false;
+  entry.collabStarted = () => {
+    refusalSaid = false;
+  };
   const receive = async (change: Promise<unknown>) => {
     try {
       await change;

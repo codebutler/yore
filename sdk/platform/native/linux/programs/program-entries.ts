@@ -11,6 +11,8 @@ import { programName } from "../made-apps.ts";
 export interface ProgramEntry {
   /** What its windows give as their `app_id`, from `entryId`. */
   readonly id: string;
+  /** What they give instead, for a program that names itself. */
+  readonly windowId?: string;
   readonly name: string;
   readonly comment?: string;
   readonly exec: readonly string[];
@@ -48,7 +50,7 @@ export function programEntries(data: string, app: string) {
       icon: entry.picture ?? `computer.yore.${app}`,
       ...(entry.menu ? {} : { noDisplay: true }),
       ...(entry.categories ? { categories: entry.categories } : {}),
-      startupWmClass: entry.id,
+      startupWmClass: entry.windowId ?? entry.id,
       extra: {
         ...(entry.picture ? {} : { "X-Yore-Icon": entry.icon }),
         ...(entry.titled ? { "X-Yore-Titled": "true" } : {}),

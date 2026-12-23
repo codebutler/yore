@@ -12,8 +12,6 @@ import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
 
 export function create(context: AppFactoryContext) {
-  /** A link opened the window: it does not turn the camera on. */
-  let linked = false;
   const app = toolkitApp(
     context,
     {
@@ -68,10 +66,9 @@ export function create(context: AppFactoryContext) {
       return { driver: () => driver };
     },
     {
+      // Only the user's own launch turns the camera on (`show` below).
       onShow: (inst) => {
-        if (!linked) return inst.driver().start();
         inst.driver().offer();
-        return undefined;
       },
       onHide: (inst) => {
         inst.driver().stop();
@@ -83,15 +80,15 @@ export function create(context: AppFactoryContext) {
   );
   return {
     ...app,
+    async show() {
+      const inst = await app.show();
+      await inst?.driver().start();
+      return inst;
+    },
     // A link can come from anybody, and a browser that allowed the camera once
     // does not ask again: the camera waits for a click.
     async openUrl(): Promise<void> {
-      linked = true;
-      try {
-        await app.show();
-      } finally {
-        linked = false;
-      }
+      await app.show();
     },
   };
 }

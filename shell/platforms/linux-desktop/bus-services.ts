@@ -153,7 +153,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   };
 
   start("desktop", session, (bus) =>
-    serveDesktop(bus, options.focus, options.screen, options.visits),
+    serveDesktop(bus, options.focus, options.screen, options.visits, () => options.keepPrivate()),
   );
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),

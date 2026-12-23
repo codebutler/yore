@@ -14,6 +14,7 @@ import {
   type WindowGroupPlace,
 } from "../../../sdk/platform/window-group.ts";
 
+const BUS = "org.freedesktop.DBus";
 const TOKEN_MS = 60_000;
 const LONGEST_COPY_S = 600;
 
@@ -80,8 +81,23 @@ export async function serveDesktop(
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
   visits: DesktopVisits,
+  /** Keeps what shows now from whoever looks from another computer. */
+  keepPrivate: () => () => void,
 ): Promise<() => void> {
-  const stop = bus.serve(DESKTOP_PATH, [
+  /** The programs that show a password, or ask for one. */
+  const keeping = new Map<string, () => void>();
+  const letGo = (name: string) => {
+    keeping.get(name)?.();
+    keeping.delete(name);
+  };
+  const unfollow = bus.subscribe(
+    { sender: BUS, interface: BUS, member: "NameOwnerChanged" },
+    ({ body }) => {
+      const [name, , owner] = body ?? [];
+      if (owner === "") letGo(text(name));
+    },
+  );
+  const unserve = bus.serve(DESKTOP_PATH, [
     {
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
@@ -145,6 +161,17 @@ export async function serveDesktop(
             return [mine];
           },
         },
+        // While a program of the user's shows a secret, or asks for one.
+        KeepPrivate: {
+          in: "b",
+          out: "",
+          call([on], { sender }) {
+            if (!sender) return undefined;
+            if (on !== true) letGo(sender);
+            else if (!keeping.has(sender)) keeping.set(sender, keepPrivate());
+            return undefined;
+          },
+        },
         Lock: {
           in: "",
           out: "",
@@ -180,6 +207,11 @@ export async function serveDesktop(
       },
     },
   ]);
+  const stop = () => {
+    unserve();
+    unfollow();
+    for (const name of Array.from(keeping.keys())) letGo(name);
+  };
   if (!(await bus.own(DESKTOP_BUS))) {
     stop();
     throw new Error("Another Yore desktop runs in this session");

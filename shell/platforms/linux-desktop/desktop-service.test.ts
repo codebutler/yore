@@ -11,6 +11,8 @@ async function desktop(focused: number) {
   let runs = 0;
   const said: unknown[] = [];
   const forgotten: number[] = [];
+  const kept: string[] = [];
+  let gone = (_name: string) => {};
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
       Promise.resolve([Number(String(body?.[0]).slice(3))]),
@@ -20,6 +22,12 @@ async function desktop(focused: number) {
     },
     emit: (_path: string, _interface: string, member: string, answer: { body: unknown }) =>
       void said.push([member, answer.body]),
+    subscribe: (_match: unknown, heard: (signal: { body: unknown[] }) => void) => {
+      gone = (name) => {
+        heard({ body: [name, name, ""] });
+      };
+      return () => {};
+    },
     own: () => Promise.resolve(true),
     disown: () => {},
   } as unknown as DBusConnection;
@@ -45,12 +53,26 @@ async function desktop(focused: number) {
       claim: (secret) => secret === "said on the line",
       trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
     },
+    () => {
+      kept.push("kept");
+      return () => void kept.push("let go");
+    },
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised, said, forgotten, runs: () => runs };
+  return {
+    call,
+    kept,
+    gone: (name: string) => {
+      gone(name);
+    },
+    raised,
+    said,
+    forgotten,
+    runs: () => runs,
+  };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -104,4 +126,18 @@ test("only YoreNet's own process may say it is the one at the visit's line", asy
   expect(await it.call("ClaimVisit", 5, "said on the line")).toEqual([true]);
   expect(await it.call("ClaimVisit", 5, "made up")).toEqual([false]);
   expect(await it.call("ClaimVisit", 7, "said on the line")).toEqual([false]);
+});
+
+test("a program keeps visitors from its secret until it says so, or is gone", async () => {
+  const it = await desktop(7);
+  await it.call("KeepPrivate", 7, true);
+  await it.call("KeepPrivate", 7, true);
+  it.gone(":1.8");
+  expect(it.kept).toEqual(["kept"]);
+  await it.call("KeepPrivate", 7, false);
+  await it.call("KeepPrivate", 7, false);
+  expect(it.kept).toEqual(["kept", "let go"]);
+  await it.call("KeepPrivate", 7, true);
+  it.gone(":1.7");
+  expect(it.kept).toEqual(["kept", "let go", "kept", "let go"]);
 });

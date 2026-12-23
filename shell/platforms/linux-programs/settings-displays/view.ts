@@ -1,10 +1,20 @@
-// The Monitors page: where the monitors are, and each one's mode, scale and
-// rotation.
+// Where the displays stand, and each one's mode, scale and rotation. The
+// desktop lays them out (scripts/native/linux/desktop.ts); this shows what is
+// chosen, and tries a change.
 
-import { Box, Checkbox, Frame, FormRow, Select, Text, type Widget } from "../../sdk/gui/toolkit.ts";
-import type { ViewCx } from "../../sdk/gui/view.ts";
-import { computed, onCleanup, signal } from "../../sdk/std/signal.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import {
+  Box,
+  Checkbox,
+  Frame,
+  FormRow,
+  Select,
+  Text,
+  type Widget,
+  type Window,
+} from "../../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../../sdk/gui/view.ts";
+import { computed, onCleanup, signal } from "../../../../sdk/std/signal.ts";
+import { confirmDialog } from "../../../../sdk/system/dialog.ts";
 import {
   MONITOR_ROTATIONS,
   monitors,
@@ -14,7 +24,7 @@ import {
   type MonitorChange,
   type MonitorMode,
   type MonitorRotation,
-} from "../../sdk/system/monitors.ts";
+} from "../../../../sdk/system/monitors.ts";
 import { arrangement } from "./arrangement.ts";
 import { monitorTrial, TRIAL_MS } from "./monitor-trial.ts";
 
@@ -29,9 +39,12 @@ const sizeId = (mode: MonitorMode) => `${String(mode.width)} × ${String(mode.he
 const hertz = (refresh: number) => `${String(Number((refresh / 1000).toFixed(2)))} Hz`;
 const percent = (scale: number) => `${String(Math.round(scale * 100))}%`;
 
-/** The page, or null where the desktop does not drive the monitors. */
-export function monitorsPage(cx: ViewCx): Widget | null {
-  if (!monitors().length) return null;
+export function buildDisplaysView(win: Window): { dispose(): void } {
+  const { dispose } = mountView(win, displaysView);
+  return { dispose };
+}
+
+function displaysView(cx: ViewCx): { root: Window } {
   const list = signal(monitors());
   onCleanup(
     onMonitorsChange(() => {
@@ -53,9 +66,9 @@ export function monitorsPage(cx: ViewCx): Widget | null {
       .indexOf(monitor.name) + 1;
   const attempt = monitorTrial((stop) =>
     confirmDialog(
-      `Keep this monitor setting? It goes back by itself in ${String(TRIAL_MS / 1000)} seconds.`,
+      `Keep this setting? It goes back by itself in ${String(TRIAL_MS / 1000)} seconds.`,
       {
-        title: "Monitors",
+        title: "Displays",
         okLabel: "Keep",
         cancelLabel: "Go Back",
         parent: cx.window,
@@ -73,7 +86,7 @@ export function monitorsPage(cx: ViewCx): Widget | null {
   const which = new Select()
     .grow()
     .minW(0)
-    .ariaLabel("Monitor")
+    .ariaLabel("Display")
     .bindEntries(
       computed(() =>
         list.get().map((monitor) => ({
@@ -90,13 +103,13 @@ export function monitorsPage(cx: ViewCx): Widget | null {
       picked.set(name);
     });
   // The last one that is on stays on: there would be no way back.
-  const on = new Checkbox("Use this monitor")
+  const on = new Checkbox("Use this display")
     .bindChecked(computed(() => current.get()?.enabled === true))
     .bindEnabled(computed(() => !current.get()?.enabled || lit.get().length > 1))
     .onChange((enabled) => {
       change({ enabled });
     });
-  const first = new Checkbox("Taskbar and desktop icons on this monitor")
+  const first = new Checkbox("Taskbar and desktop icons on this display")
     .bindChecked(computed(() => current.get() === main.get()))
     .bindEnabled(computed(() => usable.get() && current.get() !== main.get()))
     .onChange(() => {
@@ -149,7 +162,7 @@ export function monitorsPage(cx: ViewCx): Widget | null {
   const scale = new Select()
     .w(118)
     .ariaLabel("Scale")
-    .tooltip("Ctrl+Alt with + or - changes it for the monitor under the pointer")
+    .tooltip("Ctrl+Alt with + or - changes it for the display under the pointer")
     .bindEnabled(usable)
     .bindEntries(
       computed(() => {
@@ -200,18 +213,38 @@ export function monitorsPage(cx: ViewCx): Widget | null {
         .minW(0)
         .bindVisible(computed(() => lit.get().length > 1))
         .child(beside),
-      row("Monitor", which),
+      row("Display", which),
       on,
       first,
     ]);
-  return new Frame("Monitors")
-    .gap(10)
-    .child(choose)
-    .child(
-      new Text()
-        .bindText(computed(() => current.get()?.label ?? ""))
-        .bindVisible(computed(() => !several.get())),
-    )
-    .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
-    .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58)));
+  const controlled = computed(() => list.get().length > 0);
+  return {
+    root: cx.window
+      .title("Displays")
+      .flexCol()
+      .gap(10)
+      .p(12)
+      .w(460)
+      .child(
+        // The desktop is a window of another one, or shown on another computer.
+        new Text("The desktop does not control this display.").bindVisible(
+          computed(() => !controlled.get()),
+        ),
+      )
+      .child(
+        new Box()
+          .flexCol()
+          .gap(10)
+          .minW(0)
+          .bindVisible(controlled)
+          .child(choose)
+          .child(
+            new Text()
+              .bindText(computed(() => current.get()?.label ?? ""))
+              .bindVisible(computed(() => !several.get())),
+          )
+          .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
+          .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58))),
+      ),
+  };
 }

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
-import { monitorChoices, publishMonitors, setMonitorChoices } from "../../sdk/system/monitors.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../../../sdk/platform/storage-host.ts";
+import {
+  monitorChoices,
+  publishMonitors,
+  setMonitorChoices,
+} from "../../../../sdk/system/monitors.ts";
 import { monitorTrial } from "./monitor-trial.ts";
 
 let release: () => void;

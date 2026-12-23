@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-import { Box, type Widget } from "../../sdk/gui/toolkit.ts";
-import { signal } from "../../sdk/std/signal.ts";
-import type { Monitor } from "../../sdk/system/monitors.ts";
+import { RecordingRenderer } from "../../../../sdk/gui/widget-kernel.ts";
+import { widgetKernel } from "../../../../sdk/gui/internal/widget-kernel-access.ts";
+import { Box, type Widget } from "../../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../../sdk/std/signal.ts";
+import type { Monitor } from "../../../../sdk/system/monitors.ts";
 import { arrangement, fitted } from "./arrangement.ts";
 
 const mode = { width: 1000, height: 500, refresh: 60_000 };

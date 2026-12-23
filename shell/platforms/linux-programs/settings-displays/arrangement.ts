@@ -11,9 +11,9 @@ import {
   windowColor,
   type PointerSample,
   type Widget,
-} from "../../sdk/gui/toolkit.ts";
-import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
-import { besideMonitor, type Monitor, type MonitorSide } from "../../sdk/system/monitors.ts";
+} from "../../../../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../../sdk/std/signal.ts";
+import { besideMonitor, type Monitor, type MonitorSide } from "../../../../sdk/system/monitors.ts";
 
 const WIDTH = 320;
 const HEIGHT = 112;
@@ -137,7 +137,7 @@ export function arrangement(options: {
     .border(fg(0.25))
     .overflow("hidden")
     .role("group")
-    .ariaLabel("Arrangement of the monitors");
+    .ariaLabel("Arrangement of the displays");
   const names = computed(() => monitors.get().map((monitor) => monitor.name));
   return new Box()
     .flexRow()

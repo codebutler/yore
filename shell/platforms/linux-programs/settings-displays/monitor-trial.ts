@@ -8,7 +8,7 @@ import {
   setMonitorChoices,
   setMonitorTrial,
   type MonitorChange,
-} from "../../sdk/system/monitors.ts";
+} from "../../../../sdk/system/monitors.ts";
 
 /** How long the user has to say that they can see it. */
 export const TRIAL_MS = 15_000;

@@ -286,6 +286,37 @@ describe("the size", () => {
   });
 });
 
+test("one growing file finds a full disk when it grows past its room", async () => {
+  const { target, begin, piece } = sender("a");
+  let size = 0;
+  let flushes = 0;
+  // Its bytes do not matter here, and storing them takes a while.
+  files.openWrite = async (path, opts) => ({
+    ...(await vfs.openWrite(path, opts)),
+    get size() {
+      return size;
+    },
+    write(data) {
+      size += (data as Uint8Array).length;
+      return Promise.resolve();
+    },
+    flush() {
+      flushes++;
+      return Promise.resolve();
+    },
+  });
+  await begin({ grows: true });
+  expect(asked).toEqual([32 * MB]);
+  full = true;
+  const part = new Uint8Array(MAX_PART_BYTES);
+  let at = 0;
+  let why = "";
+  for (; at < 40 * MB && !why; at += part.length) why = await code(piece(at, part));
+  expect([why, at - part.length, flushes]).toEqual(["ENOSPC", 32 * MB, 1]);
+  expect(await vfs.stat(target)).toBeNull();
+  expect(await left()).toEqual([]);
+});
+
 describe("a place, a name and room are taken before anything is waited for", () => {
   test("four of one neighbor, sixteen of all", async () => {
     const all = await Promise.all(

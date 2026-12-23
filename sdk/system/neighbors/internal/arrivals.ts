@@ -23,8 +23,8 @@ const IDLE_MS = 60_000;
  *  makes a file first and writes it then. */
 const EMPTY_MS = 10 * 60_000;
 const MAX_EMPTY = 1000;
-/** Room is set aside for a growing file in steps, and what is less than one is
- *  not asked for. */
+/** Room is set aside for a growing file in steps, and what has come is stored
+ *  in them: a disk may take the longer for each time the longer a file is. */
 const STEP = 32 * 1024 * 1024;
 /** How many pieces of one file may wait for the one before them. */
 const WAITING = 8;
@@ -40,7 +40,7 @@ export interface ArrivalFiles {
   stat(path: string): Promise<Entry | null>;
   list(path: string): Promise<Entry[]>;
   readBlob(path: string): Promise<Blob>;
-  openWrite(path: string, opts: { mime: string }): Promise<FileWriter>;
+  openWrite(path: string, opts: { mime: string; deferPersistence: true }): Promise<FileWriter>;
   write(path: string, record: NewFile): Promise<Entry>;
   patch(path: string, partial: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
@@ -91,8 +91,9 @@ interface Claim {
   readonly size: number | null;
   /** How long it may get in the room that is set aside for it. */
   room: number;
-  /** How much of it has come. */
+  /** How much of it has come, and of that is stored. */
   got: number;
+  stored: number;
   gone: boolean;
 }
 
@@ -246,17 +247,23 @@ export class Arrivals {
       size: known,
       room: known ?? STEP,
       got: 0,
+      stored: 0,
       gone: false,
     };
     this.#claims.set(key, claim);
     return claim;
   }
 
-  /** Throws unless all that is announced and has not come yet finds room. */
-  async #checkRoom(): Promise<void> {
+  /** What is announced and not stored yet. */
+  #announced(): number {
     let bytes = 0;
-    for (const { room, got } of this.#claims.values()) bytes += room - got;
-    if (bytes > STEP && (await this.#files.storageQuotaShortfall(bytes)) !== null)
+    for (const { room, stored } of this.#claims.values()) bytes += room - stored;
+    return bytes;
+  }
+
+  /** Throws unless all that is announced finds room. */
+  async #checkRoom(): Promise<void> {
+    if ((await this.#files.storageQuotaShortfall(this.#announced())) !== null)
       throw fault("ENOSPC");
   }
 
@@ -265,7 +272,8 @@ export class Arrivals {
     const { type, mime, creator } = piece;
     await may();
     await this.restore();
-    await this.#checkRoom();
+    // A small file is not worth asking for; writing it fails soon enough.
+    if (claim.size === null || this.#announced() > STEP) await this.#checkRoom();
     const made = this.#made.get(target);
     let placeholder = made?.who === who && made.until > this.#now() ? made.empty : null;
     const there = await this.#files.stat(target);
@@ -279,6 +287,7 @@ export class Arrivals {
         typeof mime === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(mime)
           ? mime
           : "application/octet-stream",
+      deferPersistence: true,
     });
     try {
       // The name is taken, and Linux finds the file it is writing.
@@ -334,6 +343,10 @@ export class Arrivals {
       }
       if (part.length) await writer.write(part);
       claim.got = writer.size;
+      if (claim.got - claim.stored >= STEP) {
+        await writer.flush();
+        claim.stored = claim.got;
+      }
       if (piece.end) {
         // All of it, by what it said at the start and by what it says now.
         if (piece.size !== claim.got || (claim.size ?? claim.got) !== claim.got) throw fault("EIO");
@@ -495,7 +508,9 @@ export class Arrivals {
   }
 
   async #discard(kept: string, writer: FileWriter): Promise<void> {
-    await writer.abort().catch(() => {});
+    // Nothing of it is worth storing first.
+    await writer.truncate(0).catch(() => {});
+    await writer.close().catch(() => {});
     await this.#clean(kept);
   }
 

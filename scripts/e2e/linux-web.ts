@@ -144,6 +144,7 @@ const SITES: Readonly<Record<string, string>> = {
 const DISK: Readonly<Record<string, string>> = {
   "/home/u/pages/link.html": `<title>link</title><a href="../else/notes.txt" style="position:fixed;inset:0">x</a>`,
   "/home/u/pages/goes.html": `<title>goes</title><script>setTimeout(() => { location.href = "../secret.txt" }, 500)</script>`,
+  "/home/u/pages/apart.html": `<title>apart</title><a target=_blank href="../else/paper.txt" style="position:fixed;inset:0">x</a>`,
   "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
   "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
 };
@@ -482,7 +483,14 @@ cases["files"] = async () => {
   await tab.to(`${FILES}/link.html`);
   await tab.press();
   await until(() => tab.at.endsWith("/notes.txt"));
-  holds("a link pressed in it opens any file", got().at(-1), "+/home/u/else/notes.txt");
+  holds("a link pressed in it opens any file", got().slice(-2), [
+    "+/home/u/pages/link.html",
+    "+/home/u/else/notes.txt",
+  ]);
+  await tab.to(`${FILES}/apart.html`);
+  await tab.press();
+  await until(() => asked.at(-1)?.address.endsWith("/paper.txt") ?? false);
+  holds("in a page of its own too", got().at(-1), "+/home/u/else/paper.txt");
   asked = [];
   await tab.to(`${WEB}/?run=${encodeURIComponent(`new Image().src = "/x?lie=${FILES}/b.png"`)}`);
   await until(() => asked.length > 0, 2000);

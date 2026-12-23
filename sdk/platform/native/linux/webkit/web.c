@@ -125,6 +125,7 @@ typedef struct {
   char *missing;   // the address that what the app shows stands in for (DO_HTML)
   char *going;     // where the app or the user sent it, until it is asked for
   bool sent;       // the page on its way is one the app or the user sent it to
+  char *apart;     // the link of the page's own kind that the user pressed, to open in a new page
   gint64 press;    // when the app last gave it a click or an Enter of the user's; 0 once it counted
 } Page;
 
@@ -827,9 +828,10 @@ static gboolean tell_location(gpointer data) {
   if (page->location) g_source_remove(page->location);
   page->location = 0;
   if (page->leaving) return G_SOURCE_REMOVE;
-  // A page's script may give it another address.
+  // A page's script may give it another address. (One the app sent it to is
+  // told before the page leaves for it.)
   const char *address = webkit_web_view_get_uri(page->web);
-  if (own(address) && alike(address, page->place))
+  if (own(address) && alike(address, page->place) && !sent_to(page, address))
     remember(page, address, of_files(address) ? page->place : address);
   GList *behind = webkit_back_forward_list_get_back_list(webkit_web_view_get_back_forward_list(page->web));
   Message *m = message_new(EV_LOCATION, page->id);
@@ -955,6 +957,8 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
   // Empty, it is its opener's.
   next->origin = g_strdup(page->origin);
   next->place = g_strdup(page->place);
+  if (page->apart && !g_strcmp0(address, page->apart)) open_at(next, address);
+  g_clear_pointer(&page->apart, g_free);
   tell_new_window(page, action, id);
   return opened;
 }
@@ -999,7 +1003,11 @@ static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, 
   } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text) && was_pressed(page)) {
     // In a page of the same kind the link does the rest itself. No other leads
     // to a file. `yes`: in a new page.
-    if (alike(text, whose(page))) open_at(page, text);
+    if (alike(text, whose(page))) {
+      if (!yes) open_at(page, text);
+      g_free(page->apart);
+      page->apart = yes ? g_strdup(text) : NULL;
+    }
     else if (of_files(text)) return TRUE;
     else if (yes) emit_text(EV_NEW_WINDOW, page->id, text);
     else go(page, text);
@@ -1300,6 +1308,7 @@ static void page_free(gpointer data) {
   if (left) picture_done(left);
   g_object_unref(page->web);
   g_free(page->origin), g_free(page->going), g_free(page->place), g_free(page->missing);
+  g_free(page->apart);
   g_hash_table_unref(page->been);
   g_free(page);
 }

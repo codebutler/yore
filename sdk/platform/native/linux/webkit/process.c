@@ -37,7 +37,6 @@ static const char watch[] =
     "  if (!to || !own.includes(to.protocol)) return;"
     "  const apart = e.button === 1 || e.ctrlKey || link.target === '_blank';"
     "  const alike = origin.startsWith(to.protocol);"
-    "  if (alike && apart) return;"
     "  if (!alike) e.preventDefault();"
     "  pressed(to.href, apart);"
     "})";

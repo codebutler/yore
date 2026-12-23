@@ -55,6 +55,10 @@ import {
 } from "../system/apps.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import { dropletsDir } from "../system/scripting/internal/droplet-folder.ts";
+import {
+  dropletFiles as registered,
+  type DropletFile,
+} from "../system/scripting/internal/droplet-files.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
@@ -71,6 +75,7 @@ import {
   dropletProblem,
   dropletKind,
   dropletRegistration,
+  isDropletId,
   isRegistrableDroplet,
   findMadeApp,
   madeAppRecord,
@@ -81,7 +86,7 @@ import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
 // synthetic {id, name, type} records saveAsDroplet builds).
-type VfsEntryLike = DropletRecord & { path?: string | null; madeFrom?: unknown };
+type VfsEntryLike = DropletRecord & { path?: string | null; creator?: unknown; madeFrom?: unknown };
 
 // A structural seam over a VFS call shape whose converted signature is
 // stricter than the runtime contract. A pure type adapter.
@@ -91,10 +96,20 @@ const mkdirDir = vfsMkdir as unknown as (path: string) => Promise<unknown>;
 // default is 30s; droplets are lighter-weight, so poll a bit faster.
 const IDLE_MS = 5000;
 
-// id → { inode, hidden } for every registered droplet (visible AND hidden
-// ephemeral runs). Keyed by registry id; inode is the VFS record id so
+// `registered` (droplet-files.ts) holds every registered droplet, visible AND
+// hidden ephemeral runs. Keyed by registry id; inode is the VFS record id so
 // renames inside the Droplets folder re-key cleanly on rescan.
-const registered = new Map<string, { inode: unknown; hidden: boolean }>();
+
+/** What the registered table says of `entry`. */
+function dropletFile(entry: VfsEntryLike, hidden: boolean): DropletFile {
+  return {
+    inode: entry.id,
+    hidden,
+    folder: dropletsDir(),
+    saved: !hidden && typeof entry.creator === "string" && isDropletId(entry.creator),
+  };
+}
+
 // The console window is a singleton, so a later create() can adopt the cached
 // frame without the builder running. The Console built the first time has to
 // outlive that closure or append drops every line.
@@ -351,7 +366,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
     // one here and the app starts on the first.
     ...(verbNames.length ? { scripting: () => Promise.resolve(madeAppVerbs(id, verbNames)) } : {}),
   });
-  registered.set(id, { inode, hidden });
+  registered.set(id, dropletFile(entry, hidden));
 }
 
 // Register one droplet VFS entry (a .wren script or a .wrench made app).
@@ -376,6 +391,8 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
           claimsChanged(app, now))
       )
         registerAs(prior, entry, hidden);
+      // Save as Droplet stamps a file that may be registered already.
+      registered.set(prior, dropletFile(entry, registered.get(prior)?.hidden ?? hidden));
       return prior;
     }
   }
@@ -535,15 +552,13 @@ export async function runWrenEntry(entry: VfsEntryLike | null | undefined) {
   await openApp(id);
 }
 
-// Drag-drop onto a droplet tile (the stamped .wren file): route each
-// dropped path to the droplet's openFile → Main.onOpen(path).
+// Drag-drop onto a droplet tile (a script Save as Droplet marked, or a made
+// app): route each dropped path to the droplet's openFile → Main.onOpen(path).
 export async function openPathsWithDroplet(
   tileEntry: { id?: unknown; appId?: unknown; type?: string; creator?: unknown },
   paths: string[],
 ) {
-  const id =
-    dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]) ||
-    inodeRegisteredAs(tileEntry.id);
+  const id = dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]);
   const app = id ? propertyAt(APPS, id) : undefined;
   if (!id || !app) return;
   let mod: Awaited<ReturnType<typeof loadAppModule>>;
@@ -591,6 +606,7 @@ export async function saveAsDroplet(inode: string) {
   // Stamp creator so the file-opener routes double-click to the droplet.
   const rec = await readById(inode);
   await writeById(inode, { type: "wren", creator: id, body: rec.body || "" });
+  registerDropletFile({ id: inode, name, type: "wren", creator: id });
   invalidateDir(dropletsDir());
   return id;
 }

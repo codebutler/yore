@@ -9,6 +9,7 @@
 // `bun test`. The runtime side (registration, VM, console window) lives
 // in sdk/wren/droplets.js.
 
+import { dropletOfFile, isSavedDroplet } from "./droplet-files.ts";
 import type { FileActionSpec, OpenerMatcher } from "../../files/internal/file-handlers.ts";
 import type { AppCredit } from "../../apps.ts";
 import { CREDITS } from "../../apps/credits.ts";
@@ -54,12 +55,14 @@ export function isDropletId(id: string) {
 
 // True for a VFS entry that should ROUTE to the droplet runner on
 // open/drop: either the registry's synthesized .app entry for a droplet,
-// or a .wren / .wrench record whose creator was stamped to its droplet id
-// by Scribe's "Save as Droplet" or Wrench's "Make App". A plain file with
-// creator "scribe" / "wrench" stays an editor document (double-click opens
-// the editor) even inside the Droplets dir.
+// or the droplet's own file, in the Droplets folder and stamped by Scribe's
+// "Save as Droplet" or Wrench's "Make App". Every other script or project is
+// an ordinary file (double-click opens the editor, and it takes no drops): a
+// plain one inside the Droplets dir, a copy of a droplet elsewhere, one in
+// Neighbors or on a drive whatever its record says (droplet-files.ts).
 interface DropletEntry {
-  path?: string;
+  id?: unknown;
+  path?: string | null;
   type?: string;
   label?: string;
   name?: string;
@@ -73,15 +76,24 @@ export function isDropletEntry(entry: DropletEntry) {
 
 // The droplet id an entry routes to, or null.
 export function dropletIdForEntry(entry: DropletEntry | null | undefined) {
-  if (!entry) return null;
-  if (entry.appId && isDropletId(entry.appId)) return entry.appId;
-  if (
-    (entry.type === "wren" || entry.type === "wrench") &&
-    entry.creator &&
-    isDropletId(entry.creator)
-  )
-    return entry.creator;
-  return null;
+  // What a neighbor's record says of itself is the neighbor's word.
+  if (!entry || entry.path?.startsWith("/Neighbors/")) return null;
+  if (entry.appId && isDropletId(entry.appId))
+    return isSavedDroplet(entry.appId) ? entry.appId : null;
+  return dropletOfFile(entry);
+}
+
+/** Whether a script's or project's `creator` names a droplet, which says
+ *  nothing of what opens it: `dropletOfFile` does. (Another kind of file may
+ *  name the droplet that made it, which opens it.) */
+export function hasDropletStamp(entry: {
+  type?: string;
+  name?: string;
+  creator?: unknown;
+}): boolean {
+  return (
+    typeof entry.creator === "string" && isDropletId(entry.creator) && dropletKind(entry) !== null
+  );
 }
 
 // ── Registration ─────────────────────────────────────────────────────

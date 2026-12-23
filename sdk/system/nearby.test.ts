@@ -7,6 +7,7 @@ import {
   type PairingHelp,
 } from "../platform/bluetooth.ts";
 import { bindInputDevicesHost } from "../platform/input-devices.ts";
+import { bindPrintingHost, type Printer, type PrintingState } from "../platform/printing.ts";
 import {
   bindSystemNetworkHost,
   WifiPasswordError,
@@ -459,4 +460,77 @@ test("with nobody left to answer, a question is answered with no", async () => {
   ended.abort();
   await Bun.sleep(10);
   expect(given).toBe(null);
+});
+
+test("a printer that is found is added, and one is the default", async () => {
+  const said: string[] = [];
+  const printer = (id: string, more: Partial<Printer>): Printer => ({
+    id,
+    label: id,
+    model: "Laser 9",
+    place: "Second floor",
+    state: "ready",
+    trouble: null,
+    isDefault: false,
+    isOwn: true,
+    papers: [],
+    loaded: null,
+    printsColor: true,
+    printsBothSides: true,
+    ...more,
+  });
+  const den = { id: "Den", label: "Den", model: "Den", place: "", works: true };
+  const state = followed<PrintingState>({
+    printers: [
+      printer("Study", { isDefault: true, trouble: "It is out of paper." }),
+      printer("Office", { isOwn: false, state: "away" }),
+    ],
+    found: [den, { ...den, id: "Old", label: "Old", works: false }],
+    jobs: [],
+    why: null,
+    isOff: false,
+  });
+  const done = (what: string) => {
+    said.push(what);
+    return Promise.resolve();
+  };
+  undo.push(
+    bindPrintingHost({
+      ...state,
+      look() {
+        said.push("look");
+        return () => said.push("stop looking");
+      },
+      switchOn: () => done("switch on"),
+      add: (id) => done(`add ${id}`),
+      remove: (id) => done(`remove ${id}`),
+      setDefault: (id) => done(`default ${id}`),
+      lastChoice: () => ({}),
+      regionPaper: "",
+      print: () => done("print"),
+      cancel: () => done("cancel"),
+    }),
+  );
+  const ended = new AbortController();
+  undo.push(() => {
+    ended.abort();
+  });
+  const nearby = openNearby(ended.signal);
+  const things = () => nearby.kinds.get().find((each) => each.id === "printer")?.things ?? [];
+  expect(things().map(({ id, state: is, can, about }) => [id, is, can.join(" "), about])).toEqual([
+    ["Study", "connected", "forget", "Laser 9, Second floor"],
+    ["Den", "new", "connect", ""],
+    ["Old", "new", "", "Den"],
+    ["Office", "out-of-reach", "connect", "Laser 9, Second floor"],
+  ]);
+  expect(things()[0]).toMatchObject({ inUse: true, trouble: "It is out of paper.", why: null });
+  const stop = nearby.look("printer");
+  nearby.connect("printer", "Den");
+  expect(things()[1]?.state).toBe("joining");
+  await Bun.sleep(0);
+  nearby.connect("printer", "Office");
+  nearby.forget("printer", "Study");
+  await Bun.sleep(0);
+  stop();
+  expect(said).toEqual(["look", "add Den", "default Office", "remove Study", "stop looking"]);
 });

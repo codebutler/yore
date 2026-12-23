@@ -219,6 +219,19 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPrintingHost",
+    module: "sdk/platform/printing.ts",
+    // Its apps' (the Chooser, the print queue, what prints): the desktop only
+    // watches. Elsewhere the system prints with a dialog of its own.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindInputDevicesHost",
     module: "sdk/platform/input-devices.ts",
     owner: {

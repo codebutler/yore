@@ -27,6 +27,7 @@ import {
 } from "../../../sdk/platform/system-network.ts";
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
 import { busNotices } from "./notices.ts";
+import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
@@ -75,6 +76,8 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
+import { bindPrintingHost } from "../../../sdk/platform/printing.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
 import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
@@ -320,6 +323,8 @@ export function bindLinuxAppSeams(options: {
   const network = lazyNetwork(system);
   const bluetooth = lazyBluetooth(system);
   const inputDevices = openInputDevices();
+  // It asks for nothing before something follows it.
+  const printing = openCups({ bus: system });
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
@@ -356,6 +361,10 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
     () => {
       bluetooth.dispose();
+    },
+    bindSeam("bindPrintingHost", () => bindPrintingHost(printing)),
+    () => {
+      printing.dispose();
     },
     bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
     () => {
@@ -460,6 +469,7 @@ export function linuxAppRoot(
       osFrameGestures: true,
       seeThroughPopups: true,
       inputWakes: true,
+      print: printFrom,
       // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },

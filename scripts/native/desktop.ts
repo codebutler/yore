@@ -525,9 +525,13 @@ export async function createNativeRenderer(options: {
       // Print shows the macOS print panel as a sheet on the desktop window.
       // A failure to make the document or to print it is reported here; a
       // cancelled panel is not a failure.
-      async printDocument(pdf, print) {
+      async printDocument(layOut, print) {
         try {
-          window.printPdf(await pdf, {
+          const pages = await layOut(print);
+          const pdf = await pages.pdf().finally(() => {
+            pages.release();
+          });
+          window.printPdf(pdf, {
             title: print.title ?? "",
             landscape: print.orientation === "landscape",
             destination: options.printDestination,

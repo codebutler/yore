@@ -1,6 +1,6 @@
 // What the desktop is to the rest of the system, over D-Bus: it shows other
-// programs' notifications and tray icons, and shows the network, Bluetooth and
-// battery in its own tray. Each stands alone: one that cannot start says why in the
+// programs' notifications and tray icons, and shows the network, Bluetooth, the
+// battery and what prints in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
 import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
@@ -10,12 +10,14 @@ import {
   sessionBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { fileSockets } from "../../../sdk/platform/native/linux/dbus/files.ts";
 import type { NamedIcons } from "./named-icons.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { stat } from "../../../sdk/system/files.ts";
+import type { PrintingHost } from "../../../sdk/platform/printing.ts";
+import { stat, writeBlob } from "../../../sdk/system/files.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import {
   followLoginSession,
@@ -31,6 +33,8 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
+import { followCups } from "../../../sdk/platform/native/linux/cups/running.ts";
 import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
@@ -52,6 +56,8 @@ import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
+import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
+import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 import { showUpdates } from "./updates-tray.ts";
 
@@ -104,6 +110,10 @@ export interface BusServicesOptions {
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake" | "keepFromSleep">;
+  /** Has the user say how another program prints. */
+  askPrint: PrintPortalOptions["ask"];
+  /** The native library: files come over a bus through it alone. */
+  readonly library: string;
   readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
   /** The system bus: the computer's own services. */
   readonly system: Promise<DBusConnection>;
@@ -207,9 +217,28 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       log: notices,
     }),
   );
-  start("portal", session, (bus) =>
+  /** The computer's printers, while they are followed. */
+  let printers: PrintingHost | null = null;
+  // What a program prints comes as an open file.
+  const files = open(
+    "portal's",
+    Promise.resolve().then(() => connectDBus(sessionBusAddress(), fileSockets(options.library))),
+  );
+  start("portal", files, (bus) =>
     servePortal(bus, {
       ...options.portal,
+      more: [
+        ...(options.portal.more ?? []),
+        (made) =>
+          printPortal(made, {
+            ask: options.askPrint,
+            nameOf: (app) => options.nameOf(app),
+            printing: () => printers,
+            exists: async (path) => (await stat(path)) !== null,
+            save: (path, pdf) => writeBlob(path, pdf),
+            failed: tellFailedPrint,
+          }),
+      ],
       stayAwake: (app, why) => options.screen.hold({ who: options.nameOf(app), why }),
       keepFromSleep: (app, why) =>
         options.computer.keepFromSleep({ who: options.nameOf(app), why }),
@@ -348,6 +377,32 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       bluetooth.dispose();
+    };
+  });
+  start("printing", system, async (bus) => {
+    let tell = (_runs: boolean) => {};
+    let runs = false;
+    const stop = await followCups(bus, (now) => {
+      runs = now;
+      tell(now);
+    });
+    const printing = openCups({
+      bus: () => Promise.resolve(bus),
+      onlyWhile(told) {
+        tell = told;
+        told(runs);
+        return () => {
+          tell = () => {};
+        };
+      },
+      failed: tellNotPrinted,
+    });
+    showPrinting(ended.signal, printing, () => void openApp("printing"));
+    printers = printing;
+    return () => {
+      printers = null;
+      stop();
+      printing.dispose();
     };
   });
   let mountWaiting = () => {};

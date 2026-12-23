@@ -137,7 +137,12 @@ async function printed(
       typography: { family: "ui", size: 14 },
     },
     assets: { read: (source: string) => Promise.resolve(file(source)) },
-    printDocument: async (pdf: Promise<Uint8Array>) => {
+    printDocument: async (layOut, options) => {
+      const pdf = layOut(options).then((pages) =>
+        pages.pdf().finally(() => {
+          pages.release();
+        }),
+      );
       prints.push(pdf);
       // A host tells of a print that could not be made; here the test does.
       await pdf.catch(() => {});

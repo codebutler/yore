@@ -345,8 +345,15 @@ export class DesktopInputRouter {
 
   /** Geometry/session recovery barrier. Exact old routes are removed before
    * renderer callbacks; publication runs only after complete batch cleanup.
-   * A caller may acknowledge transport recovery only after this returns. */
+   * A caller may acknowledge transport recovery only after this returns. The
+   * keyboard focus is given back once the geometry is published. */
   recoverGeometry<T>(publishGeometry: () => T): T {
+    const { result, giveFocusBack } = this.#recover(publishGeometry);
+    giveFocusBack();
+    return result;
+  }
+
+  #recover<T>(publishGeometry: () => T): { result: T; giveFocusBack: () => void } {
     this.#assertLive();
     if (this.#isRecovering()) throw new Error("Desktop input recovery is already in progress");
     this.#stateRevision++;
@@ -378,9 +385,10 @@ export class DesktopInputRouter {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
     for (const [id, route] of hoverRoutes)
       if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
+    let giveFocusBack = () => {};
     if (snapshot)
       try {
-        this.#inputRoots().cancelSession(snapshot.roots);
+        giveFocusBack = this.#inputRoots().cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -420,18 +428,19 @@ export class DesktopInputRouter {
       this.#recovering = false;
       throw new Error("Desktop input router was disposed during recovery");
     }
+    let result: T;
     try {
-      const result = publishGeometry();
+      result = publishGeometry();
       if (this.#isDisposed() || !this.#isRecovering() || !this.#isBlocked())
         throw new Error("Desktop input router changed lifetime during geometry publication");
       this.#blocked = false;
       this.#recovering = false;
-      return result;
     } catch (error) {
       this.#blocked = true;
       this.#recovering = false;
       throw error;
     }
+    return { result, giveFocusBack };
   }
 
   dispose(): void {
@@ -479,9 +488,10 @@ export class DesktopInputRouter {
   }
 
   /** Losing the host ends physical sequences while preserving the selected
-   * window, just as moving focus to browser chrome does. */
-  blur(): void {
-    this.recoverGeometry(() => {});
+   * window, just as moving focus to browser chrome does. What it returns is
+   * for when the host has the keyboard again: what had it then has it now. */
+  blur(): () => void {
+    return this.#recover(() => {}).giveFocusBack;
   }
 
   #deactivateBackground(): void {

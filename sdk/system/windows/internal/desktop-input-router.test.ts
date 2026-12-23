@@ -158,9 +158,10 @@ class FakeInputRoots implements DesktopInputRoots {
     root.onCancel?.(pointerId);
   }
 
-  cancelSession(receipts: readonly DesktopInputRootReceipt[]): void {
+  cancelSession(receipts: readonly DesktopInputRootReceipt[]): () => void {
     this.sessionCancellations.push([...receipts]);
     this.onSessionCancel?.();
+    return () => {};
   }
 
   onRootRetiring(callback: (root: DesktopInputRootReceipt) => void): () => void {

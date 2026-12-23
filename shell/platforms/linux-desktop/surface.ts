@@ -397,6 +397,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       router.dispose();
     });
     let focused = status.focused;
+    /** The keyboard was another session's: what had it here has it again. */
+    let giveFocusBack = () => {};
     const input = createSurfaceInput({
       // What a finger does is a press, a move and a release to the programs
       // too, once the gesture is one.
@@ -444,9 +446,10 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       focus(value) {
         focused = value;
         host.renderer.textInput({ type: "focus", focused: value });
-        if (!value) {
+        if (value) giveFocusBack();
+        else {
           peer.textInput(null);
-          router.blur();
+          giveFocusBack = router.blur();
         }
       },
     });

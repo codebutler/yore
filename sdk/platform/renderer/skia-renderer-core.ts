@@ -1078,6 +1078,7 @@ interface SkiaHostInputSessionSnapshot {
   readonly presentations: readonly SkiaPointerPresentationSnapshot[];
   readonly focus: {
     readonly id: WidgetId;
+    readonly visible: boolean;
     readonly revision: number;
     readonly heldKeyOperations: readonly HeldKeyOperationReceipt[];
   } | null;
@@ -13056,7 +13057,7 @@ export class SkiaWidgetRenderer
    * A distinct operation/capture added to an existing chord lifetime is a new
    * acquisition: the captured route is canceled, then the lifetime continues
    * as the carrier for that callback-owned state. */
-  cancelHostInputSession(trees: readonly SkiaTree[]): void {
+  cancelHostInputSession(trees: readonly SkiaTree[]): () => void {
     const failures: unknown[] = [];
     const snapshots: SkiaHostInputSessionSnapshot[] = [];
     const seen = new Set<SkiaTree>();
@@ -13078,6 +13079,24 @@ export class SkiaWidgetRenderer
         failures.push(error);
       }
     this.#throwHostInputCancellationFailures(failures);
+    const lost = snapshots.flatMap(({ tree, focus }) =>
+      focus && tree.focus === null
+        ? [{ tree, id: focus.id, visible: focus.visible, revision: tree.focusRevision }]
+        : [],
+    );
+    return () => {
+      for (const { tree, id, visible, revision } of lost) {
+        const isTaken = [...this.#trees.values()].some((each) => this.#ownsFocus(each));
+        if (isTaken || !this.#current(tree) || tree.focusRevision !== revision) continue;
+        if (tree.scene.has(id)) this.#focus(tree, id, visible);
+      }
+    };
+  }
+
+  /** Whether what `tree` has focused has the keyboard, and not a widget of
+   *  another root (a window keeps its focused widget while it is not active). */
+  #ownsFocus(tree: SkiaTree): boolean {
+    return tree.focus !== null && tree.inputs.holdsFocus?.(tree.focus) !== false;
   }
 
   #snapshotHostInputSession(tree: SkiaTree): SkiaHostInputSessionSnapshot | null {
@@ -13093,10 +13112,11 @@ export class SkiaWidgetRenderer
       return presentation ? [presentation] : [];
     });
     const focus =
-      tree.focus === null
+      tree.focus === null || !this.#ownsFocus(tree)
         ? null
         : {
             id: tree.focus,
+            visible: tree.focusVisible,
             revision: tree.focusRevision,
             heldKeyOperations: tree.inputs.heldKeyOperations(tree.focus),
           };

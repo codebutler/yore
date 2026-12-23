@@ -3537,6 +3537,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         const owner = this.#inputScope?.focus.current();
         return owner?.root === this && owner.id === id && this.focusEligible(id);
       },
+      holdsFocus: (id) => {
+        const owner = this.#inputScope?.focus.current();
+        return owner?.root === this && owner.id === id;
+      },
       userInteractionEligible: (ownerId, targetWidgets) =>
         this.#userInteractionEligible(ownerId, targetWidgets),
       observeFocus: (observation) => {

@@ -583,7 +583,7 @@ export async function createSkiaDesktopEnvironment(
         seen.add(record);
         trees.push(record.tree);
       }
-      renderer.cancelHostInputSession(trees);
+      return renderer.cancelHostInputSession(trees);
     },
     onRootRetiring: (callback: (root: DesktopInputRootReceipt) => void) => {
       if (isDisposed()) throw new Error("Skia desktop environment is disposed");

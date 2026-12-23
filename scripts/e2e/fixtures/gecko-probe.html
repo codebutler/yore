@@ -155,11 +155,18 @@
     return { members: members.length, allocatedObjects: 72000, typeChanges: 144 };
   });
   probe.network = { pending: true };
-  fetch('gecko-payload.json').then(async response => {
-    assert(response.ok, 'HTTP status ' + response.status);
-    const data = await response.json();
+  // A local page runs the script beside it, and reads no file.
+  new Promise((loaded, failed) => {
+    const script = document.createElement('script');
+    script.onload = loaded;
+    script.onerror = () => failed(new Error('the script did not load'));
+    script.src = 'gecko-payload.js';
+    document.head.append(script);
+  }).then(async () => {
+    const data = window.geckoPayload;
     assert(data.marker === 'Surf café 🌊' && data.body === '0123456789'.repeat(3277), 'network payload changed');
-    probe.network = { pending:false, ok:true, characters:data.body.length, marker:data.marker };
+    const reads = await fetch('gecko-payload.js').then(() => true, () => false);
+    probe.network = { pending:false, ok:true, characters:data.body.length, marker:data.marker, reads };
   }).catch(error => { probe.network = { pending:false, ok:false, error:String(error) }; });
   function interaction(name, value) {
     probe.interactions.push({ name, value });

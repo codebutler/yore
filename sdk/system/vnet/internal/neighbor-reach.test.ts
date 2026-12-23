@@ -113,6 +113,7 @@ beforeAll(async () => {
   });
   bindFileSystem({
     folder: (name: string) => `/Home/${name}`,
+    appDataFolder: (id: string) => `/Home/Library/${id}`,
     isWritablePath: () => true,
     resolveAlias: () => Promise.resolve(null),
     stat: (path: string) => Promise.resolve({ type: "file", path, name: "diary.txt" }),

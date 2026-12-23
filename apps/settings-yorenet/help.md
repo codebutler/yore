@@ -37,6 +37,10 @@ your web site, and everywhere else this desktop identifies itself. Saving a
 new name lets connected peers pick it up right away; the shuffle button
 generates a fresh random one.
 
+Other computers show dots, colons and slashes in the name as dashes. When two
+computers want one name, the first that was seen keeps it and the other gets
+the start of its key behind it (`OLD-PC·3f2a`).
+
 ### This desktop's identity
 
 Your system identity key, created at Log On. Everything this desktop

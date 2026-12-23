@@ -136,6 +136,9 @@ export interface NativeWindowRenderer {
   /** `win`'s OS window is about to close: its accessibility, text
    *  accessibility and file drop let go of it first. */
   release(win: Window): void;
+  /** `win` leaves the screen (minimized, hidden): a mouse held in it is the
+   *  desktop's again. */
+  releasePointer(win: Window): void;
   /** Popup root `root`'s window is about to close. */
   releasePopup(root: WidgetNode): void;
   /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
@@ -980,6 +983,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.origin = origin;
     popup.dirty = true;
     popup.refused = false;
+    // The mouse is needed there: a window that holds it would keep it out.
+    if (popup.takesKeyboard) popup.base.pointerLock.release();
     popup.accessibility ??= createNativeAccessibilityTree(
       accessibleSource(
         () => (popup.tree && !popup.tree.stopped ? [popup.tree] : []),
@@ -1572,6 +1577,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       for (const popup of popupViews.values())
         if (popup.dirty && !popup.hidden && !popup.refused) return true;
       return false;
+    },
+    releasePointer: (win: Window) => {
+      views.get(win)?.pointerLock.release();
     },
     mountOverlay,
     mountPopup,

@@ -2,8 +2,6 @@
 // typecheck deliberately has no Bun or Node ambient declarations.
 // @ts-expect-error -- resolved only by the pinned Bun native runtime.
 import { Database as BunSqliteDatabase } from "bun:sqlite";
-// @ts-expect-error -- as above.
-import * as nodeFs from "node:fs";
 import type { SqliteDatabase, SqliteFileHost } from "./sqlite-host.ts";
 
 type SqliteConstructor = new (
@@ -26,11 +24,14 @@ function runtime() {
   return nativeRuntime;
 }
 
-const files = nodeFs as unknown as {
+type NodeFiles = {
   openSync(path: string, flags: string, mode: number): number;
   closeSync(file: number): void;
   chmodSync(path: string, mode: number): void;
 };
+const files = (
+  globalThis as unknown as { process: { getBuiltinModule(name: "node:fs"): NodeFiles } }
+).process.getBuiltinModule("node:fs");
 const OWNER_ONLY = 0o600;
 
 /** Keeps a database to its user: they hold keys, messages and addresses. What

@@ -98,16 +98,17 @@ What it checks:
   (`~/.local/state/yore-packages/signed.json`). An older one, or another, is refused:
   somebody with the bucket may have put it back. After a move to another Mac, or if you
   know why, the message says what to add. It is looked at once more before the upload.
-- There is one `yore-desktop` and one `yore-repository`, newer than what is served. What
-  root runs of them is the script in the sources: no hook, nothing in `/etc/pacman.d`, and
+- There is one `yore-desktop` and one `yore-repository`, newer than what is served, and
+  at most one of each engine. What root runs of them is the script of `yore-repository`: no hook, nothing in `/etc/pacman.d`, and
   no file with setuid or setgid or of another owner than root.
 - What is signed is what was shown: each package has the sha256 that the database names.
 - The keys in `yore-repository` are those of `yore.asc`, and the one that signs is known to
   the computers by now.
 
 **What others bring into it.** Pinned by hash or commit, and checked: the sources of Skia,
-SDL, Yoga, libdatachannel, Mbed TLS and our Bun with what it is made of, the crates and npm
-packages (by their lock files), and rustup. Not pinned:
+SDL, Yoga, libdatachannel, Mbed TLS and our Bun with what it is made of, those of the
+engines and the compiler of Wine's Windows files, the crates and npm packages (by their
+lock files), and rustup. Not pinned:
 
 - Arch Linux ARM's packages (compilers, FFmpeg and other libraries, the Bun that Bun is
   built with): the newest of the day, as Yore has to fit what computers have. pacman checks
@@ -129,8 +130,8 @@ with one that it knows.
 
   It refuses the first time, as what is served is signed with a key that is revoked now,
   or by a stranger, and says what to add: `--accept-served <sha256>`. Nothing of that
-  database is taken over, not even a package that it has beside ours. The new one has the
-  two packages that are built here, both of a higher version than those it names. If it names
+  database is taken over, not even a package that it has beside ours. The new one has what
+  is built here, all of a higher version than what it names. If it names
   a version that none of ours can be higher than, somebody made it so: take `yore.db` out
   of the bucket in Cloudflare, move `signed.json` away, and say `--first-release`.
 
@@ -143,9 +144,23 @@ with one that it knows.
 - **The primary key got out.** There is no way but a new repository key, installed by
   hand on every computer.
 
-## The packages for Windows programs on ARM
+## The engines
 
-`scripts/native/linux/build-wine.sh <folder>` builds `yore-wine` and `yore-wine-fex`
-(`packaging/arch/wine` and `wine-fex`). They change with Wine and FEX, not with Yore,
-so `publish.ts` does not build or publish them: that is still to be written. Only a
-stable Wine is published; while 12.0 is not out the recipe has a release candidate.
+Four packages change with what they are made of and not with Yore, and are only on
+computers whose user has let an app install them: `yore-wine` and `yore-wine-fex`
+(`packaging/arch/wine` and `wine-fex`), `yore-executor` and `yore-pumpkin`. On ARM they
+come from nowhere else. `publish.ts` reads the version in each recipe and builds and
+publishes those that are not served in it yet; the others stay in the database as they
+are. So a change to a recipe needs a higher `pkgver` or `pkgrel`, or nobody gets it.
+
+- One whose recipe names no commit yet, or a version that is no finished release (a
+  release candidate of Wine), is left out, and the command says so.
+- The first release with all of them takes some hours more, and about 12 GB more while it
+  builds: Wine alone takes an hour or more and 8 GB.
+- After `--accept-served` one that has the same version as a served one is left out until
+  its `pkgrel` is higher: what is served may be a stranger's, and a name is never used
+  twice. Computers that have it keep it. An update without it is out sooner, as Wine
+  need not be built for it.
+
+Without publishing, `scripts/native/linux/build-wine.sh <folder>` and
+`build-emulators.sh <folder> executor pumpkin` build them.

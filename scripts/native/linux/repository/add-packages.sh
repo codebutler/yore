@@ -5,14 +5,14 @@
 #   add-packages.sh <package file>...
 set -euo pipefail
 cd /packages
-# What root runs of a package is the one script in the sources: there is no
-# hook, nothing of pacman's settings, and no file that is not simply root's.
+# What root runs of the packages is the one script in the sources, which is
+# yore-repository's: there is no hook, nothing of pacman's settings, and no file that is not simply root's.
 # (awk has to have seen every line of the list, so one that fails is no pass.)
 for package in *.pkg.tar.*; do
   bsdtar --numeric-owner -tvf "$package" | awk -v package="$package" '
     !/^[-dlh]([r-][w-][x-])([r-][w-][x-])([r-][w-][x-]) +[0-9]+ +0 +0 / ||
       /libalpm|etc\/pacman\.d|\.hook( |$)/ ||
-      (package ~ /^yore-desktop/ && / \.INSTALL/) { print package ": " $0; bad = 1 }
+      (package !~ /^yore-repository-/ && / \.INSTALL/) { print package ": " $0; bad = 1 }
     END { exit bad || !NR }' >&2 || { echo "$package has what it is not to have" >&2; exit 1; }
 done
 bsdtar -xOf yore-repository-*.pkg.tar.gz .INSTALL |

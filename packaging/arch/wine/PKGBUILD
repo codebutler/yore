@@ -7,8 +7,9 @@
 # Only a stable Wine is published: with 12.0's release the version and its sum
 # change here.
 pkgname=yore-wine
-_version=12.0-rc3
-pkgver=${_version/-/}
+# As it stands here publish.ts reads it.
+pkgver=12.0rc3
+_version=${pkgver/rc/-rc}
 pkgrel=1
 pkgdesc="Runs Windows programs on an ARM computer"
 arch=(aarch64)

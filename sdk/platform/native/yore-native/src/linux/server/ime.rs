@@ -98,7 +98,6 @@ impl InputMethodHandler for State {
 }
 
 smithay::delegate_input_method_manager!(State);
-smithay::delegate_virtual_keyboard_manager!(State);
 
 #[cfg(test)]
 mod tests {

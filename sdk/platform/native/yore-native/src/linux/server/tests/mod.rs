@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd};
 
+use super::guards::DEEPEST;
 use super::handlers::MOST_NESTED;
 use super::*;
 use wire::Say::{Number, Object, Text};
@@ -541,4 +542,81 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
         })
         .collect();
     assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
+}
+
+#[test]
+fn a_keymap_smaller_than_it_is_said_to_be_is_left_out() {
+    const PAGE: i32 = 4096;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let manager = program.wire.bind("zwp_virtual_keyboard_manager_v1");
+    let keyboard = program.wire.id();
+    let create = [Object(program.seat), Object(keyboard)];
+    program.wire.say(manager, 0, &create);
+    let keymap = memory(PAGE as u64);
+    // Past the file's end there is nothing to read, and none at all is one
+    // byte less than nothing.
+    for size in [4 * PAGE, 0] {
+        let keymap = &[keymap.as_fd()];
+        program
+            .wire
+            .say_with(keyboard, 0, &[Number(1), Number(size)], keymap);
+    }
+    let (pipe, _writer) = std::io::pipe().unwrap();
+    program
+        .wire
+        .say_with(keyboard, 0, &[Number(1), Number(PAGE)], &[pipe.as_fd()]);
+    assert!(program.wire.is_answered(&mut server));
+    // A real one is taken: a key before it would end the client.
+    let seat = server.state.keyboard.clone();
+    let text = seat.with_xkb_state(&mut server.state, |context| {
+        let xkb = context.xkb().lock().unwrap();
+        unsafe { xkb.keymap() }.get_as_string(smithay::input::keyboard::xkb::KEYMAP_FORMAT_TEXT_V1)
+    });
+    let mut keymap = memory(0);
+    keymap.write_all(text.as_bytes()).unwrap();
+    keymap.write_all(&[0]).unwrap();
+    let size = Number(text.len() as i32 + 1);
+    let keymap = &[keymap.as_fd()];
+    program
+        .wire
+        .say_with(keyboard, 0, &[Number(1), size], keymap);
+    program
+        .wire
+        .say(keyboard, 1, &[Number(0), Number(30), Number(1)]);
+    assert!(program.wire.is_answered(&mut server));
+}
+
+#[test]
+fn a_window_has_so_many_layers_in_one_another() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let subcompositor = program.wire.bind("wl_subcompositor");
+    let inside = |program: &mut Program, child: u32, parent: u32| {
+        let role = program.wire.id();
+        let arguments = [Object(role), Object(child), Object(parent)];
+        program.wire.say(subcompositor, 1, &arguments);
+    };
+    // From the outside in, and two such halves put together.
+    let chain = |program: &mut Program, length: usize| {
+        let first = program.surface();
+        let mut last = first;
+        for _ in 1..length {
+            let next = program.surface();
+            inside(program, next, last);
+            last = next;
+        }
+        (first, last)
+    };
+    let (_, end) = chain(&mut program, DEEPEST / 2);
+    let (start, _) = chain(&mut program, DEEPEST / 2);
+    let (other, _) = chain(&mut program, DEEPEST / 2 + 1);
+    let role = program.wire.id();
+    let whole = [Object(role), Object(start), Object(end)];
+    program.wire.say(subcompositor, 1, &whole);
+    assert!(program.wire.is_answered(&mut server));
+    let role = program.wire.id();
+    let too_deep = [Object(role), Object(other), Object(end)];
+    program.wire.say(subcompositor, 1, &too_deep);
+    assert!(!program.wire.is_answered(&mut server));
 }

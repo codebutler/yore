@@ -320,6 +320,8 @@ pub fn layers(surface: &WlSurface, state: &mut State) -> Vec<Layer> {
     out
 }
 
+const LARGEST_CURSOR: i32 = 1024;
+
 /// A cursor surface's picture as straight RGBA, for the display's own cursor.
 pub fn cursor_pixels(surface: &WlSurface) -> Option<(i32, i32, Vec<u8>)> {
     with_states(surface, |states| {
@@ -331,6 +333,10 @@ pub fn cursor_pixels(surface: &WlSurface) -> Option<(i32, i32, Vec<u8>)> {
             let swap = matches!(data.format, Format::Argb8888 | Format::Xrgb8888);
             let opaque = matches!(data.format, Format::Xrgb8888 | Format::Xbgr8888);
             if !swap && !matches!(data.format, Format::Abgr8888 | Format::Xbgr8888) {
+                return None;
+            }
+            // No display takes a larger one, and it is copied out whole.
+            if data.width.max(data.height) > LARGEST_CURSOR {
                 return None;
             }
             let mut out = Vec::with_capacity((data.width * data.height * 4) as usize);

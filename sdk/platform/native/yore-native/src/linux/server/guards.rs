@@ -3,9 +3,18 @@
 //! here first, and only then goes on to Smithay. When Smithay is updated,
 //! what it has learned to refuse itself can go from here.
 
+use std::fs::File;
+use std::io::{self, Error, Write};
+use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::unix::fs::FileExt;
+
 use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{
     self, ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
+};
+use smithay::reexports::wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+use smithay::reexports::wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::{
+    self, ZwpVirtualKeyboardV1,
 };
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
@@ -14,7 +23,7 @@ use smithay::reexports::wayland_server::protocol::wl_compositor::WlCompositor;
 use smithay::reexports::wayland_server::protocol::wl_region::WlRegion;
 use smithay::reexports::wayland_server::protocol::wl_shm::{self, WlShm};
 use smithay::reexports::wayland_server::protocol::wl_shm_pool::{self, WlShmPool};
-use smithay::reexports::wayland_server::protocol::wl_subcompositor::WlSubcompositor;
+use smithay::reexports::wayland_server::protocol::wl_subcompositor::{self, WlSubcompositor};
 use smithay::reexports::wayland_server::protocol::wl_subsurface::{self, WlSubsurface};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{
@@ -22,10 +31,13 @@ use smithay::reexports::wayland_server::{
     delegate_global_dispatch,
 };
 use smithay::wayland::compositor::{
-    CompositorState, RegionUserData, SubsurfaceUserData, SurfaceUserData,
+    CompositorState, RegionUserData, SubsurfaceUserData, SurfaceUserData, get_children, get_parent,
 };
 use smithay::wayland::shm::{ShmBufferUserData, ShmPoolUserData, ShmState};
 use smithay::wayland::text_input::{TextInputManagerState, TextInputUserData};
+use smithay::wayland::virtual_keyboard::{
+    VirtualKeyboardManagerGlobalData, VirtualKeyboardManagerState, VirtualKeyboardUserData,
+};
 
 use super::State;
 
@@ -94,6 +106,81 @@ fn check_subsurface(
     Some(request)
 }
 
+/// How many surfaces may be inside one another: far more than any program
+/// has, and few enough for every walk of them, which calls itself for each.
+pub(super) const DEEPEST: usize = 64;
+
+/// Every surface of a tree is another call deeper there, on one stack.
+fn check_nesting(
+    subcompositor: &WlSubcompositor,
+    request: wl_subcompositor::Request,
+    (): &(),
+) -> Option<wl_subcompositor::Request> {
+    if let wl_subcompositor::Request::GetSubsurface {
+        surface, parent, ..
+    } = &request
+    {
+        let over = std::iter::successors(Some(parent.clone()), get_parent)
+            .take(DEEPEST + 1)
+            .count();
+        let mut under = 0;
+        let mut row = vec![surface.clone()];
+        while !row.is_empty() && over + under <= DEEPEST {
+            under += 1;
+            row = row.iter().flat_map(get_children).collect();
+        }
+        if over + under > DEEPEST {
+            subcompositor.post_error(
+                wl_subcompositor::Error::BadParent,
+                "too many surfaces inside one another",
+            );
+            return None;
+        }
+    }
+    Some(request)
+}
+
+/// More than any keymap is.
+const LARGEST_KEYMAP: u32 = 4 << 20;
+
+/// A keymap is read there from the client's own file for as long as it says:
+/// past the file's end that is a bus error, and the client can cut it at any
+/// time. It gets a copy; one that cannot be made is left out, as it leaves out
+/// one that makes no sense.
+fn check_keymap(
+    _: &ZwpVirtualKeyboardV1,
+    request: zwp_virtual_keyboard_v1::Request,
+    _: &VirtualKeyboardUserData<State>,
+) -> Option<zwp_virtual_keyboard_v1::Request> {
+    use zwp_virtual_keyboard_v1::Request;
+    let Request::Keymap { format, fd, size } = request else {
+        return Some(request);
+    };
+    match copy_of(&fd.into(), size) {
+        Ok(fd) => Some(Request::Keymap { format, fd, size }),
+        Err(error) => {
+            eprintln!("[wayland] a virtual keyboard's keymap was not taken: {error}");
+            None
+        }
+    }
+}
+
+fn copy_of(theirs: &File, size: u32) -> io::Result<OwnedFd> {
+    // Reading a pipe could wait without end.
+    if !theirs.metadata()?.is_file() || size == 0 || size > LARGEST_KEYMAP {
+        return Err(Error::other("it is no file of a keymap's size"));
+    }
+    let mut keymap = vec![0; size as usize];
+    theirs.read_exact_at(&mut keymap, 0)?;
+    let fd = unsafe { libc::memfd_create(c"yore-keymap".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(Error::last_os_error());
+    }
+    let mut ours = unsafe { File::from_raw_fd(fd) };
+    ours.write_all(&keymap)?;
+    Ok(ours.into())
+}
+
 /// Values of a newer protocol, or of none, are unwrapped there: what a field
 /// says of itself is a hint, so one nobody knows says nothing.
 fn check_text_input(
@@ -114,8 +201,9 @@ fn check_text_input(
     })
 }
 
-// The rest is what `delegate_shm!`, `delegate_compositor!` and
-// `delegate_text_input_manager!` write, less the objects guarded above.
+// The rest is what `delegate_shm!`, `delegate_compositor!`,
+// `delegate_text_input_manager!` and `delegate_virtual_keyboard_manager!`
+// write, less the objects guarded above.
 
 guarded!(WlShmPool, ShmPoolUserData => ShmState, check_pool);
 delegate_global_dispatch!(State: [WlShm: ()] => ShmState);
@@ -123,14 +211,18 @@ delegate_dispatch!(State: [WlShm: ()] => ShmState);
 delegate_dispatch!(State: [WlBuffer: ShmBufferUserData] => ShmState);
 
 guarded!(WlSubsurface, SubsurfaceUserData => CompositorState, check_subsurface);
+guarded!(WlSubcompositor, () => CompositorState, check_nesting);
 delegate_global_dispatch!(State: [WlCompositor: ()] => CompositorState);
 delegate_global_dispatch!(State: [WlSubcompositor: ()] => CompositorState);
 delegate_dispatch!(State: [WlCompositor: ()] => CompositorState);
 delegate_dispatch!(State: [WlSurface: SurfaceUserData] => CompositorState);
 delegate_dispatch!(State: [WlRegion: RegionUserData] => CompositorState);
 delegate_dispatch!(State: [WlCallback: ()] => CompositorState);
-delegate_dispatch!(State: [WlSubcompositor: ()] => CompositorState);
 
 guarded!(ZwpTextInputV3, TextInputUserData => TextInputManagerState, check_text_input);
 delegate_global_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
 delegate_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
+
+guarded!(ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self> => VirtualKeyboardManagerState, check_keymap);
+delegate_global_dispatch!(State: [ZwpVirtualKeyboardManagerV1: VirtualKeyboardManagerGlobalData] => VirtualKeyboardManagerState);
+delegate_dispatch!(State: [ZwpVirtualKeyboardManagerV1: ()] => VirtualKeyboardManagerState);

@@ -43,7 +43,8 @@ export interface PrintedDocument {
 
 export interface PrintDialogOptions {
   readonly host: Pick<PrintingHost, "lastChoice" | "regionPaper">;
-  readonly printers: ReadSignal<readonly Printer[]>;
+  /** Null until the printers are known. */
+  readonly printers: ReadSignal<readonly Printer[] | null>;
   /** Which way the program's pages lie. */
   readonly orientation?: PrintChoice["orientation"];
   /** Lays the document out for a paper; null when there is none to show yet
@@ -61,9 +62,10 @@ const PDF_PAPERS = papersOf(COMMON_PAPERS);
 
 /** Asks how to print; null when the user calls it off. */
 export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintChoice | null> {
-  const { host, printers, document: layOut } = options;
-  const first = printers.get().find((each) => each.isDefault) ?? printers.get()[0];
-  const picked = signal(first?.id ?? PDF);
+  const { host, document: layOut } = options;
+  const printers = computed(() => options.printers.get() ?? []);
+  const isAsking = computed(() => options.printers.get() === null);
+  const picked = signal(PDF);
   const printer = computed(() => printers.get().find((each) => each.id === picked.get()) ?? null);
   const copies = signal(1);
   /** Empty: all of them. */
@@ -92,9 +94,21 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   const failed = signal<string | null>(null);
   const at = signal(0);
   const body = new Box().flexRow().items("stretch").gap(16);
+  // The user's printer, once it is known; from then on only they change it.
+  let isPicked = false;
+  body.own(
+    effect(() => {
+      if (isPicked || isAsking.get()) return;
+      isPicked = true;
+      const first = printers.get().find((each) => each.isDefault) ?? printers.get()[0];
+      if (first) picked.set(first.id);
+    }),
+  );
   let turn = 0;
   body.own(
     effect(() => {
+      // Its paper is the printer's.
+      if (isAsking.get()) return;
       const wanted = { paper: paper.get(), orientation: orientation.get() };
       const mine = ++turn;
       layOut?.(wanted).then(
@@ -105,7 +119,9 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
           pages.set(document);
         },
         (error: unknown) => {
-          if (mine === turn) failed.set(error instanceof Error ? error.message : String(error));
+          if (mine !== turn) return;
+          pages.set(null);
+          failed.set(error instanceof Error ? error.message : String(error));
         },
       );
     }),
@@ -210,6 +226,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     )
     .bindValue(picked)
     .onChange((id) => {
+      isPicked = true;
       if (id === ADD) {
         which.value(picked.get());
         void dispatchUrl("chooser:printer");
@@ -222,6 +239,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       picked.set(id);
     });
   const says = computed(() => {
+    if (isAsking.get()) return "Asking for the printers…";
     if (picked.get() === PDF) return "A file, with the text kept as text.";
     return printer.get()?.state === "printing" ? "It prints something else first." : "Ready.";
   });
@@ -342,7 +360,8 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       // One that wants paper prints what waits once it has some.
       const isThere = picked.get() === PDF || (printer.get()?.state ?? "away") !== "away";
       dialog.setPrimaryEnabled(
-        isThere &&
+        !isAsking.get() &&
+          isThere &&
           (!ranges.get().trim() || chosen.get() !== null) &&
           (!layOut || pages.get() !== null),
       );

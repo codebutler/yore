@@ -103,6 +103,10 @@ Surf therefore visits every YoreNet site through the visitor's own gateway,
 which fetches the page over YoreNet, takes its links and signs its forms as the
 visitor. A form sent from a page of the Internet, or with no Origin, is refused.
 
+`scripts/e2e/surf-local-pages-probe.mjs BASE OUT_DIR` checks both kinds of page in
+one browser with the shipped disc: what a local page shows and is refused, links,
+forms at a local address and at a YoreNet one, saves, and a PDF.
+
 ## HTTP addresses and the socket bridge
 
 The HTTP proxy is implemented by `sdk/system/web/internal/proxy.ts`. Full

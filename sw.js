@@ -248,6 +248,7 @@ async function mediaServe(sha) {
 function asMedia(res) {
   const headers = new Headers(res.headers);
   headers.set("Content-Security-Policy", "sandbox");
+  headers.set("X-Content-Type-Options", "nosniff");
   return new Response(res.body, { status: res.status, headers });
 }
 

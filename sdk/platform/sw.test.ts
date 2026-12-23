@@ -315,6 +315,7 @@ for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + 
   const res = await dispatchFetch(new Request("https://yore.computer/" + path)).promise;
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Security-Policy"), "sandbox");
+  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(await res.text(), "<p>page</p>");
 }
 `);

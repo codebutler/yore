@@ -37,8 +37,9 @@ export async function isKnown(peerId: string | typeof SELF): Promise<boolean> {
 
 /** What the room needs of the filesystem. */
 interface StrangerFiles {
-  /** Whether the file with this id is still here. */
-  has(id: string): Promise<boolean>;
+  /** Where the file with this id is now; null when it is gone. `path` is where
+   *  it was: some disks do not find a file by its id alone. */
+  find(id: string, path: string): Promise<string | null>;
   /** The list as it was last saved, or null. */
   read(): Promise<string | null>;
   save(list: string): Promise<unknown>;
@@ -46,8 +47,8 @@ interface StrangerFiles {
 
 /** Room taken for one file. */
 export interface Share {
-  /** The file is `id` now, so long; it counts until it is gone. */
-  kept(id: string, bytes: number): Promise<void>;
+  /** The file at `path` is `id` now, so long; it counts until it is gone. */
+  kept(id: string, path: string, bytes: number): Promise<void>;
   /** Gives back what was taken and not kept. */
   free(): void;
 }
@@ -55,8 +56,8 @@ export interface Share {
 export class StrangerRoom {
   readonly #files: StrangerFiles;
   readonly #now: () => number;
-  /** What each file counts for, by id. */
-  readonly #kept = new Map<string, number>();
+  /** What each file counts for, by id, and where it was last. */
+  readonly #kept = new Map<string, { size: number; path: string }>();
   /** Taken for files that are on their way. */
   #held = 0;
   #loaded: Promise<void> | null = null;
@@ -84,8 +85,8 @@ export class StrangerRoom {
     };
     return {
       free,
-      kept: (id, size) => {
-        this.#kept.set(id, Math.max(size, LEAST));
+      kept: (id, path, size) => {
+        this.#kept.set(id, { size: Math.max(size, LEAST), path });
         free();
         return this.#save();
       },
@@ -103,7 +104,7 @@ export class StrangerRoom {
 
   #fits(bytes: number): boolean {
     let used = this.#held + bytes;
-    for (const size of this.#kept.values()) used += size;
+    for (const { size } of this.#kept.values()) used += size;
     return used <= STRANGERS_BYTES;
   }
 
@@ -115,19 +116,24 @@ export class StrangerRoom {
   }
 
   async #read(): Promise<void> {
-    const list = JSON.parse((await this.#files.read()) ?? "[]") as [string, number][];
-    for (const [id, size] of list) this.#kept.set(id, size);
+    const list = JSON.parse((await this.#files.read()) ?? "[]") as [string, number, string][];
+    for (const [id, size, path] of list) this.#kept.set(id, { size, path });
   }
 
-  /** Forgets the files that are gone. */
+  /** Forgets the files that are gone, and notes where the others are. */
   #recount(): Promise<void> {
     if (this.#counting) return this.#counting;
     if (this.#now() - this.#counted < RECOUNT_MS) return Promise.resolve();
     const count = async () => {
-      let isLess = false;
-      for (const id of this.#kept.keys())
-        if (!(await this.#files.has(id))) isLess = this.#kept.delete(id) || isLess;
-      if (isLess) await this.#save();
+      let isNew = false;
+      for (const [id, file] of [...this.#kept]) {
+        const path = await this.#files.find(id, file.path);
+        if (path === file.path) continue;
+        isNew = true;
+        if (path === null) this.#kept.delete(id);
+        else this.#kept.set(id, { ...file, path });
+      }
+      if (isNew) await this.#save();
     };
     return (this.#counting = count().finally(() => {
       this.#counting = null;
@@ -137,7 +143,11 @@ export class StrangerRoom {
 
   #save(): Promise<void> {
     const saved = this.#saved
-      .then(() => this.#files.save(JSON.stringify([...this.#kept])))
+      .then(() =>
+        this.#files.save(
+          JSON.stringify([...this.#kept].map(([id, { size, path }]) => [id, size, path])),
+        ),
+      )
       .then(
         () => {},
         // It is counted here all the same, and saved with the next one.

@@ -422,7 +422,7 @@ export class Arrivals {
     const id = (await files.stat(whole))?.id;
     if (!parentId || !id) throw fault("ENOENT");
     await may();
-    await claim.share?.kept(id, size);
+    await claim.share?.kept(id, target, size);
     await this.#takeAway(kept, target, placeholder);
     try {
       // Never over a file that came to be there meanwhile.

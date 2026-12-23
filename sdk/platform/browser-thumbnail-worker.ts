@@ -1,6 +1,7 @@
 // The browser thumbnail engine's worker: decodes and draws every thumbnail
 // off the page's thread (browser-thumbnails.ts is its client). Each request
-// is `{ id, size, source }`; the answer `{ id, pixels }` (transferred) or
+// is `{ id, size, source }`, answered with `{ id, started }` as it begins (the
+// client counts its time from there), then `{ id, pixels }` (transferred) or
 // `{ id, pixels: null }` when the content does not decode, `{ id, error }`
 // when drawing failed.
 
@@ -131,6 +132,7 @@ async function render(source: WorkerThumbnailSource, size: number): Promise<Canv
 
 self.onmessage = async ({ data }: MessageEvent<ThumbnailWorkerRequest>) => {
   const { id, size, source } = data;
+  self.postMessage({ id, started: true });
   try {
     const pixels = await render(source, size);
     if (pixels) self.postMessage({ id, pixels }, { transfer: [pixels.data.buffer] });

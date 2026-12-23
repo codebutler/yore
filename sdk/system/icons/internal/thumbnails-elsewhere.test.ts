@@ -1,13 +1,18 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { bindThumbnailEngine, type ThumbnailSource } from "../../../platform/thumbnails.ts";
+import {
+  bindThumbnailEngine,
+  DrawingOverrun,
+  type ThumbnailSource,
+} from "../../../platform/thumbnails.ts";
 import { bindFileSystem, type FileSystemHost } from "../../files/internal/files-binding.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
-import { thumbnailGlyph } from "./thumbnails.ts";
+import { thumbnailForNeighbor, thumbnailGlyph } from "./thumbnails.ts";
 
 /** What the file system answers for a path; undefined: it makes none. */
 let makes: (path: string, ask: ThumbnailAsk) => Promise<Blob | null | undefined>;
 let read: string[] = [];
 let drawn: ThumbnailSource[] = [];
+let fails: Error | null = null;
 
 function png(width: number, height: number): Blob {
   const bytes = new Uint8Array(33);
@@ -32,6 +37,7 @@ const undo = [
   bindThumbnailEngine({
     render(source, px) {
       drawn.push(source);
+      if (fails) return Promise.reject(fails);
       return Promise.resolve({ width: px, height: px, data: new Uint8ClampedArray(px * px * 4) });
     },
   }),
@@ -42,6 +48,7 @@ afterAll(() => {
 beforeEach(() => {
   read = [];
   drawn = [];
+  fails = null;
   content = png(10, 10);
   makes = () => Promise.resolve(undefined);
 });
@@ -132,4 +139,33 @@ test("files here nobody waits for any more are passed over, and the rest still d
   expect(await Promise.all(dropped)).toEqual([null, null, null]);
   for (const one of [...busy, last]) expect(await one).not.toBeNull();
   expect(read).toHaveLength(3);
+});
+
+test("a drawing that took too long is not tried again until the file changes", async () => {
+  const one = file();
+  fails = new DrawingOverrun();
+  expect(await thumbnailGlyph(one, 24)).toBeNull();
+  // Nor at another size, nor for a neighbor.
+  expect(await thumbnailGlyph(one, 48)).toBeNull();
+  expect(await thumbnailForNeighbor({ ...one, size: undefined }, 64)).toBeNull();
+  expect(drawn).toHaveLength(1);
+  fails = null;
+  expect(await thumbnailGlyph({ ...one, modifiedAt: 2 }, 24)).not.toBeNull();
+});
+
+test("a neighbor that is busy is asked again the next time", async () => {
+  const one = file();
+  makes = () => Promise.reject(Object.assign(new Error("busy"), { code: "EBUSY" }));
+  expect(await thumbnailGlyph(one, 24).catch(() => null)).toBeNull();
+  makes = () => Promise.resolve(png(8, 8));
+  expect(await thumbnailGlyph(one, 24)).not.toBeNull();
+  expect(read).toEqual([]);
+});
+
+test("a drawing that failed otherwise is tried again", async () => {
+  const one = file();
+  fails = new Error("the worker went away");
+  expect(await thumbnailGlyph(one, 24).catch(() => null)).toBeNull();
+  fails = null;
+  expect(await thumbnailGlyph(one, 24)).not.toBeNull();
 });

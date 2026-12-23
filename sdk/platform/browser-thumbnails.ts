@@ -1,5 +1,6 @@
 // The browser host's thumbnail engine (thumbnails.ts): one module worker,
-// spawned on first use, decodes and draws every thumbnail. A movie's frame
+// spawned on first use, decodes and draws every thumbnail, and is ended when
+// one takes too long. A movie's frame
 // is the one step that needs the page: only a media element decodes a
 // movie, so it is grabbed here — the decode is the browser's own, off our
 // thread — and handed to the worker as a scaled bitmap.
@@ -8,86 +9,123 @@ import { createModuleWorker } from "./make-worker.ts";
 import { MOVIE_HEAD_BYTES, movieContainer } from "./movie-container.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { MAX_PICTURE_PIXELS } from "./renderer/picture-limit.ts";
-import type { ThumbnailEngine, ThumbnailSource } from "./thumbnails.ts";
+import {
+  DRAWING_LIMIT_MS,
+  DrawingOverrun,
+  type ThumbnailEngine,
+  type ThumbnailSource,
+} from "./thumbnails.ts";
 import type { ThumbnailWorkerRequest, WorkerThumbnailSource } from "./browser-thumbnail-worker.ts";
 
-type Reply = { id: number; pixels?: CanvasPixels | null; error?: string };
+type Reply = { id: number; started?: true; pixels?: CanvasPixels | null; error?: string };
+
+/** One drawing. They go to the worker one at a time, so that the one that
+ *  takes too long is known, and ending the worker ends no other. */
+interface Drawing {
+  readonly request: ThumbnailWorkerRequest;
+  readonly transfer: Transferable[];
+  readonly resolve: (pixels: CanvasPixels | null) => void;
+  readonly reject: (error: Error) => void;
+}
 
 let worker: Worker | null = null;
 let nextId = 1;
-const pending = new Map<
-  number,
-  { resolve: (pixels: CanvasPixels | null) => void; reject: (error: Error) => void }
->();
+const waiting: Drawing[] = [];
+let drawing: Drawing | null = null;
+let limit: ReturnType<typeof setTimeout> | undefined;
 
-function failAll(error: Error): void {
-  for (const job of pending.values()) job.reject(error);
-  pending.clear();
+/** The drawing at hand is over; the next one starts. */
+function finish(settle: (one: Drawing) => void): void {
+  const one = drawing;
+  clearTimeout(limit);
+  drawing = null;
+  if (one) settle(one);
+  next();
+}
+
+/** Ends the worker, which fails the drawing at hand; the next one starts a
+ *  fresh worker. */
+function end(error: Error): void {
   worker?.terminate();
-  worker = null; // the next request spawns a fresh one
+  worker = null;
+  finish((one) => {
+    one.reject(error);
+  });
+}
+
+function next(): void {
+  const one = drawing ? undefined : waiting.shift();
+  if (!one) return;
+  drawing = one;
+  try {
+    thumbnailWorker().postMessage(one.request, one.transfer);
+  } catch (error) {
+    finish(() => {
+      one.reject(error instanceof Error ? error : new Error(String(error)));
+    });
+  }
 }
 
 function thumbnailWorker(): Worker {
   if (worker) return worker;
   const spawned = createModuleWorker(new URL("./browser-thumbnail-worker.ts", import.meta.url));
   spawned.onmessage = ({ data }: MessageEvent<Reply>) => {
-    const job = pending.get(data.id);
-    if (!job) return;
-    pending.delete(data.id);
-    if (data.error) job.reject(new Error(data.error));
-    else job.resolve(data.pixels ?? null);
+    if (data.id !== drawing?.request.id) return;
+    if (data.started) {
+      limit = setTimeout(() => {
+        end(new DrawingOverrun());
+      }, DRAWING_LIMIT_MS);
+      return;
+    }
+    finish((one) => {
+      if (data.error) one.reject(new Error(data.error));
+      else one.resolve(data.pixels ?? null);
+    });
   };
   spawned.onerror = (event) => {
-    failAll(new Error(event.message || "Thumbnail worker failed"));
+    if (worker === spawned) end(new Error(event.message || "Thumbnail worker failed"));
   };
   spawned.onmessageerror = () => {
-    failAll(new Error("Thumbnail worker sent an unreadable reply"));
+    if (worker === spawned) end(new Error("Thumbnail worker sent an unreadable reply"));
   };
   return (worker = spawned);
 }
 
 function post(source: WorkerThumbnailSource, size: number): Promise<CanvasPixels | null> {
   return new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    const request: ThumbnailWorkerRequest = { id, size, source };
     const transfer: Transferable[] =
       source.kind === "video"
         ? [source.frame]
         : source.kind === "page"
           ? [source.pixels.data.buffer]
           : [];
-    try {
-      thumbnailWorker().postMessage(request, transfer);
-    } catch (error) {
-      pending.delete(id);
-      reject(error instanceof Error ? error : new Error(String(error)));
-    }
+    waiting.push({ request: { id: nextId++, size, source }, transfer, resolve, reject });
+    next();
   });
 }
 
-const VIDEO_TIMEOUT_MS = 15_000;
-
-function once(target: HTMLVideoElement, event: string): Promise<void> {
+function once(target: HTMLVideoElement, event: string, overrun: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      done(new Error(`Movie did not report ${event}`));
-    }, VIDEO_TIMEOUT_MS);
     const ok = () => {
       done(null);
     };
     const fail = () => {
       done(new Error(`Movie did not decode${target.error ? `: ${target.error.message}` : ""}`));
     };
+    const late = () => {
+      done(new DrawingOverrun());
+    };
     function done(error: Error | null) {
-      clearTimeout(timer);
       target.removeEventListener(event, ok);
       target.removeEventListener("error", fail);
+      overrun.removeEventListener("abort", late);
       if (error) reject(error);
       else resolve();
     }
     target.addEventListener(event, ok);
     target.addEventListener("error", fail);
+    overrun.addEventListener("abort", late);
+    if (overrun.aborted) late();
   });
 }
 
@@ -103,18 +141,20 @@ async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null
   video.muted = true;
   video.playsInline = true;
   video.preload = "auto";
+  const overrun = AbortSignal.timeout(DRAWING_LIMIT_MS);
   try {
     video.src = url;
-    await once(video, "loadeddata");
+    await once(video, "loadeddata", overrun);
     const duration = video.duration;
     const at = Number.isFinite(duration) ? Math.min(duration * 0.1, 2) : 0;
     if (at > 0) {
       video.currentTime = at;
-      await once(video, "seeked");
+      await once(video, "seeked", overrun);
     }
     // `seeked` can fire before the frame there is decoded ("the image
     // source is not usable"): wait until the element holds one.
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) await once(video, "canplay");
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+      await once(video, "canplay", overrun);
     if (!video.videoWidth || !video.videoHeight) return null; // audio only
     if (video.videoWidth * video.videoHeight > MAX_PICTURE_PIXELS) return null;
     const scale = Math.min(1, (size * 2) / Math.max(video.videoWidth, video.videoHeight));

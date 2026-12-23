@@ -14,15 +14,17 @@
 // in a worker on the browser host); this module only reads the file and
 // picks the source. Results are cached by file, version and device size,
 // at most two are made at once, and a request whose every asker went away
-// (a tile disposed, a folder left) before it started is dropped.
+// (a tile disposed, a folder left) before it started is dropped. One that
+// takes too long is ended by the engine, and its file has none until it
+// changes.
 //
 // `localStorage["yore.files.thumbnailDebug"]="1"` traces each request
 // (`[thumbnails]`).
 
 import { imageSize } from "../../../platform/drawing/image-size.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
-import { pdfEngine } from "../../../platform/pdf.ts";
 import {
+  DrawingOverrun,
   hasThumbnailEngine,
   thumbnailEngine,
   type ThumbnailSource,
@@ -35,6 +37,7 @@ import { readBlob, resolveAlias } from "../../files.ts";
 import { fileThumbnail, mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
+import { pdfCover } from "./pdf-cover.ts";
 
 /** What this module reads of a file entry. */
 export interface ThumbnailEntry {
@@ -101,17 +104,8 @@ async function imageSource(size: number, path: string): Promise<ThumbnailSource 
 async function pdfPage(path: string, px: number): Promise<ThumbnailSource | null> {
   const blob = await readBlob(path);
   if (blob.size > MAX_PDF_BYTES) return null;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const engine = pdfEngine();
-  const doc = await engine.open(bytes, { password: () => Promise.resolve(null) });
-  try {
-    const first = doc.pageSizes[0];
-    if (!first) return null;
-    const scale = px / Math.max(first.width, first.height, 1);
-    return { kind: "page", pixels: await engine.rasterize(doc.id, 0, scale) };
-  } finally {
-    doc.close();
-  }
+  const pixels = await pdfCover(new Uint8Array(await blob.arrayBuffer()), px);
+  return pixels && { kind: "page", pixels };
 }
 
 async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSource | null> {
@@ -275,15 +269,40 @@ async function unpacksSmall(bytes: Blob, unsure: boolean): Promise<boolean> {
   return size ? size.width * size.height <= MAX_PICTURE_PIXELS : unsure;
 }
 
-async function draw(
-  entry: ThumbnailEntry,
-  px: number,
-  unsure: boolean,
+/** A file as it was at one time, whatever the size it is drawn at. */
+const versionOf = (file: ThumbnailEntry) =>
+  `${file.id ?? file.path ?? ""}|${String(file.modifiedAt ?? "")}|${String(file.size ?? "")}`;
+
+/** Files whose drawing had to be ended: they have none until they change. */
+const overran = new Set<string>();
+
+async function unlessItOverran(
+  file: ThumbnailEntry,
+  work: () => Promise<CanvasPixels | null>,
 ): Promise<CanvasPixels | null> {
-  const source = await sourceFor(entry, px);
-  if (!source) return null;
-  if (source.kind === "image" && !(await unpacksSmall(source.bytes, unsure))) return null;
-  return thumbnailEngine().render(source, px);
+  const version = versionOf(file);
+  if (overran.has(version)) return null;
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof DrawingOverrun)) throw error;
+    log("took too long", version);
+    overran.add(version);
+    for (const oldest of overran) {
+      if (overran.size <= CACHE_LIMIT) break;
+      overran.delete(oldest);
+    }
+    return null;
+  }
+}
+
+function draw(entry: ThumbnailEntry, px: number, unsure: boolean): Promise<CanvasPixels | null> {
+  return unlessItOverran(entry, async () => {
+    const source = await sourceFor(entry, px);
+    if (!source) return null;
+    if (source.kind === "image" && !(await unpacksSmall(source.bytes, unsure))) return null;
+    return thumbnailEngine().render(source, px);
+  });
 }
 
 /** The thumbnail of `entry` drawn for a `size`-pixel glyph box, or null
@@ -315,7 +334,7 @@ export async function thumbnailGlyph(
   }
   if (!target?.path || !mayHaveThumbnail(target.type) || signal?.aborted) return null;
   const file = { ...target, path: target.path };
-  const key = `${file.id ?? file.path}|${String(file.modifiedAt ?? "")}|${String(file.size ?? "")}|${String(px)}`;
+  const key = `${versionOf(file)}|${String(px)}`;
   return request(
     key,
     async (askers) => {
@@ -324,7 +343,9 @@ export async function thumbnailGlyph(
       const pixels = await inTurn(async () => {
         askers.started();
         return made
-          ? thumbnailEngine().render({ kind: "image", bytes: made, finished: true }, px)
+          ? unlessItOverran(file, () =>
+              thumbnailEngine().render({ kind: "image", bytes: made, finished: true }, px),
+            )
           : draw(file, px, true);
       });
       return pixels ? { pixels } : null;

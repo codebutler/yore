@@ -33,9 +33,21 @@ export type ThumbnailSource =
   /** A text document's opening lines, shown greeked on paper. */
   | { readonly kind: "text"; readonly lines: readonly string[] };
 
+/** How long one drawing may take. A file can be made to take for ever. */
+export const DRAWING_LIMIT_MS = 15_000;
+
+/** A drawing was ended because it took too long. It would again. */
+export class DrawingOverrun extends Error {
+  constructor() {
+    super("The drawing took too long and was ended");
+    this.name = "DrawingOverrun";
+  }
+}
+
 export interface ThumbnailEngine {
   /** The thumbnail of `source` in a `size`×`size` device-pixel square, or
-   *  null when the content cannot be decoded. */
+   *  null when the content cannot be decoded. One that takes longer than
+   *  DRAWING_LIMIT_MS is ended, and fails with a DrawingOverrun. */
   render(source: ThumbnailSource, size: number): Promise<CanvasPixels | null>;
 }
 

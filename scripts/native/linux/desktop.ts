@@ -134,6 +134,7 @@ import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-ser
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
+import { createKeyMonitor } from "../../../shell/platforms/linux-desktop/key-monitor.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
 import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
 import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
@@ -151,6 +152,7 @@ import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import { screenReaderOn } from "../../../sdk/system/screen-reader.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { closeAllTaskbarOverlays } from "../../../shell/taskbar/overlay-coordinator.ts";
 import { dismissTooltip } from "../../../sdk/gui/internal/tooltips.ts";
@@ -217,7 +219,7 @@ export interface LinuxDesktopOptions {
 
 /** Tells the user's services which display is theirs (a portal, a program the
  *  bus starts), and that the graphical session has begun. */
-function announceSession(display: string, x11: string | null): void {
+async function announceSession(display: string, x11: string | null): Promise<void> {
   const environment = {
     ...process.env,
     WAYLAND_DISPLAY: display,
@@ -232,9 +234,8 @@ function announceSession(display: string, x11: string | null): void {
         done();
       });
     });
-  void run("dbus-update-activation-environment", ["--systemd", ...names]).then(() =>
-    run("systemctl", ["--user", "start", "yore-session.target"]),
-  );
+  await run("dbus-update-activation-environment", ["--systemd", ...names]);
+  await run("systemctl", ["--user", "start", "yore-session.target"]);
 }
 
 /** Lays the screens out as the user chose, now and when they choose again
@@ -441,6 +442,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
+    /** The user's services have been told of it. */
+    let announced = Promise.resolve();
     let surfaces: ClientSurfaces | null = null;
     const running = () => {
       if (!server) throw new Error("The Wayland server is not running");
@@ -480,7 +483,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         console.log(
           `[linux-desktop] WAYLAND_DISPLAY=${server.socket}${server.x11 ? ` DISPLAY=${server.x11}` : ""}`,
         );
-        if (options.display) announceSession(server.socket, server.x11);
+        if (options.display) announced = announceSession(server.socket, server.x11);
         const made = createClientSurfaces({
           native,
           window,
@@ -621,8 +624,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               clients?.displayChanged();
             }),
           );
+          const keyboard = openLinuxKeyboard(options.library);
           const keyboards = followKeyboard({
-            keyboard: openLinuxKeyboard(options.library),
+            keyboard,
             own: ownKeyboard(process.env),
             names: listLayouts(),
           });
@@ -635,6 +639,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             ),
           );
           const typing = () => surface.desktop.renderer.editingTarget() !== null;
+          const keyMonitor = options.display
+            ? createKeyMonitor({
+                isOn: screenReaderOn,
+                isSecret: () =>
+                  lock.locked() ||
+                  surface.desktop.renderer.editingTarget()?.textEntry.secure === true,
+                give: (symbols) => {
+                  keyboard.giveReader(symbols);
+                },
+              })
+            : null;
           const observed = observeInput({
             background: (x, y) => skiaDesktopBackgroundAt(surface.desktop, x, y),
             inText: typing,
@@ -936,6 +951,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               : {}),
             lock,
             observed,
+            ...(keyMonitor ? { readerKeys: keyMonitor } : {}),
             power(locked) {
               if (!hasPowerKey()) return;
               // Nobody can be asked over a locked screen: it sleeps, or a
@@ -1089,6 +1105,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             cache: folders.cache,
             dataFolder: folders.data,
+            reader: keyMonitor && {
+              keys: keyMonitor,
+              ready: announced,
+              failed(why) {
+                const text =
+                  why === "missing"
+                    ? "Orca, the screen reader, is not installed on this computer."
+                    : `Orca did not start: ${why.error}`;
+                notify(text, { title: "Screen Reader" });
+              },
+            },
             keyring: {
               runtime,
               atLogin: firstOfLogin,

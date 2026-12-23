@@ -24,6 +24,7 @@ import type {
   WebSize,
 } from "../../platform/native/linux/webkit/engine.ts";
 import { createGeckoImeBridge } from "../gecko/internal/ime-input.ts";
+import type { Patience, WebReply } from "./questions.ts";
 
 /** What a host has for pages to be shown with. */
 export interface WebHost {
@@ -39,6 +40,8 @@ export interface PageCanvas {
    *  what is not about showing it; `asks`: the user answers its questions
    *  (else each is refused). */
   open(page: WebPage, options: { readonly asks: boolean; heard(event: WebPageEvent): void }): void;
+  /** The user sent the page somewhere: its questions are heard again. */
+  sent(): void;
   /** The page is looked at, or no more. */
   show(shown: boolean): void;
   dispose(): void;
@@ -124,6 +127,9 @@ export function pageCanvas(host: WebHost, canvas: Canvas, owner: () => Window | 
   let over = new AbortController();
   let visible = true;
   let focused = false;
+  /** Where the page is. */
+  let address = "";
+  let patience: Patience | null = null;
   const announce = host.claim(
     () => page?.picture() ?? null,
     () => {
@@ -142,12 +148,22 @@ export function pageCanvas(host: WebHost, canvas: Canvas, owner: () => Window | 
     asks: boolean,
     signal: AbortSignal,
   ): Promise<void> {
-    const no = about.type === "menu" ? -1 : false;
+    // One nobody asks the user about does not hold them where they are.
+    const no = about.type === "menu" ? -1 : about.type === "leave";
     try {
-      const { answerQuestion } = await import("./questions.ts");
-      const [yes, ...values] = asks
-        ? await answerQuestion(about, { canvas, owner: owner(), signal })
-        : [no];
+      const questions = await import("./questions.ts");
+      const by = { canvas, owner: owner(), signal, address };
+      const answer = () => questions.answerQuestion(about, by);
+      let reply: WebReply | null = null;
+      if (asks) {
+        // These come of what the user just did.
+        const users = about.type === "menu" || about.type === "files";
+        patience ??= questions.createPatience();
+        reply = users
+          ? await answer()
+          : await patience.ask(address, answer, () => questions.mayGoOn(by));
+      }
+      const [yes, ...values] = reply ?? [no];
       from.answer(question, yes, ...values);
     } catch (error) {
       console.error("[webkit] a page's question was not asked:", error);
@@ -169,6 +185,9 @@ export function pageCanvas(host: WebHost, canvas: Canvas, owner: () => Window | 
       switch (event.type) {
         case "picture":
           announce();
+          break;
+        case "location":
+          ({ address } = event);
           break;
         case "cursor":
           canvas.cursor(CURSORS[event.name] ?? "default");
@@ -330,6 +349,9 @@ export function pageCanvas(host: WebHost, canvas: Canvas, owner: () => Window | 
 
   return {
     open,
+    sent() {
+      patience?.reset();
+    },
     show(shown) {
       visible = shown;
       page?.show(shown);

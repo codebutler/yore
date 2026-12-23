@@ -280,6 +280,7 @@ export async function startWebSession(
   shown.open(page, { asks: true, heard });
   const go = (to: EngineSurfaceLoad) => {
     changes.sent();
+    shown.sent();
     page.load(engineAddress(to.url, to.pubkey));
   };
   if (!taken) go(load);
@@ -288,12 +289,15 @@ export async function startWebSession(
     ownsStatus: true,
     load: go,
     reload: () => {
+      shown.sent();
       page.reload();
     },
     back: () => {
+      shown.sent();
       page.back();
     },
     forward: () => {
+      shown.sent();
       page.forward();
     },
     evaluate: (js) => page.evaluate(js),

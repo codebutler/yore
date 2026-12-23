@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { failurePage } from "./failure-page.ts";
-import { savedName } from "./questions.ts";
+import { createPatience, savedName } from "./questions.ts";
 import { locationChanges, outsideAddress } from "./session.ts";
 
 test("a page's addresses: sent there, a link, one put in its place, and back", () => {
@@ -40,4 +40,47 @@ test("what the user is asked to open is what opens", () => {
   expect(outsideAddress("mailto:a@b.test#link=text%3Anote")).toBeNull();
   expect(outsideAddress("mailto:a@b.test#LINK=text%3Anote")).toBeNull();
   expect(outsideAddress("no address")).toBeNull();
+});
+
+test("a page that asks without end is stopped, and only that site", async () => {
+  let time = 0;
+  let goOn = true;
+  const patience = createPatience(() => time);
+  const asked: string[] = [];
+  const offers: string[] = [];
+  const ask = (address: string) =>
+    patience.ask(
+      address,
+      () => {
+        asked.push(address);
+        return Promise.resolve("yes");
+      },
+      () => {
+        offers.push(address);
+        return Promise.resolve(goOn);
+      },
+    );
+  const noisy = "https://noisy.test/a";
+  for (let i = 0; i < 3; i++) expect(await ask(noisy)).toBe("yes");
+  expect(offers).toEqual([]);
+  expect(await ask(noisy)).toBe("yes");
+  expect(offers).toEqual([noisy]);
+  await ask(noisy);
+  await ask(noisy);
+  goOn = false;
+  expect(await ask(noisy)).toBeNull();
+  time += 60_000;
+  // Another page of the site is the same site.
+  expect(await ask("https://noisy.test/b")).toBeNull();
+  expect(asked).toHaveLength(6);
+  expect(await ask("https://quiet.test/")).toBe("yes");
+  patience.reset();
+  expect(await ask(noisy)).toBe("yes");
+  // Questions far apart are never in a row.
+  offers.length = 0;
+  for (let i = 0; i < 9; i++) {
+    time += 10_000;
+    expect(await ask(noisy)).toBe("yes");
+  }
+  expect(offers).toEqual([]);
 });

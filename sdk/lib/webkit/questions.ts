@@ -8,12 +8,14 @@ import {
   alertDialog,
   confirmDialog,
   customDialog,
+  messageDialog,
   openFileDialog,
   openFilesDialog,
   promptDialog,
   saveFileDialog,
 } from "../../system/dialog.ts";
 import { stat } from "../../system/files.ts";
+import { placeOf } from "./addresses.ts";
 
 /** Yes or no (a menu: the item's number, -1 for none), and what goes with it. */
 export type WebReply = readonly [boolean | number, ...string[]];
@@ -22,6 +24,8 @@ export interface AskedBy {
   readonly canvas: Canvas;
   readonly owner: Window | null;
   readonly signal: AbortSignal;
+  /** The address of the page that asks. */
+  readonly address: string;
 }
 
 /** A name a file can have, out of what a server suggested. */
@@ -149,17 +153,88 @@ async function save(
   return [true, path];
 }
 
+/** How a page's site is named to the user. */
+function siteName(address: string): string {
+  const place = placeOf(address);
+  if (place.kind === "yore") return place.hostname;
+  return place.kind === "http" ? new URL(place.url).host : "This page";
+}
+
+/** Asked this many times in a row, the user may stop a site's questions. */
+const PATIENCE = 3;
+/** A question this long after the last answer is not in a row with it. */
+const PAUSE_MS = 5000;
+
+/** Keeps a page from asking without end: after a few in a row the user says
+ *  whether to go on, and "no" holds for that site until `reset`. */
+export function createPatience(now: () => number = Date.now) {
+  const sites = new Map<string, { asked: number; answered: number; stopped: boolean }>();
+  const siteAt = (address: string) => {
+    const place = placeOf(address);
+    return place.kind === "yore"
+      ? place.pubkey
+      : place.kind === "http"
+        ? new URL(place.url).origin
+        : place.kind;
+  };
+  return {
+    /** Runs `ask` unless the site was stopped, or is now (`goOn` answers). */
+    async ask<T>(
+      address: string,
+      ask: () => Promise<T>,
+      goOn: () => Promise<boolean>,
+    ): Promise<T | null> {
+      const key = siteAt(address);
+      const site = sites.get(key) ?? { asked: 0, answered: 0, stopped: false };
+      sites.set(key, site);
+      if (site.stopped) return null;
+      if (now() - site.answered > PAUSE_MS) site.asked = 0;
+      if (site.asked >= PATIENCE) {
+        site.stopped = !(await goOn());
+        if (site.stopped) return null;
+        site.asked = 0;
+      }
+      site.asked++;
+      try {
+        return await ask();
+      } finally {
+        site.answered = now();
+      }
+    },
+    /** The user went somewhere: every site may ask again. */
+    reset(): void {
+      sites.clear();
+    },
+  };
+}
+export type Patience = ReturnType<typeof createPatience>;
+
+/** Whether the user lets a page that asks again and again go on. */
+export async function mayGoOn({ owner: parent, signal, address }: AskedBy): Promise<boolean> {
+  const go = "Keep Asking";
+  const answer = await messageDialog(`${siteName(address)} asks one thing after another.`, {
+    title: "Let This Page Ask?",
+    buttons: ["Stop It", go],
+    parent,
+    signal,
+  });
+  return answer === go;
+}
+
 /** Asks the user, and resolves with the answer; "no" when `signal` aborts. */
 export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<WebReply> {
   const { owner: parent, signal } = by;
+  // What a page says is never taken for Yore's own words. (A sheet shows no
+  // title.)
+  const says = (message: string) => `${siteName(by.address)} says:\n\n${message}`;
   switch (about.type) {
     case "alert":
-      await alertDialog(about.message, { parent, signal });
+      await alertDialog(says(about.message), { parent, signal });
       return [true];
     case "confirm":
-      return [await confirmDialog(about.message, { parent, signal })];
+      return [await confirmDialog(says(about.message), { parent, signal })];
     case "prompt": {
-      const value = await promptDialog(about.message, {
+      const value = await promptDialog(says(about.message), {
         defaultValue: about.text,
         trim: false,
         parent,

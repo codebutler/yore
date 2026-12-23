@@ -1078,7 +1078,7 @@ await check("address-book resize", async () => {
       dialogs: [...document.querySelectorAll(".yore-dialog")].map((d) => d.getAttribute("label")),
     });
   }
-  const before = evaluate(resizeState, gx, gy);
+  const before = z.string().parse(evaluate(resizeState, gx, gy));
   ab("mouse", "move", String(gx), String(gy));
   ab("mouse", "down");
   for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
@@ -1088,7 +1088,7 @@ await check("address-book resize", async () => {
       ? window.__smokeRunText().match(/(\d+) × (\d+)/)?.[0]
       : null,
   ).catch((/** @type {unknown} */ error) => {
-    const after = evaluate(resizeState, gx, gy);
+    const after = z.string().parse(evaluate(resizeState, gx, gy));
     throw new Error(
       `${String(error)}; grip ${String(gx)},${String(gy)}; before ${before}; after ${after}`,
     );

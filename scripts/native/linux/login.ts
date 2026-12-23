@@ -33,7 +33,7 @@ import {
   type GreeterChoices,
   type GreeterEnd,
 } from "../../../shell/platforms/linux-greeter/greeter.ts";
-import { listLayouts } from "../../../shell/platforms/linux-greeter/layouts.ts";
+import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { openLoginView } from "../../../shell/platforms/linux-greeter/view.ts";
 import { listUsers } from "../../../shell/platforms/linux-greeter/users.ts";
 import {

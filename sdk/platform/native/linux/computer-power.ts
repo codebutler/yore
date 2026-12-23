@@ -48,12 +48,27 @@ export async function blockersOf(
   bus: DBusConnection,
   action: ComputerAction,
 ): Promise<readonly Blocker[]> {
+  return holdersOf(bus, action === "sleep" ? "sleep" : "shutdown", () => true);
+}
+
+/** The programs that hold idleness off for user `uid`: that user's and the
+ *  system's own, for another's has no say over this one's screen. */
+export const idleHolders = (bus: DBusConnection, uid: number): Promise<readonly Blocker[]> =>
+  holdersOf(bus, "idle", (of) => of === uid || of === 0);
+
+async function holdersOf(
+  bus: DBusConnection,
+  wanted: "sleep" | "shutdown" | "idle",
+  counts: (uid: number) => boolean,
+): Promise<readonly Blocker[]> {
   const [all] = await manager(bus, { member: "ListInhibitors" });
-  const wanted = action === "sleep" ? "sleep" : "shutdown";
   const found = new Map<string, Blocker>();
   for (const each of list(all)) {
-    const [what, who, why, mode] = list(each).map(text);
+    const entry = list(each);
+    const [what, who, why, mode] = entry.map(text);
+    const uid = entry[4];
     if (!mode?.startsWith("block") || !what?.split(":").includes(wanted)) continue;
+    if (!counts(typeof uid === "number" ? uid : -1)) continue;
     found.set(`${who ?? ""}\n${why ?? ""}`, { who: who || "A program", why: why ?? "" });
   }
   return [...found.values()];

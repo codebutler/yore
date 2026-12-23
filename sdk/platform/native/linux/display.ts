@@ -11,6 +11,7 @@ const symbols = {
   ys_display_close: { args: [], returns: "i32" },
   ys_display_screens: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_display_devices: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
   ys_display_pointer: { args: [], returns: "i32" },
   ys_display_hears: { args: [], returns: "i32" },
@@ -23,6 +24,7 @@ interface Calls {
   ys_display_close(): number;
   ys_display_screens(out: Uint8Array, bytes: Uint8Array): number;
   ys_display_configure(json: Uint8Array, bytes: Uint8Array): number;
+  ys_display_devices(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
   ys_display_pointer(): number;
   ys_display_hears(): number;
@@ -50,12 +52,14 @@ export interface LinuxScreen {
   readonly modes: readonly ScreenMode[];
   /** Width, height and rate now (null: off). */
   readonly mode: readonly [number, number, number] | null;
-  /** Its place in the desktop, in logical pixels. */
+  /** Its place in the desktop, in logical pixels, as it is turned. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
   readonly scale: number;
+  /** How far its picture is turned on it, clockwise, in degrees. */
+  readonly rotation: number;
   readonly vrr: boolean;
 }
 
@@ -68,15 +72,39 @@ export interface ScreenChoice {
   readonly x?: number;
   readonly y?: number;
   readonly scale?: number;
+  readonly rotation?: number;
+  /** The first of the screens. */
+  readonly main?: boolean;
   readonly vrr?: boolean;
 }
 
 export type ScreenChoices = Readonly<Record<string, ScreenChoice>>;
 
+/** How the mice and touchpads behave. */
+export interface PointerSetup {
+  readonly mouse: PointingSetup;
+  readonly touchpad: PointingSetup;
+  /** The main button is the right one. */
+  readonly leftHanded: boolean;
+  /** A touchpad clicks when it is tapped. */
+  readonly tap: boolean;
+  /** A touchpad is still while a key is typed. */
+  readonly pauseWhileTyping: boolean;
+}
+
+export interface PointingSetup {
+  /** From -1, the slowest, to 1. */
+  readonly speed: number;
+  /** The page follows the fingers, not the wheel. */
+  readonly natural: boolean;
+}
+
 export interface LinuxDisplay {
   screens(): LinuxScreen[];
   /** Lays the screens out; the window's geometry changes with them. */
   configure(choices: ScreenChoices): void;
+  /** For the mice and touchpads there are, and each that comes. */
+  setPointers(setup: PointerSetup): void;
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
   /** Shows the pointer where it is now, on screens that have no plane for it:
@@ -121,6 +149,10 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     configure(choices) {
       const json = new TextEncoder().encode(JSON.stringify(choices));
       checked(calls.ys_display_configure(json, json));
+    },
+    setPointers(setup) {
+      const json = new TextEncoder().encode(JSON.stringify(setup));
+      checked(calls.ys_display_devices(json, json));
     },
     sleep(asleep) {
       checked(calls.ys_display_sleep(asleep ? 1 : 0));

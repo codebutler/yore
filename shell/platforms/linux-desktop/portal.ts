@@ -38,8 +38,8 @@ export interface PortalOptions {
     asker: { readonly parent: string; readonly app: string },
     closed: AbortSignal,
   ): Promise<readonly string[] | null>;
-  /** Keeps the screen on until released. */
-  stayAwake(): () => void;
+  /** Keeps the screen on until released, for `app`, which says why. */
+  stayAwake(app: string, why: string): () => void;
   /** Keeps the computer from sleeping until released, for `app`, which says
    *  why. */
   keepFromSleep(app: string, why: string): () => void;
@@ -291,11 +291,10 @@ export async function servePortal(
           out: "",
           call([handle, app, , flags, given]) {
             const asked = number(flags);
+            const why = text(properties(given)["reason"]);
             const releases = [
-              ...(asked & 8 ? [options.stayAwake()] : []),
-              ...(asked & 4
-                ? [options.keepFromSleep(text(app), text(properties(given)["reason"]))]
-                : []),
+              ...(asked & 8 ? [options.stayAwake(text(app), why)] : []),
+              ...(asked & 4 ? [options.keepFromSleep(text(app), why)] : []),
             ];
             if (!releases.length) return undefined;
             const end = () => {

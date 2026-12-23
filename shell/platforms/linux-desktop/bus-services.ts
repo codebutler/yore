@@ -2,6 +2,7 @@
 // programs' notifications and tray icons, and shows the network, Bluetooth and
 // battery in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
+import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
@@ -29,6 +30,7 @@ import type { ScreenLock } from "./lock.ts";
 import { bindBluetoothHost } from "../../../sdk/platform/bluetooth.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
+import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
@@ -92,10 +94,12 @@ export interface BusServicesOptions {
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake" | "keepFromSleep">;
-  readonly screen: DesktopScreen & StayAwake & { awake(): void };
+  readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
   /** The system bus: the computer's own services. */
   readonly system: Promise<DBusConnection>;
   readonly computer: Pick<Computer, "keepFromSleep">;
+  /** Whether the desktop answers the computer's power key. */
+  readonly takesPowerKey: boolean;
   /** A program's name, by the id it gives the portal. */
   nameOf(app: string): string;
   /** Resolves when what is on the screens now has been shown. */
@@ -108,6 +112,8 @@ export interface BusServices {
   key(evdev: number, down: boolean): boolean;
   /** Whether the computer runs on its battery now. */
   isOnBattery(): boolean;
+  /** Whether the power key is the desktop's to answer now, not logind's. */
+  hasPowerKey(): boolean;
   /** The screen is locked, or no more: the login is told, and drives plugged
    *  in meanwhile are mounted. */
   lockChanged(locked: boolean): void;
@@ -156,14 +162,23 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
-  start("desktop", session, (bus) => serveDesktop(bus, options.focus, options.screen));
+  start("desktop", session, async (bus) => {
+    const stop = await serveDesktop(bus, options.focus, options.screen);
+    const quiet = options.screen.onHolders(() => {
+      bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
+    });
+    return () => {
+      quiet();
+      stop();
+    };
+  });
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
   start("portal", session, (bus) =>
     servePortal(bus, {
       ...options.portal,
-      stayAwake: () => options.screen.hold(),
+      stayAwake: (app, why) => options.screen.hold({ who: options.nameOf(app), why }),
       keepFromSleep: (app, why) =>
         options.computer.keepFromSleep({ who: options.nameOf(app), why }),
     }),
@@ -189,9 +204,21 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       locale: process.env["LANG"] ?? "C",
     }),
   );
+  let powerKey: PowerKey | null = null;
+  if (options.takesPowerKey)
+    start("power key", system, (bus) => {
+      const key = holdPowerKey(bus);
+      powerKey = key;
+      return () => {
+        key.dispose();
+      };
+    });
   let login: LoginSession | null = null;
-  /** The hold for a program that asked logind to wait with idleness. */
-  let idle: (() => void) | null = null;
+  /** The holds for programs that asked logind to wait with idleness. */
+  let idle: (() => void)[] = [];
+  const letIdle = () => {
+    for (const release of idle.splice(0)) release();
+  };
   start("login", system, async (bus) => {
     const made = await followLoginSession(bus, {
       id: process.env["XDG_SESSION_ID"] ?? "",
@@ -202,23 +229,25 @@ export function startBusServices(options: BusServicesOptions): BusServices {
         options.lock.unlock();
       },
       async sleeping() {
+        options.screen.sleeping();
         options.lock.lock();
         await options.shown();
       },
       awake: () => {
         options.screen.awake();
       },
-      idleHeld(on) {
-        idle?.();
-        idle = on ? options.screen.hold() : null;
+      uid: userInfo().uid,
+      idleHeld(by) {
+        const next = by.map((each) => options.screen.hold(each));
+        letIdle();
+        idle = next;
       },
     });
     login = made;
     if (options.lock.locked()) made.setLocked(true);
     return () => {
       made.dispose();
-      idle?.();
-      idle = null;
+      letIdle();
     };
   });
   start("network", system, (bus) => {
@@ -326,6 +355,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     });
   return {
     isOnBattery: () => onBattery,
+    hasPowerKey: () => powerKey?.held() === true,
     lockChanged(locked) {
       login?.setLocked(locked);
       if (!locked) mountWaiting();

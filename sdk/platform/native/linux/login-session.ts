@@ -1,9 +1,10 @@
 // This login, as logind keeps it: asked to lock (`loginctl lock-session`, a
 // laptop's lid), told before the computer sleeps, which waits until the screen
-// is locked, and whether a program keeps it from being taken for idle.
+// is locked, and which programs keep it from being taken for idle.
+import { idleHolders, type Blocker } from "./computer-power.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { DBusConnection } from "./dbus/connection.ts";
-import { readProperties, text } from "./dbus/objects.ts";
+import { text } from "./dbus/objects.ts";
 
 const LOGIN = "org.freedesktop.login1";
 const MANAGER = "/org/freedesktop/login1";
@@ -49,8 +50,11 @@ export async function followLoginSession(
     readonly sleeping: () => Promise<void>;
     /** It has slept, and is awake again. */
     readonly awake: () => void;
-    /** Whether a program holds idleness off (`systemd-inhibit --what=idle`). */
-    readonly idleHeld: (held: boolean) => void;
+    /** The user this login is of. */
+    readonly uid: number;
+    /** The programs of this user, or the system's own, that hold idleness off
+     *  (`systemd-inhibit --what=idle`), at each change. */
+    readonly idleHeld: (by: readonly Blocker[]) => void;
   },
 ): Promise<LoginSession> {
   const path = await sessionPath(bus, options.id);
@@ -97,20 +101,25 @@ export async function followLoginSession(
     ),
   ];
   hold();
-  let kept = false;
+  let told = "[]";
+  let reading = 0;
   const lookIdle = () => {
-    readProperties(bus, LOGIN, MANAGER, `${LOGIN}.Manager`).then(
-      (all) => {
-        const on = [all["BlockInhibited"], all["BlockWeakInhibited"]].some((what) =>
-          text(what).split(":").includes("idle"),
-        );
-        if (disposed || on === kept) return;
-        kept = on;
-        options.idleHeld(on);
-      },
-      () => {},
-    );
+    const mine = ++reading;
+    const say = (by: readonly Blocker[]) => {
+      const now = JSON.stringify(by);
+      if (disposed || mine !== reading || now === told) return;
+      told = now;
+      options.idleHeld(by);
+    };
+    idleHolders(bus, options.uid).then(say, () => {
+      say([]);
+    });
   };
+  bus.onLost(() => {
+    reading++;
+    if (!disposed && told !== "[]") options.idleHeld([]);
+    told = "[]";
+  });
   stops.push(
     bus.subscribe(
       { sender: LOGIN, path: MANAGER, interface: "org.freedesktop.DBus.Properties" },

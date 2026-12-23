@@ -1,5 +1,6 @@
 // The desktop's side of `computer.yore.Desktop` (desktop-bus.ts).
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import {
   DESKTOP_BUS,
@@ -62,6 +63,9 @@ export interface DesktopScreen {
   lock(): void;
   /** Plays a saver, as a preview or as the idle desktop would; whether it did. */
   playSaver(id: string, preview: boolean): boolean;
+  /** The programs that keep the screen on. */
+  holders(): readonly ScreenHolder[];
+  onHolders(changed: () => void): () => void;
 }
 
 export async function serveDesktop(
@@ -74,7 +78,7 @@ export async function serveDesktop(
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
       // where another window draws the edge ("": it draws every one).
-      signals: { EdgeCovered: "uss" },
+      signals: { EdgeCovered: "uss", ScreenHoldersChanged: "" },
       methods: {
         ActivationToken: {
           in: "",
@@ -136,6 +140,11 @@ export async function serveDesktop(
             if (focus.tokens.take(text(token))) focus.raise(await senderPid(bus, sender));
             return undefined;
           },
+        },
+        ScreenHolders: {
+          in: "",
+          out: "a(ss)",
+          call: () => [screen.holders().map(({ who, why }) => [who, why])],
         },
         // The Run key, which the program the user is in had no use for.
         Run: {

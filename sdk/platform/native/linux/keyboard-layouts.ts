@@ -1,12 +1,6 @@
 // The keyboard layouts the computer has (xkeyboard-config's list).
 import { readFile } from "node:fs/promises";
-
-export interface KeyboardLayout {
-  /** xkb's names (`de`, `nodeadkeys`; no variant is ""). */
-  readonly layout: string;
-  readonly variant: string;
-  readonly name: string;
-}
+import type { KeyboardLayout } from "../../input-devices.ts";
 
 const LIST = "/usr/share/X11/xkb/rules/evdev.lst";
 

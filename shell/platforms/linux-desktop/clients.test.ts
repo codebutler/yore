@@ -836,12 +836,12 @@ test("a launcher has the keyboard while it is up, and gives it back to the windo
 test("the screen stays on only for a window that shows", async () => {
   const { say, appear, make, clients } = rig();
   say({ type: "inhibit", id: 1, on: true });
-  expect(clients.keepsAwake()).toBe(false);
+  expect(clients.keepsAwake()).toBeNull();
   appear(1);
   await make();
-  expect(clients.keepsAwake()).toBe(true);
+  expect(clients.keepsAwake()?.who).toBeString();
   say({ type: "inhibit", id: 1, on: false });
-  expect(clients.keepsAwake()).toBe(false);
+  expect(clients.keepsAwake()).toBeNull();
 });
 
 test("a press a program turns into a move is the desktop's from then on", async () => {

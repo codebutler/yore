@@ -127,6 +127,7 @@ function computer(has: {
       chooseOutput: (id) => done(`play ${id}`),
     }),
     bindInputDevicesHost({
+      layouts: () => Promise.resolve([]),
       read: () => [{ id: "ps2", name: "Keyboard", kind: "keyboard", builtIn: true }],
       subscribe: () => () => {},
     }),

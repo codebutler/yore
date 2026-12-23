@@ -550,6 +550,55 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
     assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
 }
 
+#[test]
+fn another_layout_reaches_a_running_program() {
+    const KEYMAP: u16 = 0;
+    const KEY: u16 = 3;
+    const MODIFIERS: u16 = 4;
+    const REPEAT: u16 = 5;
+    const CAPS_LOCK: u32 = 58;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let keyboard = program.wire.id();
+    program.wire.say(program.seat, 1, &[Object(keyboard)]);
+    let (_, _, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    server.state.key(CAPS_LOCK, true, true);
+    server.state.key(CAPS_LOCK, false, true);
+    program.wire.talk(&mut server);
+    program.wire.heard.clear();
+    let setup = Setup {
+        layout: "us,de".into(),
+        active: 1,
+        delay: 250,
+        rate: 40,
+        ..Default::default()
+    };
+    server.state.set_keyboard(&setup).unwrap();
+    server.state.key(30, true, true);
+    program.wire.talk(&mut server);
+    let heard = program.wire.heard.iter();
+    let heard: Vec<_> = heard.filter(|heard| heard.object == keyboard).collect();
+    let before_key = heard.iter().position(|heard| heard.opcode == KEY).unwrap();
+    let last = |opcode| {
+        let said = heard[..before_key].iter().rfind(|heard| heard.opcode == opcode);
+        *said.unwrap()
+    };
+    assert_eq!(last(KEYMAP).number(0), 1);
+    let pace = last(REPEAT);
+    assert_eq!((pace.number(0), pace.number(1)), (40, 250));
+    // Caps Lock is on, and the second layout in use.
+    let modifiers = last(MODIFIERS);
+    assert_eq!((modifiers.number(3), modifiers.number(4)), (2, 1));
+    assert_eq!(server.state.keyboard_layout(Some(0)), 0);
+    assert_eq!(server.state.keyboard_layout(Some(2)), 0);
+    let none = Setup {
+        layout: "no-such".into(),
+        ..Default::default()
+    };
+    assert!(server.state.set_keyboard(&none).is_err());
+}
+
 fn set_keymap(server: &mut Server, wire: &mut Wire, keyboard: u32) {
     let seat = server.state.keyboard.clone();
     let text = seat.with_xkb_state(&mut server.state, |context| {

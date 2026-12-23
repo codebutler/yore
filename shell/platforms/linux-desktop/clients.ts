@@ -6,6 +6,7 @@
 // Who draws a window's frame is the protocol's state alone: a program that
 // says it draws its own (Yore's apps do, and GTK's) gets none from here, and
 // every other one gets Yore's.
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { screenOf, screens } from "../../../sdk/platform/screens.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -328,8 +329,8 @@ export interface LinuxClients {
   ): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
-  /** Whether a window that shows asks for the screen to stay on. */
-  keepsAwake(): boolean;
+  /** The program of a window that shows and asks for the screen to stay on. */
+  keepsAwake(): ScreenHolder | null;
   /** Brings process `pid`'s last window forward, and one it opens soon. */
   raise(pid: number): void;
   dispose(): void;
@@ -749,6 +750,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return top;
   }
 
+  const nameOf = (top: Toplevel) =>
+    options.identify(top.appId, top.pid).label || top.title || "A program";
   const isYores = (top: Toplevel) => top.appId.startsWith("computer.yore.");
 
   /** What a sheet hangs from, or null for a window of its own. A Yore app
@@ -1615,7 +1618,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
               {
                 id: top.id,
                 pid: top.pid,
-                label: options.identify(top.appId, top.pid).label || top.title || "A program",
+                label: nameOf(top),
                 own: isYores(top),
                 child: top.parent !== 0,
               },
@@ -1650,11 +1653,14 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     displayChanged() {
       if (layers.size) arrange();
     },
-    keepsAwake: () =>
-      [...inhibitors].some((id) => {
+    keepsAwake() {
+      for (const id of inhibitors) {
         const top = toplevels.get(id);
-        return top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null;
-      }),
+        if (top?.win ? host.isPresented(top.win) : layers.get(id)?.view != null)
+          return { who: top ? nameOf(top) : "A program", why: "" };
+      }
+      return null;
+    },
     raise(pid) {
       if (pid <= 0) return;
       granted = { pid, until: performance.now() + RAISE_MS };

@@ -8,6 +8,7 @@
 //! scale. Each screen shows its part of it, and the next frame waits until
 //! every screen has the last.
 
+mod devices;
 mod egl;
 mod held;
 mod input;
@@ -16,6 +17,7 @@ mod pointer;
 mod scancodes;
 mod screen;
 mod trouble;
+mod turn;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ use smithay::backend::libinput::LibinputSessionInterface;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SeatEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
+use smithay::input::keyboard::xkb;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{EventLoop, Interest, Mode as Trigger, PostAction};
 use smithay::reexports::drm::control::{Device as ControlDevice, Mode as DrmMode, connector, crtc};
@@ -45,13 +48,16 @@ use self::egl::Egl;
 use self::held::HeldKey;
 use self::input::{Asked, Input};
 use self::layout::{
-    Choice, Choices, MAX_SCALE, MIN_SCALE, Place, arrange, default_scale, extent, named_scale,
+    Choice, Choices, MAX_SCALE, MIN_SCALE, Panel, Place, arrange, default_scale, extent,
+    named_scale,
 };
 use self::pointer::{Cursor, Painter};
 use self::screen::{Monitor, News, Screen, refresh};
 use self::trouble::Answer;
+pub use self::turn::Turn;
 use super::gl::Output;
 use super::host::{Event, now_ms};
+use super::keyboard::Setup;
 
 pub use self::egl::proc_address;
 
@@ -111,6 +117,7 @@ struct State {
     drawn: bool,
     /// What draws it, once it is needed; the reason, if it cannot.
     painter: Option<Result<Painter, String>>,
+    painter_failed: bool,
     /// The desktop's picture, and the Skia context it was drawn with.
     picture: Weak<Output>,
     context: *mut c_void,
@@ -251,6 +258,7 @@ impl Display {
             no_plane: false,
             drawn: false,
             painter: None,
+            painter_failed: false,
             picture: Weak::new(),
             context: ptr::null_mut(),
             asleep: false,
@@ -291,6 +299,16 @@ impl State {
             .collect()
     }
 
+    /// The screen that is touched: the computer's own, or the first.
+    fn touched(&self) -> Option<Place> {
+        let screens = &self.gpu.screens;
+        screens
+            .iter()
+            .find(|screen| screen.monitor.is_built_in())
+            .or_else(|| screens.first())
+            .map(|screen| screen.place.clone())
+    }
+
     fn shown(&mut self, crtc: crtc::Handle) {
         for screen in &mut self.gpu.screens {
             if screen.crtc == crtc {
@@ -305,10 +323,14 @@ impl State {
             return;
         }
         let places = self.places();
+        let touched = self.touched();
         let time = now_ms();
         let mut moved = false;
         while let Some(device) = self.devices.next() {
-            match self.input.take(device, &places, time, &mut self.events) {
+            match self
+                .input
+                .take(device, &places, touched.as_ref(), time, &mut self.events)
+            {
                 Some(Asked::Terminal(number)) => {
                     if let Err(error) = self.session.change_vt(number) {
                         eprintln!("[display] terminal {number}: {error}");
@@ -470,6 +492,8 @@ impl State {
             }
         }
 
+        lit.sort_by_key(|((_, _, _, choice), _)| choice.main != Some(true));
+
         let named = std::fs::read_to_string("/proc/cmdline")
             .ok()
             .and_then(|line| named_scale(&line));
@@ -481,7 +505,15 @@ impl State {
                         || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
                         |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
                     );
-                    (pixels, scale, choice.x.zip(choice.y))
+                    Panel {
+                        pixels,
+                        scale,
+                        turn: choice
+                            .rotation
+                            .and_then(Turn::of)
+                            .unwrap_or(monitor.mounted),
+                        at: choice.x.zip(choice.y),
+                    }
                 })
                 .collect::<Vec<_>>(),
         );
@@ -502,7 +534,7 @@ impl State {
             let screen = match kept {
                 Some(mut screen) => {
                     screen.monitor = monitor;
-                    screen.place = place;
+                    screen.put(place);
                     Ok(screen)
                 }
                 None => {
@@ -582,7 +614,7 @@ impl State {
         let fits = |cursor: &Cursor| {
             screens
                 .iter()
-                .all(|screen| cursor.fits(screen.place.scale, limits))
+                .all(|screen| cursor.fits(&screen.place, limits))
         };
         self.drawn = self.no_plane || !cursor.is_none_or(fits);
         if !self.drawn {
@@ -615,23 +647,38 @@ impl State {
             .cursor
             .as_ref()
             .filter(|_| self.drawn && !self.input.relative);
-        if let Some(cursor) = cursor
-            && let Ok(painter) = self.painter.get_or_insert_with(Painter::new)
-            && let Err(error) = painter.load(cursor)
-        {
-            eprintln!("[display] the pointer cannot be drawn: {error}");
-            self.painter = Some(Err(error));
+        let screens = &self.gpu.screens;
+        if cursor.is_some() || screens.iter().any(|screen| screen.is_turned()) {
+            let painter = self.painter.get_or_insert_with(Painter::new);
+            if let Some(cursor) = cursor
+                && let Ok(ready) = painter
+                && let Err(error) = ready.load(cursor)
+            {
+                *painter = Err(error);
+            }
         }
-        let painter = self.painter.as_ref().and_then(|made| made.as_ref().ok());
-        let pointer = painter
-            .zip(cursor)
-            .map(|(painter, cursor)| (painter, cursor, (self.input.x, self.input.y)));
+        let painter = match &self.painter {
+            Some(Err(error)) if !self.painter_failed => {
+                eprintln!("[display] neither a pointer nor a turned picture is drawn: {error}");
+                self.painter_failed = true;
+                None
+            }
+            Some(made) => made.as_ref().ok(),
+            None => None,
+        };
+        let pointer = cursor.map(|cursor| (cursor, (self.input.x, self.input.y)));
         let mut failed = Vec::new();
         for screen in &mut self.gpu.screens {
             if !screen.flips.is_due() {
                 continue;
             }
-            match screen.show(&self.gpu.egl, picture, self.geometry.scale, pointer) {
+            match screen.show(
+                &self.gpu.egl,
+                picture,
+                self.geometry.scale,
+                painter,
+                pointer,
+            ) {
                 Ok(()) => {
                     if screen.trouble.over() {
                         self.worked.insert(screen.monitor.name.clone(), screen.mode);
@@ -746,6 +793,21 @@ fn required<T>(run: impl FnOnce(&mut Display) -> Result<T, String>) -> Result<T,
 /// Whether the desktop owns the display.
 pub fn is_open() -> bool {
     DISPLAY.with_borrow(Option::is_some)
+}
+
+/// Sets what the seat's keyboards type, if they are this program's.
+pub fn set_keyboard(setup: &Setup, keymap: &xkb::Keymap) -> bool {
+    with(|display| {
+        let state = &mut display.state;
+        state.input.set_keymap(keymap.clone(), setup.active);
+        state.held.pace(setup.delay, setup.rate);
+    })
+    .is_some()
+}
+
+/// Takes a layout, if one is asked for, and returns the one in use.
+pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
+    with(|display| display.state.input.layout(index))
 }
 
 /// The card the desktop draws with, as programs open it.
@@ -876,6 +938,8 @@ struct ScreenJson<'a> {
     width: i32,
     height: i32,
     scale: f64,
+    /// Clockwise, in degrees.
+    rotation: u32,
     vrr: bool,
 }
 
@@ -907,6 +971,7 @@ fn screen_json<'a>(monitor: &'a Monitor, lit: Option<&'a Screen>) -> ScreenJson<
         width: place.map_or(0, |place| place.width),
         height: place.map_or(0, |place| place.height),
         scale: place.map_or(1.0, |place| place.scale),
+        rotation: place.map_or(monitor.mounted, |place| place.turn).degrees(),
         vrr: lit.is_some_and(Screen::vrr),
     }
 }
@@ -1003,6 +1068,23 @@ pub extern "C" fn ys_display_hears() -> c_int {
                 state.listen();
             }
             Ok(c_int::from(!(state.active && state.deaf)))
+        })
+    })
+}
+
+/// Sets how mice and touchpads behave, from `devices::Setup` as JSON.
+///
+/// # Safety
+/// `json` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_display_devices(json: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!json.is_null(), "missing device settings")?;
+        let setup = serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
+            .map_err(text)?;
+        required(|display| {
+            display.state.input.devices.set(setup);
+            Ok(1)
         })
     })
 }

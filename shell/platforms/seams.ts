@@ -264,6 +264,28 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindScreenAwakeHost",
+    module: "sdk/platform/screen-awake.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindScreenHoldersHost",
+    module: "sdk/platform/screen-holders.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindScreenLockHost",
     module: "sdk/platform/screen-lock.ts",
     owner: {

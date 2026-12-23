@@ -19,10 +19,10 @@ const border = (rgb: readonly [number, number, number], width: number) => ({
   color: colorPaint(rgbColor(...rgb)),
 });
 
-function render(children: readonly Box[], width = 100, height = 40) {
+function render(children: readonly Box[], width = 100, height = 40, scale = 1) {
   const root = new Box()
-    .w(width)
-    .h(height)
+    .w(width / scale)
+    .h(height / scale)
     .background(rgbColor(230, 230, 230))
     .children(children);
   const surface = requireFixture(
@@ -36,7 +36,7 @@ function render(children: readonly Box[], width = 100, height = 40) {
     surface,
     text,
     palette: themePalette("light"),
-    scale: 1,
+    scale,
     environment: {
       typography: { family: "ui", size: 14 },
       metrics: {
@@ -348,3 +348,52 @@ test("ellipsis clips composed child paint at the cell edge", () => {
   expect(pixel(20, 10)).toEqual([220, 20, 30, 255]);
   expect(pixel(50, 10)).toEqual([230, 230, 230, 255]);
 });
+
+for (const [scale, thick] of [
+  [1.25, 1],
+  [1.5, 1],
+  [1.75, 1],
+  [2, 2],
+  [2.5, 2],
+] as const)
+  test(`every side of a box is as thick as the others at ${String(scale * 100)} %`, () => {
+    const line = [200, 20, 30] as const,
+      gray = [230, 230, 230],
+      white = [255, 255, 255];
+    for (const [at, radius] of [0, 1, 2, 3, 5, 7].flatMap((at) => [
+      [at, 0],
+      [at, 3],
+    ]) as [number, number][]) {
+      const box = new Box()
+        .rounded(radius)
+        .absolute()
+        .left(at)
+        .top(at)
+        .w(20)
+        .h(13)
+        .background(rgbColor(255, 255, 255))
+        .border(rgbColor(...line), 1);
+      const pixel = render([box], 100, 60, scale);
+      const runs = (read: (step: number) => number[], length: number) => {
+        const found: [string, number][] = [];
+        for (let step = 0; step < length; step++) {
+          const rgb = String(read(step).slice(0, 3));
+          const last = found.at(-1);
+          if (last?.[0] === rgb) last[1]++;
+          else found.push([rgb, 1]);
+        }
+        // The page before and after the box, which begins at the edge once.
+        return found.filter(([rgb]) => rgb !== String(gray));
+      };
+      const middle = Math.round((at + 6) * scale);
+      for (const [across, size] of [
+        [runs((x) => pixel(x, middle), 90), 20],
+        [runs((y) => pixel(middle, y), 60), 13],
+      ] as const) {
+        expect(across.map(([rgb]) => rgb)).toEqual([String(line), String(white), String(line)]);
+        expect([across[0]?.[1], across[2]?.[1]]).toEqual([thick, thick]);
+        const whole = across.reduce((sum, [, run]) => sum + run, 0);
+        expect(Math.abs(whole - size * scale)).toBeLessThan(1);
+      }
+    }
+  });

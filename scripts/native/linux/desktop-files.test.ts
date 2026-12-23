@@ -89,6 +89,15 @@ test("an app's entry names the packages it declares, so Packages lists them ther
   expect(named("atlas")).toContain("atlas-japan-boundaries");
 });
 
+test("what an app is called here can be its own", () => {
+  expect(APP_TABLE["settings-network"]?.label).toBe("TCP/IP");
+  expect(linuxManifest("settings-network")).toMatchObject({
+    label: "Network",
+    keywords: expect.arrayContaining(["address"]),
+  });
+  expect(linuxManifest("settings-display").label).toBe("Appearance");
+});
+
 test("wallpapers and savers are not packaged as apps", () => {
   const ids = packagedAppIds();
   expect(ids).not.toContain("matrix");

@@ -120,16 +120,19 @@ export function linuxManifest(id: string): LinuxManifest {
   const { schemes, ...bundled } = bundleManifest(id);
   const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
   const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
-  if (manifest)
+  if (manifest) {
+    const said = { ...manifest, ...manifest.linux };
     return {
       ...base,
+      label: said.label,
       ...(manifest.category ? { category: manifest.category } : {}),
-      ...(manifest.description ? { description: manifest.description } : {}),
-      ...(manifest.keywords ? { keywords: manifest.keywords } : {}),
+      ...(said.description ? { description: said.description } : {}),
+      ...(said.keywords ? { keywords: said.keywords } : {}),
       ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
       ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
       ...(manifest.packages ? { packages: manifest.packages } : {}),
     };
+  }
   const wap = shippedProjects().find(({ file }) =>
     file.project.app.entries.some((entry) => entry.id === id),
   )?.wap;

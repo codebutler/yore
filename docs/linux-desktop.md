@@ -72,8 +72,7 @@ names, beside the app's scripting verbs, and is written from the manifests
 What takes the app's own code is asked of its process over the bus, which starts
 without a window for it. An app the user made has "Open in Wrench".
 
-**Scripts.** A `.wren` file opens in the editor. Run in its menu, or files dropped
-on its icon, start it as a program of its own (`yore-wap`), whose window is its
+**Scripts.** A `.wren` file opens in the editor. Run in its menu starts it as a program of its own (`yore-wap`), whose window is its
 console. "Save as Droplet" puts one on the desktop.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
@@ -183,14 +182,20 @@ ask for a password, and the desktop ends. Sleep asks only the first question.
 Going on in spite of a lock is told to logind, which wants an administrator's
 password for it. A program that asks through the portal to keep the computer
 awake is named too. Only what logind says the computer can do is offered, and
-nothing in a window of another desktop. The power key and the lid are logind's
-(`HandlePowerKey`, `HandleLidSwitch`): the desktop holds no lock on them, so the
-key turns the computer off without a question.
+nothing in a window of another desktop. The lid is logind's
+(`HandleLidSwitch`). The power key opens the Shut Down panel, and puts a locked
+computer to sleep: while the desktop runs, a program of its own holds logind's
+`handle-power-key` lock (`power-key.ts`). That program ends when it has not heard
+from the desktop for ten seconds, so the key of a desktop that is gone or hangs
+is logind's again. Where `HandlePowerKey` was set to anything but its default,
+logind keeps the key.
 
 **Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
 screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
 Screen Saver says not to, and on its battery the computer sleeps if the user
-chose so (Power settings). A program that keeps the screen on puts the
+chose so (Power settings). A program that keeps the screen on (over Wayland,
+`org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
+user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
 a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.
@@ -304,8 +309,10 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs. The desktop follows the
 window's size: `spice-vdagent` in the guest lets UTM ask for one.
 
-The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
-browser too. A screen's scale comes from the density it reports, or from the
+Letters are drawn at the screen's own density at every scale. The UI's pixel font
+has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
+at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
 `build-utm.sh` does, and `SCALE=2 run-vm.sh` does (four times the drawing, on the
@@ -367,6 +374,14 @@ small for the cursor, the desktop draws the pointer into each screen's picture
 A screenshot is taken before that, so it holds a pointer only when asked for one.
 `YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
 
+A screen that is turned has its part of the desktop's one picture drawn turned
+on it (`display/turn.rs`), the pointer and what is touched on it too; clients
+see nothing of it. A panel that the kernel says is mounted on its side
+(`panel orientation`) is turned until the user chooses otherwise. The display
+settings only try a change: what they go back to is stored with it
+(`setMonitorTrial`), and the desktop goes back on a trial that nobody ends, or
+that it finds when it starts.
+
 Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
 the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
@@ -420,8 +435,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
-- Rotating or mirroring a monitor, the main one, variable refresh, night light,
-  colour profiles, HDR.
+- Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
 - Past notifications, clipboard history. Users, date, language, updates.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.

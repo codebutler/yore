@@ -89,6 +89,9 @@ export function openDialog({
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
     accept() {},
+    /** Gives OK the keyboard: Enter presses it, and Escape too where there is
+     *  no Cancel. */
+    takeKeys() {},
   };
   let dismiss = () => {};
   let mountedWin: Window | null = null;
@@ -200,6 +203,12 @@ export function openDialog({
         });
         okBtnRef = okBtn;
         okBtn.enabled(primaryOn);
+
+        primaryControl.takeKeys = () => {
+          if (hasCancel) okBtn.defaultButton(true);
+          else okBtn.cancelButton(true);
+          okBtn.focus();
+        };
 
         const cancelBtn = hasCancel
           ? new Button(cancelLabel || "Cancel")
@@ -322,6 +331,7 @@ export function openDialog({
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
 let windowOfDialog: (dialog: CustomDialog) => Window | null;
 let shownDialog: (dialog: CustomDialog) => Promise<Window>;
+let takeDialogKeys: (dialog: CustomDialog) => void;
 
 /** A custom dialog's own window once it is mounted (null before, or for a
  *  dialog that never opened): the parent for a sheet opened from inside it.
@@ -330,12 +340,14 @@ export function customDialogWindow(dialog: CustomDialog): Window | null {
   return windowOfDialog(dialog);
 }
 
-/** Brings a floating question (`modal: false`) to the user once it is up: it
- *  comes in front by itself, but the keyboard stays where it was. For one the
- *  user's own request led to. */
+/** Brings a floating question (`modal: false`) to the user once it is up, and
+ *  the keyboard to it: by itself it comes in front and hears no key, for the
+ *  user may be typing. For one the user's own request led to. */
 export function bringDialogForward(dialog: CustomDialog): void {
   void shownDialog(dialog).then((win) => {
-    if (win.lifecycle === "mounted") win.activate();
+    if (win.lifecycle !== "mounted") return;
+    win.activate();
+    takeDialogKeys(dialog);
   });
 }
 
@@ -389,6 +401,9 @@ export class CustomDialog {
     makeCustomDialog = (opened) => new CustomDialog(opened);
     windowOfDialog = (dialog) => dialog.#opened.dialogWindow();
     shownDialog = (dialog) => dialog.#opened.shown;
+    takeDialogKeys = (dialog) => {
+      dialog.#opened.primary.takeKeys();
+    };
   }
   readonly #opened: ReturnType<typeof openDialog>;
 

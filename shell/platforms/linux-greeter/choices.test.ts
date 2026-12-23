@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listDesktops, sessionStart, YORE } from "./desktops.ts";
-import { parseLayouts } from "./layouts.ts";
+import { parseLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { parseUsers, uidRange } from "./users.ts";
 
 let folder = "";

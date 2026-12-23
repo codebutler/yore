@@ -1,10 +1,12 @@
 // The desktop's process (`/usr/lib/yore/session/compositor/main.mjs`, build-desktop.ts),
 // run by the shared Bun as `yore-compositor`: the display's own compositor, or
 // a window of the session it is started in. With `--login <folder>` it is the
-// login screen instead (login.ts), which yore-greeter runs.
+// login screen instead (login.ts), which yore-greeter runs; `--cancel-login`
+// only ends the login that one has left behind.
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cancelGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import { openLinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -25,6 +27,10 @@ function windowSize(args: readonly string[]): { width: number; height: number } 
 }
 
 export async function runLinuxDesktopProcess() {
+  if (process.argv.includes("--cancel-login")) {
+    await cancelGreetd(process.env["GREETD_SOCK"] ?? "", 2000);
+    process.exit(0);
+  }
   const folder = dirname(Bun.main);
   const lib = dirname(process.execPath);
   const resources: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));

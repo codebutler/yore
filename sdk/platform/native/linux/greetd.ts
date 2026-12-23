@@ -196,3 +196,21 @@ export function connectGreetd(path: string): Promise<Greetd> {
     });
   });
 }
+
+/** Ends whatever login is begun, whoever began it. greetd does it once PAM
+ *  lets it: that may be after `within` ms, or when this program is gone. */
+export async function cancelGreetd(path: string, within: number): Promise<void> {
+  const greetd = await connectGreetd(path);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      greetd.cancel(),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, within);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    greetd.close();
+  }
+}

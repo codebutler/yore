@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  cancelGreetd,
   connectGreetd,
   createDeframer,
   frame,
@@ -137,6 +138,8 @@ test("it is talked to over its socket", async () => {
     expect(await greetd.cancel().catch(String)).toContain("greetd is gone");
     expect(heard).toEqual([{ type: "create_session", username: "ada" }]);
     expect(await connectGreetd(join(folder, "none")).catch(String)).toContain("ENOENT");
+    await cancelGreetd(join(folder, "sock"), 1000);
+    expect(heard.at(-1)).toEqual({ type: "cancel_session" });
   } finally {
     server.close();
     rmSync(folder, { recursive: true, force: true });

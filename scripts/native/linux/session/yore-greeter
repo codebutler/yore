@@ -14,6 +14,9 @@
 #   keyboard the layout and the variant chosen, a line each
 #   faults   how often it failed since the computer started
 
+# sh ends a script whose special builtin (`:`) cannot be redirected: such a one
+# is only ever in a shell of its own here.
+
 # How long the first picture may take, and a later beat, in seconds.
 SLOW=30 HUNG=15
 # Its ways to end (scripts/native/linux/ending.ts).
@@ -21,7 +24,7 @@ AGAIN=75 TEXT=76
 
 unset WAYLAND_DISPLAY DISPLAY
 
-usable() { mkdir -p "$1" 2>/dev/null && [ -O "$1" ] && : 2>/dev/null >"$1/.used" && rm -f "$1/.used"; }
+usable() { mkdir -p "$1" 2>/dev/null && [ -O "$1" ] && (: >"$1/.used") 2>/dev/null && rm -f "$1/.used"; }
 run=""
 for folder in "${YORE_GREETER_RUN:-/run/yore-greeter}" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/yore-greeter}"; do
   if [ -n "$folder" ] && usable "$folder"; then run=$folder && break; fi
@@ -34,7 +37,7 @@ say() { echo "[yore-greeter] $*" >>"$log" 2>/dev/null; }
 log=/dev/null
 if [ -n "$run" ]; then
   log=$state/greeter.log
-  [ ! -f "$log" ] || mv -f "$log" "$log.old"
+  [ ! -f "$log" ] || mv -f "$log" "$log.old" 2>/dev/null
 fi
 
 # A login in text, for good. One that ends well has started a session.
@@ -45,12 +48,24 @@ text_login() {
       tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session && exit 0
     fi
     # greetd's own.
-    if command -v agreety >/dev/null; then agreety --cmd yore-session && exit 0; fi
+    # It takes its limit of wrong passwords for a good end.
+    if command -v agreety >/dev/null; then agreety --max-failures 1000 --cmd yore-session && exit 0; fi
     sleep 2
   done
 }
 
+# greetd keeps what a login screen that crashed had begun, and would refuse the
+# first login after it.
+cancel_login() {
+  yore-compositor --cancel-login >>"$log" 2>&1 &
+  helper=$!
+  (sleep 3; kill -KILL "$helper") 2>/dev/null &
+  wait "$helper"
+}
+
 [ -n "$run" ] || text_login
+# What went wrong a while ago may have passed: it gets one more try.
+if [ -n "$(find "$run/faults" -mmin +10 2>/dev/null)" ]; then echo 1 2>/dev/null >"$run/faults"; fi
 faults=$(cat "$run/faults" 2>/dev/null)
 case $faults in '' | *[!0-9]*) faults=0 ;; esac
 # One that failed twice is not waited for at each login again.
@@ -60,20 +75,19 @@ command -v yore-compositor >/dev/null || text_login
 # The keyboard of the computer (localectl), or the one chosen here. What the
 # file says goes to the login screen as it is, so it may only be names.
 keyboard() {
-  layout="" variant=""
+  layout="" variant="" conf=/etc/X11/xorg.conf.d/00-keyboard.conf
   unset XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
   if [ -r "$run/keyboard" ]; then
     { read -r layout; read -r variant; } <"$run/keyboard"
     case $layout$variant in *[!A-Za-z0-9_,-]*) layout="" variant="" ;; esac
   fi
-  if [ -n "$layout" ]; then
-    export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"
-  elif [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ]; then
-    option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf | tail -1; }
-    XKB_DEFAULT_LAYOUT=$(option XkbLayout) XKB_DEFAULT_VARIANT=$(option XkbVariant)
+  if [ -r "$conf" ]; then
+    option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" "$conf" | tail -1; }
+    [ -n "$layout" ] || layout=$(option XkbLayout) variant=$(option XkbVariant)
     XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
-    export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
+    export XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
   fi
+  [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"
 }
 
 screen="" watcher=""
@@ -113,6 +127,8 @@ trap stop TERM INT HUP
 while :; do
   rm -f "$run/beat" "$run/started"
   keyboard
+  # A disk that is full or broken by now must not keep the screen away.
+  (: >>"$log") 2>/dev/null || log=/dev/null
   HOME="$state" yore-compositor --login "$run" >>"$log" 2>&1 &
   screen=$!
   watch &
@@ -130,9 +146,16 @@ while :; do
       "$TEXT") text_login ;;
     esac
   fi
+  # The keyboard chosen here may be what it cannot do.
+  rm -f "$run/keyboard"
   faults=$((faults + 1))
   echo "$faults" >"$run/faults"
   say "the login screen ended with status $status"
-  [ "$faults" -lt 2 ] || text_login
-  sleep 1
+  if [ "$faults" -ge 2 ]; then
+    cancel_login
+    text_login
+  fi
+  # Early in a start the graphics may not be there yet.
+  sleep 5
+  [ -z "$stopping" ] || exit 0
 done

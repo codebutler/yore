@@ -19,7 +19,7 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
@@ -54,7 +54,9 @@ export interface LinuxLoginOptions {
 }
 
 const BEAT_MS = 2000;
-const ENDING_MS = 1500;
+const ENDING_MS = 3000;
+/** How long greetd may take to end the login that was begun. */
+const CANCEL_MS = 1000;
 const CTRL = new Set([29, 97]);
 const ALT = new Set([56, 100]);
 const BACKSPACE = 14;
@@ -170,7 +172,12 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           run,
           memory: join(folders.home, "choices.json"),
           choices,
-          keyboard: { layout: key("XKB_DEFAULT_LAYOUT"), variant: key("XKB_DEFAULT_VARIANT") },
+          keyboard: {
+            layout: key("XKB_DEFAULT_LAYOUT"),
+            variant: key("XKB_DEFAULT_VARIANT"),
+            model: key("XKB_DEFAULT_MODEL"),
+            options: key("XKB_DEFAULT_OPTIONS"),
+          },
           capsLock,
           act: async (action) => {
             await actOnComputer(await system, action);
@@ -266,6 +273,12 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
     console.error("[login] it did not end cleanly:", error);
   } finally {
     release();
+    // A login that is begun outlives this, and the next program's first would
+    // be refused. The next screen of this kind ends it itself.
+    if (result.how === "text" || result.how === "fault")
+      await cancelGreetd(socket, CANCEL_MS).catch((error: unknown) => {
+        console.warn("[login] the login is not ended:", String(error));
+      });
   }
   return result.how;
 }

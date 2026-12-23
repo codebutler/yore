@@ -182,6 +182,8 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
+- `segmentIcons` (Wren) — `segmentIcons as List(of String)`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
+- `segmentIcons=(_)` (Wren) — `segmentIcons=(value as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
@@ -190,6 +192,8 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
+- `segmentIcons(_)` → `gui/bars.Segmented.segmentIcons` — `segmentIcons(names as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
+- `getSegmentIcons()` → `gui/bars.Segmented.getSegmentIcons` — `getSegmentIcons() as List(of String)`. The glyphs given with `segmentIcons`.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
 - `getEmpty()` → `gui/bars.Segmented.getEmpty` — `getEmpty() as String`. The note shown while it has no segments.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no segments (see `empty`).

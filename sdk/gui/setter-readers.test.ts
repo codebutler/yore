@@ -1039,6 +1039,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "PropertyGrid.mixed": { value: ["name"] },
   "Segmented.variant": { value: "pill" },
   "Segmented.segmentLabels": { value: ["X", "Y"] },
+  "Segmented.segmentIcons": { value: ["file", "folder"] },
   "Segmented.value": { value: "b" },
   "TileGrid.keys": { value: ["a", "b"] },
   "ToolPalette.groups": { value: [{ items: [{ id: "pencil", icon: "edit", label: "Pencil" }] }] },

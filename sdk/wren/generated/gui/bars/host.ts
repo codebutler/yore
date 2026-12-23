@@ -53,6 +53,13 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
         const r = o.getSegmentLabels();
         return [...r];
       },
+      segmentIcons: (a, _c) => {
+        o.segmentIcons([...a.names]);
+      },
+      getSegmentIcons: (_a, _c) => {
+        const r = o.getSegmentIcons();
+        return [...r];
+      },
       empty: (a, _c) => {
         o.empty(a.text);
       },

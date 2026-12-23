@@ -3,6 +3,7 @@
 
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
+import type { Icon } from "./icon.ts";
 import { Segmented } from "./segmented.ts";
 import type { Widget } from "./widget.ts";
 
@@ -79,4 +80,20 @@ test("a disabled strip disables its tabs, and they dim", () => {
   expect(tabs().map((c) => (c as Widget).state.control.enabled)).toEqual([false, false]);
   seg.enabled(true);
   expect(tabs().map((c) => (c as Widget).state.control.enabled)).toEqual([true, true]);
+});
+
+test("segmentIcons gives labelled segments their glyphs, whichever is set first", () => {
+  const glyphs = (seg: Segmented) =>
+    seg.childNodes
+      .filter((c) => !(c as Widget).isHidden())
+      .map((c) => ((c as Widget).childNodes[0] as Icon).getSpec());
+  const labels = ["List", "Icons", "Columns"];
+  const icons = ["bulletlist", "grid-2x2", "view-columns"];
+  const labelsFirst = new Segmented().variant("icons").segmentLabels(labels).segmentIcons(icons);
+  const iconsFirst = new Segmented().segmentIcons(icons).segmentLabels(labels).variant("icons");
+  expect(glyphs(iconsFirst)).toEqual(glyphs(labelsFirst));
+  expect(new Set(glyphs(labelsFirst)).size).toBe(3);
+  expect(labelsFirst.getSegmentIcons()).toEqual(icons);
+  // A segment's own glyph wins.
+  expect(glyphs(twin("icons").segmentIcons(["file", "file"]))).toEqual(glyphs(twin("icons")));
 });

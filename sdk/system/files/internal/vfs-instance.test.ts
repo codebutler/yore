@@ -1002,3 +1002,48 @@ test("a file on another computer is fetched when it is read or copied, not when 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a record from another computer names no file of this site, nor does its copy", async () => {
+  const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
+  const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: root }) });
+  const sent = {
+    id: "far:1",
+    name: "a.txt",
+    type: "txt",
+    path: "/a.txt",
+    file: "https://example.com/a",
+    body: "words",
+  };
+  const answer = () => fixturePromise(() => sent);
+  const far: BackendFs = {
+    elsewhere: true,
+    list: () => fixturePromise(() => [sent]),
+    stat: answer,
+    read: answer,
+    ownsId: (id) => id.startsWith("far:"),
+    statById: answer,
+    readById: answer,
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Far", far, {});
+    for (const seen of [
+      await vfs.stat("/Far/a.txt"),
+      await vfs.read("/Far/a.txt"),
+      await vfs.readById("far:1"),
+      (await vfs.list("/Far"))[0],
+      await vfs.copy("/Far/a.txt", "/Home/a.txt"),
+      await vfs.stat("/Home/a.txt"),
+    ]) {
+      expect(seen?.body).toBe("words");
+      expect(seen).not.toHaveProperty("file");
+    }
+    // Nor is an address of another site read from a record kept here.
+    await vfs.write("/Home/b.txt", { type: "file", file: "https://example.com/b" });
+    const refused = await vfs.readURL("/Home/b.txt").catch((error: unknown) => String(error));
+    expect(refused).toContain("Not a file of this site");
+  } finally {
+    await vfs.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

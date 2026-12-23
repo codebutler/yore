@@ -1,4 +1,4 @@
-import type { FileContentHost } from "./file-content.ts";
+import { isSiteFile, type FileContentHost } from "./file-content.ts";
 
 /** Browser and Bun realization. The immutable site base also works for a
  * checkout's file: URLs in Bun; it never depends on a document URL. */
@@ -6,6 +6,7 @@ export function createFetchFileContentHost(siteBase: URL): FileContentHost {
   const base = siteBase.href;
   return {
     async readSiteFile(path) {
+      if (!isSiteFile(path)) throw new Error("not a file of this site: " + path);
       const response = await fetch(new URL(path, base));
       if (!response.ok) throw new Error("fetch " + path + " → HTTP " + String(response.status));
       return response.blob();

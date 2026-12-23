@@ -11,3 +11,12 @@ export interface FileContentHost {
   readSiteFile(path: string): Promise<Blob>;
   createReadUrl(blob: Blob): FileContentUrl;
 }
+
+/** Whether `path` names a file of the site itself: relative to its base, and
+ *  inside it. Nothing with an address of its own does. */
+export function isSiteFile(path: string): boolean {
+  const base = "https://site.invalid/base/";
+  // An encoded separator is a character to a URL and a separator to a disk.
+  if (/%(2f|5c|00)/i.test(path) || !URL.canParse(path, base)) return false;
+  return new URL(path, base).href.startsWith(base);
+}

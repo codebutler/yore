@@ -1,6 +1,10 @@
 import { vfsAppDataFolder, vfsAppDataRoot, vfsFolder } from "./vfs-folders.ts";
 import { promiseFrom } from "../../../std/promise.ts";
-import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
+import {
+  isSiteFile,
+  type FileContentHost,
+  type FileContentUrl,
+} from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
@@ -444,7 +448,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       // Backend records always carry a sub-path (the null in list()'s
       // element type is a legacy-backend concession, never seen here).
       if (!r0) throw new Error("Filesystem backend returned an empty record");
-      const r = r0 as FileEntry & { path: string };
+      const { file, ...rest } = r0 as FileEntry & { path: string };
+      // `file` names a file of this site: nothing on another computer is one.
+      const r = file === undefined || backend.fs.elsewhere ? rest : { ...rest, file };
       const sub = r.path;
       const writable = r.writable === false ? false : checker ? checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
@@ -1186,7 +1192,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function readURL(path: string) {
     path = normalize(path);
     const rec = await read(path);
-    if (rec.file) return rec.file;
+    if (rec.file) {
+      if (!isSiteFile(rec.file)) throw new YoreError(`Not a file of this site: ${path}`, "EINVAL");
+      return rec.file;
+    }
     // Backends that own byte materialization (devices, mounted ISO
     // images) have no blob/body/file on the record — mint the object URL
     // from their readBlob().
@@ -1478,7 +1487,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function resolveAlias(path: string, limit = 8): Promise<FileEntry | null> {
     let cur = await stat(path);
     while (cur && cur.type === "alias" && limit-- > 0) {
-      cur = await stat(cur.target as string);
+      cur = cur.target ? await stat(cur.target) : null;
     }
     return cur;
   }

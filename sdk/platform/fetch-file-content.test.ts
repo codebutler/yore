@@ -57,3 +57,35 @@ test("Bun's file content host reads checkout files without a document base", asy
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("only files of the site itself are read", async () => {
+  let asked = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      asked++;
+      return new Response("bytes");
+    },
+  });
+  try {
+    const host = createFetchFileContentHost(new URL("preview/", server.url));
+    for (const path of [
+      new URL("other", server.url).href,
+      `//${server.url.host}/other`,
+      "/other",
+      "../other",
+      "a/%2e%2e/../../other",
+      "..%2fother",
+      "..\\other",
+      "file:///x",
+      "data:text/plain,x",
+      "blob:x",
+    ])
+      await rejects(host.readSiteFile(path), /not a file of this site/);
+    expect(asked).toBe(0);
+    expect(await (await host.readSiteFile("music/x.mid")).text()).toBe("bytes");
+  } finally {
+    await server.stop(true);
+  }
+});

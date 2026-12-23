@@ -128,6 +128,8 @@ export interface CupsOptions {
    *  `runs` says as it changes: a desktop that waits for something to print
    *  must not start it. */
   readonly onlyWhile?: (runs: (on: boolean) => void) => () => void;
+  /** How long a printer on the network may take to be heard of, in ms. */
+  readonly heardWithin?: number;
   /** Told of a job that is over and was not printed. */
   readonly failed?: (job: PrintJob) => void;
 }
@@ -139,6 +141,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     home = homedir(),
     locale = process.env["LC_ALL"] || process.env["LC_PAPER"] || process.env["LANG"] || "",
     onlyWhile,
+    heardWithin = HEARD_MS,
   } = options;
   const config = options.config ?? process.env["XDG_CONFIG_HOME"] ?? join(home, ".config");
   const keptFile = join(config, "yore/printers.json");
@@ -463,7 +466,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     const late = setTimeout(() => {
       isLate = true;
       tell();
-    }, HEARD_MS);
+    }, heardWithin);
     const failed = (error: unknown) => {
       if (isOver) return;
       why = error instanceof Error ? error.message : String(error);
@@ -537,9 +540,45 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     tell();
   };
 
+  /** Where a printer is now; null when it is not heard of within a time. It is
+   *  listened for here when nobody follows the printers. */
+  const addressOf = (service: string): Promise<string | null> => {
+    const among = (printers: readonly HeardPrinter[]) =>
+      printers.find(({ name }) => name === service)?.uri ?? null;
+    const known = among(heard);
+    if (known !== null) return Promise.resolve(known);
+    return new Promise((resolve) => {
+      let isOver = false;
+      let stop = () => {};
+      const end = (uri: string | null) => {
+        isOver = true;
+        clearTimeout(late);
+        stop();
+        resolve(uri);
+      };
+      const late = setTimeout(end, heardWithin, null);
+      bus().then(
+        (made) => {
+          if (isOver) return;
+          stop = hearPrinters(
+            made,
+            (printers) => {
+              const uri = among(printers);
+              if (uri !== null) end(uri);
+            },
+            () => {},
+          );
+        },
+        () => {
+          end(null);
+        },
+      );
+    });
+  };
+
   /** CUPS's own queue for a printer, made if there is none: its address. */
   const queueFor = async (printer: KeptPrinter): Promise<string> => {
-    const uri = heard.find(({ name }) => name === printer.service)?.uri;
+    const uri = await addressOf(printer.service);
     if (!uri) throw new Error(`${printer.label} does not answer. It may be switched off.`);
     const {
       printers: [made],

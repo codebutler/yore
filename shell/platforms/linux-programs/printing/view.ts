@@ -18,10 +18,10 @@ import { plainName } from "../../../../sdk/std/plain-name.ts";
 import { alertDialog } from "../../../../sdk/system/dialog.ts";
 
 /** How a job stands, in a word or two. */
-export function standingOf({ state, sheets }: PrintJob): string {
+export function standingOf({ state, pages }: PrintJob): string {
   if (state === "stuck") return "Stuck";
   if (state === "waiting") return "Waiting";
-  return sheets ? `Printing, ${String(sheets)} ${sheets > 1 ? "sheets" : "sheet"} out` : "Printing";
+  return pages ? `Printing, ${String(pages)} ${pages > 1 ? "pages" : "page"} printed` : "Printing";
 }
 
 export function buildQueueView(win: Window): { dispose(): void } {

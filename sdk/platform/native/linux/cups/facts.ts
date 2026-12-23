@@ -77,7 +77,7 @@ export const JOB_FACTS = [
   "job-state-reasons",
   "job-printer-uri",
   "job-printer-state-message",
-  "job-media-sheets-completed",
+  "job-impressions-completed",
 ] as const;
 
 /** The queue an address of CUPS's names. */
@@ -103,7 +103,7 @@ export function jobOf(
     title: textOf(attributes, "job-name") || "Untitled",
     printer: printer.label,
     state: why !== null ? "stuck" : state === 5 ? "printing" : "waiting",
-    sheets: numberOf(attributes, "job-media-sheets-completed") ?? 0,
+    pages: numberOf(attributes, "job-impressions-completed") ?? 0,
     trouble: why,
   };
 }

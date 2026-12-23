@@ -12,7 +12,7 @@ const job = (more: Partial<PrintJob> = {}): PrintJob => ({
   title: "Garden Book",
   printer: "Study",
   state: "printing",
-  sheets: 0,
+  pages: 0,
   trouble: null,
   ...more,
 });
@@ -27,10 +27,10 @@ test("the tray says what prints, and first what is stuck", () => {
 
 test("the queue says how far a job is", () => {
   expect(
-    [{}, { sheets: 1 }, { sheets: 2 }, { state: "waiting" } as const].map((each) =>
+    [{}, { pages: 1 }, { pages: 2 }, { state: "waiting" } as const].map((each) =>
       standingOf(job(each)),
     ),
-  ).toEqual(["Printing", "Printing, 1 sheet out", "Printing, 2 sheets out", "Waiting"]);
+  ).toEqual(["Printing", "Printing, 1 page printed", "Printing, 2 pages printed", "Waiting"]);
 });
 
 test("the icon is there for what already prints, and goes with the last", () => {

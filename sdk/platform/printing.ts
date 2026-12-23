@@ -39,8 +39,8 @@ export interface PrintJob {
   readonly title: string;
   readonly printer: string;
   readonly state: "waiting" | "printing" | "stuck";
-  /** How many sheets are out already. */
-  readonly sheets: number;
+  /** How many pages are printed already. */
+  readonly pages: number;
   /** Why it is stuck, or null. */
   readonly trouble: string | null;
 }

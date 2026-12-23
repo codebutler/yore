@@ -34,6 +34,8 @@ let user: DBusConnection;
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
+/** Whether the printer is switched on. */
+let isOn = true;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "yore-cups-"));
   asked = [];
@@ -113,6 +115,7 @@ beforeEach(() => {
         ],
       }),
   });
+  isOn = true;
   const bus = createMemoryBus();
   avahi = bus.connect();
   daemon = bus.connect();
@@ -126,7 +129,7 @@ beforeEach(() => {
           in: "iissu",
           out: "o",
           call: ([, , type]) => {
-            if (type === "_ipp._tcp") hears("ItemNew");
+            if (type === "_ipp._tcp" && isOn) hears("ItemNew");
             return ["/b"];
           },
         },
@@ -240,13 +243,32 @@ test("one is found, added, made the default, printed on, and removed", async () 
   expect(readFileSync(join(home, ".cups/lpoptions"), "utf8")).toBe("");
 });
 
-test("one that goes away is there, and does not answer", async () => {
+test("one is printed on while nobody follows the printers", async () => {
   const { host, until } = open();
+  const stopLooking = host.look();
+  await until((state) => state?.found.length === 1);
+  await host.add("Study_2");
+  stopLooking();
+  const later = openCups({
+    bus: () => Promise.resolve(user),
+    socket: join(home, "cups.sock"),
+    home,
+    config: join(home, "config"),
+    locale: "de_DE",
+  });
+  await later.print(bytes("%PDF!"), "Garden Book", CHOICE);
+  expect(asked.some(({ status }) => status === OPERATION.printJob)).toBeTrue();
+  later.dispose();
+});
+
+test("one that goes away is there, and does not answer", async () => {
+  const { host, until } = open({ heardWithin: 100 });
   undo.push(host.look());
   await until((state) => state?.found.length === 1);
   reasons = ["media-needed-report"];
   await host.add("Study_2");
   expect(host.read()?.printers[0]?.trouble).toBe("It is out of paper.");
+  isOn = false;
   hears("ItemRemove");
   await Bun.sleep(20);
   const why = await host.print(bytes("x"), "x", CHOICE).catch(String);
@@ -303,7 +325,7 @@ test("a desktop follows what is printed only while CUPS runs, and hears of one t
     title: "Garden Book",
     printer: "Office",
     state: "printing",
-    sheets: 0,
+    pages: 0,
     trouble: null,
   });
   jobs = [];

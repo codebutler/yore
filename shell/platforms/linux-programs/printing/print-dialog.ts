@@ -89,6 +89,14 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   const wantedColor = signal<boolean | null>(null);
   const color = computed(() => wantedColor.get() ?? last.get().color ?? true);
 
+  /** Another printer has choices of its own. */
+  const choose = (id: string) => {
+    wantedPaper.set(null);
+    wantedSides.set(null);
+    wantedColor.set(null);
+    picked.set(id);
+  };
+
   // The document, laid out again for another paper.
   const pages = signal<PrintedDocument | null>(null);
   const failed = signal<string | null>(null);
@@ -96,8 +104,15 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   const body = new Box().flexRow().items("stretch").gap(16);
   // The user's printer, once it is known; from then on only they change it.
   let isPicked = false;
+  /** Those there were when the user went to add one. */
+  let before: ReadonlySet<string> | null = null;
   body.own(
     effect(() => {
+      const added = before && printers.get().find(({ id }) => !before?.has(id));
+      if (added) {
+        before = null;
+        choose(added.id);
+      }
       if (isPicked || isAsking.get()) return;
       isPicked = true;
       const first = printers.get().find((each) => each.isDefault) ?? printers.get()[0];
@@ -229,14 +244,12 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       isPicked = true;
       if (id === ADD) {
         which.value(picked.get());
+        before = new Set(printers.get().map((each) => each.id));
         void dispatchUrl("chooser:printer");
         return;
       }
-      // Another printer has choices of its own.
-      wantedPaper.set(null);
-      wantedSides.set(null);
-      wantedColor.set(null);
-      picked.set(id);
+      before = null;
+      choose(id);
     });
   const says = computed(() => {
     if (isAsking.get()) return "Asking for the printers…";

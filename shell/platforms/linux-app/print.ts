@@ -18,13 +18,14 @@ import type {
 } from "../../../sdk/platform/renderer/document-pages.ts";
 import type { PdfPageSetup } from "../../../sdk/platform/renderer/pdf-image-pages.ts";
 import { signal } from "../../../sdk/std/signal.ts";
-import { alertDialog, saveFileDialog } from "../../../sdk/system/dialog.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { writeBlob } from "../../../sdk/system/files.ts";
 import {
   askHowToPrint,
   type PrintDialogOptions,
   type PrintedDocument,
 } from "../linux-programs/printing/print-dialog.ts";
+import { askWhereToSave } from "../linux-programs/save-as.ts";
 
 /** What a print asks and tells; a test answers itself. */
 export interface PrintParts {
@@ -38,7 +39,7 @@ export interface PrintParts {
 const PARTS: PrintParts = {
   host: printingHost,
   ask: askHowToPrint,
-  saveAs: (name, parent) => saveFileDialog({ title: "Save as PDF", name, parent }),
+  saveAs: (name, parent) => askWhereToSave({ title: "Save as PDF", name, parent }),
   write: (path, pdf) => writeBlob(path, pdf),
   fail: (why, parent) => {
     void alertDialog(why, { title: "Print", parent });
@@ -89,6 +90,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
     const unsubscribe = host.subscribe(() => {
       printers.set(known());
     });
+    let what = "printed";
     try {
       const choice = await parts.ask({
         host,
@@ -97,8 +99,8 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
         ...(options.orientation ? { orientation: options.orientation } : {}),
         document: async (wanted) => shown(await pagesFor(wanted), displayScale(win)),
       });
-      unsubscribe();
       if (!choice) return;
+      if (choice.printer === null) what = "saved";
       const path = choice.printer === null ? await parts.saveAs(fileName(title), win) : null;
       if (choice.printer === null && path === null) return;
       const { pages: ranges } = choice;
@@ -115,7 +117,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
     } catch (error) {
       console.error("[print]", error);
       parts.fail(
-        `It was not printed: ${error instanceof Error ? error.message : String(error)}`,
+        `It was not ${what}: ${error instanceof Error ? error.message : String(error)}`,
         win,
       );
     } finally {

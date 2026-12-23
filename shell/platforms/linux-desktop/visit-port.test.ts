@@ -6,15 +6,15 @@ import { join } from "node:path";
 import type { CastPixels } from "../../../sdk/platform/native/linux/cast.ts";
 import { inYoreNetUnit } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { readVisits, sendVisit } from "../../../sdk/platform/native/linux/visit-wire.ts";
-import type { Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import type { VisitAnswer, Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import { openDesktopLine, type DesktopLine } from "../linux-netd/desktop-line.ts";
 import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
-import type { Shown } from "./visitors.ts";
 import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
 import type { PictureSource } from "./screen-pixels.ts";
 import { openVisitPort, type VisitPort } from "./visit-port.ts";
+import type { Shown } from "./visit-question.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
@@ -32,7 +32,7 @@ let told: string[];
 let questions: {
   question: Shown;
   signal: AbortSignal;
-  answer(label: string | null): void;
+  answer(answer: VisitAnswer): void;
 }[];
 /** The desktop draws a frame, which whoever looks hears. */
 let frame: (() => void) | null;
@@ -407,7 +407,7 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   await until(() => questions.length === 1);
   expect(questions[0]?.question.message).toStartWith("Grace (grace456789a…) wants to see your");
   expect(gate.visiting()).toBe("waits");
-  questions[0]?.answer("Always Allow");
+  questions[0]?.answer("always");
   expect(await answer).toBe("always");
   const off = new AbortController();
   const second = line.ask({ grant: "view", ...grace }, off.signal);
@@ -427,8 +427,10 @@ test("the question for control says what it gives away", async () => {
   const line = await sees();
   const answer = line.ask({ grant: "control", ...ada });
   await until(() => questions.length === 1);
-  expect(questions[0]?.question.message).toContain("can do everything you can");
-  questions[0]?.answer("Deny");
+  const { message } = questions[0]?.question ?? { message: "" };
+  expect(message).toContain("can do everything you can");
+  expect(message).toEndWith("It ends when the screen locks or the screen saver starts.");
+  questions[0]?.answer("deny");
   expect(await answer).toBe("deny");
 });
 
@@ -447,7 +449,7 @@ test("whoever comes without being asked about is announced", async () => {
   const line = await open();
   const answer = line.ask({ grant: "view", ...ada });
   await until(() => questions.length === 1);
-  questions[0]?.answer("Allow Once");
+  questions[0]?.answer("once");
   await answer;
   line.visitors([ada]);
   await until(() => icon !== null);

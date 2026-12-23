@@ -10,26 +10,12 @@ import type {
   Visitor,
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
+import type { Shown } from "./visit-question.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
 
 const ICON = "remote-desktop";
 /** How long `yore-netd` may take to end what the user ended. */
 const STOP_MS = 2000;
-
-/** A question as the user reads it. */
-export interface Shown {
-  readonly title: string;
-  readonly message: string;
-  /** The first at the right, the others left to right before it. */
-  readonly buttons: readonly string[];
-}
-
-const ANSWERS: ReadonlyMap<string | null, VisitAnswer> = new Map([
-  ["Allow Once", "once"],
-  ["Always Allow", "always"],
-  ["Deny", "deny"],
-  ["Block", "block"],
-]);
 
 /** The line to the one that lets visitors in. */
 export interface VisitorLine {
@@ -62,27 +48,23 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
 };
 
 function worded(question: VisitQuestion): Shown {
-  const someone = who(question);
-  const buttons = ["Allow Once", "Block", "Deny", "Always Allow"];
-  return question.grant === "control"
-    ? {
-        title: "Remote Desktop",
-        message: `${someone} wants to use your desktop.\n\nWhoever uses it can do everything you can: open and change your files, run programs, and send things in your name.\n\nAlways Allow lets them in from now on without asking, also when nobody is here, unless the screen is locked.`,
-        buttons,
-      }
-    : {
-        title: "Remote Desktop",
-        message: `${someone} wants to see your desktop, with everything on it.\n\nAlways Allow lets them see it from now on without asking, also when nobody is here, unless the screen is locked.`,
-        buttons,
-      };
+  const wants =
+    question.grant === "control"
+      ? "wants to use your desktop.\n\nWhoever uses it can do everything you can: open and change your files, run programs, and send things in your name."
+      : "wants to see your desktop, with everything on it.";
+  const allowed = question.grant === "control" ? "lets them in" : "lets them see it";
+  return {
+    title: "Remote Desktop",
+    message: `${who(question)} ${wants}\n\nAlways Allow ${allowed} from now on without asking, also when nobody is here. It ends when the screen locks or the screen saver starts.`,
+  };
 }
 
 export function createVisitors(options: {
   readonly line: VisitorLine;
   readonly gate: Pick<VisitorGate, "visiting" | "keepPrivate">;
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
-  /** Shows a question; its button's label, or null. */
-  show(question: Shown, signal: AbortSignal): Promise<string | null>;
+  /** Shows a question, until it is answered or `signal` aborts. */
+  show(question: Shown, signal: AbortSignal): Promise<VisitAnswer>;
   notify(text: string): void;
 }): Visitors {
   const { line, gate, tray } = options;
@@ -197,11 +179,10 @@ export function createVisitors(options: {
           console.error("[linux-desktop] a visitor's question:", error);
           return null;
         })
-        .then((label) => {
+        .then((answer) => {
           release();
           if (questions.get(id) !== asked) return;
           questions.delete(id);
-          const answer = ANSWERS.get(label) ?? null;
           if (answer === "once" || answer === "always")
             agreed.add(`${question.grant} ${question.key}`);
           line.answer(id, answer);

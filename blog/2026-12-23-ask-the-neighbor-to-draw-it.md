@@ -58,6 +58,13 @@ renderers, and two apps already used it. What it lacked was
 telling a widget that it had been hidden when its row was taken out. With that
 added, the list view asks for what it shows.
 
+**The pointer did.** A file dragged out of Yore onto the real desktop has to be
+ready before the drag begins, so Filer prepares it as the pointer passes over
+it. Over a neighbor's file that fetched the whole file; over a folder,
+everything inside it. No browser lets a page fetch it later, once the drag has
+left the window. So a neighbor's file no longer leaves Yore by a drag: copy it
+here first, which a drag inside Yore still does.
+
 ## The picture that never opened
 
 Filer's Preview showed a broken image for a neighbor's picture. The obvious
@@ -106,7 +113,7 @@ browser stops it; Bun waits. The native side will need a process it can kill.
 ## What I would tell the next person
 
 - **When you add the cheap way, look for who still uses the expensive one.**
-  The request was the small part. The rule was being broken in two other
+  The request was the small part. The rule was being broken in three other
   places.
 - **Run the old code before blaming the new.** The broken picture was
   placed by running the same test on the main branch, not by reading the diff.

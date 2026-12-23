@@ -7,6 +7,7 @@ import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { converse, isOneLine } from "./pam.ts";
 import { list, number, properties, text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
+import { createTurns, type Turns } from "./turns.ts";
 
 const PK = "org.freedesktop.PolicyKit1";
 const AGENT = "/computer/yore/PolkitAgent";
@@ -78,12 +79,13 @@ export async function servePolkitAgent(
     readonly prompt: (request: PermissionRequest) => PermissionPrompt;
     readonly helper?: string;
     readonly locale?: string;
+    /** Shared with whoever else asks for a password. */
+    readonly turns?: Turns;
   },
 ): Promise<() => void> {
   const helper = options.helper ?? POLKIT_HELPER;
   const asking = new Map<string, AbortController>();
-  /** One at a time: two dialogs would not say which password is whose. */
-  let last: Promise<unknown> = Promise.resolve();
+  const turns = options.turns ?? createTurns();
   const cancelled = () => new DBusError(`${PK}.Error.Cancelled`, "The user said no");
   const begin = async (
     request: Omit<PermissionRequest, "user">,
@@ -156,18 +158,18 @@ export async function servePolkitAgent(
             // From now on: it may be called off while it waits its turn.
             const ending = new AbortController();
             asking.set(text(cookie), ending);
-            const work = () =>
-              begin(
+            const done = await turns();
+            try {
+              await begin(
                 { action: text(action), message: text(message) },
                 text(cookie),
                 identityUids(identities),
                 ending,
-              ).finally(() => {
-                asking.delete(text(cookie));
-              });
-            const mine = last.then(work, work);
-            last = mine.catch(() => {});
-            await mine;
+              );
+            } finally {
+              asking.delete(text(cookie));
+              done();
+            }
             return undefined;
           },
         },

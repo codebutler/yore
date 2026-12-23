@@ -517,9 +517,15 @@ resources:
 
       - **Request control** asks a second time, now for the mouse and the keyboard.
         Before that you can only look. The same button gives control back.
-      - What you type reaches the other computer. For a key your browser or this
-        desktop keeps to itself, `Escape` among them, use **Send key or shortcut**:
-        `Escape`, or `Ctrl+Shift+P`.
+      - Click the picture. Every key you press now goes to the other computer,
+        `Escape` and `Tab` among them.
+      - `Ctrl+Alt+Home` gives the keyboard and the pointer back to this desktop and
+        goes to the toolbar (on a Mac without a Home key, `Ctrl+Option+fn+Left`). The
+        status bar says so while the picture has the keyboard.
+      - A program there may hold the pointer, as games do. The first `Escape` lets
+        it go, the next one is sent.
+      - For a shortcut that your browser or your computer keeps to itself, use
+        **Send key or shortcut**, for example `Ctrl+W`.
       - **Show remote desktop at actual size** turns off fitting it into the window.
       - A key or a click at the other computer takes control back at once. Ask again
         to go on.
@@ -528,7 +534,7 @@ resources:
 
       - The other computer is asking its user something, or for a password. A notice
         says so where the picture was. You can cancel a password question if you have
-        control, but a password can only be typed there.
+        control, with **Cancel** or `Escape`, but a password can only be typed there.
       - The visit ends when that computer locks, starts its screen saver, or goes
         offline. Its tab closes, and a notice says why.
 

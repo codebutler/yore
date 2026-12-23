@@ -1564,6 +1564,8 @@ static void post(GSourceFunc run, gpointer data, GDestroyNotify free) {
 API const char *yore_web_start(void (*woken_by)(void), const char *text, const uint32_t *formats,
                                uint32_t count) {
   if (wake) return "the web engine runs already";
+  // WebKit heeds this one, and nothing turns its sandbox off here.
+  unsetenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
   wake = woken_by;
   Options *options = g_new0(Options, 1);
   char **into[] = {&options->data,      &options->cache,   &options->modules, &options->schemes,

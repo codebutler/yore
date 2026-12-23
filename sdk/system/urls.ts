@@ -94,6 +94,17 @@ function schemeIndex() {
   return idx;
 }
 
+/** The `file:///` URL of a VFS path. Opened, it shows the file in Filer,
+ *  selected, and runs nothing: what a link in somebody's document may do. */
+export function fileUrlForPath(absPath: string): string {
+  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
+  const encoded = normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `file://${encoded}`;
+}
+
 export function appForScheme(scheme: string) {
   if (!scheme) return null;
   return schemeIndex().get(scheme.toLowerCase()) || null;

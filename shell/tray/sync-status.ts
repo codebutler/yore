@@ -14,7 +14,7 @@ import {
   type ConflictRow,
 } from "../../sdk/system/sync/internal/status.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { dispatchUrl, fileUrlForPath } from "../../sdk/system/urls.ts";
 import { Filer } from "../../sdk/system/scripting/clients.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { Box, Button, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
@@ -32,16 +32,6 @@ function fmtBytes(n: number): string {
   if (n < 1024) return `${String(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** Encodes a VFS absolute path into a `file:///` URL that Filer reveals and selects. */
-export function fileUrlForPath(absPath: string): string {
-  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
-  const encoded = normalized
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  return `file://${encoded}`;
 }
 
 export interface SyncStatusState {

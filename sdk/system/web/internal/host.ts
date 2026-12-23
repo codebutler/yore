@@ -25,7 +25,8 @@ import {
   type WebResp,
   type WebPageEntry,
 } from "../protocol.ts";
-import { getActions, getRoster, type NetWebActions } from "./lobby.ts";
+import { findByPeerId } from "../../neighbors/internal/lobby.ts";
+import { getActions, type NetWebActions } from "./lobby.ts";
 import { startHostRendezvous, stopHostRendezvous } from "./rendezvous.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
@@ -164,7 +165,7 @@ export async function handleRequestOn(
   if (!reqId) return;
   // A real neighbor, not this computer viewing its own site.
   if (typeof peerId === "string" && getServingEnabledSync()) {
-    const known = getRoster().find((peer) => peer.peerId === peerId);
+    const known = findByPeerId(peerId);
     noteSharingRequest("web", peerId, known?.hostname ?? "", known?.pubkey ?? "");
   }
   const t0 = performance.now();

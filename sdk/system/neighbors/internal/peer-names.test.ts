@@ -48,6 +48,8 @@ describe("the name a computer is shown under", () => {
       ["LocalHost", "LocalHost·abcd"],
       ["local", "local·abcd"],
       ["local\u200b", "local·abcd"],
+      ["lo\u034fcal\ufe0f", "local·abcd"],
+      ["\u3164", "Computer·abcd"],
       ["gateway", "gateway·abcd"],
       [" \u202e ", "Computer·abcd"],
     ] as const)
@@ -71,19 +73,86 @@ describe("the name a computer is shown under", () => {
     const names = new ComputerNames();
     names.label("PC", "1111".repeat(16));
     expect(names.label("PC", "2222".repeat(16))).toBe("PC·2222");
-    expect(names.label("PC·2222", "3333".repeat(16))).toBe("PC·2222·3333");
+    // The mark between them and what looks like it are nobody's to type.
+    for (const announced of [
+      "PC·2222",
+      "PC・2222",
+      "PC•2222",
+      "PC\u03872222",
+      "PC∙2222",
+      "PC⋅2222",
+    ])
+      expect(new ComputerNames().label(announced, "3333".repeat(16))).toBe("PC-2222");
+    // The computer whose key it is may say it.
+    expect(names.label("PC·2222", "2222".repeat(16))).toBe("PC·2222");
+    // Another key that starts the same gets more of its own.
+    expect(names.label("PC", `22224444${"5".repeat(56)}`)).toBe("PC·22224444");
+  });
+
+  test("a finished label stays as it is", () => {
+    const pieces = [
+      ..."aZ09 -.:/\\'#·・•\u0387\u200b\u200d\ufe0f\u3164\u0301\u0308\u0338\u00a8",
+      ..."éßİıΣשלוםあパﾊﾟ、。한\u1112\u1161\u11abไทย👩🏽‍💻\ufdfa㍿①ﬁ",
+      "local",
+      "localhost",
+      "0x",
+      "123",
+      "abcd",
+      "·abcd",
+      "·abcdabcd",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "パソコンのなまえパソコンのなまえ",
+    ];
+    // A fixed sequence, so a failure comes back.
+    let state = 7;
+    const next = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    for (let i = 0; i < 20_000; i++) {
+      const announced = Array.from(
+        { length: 1 + next(12) },
+        () => pieces[next(pieces.length)],
+      ).join("");
+      const names = new ComputerNames();
+      if (i % 2) names.label(announced, "9".repeat(64));
+      const label = names.label(announced, KEY);
+      expect(safeComputerName(label, KEY)).toBe(label);
+      expect(names.label(label, KEY)).toBe(label);
+      expect([...buildNameIndex([{ hostname: label, pubkey: KEY }]).keys()]).toEqual([label]);
+    }
   });
 
   test("no neighbor gets this desktop's own name", () => {
     const names = new ComputerNames();
-    expect(names.label("MYPC", "aaaa", "mypc")).toBe("MYPC·aaaa");
-    expect(names.label("My-Mac", "aaaa", "My.Mac")).toBe("My-Mac·aaaa");
+    expect(names.label("MYPC", "aaaa", { own: "mypc" })).toBe("MYPC·aaaa");
+    expect(names.label("My-Mac", "aaaa", { own: "My.Mac" })).toBe("My-Mac·aaaa");
   });
 
-  test("one computer cannot take names without end", () => {
+  test("one connection keeps its latest names only, whatever keys it gives", () => {
     const names = new ComputerNames();
-    for (let i = 0; i < 100; i++) names.label(`NAME-${String(i)}`, "aaaa");
-    expect(names.label("NAME-50", "bbbb")).toBe("NAME-50");
+    names.label("OLD-PC", "bbbb");
+    for (let i = 0; i < 100; i++)
+      names.label(`NAME-${String(i)}`, `${String(i)}aaaa`, { peerId: "p", now: i });
+    expect(names.label("NAME-50", "cccc", { now: 100 })).toBe("NAME-50");
+    expect(names.label("NAME-99", "cccc", { now: 100 })).toBe("NAME-99·cccc");
+  });
+
+  test("a full list keeps who has a name, and shows a newcomer with its key", () => {
+    const names = new ComputerNames();
+    const key = (i: number) => i.toString(16).padStart(8, "0").repeat(8);
+    for (let i = 0; i < 2000; i++) names.label(`PC-${String(i)}`, key(i), { now: i });
+    expect(names.label("NEW-PC", "c".repeat(64), { now: 2000 })).toBe(`NEW-PC·${"c".repeat(32)}`);
+    for (const i of [0, 1, 1999])
+      expect(names.label(`PC-${String(i)}`, key(i), { now: 2000 })).toBe(`PC-${String(i)}`);
+    // Those that are long gone make room.
+    const later = 2000 + 25 * 60 * 60_000;
+    expect(names.label("NEW-PC", "c".repeat(64), { now: later })).toBe("NEW-PC");
+  });
+
+  test("a computer that is long gone lets go of its name", () => {
+    const names = new ComputerNames();
+    const hour = 60 * 60_000;
+    names.label("OLD-PC", "bbbb", { now: 0 });
+    expect(names.label("OLD-PC", "aaaa", { now: 23 * hour })).toBe("OLD-PC·aaaa");
+    expect(names.label("OLD-PC", "aaaa", { now: 25 * hour })).toBe("OLD-PC");
   });
 });
 

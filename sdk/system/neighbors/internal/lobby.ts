@@ -64,7 +64,7 @@ let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
 let _identity: NetFsIdentity | null = null;
 
-// Kept over stop(): a name stays its first holder's while this desktop runs.
+// Kept over stop(): a name stays its first holder's.
 const names = new ComputerNames();
 // peerId → { hostname, pubkey, peerId, ts }
 const roster = new Map<string, RosterEntry>();
@@ -87,6 +87,12 @@ function notify() {
 
 export function getRoster() {
   return [...roster.values()];
+}
+
+/** Who the connection `peerId` is, by its signed announcement. A page has one
+ *  peer id in every room it joins, so other rooms may ask too. */
+export function findByPeerId(peerId: string) {
+  return roster.get(peerId) ?? null;
 }
 
 export function findPeerByPubkey(pubkey: string) {
@@ -207,7 +213,7 @@ async function handleHello(payload: unknown, peerId: string, epoch: number) {
   const prev = roster.get(peerId);
   const rec = {
     peerId,
-    hostname: names.label(p.hostname, p.pubkey, _identity?.hostname),
+    hostname: names.label(p.hostname, p.pubkey, { peerId, own: _identity?.hostname }),
     pubkey: p.pubkey,
     ts: Date.now(),
   };

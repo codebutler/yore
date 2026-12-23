@@ -58,8 +58,14 @@ it in its own viewer or, as this build does, offers to save it.
 - **Computer names:** a neighbor is shown under a safe form of the name it
   announces (`ComputerNames`): dots, colons and slashes become dashes, and a
   number, a key or a name of Yore's gets the start of the computer's key behind
-  it. The first computer to announce a name keeps it while the desktop runs;
-  another that wants it gets the same ending.
+  it, after a mark (`·`) that no announced name keeps. The first computer to
+  announce a name keeps it until it has been gone for a day; another that wants it
+  gets the same ending. Names come from file sharing's signed announcements only.
+- **Sites:** the site lobby's announcements are not signed. One is believed when
+  the same page signed for its key in file sharing's lobby: a page has one peer id
+  in every room. Until then a site is listed as unverified under the start of its
+  key, and no name leads to it. A page asked for by key comes from a computer that
+  proves the key.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a

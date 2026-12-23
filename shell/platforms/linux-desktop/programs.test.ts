@@ -22,9 +22,9 @@ import {
   programCategory,
   programId,
   readDesktopEntries,
-  scopeName,
   startLinuxPrograms,
 } from "./programs.ts";
+import { scopeName } from "../../../sdk/platform/native/linux/scopes.ts";
 
 const folders: string[] = [];
 afterEach(() => {

@@ -16,6 +16,8 @@ import {
   createNativeSqliteUserFs,
   createNativeSqliteUserFsStorage,
 } from "./native-sqlite-user-fs.ts";
+import { bunSqliteFileHost } from "./bun-sqlite-host.ts";
+import { createSqliteUserFsStorage } from "./sqlite-user-fs.ts";
 
 const artifactRoot = mkdtempSync(join(tmpdir(), "yore-native-sqlite-user-fs-tests-"));
 let rootSequence = 0;
@@ -49,6 +51,66 @@ afterAll(() => {
 defineUserFsConformance("native SQLite", () =>
   createNativeSqliteUserFs({ rootDirectory: newRoot("conformance") }),
 );
+
+test("a new Home that another program opens at the same moment opens in both", async () => {
+  const other = newRoot("opened-elsewhere");
+  const elsewhere = createNativeSqliteUserFsStorage({ rootDirectory: other });
+  await elsewhere.ready();
+  await elsewhere.dispose();
+  const rows = new Database(databasePath(other), { readonly: true });
+  const made = rows.query("SELECT * FROM records").all() as Record<string, string>[];
+  rows.close();
+  expect(made).toHaveLength(1);
+
+  const root = newRoot("opened-together");
+  let raced = 0;
+  const storage = createSqliteUserFsStorage({
+    rootDirectory: root,
+    host: {
+      ...bunSqliteFileHost,
+      open(path, options) {
+        const database = bunSqliteFileHost.open(path, options);
+        return {
+          exec: (sql) => {
+            database.exec(sql);
+          },
+          close: () => {
+            database.close();
+          },
+          query(sql) {
+            const statement = database.query(sql);
+            return {
+              all: (...bindings) => statement.all(...bindings),
+              run: (...bindings) => statement.run(...bindings),
+              get(...bindings) {
+                const row = statement.get(...bindings);
+                if (row || !sql.includes("FROM records") || raced++) return row;
+                // The other program makes the root between the look and the write.
+                const theirs = new Database(path);
+                const [record] = made;
+                const names = Object.keys(record ?? {});
+                theirs
+                  .query(
+                    `INSERT INTO records(${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+                  )
+                  .run(...Object.values(record ?? {}));
+                theirs.close();
+                return row;
+              },
+            };
+          },
+        };
+      },
+    },
+  });
+  try {
+    await storage.ready();
+    expect(raced).toBe(1);
+    expect((await storage.read((tx) => tx.getRecord(USER_FS_ROOT_ID)))?.type).toBe("folder");
+  } finally {
+    await storage.dispose();
+  }
+});
 
 describe("native SQLite userFS codec", () => {
   test("imports historic versions with their IDs, bytes, and session references intact", async () => {

@@ -72,6 +72,11 @@ contents were then ignored. An alias on the desktop to a neighbor's file
 fetched that file each time the alias was drawn. The word `stat` had been in
 the protocol from the start; now it is used.
 
+That one had a price. Things that looked a file up and took its text from what
+came back now got no text: a neighbor's web page opened blank in Surf, with no
+error. An answer without a body has to be treated as "not asked yet", and never
+as "empty".
+
 ## The picture that never opened
 
 Filer's Preview showed a broken image for a neighbor's picture. The obvious
@@ -123,11 +128,12 @@ if the file is made to hurt, and three things that are fine for one's own
 files were not fine here.
 
 **The size in the header.** The check read a picture's size from its first
-frame header and compared it with the limit. A JPEG may have a second frame
-header, and the decoder uses that one: a file that said 60 by 60 to the check
-could be enormous to the decoder. The check now walks the whole structure of a
-PNG, JPEG, GIF or WebP, and refuses a file that gives two answers. A kind it
-cannot walk is not drawn for a neighbor.
+frame header and compared it with the limit. In a JPEG a marker may have filler
+bytes before it. Our reader did not know that, stepped over the real header, and
+believed a later one that was only for show: 60 by 60 to the check, enormous to
+the decoder. The check now walks the whole structure of a PNG, JPEG, GIF or
+WebP, and refuses a file that gives two answers. A kind it cannot walk is not
+drawn for a neighbor.
 
 **The movie that was a list.** In several browsers `<video>` also accepts a playlist, a
 text file naming addresses to fetch. Drawing a small picture of a "movie" in a
@@ -139,6 +145,11 @@ or Ogg, with the type set from those bytes and not from its name.
 **The note's opening lines.** Finding the first words of a page parsed all of
 it, on the thread that draws the desktop. It now reads the first 8 KB, in the
 worker, in one pass that knows nothing about nesting.
+
+**Whose turn it is.** Each neighbor had a turn, counted by key, and a key costs
+nothing. Somebody who came with a new one for every request was always first.
+A turn of one's own is now for people the user keeps a card on. Everybody else
+shares one of the two places.
 
 One gap showed up on the way. In Bun, which the native desktops run on,
 ending a worker does not interrupt WebAssembly that is still running. The

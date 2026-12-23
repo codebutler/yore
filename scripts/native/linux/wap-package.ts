@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { defaultRunTarget, parseProject } from "../../../sdk/wren/runtime/project-model.ts";
 import { installedWrapRows } from "../../../shell/wrap-app-manifest.ts";
 import { dropletRegistration } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { checkMayStart } from "../../../sdk/system/scripting/internal/script-run.ts";
 import type { AppPackage } from "../scriptc/standalone/package.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -69,10 +70,12 @@ export function readWapPackage(environment: Environment): AppPackage {
       : project.project.app.entries.find(({ kind }) => kind === "app");
   if (!app) throw new Error(`${path} holds no app that opens a window.`);
   const name = (environment["YORE_APP"] ?? "").replace(/^wap\./, "");
-  const rows = installedWrapRows(path, project, {
+  const carried = {
     text: () => Promise.resolve(body),
     libraries: librariesOf(name, environment),
-  });
+  };
+  // Nothing says where the file came from: one not made here is asked about.
+  const rows = installedWrapRows(path, project, carried, false, checkMayStart);
   return {
     initialApp: app.id,
     catalog: Object.fromEntries(rows.filter(([id]) => id === app.id)),

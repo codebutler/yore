@@ -40,7 +40,7 @@ import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/g
 import { isMobile } from "../../sdk/system/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { getServers, onServersChanged } from "../../sdk/system/web.ts";
+import { getServers, onServersChanged, siteLabel } from "../../sdk/system/web.ts";
 import type { ServerInfo } from "./store.ts";
 import { createSurfTabPosition, createSurfTabs, type SurfTabPosition } from "./tabs.ts";
 import {
@@ -385,7 +385,10 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
 
     const all = servers();
     const me = all.find((s) => s.isSelf);
-    const peers = all.filter((s) => !s.isSelf).sort((a, b) => a.hostname.localeCompare(b.hostname));
+    // The ones without a name, which nothing proves yet, come last.
+    const peers = all
+      .filter((s) => !s.isSelf)
+      .sort((a, b) => +!a.hostname - +!b.hostname || a.hostname.localeCompare(b.hostname));
 
     const groups: SidebarGroup[] = [];
     if (saved.length)
@@ -396,7 +399,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     if (me) groups.push({ header: "My Site", items: [makeItem(me.pubkey, me.hostname)] });
     groups.push({
       header: "Servers",
-      items: peers.map((s) => makeItem(s.pubkey, s.hostname)),
+      items: peers.map((s) => makeItem(s.pubkey, siteLabel(s))),
       extra:
         peers.length === 0
           ? // Byte-identical structural swap onto the shared EmptyState widget:

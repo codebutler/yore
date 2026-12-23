@@ -1157,7 +1157,8 @@ answers. Each chosen for safer-default + cheap-to-revisit.
    per-app first-use prompt — "Allow scripts to control <App>?" with
    Always / Once / Never (`sdk/system/scripting/internal/permissions.ts`, wired via
    `createAppDispatcher`'s `checkPermission` hook in the Wren stdlib
-   only). Always/Never persist in identity prefs and are manageable in
+   only). No button is the default, and Escape refuses this time without
+   remembering it. Always/Never persist in identity prefs and are manageable in
    Sharing settings; read-only queries, Bus subscriptions, in-realm
    direct callers, and Butler's `tell_app` tool stay ungated.
 
@@ -1270,6 +1271,32 @@ from); it registers with category `app` (a top-level Start-menu entry, at
 `/Apps/<Name>.app`) unless Make App was told otherwise, and launches through
 `sdk/wren/runtime/made-app.ts` into its startup form with no IDE and no
 debugger. `.wren` droplets are unchanged.
+
+*Update (dropped names, marks, and scripts from elsewhere):* a dropped
+file's name is never source: the runner calls `Main.onOpen` with a host
+call's answer (`sdk/wren/opened-files.ts`). The `droplet:<stem>` stamp is
+part of the record, so a copy or a neighbor's file may carry it; it counts
+only on the file the runner registered in the Droplets folder
+(`scripting/internal/droplet-files.ts`). Every other `.wren` is an ordinary
+file: it takes no drops, and a double-click edits it.
+
+A program made from a user's file (a script, or a made app: a `.wrench` in
+the Droplets folder, a `.wap` in Installed Apps) that was not written on
+this computer is asked about before it first runs, naming it and where it
+is. There is one gate, `checkMayStart` in `scripting/internal/script-run.ts`,
+and it is asked where the program's text is read (`sdk/wren/droplets.ts`
+for a script, `sdk/wren/runtime/made-app.ts` for an app), so it does not
+matter how the program was started. `dropletKind` says which of the two a
+file is, for the registry and for Run. The answer is kept with the other
+script permissions under `run:<SHA-256>/<name>`, over the text and, for an
+app, the libraries it brings, so a renamed or moved program keeps it and a
+changed one asks again. No file system records where a file came from, so
+"written here" is only what the writing program said as it wrote (Scribe and
+Wrench of an edit, Make App of an app), kept on this computer by the text
+(`yore.scripts.written`). Both keep one digest of the whole program, the
+text with its libraries, so a library somebody else wrote is never known by
+itself. Apps the desktop ships are not asked about, unless
+they import a library of the user's.
 
 ### Folder actions
 

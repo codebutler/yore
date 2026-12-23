@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as apps from "../../../sdk/system/apps.ts";
 import * as madeApp from "../../../sdk/wren/runtime/made-app.ts";
+import {
+  checkMayStart,
+  type FileProgram,
+} from "../../../sdk/system/scripting/internal/script-run.ts";
 import { readWapPackage } from "./wap-package.ts";
 
 const CALC = fileURLToPath(new URL("../../../apps/calc/calc.wap", import.meta.url));
@@ -23,10 +27,37 @@ test("a file yore-wap opens is asked before it acts as the user, a shipped app's
     await pkg.catalog["calc"]?.module();
     expect(load).toHaveBeenCalledTimes(1);
     expect(load.mock.calls[0]?.[5]).toBe(false);
+    expect(load.mock.calls[0]?.[6]).toBe(checkMayStart);
   } finally {
     load.mockRestore();
     at.mockRestore();
   }
+});
+
+test("a file's app is not read further than its text before it may start", async () => {
+  const asked: FileProgram[] = [];
+  const text = readFileSync(CALC, "utf8");
+  const libraries = { "@libraries/a": "class A {}" };
+  const program = (admit: madeApp.AdmitProgram) =>
+    madeApp.installedAppProgram(
+      "/home/u/Downloads/Calc.wap",
+      "Calc",
+      "/home/u/Downloads",
+      "calc",
+      { text: () => Promise.resolve(text), libraries },
+      false,
+      admit,
+    )();
+  const refused = program((what) => {
+    asked.push(what);
+    return Promise.reject(new Error("no"));
+  });
+  expect(await refused.catch(String)).toBe("Error: no");
+  // Its file's name, not the one it gives itself.
+  expect(asked).toEqual([
+    { kind: "app", name: "Calc", path: "/home/u/Downloads/Calc.wap", text, libraries },
+  ]);
+  expect((await program(() => Promise.resolve())).title).toBe("Calc");
 });
 
 test("without a file it says how it is used", () => {

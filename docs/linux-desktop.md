@@ -74,6 +74,10 @@ without a window for it. An app the user made has "Open in Wrench".
 
 **Scripts.** A `.wren` file opens in the editor. Run in its menu starts it as a program of its own (`yore-wap`), whose window is its
 console. "Save as Droplet" puts one on the desktop.
+Nothing on a disk says where a file came from, so a script or a Wrench app that
+was not written on this computer asks once before it first runs, whether it is
+opened, run or given a file (`script-run.ts`). The answer is for its exact text;
+Settings ▸ Security lists it. One in the Trash takes no files.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which

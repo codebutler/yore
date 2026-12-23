@@ -6,6 +6,7 @@ import { defined } from "../invariants.ts";
 //
 // Pure: inspects descriptor values, imports no implementation.
 
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import { ctorList, type AnyDesc, type Ctors, type MethodDesc, type PropDesc } from "./define.ts";
 import { MAX_FN_PARAMS, eventMethodName } from "./emit-wren.ts";
 import { bindingSignatures } from "./signatures.ts";
@@ -17,30 +18,7 @@ const OPERATOR = /^(==|!=|<|>|<=|>=|\+|-|\*|\/|%|!|~|&|\||\^|<<|>>|\.\.|\.\.\.|\
 const CAMEL = /^[a-z][A-Za-z0-9]*$/;
 const CONSTANT = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 /** Wren's reserved words, plus the wire map's own keys. */
-const RESERVED = new Set([
-  "as",
-  "break",
-  "class",
-  "construct",
-  "continue",
-  "else",
-  "false",
-  "for",
-  "foreign",
-  "if",
-  "import",
-  "in",
-  "is",
-  "null",
-  "return",
-  "static",
-  "super",
-  "this",
-  "true",
-  "var",
-  "while",
-  "self",
-]);
+const RESERVED: ReadonlySet<string> = new Set([...WREN_KEYWORDS, "self"]);
 
 /** Problems with one descriptor, as readable sentences (empty = clean). */
 export function lintDescriptor(desc: AnyDesc): string[] {

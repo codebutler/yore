@@ -24,7 +24,7 @@ import { createTestVM, until } from "./test-vm.ts";
 // app-service tests say (mocked for those tests only, below).
 let permissionAnswer: unknown = false;
 const asked: string[] = [];
-const realDialog = { ...(await import("../system/dialog.ts")) };
+const realDialog = { ...(await import("../system/dialog/internal/open-dialog.ts")) };
 const { bindAppRuntime } = await import("../system/apps.ts");
 const { createAppRuntime } = await import("../system/apps/internal/app-runtime.ts");
 const { bindIdentityPersistence } =
@@ -83,12 +83,12 @@ describe("app services", () => {
   // whose binding machinery and system services are the real ones.
   beforeAll(async () => {
     // Every other dialog stays real; the mock is undone after these tests.
-    await mock.module("../system/dialog.ts", () => ({
+    await mock.module("../system/dialog/internal/open-dialog.ts", () => ({
       ...realDialog,
-      customDialog: (opts: Parameters<typeof realDialog.customDialog>[0]) => {
-        if (opts.title !== "Script Permission") return realDialog.customDialog(opts);
+      openDialog: (opts: Parameters<typeof realDialog.openDialog>[0]) => {
+        if (opts.title !== "Script Permission") return realDialog.openDialog(opts);
         asked.push(opts.title);
-        return { result: () => Promise.resolve(permissionAnswer) };
+        return Promise.resolve(permissionAnswer);
       },
     }));
     root = mkdtempSync(join(tmpdir(), "wren-app-service-"));
@@ -134,7 +134,7 @@ describe("app services", () => {
     bindings = host.bindings;
   });
   afterAll(async () => {
-    await mock.module("../system/dialog.ts", () => realDialog);
+    await mock.module("../system/dialog/internal/open-dialog.ts", () => realDialog);
     rmSync(root, { recursive: true, force: true });
   });
 

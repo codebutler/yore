@@ -4,9 +4,13 @@
 import { fileOpenersHost } from "../../sdk/platform/file-openers.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import { APPS } from "../../sdk/system/apps.ts";
-import { stat } from "../../sdk/system/files.ts";
+import { folder, stat } from "../../sdk/system/files.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import { openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
-import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import {
+  isDropletEntry,
+  isWrenScript,
+} from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 
 interface IconEntry {
   readonly id?: string;
@@ -21,7 +25,7 @@ interface IconEntry {
 /** Whether `entry` is a Wren script. A file on a real disk says so by its
  *  name. */
 export function isScript(entry: IconEntry): boolean {
-  if (entry.type === "wren") return true;
+  if (isWrenScript(entry)) return true;
   return (
     entry.type === "file" &&
     fileOpenersHost()?.runScript !== undefined &&
@@ -45,6 +49,7 @@ export async function runScript(entry: IconEntry): Promise<void> {
 export function dropOpener(entry: IconEntry): ((paths: readonly string[]) => Promise<void>) | null {
   const host = fileOpenersHost();
   const { path, appId } = entry;
+  if (isInTrash(path, folder("trash"))) return null;
   if (host?.runScript && path && isScript(entry))
     return (paths) => host.runScript?.(path, paths) ?? Promise.resolve();
   if (isDropletEntry(entry as Parameters<typeof isDropletEntry>[0]))

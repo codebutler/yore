@@ -7,12 +7,12 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 const asked: string[] = [];
 let answer: unknown = true; // true is "Always"
-const real = await import("./dialog.ts");
-await mock.module("./dialog.ts", () => ({
+const real = await import("./dialog/internal/open-dialog.ts");
+await mock.module("./dialog/internal/open-dialog.ts", () => ({
   ...real,
-  customDialog: (opts: { title: string }) => {
+  openDialog: (opts: { title: string }) => {
     asked.push(opts.title);
-    return { result: () => Promise.resolve(answer) };
+    return Promise.resolve(answer);
   },
 }));
 

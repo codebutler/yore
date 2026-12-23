@@ -1,0 +1,11 @@
+[Plymouth Theme]
+Name=Yore
+Description=The Log On screen of Yore, before there is one, at scale 1
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/yore
+ScriptFile=/usr/share/plymouth/themes/yore/yore.script
+
+[script-env-vars]
+yore_scale=1

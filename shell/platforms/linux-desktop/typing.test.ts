@@ -186,6 +186,18 @@ test("a locked screen has a layout with Latin letters, whatever the user chose",
   expect(set.at(-1)?.layouts).toEqual([ru, de]);
 });
 
+test("a locked screen has Latin letters though the login's layout is none that xkb knows", () => {
+  const { typing, set } = start(ownKeyboard({ XKB_DEFAULT_LAYOUT: "gone" }));
+  elsewhere(() => {
+    setKeyboardSettings({ layouts: [ru] });
+  });
+  typing.lockChanged(true);
+  expect(set.at(-1)?.layouts).toEqual([ru, us]);
+  typing.lockChanged(false);
+  expect(set.at(-1)?.layouts).toEqual([ru]);
+  typing.dispose();
+});
+
 test("a shortcut has the Latin letter of the user's own layouts, else a US one", () => {
   const table = " ".repeat(20) + "a";
   expect(latinKey("й", 20, "KeyQ")).toBe("q");

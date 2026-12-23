@@ -112,6 +112,7 @@ typedef struct {
   guint location;  // the idle call that tells a new address
   char *origin;    // whose the page that is there is, as its process says; NULL until it does
   char *going;     // where the app or the user sent it, until it is asked for
+  bool sent;       // the page on its way is one the app or the user sent it to
 } Page;
 
 /// A picture not shown yet, by page, and what changed since the one before.
@@ -674,17 +675,20 @@ static bool sent_to(Page *page, const char *address) {
   return length && page->going && strcspn(page->going, "#") == length && !strncmp(address, page->going, length);
 }
 
+static void send_to(Page *page, const char *address) {
+  g_free(page->going);
+  page->going = g_strdup(address);
+}
+
 static void go(Page *page, const char *address) {
   webkit_web_view_load_uri(page->web, address);
-  g_free(page->going);
-  page->going = g_strdup(webkit_web_view_get_uri(page->web));
+  send_to(page, webkit_web_view_get_uri(page->web));
 }
 
 /// Back or forward, to a page that was there.
 static void walk(Page *page, WebKitBackForwardListItem *item) {
   if (!item) return;
-  g_free(page->going);
-  page->going = g_strdup(webkit_back_forward_list_item_get_uri(item));
+  send_to(page, webkit_back_forward_list_item_get_uri(item));
   webkit_web_view_go_to_back_forward_list_item(page->web, item);
 }
 
@@ -730,6 +734,7 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   m->n[0] = event;
   field(m, webkit_web_view_get_uri(web));
   page->leaving = event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED;
+  if (event == WEBKIT_LOAD_STARTED) page->sent = sent_to(page, webkit_web_view_get_uri(web));
   if (event == WEBKIT_LOAD_COMMITTED) {
     g_clear_pointer(&page->origin, g_free);
     g_clear_pointer(&page->going, g_free);
@@ -884,11 +889,16 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
       return TRUE;
     }
     if (page->flags & FLAG_CONTENT) {
+      // It stays on what the app gave it, whatever is in that. What goes by
+      // itself may be a frame, which WebKit does not say: that is let go, and
+      // refused below once it is the page's own answer that comes. Nothing is
+      // answered for an empty page.
       const char *here = webkit_web_view_get_uri(web);
       const char *part = strchr(address, '#');
       bool within = part && here && strcspn(here, "#") == (size_t)(part - address) &&
                     !strncmp(here, address, part - address);
-      if (within || (how != WEBKIT_NAVIGATION_TYPE_LINK_CLICKED && how != WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED))
+      if (within || sent_to(page, address) ||
+          (how == WEBKIT_NAVIGATION_TYPE_OTHER && strcmp(address, "about:blank")))
         return FALSE;
       webkit_policy_decision_ignore(decision);
       return TRUE;
@@ -902,11 +912,12 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     return TRUE;
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
-    // A frame that asked for the very address the user is on the way to.
     WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
     const char *address = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
-    if (own(address) && !alike(address, page->origin) &&
-        !webkit_response_policy_decision_is_main_frame_main_resource(response)) {
+    // Content that goes elsewhere by itself; or a frame that asked for the very
+    // address the user is on the way to.
+    bool whole = webkit_response_policy_decision_is_main_frame_main_resource(response);
+    if (whole ? page->flags & FLAG_CONTENT && !page->sent : own(address) && !alike(address, page->origin)) {
       webkit_policy_decision_ignore(decision);
       return TRUE;
     }
@@ -1275,6 +1286,7 @@ static void perform(const Message *m, Page *page, const char **fields) {
     case DO_CLOSE: g_hash_table_remove(pages, GUINT_TO_POINTER(m->view)); break;
     case DO_LOAD: go(page, fields[0]); break;
     case DO_RELOAD:
+      if (page->flags & FLAG_CONTENT) send_to(page, webkit_web_view_get_uri(page->web));
       if (n[0]) webkit_web_view_reload_bypass_cache(page->web);
       else webkit_web_view_reload(page->web);
       break;
@@ -1319,6 +1331,7 @@ static void perform(const Message *m, Page *page, const char **fields) {
     case DO_HTML: {
       const char *base = *fields[1] ? fields[1] : NULL;
       g_clear_pointer(&page->going, g_free);
+      if (page->flags & FLAG_CONTENT) send_to(page, base ? base : "about:blank");
       if (*fields[2]) webkit_web_view_load_alternate_html(page->web, fields[0], fields[2], base);
       else webkit_web_view_load_html(page->web, fields[0], base);
       break;

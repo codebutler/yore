@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import type { WebDocumentHost } from "../../platform/web-document-host.ts";
-import { answerAddress, engineAddress, leadsToFiles, placeOf, shownAddress } from "./addresses.ts";
+import {
+  answerAddress,
+  engineAddress,
+  engineAddressByKey,
+  leadsToFiles,
+  placeOf,
+  shownAddress,
+} from "./addresses.ts";
 
 const KEY = "ab".repeat(32);
 
@@ -26,6 +33,9 @@ test("and shown as the address it was opened by", () => {
   // Whatever else it is at is shown as it is, never the address before it.
   for (const url of ["about:blank", "blob:https://a.test/1", "data:text/html,x"])
     expect(placeOf(url)).toEqual({ kind: "other", url });
+  // A name nobody can read is itself.
+  expect(placeOf("yore://%zz/")).toMatchObject({ kind: "yore", url: "yore://%zz/" });
+  expect(engineAddressByKey("yore://%zz/a")).toBe("yore://%zz/a");
   expect(placeOf("")).toEqual({ kind: "other", url: "about:blank" });
 });
 

@@ -19,7 +19,7 @@ import {
   parseBridgeReports,
   postScript,
 } from "../gecko/web-content-policy.ts";
-import { engineAddress } from "./addresses.ts";
+import { engineAddressByKey } from "./addresses.ts";
 import { pageCanvas, pageSize, pasteInto, type WebHost } from "./page-canvas.ts";
 
 /** Where a document of the app's own origin is; nothing is there. */
@@ -76,7 +76,7 @@ const escaped = (text: string) =>
 async function resolve(page: WebContentPage, chrome: (html: string) => string): Promise<Shown> {
   if ("document" in page)
     return { html: page.desktopChrome ? chrome(page.document) : page.document };
-  if (!/^(blob|data):/i.test(page.url)) return { address: engineAddress(page.url) };
+  if (!/^(blob|data):/i.test(page.url)) return { address: engineAddressByKey(page.url) };
   const response = await fetch(page.url);
   const type = response.headers.get("content-type") ?? "";
   if (!/^text\/(html|plain)/i.test(type) && !/^data:text\//i.test(page.url))

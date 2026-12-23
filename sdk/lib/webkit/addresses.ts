@@ -28,6 +28,13 @@ export function engineAddress(url: string, pubkey?: string | null): string {
   return file ? `${FILE_ORIGIN}/${file[1] ?? ""}` : url;
 }
 
+/** The same, with a site's key where its name is known: for a page that is not
+ *  sent on from one address to another. */
+export function engineAddressByKey(url: string): string {
+  const name = /^yore:\/\/([^/?#]*)/i.exec(url)?.[1];
+  return engineAddress(url, name ? resolveHost(decoded(name)) : null);
+}
+
 /** The address Surf shows for one of the engine's. */
 export function shownAddress(address: string): string {
   const place = placeOf(address);
@@ -50,7 +57,7 @@ export function placeOf(address: string): EngineSurfaceLocation {
     case `${FILE_SCHEME}:`:
       return { kind: "file", url: `file://${path}`, path };
     case "yore:": {
-      const authority = decodeURIComponent(at.host);
+      const authority = decoded(at.host);
       const pubkey = resolveHost(authority) ?? authority;
       const hostname = hostnameFor(pubkey) ?? authority;
       return { kind: "yore", url: `yore://${hostname}${path}`, hostname, path, pubkey };
@@ -64,6 +71,15 @@ export function placeOf(address: string): EngineSurfaceLocation {
  *  or as Surf does. Only a page of theirs may send the user to one. */
 export function leadsToFiles(address: string): boolean {
   return new RegExp(`^\\s*(file|${FILE_SCHEME}):`, "i").test(address);
+}
+
+/** A host as it is written; whoever makes an address may write it wrong. */
+function decoded(host: string): string {
+  try {
+    return decodeURIComponent(host);
+  } catch {
+    return host;
+  }
 }
 
 const text = (status: number, body: string): WebAnswer => ({
@@ -84,7 +100,7 @@ function sendOn(address: string): WebAnswer {
 
 /** The key of the site an address's host names. */
 function siteOf(at: URL): string | null {
-  const authority = decodeURIComponent(at.host);
+  const authority = decoded(at.host);
   return resolveHost(authority) ?? (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
 }
 
@@ -104,6 +120,20 @@ function fromItsOwnSite(request: WebRequest, to: URL): boolean {
   return site !== null && site === siteOf(to);
 }
 
+/** The status an address is refused with, whatever is there; null for one that
+ *  is answered. */
+export function refused(request: WebRequest): number | null {
+  const at = new URL(request.address);
+  const { method } = request;
+  if (method !== "GET" && method !== "HEAD" && method !== "POST") return 405;
+  if (at.pathname.startsWith(WEB_ASSET_ROOT)) return null;
+  // A page that is no YoreNet site has nothing of one in it, not even a frame:
+  // the site would learn who visits that page, and the user would not know.
+  if (at.protocol === "yore:" && !request.next && !/^yore:/i.test(request.page)) return 403;
+  // What is posted is signed as the user, so only the site itself may.
+  return method === "POST" && !fromItsOwnSite(request, at) ? 403 : null;
+}
+
 /** Answers what the engine asks for. `documents` gives pages their chrome;
  *  `read` reads a file that comes with the app. */
 export async function answerAddress(
@@ -111,10 +141,10 @@ export async function answerAddress(
   documents: WebDocumentHost,
   read: (path: string) => Promise<Uint8Array>,
 ): Promise<WebAnswer> {
+  const status = refused(request);
+  if (status) return text(status, status === 405 ? "Method Not Allowed" : "Forbidden");
   const at = new URL(request.address);
   const { method } = request;
-  if (method !== "GET" && method !== "HEAD" && method !== "POST")
-    return text(405, "Method Not Allowed");
   const asked = {
     path: at.pathname || "/",
     method,
@@ -122,12 +152,6 @@ export async function answerAddress(
     body: request.body,
   };
   if (asked.path.startsWith(WEB_ASSET_ROOT)) return documents.serveAsset(asked.path, method);
-  // A page that is no YoreNet site has nothing of one in it, not even a frame:
-  // the site would learn who visits that page, and the user would not know.
-  if (at.protocol === "yore:" && !request.next && !/^yore:/i.test(request.page))
-    return text(403, "Forbidden");
-  // What is posted is signed as the user, so only the site itself may.
-  if (method === "POST" && !fromItsOwnSite(request, at)) return text(403, "Forbidden");
   if (at.protocol === `${FILE_SCHEME}:`) {
     // The system's own pages, which are no files of the disk's.
     const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
@@ -144,7 +168,7 @@ export async function answerAddress(
   ensureNetworkForBrowse();
   const key = siteOf(at);
   if (!key) return text(503, "This YoreNet site is offline or unknown.");
-  if (key !== decodeURIComponent(at.host) && method !== "POST")
+  if (key !== decoded(at.host) && method !== "POST")
     return sendOn(`yore://${key}${at.pathname || "/"}${at.search}${at.hash}`);
   return answerPeerPage(web, key, asked, (html) => documents.prepare(html));
 }

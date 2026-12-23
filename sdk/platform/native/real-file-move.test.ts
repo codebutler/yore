@@ -25,6 +25,7 @@ import type { RealFileOperations, RealMoveOptions } from "../real-files.ts";
 import {
   copyOpenFile,
   modeOfCopy,
+  modeOfMoved,
   openAsSeen,
   rewriteInPlace,
   type RenameNew,
@@ -289,6 +290,29 @@ describe("whoever else can change the folder", () => {
       const now = await stat(path);
       if (now.gid !== group) expect(now.mode & 0o7777).toBe(0o755);
     }
+  });
+
+  test("what a group may do with a moved item is not another group's to do", async () => {
+    const was = { mode: 0o100640, uid: 1, gid: 2 };
+    expect(modeOfMoved(was, { uid: 1, gid: 2 })).toBe(0o640);
+    expect(modeOfMoved(was, { uid: 3, gid: 2 })).toBe(0o640);
+    expect(modeOfMoved(was, { uid: 1, gid: 3 })).toBe(0o600);
+    expect(modeOfMoved({ ...was, mode: 0o775 }, { uid: 3, gid: 3 })).toBe(0o755);
+    expect(modeOfMoved({ ...was, mode: 0o705 }, { uid: 3, gid: 3 })).toBe(0o705);
+    // One of the user's own groups is carried.
+    const own = (await stat(root)).gid;
+    const group = (process.getgroups?.() ?? []).find((id) => id !== own);
+    if (group === undefined) return;
+    const real = bunRenameNew();
+    const ops = operations((from, to) =>
+      from === at("shared") ? "EXDEV" : real ? real(from, to) : "ENOSYS",
+    );
+    await writeFile(at("shared"), "s");
+    await chown(at("shared"), process.getuid!(), group);
+    await chmod(at("shared"), 0o640);
+    await ops.move(at("shared"), at("moved"), { acrossVolumes: true });
+    const now = await stat(at("moved"));
+    expect([now.gid, now.mode & 0o777]).toEqual([group, 0o640]);
   });
 
   test("a folder's permissions and dates are given to the copy, not to what took its name", async () => {

@@ -226,6 +226,16 @@ export function modeOfCopy(
   return was.mode & (was.uid === now.uid && was.gid === now.gid ? 0o7777 : 0o1777);
 }
 
+/** `modeOfCopy` of an item that was moved: its group's rights are not for
+ *  another group, which gets what everyone had. */
+export function modeOfMoved(
+  was: Pick<Stats, "mode" | "uid" | "gid">,
+  now: Pick<Stats, "uid" | "gid">,
+): number {
+  const mode = modeOfCopy(was, now);
+  return was.gid === now.gid ? mode : mode & (((mode & 0o007) << 3) | 0o7707);
+}
+
 async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
   await writeAll(file, bytes, 0);
   // Cut last: until then the room the old bytes had is still the file's.
@@ -317,7 +327,10 @@ async function copyItem(
   const root = join(await realpath(dirname(from)), basename(from));
 
   async function dress(was: Stats, path: string, at: string): Promise<void> {
-    await chown(at, was.uid, was.gid).catch(() => undefined);
+    // Someone else's owner is the system's to give; the group may be the user's.
+    await chown(at, was.uid, was.gid).catch(async () => {
+      await chown(at, (await lstat(at)).uid, was.gid).catch(() => undefined);
+    });
     if (options.attributes)
       await copyYoreAttributes(options.attributes, path, at).catch((error: unknown) => {
         if (codeOf(error) !== "ENOTSUP") throw error;
@@ -364,12 +377,14 @@ async function copyItem(
   return copied;
 }
 
-/** Gives a copy the permissions (and the dates) of the original. It goes by
- *  the open copy: its name may be another item's once others can reach it. */
-async function openUp(copy: FileHandle, was: Stats, dates: boolean): Promise<void> {
+/** Gives a copy the permissions of the original, and its dates when it was
+ *  `moved`. It goes by the open copy: its name may be another item's once
+ *  others can reach it. */
+async function openUp(copy: FileHandle, was: Stats, moved: boolean): Promise<void> {
   // (After its owner, which clears what is set here.)
-  await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
-  if (dates) await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+  const mode = (moved ? modeOfMoved : modeOfCopy)(was, await copy.stat());
+  await copy.chmod(mode).catch(() => undefined);
+  if (moved) await copy.utimes(was.atime, was.mtime).catch(() => undefined);
 }
 
 /** Runs `use` with the folder at `path` open, whatever that name is later. */

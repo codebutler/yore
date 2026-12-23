@@ -760,7 +760,11 @@ script itself is, hangs or is gone with the package, or when greetd was started
 three times in 40 seconds, greetd gets its own configuration (`journalctl -u
 greetd` says why).
 
-`systemctl restart greetd` ends the session that is on it. Its log is
+`systemctl restart greetd` ends the session that is on it. The next desktop, the
+login screen's too, takes the display only when the one before has gone, for at
+most twelve seconds (`console-handover.ts`): when that one ends, logind gives the
+text console its keyboard back, whoever is on it by then, and what is typed would
+reach the console as well. Its log is
 `/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
 ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
 deleted.

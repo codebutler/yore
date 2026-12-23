@@ -140,6 +140,8 @@ use `timers`.
   queues a second call behind a slow one. Quitting a hung droplet disposes
   its worker, and if it hangs during `Main.onQuit()` the watchdog disposes it
   then.
+- **Pages of a web site** (`sdk/wren/page-vm.ts`) have the watchdog only so that
+  `dispose()` ends a loop. Nobody is there to ask: a page has three seconds.
 
 ## Gaps
 
@@ -155,5 +157,5 @@ use `timers`.
   Windows defaults to Wait.
 - In Scribe, the line where End stopped the script is marked in the gutter,
   like any runtime error.
-- Slide and net-web still run their VMs on the main thread and have no
+- Slide and Buzz still run their VMs on the main thread and have no
   watchdog.

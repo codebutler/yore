@@ -23,6 +23,8 @@
 //   • debug log                 — Console.log("…"), a side channel that does
 //                                NOT touch the page (Spin shows it; a
 //                                served page logs to the host console)
+// It runs in a VM of its own that has a few seconds (sdk/wren/page-vm.ts).
+//
 // The Slide app's side-effecting host methods (openUrl / openFile / answer /
 // wait / goTo / beep) aren't bound here at all — net-web only registers the
 // `log` method — so a remote page can't pop dialogs, open files, or navigate.
@@ -291,9 +293,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
       await vm.interpret(code);
       outputs.push(buf);
     }
-  } catch (e) {
-    console.warn("[net-web] page script failed:", e);
   } finally {
+    // A script's own mistakes are reported (onError) and the page goes on. What
+    // throws here is the end of the VM, and of the page.
     void vm.dispose().catch((error: unknown) => {
       console.warn("[net-web] page script disposal failed:", error);
     });

@@ -11,6 +11,8 @@ site, which other people can read in Surf.
   add a new page or a new folder.
 - Pages are written in Markdown, and `<?wren ?>` script blocks run when the
   page is viewed.
+- The scripts of a page have three seconds. A page that takes longer is not
+  shown; the console of the preview and the log in **Settings ▸ YoreNet** say why.
 - Edits save automatically as you type.
 
 ## Preview

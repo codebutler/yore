@@ -62,6 +62,9 @@ test("an editor's own keys are left to it: a held one could not be applied later
     for (const rule of [editorKeyDefault, richTextKeyDefault]) {
       expect(rule(pressed("Enter", {}))).toBe("native");
       expect(rule(pressed("q", {}))).toBe("native");
+      // A dead key begins an accent only as it is pressed.
+      expect(rule(pressed("Dead", {}))).toBe("native");
+      expect(rule(pressed("Dead", { alt: true }))).toBe("native");
       // Escape and chords no editor has (Save) can wait for a handler's answer.
       expect(rule(pressed("Escape", {}))).toBe("none");
       expect(rule(pressed("s", { meta: true }))).toBe("none");
@@ -72,6 +75,7 @@ test("an editor's own keys are left to it: a held one could not be applied later
       expect(richTextKeyDefault(pressed(k, { meta: true }))).toBe("none");
     }
     expect(richTextKeyDefault(pressed("Z", { meta: true, shift: true }))).toBe("none");
+    expect(textKeyDefault(key("Dead", { alt: true }), false)).toBe("native");
     // Comment is a code editor's.
     expect(editorKeyDefault(pressed("/", { meta: true }))).toBe("native");
     expect(richTextKeyDefault(pressed("/", { meta: true }))).toBe("none");

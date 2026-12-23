@@ -31,8 +31,10 @@ function typesWithModifier(key: TextKey): boolean {
 /** The same for a code editor, whose session takes a key only as it is
  *  pressed: a held one would be lost, so every key it acts on is "native", as
  *  typing is. Option's characters can wait for a handler of the editor's own
- *  (Shift+Option+F is Format in a Wren editor, "Ï" in any other). */
+ *  (Shift+Option+F is Format in a Wren editor, "Ï" in any other); a dead key
+ *  (Option+E, then E for "é") starts a composition only as it is pressed. */
 export function editorKeyDefault(key: KeySample): "replay" | "native" | "none" {
+  if (key.key === "Dead") return "native";
   if (typesWithModifier(key)) return "replay";
   return editorActsOn(key.key, key, shortcutPlatform()) ? "native" : genericKeyDefault(key);
 }
@@ -49,7 +51,8 @@ function editCommandChord(key: KeySample): boolean {
 export function richTextKeyDefault(key: KeySample): "native" | "none" {
   if (editCommandChord(key)) return "none";
   const platform = shortcutPlatform();
-  return typesWithModifier(key) ||
+  return key.key === "Dead" ||
+    typesWithModifier(key) ||
     richEditorKeyCommand(key.key, key, platform) ||
     richEditorNavigation(key.key, key, platform) ||
     genericKeyDefault(key) === "native"
@@ -58,9 +61,11 @@ export function richTextKeyDefault(key: KeySample): "native" | "none" {
 }
 
 /** Whether a TextBox can re-apply a key's default ("replay"), must leave it
- *  to the browser ("native": the caret keys and editing chords), or has none
- *  (Enter in a one-line box — that is the Default button's; Escape). */
+ *  to the browser ("native": the caret keys, editing chords and dead keys),
+ *  or has none (Enter in a one-line box — that is the Default button's;
+ *  Escape). */
 export function textKeyDefault(key: TextKey, multiline: boolean): "replay" | "native" | "none" {
+  if (key.key === "Dead") return "native";
   if (typesWithModifier(key)) return "replay";
   if (key.ctrl || key.meta)
     return EDITING_CHORDS.has(key.key.length === 1 ? key.key.toLowerCase() : key.key)

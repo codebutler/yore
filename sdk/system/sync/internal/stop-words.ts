@@ -19,6 +19,10 @@ export interface StopWords {
 
 const LOOK_AGAIN: StopChoice = { answer: "again", label: "Look Again" };
 
+function folders(count: number): string {
+  return count === 1 ? "A folder is" : `${String(count)} folders are`;
+}
+
 function files(count: number): string {
   return count === 1 ? "1 file" : `${String(count)} files`;
 }
@@ -52,13 +56,13 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
         choices: [LOOK_AGAIN],
       };
     case "other":
-      if (!stop.files)
+      if (!stop.files && !stop.folders)
         return {
           text: "Another folder is in the place of the one that was synced. Sync looks at it again in a moment.",
           choices: [LOOK_AGAIN],
         };
       return {
-        text: `${of} are not here, and this may be another folder than the one that was synced. The other computers were not told.`,
+        text: `${stop.files ? `${of} are` : folders(stop.folders ?? 0)} not here, and this may be another folder than the one that was synced. The other computers were not told.`,
         choices: [LOOK_AGAIN, back],
       };
     case "empty":

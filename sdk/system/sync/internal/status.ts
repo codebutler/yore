@@ -38,7 +38,9 @@ export interface ShareStop {
   why: StopReason;
   /** How many of its files are not there (or were deleted elsewhere). */
   files: number;
-  /** How many it had. */
+  /** How many of its folders are not there, of another folder in its place. */
+  folders?: number;
+  /** How many files it had. */
   known: number;
   /** The computer that deleted them; absent: they are missing here. */
   from?: string;

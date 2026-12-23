@@ -297,8 +297,8 @@ function shareViewFor(share: ShareRecord, session?: Session) {
 function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop } {
   const stop = stopped.get(share.id);
   if (stop) {
-    const { question, why, files, known } = stop;
-    return { stopped: { question, why, files, known } };
+    const { question, why, files, folders, known } = stop;
+    return { stopped: { question, why, files, folders, known } };
   }
   if (!session?.held) return {};
   return {
@@ -1386,44 +1386,57 @@ async function scanLocal(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise
   return { changed, problems };
 }
 
-/** The files not seen at the last look, and whether they are too many to
- *  tell of without asking. One that goes on under another name is not lost. */
+/** What is not in the folder though it was synced. */
+interface Missing {
+  /** Every path, whatever may have become of it. */
+  readonly paths: readonly string[];
+  readonly files: number;
+  readonly folders: number;
+  /** The files of them that are nowhere else in the folder. */
+  readonly lost: number;
+  /** How many files the folder had. */
+  readonly known: number;
+  /** Too many are lost to tell of it without asking. */
+  readonly stop: "empty" | "many" | null;
+}
+
 function missingFiles(
   share: ShareRecord,
   ignore: SyncIgnoreMatcher,
-): { paths: string[]; known: number; stop: StopReason | null } {
-  const missing = share.missing ?? {};
+  notSeen: readonly string[] = Object.keys(share.missing ?? {}),
+): Missing {
+  const paths = notSeen.filter((rel) => {
+    const noted = propertyAt(share.synced, rel);
+    return !!noted && !noted.deleted && !ignore.isIgnored(rel, noted.type === "folder");
+  });
+  const gone = new Set(paths);
   const here = new Set<string>();
   for (const { path, type, hash, deleted } of Object.values(share.synced))
-    if (type === "file" && !deleted && !(path in missing)) here.add(hash);
-  const paths = Object.keys(missing).filter((rel) => {
-    const noted = propertyAt(share.synced, rel);
-    if (noted?.type !== "file" || noted.deleted) return false;
-    return !ignore.isIgnored(rel, false) && !here.has(noted.hash);
-  });
+    if (type === "file" && !deleted && !gone.has(path)) here.add(hash);
+  const files = paths.filter((rel) => propertyAt(share.synced, rel)?.type === "file");
+  // One that goes on under another name, or has its like, is not lost. That
+  // is only good for this count: what is missing is missing.
+  const lost = files.filter((rel) => !here.has(propertyAt(share.synced, rel)?.hash ?? "")).length;
   const known = liveFiles(share, ignore);
-  const stop = !manyDeleted(paths.length, known, DELETION_LIMITS)
-    ? null
-    : paths.length === known
-      ? "empty"
-      : "many";
-  return { paths, known, stop };
+  const many = manyDeleted(lost, known, DELETION_LIMITS);
+  return {
+    paths,
+    files: files.length,
+    folders: paths.length - files.length,
+    lost,
+    known,
+    stop: !many ? null : lost === known ? "empty" : "many",
+  };
 }
 
-/** Forgets `paths` and the folders that went with them: what is not known
- *  here comes as new from whoever has it. */
+/** Forgets every one of `paths`: what is not known here comes as new from
+ *  whoever has it. */
 function forget(share: ShareRecord, paths: readonly string[]): void {
   const back = new Set(paths);
-  for (const path of paths) {
-    const names = path.split("/");
-    for (let depth = 1; depth < names.length; depth++) back.add(names.slice(0, depth).join("/"));
-  }
-  const missing = share.missing ?? {};
-  const goes = (rel: string) => back.has(rel) && rel in missing;
   const kept = <T>(record: Record<string, T>) =>
-    Object.fromEntries(Object.entries(record).filter(([rel]) => !goes(rel)));
+    Object.fromEntries(Object.entries(record).filter(([rel]) => !back.has(rel)));
   share.synced = kept(share.synced);
-  share.missing = kept(missing);
+  share.missing = kept(share.missing ?? {});
 }
 
 /** Notes the deletion of every path in `gone`, to be told. */
@@ -1467,9 +1480,9 @@ async function confirmDeletions(session: Session): Promise<void> {
     if (where === "there") back.push(rel);
     if (where === null) session.problems.set(rel, "unreadable");
   }
-  const { paths, known, stop } = missingFiles(share, ignore);
-  if (stop) {
-    await stopShare(share, stop, paths, known);
+  const missing = missingFiles(share, ignore);
+  if (missing.stop) {
+    await stopShare(share, missing.stop, missing);
     return;
   }
   await announce(session, noteDeletions(share, gone));
@@ -1636,11 +1649,13 @@ function allSyncedEntries(session: Session): SyncEntry[] {
 async function stopShare(
   share: ShareRecord,
   why: StopReason,
-  paths: readonly string[] = [],
-  known = 0,
+  what: Partial<Missing> = {},
   rootId = share.rootId,
 ): Promise<void> {
   const before = stopped.get(share.id);
+  const { paths = [], known = 0, folders = 0 } = what;
+  // In another folder everything counts that is not there.
+  const files = (why === "other" ? what.files : what.lost) ?? 0;
   const missing = new Set(paths);
   const same =
     before?.why === why &&
@@ -1650,7 +1665,6 @@ async function stopShare(
     paths.every((path) => before.missing.has(path));
   const question = same ? before.question : nextQuestion++;
   const tries = before?.tries ?? 0;
-  const files = missing.size;
   await persist(share);
   await closeSession(share.id);
   clearStop(share.id);
@@ -1665,6 +1679,7 @@ async function stopShare(
     question,
     why,
     files,
+    folders,
     known,
     rootId,
     missing,
@@ -1765,38 +1780,47 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
   const sameRoot = share.rootId === undefined || share.rootId === root.id;
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
+  let notSeen: string[] | undefined;
   if (localRole === "read-write") {
     const scan = await scanLocal(share, ignore);
     if (!scan) return stopShare(share, "unreadable");
     ({ changed, problems } = scan);
-    const { paths, known, stop } = missingFiles(share, ignore);
-    // The answer is one to what was asked: this folder, and these files.
-    const answer =
-      answered?.rootId === root.id && paths.every((path) => answered?.missing.has(path))
-        ? answered?.answer
-        : undefined;
-    if (answer === "delete" && sameRoot) {
-      const at = listedPaths(share.localRoot);
-      const gone: string[] = [];
-      for (const rel of Object.keys(share.missing ?? {}))
-        if ((await at(rel)) === "gone") gone.push(rel);
-      changed.push(...noteDeletions(share, gone));
-    } else if (answer === "keep") {
-      forget(share, paths);
-    } else if (stop || (paths.length && !sameRoot)) {
-      return stopShare(share, sameRoot && stop ? stop : "other", paths, known, root.id);
+    if (!sameRoot) {
+      // What cannot be looked at is not known to have been here: should it
+      // turn out not to be, that is no deletion.
+      const unread = [...problems].flatMap(([path, why]) => (why === "unreadable" ? [path] : []));
+      const under = (rel: string) => unread.some((at) => rel === at || rel.startsWith(`${at}/`));
+      forget(share, Object.keys(share.synced).filter(under));
     }
-  } else if (!sameRoot && (answered?.answer !== "keep" || answered.rootId !== root.id)) {
+  } else if (!sameRoot) {
     // Nothing is told from here, but an empty place where the folder's drive
-    // belongs is not to be filled either.
+    // belongs is not to be filled unasked either.
     const at = listedPaths(share.localRoot);
-    const files = Object.values(share.synced)
-      .filter((entry) => entry.type === "file" && !entry.deleted)
-      .map((entry) => entry.path);
-    const there = await Promise.all(files.map((path) => at(path)));
-    if (files.length && !there.includes("there"))
-      return stopShare(share, "other", files, files.length, root.id);
+    notSeen = [];
+    for (const rel of Object.keys(share.synced)) if ((await at(rel)) === "gone") notSeen.push(rel);
   }
+  const missing = missingFiles(share, ignore, notSeen);
+  const { paths, stop } = missing;
+  // The answer is one to what was asked: this folder, and these paths.
+  const answer =
+    answered?.rootId === root.id && paths.every((path) => answered?.missing.has(path))
+      ? answered?.answer
+      : undefined;
+  if (answer === "delete" && sameRoot) {
+    const at = listedPaths(share.localRoot);
+    const gone: string[] = [];
+    for (const rel of Object.keys(share.missing ?? {}))
+      if ((await at(rel)) === "gone") gone.push(rel);
+    changed.push(...noteDeletions(share, gone));
+  } else if (answer === "keep") {
+    forget(share, paths);
+  } else if (paths.length && !sameRoot) {
+    return stopShare(share, "other", missing, root.id);
+  } else if (stop) {
+    return stopShare(share, stop, missing, root.id);
+  }
+  // Only now: nothing of the folder that was synced is missing in this one, or
+  // the user has said what to do.
   if (root.id === undefined) delete share.rootId;
   else share.rootId = root.id;
 

@@ -10,6 +10,7 @@ import {
   realpath,
   rename,
   rm,
+  stat,
   truncate,
   writeFile,
 } from "node:fs/promises";
@@ -558,6 +559,45 @@ test(
     await a.ask("answer", { answer: "keep", question: (await stopOf(a))?.question });
     await pair.connect();
     expect([await a.files(), await b.files()]).toEqual([files, files]);
+  },
+  LIMIT,
+);
+
+test(
+  "on another disk one of two equal files, or a folder, is missing like any other",
+  async () => {
+    const files = { "a.txt": "same", "b.txt": "same", "keep.txt": "keep" };
+    const pair = await together({ ...files, "Trip/plan.txt": "plan" });
+    const { a, b } = pair;
+    await a.remove("Trip/plan.txt");
+    await pair.rest();
+    await a.ask("stop");
+    await pair.part();
+    const synced = (await a.share()).rootId;
+    await rename(a.root, join(a.home, "away"));
+    await mkdir(join(a.root, "Trip"), { recursive: true });
+    await writeFile(join(a.root, "a.txt"), "same");
+    await writeFile(join(a.root, "keep.txt"), "keep");
+    await a.ask("start");
+    const asked = await stopOf(a);
+    expect(asked).toMatchObject({ why: "other", files: 1, folders: 0, known: 3 });
+    // It is not this share's folder before that is answered.
+    expect([(await a.share()).rootId, a.inRoom]).toEqual([synced, false]);
+    // The file comes, and now the empty folder goes: a new question.
+    await writeFile(join(a.root, "b.txt"), "same");
+    await rm(join(a.root, "Trip"), { recursive: true });
+    await a.ask("answer", { answer: "keep", question: asked?.question });
+    const again = await stopOf(a);
+    expect(again).toMatchObject({ why: "other", files: 0, folders: 1 });
+    await rm(join(a.root, "b.txt"));
+    await a.ask("answer", { answer: "again", question: again?.question });
+    const last = await stopOf(a);
+    expect(last).toMatchObject({ why: "other", files: 1, folders: 1 });
+    await a.ask("answer", { answer: "keep", question: last?.question });
+    await pair.connect();
+    expect([await a.files(), await b.files()]).toEqual([files, files]);
+    for (const { root } of [a, b])
+      expect((await stat(join(root, "Trip"))).isDirectory()).toBe(true);
   },
   LIMIT,
 );

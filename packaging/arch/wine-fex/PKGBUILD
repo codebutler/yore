@@ -32,10 +32,12 @@ build() {
   # makepkg's flags are for Linux code.
   unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
   local triple
+  # For any ARM processor, not the one that builds it.
   for triple in arm64ec aarch64; do
     cmake -G Ninja -S fex -B "build-$triple" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE="$srcdir/fex/Data/CMake/toolchain_mingw.cmake" \
       -DMINGW_TRIPLE="$triple-w64-mingw32" -DENABLE_LTO=False -DBUILD_TESTING=False \
+      -DTUNE_CPU=none -DTUNE_ARCH=generic \
       -DENABLE_CCACHE=False -DENABLE_JEMALLOC_GLIBC_ALLOC=False \
       -DOVERRIDE_VERSION="FEX-$pkgver" -DOVERRIDE_HASH="$_commit"
   done

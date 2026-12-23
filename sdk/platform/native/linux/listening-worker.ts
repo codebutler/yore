@@ -8,6 +8,7 @@ const scope = globalThis as unknown as {
 };
 /** How long it leaves alone what gave nothing: no more files can be open. */
 const PAUSE_MS = 100;
+const still = new Int32Array(new SharedArrayBuffer(4));
 
 scope.onmessage = ({ data: sockets }) => {
   const datagrams = new Set(sockets.filter(isDatagram));
@@ -24,6 +25,6 @@ scope.onmessage = ({ data: sockets }) => {
         isNew ||= !!got;
       }
     }
-    if (!isNew) Bun.sleepSync(PAUSE_MS);
+    if (!isNew) Atomics.wait(still, 0, 0, PAUSE_MS);
   }
 };

@@ -443,7 +443,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
               ({ from, length }) => from === part.from && length === part.length,
             );
             if (at < 0) throw refuse(NTSTATUS.RANGE_NOT_LOCKED, "it is not locked");
-            mine = mine.toSpliced(at, 1);
+            mine = mine.filter((_, i) => i !== at);
             continue;
           }
           const others = Array.from(opens.values())

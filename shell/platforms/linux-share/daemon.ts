@@ -243,7 +243,12 @@ export async function serveShares(options: {
   };
 
   let lately = performance.now();
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  let resolve = () => {};
+  let reject = (_why: Error) => {};
+  const promise = new Promise<void>((done, failed) => {
+    resolve = done;
+    reject = failed;
+  });
   const stop = listenOn(sockets, options.worker, {
     connection: welcome,
     datagram: ({ bytes, from, port, reply }) => {

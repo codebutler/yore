@@ -1466,7 +1466,7 @@ export class Smb2ServerConnection {
   readonly #calledServerName: string | null;
 
   #dialect = 0;
-  #securityMode = SMB2_SECURITY_MODE.SIGNING_ENABLED;
+  #securityMode: number = SMB2_SECURITY_MODE.SIGNING_ENABLED;
   #capabilities = 0;
   #nextSessionId = 1n;
   #nextTreeId = 1;

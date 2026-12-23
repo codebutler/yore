@@ -660,12 +660,12 @@ class Main {
       placeKey: "code-window",
     },
   );
-  for (
-    let n = 0;
-    n < 100 &&
-    !appWindows("wrench").some((win) => win.getTitle() === "Side" && win.lifecycle === "mounted");
-    n++
-  )
+  // The run and its window, not a time: a loaded runner takes seconds to
+  // start a run. Bounded, so a run that never starts fails the assertion.
+  const opened = () =>
+    run.state() === "running" &&
+    appWindows("wrench").some((win) => win.getTitle() === "Side" && win.lifecycle === "mounted");
+  for (let n = 0; n < 750 && run.state() !== "ended" && !opened(); n++)
     await new Promise((r) => setTimeout(r, 20));
   const side = appWindows("wrench").find((win) => win.getTitle() === "Side");
   const during = {
@@ -675,7 +675,7 @@ class Main {
     formCount: project.forms.length,
   };
   if (side) void closeWindow(side);
-  for (let n = 0; n < 100 && run.state() !== "ended"; n++)
+  for (let n = 0; n < 750 && run.state() !== "ended"; n++)
     await new Promise((r) => setTimeout(r, 20));
   return { during, after: run.state(), log };
 }

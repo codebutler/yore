@@ -18,6 +18,7 @@ import { bindRemoteDrawingClaimer } from "../../../../gui/internal/remote-canvas
 import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
+import { keysForGrab } from "./keyboard-grab.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -309,55 +310,6 @@ function syncFrameRead(windowRef: WindowRef): Rect | null {
   return result.type === "rect" ? result.rect : null;
 }
 
-const ESCAPE_ONLY_GRABS = new Set([
-  "popover",
-  "overlay",
-  "color-picker-panel",
-  "dock-layout",
-  "document-layout",
-]);
-const LIST_NAV_GRABS = new Set(["command-palette", "quick-open", "address-field"]);
-const MENU_GRABS = new Set(["select", "context-menu", "menu", "menubar"]);
-const LIST_NAV_KEYS: readonly string[] = ["Escape", "ArrowUp", "ArrowDown", "Enter"];
-const MENU_KEYS: readonly string[] = [
-  "Escape",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Enter",
-  " ",
-  "Home",
-  "End",
-  "Tab",
-];
-const SLIDE_PRESENT_KEYS: readonly string[] = [
-  "Escape",
-  "ArrowRight",
-  "ArrowLeft",
-  "ArrowDown",
-  "ArrowUp",
-  " ",
-  "Enter",
-  "PageDown",
-  "PageUp",
-  "Home",
-  "End",
-  "Backspace",
-  "b",
-  "B",
-  "w",
-  "W",
-];
-
-function keysForGrab(name: string): readonly string[] {
-  if (ESCAPE_ONLY_GRABS.has(name)) return ["Escape"];
-  if (LIST_NAV_GRABS.has(name)) return LIST_NAV_KEYS;
-  if (MENU_GRABS.has(name)) return MENU_KEYS;
-  if (name === "slide-present") return SLIDE_PRESENT_KEYS;
-  return MENU_KEYS;
-}
-
 function createNestedWorkerFactory(useBlobShim: boolean): (url: string | URL) => Worker {
   return (url) => {
     if (!useBlobShim) return new Worker(url, { type: "module" });
@@ -490,7 +442,7 @@ function createWorkerEnvironment(
     }
     const keys = new Set<string>();
     for (const grab of activeGrabs) {
-      for (const key of grab.keys ?? keysForGrab(grab.name)) keys.add(key);
+      for (const key of keysForGrab(grab.name, grab.keys)) keys.add(key);
     }
     const sorted = [...keys].sort();
     const signature = sorted.join("\0");

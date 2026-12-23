@@ -10,7 +10,6 @@ import {
   mkdir,
   open,
   readdir,
-  readFile,
   readlink,
   realpath,
   rename,
@@ -18,9 +17,9 @@ import {
   rmdir,
   symlink,
   unlink,
-  utimes,
+  type FileHandle,
 } from "node:fs/promises";
-import type { Stats } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import {
@@ -151,53 +150,133 @@ export async function folderOnDisk(path: string): Promise<void> {
   await onDisk(path).catch(() => undefined);
 }
 
-async function writeOver(path: string, bytes: Uint8Array): Promise<void> {
-  const file = await open(path, "r+");
+/** Opens the file at `path` that was looked at before (`was`): never one a
+ *  link leads to, or another, that has its name by now. */
+export async function openAsSeen(
+  path: string,
+  was: Stats,
+  access = constants.O_RDONLY,
+): Promise<FileHandle> {
+  const another = () => new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
+  // (Non-blocking: a pipe put there must not keep us waiting.)
+  const file = await open(path, access | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
+    (error: unknown) => {
+      throw codeOf(error) === "ELOOP" ? another() : error;
+    },
+  );
   try {
-    let at = 0;
-    while (at < bytes.length)
-      at += (await file.write(bytes, at, bytes.length - at, at)).bytesWritten;
-    // Cut last: until then the room the old bytes had is still the file's.
-    await file.truncate(bytes.length);
-    await handleOnDisk(file);
-  } finally {
+    const now = await file.stat();
+    if (!now.isFile() || !sameInode(now, was)) throw another();
+    return file;
+  } catch (error) {
     await file.close();
+    throw error;
   }
 }
 
-/** Gives the file at `path` new bytes and leaves it the same file (one with
- *  several names is one file under all of them). What it held is kept beside
- *  it until the new bytes are on the disk, and put back when they cannot be. */
-export async function rewriteInPlace(path: string, bytes: Uint8Array): Promise<void> {
-  const old = new Uint8Array(await readFile(path));
-  const kept = temporaryIn(dirname(path));
-  let beside = true;
-  try {
-    await copyFile(path, kept);
-    await onDisk(kept);
-    await folderOnDisk(dirname(path));
-  } catch (error) {
-    await rm(kept, { force: true }).catch(() => undefined);
-    // A file may be the user's to write in a folder that is not.
-    if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
-    beside = false;
-  }
-  try {
-    await writeOver(path, bytes);
-  } catch (error) {
+/** A path that is the open file itself, whatever its name leads to by now. */
+function pathOfOpen(file: FileHandle, info: Stats): string | null {
+  if (process.platform === "linux") return `/proc/self/fd/${String(file.fd)}`;
+  // (No other file has its inode while it is open.)
+  if (process.platform === "darwin") return `/.vol/${String(info.dev)}/${String(info.ino)}`;
+  return null;
+}
+
+async function writeAll(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
+  let done = 0;
+  while (done < bytes.length)
+    done += (await file.write(bytes, done, bytes.length - done, at + done)).bytesWritten;
+}
+
+/** Copies an open file to the new file `at`: as the system does it, which may
+ *  share the bytes on the disk, and byte by byte where that cannot be had. */
+export async function copyOpenFile(
+  file: FileHandle,
+  at: string,
+  source: string | null,
+): Promise<void> {
+  if (source)
     try {
-      await writeOver(path, old);
+      await copyFile(source, at);
+      return;
     } catch {
-      if (!beside) throw error;
-      throw new YoreError(
-        `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
-        "EIO",
-      );
+      await rm(at, { force: true });
+    }
+  const copy = await open(at, "wx", 0o600);
+  try {
+    const part = new Uint8Array(1 << 20);
+    for (let done = 0; ; ) {
+      const { bytesRead } = await file.read(part, 0, part.length, done);
+      if (!bytesRead) break;
+      await writeAll(copy, part.subarray(0, bytesRead), done);
+      done += bytesRead;
+    }
+  } finally {
+    await copy.close();
+  }
+}
+
+/** The permissions a copy of `was` gets, being `now`'s owner's and group's.
+ *  What lets a program run as its owner or group is not carried to another's
+ *  file: that would lend it the rights of whoever made the copy. */
+export function modeOfCopy(
+  was: Pick<Stats, "mode" | "uid" | "gid">,
+  now: Pick<Stats, "uid" | "gid">,
+): number {
+  return was.mode & (was.uid === now.uid && was.gid === now.gid ? 0o7777 : 0o1777);
+}
+
+async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
+  await writeAll(file, bytes, 0);
+  // Cut last: until then the room the old bytes had is still the file's.
+  await file.truncate(bytes.length);
+  await handleOnDisk(file);
+}
+
+/** Gives the file at `path`, which `was` is of, new bytes and leaves it the
+ *  same file (one with several names is one file under all of them). What it
+ *  held is kept beside it until the new bytes are on the disk, and put back
+ *  when they cannot be. */
+export async function rewriteInPlace(path: string, was: Stats, bytes: Uint8Array): Promise<void> {
+  const file = await openAsSeen(path, was, constants.O_RDWR);
+  try {
+    const old = new Uint8Array(await file.readFile());
+    const kept = temporaryIn(dirname(path));
+    let beside = true;
+    try {
+      const copy = await open(kept, "wx", 0o600);
+      try {
+        await writeAll(copy, old, 0);
+        await handleOnDisk(copy);
+      } finally {
+        await copy.close();
+      }
+      await folderOnDisk(dirname(path));
+    } catch (error) {
+      await rm(kept, { force: true }).catch(() => undefined);
+      // A file may be the user's to write in a folder that is not.
+      if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
+      beside = false;
+    }
+    try {
+      await writeOver(file, bytes);
+    } catch (error) {
+      try {
+        await writeOver(file, old);
+      } catch {
+        if (!beside) throw error;
+        throw new YoreError(
+          `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
+          "EIO",
+        );
+      }
+      await rm(kept, { force: true });
+      throw error;
     }
     await rm(kept, { force: true });
-    throw error;
+  } finally {
+    await file.close();
   }
-  await rm(kept, { force: true });
 }
 
 /** What was copied, in the order it was: a folder before what is in it. */
@@ -238,7 +317,6 @@ async function copyItem(
   const root = join(await realpath(dirname(from)), basename(from));
 
   async function dress(was: Stats, path: string, at: string): Promise<void> {
-    // (chown first: it may clear set-id bits the chmod restores.)
     await chown(at, was.uid, was.gid).catch(() => undefined);
     if (options.attributes)
       await copyYoreAttributes(options.attributes, path, at).catch((error: unknown) => {
@@ -259,18 +337,26 @@ async function copyItem(
         await folderOnDisk(at);
         await dress(was, path, at);
       }
-      if (at !== to) await openUp(at, was, options.whole);
+      if (at !== to) await withFolder(at, (folder) => openUp(folder, was, options.whole));
     } else if (was.isFile()) {
-      await copyFile(path, at);
-      if (options.whole) {
-        // (Writable meanwhile: attributes are refused on a file that is not.)
-        await chmod(at, 0o600).catch(() => undefined);
-        await dress(was, path, at);
-        await onDisk(at);
-        await openUp(at, was, true);
-        if (!unchanged(was, await lstat(path)))
-          throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
+      const file = await openAsSeen(path, was);
+      try {
+        await copyOpenFile(file, at, pathOfOpen(file, was));
+      } finally {
+        await file.close();
       }
+      // (Writable meanwhile: attributes are refused on a file that is not.)
+      await chmod(at, 0o600).catch(() => undefined);
+      if (options.whole) await dress(was, path, at);
+      const copy = await open(at, "r");
+      try {
+        if (options.whole) await handleOnDisk(copy);
+        await openUp(copy, was, options.whole);
+      } finally {
+        await copy.close();
+      }
+      if (options.whole && !unchanged(was, await lstat(path)))
+        throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
   }
 
@@ -278,10 +364,25 @@ async function copyItem(
   return copied;
 }
 
-/** Gives a copy the permissions (and the dates) of the original. */
-async function openUp(at: string, was: Stats, dates: boolean): Promise<void> {
-  await chmod(at, was.mode & 0o7777).catch(() => undefined);
-  if (dates) await utimes(at, was.atime, was.mtime).catch(() => undefined);
+/** Gives a copy the permissions (and the dates) of the original. It goes by
+ *  the open copy: its name may be another item's once others can reach it. */
+async function openUp(copy: FileHandle, was: Stats, dates: boolean): Promise<void> {
+  // (After its owner, which clears what is set here.)
+  await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
+  if (dates) await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+}
+
+/** Runs `use` with the folder at `path` open, whatever that name is later. */
+async function withFolder<T>(path: string, use: (folder: FileHandle) => Promise<T>): Promise<T> {
+  const folder = await open(
+    path,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+  );
+  try {
+    return await use(folder);
+  } finally {
+    await folder.close();
+  }
 }
 
 /** Refuses to put a folder into itself, which has no end. */
@@ -315,8 +416,12 @@ export async function copyRealItem(from: string, to: string, tools: MoveTools): 
   await requireOutside(from, to);
   await staged(to, async (place) => {
     const [top] = await copyItem(from, place, { whole: false, attributes: null });
-    await renameToNew(place, to, tools.renameNew);
-    if (top?.was.isDirectory()) await openUp(to, top.was, false);
+    const name = () => renameToNew(place, to, tools.renameNew);
+    if (!top?.was.isDirectory()) return name();
+    await withFolder(place, async (folder) => {
+      await name();
+      await openUp(folder, top.was, false);
+    });
   });
 }
 
@@ -335,33 +440,44 @@ async function moveAcross(
       whole: true,
       attributes: tools.attributes ?? null,
     });
-    if (overwrite) await rename(place, to);
-    else await renameToNew(place, to, tools.renameNew);
-    await folderOnDisk(dirname(to));
-    let removed = 0;
-    try {
-      // What is in a folder goes before the folder, and only what was
-      // copied: anything new in it stays, and so does it.
-      for (let i = copied.length - 1; i >= 0; i--) {
-        const { path, was } = copied[i]!;
-        if (was.isDirectory()) await rmdir(path);
-        else {
-          if (!unchanged(was, await lstat(path)))
-            throw new YoreError(`EBUSY: ${path} changed while it was moved`, "EBUSY");
-          await unlink(path);
+    const copy = await lstat(place);
+    const give = async () => {
+      if (overwrite) await rename(place, to);
+      else await renameToNew(place, to, tools.renameNew);
+      await folderOnDisk(dirname(to));
+      let removed = 0;
+      try {
+        // What is in a folder goes before the folder, and only what was
+        // copied: anything new in it stays, and so does it.
+        for (let i = copied.length - 1; i >= 0; i--) {
+          const { path, was } = copied[i]!;
+          if (was.isDirectory()) await rmdir(path);
+          else {
+            if (!unchanged(was, await lstat(path)))
+              throw new YoreError(`EBUSY: ${path} changed while it was moved`, "EBUSY");
+            await unlink(path);
+          }
+          removed += 1;
         }
-        removed += 1;
+      } catch (error) {
+        // With the original still whole, it is as if nothing had happened.
+        // (What is there by now may be another's, and is not ours to undo.)
+        const there = await itemAt(to);
+        const undone = removed === 0 && !overwrite && there !== null && sameInode(there, copy);
+        if (undone) await rename(to, place);
+        return { error, undone };
       }
-    } catch (error) {
-      // With the original still whole, it is as if nothing had happened.
-      const undone = removed === 0 && !overwrite;
-      if (undone) await rename(to, place);
-      return { error, undone };
-    } finally {
-      const top = copied[0]?.was;
-      if (top?.isDirectory()) await openUp(to, top, true);
-    }
-    return null;
+      return null;
+    };
+    const top = copied[0]?.was;
+    if (!top?.isDirectory()) return give();
+    return withFolder(place, async (folder) => {
+      try {
+        return await give();
+      } finally {
+        await openUp(folder, top, true);
+      }
+    });
   });
   if (!failure) return;
   const { error, undone } = failure;

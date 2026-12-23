@@ -5,8 +5,6 @@ import { closeSync, fstatSync, openSync, watch as watchPath } from "node:fs";
 import {
   access,
   appendFile,
-  chmod,
-  chown,
   lstat,
   open,
   mkdir,
@@ -38,6 +36,7 @@ import {
   copyRealItem,
   folderOnDisk,
   handleOnDisk,
+  modeOfCopy,
   moveRealItem,
   rewriteInPlace,
   temporaryIn,
@@ -275,7 +274,7 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        await rewriteInPlace(target, bytes);
+        await rewriteInPlace(target, before, bytes);
         return;
       }
       const temp = temporaryIn(dirname(target));
@@ -291,10 +290,9 @@ export function bunRealFileOperations(
             // rather than losing them silently.
             if (attributes) await copyYoreAttributes(attributes, target, temp);
             // It keeps the original's permissions (a private 0600 note
-            // stays private) and, where allowed, its owner. (chown first:
-            // it may clear set-id bits the chmod restores.)
-            await chown(temp, before.uid, before.gid).catch(() => undefined);
-            await chmod(temp, before.mode & 0o7777);
+            // stays private) and, where allowed, its owner.
+            await file.chown(before.uid, before.gid).catch(() => undefined);
+            await file.chmod(modeOfCopy(before, await file.stat()));
           }
           // On the disk before it has the name: a computer that stops now
           // has the old document or the new one, and never an empty file.

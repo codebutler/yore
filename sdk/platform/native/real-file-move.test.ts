@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmod,
+  chown,
   link,
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   readlink,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -19,7 +22,13 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import type { RealFileOperations, RealMoveOptions } from "../real-files.ts";
-import type { RenameNew } from "./real-file-move.ts";
+import {
+  copyOpenFile,
+  modeOfCopy,
+  openAsSeen,
+  rewriteInPlace,
+  type RenameNew,
+} from "./real-file-move.ts";
 import { bunRenameNew } from "./real-file-rename.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
@@ -252,5 +261,97 @@ describe("copy", () => {
     expect(await code(ops.copy(at("f", "a"), at("other")))).toBe("EEXIST");
     expect(await text(at("other"))).toBe("other");
     expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
+  });
+});
+
+describe("whoever else can change the folder", () => {
+  test("a copy of another's program does not run as whoever copied it", async () => {
+    const was = { mode: 0o106755, uid: 1, gid: 2 };
+    expect(modeOfCopy(was, { uid: 1, gid: 2 })).toBe(0o6755);
+    expect(modeOfCopy(was, { uid: 3, gid: 2 })).toBe(0o755);
+    expect(modeOfCopy(was, { uid: 1, gid: 3 })).toBe(0o755);
+    expect(modeOfCopy({ ...was, mode: 0o41777 }, { uid: 3, gid: 3 })).toBe(0o1777);
+    // A plain copy has the group of its folder, whatever the original's is.
+    const own = (await stat(root)).gid;
+    const group = (process.getgroups?.() ?? []).find((id) => id !== own);
+    if (group === undefined) return;
+    const ops = operations(bunRenameNew());
+    await writeFile(at("program"), "p");
+    await mkdir(at("f"));
+    await writeFile(at("f", "program"), "p");
+    for (const path of [at("program"), at("f", "program"), at("f")]) {
+      await chown(path, process.getuid!(), group);
+      await chmod(path, 0o6755);
+    }
+    await ops.copy(at("program"), at("copy"));
+    await ops.copy(at("f"), at("folder"));
+    for (const path of [at("copy"), at("folder"), at("folder", "program")]) {
+      const now = await stat(path);
+      if (now.gid !== group) expect(now.mode & 0o7777).toBe(0o755);
+    }
+  });
+
+  test("a folder's permissions and dates are given to the copy, not to what took its name", async () => {
+    await mkdir(at("here", "f"), { recursive: true });
+    await mkdir(at("there"));
+    await mkdir(at("victim"));
+    await chmod(at("here", "f"), 0o755);
+    await chmod(at("victim"), 0o700);
+    const before = await stat(at("victim"));
+    const real = bunRenameNew();
+    const ops = operations((from, to) => {
+      if (from === at("here", "f")) return "EXDEV";
+      const said = real ? real(from, to) : "ENOSYS";
+      // Someone puts a link where the copy has just come.
+      execFileSync("mv", [to, `${to}-aside`]);
+      execFileSync("ln", ["-s", at("victim"), to]);
+      return said;
+    });
+    if (!real) return;
+    for (const [name, call] of [
+      ["copy", () => ops.copy(at("here", "f"), at("there", "copy"))],
+      ["moved", () => ops.move(at("here", "f"), at("there", "moved"), { acrossVolumes: true })],
+    ] as const) {
+      const original = await stat(at("here", "f"));
+      await call();
+      const after = await stat(at("victim"));
+      expect([after.mode, after.mtimeMs]).toEqual([before.mode, before.mtimeMs]);
+      const copy = await stat(at("there", `${name}-aside`));
+      expect(copy.mode & 0o777).toBe(0o755);
+      if (name === "moved") expect(copy.mtimeMs).toBe(Math.trunc(original.mtimeMs));
+    }
+  });
+
+  test("only the file that was looked at is read or written", async () => {
+    await writeFile(at("secret"), "secret");
+    await writeFile(at("a"), "a");
+    const was = await lstat(at("a"));
+    await rename(at("a"), at("aside"));
+    await symlink(at("secret"), at("a"));
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    expect(await code(rewriteInPlace(at("a"), was, new Uint8Array([1])))).toBe("EBUSY");
+    expect(await text(at("secret"))).toBe("secret");
+    await rm(at("a"));
+    execFileSync("mkfifo", [at("a")]);
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    await rm(at("a"));
+    await writeFile(at("a"), "another");
+    expect(await code(openAsSeen(at("a"), was))).toBe("EBUSY");
+    expect(await names()).toEqual(["a", "aside", "secret"]);
+  });
+
+  test("an open file is copied whole, by the system or byte by byte", async () => {
+    const bytes = new Uint8Array(2_500_000).map((_, i) => i % 251);
+    await writeFile(at("big"), bytes);
+    const file = await open(at("big"), "r");
+    try {
+      await copyOpenFile(file, at("system"), at("big"));
+      await copyOpenFile(file, at("bytes"), null);
+      await copyOpenFile(file, at("refused"), at("nowhere"));
+    } finally {
+      await file.close();
+    }
+    for (const name of ["system", "bytes", "refused"])
+      expect(Buffer.compare(await readFile(at(name)), bytes)).toBe(0);
   });
 });

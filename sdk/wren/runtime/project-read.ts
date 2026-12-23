@@ -5,6 +5,7 @@ import type { AppParam, ParamType } from "./params.ts";
 import { PARAM_TYPES } from "./params.ts";
 import type {
   AppCreate,
+  AppCreditSpec,
   AppFileAction,
   AppFileMatch,
   AppEntry,
@@ -19,6 +20,7 @@ import type {
   ProjectInfo,
   ProjectResource,
 } from "./project-model.ts";
+import { CREDITS } from "../../system/apps/credits.ts";
 import { readYaml } from "./project-yaml.ts";
 import type { RecordUnit } from "./record-model.ts";
 import { dataRecordName, parseRecordUnit } from "./record-model.ts";
@@ -52,9 +54,14 @@ export function documentSpecProblem(
   if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
   if (!doc.label.trim() || /[/\\]/.test(doc.label) || doc.label === "." || doc.label === "..")
     return "A document app needs a name for its folders, with no slashes.";
+  if (doc.content !== "text" && doc.content !== "json" && doc.content !== "view")
+    return `"${doc.content}" is not a kind of content: use text, json or view.`;
+  if (doc.content === "view") {
+    if (doc.type || doc.share || doc.exports.length)
+      return "A document app that only views files never writes them: it has no file type, Export or YoreLink.";
+    return null;
+  }
   if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
-  if (doc.content !== "text" && doc.content !== "json")
-    return `"${doc.content}" is not a kind of content: use text or json.`;
   for (const e of doc.exports)
     if (!(EXPORT_FORMATS as readonly string[]).includes(e))
       return `"${e}" is not an export format: use ${EXPORT_FORMATS.join(", ")}.`;
@@ -68,6 +75,7 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   scheme: "",
   opens: [],
   openExts: [],
+  openWithExts: [],
   fileActions: [],
   creates: [],
   packages: [],
@@ -76,8 +84,36 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   verbs: [],
   events: [],
   document: null,
+  credits: [],
   entries: [],
 };
+
+/** A credit's text fields, in the order they are stored. */
+export const CREDIT_TEXT_FIELDS = [
+  "name",
+  "version",
+  "description",
+  "license",
+  "copyright",
+  "url",
+  "sourceUrl",
+  "note",
+  "licenseText",
+] as const;
+
+/** Why a credit cannot be stored, or null. */
+function creditProblem(credit: AppCreditSpec): string | null {
+  if (typeof credit === "string")
+    return Object.hasOwn(CREDITS, credit)
+      ? null
+      : `"${credit}" is not in the credits catalog: write the credit out, with its name and license.`;
+  if (!credit.name.trim()) return "A credit needs the component's name.";
+  if (!credit.license.trim()) return `The credit for ${credit.name} needs its license.`;
+  for (const file of credit.licenseFiles ?? [])
+    if (!isResourceName(file))
+      return `"${file}" is not a license file (a path from the desktop's root, like vendor/lib/LICENSE).`;
+  return null;
+}
 
 /** A registry id an entry may have. */
 export const APP_ID_RE = /^[a-z][a-z0-9-]*$/;
@@ -95,7 +131,7 @@ export function appSpecProblem(spec: AppSpec): string | null {
   if (spec.scheme && !SCHEME_RE.test(spec.scheme))
     return `"${spec.scheme}" is not a URL scheme (a letter, then letters, digits, + . or -).`;
   for (const t of spec.opens) if (!TYPE_RE.test(t)) return `"${t}" is not a file type.`;
-  for (const e of spec.openExts)
+  for (const e of [...spec.openExts, ...spec.openWithExts])
     if (!TYPE_RE.test(e) || e.startsWith(".")) return `"${e}" is not a file extension.`;
   const actionIds = new Set<string>();
   for (const a of spec.fileActions) {
@@ -124,10 +160,16 @@ export function appSpecProblem(spec: AppSpec): string | null {
   if (spec.document) {
     const problem = documentSpecProblem(spec.document);
     if (problem) return problem;
+    if (spec.document.content === "view" && !spec.openExts.length && !spec.openWithExts.length)
+      return "A document app that only views files needs their extensions (Manifest ▸ Opens files).";
     // A shared document's invite is a link in the app's own scheme, so
     // opening it opens the app.
     if (spec.document.share && !spec.scheme)
       return "A shared document app needs a URL scheme (App ▸ Scheme): its invites open with it.";
+  }
+  for (const credit of spec.credits) {
+    const problem = creditProblem(credit);
+    if (problem) return problem;
   }
   const ids = new Set<string>();
   for (const entry of spec.entries) {
@@ -210,6 +252,9 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       label: str(a.label, `${where}.label`),
       icon: a.icon === undefined ? "" : str(a.icon, `${where}.icon`),
       match,
+      ...(a.background !== undefined && booleanValue(a.background, `${where}.background`)
+        ? { background: true as const }
+        : {}),
     };
   });
   const paramList = (v: unknown, where: string): AppParam[] => {
@@ -269,18 +314,35 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     if (!Array.isArray(exports) || exports.some((x) => typeof x !== "string"))
       throw new FormParseError(`${where}.exports must be a list of strings.`);
     const content = d.content ?? "text";
-    if (content !== "text" && content !== "json")
-      throw new FormParseError(`${where}.content must be text or json.`);
+    if (content !== "text" && content !== "json" && content !== "view")
+      throw new FormParseError(`${where}.content must be text, json or view.`);
     document = {
       form: str(d.form, `${where}.form`),
       label: str(d.label, `${where}.label`),
-      type: str(d.type, `${where}.type`),
+      type: content === "view" && d.type === undefined ? "" : str(d.type, `${where}.type`),
       icon: d.icon === undefined ? "" : str(d.icon, `${where}.icon`),
       content,
       share: d.share === true,
       exports: [...new Set(exports as string[])],
     };
   }
+  const rawCredits = raw.credits ?? [];
+  if (!Array.isArray(rawCredits)) throw new FormParseError(`${at}.credits must be a list.`);
+  const credits = rawCredits.map((c: unknown, i): AppCreditSpec => {
+    const where = `${at}.credits[${String(i)}]`;
+    if (typeof c === "string") return c;
+    if (!isRecord(c)) throw new FormParseError(`${where} must be a catalog name or a mapping.`);
+    const text: { [K in (typeof CREDIT_TEXT_FIELDS)[number]]?: string } = {};
+    for (const key of CREDIT_TEXT_FIELDS)
+      if (c[key] !== undefined) text[key] = str(c[key], `${where}.${key}`);
+    const files = oneOrMore(c.licenseFiles, `${where}.licenseFiles`);
+    return {
+      ...text,
+      name: str(c.name, `${where}.name`),
+      license: str(c.license, `${where}.license`),
+      ...(files ? { licenseFiles: files } : {}),
+    };
+  });
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
@@ -311,6 +373,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     scheme: raw.scheme === undefined ? "" : str(raw.scheme, `${at}.scheme`),
     opens: strings("opens"),
     openExts: strings("openExts"),
+    openWithExts: strings("openWithExts"),
     fileActions,
     creates,
     packages: strings("packages"),
@@ -319,6 +382,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     verbs,
     events,
     document,
+    credits,
     entries,
   };
   const problem = appSpecProblem(spec);

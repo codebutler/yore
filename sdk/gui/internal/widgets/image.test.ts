@@ -2,6 +2,7 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
+import { Box } from "./box.ts";
 import { Image } from "./image.ts";
 import { recordingEnvironment, testFileHost } from "../../test-environment.ts";
 
@@ -21,6 +22,15 @@ test("Image binds fit policy without exposing a native image", () => {
 
   fit.set("cover");
   expect(widgetKernel(image).snapshot().state.content.imageFit).toBe("cover");
+});
+
+test("a picture that fills may be smaller than it is", () => {
+  const image = new Image("photo.png").fit("scale-down").widthSizing("fill").heightSizing("fill");
+  new Box().flexCol().child(image);
+  const { layout, content } = widgetKernel(image).state;
+  expect(layout.minWidth).toEqual({ unit: "px", value: 0 });
+  expect(layout.minHeight).toEqual({ unit: "px", value: 0 });
+  expect(content.imageFit).toBe("scale-down");
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

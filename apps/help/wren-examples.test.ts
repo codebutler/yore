@@ -71,9 +71,7 @@ import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
 import { createFakes } from "../../sdk/wren/runtime/testing/fakes.ts";
 import { setTestingHost } from "../../sdk/system/testing/internal/host.ts";
-import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { Atlas } from "../../sdk/wren/generated/apps/atlas/Atlas.ts";
-import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
@@ -247,8 +245,8 @@ function fakeDesktop() {
   // A WAV's and a MIDI file's signatures: the Audio stub plays anything.
   put("/Home/Music/chime.wav", { type: "file", bytes: new Uint8Array([82, 73, 70, 70]) });
   put("/Home/Music/theme.mid", { type: "file", bytes: new Uint8Array([77, 84, 104, 100]) });
-  // A zip's signature: the Archive stub below lists the same two notes
-  // whatever bytes it is given (the real backends need a Worker).
+  // A zip's signature. Archive opens the one in the fakes at this path (the
+  // real backends need a Worker), and extracts into Fake.files.
   put("/Home/Downloads/notes.zip", { type: "file", bytes: new Uint8Array([80, 75, 3, 4]) });
 
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
@@ -834,32 +832,10 @@ function fakeDesktop() {
   const mailbox = createTestMailbox(card);
   mailbox.receive({ fromName: "Yore", subject: "Welcome to Yore Mail", body: "Hello." });
 
-  const zipped = new Map([
-    ["notes/a.txt", "first note"],
-    ["notes/b.txt", "second note"],
-  ]);
-  const zip = implement(ArchiveReader, {
-    methods: {
-      entries: () =>
-        [...zipped].map(([path, body]) => ({
-          name: path.slice(path.lastIndexOf("/") + 1),
-          size: body.length,
-          mtime: 0,
-          dir: path.slice(0, path.lastIndexOf("/")),
-          path,
-        })),
-      read: ({ path }) => {
-        const body = zipped.get(path);
-        if (body === undefined) throw new Error(`No file "${path}" in the archive.`);
-        return enc.encode(body);
-      },
-      resourceFork: () => null,
-      isEncrypted: () => false,
-      unlock: () => {},
-      close: () => {},
-    },
+  exampleContext.fakes.archives.add("/Home/Downloads/notes.zip", {
+    "notes/a.txt": "first note",
+    "notes/b.txt": "second note",
   });
-  const archive = stub(Archive, { open: () => zip });
 
   // Atlas with one trip window: Denver to Cheyenne on the built-in map, and
   // one pushpin.
@@ -946,7 +922,7 @@ function fakeDesktop() {
         notify,
         app,
         http,
-        archive,
+        exampleContext.fakes.hubs.archives.binding,
         atlas,
         audio,
         midi,

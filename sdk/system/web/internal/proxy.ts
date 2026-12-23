@@ -42,6 +42,7 @@ import {
 // circular export (subscribe not yet bound).
 import { isSameLocalOrigin, matchLocalFileHost } from "./local-gateway-host.ts";
 import { signPost } from "../post-signature.ts";
+import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
@@ -448,10 +449,13 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     const code =
       (err as { code?: string } | null | undefined)?.code ||
       (err instanceof Error ? err.message : String(err));
-    const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
+    const failed = code === "ERENDER";
+    const status = failed ? 500 : code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,
-      body: code,
+      // The error may say why, which is its owner's to know. Whose connection
+      // this is the gateway cannot tell: other computers reach it too.
+      body: failed ? PAGE_FAILED : code,
     });
   }
 }

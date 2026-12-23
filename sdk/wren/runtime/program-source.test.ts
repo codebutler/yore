@@ -124,6 +124,28 @@ test("preparation keeps the existing builders' exact source, units, prelude and 
   expect(locateLine(p.source.units, line)).toMatchObject({ unit: { id: "f_1" }, line: 2 });
 });
 
+test("a view-only document app's kind is told the app's extensions, never a file type", async () => {
+  const base = documentProject();
+  const spec = strictFixture(base.project.app.document, "expected base.project.app.document");
+  const project: ProjectDoc = {
+    ...base,
+    project: {
+      ...base.project,
+      app: {
+        ...base.project.app,
+        openExts: ["zip"],
+        openWithExts: ["iso"],
+        document: { ...spec, content: "view", type: "" },
+      },
+    },
+  };
+  const { documents, startup } = await prepared(project);
+  expect(documents).toContain('"content": "view"');
+  expect(documents).toContain('"exts": ["zip", "iso"]');
+  expect(documents).not.toContain('"type"');
+  expect(startup.source).toBe(documentsStartSource(true));
+});
+
 test("document startup, an explicit form and a preview retain distinct stages", async () => {
   const project = documentProject();
   const app = await prepared(project);

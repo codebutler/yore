@@ -1,4 +1,4 @@
-import { effect, signal, untrack } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { SeekBar } from "../../seek-bar.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
@@ -201,11 +201,20 @@ export class MediaControls extends Widget {
     );
   }
 
-  /** Pair these controls with a player. Neither widget owns the other's lifetime. */
+  /**
+   * Pair these controls with a player. Neither widget owns the other's lifetime.
+   *
+   * @wren-design row=formula
+   */
   player(value: MediaPlayer | null): this {
     this.#closePresentation?.();
     this.#player.set(value);
     return this;
+  }
+
+  /** Follows a signal of the player these controls are paired with (see `player`). */
+  bindPlayer(value: ReadSignal<MediaPlayer | null>): this {
+    return this.own(effect(() => this.player(value.get())));
   }
 
   /** The player these controls are paired with, or null where there is none. */
@@ -213,7 +222,11 @@ export class MediaControls extends Widget {
     return this.#player.get();
   }
 
-  /** Offers a save action for the current media. The app supplies file policy. */
+  /**
+   * Offers a save action for the current media. The app supplies file policy.
+   *
+   * @wren-design
+   */
   onDownload(handler: () => Promise<void> | void): this {
     const previous = untrack(() => this.#download.get());
     this.#download.set(handler);

@@ -21,7 +21,11 @@ export const Document = defineClass("Document", {
       readOnly: true,
     }),
     edited: prop(t.bool, "Whether it has been changed since it opened.", { readOnly: true }),
-    value: prop(t.any, "The content: text, or a Map/List for a JSON document.", { readOnly: true }),
+    value: prop(
+      t.any,
+      "The content: text, or a Map/List for a JSON document. Null for a file the program only views: it reads the file itself, by `path`.",
+      { readOnly: true },
+    ),
     shareState: prop(
       t.value(DocumentShare),
       "Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.",
@@ -34,7 +38,7 @@ export const Document = defineClass("Document", {
     ),
     editable: prop(
       t.bool,
-      "Whether `set` may change it now: false for a peer until the host is there, and after they leave.",
+      "Whether `set` may change it now: false for a peer until the host is there, and after they leave; always false for a file the program only views.",
       { readOnly: true },
     ),
   },

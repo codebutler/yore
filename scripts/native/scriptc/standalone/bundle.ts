@@ -19,6 +19,7 @@ import {
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { infoPlist, type PlistManifest } from "./info-plist.ts";
 import { renderAppIcon } from "./app-icon.ts";
+import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { fileURLToPath } from "node:url";
 import { repository } from "./build.ts";
 
@@ -58,12 +59,16 @@ export function bundleManifest(id: string): PlistManifest & { readonly icon: str
         ? project.icon
         : `px-${project.icon}`
       : wap.icon;
+    // The registry fields the desktop would give it: what it opens and is
+    // offered for.
+    const { opens, openExts, secondaryOpens } = madeAppRegistryFields(project.app, id);
     return {
       id,
       label: entry.label,
       icon,
-      ...(project.app.opens.length ? { opens: [...project.app.opens] } : {}),
-      ...(project.app.openExts.length ? { openExts: [...project.app.openExts] } : {}),
+      ...(opens ? { opens } : {}),
+      ...(openExts ? { openExts } : {}),
+      ...(secondaryOpens ? { secondaryOpens } : {}),
     };
   }
   throw new Error("Unknown packaged app: " + id);

@@ -3,6 +3,7 @@
 
 import { defineValue, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { FakeArchives } from "./FakeArchives.ts";
 import { FakeAudio } from "./FakeAudio.ts";
 import { FakeClipboard } from "./FakeClipboard.ts";
 import { FakeClock } from "./FakeClock.ts";
@@ -96,6 +97,14 @@ export const Fake = defineValue("Fake", {
       {
         readOnly: true,
         docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.contacts.cards.count) //> 0\n```',
+      },
+    ),
+    archives: prop(
+      t.handle(FakeArchives),
+      "The test's archives: what the program's Archive opens.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nvar path = Files.folder("home") + "/Downloads/notes.zip"\nFake.archives.add(path, {"notes/a.txt": "first note"})\nSystem.print(Fake.files.exists(path)) //> true\n```',
       },
     ),
     terminal: prop(

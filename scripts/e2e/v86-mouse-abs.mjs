@@ -229,10 +229,10 @@ for (let step = 0, end = Date.now() + 120_000; Date.now() < end; step++) {
       // style pipeline, so `style.cursor` is empty even when the cursor is hidden.
       () => getComputedStyle(window.__vmCanvas).cursor === "none",
     );
-  if (step % 4 === 0 && (done = await guest.hostFile("/Home/mabs.done")) !== null) break;
+  if (step % 4 === 0 && (done = await guest.hostFile("/Home/mabs.done"))) break;
   await page.waitForTimeout(250);
 }
-if (done === null) fail("mabs.sh never finished (no /Home/mabs.done)");
+if (!done) fail("mabs.sh never finished (no /Home/mabs.done)");
 const clip = await page.evaluate(async () =>
   (await import("/sdk/system/clipboard.ts")).getClipboardText(),
 );

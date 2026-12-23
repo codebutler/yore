@@ -28,7 +28,11 @@ export class Image extends Widget {
     if (source !== undefined) this.source(source);
   }
 
-  /** Sets the picture's address (null: none). */
+  /**
+   * Sets the picture's address (null: none).
+   *
+   * @wren-design row=formula
+   */
   source(value: string | null): this {
     return this.content({ imageSource: value ?? undefined });
   }
@@ -86,6 +90,11 @@ export class Image extends Widget {
     return this.state.content.imageDeferred === true;
   }
 
+  // The picture fits itself to its room (`fit`): Fill may be smaller than it is.
+  protected override fillsWithoutContentFloor(): boolean {
+    return true;
+  }
+
   /** Sets the text that describes the picture. */
   alt(value: string): this {
     return this.content({ imageAlt: value });
@@ -97,21 +106,23 @@ export class Image extends Widget {
   }
 
   /**
-   * Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+   * Sets how the picture fills the widget: "contain" (all of it shows, as large as fits),
+   * "scale-down" (the same, but never larger than the picture itself), "cover" (it fills,
+   * cropped) or "fill" (it stretches).
    *
    * @wren-design
    */
-  fit(value: "contain" | "cover" | "fill"): this {
+  fit(value: "contain" | "scale-down" | "cover" | "fill"): this {
     return this.content({ imageFit: value });
   }
 
   /** How the picture fills the widget ("contain" where none was set). */
-  getFit(): "contain" | "cover" | "fill" {
+  getFit(): "contain" | "scale-down" | "cover" | "fill" {
     return this.state.content.imageFit ?? "contain";
   }
 
   /** Follows a signal with how the picture fills the widget. */
-  bindFit(value: ReadSignal<"contain" | "cover" | "fill">): this {
+  bindFit(value: ReadSignal<"contain" | "scale-down" | "cover" | "fill">): this {
     return this.own(effect(() => this.fit(value.get())));
   }
 

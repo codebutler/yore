@@ -9,17 +9,18 @@ import { ListTypeAhead } from "../list-typeahead.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { type FileTile, type FileTileBadges, makeFileTile } from "./file-tile.ts";
+import { FileTile, type FileTileBadges, makeFileTile } from "./file-tile.ts";
 import type { IconSpec } from "./icon.ts";
 import { Icon } from "./icon.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
 import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Text } from "./text.ts";
-import { effect, signal, root, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, root, untrack, type ReadSignal } from "../../../std/signal.ts";
 import {
   type ContextPressSample,
   type DragSample,
   type PressSample,
+  type KeyStrokeSample,
   Widget,
   accentColor,
 } from "./widget.ts";
@@ -51,6 +52,14 @@ export interface IconGridIconTileOptions extends IconGridTileOptions {
 export interface IconGridFileTileOptions extends IconGridTileOptions, FileTileBadges {
   /** The file's name. */
   readonly title: string;
+}
+
+/** One file of `IconGrid.fileTiles`: its tile, with its glyph. */
+export interface IconGridFile extends IconGridFileTileOptions {
+  /** Its icon's name (a plain file's when left out). */
+  readonly icon?: string;
+  /** The address of a picture of its own, shown instead of the icon. */
+  readonly picture?: string | null;
 }
 
 /** A right-click on a tile, and where. */
@@ -143,7 +152,7 @@ class IconGridTile extends Widget {
 interface IconGridRecord {
   tile: IconGridTile | null;
   content: Widget | null;
-  readonly opts: IconGridTileOptions;
+  opts: IconGridTileOptions;
   readonly lazy?: boolean;
 }
 
@@ -157,6 +166,45 @@ interface IconGridMarquee {
 }
 
 const MARQUEE_CELL_PX = 10;
+
+/** The keys the grid works itself (`arrowKeys`). */
+const GRID_KEYS = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Enter",
+] as const;
+
+/** A file's glyph, for its tile. */
+const fileGlyph = (file: IconGridFile): IconSpec | null =>
+  file.picture
+    ? { fileImg: file.picture }
+    : file.icon
+      ? `px-${file.icon.replace(/^px-/, "")}`
+      : null;
+
+/** Whether the tiles of `a` can show `b`: the same files in the same order,
+ *  differing only in what a tile redraws in place. */
+function sameTiles(a: readonly IconGridFile[], b: readonly IconGridFile[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((file, index) => {
+      const next = requiredItem(b, index);
+      return (
+        file.id === next.id &&
+        (file.selectable !== false) === (next.selectable !== false) &&
+        file.dimmed === next.dimmed &&
+        (file.isAlias ?? false) === (next.isAlias ?? false) &&
+        (file.isShared ?? false) === (next.isShared ?? false)
+      );
+    })
+  );
+}
 
 function snapToGrid(value: number, origin: number): number {
   return Math.round((value - origin) / MARQUEE_CELL_PX) * MARQUEE_CELL_PX + origin;
@@ -223,6 +271,13 @@ export class IconGrid extends Widget {
   #scrollLeft = 0;
   #scrollTop = 0;
   #ownRing: boolean | null = null;
+  #arrowKeys = false;
+  #keysWired = false;
+  /** The selection the program asked for (`value`), until the user changes
+   *  it: files that arrive after it are selected then. */
+  #asked: readonly string[] | null = null;
+  /** The files of `fileTiles`, while they are what the grid shows. */
+  #files: readonly IconGridFile[] | null = null;
   readonly #typeAhead = new ListTypeAhead();
 
   readonly #count = signal(0);
@@ -489,6 +544,66 @@ export class IconGrid extends Widget {
     return tile;
   }
 
+  /**
+   * Shows these files (null: none), one tile each (`fileTile`), in place of every tile the
+   * grid had: a whole list, for a program whose files are a value.
+   *
+   * Giving the same files again, in the same order, keeps their tiles: a new
+   * title, picture or syncing badge is drawn in place, so a better icon can
+   * arrive later. Any other change starts again at the top. The selected
+   * files stay selected while they are there. Only the tiles near the view
+   * exist, so a long list is cheap.
+   *
+   * @example
+   * ```wren
+   * import "gui/lists" for IconGrid
+   * var grid = IconGrid.new()
+   * grid.fileTiles = [{"id": "a", "title": "Notes.txt"}, {"id": "b", "title": "Music", "icon": "folder"}]
+   * grid.value = ["b"]
+   * System.print(grid.value) //> [b]
+   * ```
+   *
+   * @wren-design label=Files row=formula
+   */
+  fileTiles(list: readonly IconGridFile[] | null): this {
+    const files = list ?? [];
+    // A change, not a read: a binding's effect must follow only its files.
+    untrack(() => {
+      const before = this.#files;
+      if (before && sameTiles(before, files)) {
+        this.#files = files;
+        files.forEach((file, index) => {
+          const record = requiredItem(this.#ordered, index);
+          const old = record.opts as IconGridFile;
+          record.opts = file;
+          const tile = record.content;
+          if (!(tile instanceof FileTile)) return;
+          if (tile.getTitle() !== file.title) tile.title(file.title);
+          if (old.icon !== file.icon || (old.picture ?? null) !== (file.picture ?? null))
+            tile.spec(fileGlyph(file) ?? "px-file");
+          if ((old.syncing ?? null) !== (file.syncing ?? null)) tile.syncing(file.syncing ?? null);
+        });
+        return;
+      }
+      const selected = this.#asked ?? [...this.#selection];
+      this.data(files, (_id, file) => makeFileTile(file.title, fileGlyph(file), file));
+      this.#files = files;
+      if (selected.length) this.value([...this.#selection, ...selected]);
+      if (before && this.lifecycle === "mounted") this.scrollTo(0, 0);
+    });
+    return this;
+  }
+
+  /** The files shown (`fileTiles`); empty when the tiles were added one by one. */
+  getFileTiles(): readonly IconGridFile[] {
+    return this.#files ?? [];
+  }
+
+  /** Follows a signal of the files shown (see `fileTiles`). */
+  bindFileTiles(files: ReadSignal<readonly IconGridFile[]>): this {
+    return this.own(effect(() => this.fileTiles(files.get())));
+  }
+
   /** The tile (the box around its content) with this id, if there is one. */
   tileWidget(id: string): Widget | undefined {
     const record = this.#records.get(id);
@@ -546,8 +661,14 @@ export class IconGrid extends Widget {
     return true;
   }
 
-  /** Selects these tiles (and no others); ids that are not selectable tiles are left out. */
-  value(ids: readonly string[]): this {
+  /**
+   * Selects these tiles (and no others); ids that are not selectable tiles are left out.
+   *
+   * @wren-design label=Selected_Tiles row=formula
+   */
+  value(list: readonly string[] | null): this {
+    const ids = list ?? [];
+    this.#asked = [...ids];
     const next = new Set<string>();
     for (const id of ids) if (this.#records.get(id)?.opts.selectable !== false) next.add(id);
     this.#applySelection(next, false);
@@ -557,6 +678,11 @@ export class IconGrid extends Widget {
   /** The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`). */
   getValue(): string[] {
     return [...this.selectedIds()];
+  }
+
+  /** Follows a signal of the selected tiles' ids (see `value`). */
+  bindValue(ids: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.value(ids.get())));
   }
 
   /** The selected tiles' ids, in the order they were added. */
@@ -602,6 +728,50 @@ export class IconGrid extends Widget {
   onEmptyContextMenu(callback: (point: IconGridPoint) => void): this {
     this.#emptyContextCallbacks.add(callback);
     return this;
+  }
+
+  /**
+   * Lets the grid work its own keys while it has the focus: the arrows, Home,
+   * End, Page Up, Page Down and typing a name move the selection, and Enter
+   * opens it (`onOpen`). Off by default, for a program that passes the keys on
+   * itself (`handleKey`).
+   *
+   * @wren-design label=Arrow_Keys
+   */
+  arrowKeys(on = true): this {
+    // The handler comes with the first use: a widget with one takes plain keys
+    // from its window's commands.
+    if (on && !this.#keysWired) {
+      this.#keysWired = true;
+      this.onKeyStroke((sample) => this.#ownKey(sample));
+    }
+    this.#arrowKeys = on;
+    return this.localKeys(on ? GRID_KEYS : []);
+  }
+
+  /** Whether the grid works its own keys (`arrowKeys`). */
+  isArrowKeys(): boolean {
+    return this.#arrowKeys;
+  }
+
+  #ownKey(sample: KeyStrokeSample): WidgetEventResponse {
+    if (!this.#arrowKeys || sample.kind !== "down" || sample.inText || sample.composing)
+      return { type: "ignored" };
+    const { key, alt, ctrl, meta, shift } = sample;
+    const plain = !alt && !ctrl && !meta && !shift;
+    const [id] = this.selectedIds();
+    if (key === "Enter" && plain && id !== undefined && this.#openCallbacks.size) {
+      for (const callback of this.#openCallbacks.values()) callback(id);
+      return { type: "consume" };
+    }
+    const used = this.handleKey({
+      key,
+      altKey: alt,
+      ctrlKey: ctrl,
+      metaKey: meta,
+      shiftKey: shift,
+    });
+    return used ? { type: "consume" } : { type: "ignored" };
   }
 
   /** Moves the selection with an arrow key to the nearest tile that way;
@@ -731,6 +901,7 @@ export class IconGrid extends Widget {
     this.#ordered.length = 0;
     this.#pendingTiles.clear();
     this.#itemNeeded = null;
+    this.#files = null;
     this.#virtual = false;
     this.#window.rowHeight = 32;
     for (const group of this.#groups) group.container.dispose();
@@ -797,6 +968,7 @@ export class IconGrid extends Widget {
   }
 
   #emitSelection(): void {
+    this.#asked = null;
     const ids = this.selectedIds();
     for (const callback of this.#selectionCallbacks.values()) callback(ids);
   }

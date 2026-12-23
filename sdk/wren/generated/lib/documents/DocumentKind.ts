@@ -12,7 +12,11 @@ export const DocumentKind = defineClass("DocumentKind", {
     "A kind of document a program shows: one window per file, with drafts, Save…, rename, recents, Undo and History, Revert to ▸, the close prompt, Export ▸ and (when it shares) YoreLink… — the desktop's own document chrome. The program makes each window when `onOpen` asks, with the document in its options; the kind does the rest.",
   docs: '```wren\nimport "lib/documents" for Documents, DocumentOpen\nimport "gui/toolkit" for Window, TextArea\nvar notes = Documents.kind({"type": "jot", "label": "Jots", "icon": "note"})\nnotes.onOpen {|e|\n  var editor = TextArea.new()\n  editor.value = e.document.value\n  editor.onInput {|i| e.document.set(editor.value, "Typing") }\n  Window.new({"frame": {"name": "jot"}, "document": e.document}).child(editor).show()\n}\nif (false) notes.start()\n```',
   props: {
-    type: prop(t.string, "The type its files are written with.", { readOnly: true }),
+    type: prop(
+      t.string,
+      'The type its files are written with ("" for a kind that only views files).',
+      { readOnly: true },
+    ),
     label: prop(t.string, "Its folders' name.", { readOnly: true }),
   },
   methods: {
@@ -24,7 +28,12 @@ export const DocumentKind = defineClass("DocumentKind", {
     create: method(
       { opened: t.optional(t.fn({ e: t.value(DocumentOpen) })) },
       t.bool,
-      "Makes a new draft and asks `onOpen` for a window for it — what the document chrome's New does, for a program's own \"new document\" action. False when the kind has ended or no window showed the draft; fails with the `onOpen` handler's error when that failed. Needs an `onOpen` handler. `opened`, when given, runs once with the draft's own event after its `onOpen` handler finished and a window showed it (never for another document, so a program can finish setting up the draft it made). Not called when no window showed it.",
+      "Makes a new draft and asks `onOpen` for a window for it — what the document chrome's New does, for a program's own \"new document\" action. False when the kind has ended or no window showed the draft; fails with the `onOpen` handler's error when that failed. Needs an `onOpen` handler. `opened`, when given, runs once with the draft's own event after its `onOpen` handler finished and a window showed it (never for another document, so a program can finish setting up the draft it made). Not called when no window showed it. A kind that only views files makes none: it fails with `VIEW_ONLY`.",
+    ),
+    choose: method(
+      {},
+      t.bool,
+      "Shows the desktop's Open dialog for these documents and opens what the user picks, as the title palette's Open… does. False when they picked nothing. Needs an `onOpen` handler.",
     ),
     join: method(
       { invite: t.string },
@@ -34,7 +43,7 @@ export const DocumentKind = defineClass("DocumentKind", {
     start: method(
       { options: t.optional(t.record({ drafts: t.optional(t.bool) }, "DocumentStartOptions")) },
       t.void,
-      "The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.",
+      "The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft; a kind that only views files shows the Open dialog instead (`choose`), and no window when nothing is picked. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.",
     ),
   },
   events: {

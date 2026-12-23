@@ -33,12 +33,14 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
       getColumnWidth: (_a, _c) => o.getColumnWidth(),
       columns: (a, _c) => {
         o.columns(
-          a.value.map((x) =>
-            ((r) => ({
-              ...compact(r),
-              items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
-            }))(x),
-          ),
+          a.value == null
+            ? null
+            : a.value.map((x) =>
+                ((r) => ({
+                  ...compact(r),
+                  items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                }))(x),
+              ),
         );
       },
       getColumns: (_a, _c) => {
@@ -46,7 +48,7 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
         return r.map((x) => x);
       },
       selectedItems: (a, _c) => {
-        o.selectedItems([...a.ids]);
+        o.selectedItems(nul(a.ids));
       },
       getSelectedItems: (_a, _c) => {
         const r = o.getSelectedItems();
@@ -59,6 +61,10 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
         const r = o.getFocusedItem();
         return nul(r);
       },
+      arrowKeys: (a, _c) => {
+        o.arrowKeys(opt(a.on));
+      },
+      isArrowKeys: (_a, _c) => o.isArrowKeys(),
       handleKey: (a, _c) => o.handleKey(((r) => ({ ...compact(r) }))(a.input)),
       revealItem: (a, _c) => {
         o.revealItem(a.id);
@@ -397,13 +403,20 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         );
         return wrapFileTile.wrap(r);
       },
+      fileTiles: (a, _c) => {
+        o.fileTiles(a.list == null ? null : a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getFileTiles: (_a, _c) => {
+        const r = o.getFileTiles();
+        return r.map((x) => x);
+      },
       tileWidget: (a, _c) => {
         const r = o.tileWidget(a.id);
         return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
       revealTile: (a, _c) => o.revealTile(a.id),
       value: (a, _c) => {
-        o.value([...a.ids]);
+        o.value(nul(a.list));
       },
       getValue: (_a, _c) => {
         const r = o.getValue();
@@ -413,6 +426,10 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         const r = o.selectedIds();
         return [...r];
       },
+      arrowKeys: (a, _c) => {
+        o.arrowKeys(opt(a.on));
+      },
+      isArrowKeys: (_a, _c) => o.isArrowKeys(),
       handleKey: (a, _c) => o.handleKey(((r) => ({ ...compact(r) }))(a.input)),
       clear: (_a, _c) => {
         o.clear();

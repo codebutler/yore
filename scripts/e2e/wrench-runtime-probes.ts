@@ -369,7 +369,7 @@ class Window1 is Window {
   return { during, after: run.state(), log };
 }
 
-export async function oneErrorSheetProbe() {
+export function oneErrorSheetSetup() {
   let project = blankProject();
   project = replaceForm(
     project,
@@ -385,13 +385,12 @@ class Window1 is Window {
   );
   project = wireByName(project);
   const log: string[] = [];
-  const states: string[] = [];
   const run = startRun(
     project,
     {
       output: (entry) => log.push(entry.text),
       print: () => {},
-      state: (next) => states.push(next),
+      state: () => {},
       diagnostics: () => {},
       showCode: () => {},
       code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
@@ -405,12 +404,7 @@ class Window1 is Window {
       placeKey: "timer-errors",
     },
   );
-  for (let n = 0; n < 20 && log.filter((line) => line.includes("Runtime error in")).length < 2; n++)
-    await new Promise((r) => setTimeout(r, 200));
-  const errors = log.filter((line) => line.includes("Runtime error in"));
-  const sheets = document.querySelectorAll(".yore-dialog").length;
-  run.end();
-  return { errors, sheets, log, states };
+  (globalThis as unknown as { __step56: unknown }).__step56 = { run, log };
 }
 
 export async function closingSleepSetup() {

@@ -25,57 +25,8 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       reads: t.num,
     }),
     columns: prop(
-      t.list(
-        t.record(
-          {
-            id: t.string,
-            label: t.string,
-            items: t.list(
-              t.record(
-                {
-                  id: t.string,
-                  label: t.string,
-                  branch: t.optional(t.bool),
-                  landable: t.optional(t.bool),
-                  muted: t.optional(t.bool),
-                },
-                "ColumnBrowserItem",
-              ),
-            ),
-            error: t.optional(t.string),
-          },
-          "ColumnBrowserColumn",
-        ),
-      ),
-      "Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.",
-      {
-        wren: { get: "return this.getColumns()", set: "this.columns(value)" },
-        reads: t.list(t.value(ColumnBrowserColumn)),
-      },
-    ),
-    selectedItems: prop(
-      t.list(t.string),
-      "Marks the chosen entries (highlighted, like the open branches).",
-      {
-        wren: { get: "return this.getSelectedItems()", set: "this.selectedItems(value)" },
-        reads: t.list(t.string),
-      },
-    ),
-    focusedItem: prop(
-      t.optional(t.string),
-      "The entry the arrow keys move from (null: none yet).",
-      { wren: { get: "return this.getFocusedItem()", set: "this.focusedItem(value)" } },
-    ),
-  },
-  methods: {
-    columnWidth: method({ px: t.num }, t.void, "The width of every column (200 by default).", {
-      fluent: true,
-      nowait: true,
-    }),
-    getColumnWidth: method({}, t.num, "The width of every column, in pixels."),
-    columns: method(
-      {
-        value: t.list(
+      t.optional(
+        t.list(
           t.record(
             {
               id: t.string,
@@ -88,6 +39,8 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
                     branch: t.optional(t.bool),
                     landable: t.optional(t.bool),
                     muted: t.optional(t.bool),
+                    icon: t.optional(t.string),
+                    picture: t.optional(t.string),
                   },
                   "ColumnBrowserItem",
                 ),
@@ -97,17 +50,127 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
             "ColumnBrowserColumn",
           ),
         ),
+      ),
+      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
+      {
+        wren: { get: "return this.getColumns()", set: "this.columns(value)" },
+        bind: "bindColumns",
+        reads: t.list(t.value(ColumnBrowserColumn)),
+      },
+    ),
+    selectedItems: prop(
+      t.optional(t.list(t.string)),
+      "Marks the chosen entries (highlighted, like the open branches).",
+      {
+        wren: { get: "return this.getSelectedItems()", set: "this.selectedItems(value)" },
+        bind: "bindSelectedItems",
+        reads: t.list(t.string),
+      },
+    ),
+    focusedItem: prop(
+      t.optional(t.string),
+      "The entry the arrow keys move from (null: none yet).",
+      {
+        wren: { get: "return this.getFocusedItem()", set: "this.focusedItem(value)" },
+        bind: "bindFocusedItem",
+      },
+    ),
+    arrowKeys: prop(
+      t.bool,
+      "Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).",
+      { wren: { get: "return this.isArrowKeys()", set: "this.arrowKeys(value)" }, reads: t.bool },
+    ),
+  },
+  methods: {
+    columnWidth: method({ px: t.num }, t.void, "The width of every column (200 by default).", {
+      fluent: true,
+      nowait: true,
+    }),
+    getColumnWidth: method({}, t.num, "The width of every column, in pixels."),
+    columns: method(
+      {
+        value: t.optional(
+          t.list(
+            t.record(
+              {
+                id: t.string,
+                label: t.string,
+                items: t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      label: t.string,
+                      branch: t.optional(t.bool),
+                      landable: t.optional(t.bool),
+                      muted: t.optional(t.bool),
+                      icon: t.optional(t.string),
+                      picture: t.optional(t.string),
+                    },
+                    "ColumnBrowserItem",
+                  ),
+                ),
+                error: t.optional(t.string),
+              },
+              "ColumnBrowserColumn",
+            ),
+          ),
+        ),
       },
       t.void,
-      "Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.",
+      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
       { fluent: true, nowait: true },
+    ),
+    bindColumns: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                id: t.string,
+                label: t.string,
+                items: t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      label: t.string,
+                      branch: t.optional(t.bool),
+                      landable: t.optional(t.bool),
+                      muted: t.optional(t.bool),
+                      icon: t.optional(t.string),
+                      picture: t.optional(t.string),
+                    },
+                    "ColumnBrowserItem",
+                  ),
+                ),
+                error: t.optional(t.string),
+              },
+              "ColumnBrowserColumn",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal of the stack of columns (see `columns`).",
+      {
+        wren: 'Signal.bind_(this, "columns", signal) {|v| this.columns(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getColumns: method({}, t.list(t.value(ColumnBrowserColumn)), "The stack of columns."),
     selectedItems: method(
-      { ids: t.list(t.string) },
+      { ids: t.optional(t.list(t.string)) },
       t.void,
       "Marks the chosen entries (highlighted, like the open branches).",
       { fluent: true, nowait: true },
+    ),
+    bindSelectedItems: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "Follows a signal of the chosen entries (see `selectedItems`).",
+      {
+        wren: 'Signal.bind_(this, "selectedItems", signal) {|v| this.selectedItems(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getSelectedItems: method({}, t.list(t.string), "The chosen entries (`selectedItems`)."),
     focusedItem: method(
@@ -116,7 +179,23 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       "The entry the arrow keys move from (null: none yet).",
       { fluent: true, nowait: true },
     ),
+    bindFocusedItem: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the entry the arrow keys move from (see `focusedItem`).",
+      {
+        wren: 'Signal.bind_(this, "focusedItem", signal) {|v| this.focusedItem(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     getFocusedItem: method({}, t.optional(t.string), "The entry the arrow keys move from."),
+    arrowKeys: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).",
+      { fluent: true, nowait: true },
+    ),
+    isArrowKeys: method({}, t.bool, "Whether the browser works its own keys (`arrowKeys`)."),
     handleKey: method(
       {
         input: t.record(
@@ -170,4 +249,5 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       "An arrow key moved to an entry (`handleKey`); the program focuses it.",
     ),
   },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

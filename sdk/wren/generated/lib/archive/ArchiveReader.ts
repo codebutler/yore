@@ -4,11 +4,14 @@
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { ArchiveEntry } from "./ArchiveEntry.ts";
+import { ArchiveExtraction } from "./ArchiveExtraction.ts";
+import { ArchiveProgress } from "./ArchiveProgress.ts";
 
 export const ArchiveReader = defineClass("ArchiveReader", {
   module: "lib/archive",
   wire: "lib/archive.ArchiveReader",
-  description: "An open archive (`Archive.open` made it): list its files, read them, close it.",
+  description:
+    "An open archive (`Archive.openFile` made it): list its files, read and extract them, close it.",
   docs: "",
   methods: {
     entries: method(
@@ -16,29 +19,78 @@ export const ArchiveReader = defineClass("ArchiveReader", {
       t.list(t.value(ArchiveEntry)),
       "Every file in the archive, folders implied by their paths.",
       {
-        docs: "Some zip and tar archives also list their folders as empty entries (size\n0, nothing to read). An encrypted archive whose listing is locked throws\nuntil `unlock`.",
+        docs: "A path is as the archive has it, `..` included; `extract` never follows\none out of its folder. Bytes that are no archive, and an archive whose\nlist of files is itself encrypted, fail with `UNSUPPORTED`.",
       },
     ),
     read: method(
       { path: t.string },
       t.bytes,
       "The bytes of the file at `path` (its data fork, for a Mac file).",
+      { docs: "One that needs a password the archive has not been given fails with `ENCRYPTED`." },
     ),
     resourceFork: method(
       { path: t.string },
       t.optional(t.bytes),
       "The resource fork of the Mac file at `path`, or null when it has none.",
     ),
+    icon: method(
+      { path: t.string },
+      t.optional(t.string),
+      "The icon the file at `path` carries, as a URL an Image shows, or null.",
+      {
+        docs: "Classic Mac files keep one in their resource fork and Windows programs in\nthe program itself. It is null for a file without one, one too large to\nunpack for it (64 MB) and one that cannot be read. `glyph` in the file's\nentry always has something to show.",
+      },
+    ),
+    url: method(
+      { path: t.string },
+      t.string,
+      "A URL of the picture, sound or video at `path`, good until the archive closes.",
+      {
+        docs: "It is for an Image or a player. The file is unpacked and kept in memory\nuntil the archive closes; asking again gives the same URL. The name's\nextension decides what the file is. Any other file fails with\n`UNSUPPORTED`, an SVG, a web page and a PDF included: a page opened at such\na URL could run its scripts as the desktop. Use `read` for those.",
+      },
+    ),
     isEncrypted: method(
       {},
       t.bool,
       "Whether any of the archive's contents are encrypted (a password opens them).",
     ),
-    unlock: method(
-      { password: t.string },
-      t.void,
-      "Gives the password for an encrypted archive; its files are listed again.",
+    unlock: method({ password: t.string }, t.void, "Gives the password for an encrypted archive.", {
+      docs: "It is tried on a file that needs one: a wrong password fails with\n`WRONG_PASSWORD` and the archive stays locked. An old zip's encryption\ncannot always tell: about one wrong password in 256 passes.",
+    }),
+    extract: method(
+      {
+        folder: t.string,
+        options: t.optional(
+          t.record({ paths: t.optional(t.list(t.string)) }, "ArchiveExtractOptions"),
+        ),
+        onProgress: t.optional(t.fn({ progress: t.value(ArchiveProgress) }, { coalesce: {} })),
+      },
+      t.value(ArchiveExtraction),
+      "Extracts the archive, or some of it, into an existing folder.",
+      {
+        docs: 'Files keep the folders they have in the archive, and Mac files their\nresource fork, type and creator. A file already there is replaced. One that\ncannot be read or written, or whose path leads out of the folder (`../x`),\ncounts as failed and the rest go on. When a file needs a password the\narchive has not been given, nothing is written and it fails with\n`ENCRYPTED`. `onProgress` is called after each file; `cancel` stops it.\n\n```wren\nimport "system/files" for Files\nimport "lib/archive" for Archive\nvar home = Files.folder("home")\nvar zip = Archive.openFile(home + "/Downloads/notes.zip")\nvar done = zip.extract(home + "/Documents", {"paths": ["notes/a.txt"]}) {|p|\n  System.print("%(p.done) of %(p.total)") //> 1 of 1\n}\nSystem.print("%(done.extracted) extracted, %(done.failed) failed")\n//> 1 extracted, 0 failed\nzip.close()\n```',
+      },
     ),
-    close: method({}, t.void, "Closes the archive; it cannot be read after."),
+    extractBeside: method(
+      {
+        archivePath: t.string,
+        onProgress: t.optional(t.fn({ progress: t.value(ArchiveProgress) }, { coalesce: {} })),
+      },
+      t.value(ArchiveExtraction),
+      "Extracts the whole archive into the folder the archive's file is in.",
+      {
+        docs: "An archive with several items at its top gets a new folder named after it,\nso its files are not scattered. A single file or folder is put beside the\narchive. Either gets a name nothing there has, so nothing is replaced.\nOtherwise it works like `extract`.",
+      },
+    ),
+    cancel: method(
+      {},
+      t.void,
+      "Stops a running extraction; it answers with `cancelled` true, and files already written stay.",
+    ),
+    close: method(
+      {},
+      t.void,
+      "Closes the archive: it cannot be read after, and its URLs stop working.",
+    ),
   },
 });

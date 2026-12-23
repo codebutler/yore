@@ -28,6 +28,7 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
                   f.release();
                 })(a.opened),
         ),
+      choose: async (_a, _c) => await o.choose(),
       join: async (a, _c) => await o.join(a.invite),
       start: async (a, _c) => {
         await o.start(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));

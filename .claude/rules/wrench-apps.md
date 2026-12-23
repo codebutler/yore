@@ -38,6 +38,7 @@ command Text/Icon/Checked).
 | A list of rows, of any length | a **ListView** with `binds: { items: …, selected: { formula: store.selection, twoWay: true } }`. Items is the only way to fill one (there is no options face): a fixed list is a formula holding a list literal, a list the code changes is a tray Signal set to a new list (`lines.value = lines.value + [text]`), and two equal strings are two rows. With no children each row is the item's text (`item.toString`, so a list of Records wants a template); when the row is more than text, its children are the row template (a flow Box for a row of controls), with `item`/`index` in their formulas and handlers taking `(e, item, index)`. The template is drawn as placed (the list's row adds no padding, keeps its washes). ItemDoubleClick (a double-click, or Enter) opens the picked item: read the Selected cell. Rows are kept by item identity and only the rows in view are built (Tasks shows 5,000) | creating widgets in a loop; a ListView filled by hand in `onRowNeeded`; code that rebuilds the list's contents after each change |
 | A drop-down to pick one of a list | a **Select**, filled exactly as a ListView is: Items and Selected bound (`binds: { items: …, selected: { formula: …, twoWay: true } }`), no options face, a fixed list a list literal; with no children each row of the open list is the item's text, its children are the row template, and the closed Select shows the picked item's row. Change comes with the user's pick | `options`, or entries set from Load |
 | A table whose cell is more than text (an indented name with its chevron and a share bar) | a **DataTable** column marked **Designed cell** (Edit Columns and Rows…, Items source; `template: true` on the column): the controls placed in that column's first sketched cell are its cell template, with `item`/`index` in their formulas and handlers taking `(e, item, index)`, exactly as a ListView row; the column's Sort still applies and its Cell formula is not used. Cells are built only for shown rows, kept by item identity, and go with their row (Disk Usage's Folder column) | a `cell:` formula that calls a helper building widgets |
+| Files as icons, or folders as columns | an **IconGrid** or **ColumnBrowser** filled whole by a formula: `binds: { fileTiles: … }` / `binds: { columns: …, selectedItems: …, focusedItem: … }`, with the Arrow Keys row on so it works its own keys. Each file carries its `icon` name or a `picture` address; giving the same files again with better pictures redraws them in place | adding tiles in a loop, filling rows in `onRowNeeded`, a window `onKey` that calls `handleKey` |
 | A stack of controls repeated per item that is not a list (a row of cards, a column of editors) | a **Repeater** with the same Items/Selected rows and template (Selectable when its rows are picked; its ItemActivate gives `e.index`) | the same, by hand |
 | A structured value with fields | a project **Record** (`records:`): its fields are cells, so a two-way Checkbox edits `item.done` in place; `rules:` validate it | a Map, or a type-only `record` when the value is edited or shown |
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
@@ -49,6 +50,10 @@ command Text/Icon/Checked).
 | An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
 | A side effect that follows state (the tray icon, a system service) | `Signal.effect { … }` in Load, stopped in Unload | calling it from each handler |
 | A right-click row on matching files (Subscribe in Calendar) | `app: fileActions:` in the native manifests' shape (`id`, `label`, `icon`, `match: { type, ext, under }`), answered by `Program.onFileAction` | claiming the extension with `openExts` |
+| A right-click row that does its work with no window (Extract Here) | the same row with `background: true`, and `Program.onFileAction {\|e\| … }` in a **module's top-level code**, outside its classes: an app that is not running starts without its startup form or Open dialog, and ends when the handler is done or the last window it opened closes. Launched meanwhile, the same run starts up as usual | a startup form that hides itself; subscribing in the form's Load, which a background run never reaches |
+| An app that shows files it never makes or writes (an archive or image viewer) | `app: document:` with `content: view` and no `type`: a window of the document form per file, titled with the file's name, `this.document.path` to read it by (`value` is null, `editable` false) and `document.onPathChange` for a rename. Its files are the app's `openExts` and `openWithExts`; a launch with no file shows the Open dialog | `Program.onOpen` with a window map, recents and rename-follow of its own |
+| Files the app can open but is not the default for | `app: openWithExts: [iso]` (Open With only) | `openExts`, which claims the double-click |
+| Whose work the app stands on (its About dialog) | `app: credits:`, each a name in `sdk/system/apps/credits.ts` or `{ name, license, … }` written out | text in a form |
 | Script access from other programs | `project.app.verbs` and a `Verbs` class whose args and results are records | untyped `Map(of String, Any)` args |
 
 Handlers are what is left: the code that changes state (`todos.set(…)`,
@@ -183,9 +188,14 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 - A dialog window the program shows (`Windows.X.showDialog()`) is answered
   with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
   given before the action that opens it: the steps run while it waits.
+- A file or folder dialog is `Fake.dialogs.answer("open-file" | "open-folder"
+  | "save-file", path)`. So is the Open dialog a view-only app launches with:
+  give the answer, then `TestRun.start()`.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |
   "remove" | "uniqueName" | "list") { … }` (the block runs while that call
   is in flight) and `Fake.files.failNext(operation, message)`.
+- The archives a program opens with `Archive` are `Fake.archives.add(path,
+  {"notes/a.txt": "text"})`, and what it extracts is in `Fake.files`.
 - When a test needs something the fakes cannot do, add the fake to
   `system/testing` / `net/testing` generically (TS in
   `sdk/wren/runtime/testing/fakes.ts`, the public class in

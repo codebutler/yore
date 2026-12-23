@@ -24,7 +24,8 @@ export const DocumentShare = defineValue("DocumentShare", {
     role: '"host" (this user shares it), "peer" (someone shared it with them) or "" (not shared).',
     state:
       '"connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "".',
-    editable: "Whether `set` may change it now: false for a peer until the host is there.",
+    editable:
+      "Whether `set` may change it now: false for a peer until the host is there, and for a file the program only views.",
     hostName: 'The host\'s screen name, once they have proved who they are ("" before).',
     memberCount: "How many people are in the session, the user included (0 when not shared).",
     source: "The object the event happened to: the one whose handler or block it is.",

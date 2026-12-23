@@ -6,7 +6,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { Window } from "../../gui/toolkit.ts";
 import { madeAppInstance, madeVisualInstance, type MadeAppDeps } from "./made-app.ts";
-import { blankProject } from "./project-model.ts";
+import { blankProject, type AppFileAction } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
 
@@ -24,6 +24,7 @@ function harness(
     launch?: "raise" | "new-window";
     file?: string;
     libraries?: Record<string, string>;
+    fileActions?: readonly AppFileAction[];
   } = {},
 ) {
   const runs: FakeRun[] = [];
@@ -33,6 +34,7 @@ function harness(
     startRun(_project, cb, info) {
       const run: FakeRun = { cb, info, wins: [], ended: false, intents: [] };
       runs.push(run);
+      let held = info.background === true;
       const state = (s: RunState) => {
         cb.state(s);
       };
@@ -53,6 +55,12 @@ function harness(
         deliver(intent: ProgramIntent) {
           run.intents.push(intent);
         },
+        begin() {
+          if (!held || run.ended) return false;
+          held = false;
+          log.push("begin");
+          return true;
+        },
         raise() {
           for (const w of run.wins) showing.add(w);
           log.push("raise");
@@ -68,6 +76,7 @@ function harness(
         const app = {
           ...project.project.app,
           launch: opts.launch ?? "raise",
+          fileActions: opts.fileActions ?? [],
         };
         return {
           project: { ...project, project: { ...project.project, app } },
@@ -242,6 +251,57 @@ describe("made app lifecycle", () => {
     expect(h.runs[0].intents).toEqual([
       { kind: "action", action: "subscribe", path: "/Neighbors/Bob/Shared/team.ics" },
     ]);
+  });
+
+  const EXTRACT: AppFileAction = {
+    id: "extract",
+    label: "Extract",
+    icon: "archive",
+    match: [{ ext: ["zip"] }],
+    background: true,
+  };
+  const zip = { entry: { path: "/Home/a.zip" } };
+
+  test("an action marked background starts the program with its startup object held", async () => {
+    const h = harness({
+      fileActions: [EXTRACT, { ...EXTRACT, id: "show", background: undefined }],
+    });
+    await h.app.runFileAction("extract", zip);
+    expect(h.runs[0].info.background).toBe(true);
+    expect(h.runs[0].intents).toEqual([{ kind: "action", action: "extract", path: "/Home/a.zip" }]);
+    // Another one meanwhile: the same run, still held.
+    await h.app.runFileAction("extract", zip);
+    expect([h.runs.length, h.runs[0].intents.length, h.log]).toEqual([1, 2, []]);
+    // An action that shows the app launches it.
+    await h.app.runFileAction("show", zip);
+    expect([h.runs.length, h.log]).toEqual([1, ["begin"]]);
+  });
+
+  test("an action not marked background starts the whole program", async () => {
+    const h = harness({ fileActions: [{ ...EXTRACT, background: undefined }] });
+    await h.app.runFileAction("extract", zip);
+    expect(h.runs[0].info.background).toBeUndefined();
+    expect(h.log).toEqual([]);
+  });
+
+  test("launched while a background action runs, the same run shows its startup object once", async () => {
+    const h = harness({ fileActions: [EXTRACT] });
+    await h.app.runFileAction("extract", zip);
+    await h.app.show();
+    expect([h.runs.length, h.log]).toEqual([1, ["begin"]]);
+    // From then on it is a running program like any other.
+    await h.app.show();
+    expect(h.log).toEqual(["begin", "raise"]);
+    await h.app.runFileAction("extract", zip);
+    expect(h.runs).toHaveLength(1);
+  });
+
+  test("a file opened while a background action runs reaches the program before it starts up", async () => {
+    const h = harness({ fileActions: [EXTRACT] });
+    await h.app.runFileAction("extract", zip);
+    await h.app.openFile({ id: "n1", path: "/Home/b.zip" });
+    expect(h.runs[0].intents.at(-1)).toEqual({ kind: "open", paths: ["/Home/b.zip"] });
+    expect(h.log).toEqual(["begin"]);
   });
 
   test('Launch "new window": a relaunch opens a new copy instead of raising', async () => {

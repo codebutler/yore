@@ -16,10 +16,11 @@ export const Documents = defineService("Documents", {
       {
         spec: t.record(
           {
-            type: t.string,
+            type: t.optional(t.string),
             label: t.string,
             icon: t.optional(t.string),
-            content: t.optional(t.enum(["text", "json"])),
+            content: t.optional(t.enum(["text", "json", "view"])),
+            exts: t.optional(t.list(t.string)),
             exports: t.optional(t.list(t.string)),
             share: t.optional(t.bool),
             scheme: t.optional(t.string),
@@ -31,7 +32,7 @@ export const Documents = defineService("Documents", {
       t.handle(DocumentKind),
       "Declares the program's kind of document: its files' type, its folders, its icon, how a file holds its value.",
       {
-        docs: '`spec` is `{"type": "jot", "label": "Jots"}`, plus any of `icon` (a glyph\nname), `content` (`"text"`, the default, or `"json"` for a Map or List),\n`exports` (Export ▸ formats, answered by `Program.onExport`), `share`\n(YoreLink…) and `scheme` (the URL scheme its invites open with; needed to\nshare). The kind lasts as long as the program. Once it has started\n(`start()`), it opens the files of its type the desktop asks the program\nto open (and, when it shares, its invites), so those no longer reach\n`Program.onOpen`; files of other types still do.\n\n```wren\nimport "lib/documents" for Documents\nvar notes = Documents.kind({"type": "note", "label": "Notes", "content": "json"})\nSystem.print(notes.type) //> note\n```',
+        docs: '`spec` is `{"type": "jot", "label": "Jots"}`, plus any of `icon` (a glyph\nname), `content` (`"text"`, the default, or `"json"` for a Map or List),\n`exports` (Export ▸ formats, answered by `Program.onExport`), `share`\n(YoreLink…) and `scheme` (the URL scheme its invites open with; needed to\nshare). A program that only shows files of other programs gives\n`"content": "view"` and their extensions, `"exts": ["zip", "tar"]`, and no\n`type`: each window\'s document has a `path` for the program to read and no\n`value`, there are no drafts, Save…, Undo or Revert to ▸, and a launch with\nno file shows the Open dialog. The kind lasts as long as the program. Once it has started\n(`start()`), it opens the files of its type the desktop asks the program\nto open (and, when it shares, its invites), so those no longer reach\n`Program.onOpen`; files of other types still do.\n\n```wren\nimport "lib/documents" for Documents\nvar notes = Documents.kind({"type": "note", "label": "Notes", "content": "json"})\nSystem.print(notes.type) //> note\n```',
       },
     ),
   },

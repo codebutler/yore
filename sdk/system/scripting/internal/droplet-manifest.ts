@@ -10,6 +10,8 @@
 // in sdk/wren/droplets.js.
 
 import type { FileActionSpec, OpenerMatcher } from "../../files/internal/file-handlers.ts";
+import type { AppCredit } from "../../apps.ts";
+import { CREDITS } from "../../apps/credits.ts";
 import { pascalCaseLabel } from "../dictionary.ts";
 
 export const DROPLET_ID_PREFIX = "droplet:";
@@ -116,6 +118,8 @@ export interface MadeAppDecl {
   readonly scheme?: string;
   readonly opens?: readonly string[];
   readonly openExts?: readonly string[];
+  /** Extensions it is offered for in Open With, never as their default. */
+  readonly openWithExts?: readonly string[];
   /** Rows it adds to matching files' right-click menus (FileActionSpec's
    *  shape; the icon may be a bare name). */
   readonly fileActions?: readonly {
@@ -141,6 +145,9 @@ export interface MadeAppDecl {
   }[];
   /** A document app's files (G7): their type is one it opens. */
   readonly document?: { readonly type?: string };
+  /** What its About dialog credits: names in the credits catalog
+   *  (apps/credits.ts), or credits written out. */
+  readonly credits?: readonly (string | AppCredit)[];
 }
 
 /** A made app's event topic: its script class, lowercase, dot the event
@@ -213,6 +220,44 @@ export function madeAppDictionary(app: unknown, appId: string) {
   return { ...(verbs ? { verbs } : {}), ...(events ? { events } : {}) };
 }
 
+/** A made app's credits as the registry's: a catalog name is that credit,
+ *  and one with no name or license is left out. */
+function creditList(v: unknown): AppCredit[] {
+  return (Array.isArray(v) ? v : []).flatMap((x: unknown): AppCredit[] => {
+    if (typeof x === "string") {
+      const known = Object.entries(CREDITS).find(([key]) => key === x);
+      return known ? [known[1]] : [];
+    }
+    const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const text = (key: string) => (typeof r[key] === "string" && r[key] ? r[key] : undefined);
+    const name = text("name");
+    const license = text("license");
+    if (!name || !license) return [];
+    const version = text("version");
+    const description = text("description");
+    const copyright = text("copyright");
+    const url = text("url");
+    const sourceUrl = text("sourceUrl");
+    const note = text("note");
+    const licenseText = text("licenseText");
+    const licenseFiles = stringList(r.licenseFiles);
+    return [
+      {
+        name,
+        ...(version ? { version } : {}),
+        ...(description ? { description } : {}),
+        license,
+        ...(copyright ? { copyright } : {}),
+        ...(url ? { url } : {}),
+        ...(sourceUrl ? { sourceUrl } : {}),
+        ...(note ? { note } : {}),
+        ...(licenseFiles.length ? { licenseFiles } : {}),
+        ...(licenseText ? { licenseText } : {}),
+      },
+    ];
+  });
+}
+
 /** The registry fields a made app's stamp declares (the record is read
  *  loosely: a hand-edited record must not break registration). A file its
  *  New ▸ row makes carries the app as its creator, so opening it launches
@@ -239,7 +284,9 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
     ]),
   ];
   const openExts = stringList(d.openExts);
+  const openWithExts = stringList(d.openWithExts);
   const fileActions = fileActionList(d.fileActions);
+  const credits = creditList(d.credits);
   const packages = stringList(d.packages);
   const named = (v: unknown) =>
     (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
@@ -274,9 +321,12 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
     ...(scheme ? { scheme } : {}),
     ...(opens.length ? { opens } : {}),
     ...(openExts.length ? { openExts } : {}),
+    // Generic files only, as openExts: a typed record has its own app.
+    ...(openWithExts.length ? { secondaryOpens: [{ type: "file", ext: openWithExts }] } : {}),
     ...(fileActions.length ? { fileActions } : {}),
     ...(creates.length ? { creates } : {}),
     ...(packages.length ? { packages } : {}),
+    ...(credits.length ? { credits } : {}),
     ...(Object.keys(verbs).length ? { verbs } : {}),
     ...(Object.keys(events).length ? { events } : {}),
   };

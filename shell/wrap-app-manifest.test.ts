@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { SAMPLES } from "../apps/wrench/sample-catalog.ts";
-import { parseProject, serializeProject } from "../sdk/wren/runtime/project-model.ts";
+import {
+  parseProject,
+  serializeProject,
+  setProjectInfo,
+} from "../sdk/wren/runtime/project-model.ts";
+import { CREDITS } from "../sdk/system/apps/credits.ts";
 
 test("the native catalog and editable Wrap provider own distinct apps", async () => {
   expect(APP_TABLE.calc).toBeUndefined();
@@ -58,6 +63,17 @@ test("a Wrap entry carries its Start menu choice in YAML", async () => {
   );
   expect(installedWrapRows("/Apps/Accessories/Calc.wap", project)[0]?.[1].startMenu).toBe(false);
   expect(serializeProject(project)).toContain("startMenu: false");
+});
+
+test("a Wrap's credits are its row's, as a native manifest's are", async () => {
+  const source = await readFile(new URL("../apps/calc/calc.wap", import.meta.url), "utf8");
+  const project = parseProject(source);
+  const credited = setProjectInfo(project, {
+    app: { ...project.project.app, credits: ["libarchive"], openWithExts: ["iso"] },
+  });
+  const row = installedWrapRows("/Apps/Accessories/Calc.wap", credited)[0]?.[1];
+  expect(row?.credits).toEqual([CREDITS.libarchive]);
+  expect(row?.secondaryOpens).toEqual([{ type: "file", ext: ["iso"] }]);
 });
 
 test("a Wrap's scheme belongs to its window app alone", async () => {

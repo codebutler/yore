@@ -23,6 +23,7 @@ import {
   KIND_HEAD,
   KIND_POST,
   PROTOCOL_VERSION,
+  PAGE_FAILED,
   REQ_TIMEOUT_MS,
   newReqId,
   type WebReqBody,
@@ -178,6 +179,17 @@ async function resolvePeerChannel(
   return null;
 }
 
+/** The error of a page that did not come. A site's owner reads why its page
+ *  could not be made; what another says about that is not asked for. */
+function pageError(what: string, pubkey: string, resp: WebResp & { ok: false }): YoreError {
+  if (resp.error !== "ERENDER") return new YoreError(what, resp.error || "EIO");
+  const mine = pubkey === getIdentitySync()?.pubkey;
+  return new YoreError(
+    mine && resp.why ? `The script in this page did not run. ${resp.why}.` : PAGE_FAILED,
+    resp.error,
+  );
+}
+
 async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   // Ensure rendezvous response dispatch is armed even if start() ran without lobby.
   if (!offRendezvousResp) {
@@ -236,7 +248,7 @@ export async function get(
   query: Record<string, string> | null,
 ): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
-  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to load ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }
 
@@ -249,12 +261,12 @@ export async function post(
   const fields = body || {};
   const auth = await signPost(pubkey, path, query, fields);
   const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: fields, query, auth });
-  if (!resp.ok) throw new YoreError(`Unable to post to ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to post to ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }
 
 export async function head(pubkey: string, path: string): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_HEAD, path });
-  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to load ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }

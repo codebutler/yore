@@ -125,9 +125,9 @@ export function slashCrumbs(path: string, rootLabel = "/"): AddressCrumb[] {
  * @wren-category Common
  */
 export class AddressField extends Widget {
-  readonly #label: string;
-  readonly #typeLabel: string;
-  readonly #browseLabel: string;
+  #label: string;
+  #typeLabel: string;
+  #browseLabel: string;
   #value = "";
   #crumbs: readonly AddressCrumb[] | null = null;
   #editText: string | null = null;
@@ -197,10 +197,14 @@ export class AddressField extends Widget {
     return this.own(effect(() => this.value(address.get())));
   }
 
-  /** Sets the crumbs the address reads as, first to last. An empty list
-   *  goes back to the default, the parts of a slash path. */
-  crumbs(list: readonly AddressCrumb[]): this {
-    this.#crumbs = list.length ? list : null;
+  /**
+   * Sets the crumbs the address reads as, first to last. An empty list (or null) goes
+   * back to the default, the parts of a slash path.
+   *
+   * @wren-design label=Crumbs row=formula
+   */
+  crumbs(list: readonly AddressCrumb[] | null): this {
+    this.#crumbs = list?.length ? list : null;
     if (!this.#editing) this.#render();
     return this;
   }
@@ -209,6 +213,61 @@ export class AddressField extends Widget {
   getCrumbs(): AddressCrumb[] {
     if (this.#crumbs) return [...this.#crumbs];
     return this.#value ? slashCrumbs(this.#value) : [];
+  }
+
+  /** Follows a signal of the crumbs (see `crumbs`). */
+  bindCrumbs(list: ReadSignal<readonly AddressCrumb[]>): this {
+    return this.own(effect(() => this.crumbs(list.get())));
+  }
+
+  /**
+   * Names the field for a screen reader while an address is typed.
+   *
+   * @wren-design label=Field_Label
+   * @wren-default "Address"
+   */
+  fieldLabel(text: string): this {
+    this.#label = text;
+    this.#field?.ariaLabel(text);
+    return this;
+  }
+
+  /** The field's name while an address is typed (`fieldLabel`). */
+  getFieldLabel(): string {
+    return this.#label;
+  }
+
+  /**
+   * The tooltip of the button that starts typing.
+   *
+   * @wren-design label=Type_Label
+   * @wren-default "Type an address"
+   */
+  typeLabel(text: string): this {
+    this.#typeLabel = text;
+    if (!this.#editing) this.#render();
+    return this;
+  }
+
+  /** The tooltip of the button that starts typing (`typeLabel`). */
+  getTypeLabel(): string {
+    return this.#typeLabel;
+  }
+
+  /**
+   * The tooltip of the button that goes back to the crumbs.
+   *
+   * @wren-design label=Browse_Label
+   * @wren-default "Show the address"
+   */
+  browseLabel(text: string): this {
+    this.#browseLabel = text;
+    return this;
+  }
+
+  /** The tooltip of the button that goes back to the crumbs (`browseLabel`). */
+  getBrowseLabel(): string {
+    return this.#browseLabel;
   }
 
   /** Sets the text typing starts from, when it is not the address itself

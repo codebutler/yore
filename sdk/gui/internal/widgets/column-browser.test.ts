@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { ColumnBrowser, columnArrowIndex, type ColumnBrowserColumn } from "./column-browser.ts";
 import { ListView } from "./list-view.ts";
+import { signal } from "../../../std/signal.ts";
 
 test("column arrows skip entries they may not land on", () => {
   const rows = [{}, { landable: false }, { landable: false }, { landable: true }];
@@ -153,4 +154,57 @@ test("ColumnBrowser adapts column width on narrow containers (< 480px) and resto
     value: 200,
   });
   mounted.dispose();
+});
+
+test("bound columns and selection follow; new icons keep their rows", () => {
+  const stack = signal([docs]);
+  const chosen = signal<readonly string[]>([]);
+  const browser = new ColumnBrowser().bindColumns(stack).bindSelectedItems(chosen);
+  const mounted = widgetKernel(browser).mount(new RecordingRenderer(), "browser");
+  const row = browser.itemWidget("/docs/c.txt");
+  expect(row).not.toBeNull();
+  stack.set([{ ...docs, items: [{ id: "/docs/c.txt", label: "c.txt", icon: "file" }] }]);
+  expect(browser.itemWidget("/docs/c.txt")).toBe(row);
+  stack.set([{ ...docs, items: [{ id: "/docs/c.txt", label: "renamed.txt", icon: "file" }] }]);
+  expect(browser.itemWidget("/docs/c.txt")).not.toBe(row);
+  chosen.set(["/docs/c.txt"]);
+  expect(browser.getSelectedItems()).toEqual(["/docs/c.txt"]);
+  browser.columns(null).selectedItems(null);
+  expect(browser.getColumns()).toEqual([]);
+  expect(browser.getSelectedItems()).toEqual([]);
+  mounted.unmount();
+});
+
+test("arrowKeys: the browser moves and opens by itself; off, it leaves every key", () => {
+  const renderer = new RecordingRenderer();
+  const browser = new ColumnBrowser().columns([root, docs]).focusedItem("/docs");
+  const focused: string[] = [];
+  const opened: string[] = [];
+  browser.onFocusRequest((id) => focused.push(id));
+  browser.onItemPress((press) => {
+    if (press.clickCount === 2) opened.push(`${press.column} ${press.id}`);
+  });
+  const mounted = widgetKernel(browser).mount(renderer, "browser");
+  const press = (key: string) =>
+    renderer.emit({
+      type: "key",
+      id: requiredFixtureValue(renderer.mounts[0], "a mounted browser").root.id,
+      kind: "down",
+      key,
+      code: key,
+      repeat: false,
+      composing: false,
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+  press("ArrowRight");
+  expect(focused).toEqual([]);
+  browser.arrowKeys();
+  press("ArrowRight");
+  press("Enter");
+  expect(focused).toEqual(["/docs/c.txt"]);
+  expect(opened).toEqual(["/ /docs"]);
+  browser.arrowKeys(false);
+  press("Enter");
+  expect(opened).toHaveLength(1);
+  mounted.unmount();
 });

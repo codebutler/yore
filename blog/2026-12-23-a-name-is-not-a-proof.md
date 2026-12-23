@@ -107,9 +107,8 @@ it, with no word as to why.
 
 ## What is covered
 
-File sharing, web sites, the remote shell and the remote desktop ask for the proof.
-Folder sync, shared documents, chat and Wire come next; they have questions of their
-own, such as what to do when you have already picked a person by name to send a file to.
+File sharing, web sites, the remote shell and the remote desktop ask for the proof, each
+time they act on whose computer the other one is.
 
 ## Lessons
 

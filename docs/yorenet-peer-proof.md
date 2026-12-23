@@ -52,6 +52,5 @@ at all, with the start of the key it claims.
 What is open to everybody stays so: a shared folder can still be read by a computer
 that proved nothing.
 
-Folder sync, YoreLink, chat presence and Wire do not ask for a proof yet. A new
-service that acts on whose computer a peer is calls `installPeerProof` on its room,
-and gates on `keyOf` at the moment it acts.
+A service that acts on whose computer a peer is calls `installPeerProof` on its
+room, and gates on `keyOf` at the moment it acts.

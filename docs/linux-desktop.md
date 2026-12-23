@@ -17,7 +17,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
-| `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
+| `yore-wallpaper`, `yore-file-picker`, `yore-print-dialog` | A wallpaper or saver; the file picker and the Print dialog other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
 
 All of them run one shared Bun with one copy of the native libraries in
@@ -55,7 +55,7 @@ folders and databases that only the user can open (`private-folder.ts`,
 `bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
-page to print to CUPS (`lp`). What is printed and what is saved as a PDF is the
+page to print to CUPS. What is printed and what is saved as a PDF is the
 same document, drawn by the Skia renderer page by page with its text kept as
 text (`sdk/platform/renderer/document-pages.ts`), here as on macOS. An app whose work a Linux machine cannot do yet is
 left out of the package with its reason (`NOT_ON_LINUX`,
@@ -398,6 +398,20 @@ A printer icon is in the tray while something prints or is stuck
 (`print-tray.ts`) and leads to the **Print Queue**
 (`linux-programs/printing/`), where a job is cancelled. What CUPS gave up is told
 as a notification, for it is in no queue any more.
+
+Every program's Print opens one dialog (`linux-programs/printing/print-dialog.ts`).
+A Yore app has it as a sheet on its window with its pages beside it
+(`linux-app/print.ts`): they are laid out once for each paper, and only those
+chosen are drawn into the PDF. **Save as PDF…** stands among the printers. Other
+programs come through the portal (`print-portal.ts`), and the dialog is then a
+program of its own, `yore-print-dialog`, as the file picker is. Most ask first
+(`PreparePrint`), get the paper and the pages chosen, make a PDF of that and hand
+it over with the number they were given, which is good for one document of that
+program. One that hands over a PDF without asking is asked about then: its pages
+are made, so there is no orientation to choose, and CUPS takes out those chosen
+and fits them on the paper. The document comes as
+an open file over D-Bus. Bun's sockets drop those, so the portal's connection
+goes through the native library (`dbus/files.ts`, `yore-native/src/linux/bus.rs`).
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice, and printers are one model: kinds, the things found of each, and what can be
@@ -827,6 +841,9 @@ Two services find and drive them, and the package switches neither on:
 sudo systemctl enable --now cups.socket avahi-daemon
 ```
 
+The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
+systemd is asked over D-Bus, and polkit for an administrator's password, once.
+
 A printer on a USB cable is driven by `ipp-usb`, which starts when one is plugged
 in. Yore prints by a printer's address. Other programs ask for it by its name
 (`….local`), which needs `mdns_minimal [NOTFOUND=return]` before `resolve` in the
@@ -920,10 +937,9 @@ they saved with what was typed.
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
   addresses. Shared folders in the Chooser.
-- The Print dialog (`linux-programs/printing/print-dialog.ts`) is asked by no
-  program yet, and other programs' printing does not come to it (the portal's
-  Print). A printer that needs its maker's driver, and the choice of tray or
-  quality.
+- A printer that needs its maker's driver, and the choice of tray or quality.
+  Several pages on a sheet. Through the portal: the current page or a selection,
+  a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off and offers no X11 session.

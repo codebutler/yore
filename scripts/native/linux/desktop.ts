@@ -740,6 +740,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               freePointer: () => {
                 made.freePointer();
               },
+              keyTaken: (evdev, down) => {
+                running().key(evdev, down, false);
+              },
             },
           });
           screen = watched;

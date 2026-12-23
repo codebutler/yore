@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { decodeWaylandEvent, type WaylandLayer } from "./server.ts";
-import { layersScale, showsWhole } from "./surfaces.ts";
+import { composedScale, createClientSurfaces, layersScale, showsWhole } from "./surfaces.ts";
 
 const layer = (over: Partial<WaylandLayer> = {}): WaylandLayer => ({
   picture: 1,
@@ -22,6 +22,50 @@ test("a surface that is one whole picture is shown as it is; any other is compos
 test("a composed surface is as sharp as its sharpest picture", () => {
   expect(layersScale([layer({ to: { x: 0, y: 0, width: 200, height: 100 } }), layer()])).toBe(2);
   expect(layersScale([])).toBe(1);
+});
+
+test("a composed surface is no larger than a picture can be, whatever its program says", () => {
+  expect(composedScale({ width: 1280, height: 800 }, 2)).toBe(2);
+  expect(composedScale({ width: 8000, height: 100 }, 2)).toBeCloseTo(1.024);
+  const { width, height } = { width: 2 ** 31 - 1, height: 2 ** 31 - 1 };
+  const scale = composedScale({ width, height }, 4);
+  expect(Math.round(width * scale)).toBe(8192);
+  expect(composedScale({ width: 0, height: 0 }, 1)).toBe(1);
+});
+
+type Options = Parameters<typeof createClientSurfaces>[0];
+
+test("a picture the GPU cannot make costs its surface that picture, and nothing else", () => {
+  let refuses = true;
+  const image = {} as never;
+  const surfaces = createClientSurfaces({
+    native: {
+      kit: {},
+      windowHandle: () => 1,
+      adoptImage: () => {
+        if (refuses) throw new Error("no texture");
+        return image;
+      },
+    } as unknown as Options["native"],
+    window: {} as Options["window"],
+    server: () => ({ layers: () => [layer()], image: () => 5 }),
+    rest: {} as Options["rest"],
+  });
+  const context = undefined as never;
+  const lease = surfaces.claim(7, () => surfaces.surfaces.open(100, 50, context, () => {}));
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(lease.take()).toBeNull();
+    surfaces.drawn(7, { width: 100, height: 50 });
+    expect(lease.take()).toBeNull();
+    // Once, not at every frame.
+    expect(logged).toHaveBeenCalledTimes(1);
+    refuses = false;
+    surfaces.drawn(7, { width: 100, height: 50 });
+    expect(lease.take()).toBe(image);
+  } finally {
+    logged.mockRestore();
+  }
 });
 
 test("an event's values are read in the server's order", () => {

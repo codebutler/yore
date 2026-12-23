@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
 import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type {
@@ -151,14 +151,24 @@ function rig() {
       went: (dx, dy) => pointing.push(`went ${String(dx)},${String(dy)}`),
       allowHold: (id) => pointing.push(`${String(id)} may hold`),
       key: nothing,
-      button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       close: (id) => calls.push(`asked ${String(id)} to close`),
+      placePopup: (id) => calls.push(`placed ${String(id)}`),
+      button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
     host: partial<WaylandWindowHost>("host", {
+      mountPopup: () =>
+        partial<WaylandPopupView>("popup", {
+          place: ({ left, top }) => calls.push(`popup at ${String(left)},${String(top)}`),
+          onPointer: nothing,
+          onWheel: nothing,
+          setBacking: nothing,
+          setCursor: nothing,
+          dispose: () => calls.push("popup gone"),
+        }),
       mountLayer: ({ input }) => {
         calls.push(`layer${input ? "" : " without input"}`);
         return partial<WaylandPopupView>("layer", {
@@ -315,6 +325,12 @@ function rig() {
     const { left, top, width, height } = first().frame;
     return `${String(width)}x${String(height)} at ${String(left)},${String(top)}, ${held.get("wayland-1") ?? ""}`;
   };
+  /** Popup `id` shows something, 10 right of and under `parent`. */
+  const popup = (id: number, parent: number) => {
+    const size = { width: 50, height: 50 };
+    const geometry = { x: 0, y: 0, ...size };
+    say({ type: "content", id, parent, dx: 10, dy: 10, ...size, geometry, buffer: size });
+  };
   const settled = () => bodies.get("wayland-1")?.settled();
   return {
     calls,
@@ -323,6 +339,7 @@ function rig() {
     appear,
     dialog,
     draw,
+    popup,
     make,
     clients,
     pointers,
@@ -1099,4 +1116,49 @@ test("the open windows are told with whose they are, and can be asked to close",
   expect(clients.windows()[1]?.label).toBe("Program");
   clients.close(2);
   expect(calls.at(-1)).toBe("asked 2 to close");
+});
+
+test("a popup that cannot be placed costs itself, never the desktop or its window", async () => {
+  const { calls, appear, make, popup, say } = rig();
+  appear(1);
+  await make();
+  popup(2, 1);
+  popup(3, 2);
+  expect(calls).toEqual(["popup at 10,10", "popup at 20,20"]);
+  calls.length = 0;
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // Each opened from the other: there is no end to placing them.
+    popup(2, 3);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(calls.slice(-2)).toEqual(["asked 2 to close", "popup gone"]);
+    // What its program still says of it is not heard, until it lets go.
+    calls.length = 0;
+    popup(2, 3);
+    say({ type: "destroyed", id: 2 });
+    expect(calls).toEqual([]);
+    expect(logged).toHaveBeenCalledTimes(1);
+  } finally {
+    logged.mockRestore();
+  }
+  // The rest goes on.
+  say({ type: "maximize", id: 1, on: true });
+  expect(calls).toContain("maximize wayland-1");
+});
+
+test("a window something goes wrong with keeps showing", async () => {
+  const { calls, appear, make, say } = rig();
+  appear(1);
+  await make();
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // The test's window has no `unmaximize`.
+    say({ type: "maximize", id: 1, on: true }, { type: "maximize", id: 1, on: false });
+    expect(logged).toHaveBeenCalledTimes(1);
+  } finally {
+    logged.mockRestore();
+  }
+  say({ type: "minimize", id: 1 });
+  expect(calls).toContain("minimize wayland-1");
+  expect(calls).not.toContain("asked 1 to close");
 });

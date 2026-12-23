@@ -100,9 +100,15 @@ fn listen(number: u32) -> std::io::Result<(PathBuf, Vec<UnixListener>, OwnedFd)>
     }
     let listener = UnixListener::bind(&path)?;
     // For the user alone, whoever else can see the folder.
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    let held = hold_abstract(path.to_string_lossy().as_bytes())?;
-    Ok((path, vec![listener], held))
+    let held = fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+        .and_then(|()| hold_abstract(path.to_string_lossy().as_bytes()));
+    match held {
+        Ok(held) => Ok((path, vec![listener], held)),
+        Err(error) => {
+            let _ = fs::remove_file(&path);
+            Err(error)
+        }
+    }
 }
 
 /// Takes the display's abstract name and answers nobody there. Programs then
@@ -297,5 +303,19 @@ mod tests {
         fs::write(&path, "nonsense").unwrap();
         assert!(!take_lock(&path).unwrap());
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_number_that_is_not_had_leaves_no_socket() {
+        // A display nobody has.
+        let number = 4_000_000 + std::process::id();
+        let path = format!("{FOLDER}/X{number}");
+        let others = hold_abstract(path.as_bytes()).unwrap();
+        assert!(listen(number).is_err());
+        assert!(!Path::new(&path).exists());
+        drop(others);
+        let (made, ..) = listen(number).unwrap();
+        assert!(made.exists());
+        fs::remove_file(made).unwrap();
     }
 }

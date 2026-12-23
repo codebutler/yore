@@ -41,6 +41,7 @@ beforeEach(() => {
       keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
       ask: () => asked,
       freePointer: () => calls.push("pointer free"),
+      keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
     now: () => 0,
   });
@@ -96,6 +97,27 @@ test("what is typed on a locked screen is told to nobody", () => {
   screen.take(event(6));
   screen.take(event(8));
   expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+});
+
+test("programs keep up with Caps Lock on a locked screen", () => {
+  const caps = (kind: number, repeat = 0) => {
+    const made = event(kind);
+    made.values[13] = 58;
+    made.values[9] = repeat;
+    return made;
+  };
+  screen.take(caps(6));
+  screen.take(caps(7));
+  expect(calls.filter((call) => call.startsWith("58"))).toEqual([]);
+  locked = true;
+  calls.length = 0;
+  screen.take(caps(6));
+  screen.take(caps(6, 1));
+  screen.take(caps(7));
+  expect(calls.filter((call) => call.startsWith("58"))).toEqual([
+    "58 down, unheard",
+    "58 up, unheard",
+  ]);
 });
 
 test("a table that is knocked does not wake it", () => {

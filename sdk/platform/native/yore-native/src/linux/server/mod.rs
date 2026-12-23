@@ -12,16 +12,21 @@
 
 mod capture;
 mod clipboard;
+mod contained;
 mod dmabuf;
 mod drag;
 mod dialogs;
 mod foreign;
+mod guards;
 mod handlers;
 mod idle;
 mod ime;
 mod layers;
+mod pace;
 mod pointer;
 mod surfaces;
+#[cfg(test)]
+mod tests;
 mod x11;
 
 use std::cell::RefCell;
@@ -38,7 +43,7 @@ use std::time::{Duration, Instant};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
-use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -83,6 +88,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::skia::bridge::*;
 
 use super::gl::Picture;
+use contained::Contained;
 use surfaces::Layer;
 
 /// What an event says (its first value). The rest of the values follow it:
@@ -287,7 +293,11 @@ pub struct State {
     input: VecDeque<(Serial, u32)>,
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
+    /// A key that was not sent changed the modifiers: the program in front
+    /// hears of them before the next that is.
+    modifiers_unsent: bool,
     cursor: Option<WlSurface>,
+    pace: pace::Pace,
 
     output: Output,
     output_global: GlobalId,
@@ -360,6 +370,7 @@ impl Server {
 
         let socket = ListeningSocketSource::new_auto().map_err(|error| error.to_string())?;
         let name = socket.socket_name().to_string_lossy().into_owned();
+        let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
                 if let Err(error) = state.display.insert_client(stream, Client::new(false)) {
@@ -367,12 +378,19 @@ impl Server {
                 }
             })
             .map_err(|error| error.to_string())?;
+        let mut told = false;
         handle
             .insert_source(
                 Generic::new(display, Interest::READ, Trigger::Level),
-                |_, display, state| {
+                move |_, display, state| {
                     // Safety: the display is not dropped here.
-                    unsafe { display.get_mut().dispatch_clients(state) }?;
+                    let heard = unsafe { display.get_mut().dispatch_clients(state) };
+                    if let Err(error) = &heard
+                        && !told
+                    {
+                        eprintln!("[wayland] programs were not heard: {error}");
+                    }
+                    told = heard.is_err();
                     Ok(PostAction::Continue)
                 },
             )
@@ -424,6 +442,7 @@ impl Server {
             .ok();
         let x11 = x11::X11::start(&handle, &name);
         let idle_loop = handle.clone();
+        let pace = pace::Pace::start(&handle)?;
         let mut state = State {
             handle,
             started: Instant::now(),
@@ -438,7 +457,9 @@ impl Server {
             active: None,
             input: VecDeque::new(),
             pressed: HashSet::new(),
+            modifiers_unsent: false,
             cursor: None,
+            pace,
             output,
             output_global,
             seat,
@@ -489,6 +510,7 @@ impl Server {
             .dispatch(Some(Duration::ZERO), &mut self.state)
             .map_err(|error| error.to_string())?;
         self.state.look_after_clipboard();
+        self.state.look_after_gpu_buffers();
         self.state.look_after_hold();
         self.flush();
         Ok(())
@@ -619,7 +641,42 @@ impl State {
         }
     }
 
+    /// Tells the popups holding the keyboard that `ends` picks that they are
+    /// over, the innermost first. The keyboard leaves them at once: their
+    /// programs may be slow to take them down, or never do.
+    fn end_grabs(&mut self, ends: impl Fn(&Self, u32) -> bool) {
+        let (ended, kept): (Vec<u32>, Vec<u32>) = std::mem::take(&mut self.grabs)
+            .into_iter()
+            .partition(|&id| ends(self, id));
+        self.grabs = kept;
+        for id in ended.into_iter().rev() {
+            if let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role) {
+                popup.send_popup_done();
+            }
+        }
+        self.focus_keyboard();
+    }
+
+    /// The window or panel that popup `id` is opened from, through others or
+    /// not.
+    fn opened_from(&self, mut id: u32) -> u32 {
+        while let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role)
+            && let Some(parent) = popup.get_parent_surface().and_then(|it| self.id_of(&it))
+        {
+            id = parent;
+        }
+        id
+    }
+
+    /// Whether `client` shows a panel: its menus are of no window.
+    fn has_panel(&self, client: u32) -> bool {
+        self.shown
+            .values()
+            .any(|shown| shown.client == client && matches!(shown.role, Role::Layer(_)))
+    }
+
     fn activate(&mut self, id: Option<u32>) {
+        let same = self.active == id;
         self.active = id;
         for (&other, shown) in &self.shown {
             let Role::Toplevel(toplevel) = &shown.role else {
@@ -636,7 +693,13 @@ impl State {
                 toplevel.send_pending_configure();
             }
         }
-        self.focus_keyboard();
+        // A menu of another window would hear what is typed in this one.
+        self.end_grabs(|state, menu| {
+            let client = state.shown.get(&menu).map(|shown| shown.client);
+            !same
+                && Some(state.opened_from(menu)) != id
+                && !client.is_some_and(|client| state.has_panel(client))
+        });
     }
 
     fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
@@ -760,8 +823,16 @@ impl State {
         let time = self.time();
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
+        let modifiers = keyboard.modifier_state();
         if forward {
-            self.sent_input(serial, keyboard.current_focus());
+            let focus = keyboard.current_focus();
+            if std::mem::take(&mut self.modifiers_unsent)
+                && let Some(surface) = &focus
+            {
+                let seat = self.seat.clone();
+                surface.modifiers(&seat, self, modifiers, serial);
+            }
+            self.sent_input(serial, focus);
         }
         keyboard.input::<(), _>(
             self,
@@ -781,6 +852,7 @@ impl State {
                 }
             },
         );
+        self.modifiers_unsent |= !forward && keyboard.modifier_state() != modifiers;
     }
 
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
@@ -840,6 +912,12 @@ impl State {
     fn close(&mut self, id: u32) {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
+            Some(Role::Popup(_)) if self.grabs.contains(&id) => {
+                // And the menus opened from it.
+                let from = self.grabs.iter().position(|&menu| menu == id);
+                let ends = self.grabs[from.unwrap_or(0)..].to_vec();
+                self.end_grabs(|_, menu| ends.contains(&menu));
+            }
             Some(Role::Popup(popup)) => popup.send_popup_done(),
             Some(Role::Layer(layer)) => layer.send_close(),
             Some(Role::Candidates(_) | Role::Icon) | None => {}
@@ -890,17 +968,7 @@ impl State {
     /// surface `inside` was pressed: it takes down its own.
     fn dismiss_popups(&mut self, inside: u32) {
         let client = self.shown.get(&inside).map(|shown| shown.client);
-        for id in self.grabs.clone().into_iter().rev() {
-            let Some(shown) = self.shown.get(&id) else {
-                continue;
-            };
-            if Some(shown.client) == client {
-                continue;
-            }
-            if let Role::Popup(popup) = &shown.role {
-                popup.send_popup_done();
-            }
-        }
+        self.end_grabs(|state, menu| state.shown.get(&menu).map(|shown| shown.client) != client);
     }
 
     fn set_output(&mut self, width: i32, height: i32, scale: f64) {
@@ -908,6 +976,11 @@ impl State {
         self.output
             .change_current_state(Some(mode), None, Some(scale), None);
         self.output.set_preferred(mode);
+        // The output's own word is not enough: a program draws each surface as
+        // sharp as it is told for that one.
+        for shown in self.shown.values().filter(|shown| shown.announced) {
+            self.enter_output(&shown.surface);
+        }
     }
 
     fn command(&mut self, op: i32, id: u32, [a, b, c, d]: [f64; 4]) -> Result<(), String> {

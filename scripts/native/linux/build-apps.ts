@@ -39,6 +39,7 @@ import { madeAppRegistryFields } from "../../../sdk/system/scripting/internal/dr
 import { projectResource } from "../../../sdk/wren/runtime/project-model.ts";
 import {
   WAP_RUNNER,
+  holdsWebAssembly,
   launcherWorkers,
   stageBundleAssets,
   writeSource,
@@ -205,7 +206,7 @@ async function buildLinuxApp(id: string, lib: string, sources?: string): Promise
         painters,
         tasks,
         workers: [...workers.keys()],
-        webAssembly: named.filter((path) => path.endsWith(".wasm")),
+        webAssembly: named.filter((path) => holdsWebAssembly(path)),
       });
     else {
       const build = await Bun.build({

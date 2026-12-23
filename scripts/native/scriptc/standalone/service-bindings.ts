@@ -23,15 +23,22 @@
 // |   bindAudioMedia                |                                       |
 // | bindAudioTasks                  | audio-tasks (tasks compiled into the  |
 // |                                 |   app's audio graph worker)           |
+// | bindMidiSynthFactory            | midi-synth (FluidSynth in the app's    |
+// |                                 |   audio graph worker)                 |
 // | bindAudioAssets                 | audio-assets (the bundle's resources) |
 // | bindRuntimeBundles              | runtime-bundles                       |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
+// | the `previews` host service     | letter-cards (Calendar's and Atlas's; |
+// |                                 |   Bun builds only)                    |
+// | the version store of its own    | file-versions (the user's files, in a |
+// |   disk                          |   store all apps share; Bun only)     |
+// | bindFileHost                    | file-host (the host's Open panel)     |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
 // |                                 |   only)                               |
-// | bindPdfExportHost (jsPDF)       | pdf-export (text and pictures; Bun    |
-// |                                 |   builds only)                        |
+// | bindPdfExportHost (jsPDF)       | pdf-export (pages the app's own Skia  |
+// |                                 |   draws; Bun builds only)             |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | bindEditorWorkerFactories       | editor-workers (its run directions    |
@@ -140,6 +147,14 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
   { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/audio-tasks.ts` },
   { service: "sdk/platform/audio-assets.ts", binding: `${SERVICES}/audio-assets.ts` },
+  // The MIDI synthesizer plays in an audio task of its own.
+  { service: "sdk/platform/midi-synth.ts", binding: `${SERVICES}/audio-tasks.ts` },
+  {
+    service: "sdk/platform/midi-synth.ts",
+    binding: `${SERVICES}/midi-synth.ts`,
+    // What `soundFontUrl()` names.
+    assets: () => ["soundfonts/GeneralUser-GS.sf3"],
+  },
   {
     service: "sdk/platform/vendors/runtime-bundle.ts",
     binding: `${SERVICES}/runtime-bundles.ts`,
@@ -154,6 +169,22 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
+  },
+  { service: "sdk/platform/files.ts", binding: `${SERVICES}/file-host.ts` },
+  // Any app with files keeps their versions; the content of a large one is cut
+  // into chunks in a worker.
+  { service: "sdk/system/files.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/system/files.ts", binding: `${SERVICES}/file-versions.ts`, bunOnly: true },
+  {
+    service: "sdk/system/files/history.ts",
+    binding: `${SERVICES}/file-versions.ts`,
+    bunOnly: true,
+  },
+  // A Wrench program's `Preview`.
+  {
+    service: "sdk/wren/generated/gui/content/host.ts",
+    binding: `${SERVICES}/letter-cards.ts`,
+    bunOnly: true,
   },
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {

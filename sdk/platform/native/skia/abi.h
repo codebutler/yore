@@ -14,8 +14,10 @@
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkShader.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTypeface.h"
+#include "include/docs/SkPDFDocument.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
 #include "modules/skparagraph/include/TypefaceFontProvider.h"
@@ -156,6 +158,8 @@ struct Surface : Object {
 // SkPictureRecorder owns that SkCanvas and invalidates it at finish, so each
 // recording canvas handle carries the generation it was begun in.
 struct Recorder : Object {
+  // For a PDF: its paragraphs carry their characters (ys_recorder_keep_text).
+  bool keepsText = false;
   SkPictureRecorder recorder;
   SkCanvas *active = nullptr;
   uint64_t generation = 0;
@@ -167,18 +171,33 @@ struct Recorder : Object {
 struct Picture : Object {
   sk_sp<SkPicture> picture;
 };
-// A canvas over a surface (owner) or an open recording (recorder).
+// A PDF being written: text as text in subset fonts, shapes as shapes. A
+// page's canvas is valid until the page ends, by generation as a recording's.
+struct PdfFile : Object {
+  SkDynamicMemoryWStream stream; // outlives the document, which writes to it
+  sk_sp<SkDocument> document;
+  SkCanvas *active = nullptr;
+  uint64_t generation = 0;
+};
+// A canvas over a surface (owner), an open recording (recorder) or an open
+// page (pdf).
 struct Canvas : Object {
   std::shared_ptr<Surface> owner;
   std::shared_ptr<Recorder> recorder;
+  std::shared_ptr<PdfFile> pdf;
   uint64_t generation = 0;
   SkCanvas *target() const {
     if (owner)
       return owner->canvas();
+    if (pdf) {
+      require(pdf->active && pdf->generation == generation, "page finished");
+      return pdf->active;
+    }
     require(recorder && recorder->active && recorder->generation == generation,
             "recording finished");
     return recorder->active;
   }
+  bool keepsText() const { return pdf || (recorder && recorder->keepsText); }
 };
 struct Paint : Object {
   SkPaint paint;
@@ -668,6 +687,14 @@ YORE_EXPORT uint32_t ys_recorder_create(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_recorder_begin(uint32_t h, const float *bounds,
                                        size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_recorder_keep_text(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_create(const char *title) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_page(uint32_t h, float width,
+                                 float height) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pdf_link(uint32_t h, const float *bounds, size_t n,
+                            const char *url) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pdf_end_page(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_finish(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT double ys_picture_bytes(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) YORE_NOEXCEPT;
 /* The canvas's total matrix, 9 floats row-major (CanvasKit's getTotalMatrix). */

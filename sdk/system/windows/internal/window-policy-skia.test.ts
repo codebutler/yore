@@ -41,6 +41,7 @@ import { setWindowCloseAction } from "./window-policy-state.ts";
 import { publishWindowAnchor } from "./minimize-anchors.ts";
 import {
   closeWindow,
+  hideWindowGroup,
   minimizeAllWindows,
   minimizeWindow,
   restoreWindow,
@@ -269,6 +270,19 @@ test("native window policy: unsaved mark, close actions, minimize, workspaces an
 
     showWindowGroup(a);
     await d.settle(600);
+
+    // Hidden as a group and wanted again: it is shown, and has the keyboard.
+    hideWindowGroup(a);
+    await d.settle(600);
+    expect(windowSystem(a).frameState()).toMatchObject({ closed: true, active: false });
+    restoreWindow(a);
+    await d.settle(600);
+    expect(windowSystem(a).frameState()).toMatchObject({
+      closed: false,
+      visible: true,
+      active: true,
+    });
+    expect(d.system.activeWindow()).toBe(a);
   } finally {
     d.dispose();
   }

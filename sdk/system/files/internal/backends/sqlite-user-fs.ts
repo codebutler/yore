@@ -954,6 +954,34 @@ export function createSqliteUserFsStorage({
         );
       });
     },
+    versionSizes: () => {
+      return promiseFrom(() => {
+        assertActive();
+        const blobs = new Map<number, { hash: string; bytes: number }[]>();
+        // (A blob the file as it is has too takes nothing for its version.)
+        for (const row of sql
+          .query(
+            `SELECT vid, id, size FROM version_blobs JOIN blobs ON id = blob_id
+             WHERE id NOT IN (SELECT blob_id FROM record_blobs)`,
+          )
+          .all() as { vid: number; id: string; size: number }[]) {
+          const parts = blobs.get(row.vid) ?? [];
+          parts.push({ hash: row.id, bytes: row.size });
+          blobs.set(row.vid, parts);
+        }
+        const rows = sql
+          .query("SELECT vid, record_id, length(snapshot) AS bytes, history FROM versions")
+          .all() as { vid: number; record_id: string; bytes: number; history: string }[];
+        return rows.map((row) => ({
+          recordId: row.record_id,
+          named: !!(JSON.parse(row.history) as { label?: string | null }).label,
+          parts: [
+            { hash: `version ${String(row.vid)}`, bytes: row.bytes },
+            ...(blobs.get(row.vid) ?? []),
+          ],
+        }));
+      });
+    },
     getRecord(id) {
       return promiseFrom(() => {
         assertActive();

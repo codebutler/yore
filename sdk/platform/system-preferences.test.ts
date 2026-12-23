@@ -1,5 +1,6 @@
 import { Glob } from "bun";
 import { expect, test } from "bun:test";
+import { isSystemPreference } from "./system-preferences.ts";
 
 const ROOT = `${import.meta.dir}/../..`;
 const read = (path: string) => Bun.file(`${ROOT}/${path}`).text();
@@ -24,3 +25,10 @@ test("a system preference is read and written only by the module that declares i
       if (declared.has(key) && declared.get(key) !== path) plain.push(`${path}: ${key}`);
   expect(plain).toEqual([]);
 }, 30_000);
+
+test("a letter one app filed is known to every other", async () => {
+  await import("../system/mail/internal/ledger.ts");
+  expect(isSystemPreference("yore.mail.filed.a1")).toBe(true);
+  expect(isSystemPreference("yore.mail.draftKind.a1")).toBe(true);
+  expect(isSystemPreference("yore.mail.other")).toBe(false);
+});

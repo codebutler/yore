@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Each platform root, booted with fakes, binds exactly what the registry's
 // `owner` column says it does.
 
@@ -31,10 +32,7 @@ import { bindFilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
-import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
-import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
-import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
 import { createAudioOutput, type AudioDriver } from "../../sdk/platform/native/audio/output.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -52,6 +50,9 @@ import {
   SERVICE_BINDINGS,
 } from "../../scripts/native/scriptc/standalone/service-bindings.ts";
 import { inspectImportGraph } from "../../scripts/renderer/import-graph.mjs";
+import init from "../../vendor/canvaskit/canvaskit.cjs";
+import { measureImage } from "../../sdk/platform/canvas.ts";
+import { pngDataUrlFromRgba } from "../../sdk/platform/pixels-png.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -227,11 +228,16 @@ for (const { platform, name } of STANDALONE_ROOTS)
         ops: realFileOperations(),
         appDataRoot: join(profile, "support"),
       });
+      const kit = await init({
+        locateFile: (name) =>
+          fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+      });
       // Every optional binding: a seam the macOS app binds only for an app
       // that reaches it is bound here, as the `owner` column says it can be.
       const session = await startPackagedSession(appPackage, files, {
         platformName: platform,
         environment,
+        kit,
         platform: testHostPlatform({ isApple: true }).platform,
         onSuspend: () => () => {},
         // The iOS presentation reports its window's input (presentIosPackage).
@@ -255,6 +261,9 @@ for (const { platform, name } of STANDALONE_ROOTS)
         },
         audio: () => output,
       });
+      // A picture placed in a document is as large as it is.
+      const picture = pngDataUrlFromRgba(3, 2, new Uint8ClampedArray(24));
+      expect(await measureImage(picture)).toEqual({ width: 3, height: 2 });
       // A program hears of the display through its app's own environment.
       const heard = spyOn(environment.services.geometry, "subscribe");
       const listener = () => {};
@@ -279,16 +288,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
 // Each seam the standalone apps stub, reached the way a program reaches it.
 const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindBootPresentation: [() => mountBootCurtain()],
-  bindImageScalingHost: [
-    () => scaleImage(new Blob(), { maxDim: 1 }),
-    () => sampleImage(new Blob(), 1),
-  ],
-  bindMidiSynthFactory: [() => createMidiSynthBackend("font.sf2")],
   bindNetworkHost: [() => networkHost().read()],
-  bindPixelEncodingHost: [
-    () =>
-      encodePixels({ width: 1, height: 1, data: new Uint8ClampedArray(4) }, { type: "image/png" }),
-  ],
   bindServiceStorageHost: [
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],

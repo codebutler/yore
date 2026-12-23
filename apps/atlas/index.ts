@@ -38,7 +38,7 @@ import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { decodeTrip, tripId } from "./trip-file.ts";
 import { legacyItems, TRIP_KIND, withLegacyItems } from "./trip-doc.ts";
-import { DIRECTIONS_KIND } from "./share-out.ts";
+import { DIRECTIONS_KIND } from "./letter-kind.ts";
 import {
   createAtlasService,
   createShownRouteLead,

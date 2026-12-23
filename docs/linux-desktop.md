@@ -55,7 +55,9 @@ folders and databases that only the user can open (`private-folder.ts`,
 `bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
-page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
+page to print to CUPS (`lp`). What is printed and what is saved as a PDF is the
+same document, drawn by the Skia renderer page by page with its text kept as
+text (`sdk/platform/renderer/document-pages.ts`), here as on macOS. An app whose work a Linux machine cannot do yet is
 left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
 A web link goes to the system's browser: Surf has no page engine here yet, so
@@ -486,6 +488,47 @@ types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
 
+### Older versions of files
+
+Yore keeps older versions of the files its own apps save, and of what another
+program changed when Yore sees it, in `History/versions.sqlite3` in its data
+folder: one store for all programs, which only the user can read
+(`sdk/system/files/internal/real-file-history.ts`). A save never waits for it.
+
+- **Whose they are.** A version is of a file: its inode, born when it was. The
+  path is only where to look for it. So a rename keeps the versions, and a new
+  file at an old name starts with none, unless it was seen to take the old one's
+  place in one step (a save by another program), or the old one is its backup now
+  (`notes.txt~`, `.bak`, `.orig`). Else its history offers what there is: "An
+  earlier file of this name has 2 versions", with **Take Over**. The kernel finds a
+  file by its inode only while it is held open; else Yore looks in the folder it
+  was in and in the Trash. What is not found is under **Files That Are Gone** in
+  Settings ▸ Security ▸ File History, to be restored or cleared.
+- **The space.** Versions without a name take 2 GB at most: the oldest go first,
+  a file's only one last. Those with a name never go, and are counted beside that.
+  No new ones are made with less than 5 % of the disk free, or 10 GB on a disk
+  larger than 200 GB; never with less than 1 GB.
+- **What gets none:** files of 64 MB or more; keys and certificates' files (a `.key`
+  that is a ZIP or a folder is a Keynote presentation and gets some), private
+  keys by their first line, what programs and browsers keep passwords in, keyrings
+  and the stores of password managers (`kept-paths.ts`); volumes that say no birth
+  time; volumes other than the home's that are encrypted, can be taken away or are
+  on another computer, and folders encrypted with another key than the store's
+  folder (`sdk/platform/native/linux/foreign-volume.ts`). A file that comes to be
+  one of these keeps the versions it has. Only a version that is itself a private
+  key goes, unless it has a name.
+- **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
+  versions at once, and the store gives the space back, overwritten. Of a file
+  that another program certainly deleted (Yore held it open) the versions
+  without a name go a month after that was found, if Yore ran on three later days
+  too (a clock may jump); of one that is only not found, none. Right before that
+  the file is looked for once more: by its inode at each path known for it, and in
+  the folder it was in by date and size and by what its last version holds. If it
+  may be there, or cannot be looked for (the folder is gone too, a disk is not
+  here), nothing goes and the month starts anew.
+- **Restoring** first keeps what the file holds now, safely on the disk, or says
+  why it cannot and asks.
+
 ## Keys
 
 A turn of the desktop's loop also draws and runs JavaScript, and on a busy
@@ -827,15 +870,12 @@ they saved with what was typed.
   desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
-- Machines: downloading a disk image, and locking the mouse into a guest.
-- Music in Groove, Tetris and a script's `Audio.synth()`. Game controllers.
-- A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
-  Slide at their own size. A new picture in Chirp. In Mail, answering an
-  invitation and seeing directions.
+- Game controllers.
+- On paper and in a PDF, what a program paints on a canvas is a picture, not
+  text; so are icons. A code editor, a terminal, a web page or a movie inside
+  what is printed is refused, by name.
 
 **Desktop and files**
-- Older versions of a file: Version History, Revert to, the Saved half of the
-  History panel.
 - Talking Alerts. Profile Transfer.
 
 **YoreNet**

@@ -581,11 +581,13 @@ export interface StandaloneAppSpec {
   readonly inputWakes?: boolean;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
-   *  `preferences` is the appearance the windows paint with. */
+   *  `preferences` is the appearance the windows paint with, `text` the text
+   *  they draw. */
   mount(
     environment: UiEnvironment,
     root: NativeWindowHost,
     preferences: AppearancePreferences,
+    text: SkiaText,
   ): Promise<StandaloneSession>;
   /** Starts the app's menu bar over its native app and windows: refreshed
    *  after every pump, its chosen items (app event 38) run through it. */
@@ -796,7 +798,7 @@ export async function runStandaloneApp(
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
-    session = await spec.mount(environment, host, preferences);
+    session = await spec.mount(environment, host, preferences, text);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
     // `YORE_NATIVE_PERF_DRIVE`: a measuring script's input, one step a pump.

@@ -24,6 +24,7 @@ import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
 import { appBindings } from "./service-bindings.ts";
+import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
 /** Where an inode is, found by walking the test's folder (macOS's `/.vol`
  *  is not portable). */
@@ -119,6 +120,8 @@ for (const id of ["glyphs"]) {
       const opened: string[] = [];
       const session = await startPackagedSession(appPackage, files, {
         environment,
+        // Nothing here reads a picture.
+        kit: {} as SkiaApi,
         platform: {
           ...testHostPlatform().platform,
           openHttp(url) {

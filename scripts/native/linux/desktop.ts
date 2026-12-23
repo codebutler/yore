@@ -69,6 +69,8 @@ import {
 } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindSessionHost, type SessionAction } from "../../../sdk/platform/session.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { createUserFileVersions } from "../../../shell/platforms/user-file-versions.ts";
+import { bindRealFileVersions } from "../../../sdk/system/files/internal/real-file-versions.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
 import { bindThumbnailEngine } from "../../../sdk/platform/thumbnails.ts";
@@ -369,6 +371,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       attributes: platform.attributes,
       renameNew: platform.renameNew ?? null,
       openHeld: platform.openHeld,
+      ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
     push(bindRealFileOperations(ops));
@@ -379,6 +382,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       ...root.present?.files,
     });
     push(bindFileSystem(files));
+    push(bindRealFileVersions(createUserFileVersions(root.appData)));
 
     const assets: AssetReader = (path) => platform.readAsset(path);
     if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);

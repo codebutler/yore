@@ -52,6 +52,7 @@ import {
   pdfFromText as hostPdfFromText,
   type PdfImageSource,
 } from "../../../../platform/pdf-export.ts";
+import type { PrintableSheet } from "../../../../platform/printable-sheet.ts";
 import { measureImage } from "../../../../platform/canvas.ts";
 import type { DocumentSourceItem } from "../../../documents/model.ts";
 import { Color } from "../../../../std/color.ts";
@@ -408,8 +409,7 @@ export function createWorkerServiceHandlers(
 
     // ── PDF export & Canvas image host ──────────────────────────────────
     "pdfExport.text": (text) => hostPdfFromText(typeof text === "string" ? text : ""),
-    "pdfExport.sheet": (sheet, opts) =>
-      hostPdfFromSheet(sheet, opts as { readonly background?: string } | undefined),
+    "pdfExport.sheet": (sheet) => hostPdfFromSheet(sheet as PrintableSheet),
     "pdfExport.imageSources": (sources) =>
       hostPdfFromImageSources(Array.isArray(sources) ? (sources as readonly PdfImageSource[]) : []),
     "canvasImage.measureImage": (src) => measureImage(typeof src === "string" ? src : ""),

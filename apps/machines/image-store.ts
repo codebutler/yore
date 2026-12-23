@@ -344,6 +344,16 @@ export async function downloadImage(
     manifest.size !== asset.size ||
     manifest.chunkSize !== asset.chunkSize
   ) {
+    // What is there of another image is not this one's beginning. It goes
+    // before the new name is written, which would vouch for it.
+    if (manifest) {
+      const old = await v.openWrite(imagePath(dir), { append: true });
+      try {
+        await old.truncate(0);
+      } finally {
+        await old.close();
+      }
+    }
     manifest = {
       url: asset.url,
       size: asset.size,

@@ -33,6 +33,7 @@ import {
   bundleBunModuleWorkers,
   bundleBunPainterWorker,
   bundleBunSvgRasterWorker,
+  holdsWebAssembly,
   packagedResourceRootLines,
   sharedUiAssets,
   stageBundleAssets,
@@ -177,7 +178,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
         painters,
         tasks,
         workers: [...workers.keys()],
-        webAssembly: packaged.files.filter((path) => path.endsWith(".wasm")),
+        webAssembly: packaged.files.filter((path) => holdsWebAssembly(path)),
       });
     } else
       for (const name of [...named, ...workers.values()])

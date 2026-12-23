@@ -4,7 +4,7 @@ export const manifest = {
   category: "setting",
   icon: "px-vpn",
   description:
-    "Script permissions, browser-to-native profile transfer, and imported folder grants.",
+    "Script permissions, the history kept of files, profile transfer, and imported folder grants.",
   keywords: [
     "security",
     "settings",
@@ -14,6 +14,8 @@ export const manifest = {
     "scripting",
     "automation",
     "privacy",
+    "history",
+    "versions",
     "profile",
     "migration",
     "export",

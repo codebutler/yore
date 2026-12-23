@@ -249,8 +249,11 @@ keyboard, and when the screen locks.
 
 What this cannot do: with the whole process stopped, nobody reads the devices.
 A person's typing is kept by the kernel for a second or two then, but an older
-program goes on repeating the key that was down. The thread has the priority of
-any other, too: a computer that gives it no time for 400 ms may repeat a letter.
+program goes on repeating the key that was down. A computer
+that gives the thread no time for 300 ms can lose keys at a scanner's speed, and
+after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
+priority woke no sooner than an ordinary one, so it has the priority of any
+other.)
 
 ## Try it
 

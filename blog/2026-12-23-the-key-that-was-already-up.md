@@ -121,13 +121,19 @@ and compares. With six endless loops on four processors, at a key every 20 ms:
 
 | | before | after |
 |---|---|---|
-| Text | wrong in every round | 2 of 2 right |
+| Text | wrong in every round | 4 of 4 right |
 | Scribe | wrong in most | 2 of 2 right |
 | Mousepad | wrong in every round | 2 of 2 right |
-| Terminal, foot, Mousepad in X11 | not measured | 6 of 6 right |
+| Terminal, foot, Mousepad in X11 | not measured | 10 of 10 right |
 
 It also stops the desktop's main thread for 1.2 s at a time while typing. Same
 answer.
+
+One round before those was wrong: foot was short of fourteen letters. The log
+had groups of keys with one and the same time on them. The harness was a program
+on that busy computer too, and when it came late it made up for it by sending
+ten keys at once, which no device does and which is about what the kernel keeps.
+It now waits after each key instead.
 
 The log says what the long turns were made of, and it was not mainly drawing.
 Under load the longest were the desktop's own timers and frame callbacks, up to
@@ -137,8 +143,10 @@ Under load the longest were the desktop's own timers and frame callbacks, up to
 
 If the whole process is stopped, the thread is too. A person's typing survives
 that, because the kernel keeps it, but an older program will go on repeating
-the key that was down. And the thread has an ordinary priority: a computer that
-gives it no time for 400 ms gets a repeated letter.
+the key that was down. And a computer that gives the thread no time for 300 ms
+can lose keys from a scanner. Realtime priority was the obvious answer. Measured
+beside the six loops, such a thread woke no sooner than an ordinary one: what
+kept both waiting was the machine underneath. So it was left out.
 
 ## What I'd keep
 

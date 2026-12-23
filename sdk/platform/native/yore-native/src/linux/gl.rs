@@ -400,8 +400,9 @@ void main() {
   vec2 to = place.xy + corner * place.zw;
   gl_Position = vec4(dot(turn.xy, to), dot(turn.zw, to), 0.0, 1.0);
 }";
+// A whole screen is drawn with it: 16 bits do not tell its columns apart.
 const OVER_FRAGMENT: &CStr = c"#version 300 es
-precision mediump float;
+precision highp float;
 uniform sampler2D picture;
 in vec2 at;
 out vec4 color;

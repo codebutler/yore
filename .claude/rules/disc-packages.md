@@ -740,8 +740,9 @@ of the image SHA-256. The workflow uploads both files before updating
 
 ## `arch/` — pacman's repository, not a disc package
 
-`pc-packages/arch/<architecture>/` holds the Linux desktop's signed pacman packages
-and their database, served by the production Worker (`/packages/arch/`): packages
+`arch/<architecture>/` in a bucket of its own, `yore-pacman` (it does not exist
+yet), holds the Linux desktop's signed pacman packages and their database, served by
+the production Worker (`/packages/arch/`) once it has the binding `PACMAN`: packages
 immutable, `yore.db`/`yore.files` and their signatures `no-store`, uploaded last. It
 is not in the catalog here. See docs/linux-desktop.md § Updates.
 

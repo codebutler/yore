@@ -240,14 +240,20 @@ starts `yore-updates` as root. It takes no package, file or option from
 anybody: `Update` and `GoBack` are all it does, each once polkit says the caller
 may (`computer.yore.updates.policy`: an administrator's password, at the computer
 itself). pacman's own questions come to the window, a conflict or a replacement
-among them, and the answer goes back only if it is that question's; the one to
-proceed is answered for the user when the packages it lists are those the window
-had shown. Its words are read by `pacman.ts`; Show Details has all of them.
+among them, and the answer goes back only if it is that question's. Only the
+connection that began the run answers and stops it: any other program of the
+user's, the window that is opened after that one was closed too, has polkit ask
+again first. The question to proceed is answered for the user when the packages
+it lists are those the window had shown. pacman's words are read by `pacman.ts`;
+Show Details has all of them.
 
 pacman runs in a process group of its own and writes to a file. The desktop, the
 window and the service itself may all end or be replaced under it: it finishes,
 and the next window to open shows how it went. Only while it downloads or asks
-can it be cancelled. pacman's lock is pacman's: while another one runs an update
+can it be stopped, as Ctrl+C in a terminal would: the signal goes to its whole
+group, as pacman downloads in a process of its own and hears nothing itself
+meanwhile. The window then says that no package was changed only if that is so.
+pacman's lock is pacman's: while another one runs an update
 says so and does nothing. A lock left behind by a crash is not removed, as nobody
 can be sure of it from here; the window gives the command.
 
@@ -260,12 +266,28 @@ computer needs a restart.
 **Going back.** Before each update the installed Yore's package is kept from pacman's
 cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
 the version gone back from is left out of later updates (`--ignore`) until there is
-a newer one. Nothing else goes back.
+a newer one, also when it was put back by hand. Nothing else goes back.
+
+A Yore that does not start has no window to go back from. After three faults in a
+row `yore-session` asks on the text screen whether to go back, has the same service
+do it, with the password typed there, and starts the desktop again; one that was
+locked ends the login instead, and the login screen asks. Where it cannot ask or
+the service does not work either, it prints the command, which is
+
+```sh
+sudo pacman -U /var/cache/yore/packages/yore-desktop-<version>-aarch64.pkg.tar.zst
+```
+
+**Yore's libraries.** Its package depends on the versions of FFmpeg, libinput,
+PipeWire and others that it was built with (`packaging/arch/PKGBUILD`). When Arch
+moves to another one first, pacman refuses the whole update and changes nothing,
+until there is a Yore built for it; the window says so. An older Yore is refused in
+the same way, if the libraries have moved on since.
 
 ### The repository
 
-`https://yore.computer/packages/arch/$arch` is a folder of the R2 bucket
-`pc-packages` (`arch/aarch64/`), served by the production Worker
+`https://yore.computer/packages/arch/$arch` is the folder `arch/aarch64/` of a
+bucket of its own, `yore-pacman`, served by the production Worker
 (`infra/production/package-route.js`): packages and their signatures are cached
 for good, so a name is never used twice, and the database (`yore.db`, `yore.db.sig`)
 is never cached. The preview Worker serves no ranges, which pacman needs to go on
@@ -274,46 +296,89 @@ with a download it had begun, and is not to be anybody's `Server`.
 The package `yore-repository` (`packaging/arch/repository/`) makes a computer use it:
 it holds the public key, has pacman trust it, and adds one marked `[yore]` entry at
 the end of `/etc/pacman.conf`. Packages and database must both be signed. Removing it
-takes out exactly those lines and the key. Whoever takes the entry out by hand
-does not get it back with an update.
+takes out exactly those lines and the key. The file is only ever replaced by a whole
+one that pacman can read; the one before is `/etc/pacman.conf.yore-old`. Whoever
+takes the entry out by hand does not get it back with an update.
 
-`make-package.sh` packs what `build.sh` has built, and `make-repository.sh` signs a
-folder of packages and adds them to the database that is served.
-`.github/workflows/linux-packages.yml` does both on demand, and uploads only with
-`publish`, from `main`, in a job of its own that has the secrets and builds
-nothing.
+pacman trusts a key for every repository, not only for the one it came with, and
+packages run their scripts as root: **whoever has this key has every computer that
+has the repository.**
+
+`.github/workflows/linux-packages.yml` builds the packages on demand. With `publish`,
+from `main`, it goes on in jobs that each have one thing the others have not:
+
+| Job | Has | Does |
+|---|---|---|
+| `build` | no secret | builds in a volume and an image of its own (`build.sh`), packs (`make-package.sh`), makes the database (`make-repository.sh`) |
+| `sign` | the signing key, no network | compares it all with what is served, and signs what is right (`sign-repository.sh`) |
+| `upload` | the keys of the bucket | uploads the packages, then the database |
+
+They all run on the self-hosted machine. The jobs of pull requests must not reach
+the Docker there, nor the runner that signs: neither is settled by this repository,
+and it is to be looked at before the first time.
 
 **Nothing is published yet, and there is no key.** Before the first time, its owner:
 
-1. Makes a key on a computer of theirs, and a signing subkey with a passphrase:
+1. Makes a key on a computer of theirs, with a passphrase and *two* subkeys that
+   sign:
 
    ```sh
    gpg --quick-gen-key "Yore packages" ed25519 cert never
-   gpg --quick-add-key <fingerprint> ed25519 sign never
+   gpg --quick-add-key <fingerprint> ed25519 sign never     # the first
+   gpg --quick-add-key <fingerprint> ed25519 sign never     # the second
+   gpg --list-keys --with-subkey-fingerprint <fingerprint>
    gpg --armor --export <fingerprint> > packaging/arch/repository/yore.asc   # committed
-   gpg --armor --export-secret-subkeys <fingerprint>                         # the secret
+   gpg --armor --export-secret-subkeys <fingerprint of the first>!           # the secret
    ```
 
-   The primary key stays off every server, with a backup and a revocation
-   certificate. It alone can replace a subkey that got out: a new subkey, `yore.asc`
-   and a higher `pkgrel` of `yore-repository`. Neither has an end date: pacman
-   refuses what an expired key has signed, old signatures too, and one database
-   it refuses stops every update of the computer, also the one with a newer key.
-2. Makes the GitHub environment `linux-packages`, for `main` only and with a
-   required reviewer, and puts the subkey there as `YORE_PACMAN_SIGNING_KEY` and
-   its passphrase as `YORE_PACMAN_SIGNING_PASSPHRASE`. `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY` and `CLOUDFLARE_ACCOUNT_ID` are the repository's
-   already.
-3. Has `main` deployed, so that the Worker knows `arch/`.
-4. Runs the workflow without `publish` and looks at the packages, then with it.
+   The primary key and the second subkey stay off every server, with a backup and a
+   revocation certificate. None of them has an end date: pacman refuses what an
+   expired key has signed, old signatures too, and one database it refuses stops
+   every update of the computer, also the one with a newer key.
+2. Writes the fingerprint of the primary key into this section, below. Without it
+   `make-package.sh` makes no `yore-repository`.
+3. Makes the bucket `yore-pacman`, an API token for that bucket alone, and in
+   `infra/production/wrangler.toml` the entry the Worker finds it by (`arch/` answers
+   404 until then, and a Worker with an entry for no bucket is not deployed at all):
 
-A computer gets the repository once, by hand. The first package is trusted
-because it came over HTTPS from Yore's own address, every later one by its
-signature:
+   ```toml
+   [[r2_buckets]]
+   binding = "PACMAN"
+   bucket_name = "yore-pacman"
+   ```
+4. Makes two GitHub environments, both for `main` only:
+   `linux-packages-signing`, with a required reviewer, has the first subkey as
+   `YORE_PACMAN_SIGNING_KEY` and its passphrase as `YORE_PACMAN_SIGNING_PASSPHRASE`;
+   `linux-packages-upload` has the token as `YORE_PACMAN_R2_ACCESS_KEY_ID` and
+   `YORE_PACMAN_R2_SECRET_ACCESS_KEY`. The keys the other workflows use do not reach
+   that bucket, and no secret of these two is the repository's.
+5. Runs the workflow without `publish` and looks at the packages. Then with `publish`
+   and `first`; later without `first`. A database that is gone is an error and not a
+   first release.
+
+**Changing the key.** Computers learn of a new subkey from a new `yore-repository`,
+which reaches them by an update that is signed with one they know. So:
+
+- *The first subkey is lost or got out:* put the second one's secret into the
+  environment. Every computer knows it. Revoke the first with the primary key, add a
+  third, export `yore.asc`, raise the `pkgrel` of `yore-repository` and publish.
+- *A planned change:* first publish the `yore-repository` with the new subkey,
+  signed with the old one. Wait until the computers have it. Then sign with the new
+  one.
+
+`sign-repository.sh` signs with no subkey that the `yore-repository` served now does not
+have. A computer that was off meanwhile and is told that the database's key is
+unknown gets the package by hand, as the first time.
+
+**A computer gets the repository** once, by hand. That one package is not checked by
+pacman, which does not know the key yet. Its key is to be compared with the one here,
+which is not kept where the package is:
 
 ```sh
-curl -O https://yore.computer/packages/arch/aarch64/yore-repository-1-1-any.pkg.tar.zst
-sudo pacman -U yore-repository-1-1-any.pkg.tar.zst && sudo pacman -Syu yore-desktop
+curl -O https://yore.computer/packages/arch/aarch64/yore-repository-1-1-aarch64.pkg.tar.gz
+tar -xzOf yore-repository-1-1-aarch64.pkg.tar.gz usr/share/pacman/keyrings/yore.gpg | gpg --show-keys
+# pub … the fingerprint has to be: (there is no key yet)
+sudo pacman -U yore-repository-1-1-aarch64.pkg.tar.gz && sudo pacman -Syu yore-desktop
 ```
 
 ## Try it
@@ -460,7 +525,8 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   after a minute.
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
   installed with `makepkg -si` has no package in pacman's cache, so its first
-  update leaves nothing to go back to. The daily check does not ask whether the
+  update leaves nothing to go back to. New settings that packages leave beside the
+  user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
   connection is a metered one. The database and its signature are two uploads: a
   check in the moment between them fails, and the next one does not.
 - Monitors are never turned off to save power: `ys_display_sleep` can, and

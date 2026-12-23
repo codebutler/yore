@@ -24,7 +24,8 @@ export interface DriveFiles {
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
   remove(path: string): Promise<void>;
-  move(from: string, to: string): Promise<unknown>;
+  /** Replaces what is at `to` only when told. */
+  move(from: string, to: string, options?: { overwrite: boolean }): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
   readFork?(path: string, name: string): Promise<Blob | null>;
   /** Where the path leads, on a disk with links. Default: the bound one's. */
@@ -207,9 +208,9 @@ export class TakenFolder {
         if (await disk.stat(path)) await removeOne(disk, path);
         drop(path);
       },
-      move: async (from: string, to: string) => {
+      move: async (from: string, to: string, options?: { overwrite: boolean }) => {
         const moving = inside(to) ? await all(from) : [];
-        const done = await disk.move(from, to);
+        const done = await disk.move(from, to, options);
         drop(from);
         drop(to);
         for (const [it, { record, bytes }] of moving)

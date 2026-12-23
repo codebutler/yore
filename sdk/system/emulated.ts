@@ -210,11 +210,11 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       mayMove(path);
       return removeOne(files, path);
     }),
-    move: only(async (from: string, to: string) => {
+    move: only(async (from: string, to: string, options?: { overwrite: boolean }) => {
       if (!(await inside(to))) throw notThere(to);
       mayMove(from);
       mayMove(to);
-      return files.move(from, to);
+      return files.move(from, to, options);
     }),
     ...(files.patch && {
       patch: only(async (path: string, fields: object) => files.patch?.(path, fields)),

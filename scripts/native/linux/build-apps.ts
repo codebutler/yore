@@ -132,6 +132,7 @@ export function linuxManifest(id: string): LinuxManifest {
       ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
       ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
       ...(manifest.packages ? { packages: manifest.packages } : {}),
+      ...(manifest.linux?.insteadOf ? { insteadOf: manifest.linux.insteadOf } : {}),
     };
   }
   const wap = shippedProjects().find(({ file }) =>

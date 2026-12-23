@@ -73,7 +73,10 @@ test("a new drive gets the program's files, and INI values over the base's", asy
   const [changes, base] = [join(top, "changes"), join(top, "base")];
   const hasRegistry = await setUpDrive(changes, base, "/folder", {
     files: [{ from: "data/a.dat", to: "c:\\program files\\Game\\a.dat" }],
-    ini: [{ file: "win.ini", section: "game", key: "x", value: 1 }],
+    ini: [
+      { file: "win.ini", section: "game", key: "x", value: 1 },
+      { file: "WIN.INI", section: "Intl", key: "iDate", value: 2 },
+    ],
     version: "nt40",
   });
   expect(hasRegistry).toBe(true);
@@ -82,6 +85,8 @@ test("a new drive gets the program's files, and INI values over the base's", asy
   expect(ini).toBe("[fonts]\r\n[game]\r\nx=1\r\n");
   const registry = readFileSync(join(changes, "drive_c/windows/temp/yore-setup.reg"), "utf16le");
   expect(registry).toContain('"Version"="nt40"');
+  // Wine reads that section from the registry.
+  expect(registry).toContain('[HKEY_CURRENT_USER\\Control Panel\\International]\r\n"iDate"="2"');
 });
 
 test("copies of the base's files go, what differs stays", async () => {

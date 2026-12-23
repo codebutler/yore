@@ -84,7 +84,7 @@ export interface StandaloneRoot {
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
-    "folders" | "yoreFolders" | "trash" | "launcher" | "shortcut" | "neighbors"
+    "folders" | "trash" | "launcher" | "shortcut" | "neighbors" | "yoreFolders"
   >;
   /** Opens a web address (the OS's own opener when absent). */
   openWeb?(url: string): Promise<void>;

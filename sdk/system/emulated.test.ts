@@ -394,6 +394,19 @@ test("a folder in the Library is given by itself", async () => {
     await closed(view, path, done, `${dir}/x`);
 });
 
+test("a program’s move replaces a file only as the program’s system says", async () => {
+  const { files } = diskOf(["/Home/a", "/Home/b"]);
+  const told: unknown[] = [];
+  const move = (_from: string, _to: string, options?: { overwrite: boolean }) => {
+    told.push(options);
+    return Promise.resolve();
+  };
+  const view = programView({ ...files, move }, "/Home");
+  await view.move("/Home/a", "/Home/b", { overwrite: true });
+  await view.move("/Home/a", "/Home/c");
+  expect(told).toEqual([{ overwrite: true }, undefined]);
+});
+
 test("the clipboard of a confined program follows the user's hands", () => {
   const key = (name: string, held: Partial<Record<"ctrl" | "shift" | "alt" | "meta", true>>) => ({
     key: name,

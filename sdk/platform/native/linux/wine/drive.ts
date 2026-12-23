@@ -7,16 +7,18 @@
 import { lstat, mkdir, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+export interface RegistryValue {
+  readonly key: string;
+  /** None: only the key is made. */
+  readonly name?: string;
+  /** Windows' number for it: 1 text, 3 bytes, 4 a number. */
+  readonly type?: number;
+  readonly data?: string | number | readonly number[];
+}
+
 /** What an installer leaves on a computer, for a program that came without. */
 export interface WindowsSetup {
-  readonly registry?: readonly {
-    readonly key: string;
-    /** None: only the key is made. */
-    readonly name?: string;
-    /** Windows' number for it: 1 text, 3 bytes, 4 a number. */
-    readonly type?: number;
-    readonly data?: string | number | readonly number[];
-  }[];
+  readonly registry?: readonly RegistryValue[];
   readonly ini?: readonly {
     readonly file: string;
     readonly section: string;
@@ -109,7 +111,7 @@ const HIVES: Readonly<Record<string, string>> = {
 };
 
 /** A file for `regedit`. */
-export function registryText(values: NonNullable<WindowsSetup["registry"]>): string {
+export function registryText(values: readonly RegistryValue[]): string {
   const quoted = (text: string) => `"${text.replace(/[\\"]/g, "\\$&")}"`;
   const hex = (bytes: Iterable<number>) =>
     [...bytes].map((byte) => (byte & 0xff).toString(16).padStart(2, "0")).join(",");
@@ -135,6 +137,18 @@ export function registryText(values: NonNullable<WindowsSetup["registry"]>): str
   }
   return lines.join("\r\n");
 }
+
+/** Sections of `win.ini` that Windows reads from the registry instead, as
+ *  Wine's own setup has them (`IniFileMapping` in wine.inf). */
+const MAPPED: Readonly<Record<string, string>> = {
+  desktop: "Control Panel\\Desktop",
+  devices: "Software\\Microsoft\\Windows NT\\CurrentVersion\\Devices",
+  extensions: "Software\\Microsoft\\Windows NT\\CurrentVersion\\Extensions",
+  intl: "Control Panel\\International",
+  printerports: "Software\\Microsoft\\Windows NT\\CurrentVersion\\PrinterPorts",
+  sounds: "Control Panel\\Sounds",
+  windows: "Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows",
+};
 
 export const REGISTRY_FILE = "C:\\windows\\temp\\yore-setup.reg";
 
@@ -167,7 +181,13 @@ export async function setUpDrive(
     await rm(changed, { force: true });
     await symlink(join(folder, from), changed);
   }
+  const mapped: RegistryValue[] = [];
   for (const { file, section, key, value } of setup.ini ?? []) {
+    const instead = /^win\.ini$/i.test(file) ? MAPPED[section.toLowerCase()] : undefined;
+    if (instead) {
+      mapped.push({ key: `HKCU\\${instead}`, name: key, type: 1, data: String(value) });
+      continue;
+    }
     const at = await placeOf(driveParts(file) ?? ["windows", file]);
     const text =
       (await readFile(at.changed, "latin1").catch(() => null)) ??
@@ -176,6 +196,7 @@ export async function setUpDrive(
   }
   const registry = [
     ...(setup.registry ?? []),
+    ...mapped,
     ...(setup.version
       ? [{ key: "HKCU\\Software\\Wine", name: "Version", type: 1, data: setup.version }]
       : []),

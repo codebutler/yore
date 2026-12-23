@@ -372,16 +372,20 @@ as media keys only.
 
 A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
 the answer to its question about headphones that can type. The yes is an address
-in the user's file in `/var/lib/yore-keyboards`; the login screen and the
-desktop take everybody's together. The first desktop that finds no file there
-lists the paired devices that are shown as something to type or point with.
-Until then everything is heard, as before.
+in the user's file in `/var/lib/yore-keyboards`. A desktop goes by its user's
+own file and root's (`0`), the login screen by everybody's. While the folder is
+empty nobody was ever asked, and everything is heard, as before; the first
+desktop that finds it so lists the paired devices that are shown as something to
+type or point with. A file or a folder that cannot be read is another matter:
+what was last read from it holds, and with nothing read nobody is on the list.
 
 Nobody is locked out by it. The login screen, the lock and the desktop show a
 six-digit number for a keyboard that is not listed, and it is let in once the
 number is typed on it: whoever types it can read the screen. The number is
 another after each wrong one, and after ten the keyboard is not listened to
-until the login screen or the desktop starts again. At the login and the lock
+until the login screen or the desktop starts again. Digits are no sign that
+somebody is there until the whole number is right: they neither keep the screen
+from locking nor light it, which the power key or another key does. At the login and the lock
 it is let in only until the user is inside, where the desktop asks again and
 remembers the answer. A mouse is let in on the desktop only. The login in text
 and other desktops hear every device.

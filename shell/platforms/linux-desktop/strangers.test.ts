@@ -30,12 +30,14 @@ function display(options: { lasting?: boolean; kept?: string[] | null; full?: bo
     },
   };
   const said: (readonly string[] | null)[] = [];
+  const proofs: number[] = [];
   let codes = 100_000;
   let time = 0;
   const strangers = createStrangers({
     letIn: (each) => said.push(each),
     list,
     lasting: () => inside.is,
+    proven: () => proofs.push(codes),
     code: () => String(codes++),
     now: () => time,
   });
@@ -49,6 +51,7 @@ function display(options: { lasting?: boolean; kept?: string[] | null; full?: bo
     strangers,
     said,
     list,
+    proofs,
     tell,
     inside,
     wait: (ms: number) => (time += ms),
@@ -59,7 +62,7 @@ function display(options: { lasting?: boolean; kept?: string[] | null; full?: bo
 }
 
 test("the number on the screen lets a keyboard in, and it is remembered", () => {
-  const { strangers, said, tell, type, list } = display();
+  const { strangers, said, tell, type, list, proofs } = display();
   expect(said).toEqual([[OLD]]);
   expect(tell(CAME)).toBe(true);
   // Its second part is no second device.
@@ -67,7 +70,10 @@ test("the number on the screen lets a keyboard in, and it is remembered", () => 
   expect(strangers.typing.get()).toMatchObject({ name: "Field Keys", code: "100000", typed: 0 });
   type("100");
   expect(strangers.asked.get()?.typed).toBe(3);
+  // So far it could be anybody.
+  expect(proofs).toEqual([]);
   type("000");
+  expect(proofs).toHaveLength(1);
   expect(list.addresses()).toEqual([OLD, KEYS]);
   expect(said.at(-1)).toEqual([OLD, KEYS]);
   // The display says that it is none any more.
@@ -77,7 +83,7 @@ test("the number on the screen lets a keyboard in, and it is remembered", () => 
 });
 
 test("one that guesses gets a new number each time, and few of them", () => {
-  const { strangers, said, type, tell } = display();
+  const { strangers, said, type, tell, proofs } = display();
   tell(CAME);
   // Six at a time: the right number in the middle of others is none.
   type("310000");
@@ -91,6 +97,7 @@ test("one that guesses gets a new number each time, and few of them", () => {
   tell(CAME);
   expect(strangers.asked.get()?.code).toBe(null);
   type("100009");
+  expect(proofs).toEqual([]);
   expect(said).toEqual([[OLD]]);
 });
 

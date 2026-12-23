@@ -87,7 +87,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
     options.display &&
     createStrangers({
       letIn: options.display.letIn.bind(options.display),
-      list: openKeyboardList(),
+      list: openKeyboardList({ everybodys: true }),
       lasting: () => false,
     });
   strangers?.start();

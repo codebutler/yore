@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { createStrangers } from "../../../../shell/platforms/linux-desktop/strangers.ts";
 import { openKeyboardList } from "./bluetooth-keyboards.ts";
 
 const MINE = "38:18:4C:AA:BB:CC";
@@ -28,29 +29,78 @@ test("a yes is kept, and a list of nothing is a list", () => {
   expect(list.addresses()).toEqual([THEIRS, MINE]);
   list.remove(THEIRS.toLowerCase());
   expect(readFileSync(join(at, String(uid)), "utf8")).toBe(`${MINE}\n`);
-  // No folder: nothing is held back, and nothing can be kept.
-  const nowhere = openKeyboardList({ folder: join(at, "none") });
-  expect(nowhere.addresses()).toBe(null);
-  expect(() => {
-    nowhere.add([MINE]);
-  }).toThrow();
 });
 
 test("a file counts only when it is its owner's", () => {
   const at = folder();
-  // One put there for another user, or as a link to a file of theirs.
+  // One put there for another user, or as a link to a file of theirs. It is no
+  // empty folder either: nothing is let in by it.
   writeFileSync(join(at, String(uid + 1)), `${THEIRS}\n`);
   writeFileSync(join(at, "elsewhere"), `${THEIRS}\n`);
   symlinkSync(join(at, "elsewhere"), join(at, String(uid)));
-  expect(openKeyboardList({ folder: at }).addresses()).toBe(null);
+  expect(openKeyboardList({ folder: at, everybodys: true }).addresses()).toEqual([]);
 });
 
-test("a list that cannot be made out allows nothing", () => {
+test("a session goes by its user's own list, the login screen by everybody's", () => {
   const at = folder();
-  writeFileSync(join(at, String(uid)), "\u0000garbage\n");
+  openKeyboardList({ folder: at }).add([MINE]);
+  // Another user of the computer, whose files these cannot be here.
+  const other = openKeyboardList({ folder: at, uid: uid + 1 });
+  expect(other.addresses()).toEqual([]);
+  expect(openKeyboardList({ folder: at }).addresses()).toEqual([MINE]);
+  expect(openKeyboardList({ folder: at, uid: uid + 1, everybodys: true }).addresses()).toEqual([
+    MINE,
+  ]);
+});
+
+test("a list that cannot be read is not one that was never made", () => {
+  const at = folder();
+  const own = join(at, String(uid));
+  writeFileSync(own, `${MINE}\n`);
+  const list = openKeyboardList({ folder: at });
+  expect(list.addresses()).toEqual([MINE]);
+  for (const broken of ["\u0000garbage\n", `${THEIRS}\n`.repeat(5000)]) {
+    writeFileSync(own, broken);
+    // What was read before holds, and who starts now knows nobody.
+    expect(list.addresses()).toEqual([MINE]);
+    expect(openKeyboardList({ folder: at }).addresses()).toEqual([]);
+  }
+  // The next yes makes it whole.
+  list.add([]);
+  expect(readFileSync(own, "utf8")).toBe(`${MINE}\n`);
+  // One that is gone was taken away by its user.
+  rmSync(own);
+  expect(list.addresses()).toEqual([]);
+  expect(list.addresses()).toEqual([]);
+  list.add([MINE]);
+  rmSync(at, { recursive: true });
+  expect(list.addresses()).toEqual([MINE]);
   expect(openKeyboardList({ folder: at }).addresses()).toEqual([]);
-  writeFileSync(join(at, String(uid)), `${MINE}\n`.repeat(5000));
-  expect(openKeyboardList({ folder: at }).addresses()).toEqual([]);
+});
+
+test("with no folder the number on the screen is still a way in", () => {
+  const at = join(folder(), "none");
+  const list = openKeyboardList({ folder: at, everybodys: true });
+  // As the login screen has it, and the desktop, which cannot keep the answer.
+  for (const lasting of [false, true]) {
+    const said: (readonly string[] | null)[] = [];
+    const strangers = createStrangers({
+      letIn: (each) => said.push(each),
+      list,
+      lasting: () => lasting,
+      code: () => "482913",
+    });
+    strangers.start();
+    const tell = (what: number, digit: number) =>
+      strangers.take({
+        values: Float64Array.from([41, 0, 0, 0, what, digit, 1]),
+        text: `${MINE}\nTravel`,
+      });
+    tell(0, 0);
+    for (const digit of [4, 8, 2, 9, 1, 3]) tell(2, digit);
+    expect(said).toEqual([[], [MINE]]);
+    strangers.dispose();
+  }
 });
 
 test("another program's yes is heard", async () => {

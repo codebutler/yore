@@ -2,10 +2,15 @@
 // point with. Everything else that comes over Bluetooth is not heard
 // (yore-native's src/linux/display/strangers.rs), whoever paired it.
 //
-// The devices are the computer's, and the login screen is nobody's session, so
-// each user adds to one folder: a file named by the user's number, an address
-// a line. The folder is anybody's to write in, as /var/tmp is (tmpfiles.d
-// makes it), so a file counts only when it is its owner's.
+// Each user has a file in one folder, named by the user's number, an address a
+// line. A session goes by its user's own and the administrator's (0), the login
+// screen, which is nobody's session, by everybody's. The folder is anybody's to
+// write in, as /var/tmp is (tmpfiles.d makes it), so a file counts only when it
+// is its owner's.
+//
+// An empty folder is a computer where nobody was ever asked, and everything is
+// heard as before. One that is gone or cannot be read is not: what was last
+// read from it holds, and else nobody is on the list and all are asked about.
 import {
   closeSync,
   constants,
@@ -27,7 +32,7 @@ const LARGEST = 64 * 1024;
 const SETTLE_MS = 100;
 
 export interface KeyboardList {
-  /** Everybody's; null as long as nobody has a list. */
+  /** Those that are let in; null as long as nobody has ever had a list. */
   addresses(): readonly string[] | null;
   /** Adds to the user's own, and makes one even of nothing. Throws where it
    *  cannot be kept. */
@@ -38,38 +43,54 @@ export interface KeyboardList {
   follow(listener: () => void): () => void;
 }
 
-/** One user's, null where there is none that counts. One that cannot be made
- *  out allows nothing. */
-function readOwn(folder: string, name: string): readonly string[] | null {
-  let file: number;
+/** One user's; null for a file that is not the user's own. Throws for one that
+ *  cannot be made out. */
+function readFile(path: string, owner: number): readonly string[] | null {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    file = openSync(
-      join(folder, name),
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-  } catch {
-    return null;
-  }
-  try {
-    const { uid, size } = fstatSync(file);
-    if (!fstatSync(file).isFile() || uid !== Number(name)) return null;
-    if (size > LARGEST) return [];
-    return readFileSync(file, "utf8")
+    const about = fstatSync(file);
+    if (!about.isFile() || about.uid !== owner) return null;
+    if (about.size > LARGEST) throw new Error("too long");
+    const lines = readFileSync(file, "utf8")
       .split("\n")
       .map((line) => line.trim().toUpperCase())
-      .filter((line) => ADDRESS.test(line));
-  } catch {
-    return [];
+      .filter(Boolean);
+    if (!lines.every((line) => ADDRESS.test(line))) throw new Error("not a list of addresses");
+    return lines;
   } finally {
     closeSync(file);
   }
 }
 
+const codeOf = (error: unknown) =>
+  error instanceof Error && "code" in error ? error.code : undefined;
+
 export function openKeyboardList(
-  options: { readonly folder?: string; readonly uid?: number } = {},
+  options: {
+    readonly folder?: string;
+    readonly uid?: number;
+    /** For the login screen: whoever logs in may type on theirs. */
+    readonly everybodys?: boolean;
+  } = {},
 ): KeyboardList {
-  const { folder = FOLDER, uid = userInfo().uid } = options;
+  const { folder = FOLDER, uid = userInfo().uid, everybodys = false } = options;
   const own = String(uid);
+  /** What each file said when it could last be read. */
+  const last = new Map<string, readonly string[]>();
+  /** Somebody had a list since this started: without it nothing is heard. */
+  let wasAsked = false;
+  const readOne = (name: string): readonly string[] => {
+    try {
+      const list = readFile(join(folder, name), Number(name));
+      if (list) last.set(name, list);
+      else last.delete(name);
+    } catch (error) {
+      // ELOOP: a link in its place.
+      if (["ENOENT", "ELOOP"].includes(String(codeOf(error)))) last.delete(name);
+      else console.warn(`[bluetooth] ${folder}/${name} cannot be read:`, String(error));
+    }
+    return last.get(name) ?? [];
+  };
   const write = (addresses: readonly string[]) => {
     const next = join(folder, `.${own}.${String(process.pid)}`);
     rmSync(next, { force: true });
@@ -78,31 +99,34 @@ export function openKeyboardList(
       flag: "wx",
     });
     renameSync(next, join(folder, own));
+    last.set(own, addresses);
+    wasAsked = true;
   };
   return {
     addresses() {
       let names: string[];
       try {
         names = readdirSync(folder).filter((name) => /^\d+$/.test(name));
-      } catch {
-        return null;
+        if (names.length) wasAsked = true;
+        if (!wasAsked) return null;
+        for (const name of last.keys()) if (!names.includes(name)) last.delete(name);
+      } catch (error) {
+        console.warn("[bluetooth] the lists of keyboards cannot be read:", String(error));
+        return [...new Set([...last.values()].flat())].sort();
       }
-      const lists = names.flatMap((name) => {
-        const list = readOwn(folder, name);
-        return list ? [list] : [];
-      });
-      return lists.length ? [...new Set(lists.flat())].sort() : null;
+      const mine = everybodys ? names : names.filter((name) => name === own || name === "0");
+      return [...new Set(mine.flatMap(readOne))].sort();
     },
     add(addresses) {
-      const has = readOwn(folder, own);
       const more = addresses.map((each) => each.toUpperCase()).filter((each) => ADDRESS.test(each));
-      const all = new Set([...(has ?? []), ...more]);
-      if (!has || all.size > has.length) write([...all]);
+      // Written even when it has them all: a list of nothing is one too, and
+      // one that could not be read is whole again.
+      write([...new Set([...readOne(own), ...more])]);
     },
     remove(address) {
-      const has = readOwn(folder, own);
-      const left = has?.filter((each) => each !== address.toUpperCase());
-      if (has && left && left.length < has.length) write(left);
+      const has = readOne(own);
+      const left = has.filter((each) => each !== address.toUpperCase());
+      if (left.length < has.length) write(left);
     },
     follow(listener) {
       let timer: ReturnType<typeof setTimeout> | null = null;

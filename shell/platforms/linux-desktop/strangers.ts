@@ -67,6 +67,9 @@ export function createStrangers(options: {
   readonly list: KeyboardList;
   /** Whether a yes is the user's, and so kept. */
   readonly lasting: () => boolean;
+  /** The number was typed, so somebody is there. A wrong one, or a part of
+   *  one, is no sign of it: anything nearby could send digits all night. */
+  readonly proven?: () => void;
   readonly code?: () => string;
   readonly now?: () => number;
 }): Strangers {
@@ -116,6 +119,7 @@ export function createStrangers(options: {
       tries.delete(address);
       change(address, { typed: DIGITS, wrong: false });
       letIn(address);
+      options.proven?.();
       return;
     }
     const count = (tries.get(address) ?? 0) + 1;

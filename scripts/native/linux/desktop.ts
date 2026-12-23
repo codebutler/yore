@@ -331,6 +331,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       push(followPointerSettings(options.display));
     }
     let isLocked = () => true;
+    let somebodyIsHere = () => {};
     /** Before the devices are first heard. */
     const strangers =
       options.display &&
@@ -338,6 +339,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         letIn: options.display.letIn.bind(options.display),
         list: openKeyboardList(),
         lasting: () => !isLocked(),
+        proven: () => {
+          somebodyIsHere();
+        },
       });
     if (strangers) {
       push(() => {
@@ -1029,6 +1033,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             screen: watched,
             shown: () => surface.shown(),
           });
+          somebodyIsHere = () => {
+            watched.here();
+          };
           battery = () => services.isOnBattery();
           hasPowerKey = () => services.hasPowerKey();
           tellLogin = (locked) => {

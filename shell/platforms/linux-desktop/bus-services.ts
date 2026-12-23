@@ -287,7 +287,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       try {
         if (keyboards.addresses() === null) keyboards.add(pairedInputs(state));
       } catch (error) {
-        console.warn("[bluetooth] every paired device may type:", String(error));
+        console.warn("[bluetooth] the paired keyboards are not listed:", String(error));
       }
     };
     const began = bluetooth.subscribe(begin);

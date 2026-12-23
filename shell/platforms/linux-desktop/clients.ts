@@ -70,6 +70,10 @@ const KEPT_MS = 2000;
  *  they wait for. */
 const NEXT_WINDOW_MS = 5000;
 
+type PointerButton = Parameters<WaylandServer["button"]>[0];
+/** A mouse may have more, which no program is told of. */
+const isButton = (button: number): button is PointerButton => button >= 0 && button <= 4;
+
 /** A key as its event tells it. */
 export interface KeyStroke {
   readonly evdev: number;
@@ -451,15 +455,22 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly pointerId: number;
   } | null = null;
 
-  /** The press on a program's window that is not over: where, by which
-   *  pointer, and its button. */
+  /** The last press on a program's window while a button is down: where, and by
+   *  which pointer. */
   let held: {
     readonly id: number;
     readonly pointerId: number;
     readonly x: number;
     readonly y: number;
-    readonly button: number;
   } | null = null;
+  /** The buttons programs were told are down, and not yet that they are up. */
+  const down = new Set<PointerButton>();
+  /** Tells that all of them are up, but for the one `kept`. */
+  function letGo(kept?: PointerButton): void {
+    for (const button of down) if (button !== kept) server.button(button, true);
+    down.clear();
+    held = null;
+  }
 
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
@@ -592,20 +603,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           pointerId: sample.pointerId,
           x: sample.clientX,
           y: sample.clientY,
-          button,
         };
         capturing = { view, pointerId: sample.pointerId };
         turnedTo(windowOf(id));
         focus?.();
         view.capturePointer(sample.pointerId);
+        if (isButton(button)) {
+          down.add(button);
+          server.button(button, false);
+        }
       } else if (sample.phase === "up" || sample.phase === "cancel") {
-        view.releasePointer(sample.pointerId);
-        // It heard so when the press became a move of its window.
-        if (!held) return;
+        // One it heard of already, when the press became a move of its window, is
+        // not among them.
+        if (sample.phase === "cancel") letGo();
+        else if (isButton(button) && down.delete(button)) server.button(button, true);
+        if (down.size) return;
         held = null;
-      } else return;
-      if (button >= 0 && button <= 4)
-        server.button(button as 0 | 1 | 2 | 3 | 4, sample.phase !== "down");
+        view.releasePointer(sample.pointerId);
+      }
     });
     view.onWheel?.((dx, dy, x, y) => {
       if (disposed) return;
@@ -1505,6 +1520,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "drag-started":
         dragging ??= { files: event.files };
         droppedAt = null;
+        // `release` tells of the button that drags.
+        letGo(0);
         // It goes to whatever is under the pointer from here on.
         capturing?.view.releasePointer(capturing.pointerId);
         return;
@@ -1588,9 +1605,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (event.type === "move") {
           host.beginDrag(top.win, held.pointerId, held.x, held.y);
           // The pointer is the desktop's now, its release too.
-          if (held.button >= 0 && held.button <= 4)
-            server.button(held.button as 0 | 1 | 2 | 3 | 4, true);
-          held = null;
+          letGo();
           return;
         }
         grab = {
@@ -1627,6 +1642,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function destroy(id: number) {
     inhibitors.delete(id);
+    // Nothing more is heard of what was pressed on it.
+    if (held?.id === id) letGo();
     const layer = layers.get(id);
     if (layer) {
       removeLayer(layer);

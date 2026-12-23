@@ -1279,6 +1279,33 @@ test("a press a program turns into a move is the desktop's from then on", async 
   ]);
 });
 
+test("of two buttons that are down, a program hears that each is up", async () => {
+  const { calls, say, appear, make, pointers } = rig();
+  appear(1);
+  await make();
+  const pointer = (phase: "down" | "up" | "cancel", button: number) =>
+    pointers.get("wayland-1")?.({ phase, pointerId: 7, button, clientX: 20, clientY: 5 });
+  const said = () => calls.splice(0).filter((call) => call.startsWith("button"));
+  for (const other of [2, 3]) {
+    pointer("down", 0);
+    pointer("down", other);
+    pointer("up", other);
+    pointer("up", 0);
+    const name = `button ${String(other)}`;
+    expect(said()).toEqual(["button 0 down", `${name} down`, `${name} up`, "button 0 up"]);
+  }
+  // A move of the window takes both, and neither is told of twice.
+  pointer("down", 2);
+  pointer("down", 0);
+  say({ type: "move", id: 1 });
+  pointer("up", 0);
+  pointer("up", 2);
+  expect(said()).toEqual(["button 2 down", "button 0 down", "button 2 up", "button 0 up"]);
+  pointer("down", 0);
+  pointer("cancel", -1);
+  expect(said()).toEqual(["button 0 down", "button 0 up"]);
+});
+
 test("a program's window joins its group whenever it comes, and again when it comes back", async () => {
   const { calls, say, appear, make, clients } = rig();
   const place = {

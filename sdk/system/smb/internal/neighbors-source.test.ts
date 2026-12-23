@@ -6,7 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import type { FileEntry, WriteRecord } from "../../files.ts";
 import { buildNbstatResponse, encodeNetBiosName, NB_SUFFIX, SV_TYPE } from "./netbios.ts";
-import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
+import { ShareHost, shareSpecs, SmbStatusError, type ShareVfs } from "./shares.ts";
+import { NTSTATUS } from "./types.ts";
 import { STYPE, type SmbServerBackend } from "./smb2.ts";
 import { SmbConnectionMux } from "./server-dispatch.ts";
 import { readWhole, type SmbByteStream } from "./smb-client.ts";
@@ -16,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { portFs, serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
 import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
-import { ninePVfs } from "../../files/internal/ninep-vfs.ts";
+import { ninePVfs, type NinePFiles } from "../../files/internal/ninep-vfs.ts";
 import { createVfsInstance } from "../../files/internal/vfs-instance.ts";
 import {
   createNeighborsFs,
@@ -29,10 +30,12 @@ const dec = new TextDecoder();
 function makeGuestServer(): {
   dial: (port: number) => SmbByteStream;
   files: Map<string, FileEntry & { _bytes?: Uint8Array }>;
-  /** It keeps nothing more. */
+  /** It keeps nothing more, and says so when it is written to, as Windows does,
+   *  or when the file is closed. */
   full: boolean;
+  fullAtClose: boolean;
 } {
-  const guest = { full: false };
+  const guest = { full: false, fullAtClose: false };
   let nextId = 1;
   const byId = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
   const byPath = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
@@ -66,7 +69,7 @@ function makeGuestServer(): {
       return Promise.resolve(new Blob([r._bytes ? r._bytes.slice() : new Uint8Array(0)]));
     },
     async write(p, record: WriteRecord) {
-      if (guest.full && record.blob instanceof Blob && record.blob.size > 0)
+      if (guest.fullAtClose && record.blob instanceof Blob && record.blob.size > 0)
         throw new Error("ENOSPC");
       const bytes = new Uint8Array(
         await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
@@ -115,7 +118,7 @@ function makeGuestServer(): {
       const bytes = new Uint8Array(
         await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
       );
-      if (guest.full && bytes.length > 0) throw new Error("ENOSPC");
+      if (guest.fullAtClose && bytes.length > 0) throw new Error("ENOSPC");
       r._bytes = bytes;
       r.size = bytes.length;
       return r;
@@ -141,7 +144,10 @@ function makeGuestServer(): {
     findShare: (_s, name) => Promise.resolve(host.findShare(name)),
     open: (p) => host.open(p),
     read: (h, o, l) => host.read(h, o, l),
-    write: (h, o, d) => host.write(h, o, d),
+    write: (h, o, d) =>
+      guest.full
+        ? Promise.reject(new SmbStatusError(NTSTATUS.DISK_FULL, "full"))
+        : host.write(h, o, d),
     setEndOfFile: (h, s) => host.setEndOfFile(h, s),
     setMtime: (h, m) => host.setBasicInfo(h, m),
     setDeleteOnClose: (h, f) => host.setDeleteOnClose(h, f),
@@ -395,40 +401,148 @@ describe("Yore's files and a share, through the VFS", () => {
     }
   });
 
+  /** A Linux guest with this file system, and `mv` as it does it between two
+   *  disks. Linux tells it of no error in close(). */
+  function linux(vfs: NinePFiles) {
+    const notices: string[] = [];
+    const { port1, port2 } = new MessageChannel();
+    const stop = serveFsOverPort(
+      ninePVfs(vfs, (text) => notices.push(text)),
+      port1,
+    );
+    const fs = portFs(port2);
+    const only = { read: false, write: false, append: false, truncate: false };
+    return {
+      stop,
+      notices,
+      fs,
+      only,
+      async move(this: void, from: string, to: string, over = false) {
+        const read = await fs.open(from, { ...only, read: true });
+        const bytes = await read.read(0, 1000);
+        await read.close();
+        const write = over
+          ? await fs.open(to, { ...only, write: true, truncate: true })
+          : await fs.create(to);
+        try {
+          await write.write(0, bytes);
+        } finally {
+          await Promise.resolve(write.close()).catch(() => {});
+        }
+        await fs.remove(from, false);
+      },
+    };
+  }
+
   test("moved there by a Linux guest, a file is there before it is gone here", async () => {
     const { guest, vfs, share, there, end } = await world();
-    const { port1, port2 } = new MessageChannel();
-    const stop = serveFsOverPort(ninePVfs(vfs), port1);
-    const fs = portFs(port2);
-    // What `mv` does between two disks. Linux tells it of no error in close().
-    const move = async (from: string, to: string) => {
-      const read = await fs.open(from, {
-        read: true,
-        write: false,
-        append: false,
-        truncate: false,
-      });
-      const bytes = await read.read(0, 1000);
-      await read.close();
-      const write = await fs.create(to);
-      await write.write(0, bytes);
-      await Promise.resolve(write.close()).catch(() => {});
-      await fs.remove(from, false);
-    };
+    const { stop, move, notices } = linux(vfs);
+    const code = (work: Promise<unknown>) =>
+      work.then(
+        () => "",
+        (error: unknown) => (error as { code?: string }).code,
+      );
+    const here = async (name: string) => (await vfs.readBlob(`/Home/${name}`)).text();
     try {
-      await vfs.write("/Home/a", { type: "file", blob: new Blob(["precious"]) });
-      await vfs.write("/Home/b", { type: "file", blob: new Blob(["precious"]) });
+      for (const name of ["a", "b", "c"])
+        await vfs.write(`/Home/${name}`, { type: "file", blob: new Blob([`precious ${name}`]) });
       await move("/Home/a", `${share}/a`);
-      expect(there("a")).toBe("precious");
+      expect(there("a")).toBe("precious a");
       expect(await vfs.stat("/Home/a")).toBeNull();
-      // The share takes no more: the file stays here.
+      // The share takes no more: the write says so, and the file stays here.
       guest.full = true;
-      expect(await move("/Home/b", `${share}/b`).catch(() => "refused")).toBe("refused");
-      expect(await (await vfs.readBlob("/Home/b")).text()).toBe("precious");
-    } finally {
+      expect(await code(move("/Home/b", `${share}/b`))).toBe("ENOSPC");
+      expect(await here("b")).toBe("precious b");
+      // What it was to replace stays as it was, with nothing beside it.
+      expect(await code(move("/Home/b", `${share}/a`, true))).toBe("ENOSPC");
+      expect(there("a")).toBe("precious a");
+      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
       guest.full = false;
+      expect(notices).toEqual([]);
+      // A server that says so only at the close: the guest does not hear it, so
+      // the original is not removed, and the desktop tells why.
+      guest.fullAtClose = true;
+      expect(await code(move("/Home/c", `${share}/c`))).toBe("EIO");
+      expect(await here("c")).toBe("precious c");
+      expect(notices).toEqual([`/Home/c is not removed: ${share}/c could not be written`]);
+      expect(await code(move("/Home/b", `${share}/a`, true))).toBe("EIO");
+      expect(there("a")).toBe("precious a");
+      guest.fullAtClose = false;
+      await move("/Home/b", `${share}/a`, true);
+      expect(there("a")).toBe("precious b");
+    } finally {
       await stop();
-      expect(there("b")).toBe("precious"); // tried again as Linux ends
+      await end();
+    }
+  });
+
+  test("a Linux guest reads what it wrote there, and adds to it", async () => {
+    const { vfs, share, there, end } = await world();
+    const { stop, fs, only } = linux(vfs);
+    const text = (bytes: Uint8Array) => dec.decode(bytes);
+    try {
+      const file = await fs.create(`${share}/log`);
+      await file.write(0, enc.encode("one "));
+      await file.write(4, enc.encode("two "));
+      expect(text(await file.read(0, 100))).toBe("one two ");
+      await file.write(8, enc.encode("three"));
+      await file.close();
+      expect(there("log")).toBe("one two three");
+      const more = await fs.open(`${share}/log`, { ...only, write: true, append: true });
+      await more.write(0, enc.encode(" four"));
+      await more.close();
+      expect(there("log")).toBe("one two three four");
+      // In the middle.
+      const change = await fs.open(`${share}/log`, { ...only, read: true, write: true });
+      await change.write(4, enc.encode("TWO"));
+      await change.close();
+      expect(there("log")).toBe("one TWO three four");
+      // Emptied when it is opened to be written anew: when it is done with.
+      const again = await fs.open(`${share}/log`, { ...only, write: true, truncate: true });
+      expect(there("log")).toBe("one TWO three four");
+      await again.close();
+      expect(there("log")).toBe("");
+    } finally {
+      await stop();
+      await end();
+    }
+  });
+
+  test("a large file goes there and back in pieces, and takes another's place whole", async () => {
+    const { guest, vfs, share, end } = await world();
+    try {
+      const bytes = Uint8Array.from({ length: 2_500_000 }, (_, at) => (at * 7 + (at >> 9)) & 255);
+      const at = `/Home/Public/big.bin`;
+      const kept = () => guest.files.get(at)?._bytes;
+      await vfs.write("/Home/big.bin", {
+        type: "file",
+        blob: new Blob([bytes]),
+        size: bytes.length,
+      });
+      const made = await vfs.copy("/Home/big.bin", `${share}/big.bin`);
+      expect(made).toMatchObject({ path: `${share}/big.bin`, name: "big.bin", size: bytes.length });
+      expect(kept()).toEqual(bytes);
+      const other = bytes.slice().reverse();
+      await vfs.write("/Home/other.bin", {
+        type: "file",
+        blob: new Blob([other]),
+        size: other.length,
+      });
+      guest.full = true;
+      const refused = await vfs
+        .copy("/Home/other.bin", `${share}/big.bin`)
+        .catch((e: unknown) => e);
+      expect(refused).toMatchObject({ code: "ENOSPC" });
+      guest.full = false;
+      expect(kept()).toEqual(bytes);
+      await vfs.copy("/Home/other.bin", `${share}/big.bin`);
+      expect(kept()).toEqual(other);
+      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
+      await vfs.copy(`${share}/big.bin`, "/Home/back.bin");
+      expect(new Uint8Array(await (await vfs.readBlob("/Home/back.bin")).arrayBuffer())).toEqual(
+        other,
+      );
+    } finally {
       await end();
     }
   });

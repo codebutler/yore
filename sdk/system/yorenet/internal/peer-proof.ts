@@ -39,12 +39,19 @@ const CHALLENGE = /^[0-9a-f]{64}$/;
 /** `old`: it never spoke of proofs, so its Yore is from before them. */
 export type Standing = "waiting" | "proven" | "old" | "failed";
 
-/** What a computer that proved no key is called where it is listed. */
-export const UNPROVEN_LABELS = { old: "Needs a newer Yore", failed: "Unverified" } as const;
-/** Why nothing is asked of it. */
-export const UNPROVEN_REASONS = {
-  old: "It needs a newer Yore: this one cannot prove who it is.",
-  failed: "It could not prove who it is, so nothing is sent to it.",
+/** What is said of a computer that proved no key, and why it is not used. */
+export const UNPROVEN = {
+  old: {
+    label: "Needs a newer Yore",
+    reason:
+      "It runs a version of Yore that cannot prove who it is yet. Update it, or reload its page.",
+    toCaller: "that computer asks for a newer Yore on this one",
+  },
+  failed: {
+    label: "Unverified",
+    reason: "It did not prove who it is, so nothing is sent to it.",
+    toCaller: "that computer could not verify who this one is",
+  },
 } as const;
 
 /** The slice of a (YoreNet-instrumented) Trystero room this drives. */
@@ -70,6 +77,7 @@ export interface PeerProofOptions {
   readonly timeMs?: number;
   /** This desktop's identity signs, unless a test is somebody else. */
   readonly sign?: (key: string, text: string) => Promise<string>;
+  readonly verify?: (key: string, text: string, sig: string) => Promise<boolean>;
 }
 
 export interface PeerProof {
@@ -79,6 +87,8 @@ export interface PeerProof {
   /** The same for every peer at once, by peer id. */
   keys(): Map<string, string>;
   standing(peerId: string): Standing;
+  /** What is to be said of a peer when there is no more time to wait for it. */
+  verdict(peerId: string): "old" | "failed";
   /** Asks a computer again that has proven nothing, or another key than the one
    *  it goes by now. Not too often. */
   ask(peerId: string, key?: string): void;
@@ -150,6 +160,9 @@ export function proofText(proof: {
 export function installPeerProof(room: ProofRoom, options: PeerProofOptions): PeerProof {
   const { app, room: name } = options;
   const sign = options.sign ?? ((key: string, text: string) => signSystem(key, PROOF_TAG, [text]));
+  const verify =
+    options.verify ??
+    ((key: string, text: string, sig: string) => verifySystem(key, PROOF_TAG, [text], sig));
   const [send, receive] = room.makeAction(PROOF_ACTION);
   const peers = new Map<string, Peer>();
   const listeners = new Set<(peerId: string) => void>();
@@ -297,7 +310,7 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
             challenge,
             prints: { own: prints.theirs, theirs: prints.own },
           });
-        proven = !!text && (await verifySystem(key, PROOF_TAG, [text], sig));
+        proven = !!text && (await verify(key, text, sig));
       }
     } catch (error) {
       console.warn("[peer-proof] check failed", error);
@@ -356,6 +369,10 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
       const peer = peers.get(peerId);
       if (!peer) return "waiting";
       return peer.key && !current(peer) ? "failed" : peer.standing;
+    },
+    verdict(peerId) {
+      const peer = peers.get(peerId);
+      return !peer || peer.speaks || printsChanged(peer.connection) ? "failed" : "old";
     },
     ask(peerId, key) {
       const peer = meet(peerId);

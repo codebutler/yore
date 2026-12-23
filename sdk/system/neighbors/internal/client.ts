@@ -15,7 +15,7 @@
 // predates KIND_UNWATCH answers it EINVAL and keeps sending until we leave;
 // dropping those events here is what keeps that pairing correct.
 
-import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
+import { getActions, findByPeerId, findPeerByPubkey } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { YoreError } from "../../../std/errors.ts";
@@ -46,7 +46,12 @@ interface NfsResp {
 // reqId → { resolve, timer }
 const pending = new Map<
   unknown,
-  { resolve: (resp: NfsResp) => void; timer: ReturnType<typeof setTimeout> }
+  {
+    pubkey: string;
+    target: string | typeof SELF;
+    resolve: (resp: NfsResp) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
 >();
 // "${pubkey}|${path}" → { data, ts }
 const listCache = new Map<string, { data: unknown[]; ts: number }>();
@@ -65,11 +70,14 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
-  actions.recvResp((payload) => {
+  actions.recvResp((payload, peerId) => {
     if (!payload || typeof payload !== "object") return;
     const resp = payload as NfsResp;
     const entry = pending.get(resp.reqId);
     if (!entry) return; // late / unmatched
+    // Only from whom it was asked, who is still proven to be that computer.
+    if (peerId !== entry.target) return;
+    if (peerId !== SELF && findByPeerId(peerId)?.pubkey !== entry.pubkey) return;
     clearTimeout(entry.timer);
     pending.delete(resp.reqId);
     entry.resolve(resp);
@@ -126,7 +134,7 @@ function sendAndWait(
       pending.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
-    pending.set(reqId, { resolve, timer });
+    pending.set(reqId, { pubkey, target, resolve, timer });
     try {
       // Fabric's wrappedSend catches native send rejection; the response owns settlement.
       // oxlint-disable-next-line typescript/no-floating-promises
@@ -280,7 +288,7 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
   const sender =
     peerId === SELF
       ? identity && { pubkey: identity.pubkey, hostname: identity.hostname }
-      : getRoster().find((entry) => entry.peerId === peerId);
+      : findByPeerId(peerId);
   if (!sender) return;
   // Only what is open here: a share that is not mounted (or a peer we are
   // not connected to) is not ours to hear about, whatever the peer sends.

@@ -74,6 +74,13 @@ export function safeComputerName(announced: string, pubkey: string): string {
   return name;
 }
 
+/** What a computer is shown as that has not proven the key it announces: always
+ *  with the start of that key, and it takes the name from nobody. */
+export function unprovenName(announced: string, pubkey: string): string {
+  const first = safeComputerName(announced, pubkey);
+  return withKey(nameInLabel(first, pubkey) ?? first, pubkey);
+}
+
 /** Whether `asked` names the computer shown as `label`: as shown, or as it calls
  *  itself (`my.mac` for `my-mac`, in an older link). */
 export function isNamed(label: string, asked: string): boolean {

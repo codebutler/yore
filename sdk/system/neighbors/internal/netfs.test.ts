@@ -20,7 +20,11 @@ let listResult: (remote: string) => unknown[] = () => [];
 let readResult: () => unknown = () => null;
 let shareListListener: ((pubkey: string) => void) | null = null;
 
-await mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
+const unproven: { hostname: string; pubkey: string; standing: "old" | "failed" }[] = [];
+await mock.module("./lobby.ts", () => ({
+  getRoster: () => roster,
+  getUnproven: () => unproven,
+}));
 await mock.module("../identity.ts", () => ({
   getIdentitySync: () => identity,
   getSharingEnabledSync: () => sharing,

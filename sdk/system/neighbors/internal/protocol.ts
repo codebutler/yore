@@ -30,7 +30,8 @@ export const KIND_READ = "read";
 export const KIND_BYTES = "bytes";
 /** A new file whole, in one request: `{ type, body, creator? }`, `body` its
  *  words or a picture's data URL, at most MAX_BYTES long. The answer is `{ path,
- *  size }`, the size what the host reads there (an older one does not say). */
+ *  size }`, the size what the host reads there (an older one does not say).
+ *  Errors: ETOOBIG, EEXIST, ENAMETOOLONG, ENOSPC. */
 export const KIND_WRITE = "write";
 /** A new file in pieces, for one that KIND_WRITE cannot carry. Every request
  *  has `{ id, at, bytes }`: an id of the sender's making (hex), how many bytes
@@ -46,7 +47,10 @@ export const KIND_WRITE = "write";
  *  at the end, and removes it when no piece comes for a minute, the sender
  *  leaves, or an error is answered: ESTALE (no such file is on its way, or the
  *  piece is not the next), EBUSY (too many are), EEXIST, EFBIG (over
- *  MAX_FILE_BYTES, or over the size it said), EIO (not all of it came), ENOSPC.
+ *  MAX_FILE_BYTES, over the size it said, or over MAX_BYTES from somebody the
+ *  host does not know), EACCES (it does not know them any more), ENAMETOOLONG,
+ *  EIO (not all of it came), ENOSPC (also: what all who are not known may store
+ *  there together is used up).
  *  Added within protocol version 2: a host that predates it answers EINVAL. */
 export const KIND_PUT = "put";
 /** Stop pushing change events for a folder and everything below it ("/":
@@ -81,6 +85,8 @@ export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 export const MAX_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 256 * 1024;
+/** The longest name, type or creator of a file that a peer may give. */
+export const MAX_LABEL = 255;
 /** The longest file sent or read in pieces. */
 export const MAX_FILE_BYTES = MAX_FAR_BYTES;
 export const REQ_TIMEOUT_MS = 8000;

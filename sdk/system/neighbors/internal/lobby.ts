@@ -95,6 +95,12 @@ export function findByPeerId(peerId: string) {
   return roster.get(peerId) ?? null;
 }
 
+/** The key that the other end of `peerId`'s connection has proven to hold. No
+ *  connection here proves one yet: a hello says a key, and that is less. */
+export function provenKey(_peerId: string): string | null {
+  return null;
+}
+
 export function findPeerByPubkey(pubkey: string) {
   return byPubkey.get(pubkey) || null;
 }

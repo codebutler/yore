@@ -17,6 +17,7 @@ await mock.module("./lobby.ts", () => ({
     sendReq: (request: Asked) => void asked.push(request),
   }),
   findPeerByPubkey: () => "peer",
+  provenKey: () => null,
   findByPeerId: () => ({ peerId: "peer", pubkey: PEER, hostname: "PEER" }),
   getRoster: () => [{ peerId: "peer", pubkey: PEER, hostname: "PEER" }],
 }));

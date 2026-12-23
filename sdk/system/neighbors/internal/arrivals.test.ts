@@ -46,11 +46,14 @@ beforeEach(async () => {
   arrivals = new Arrivals(
     files,
     () => KEPT,
+    nobody,
     () => clock,
   );
 });
 
-const may = () => Promise.resolve();
+const may = () => Promise.resolve(true);
+/** Nobody here is a stranger. */
+const nobody = { take: () => Promise.reject(new Error("a stranger")) };
 const idOf = (n: number) => n.toString(16).padStart(16, "0");
 const bytesOf = (length: number) => Uint8Array.from({ length }, (_, at) => (at * 7) % 256);
 const code = (work: Promise<unknown>) =>
@@ -220,7 +223,7 @@ describe("a crash", () => {
       expect(await vfs.stat(target)).toBeNull();
     }
     await vfs.write(`${shared}/b`, { type: "file", body: "another" });
-    await new Arrivals({ ...vfs }, () => KEPT).restore();
+    await new Arrivals({ ...vfs }, () => KEPT, nobody).restore();
     expect(await vfs.readText(`${shared}/a`)).toBe("mine a");
     expect(await vfs.readText(`${shared}/b`)).toBe("another");
     expect(await vfs.readText(`${shared}/b 2`)).toBe("mine b");
@@ -234,7 +237,7 @@ describe("a crash", () => {
     const other = sender("b", { n: 2 });
     await other.begin({ size: 3 });
     await vfs.write(other.target, { type: "file", body: "mine" });
-    await new Arrivals({ ...vfs }, () => KEPT).restore();
+    await new Arrivals({ ...vfs }, () => KEPT, nobody).restore();
     expect(await vfs.stat(one.target)).toBeNull();
     expect(await vfs.readText(other.target)).toBe("mine");
     expect(await left()).toEqual([]);

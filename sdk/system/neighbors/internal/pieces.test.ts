@@ -46,20 +46,31 @@ const roster = [
   { hostname: "Bob", pubkey: BOB, peerId: "p-bob" },
   { hostname: "Me", pubkey: ME, peerId: "p-me" },
 ];
+/** Who has proven a key on its connection; the host knows itself by "c…". */
+let proven: string | null = ME;
+/** The host's Buddy List. */
+const buddies = new Map<string, { blocked: boolean }>([[ME, { blocked: false }]]);
+await mock.module("../../database.ts", () => ({
+  programDatabase: () => ({
+    get: (_: string, key: string) => Promise.resolve(buddies.get(key) ?? null),
+  }),
+}));
 const leaving = new Set<(peer: string) => void>();
 await mock.module("./lobby.ts", () => ({
   getActions: () => actions,
   getRoster: () => roster,
   findPeerByPubkey: () => "p-bob",
+  provenKey: (peer: string) => (peer === "p-me" ? proven : null),
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);
     return () => leaving.delete(fn);
   },
 }));
 let shared = ["/Shared"];
+const enabled = property("test.pieces.enabled", true);
 await mock.module("../identity.ts", () => ({
   sharedPathsProp: property("test.pieces.shared", shared),
-  sharingEnabledProp: property("test.pieces.enabled", true),
+  sharingEnabledProp: enabled,
   getIdentitySync: () => ({ pubkey: "c".repeat(64), hostname: "Somebody" }),
   getSharedPaths: () => Promise.resolve(shared),
   getSharedPathsSync: () => shared,
@@ -121,6 +132,7 @@ beforeEach(() => {
   onRequest = null;
   room = Infinity;
   shared = ["/Shared"];
+  proven = ME;
 });
 
 const AT = "/Neighbors/Bob/Shared";
@@ -233,6 +245,81 @@ describe("to a neighbor", () => {
     await file.close();
     expect(await content(theirs, "/Home/Shared/linux")).toEqual(LONG);
   });
+});
+
+describe("to a neighbor who does not know this computer", () => {
+  const MB = 1024 * 1024;
+  const names = async () =>
+    (await theirs.list("/Home/Shared"))
+      .map((entry) => entry.name ?? "")
+      .filter((n) => /^s\d/.test(n));
+
+  test("no file over 1 MB, said or not, by a proof and not by a name", async () => {
+    await mine.write("/Home/s.bin", pdf(bytesOf(MB + 1)));
+    await mine.write("/Home/s1.bin", pdf(bytesOf(MB)));
+    // It says who it is, as in the roster, and has not proven it.
+    proven = null;
+    const why = await mine.copy("/Home/s.bin", `${AT}/s.bin`).catch(String);
+    expect(why).toContain("only from people it knows");
+    expect(await code(mine.copy("/Home/s.bin", `${AT}/s.bin`))).toBe("EFBIG");
+    const grows = await mine.openWrite(`${AT}/s.bin`, { deferPersistence: true });
+    await grows.write(bytesOf(MB));
+    expect(await code(grows.write(bytesOf(1)))).toBe("EFBIG");
+    await grows.close().catch(() => {});
+    expect(await theirs.stat("/Home/Shared/s.bin")).toBeNull();
+    await mine.copy("/Home/s1.bin", `${AT}/s1.bin`);
+    expect((await theirs.stat("/Home/Shared/s1.bin"))?.size).toBe(MB);
+    // On the Buddy List and blocked, or on no list.
+    proven = ME;
+    buddies.set(ME, { blocked: true });
+    expect(await code(mine.copy("/Home/s.bin", `${AT}/s.bin`))).toBe("EFBIG");
+    buddies.delete(ME);
+    expect(await code(mine.copy("/Home/s.bin", `${AT}/s.bin`))).toBe("EFBIG");
+    // Another computer of the owner's.
+    proven = "c".repeat(64);
+    await mine.copy("/Home/s.bin", `${AT}/s.bin`);
+    expect((await theirs.stat("/Home/Shared/s.bin"))?.size).toBe(MB + 1);
+    buddies.set(ME, { blocked: false });
+  });
+
+  test("a file begun by somebody known ends when they are not any more", async () => {
+    const file = await mine.openWrite(`${AT}/was-known.bin`, { deferPersistence: true });
+    await file.write(bytesOf(10));
+    buddies.set(ME, { blocked: true });
+    expect(await code(file.write(bytesOf(10)))).toBe("EACCES");
+    await file.close().catch(() => {});
+    buddies.set(ME, { blocked: false });
+    expect(await theirs.stat("/Home/Shared/was-known.bin")).toBeNull();
+  });
+
+  test("100 MB in all, whoever they say they are, until files go or sharing starts anew", async () => {
+    enabled.set(false);
+    enabled.set(true);
+    await mine.write("/Home/one.bin", pdf(bytesOf(MB)));
+    proven = null;
+    const send = (n: number) => mine.copy("/Home/one.bin", `${AT}/s${String(n)}.bin`);
+    let sent = 100;
+    while (sent < 200) await send(sent++);
+    const me = roster[1];
+    if (!me) throw new Error("nobody");
+    for (const key of [ME, "d".repeat(64)]) {
+      me.pubkey = key;
+      expect(await code(send(300))).toBe("ENOSPC");
+      const small = mine.write(`${AT}/s300.txt`, { type: "note", body: "small" });
+      expect(await code(small)).toBe("ENOSPC");
+      const empty = mine.write(`${AT}/s300`, { type: "file", blob: new Blob([]), size: 0 });
+      expect(await code(empty)).toBe("ENOSPC");
+    }
+    me.pubkey = ME;
+    expect(await names()).not.toContain("s300.bin");
+    // Somebody who is known is not held up by them.
+    proven = ME;
+    await mine.write(`${AT}/friend.txt`, { type: "note", body: "small" });
+    proven = null;
+    enabled.set(false);
+    enabled.set(true);
+    await send(300);
+  }, 60_000);
 });
 
 describe("from a neighbor", () => {

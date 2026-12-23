@@ -12,7 +12,8 @@
 import { YoreError } from "../../../std/errors.ts";
 import { base64ToBytes } from "../../../std/internal/base64.ts";
 import type { FileEntry, FileWriter } from "../../files.ts";
-import { MAX_FILE_BYTES, MAX_PART_BYTES } from "./protocol.ts";
+import { MAX_BYTES, MAX_FILE_BYTES, MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
+import type { Share, StrangerRoom } from "./strangers.ts";
 
 /** What may be on its way at once, of one neighbor and of all. */
 const OF_ONE = 4;
@@ -89,6 +90,10 @@ interface Claim {
   readonly target: string;
   /** What it said it is long; null for one that grows. */
   readonly size: number | null;
+  /** How long it may be. */
+  limit: number;
+  /** Its share of the room for people who are not known; null: it has none. */
+  share: Share | null;
   /** How long it may get in the room that is set aside for it. */
   room: number;
   /** How much of it has come, and of that is stored. */
@@ -133,6 +138,7 @@ function isTaken(error: unknown): boolean {
 export class Arrivals {
   readonly #files: ArrivalFiles;
   readonly #folder: () => string;
+  readonly #strangers: Pick<StrangerRoom, "take">;
   readonly #now: () => number;
   /** Every file on its way, by neighbor and id, from its first request on. */
   readonly #claims = new Map<string, Claim>();
@@ -141,30 +147,38 @@ export class Arrivals {
   readonly #made = new Map<string, { who: string; empty: Placeholder; until: number }>();
   #ready: Promise<void> | null = null;
 
-  constructor(files: ArrivalFiles, folder: () => string, now = () => performance.now()) {
+  constructor(
+    files: ArrivalFiles,
+    folder: () => string,
+    strangers: Pick<StrangerRoom, "take">,
+    now = () => performance.now(),
+  ) {
     this.#files = files;
     this.#folder = folder;
+    this.#strangers = strangers;
     this.#now = now;
   }
 
-  /** Makes the empty file that `who` asked for; it may fill it later. */
-  async makeEmpty(who: string, target: string, file: Omit<NewFile, "body">): Promise<void> {
+  /** Makes the empty file that `who` asked for, and returns its id; it may fill
+   *  it later. */
+  async makeEmpty(who: string, target: string, file: Omit<NewFile, "body">): Promise<string> {
     if (this.#isTaken(target)) throw fault("EEXIST");
     const empty = await this.#place(target, { ...file, body: "", size: 0 });
     const now = this.#now();
     for (const [path, { until }] of this.#made)
       if (until <= now || this.#made.size >= MAX_EMPTY) this.#made.delete(path);
     this.#made.set(target, { who, empty, until: now + EMPTY_MS });
+    return empty.id;
   }
 
   /** Takes one request about the file for `target`. `may` throws unless the
-   *  neighbor may still write there. */
+   *  neighbor may still write there, and says whether it is one that is known. */
   async take(
     who: string,
     peer: string,
     target: string,
     payload: unknown,
-    may: () => Promise<void>,
+    may: () => Promise<boolean>,
   ): Promise<{ at: number } | { size: number }> {
     const piece = (payload && typeof payload === "object" ? payload : {}) as Piece;
     const { id, at, bytes } = piece;
@@ -186,7 +200,10 @@ export class Arrivals {
       try {
         await this.#begin(key, claim, piece, may);
       } finally {
-        if (!this.#arriving.has(key)) this.#claims.delete(key);
+        if (!this.#arriving.has(key)) {
+          this.#claims.delete(key);
+          claim.share?.free();
+        }
       }
       return { at: 0 };
     }
@@ -245,6 +262,8 @@ export class Arrivals {
       peer,
       target,
       size: known,
+      limit: MAX_FILE_BYTES,
+      share: null,
       room: known ?? STEP,
       got: 0,
       stored: 0,
@@ -267,10 +286,20 @@ export class Arrivals {
       throw fault("ENOSPC");
   }
 
-  async #begin(key: string, claim: Claim, piece: Piece, may: () => Promise<void>): Promise<void> {
+  async #begin(
+    key: string,
+    claim: Claim,
+    piece: Piece,
+    may: () => Promise<boolean>,
+  ): Promise<void> {
     const { who, target } = claim;
     const { type, mime, creator } = piece;
-    await may();
+    if (!(await may())) {
+      claim.limit = MAX_BYTES;
+      claim.room = claim.size ?? MAX_BYTES;
+      if (claim.room > claim.limit) throw fault("EFBIG");
+      claim.share = await this.#strangers.take(claim.room);
+    }
     await this.restore();
     // A small file is not worth asking for; writing it fails soon enough.
     if (claim.size === null || this.#announced() > STEP) await this.#checkRoom();
@@ -284,7 +313,7 @@ export class Arrivals {
     const kept = `${this.#folder()}/${crypto.randomUUID()}`;
     const writer = await this.#files.openWrite(`${kept}.part`, {
       mime:
-        typeof mime === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(mime)
+        typeof mime === "string" && mime.length <= MAX_LABEL && /^[\w.+-]+\/[\w.+-]+$/.test(mime)
           ? mime
           : "application/octet-stream",
       deferPersistence: true,
@@ -297,8 +326,8 @@ export class Arrivals {
       const arrival: Arrival = {
         claim,
         kept,
-        type: isText || isBytes ? type : "file",
-        ...(typeof creator === "string" ? { creator } : {}),
+        type: (isText && type.length <= MAX_LABEL) || isBytes ? type : "file",
+        ...(typeof creator === "string" && creator.length <= MAX_LABEL ? { creator } : {}),
         placeholder,
         writer,
         timer: undefined,
@@ -324,21 +353,22 @@ export class Arrivals {
     key: string,
     arrival: Arrival,
     { piece, at, bytes }: { piece: Piece; at: number; bytes: string },
-    may: () => Promise<void>,
+    may: () => Promise<boolean>,
   ): Promise<{ at: number } | { size: number }> {
     const { claim, writer } = arrival;
     if (claim.gone) throw fault("ESTALE");
     clearTimeout(arrival.timer);
     try {
       if (piece.drop) throw fault("ECANCELED");
-      await may();
+      // Known when it began, and not any more.
+      if (!(await may()) && !claim.share) throw fault("EACCES");
       if (at !== writer.size) throw fault("ESTALE");
       const part = base64ToBytes(bytes);
       if (part.length > MAX_PART_BYTES) throw fault("EINVAL");
       const long = at + part.length;
-      if (long > (claim.size ?? MAX_FILE_BYTES)) throw fault("EFBIG");
+      if (long > (claim.size ?? claim.limit)) throw fault("EFBIG");
       if (long > claim.room) {
-        claim.room = Math.min(MAX_FILE_BYTES, claim.room + STEP);
+        claim.room = Math.min(claim.limit, claim.room + STEP);
         await this.#checkRoom();
       }
       if (part.length) await writer.write(part);
@@ -363,7 +393,7 @@ export class Arrivals {
   async #finish(
     key: string,
     arrival: Arrival,
-    may: () => Promise<void>,
+    may: () => Promise<boolean>,
   ): Promise<{ size: number }> {
     const { claim, kept, type, creator, writer, placeholder } = arrival;
     const { target, got: size } = claim;
@@ -384,6 +414,7 @@ export class Arrivals {
     const id = (await files.stat(whole))?.id;
     if (!parentId || !id) throw fault("ENOENT");
     await may();
+    await claim.share?.kept(id, size);
     await this.#takeAway(kept, target, placeholder);
     try {
       // Never over a file that came to be there meanwhile.
@@ -491,6 +522,7 @@ export class Arrivals {
     clearTimeout(arrival.timer);
     this.#arriving.delete(key);
     this.#claims.delete(key);
+    arrival.claim.share?.free();
   }
 
   async #drop(key: string, arrival: Arrival): Promise<void> {

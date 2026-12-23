@@ -7,6 +7,8 @@
 // • Writes are accepted only one segment deep inside a shared folder
 //   (no subfolders, no overwrite), sanitized basename: ≤ MAX_BYTES in one
 //   request, or ≤ MAX_FILE_BYTES in pieces (arrivals.ts).
+// • Somebody who is not known (strangers.ts) sends no file over MAX_BYTES, and
+//   all of them together store no more than STRANGERS_BYTES.
 //
 // All paths in the wire protocol are remote-relative — the host's home
 // folder (`folder("home")`) is the peer-visible root. So `/Shared` over the
@@ -40,6 +42,7 @@ import {
   KIND_THUMBNAIL,
   KIND_UNWATCH,
   MAX_BYTES,
+  MAX_LABEL,
   MAX_PART_BYTES,
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
@@ -61,6 +64,7 @@ import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
 import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
 import { RequestLines } from "./request-lines.ts";
 import { Arrivals } from "./arrivals.ts";
+import { isKnown, StrangerRoom, type Share } from "./strangers.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
@@ -111,6 +115,18 @@ interface SanitizedEntry {
 let started = false;
 const thumbnails = new ThumbnailHost();
 const reads = new RequestLines();
+const strangers = new StrangerRoom({
+  has: async (id) => (await fileOperation("statById")(id)) !== null,
+  read: async () => {
+    const path = strangersList();
+    return (await vfsStat(path)) ? (await readBlob(path)).text() : null;
+  },
+  async save(list) {
+    await arrivals.restore(); // makes the folder
+    await vfsWrite(strangersList(), { type: "file", body: list, versioning: false });
+  },
+});
+const strangersList = () => `${appDataFolder("neighbors")}/strangers.json`;
 const arrivals = new Arrivals(
   {
     stat: vfsStat,
@@ -125,6 +141,7 @@ const arrivals = new Arrivals(
     storageQuotaShortfall,
   },
   () => `${appDataFolder("neighbors")}/Arriving`,
+  strangers,
 );
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
@@ -160,6 +177,7 @@ export function start() {
     clearPushState();
     reads.clear();
     arrivals.clear();
+    void strangers.reset();
   });
   unsubShared = sharedPathsProp.on(() => {
     watches.clear();
@@ -231,7 +249,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       thumbnails.ask({
         peer: peerKey(peerId),
         who,
-        known: isKnown(who),
+        known: hasCard(who),
         payload: payload.payload,
         file: () => readableFile(remotePath),
         respond,
@@ -265,11 +283,11 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
         return;
       }
       case KIND_WRITE: {
-        respond(await doWrite(who, remotePath, payload.payload, shared));
+        respond(await doWrite(who, peerId, remotePath, payload.payload, shared));
         return;
       }
       case KIND_PUT: {
-        respond(await doPut(who, peerKey(peerId), remotePath, payload.payload));
+        respond(await doPut(who, peerId, remotePath, payload.payload));
         return;
       }
       case KIND_UNWATCH: {
@@ -290,7 +308,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
 }
 
 /** Whether this user keeps a card on them (or they are this computer). */
-function isKnown(who: string): boolean {
+function hasCard(who: string): boolean {
   // Read once; until it is here, nobody is.
   loadContacts().catch((error: unknown) => {
     console.warn("[net-fs/host] no address book:", error);
@@ -562,6 +580,7 @@ function refusedThere(remotePath: string, shared: SharedPaths): string | null {
   const rel = remotePath.slice(parent.length + 1);
   if (!rel || rel.includes("/")) return "EROFS";
   if (rel === ".." || rel === ".") return "EINVAL";
+  if (rel.length > MAX_LABEL) return "ENAMETOOLONG";
   // Defense in depth: confirm the VFS agrees this is writable.
   return isWritablePath(toLocal(remotePath)) ? null : "EROFS";
 }
@@ -576,19 +595,22 @@ function failed(what: string, error: unknown): HostResp {
 /** A piece of a file that comes in several. */
 async function doPut(
   who: string,
-  peer: string,
+  peerId: string | typeof SELF,
   remotePath: string,
   piece: unknown,
 ): Promise<HostResp> {
-  // Asked again for every piece: what is shared can change in between.
+  // Asked again for every piece: what is shared can change in between, and who
+  // is known.
   const may = async () => {
     const refused = (await getSharingEnabled())
       ? refusedThere(remotePath, await getSharedPaths())
       : "EOFFLINE";
     if (refused) throw new YoreError(refused, refused);
+    return isKnown(peerId);
   };
   try {
-    return { ok: true, data: await arrivals.take(who, peer, toLocal(remotePath), piece, may) };
+    const target = toLocal(remotePath);
+    return { ok: true, data: await arrivals.take(who, peerKey(peerId), target, piece, may) };
   } catch (error) {
     return failed("put", error);
   }
@@ -596,6 +618,7 @@ async function doPut(
 
 async function doWrite(
   who: string,
+  peerId: string | typeof SELF,
   remotePath: string,
   recordPayload: unknown,
   shared: SharedPaths,
@@ -623,18 +646,28 @@ async function doWrite(
 
   // A peer's body is inline text; anything else is not a note it can send.
   if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
+  for (const label of [rp.type, rp.creator])
+    if (typeof label === "string" && label.length > MAX_LABEL)
+      return { ok: false, error: "EINVAL" };
   const says = {
     type: typeof rp.type === "string" ? rp.type : "page",
     ...(typeof rp.creator === "string" ? { creator: rp.creator } : {}),
   };
 
+  let share: Share | null = null;
   try {
+    const bytes = new TextEncoder().encode(body ?? "").length;
+    if (!(await isKnown(peerId))) share = await strangers.take(bytes);
     // An empty one may be filled in pieces: a program often makes a file first.
-    if (!body) await arrivals.makeEmpty(who, localPath, says);
-    else await vfsWrite(localPath, { ...says, body });
+    const id = body
+      ? (await vfsWrite(localPath, { ...says, body })).id
+      : await arrivals.makeEmpty(who, localPath, says);
+    if (id) await share?.kept(id, bytes);
     const { size } = await readBlob(localPath);
     return { ok: true, data: { path: remotePath, size } };
   } catch (error) {
     return failed("write", error);
+  } finally {
+    share?.free();
   }
 }

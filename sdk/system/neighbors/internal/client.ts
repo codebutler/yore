@@ -28,6 +28,8 @@ import {
   KIND_BYTES,
   KIND_WRITE,
   KIND_PUT,
+  MAX_BYTES,
+  MAX_FILE_BYTES,
   MAX_PART_BYTES,
   PUT_TIMEOUT_MS,
   KIND_UNWATCH,
@@ -295,7 +297,7 @@ export async function write(pubkey: string, remotePath: string, record: Record<s
     path: remotePath,
     payload: record,
   });
-  if (!resp.ok) throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
+  if (!resp.ok) throw new YoreError(whyNot(remotePath, resp.error, 0), resp.error || "EIO");
   invalidateNew(pubkey, remotePath);
   return resp.data;
 }
@@ -331,6 +333,15 @@ export interface Put {
 /** A peer forgets a file when nothing comes for a minute. */
 const PUT_ALIVE_MS = 20_000;
 
+/** Why a peer did not take a file so long. */
+function whyNot(path: string, code: string | undefined, long: number): string {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  if (code === "EFBIG" && long <= MAX_FILE_BYTES)
+    return `“${name}” was not sent: that computer takes files of over ${String(MAX_BYTES / 1024 ** 2)} MB only from people it knows`;
+  if (code === "ENOSPC") return `“${name}” was not sent: that computer has no more room for it`;
+  return `Unable to write ${path}`;
+}
+
 /** Begins a new file at a peer, to be sent in pieces. Null when the peer takes
  *  files only whole (`write`). */
 export async function openPut(
@@ -355,13 +366,13 @@ export async function openPut(
     clearTimeout(alive);
     alive = undefined;
   };
-  const held = (resp: NfsResp) => {
+  const held = (resp: NfsResp, long = size ?? 0) => {
     if (resp.ok) return (resp.data ?? {}) as { at?: unknown; size?: unknown };
     over = true;
     busy();
     // Also when it was only the answer that got lost: the peer lets go of it.
     if (resp.error === "ETIMEDOUT") void ask({ at: 0, bytes: "", drop: true });
-    throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
+    throw new YoreError(whyNot(remotePath, resp.error, long), resp.error || "EIO");
   };
   const wait = (at: number) => {
     busy();
@@ -382,7 +393,10 @@ export async function openPut(
       busy();
       for (let sent = 0; sent < bytes.length; ) {
         const part = bytes.subarray(sent, sent + MAX_PART_BYTES);
-        const answer = held(await ask({ at: at + sent, bytes: bytesToBase64(part) }));
+        const answer = held(
+          await ask({ at: at + sent, bytes: bytesToBase64(part) }),
+          at + sent + part.length,
+        );
         sent += part.length;
         if (answer.at !== at + sent)
           throw new YoreError(`${remotePath} did not arrive whole`, "EIO");
@@ -391,7 +405,7 @@ export async function openPut(
     },
     async end(total) {
       busy();
-      const answer = held(await ask({ at: total, bytes: "", end: true, size: total }));
+      const answer = held(await ask({ at: total, bytes: "", end: true, size: total }), total);
       over = true;
       invalidateNew(pubkey, remotePath);
       if (typeof answer.size !== "number")

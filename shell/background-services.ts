@@ -4,6 +4,7 @@ import type { DesktopBackgroundServices } from "./background-service-lifetime.ts
 
 export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   ["net-fs", () => import("../sdk/system/neighbors/internal/bootstrap.ts")],
+  ["neighbor-thumbnails", () => import("../sdk/system/neighbors/internal/thumbnail-maker.ts")],
   ["neighbors-ui", () => import("./neighbors/ui.ts")],
   [
     "net-web",

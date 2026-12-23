@@ -194,7 +194,8 @@ async function servePage(
   let text = "";
   if (typeof entry.body === "string") {
     text = entry.body;
-  } else if (entry.file) {
+  } else {
+    // Its text is elsewhere: in a file of its own, or on a neighbor's computer.
     try {
       const blob = await readBlob(entry.path || opts.path);
       text = await blob.text();

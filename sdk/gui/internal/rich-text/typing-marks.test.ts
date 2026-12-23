@@ -58,7 +58,7 @@ test("caret underline removal preserves inline CSS strike-through and link attri
   owner.input({ type: "typing-mark", mark: "underline", enabled: false });
   const result = owner.input({ type: "insert-text", text: "X" });
   expect(result.document.current.html).toContain(
-    'text-decoration-line: line-through !important">X</a>',
+    'text-decoration-line:line-through!important">X</a>',
   );
   expect(result.document.current.html.match(/href=/g)).toHaveLength(3);
   expect(result.document.current.html).not.toContain("<span");

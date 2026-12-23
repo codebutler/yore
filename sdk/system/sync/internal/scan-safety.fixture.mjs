@@ -162,7 +162,7 @@ if (mode === "missing-root") {
   assert.equal(lists, 0, "a missing root must not be listed");
   assert.equal(share.synced["same.txt"].deleted, undefined);
   assert.ok(
-    warnings.some((line) => line.includes("share root unavailable") && line.includes(root)),
+    warnings.some((line) => line.includes("stopped: gone") && line.includes(root)),
     "a missing share root must emit a visible warning",
   );
 } else if (mode === "unlistable-subfolder") {

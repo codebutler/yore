@@ -41,6 +41,16 @@ test("bytes written are the bytes read", async () => {
   expect(await ops().read(path)).toEqual(data);
 });
 
+test("part of a file is that part, and ends where the file does", async () => {
+  const path = join(root, "a.txt");
+  await ops().write(path, bytes("0123456789"));
+  const part = async (offset: number, length: number) =>
+    new TextDecoder().decode(await ops().readAt(path, offset, length));
+  expect(await part(2, 3)).toBe("234");
+  expect(await part(8, 100)).toBe("89");
+  expect(await part(10, 5)).toBe("");
+});
+
 test("writing over a file leaves no temporary file beside it", async () => {
   const path = join(root, "a.txt");
   await ops().write(path, bytes("one"));

@@ -604,8 +604,8 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source` (Wren) — `source as String or Null`. Shows the page at an address (null: nothing).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
-- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
 - `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
@@ -615,15 +615,15 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
-- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms).
 - `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
-- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
 ## MediaControls (class is Widget, import "gui/content")
 
@@ -1040,8 +1040,8 @@ Where an embed is now (`onEmbedGeometry`).
 
 What a sandboxed page may do. Every permission is off unless given.
 
-- `scripts` — `scripts as Bool or Null`. The page may run scripts.
-- `sameOrigin` — `sameOrigin as Bool or Null`. The page keeps its own origin, so it can read its own storage and its document can be reached (`postMessage`); off, it is a unique origin.
+- `scripts` — `scripts as Bool or Null`. The page may run scripts, in an origin of its own.
+- `sameOrigin` — `sameOrigin as Bool or Null`. A page that runs no scripts has the desktop's origin, so its links are reported (`onLink`). With `scripts` it does nothing: a page that runs scripts always has an origin of its own.
 - `forms` — `forms as Bool or Null`. The page may submit forms (reported through `onForm`).
 
 ## PdfPageSize (value, import "gui/content")
@@ -1333,7 +1333,7 @@ What a WebView's Load event carries.
 
 What a WebView's Message event carries.
 
-- `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `message` — `message as Any`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaControlsDownloadEvent (value, import "gui/content")
@@ -4637,7 +4637,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabIndex()` → `gui/toolkit.Widget.tabIndex` — `tabIndex()`. Sets the widget's place in the Tab order; -1 takes it out.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value as Num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `getTabIndex()` → `gui/toolkit.Widget.getTabIndex` — `getTabIndex() as Num or Null`. The widget's place in the Tab order (-1: reachable only by a press), or null where none was set.
-- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.
+- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves, or is taken out of the window (a long list's row scrolled far away).
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.

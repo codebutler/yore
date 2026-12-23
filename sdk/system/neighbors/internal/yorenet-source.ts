@@ -35,11 +35,15 @@ import { promiseFrom } from "../../../std/promise.ts";
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 // ('netfs:' alone is the /Neighbors folder, sources.ts's NEIGHBORS_ROOT_ID.)
 
+import { YoreError } from "../../../std/errors.ts";
+import { contentOf } from "../../files/internal/written-content.ts";
 import * as client from "./client.ts";
+import { sentBody } from "./sent-content.ts";
 import { getRoster, getUnproven, type UnprovenEntry } from "./lobby.ts";
 import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { TOPIC_ROSTER_CHANGED } from "./protocol.ts";
+import { knownFields, sharedTarget, webAddress, withContent } from "./remote-content.ts";
+import { MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
 import type { NeighborHost, NeighborRecord, NeighborSource, NeighborVolume } from "./sources.ts";
@@ -84,8 +88,8 @@ function parseId(id: string) {
   };
 }
 
-// Shape a remote entry at its host-relative path. Strips the host-supplied
-// id; we stamp our own.
+// Shape a remote entry at its host-relative path. `remoteEntry` has only the
+// fields taken from what the host sent; the id is ours.
 type RemoteEntry = { path?: string; name?: string; type?: string } & Record<string, unknown>;
 type RemoteFolder = RemoteEntry & { path: string; name: string };
 
@@ -99,6 +103,42 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
     id: idFor(pubkey, remotePath),
     path: remotePath,
   };
+}
+
+/** Where an alias or a shortcut from there leads: a web address, or a place in
+ *  that neighbor's shared folders as they are found here, never one of this
+ *  computer's own paths. Null for anything else, and then it does not open. */
+async function targetHere(pubkey: string, rec: RemoteEntry): Promise<string | null> {
+  const address = webAddress(rec.type, rec["target"]);
+  if (address !== null || rec["target"] == null) return address;
+  const conn = connections.get(pubkey);
+  const shared = isSelf(pubkey)
+    ? getSharedPathsSync()
+    : conn
+      ? (await loadShares(pubkey, conn)).map((folder) => folder.path)
+      : [];
+  const remote = sharedTarget(rec, shared);
+  const name = folderNameForPubkey(pubkey);
+  return remote === null || name === null ? null : `/Neighbors/${name}${remote}`;
+}
+
+/** The record with its content, where a local file's would have it. */
+async function readRemote(pubkey: string, remote: string): Promise<NeighborRecord | null> {
+  try {
+    const rec = (await client.read(pubkey, remote)) as RemoteEntry | null;
+    if (!rec) return null;
+    // An older host names a file that came with Yore instead of sending it.
+    if (rec["file"] != null && rec["body"] == null)
+      throw new YoreError("Its computer cannot send this file. Update Yore there.", "ENOTSUP");
+    const target = await targetHere(pubkey, rec);
+    return shapeRemoteEntry(
+      { ...withContent(rec), ...(target === null ? {} : { target }) },
+      pubkey,
+    );
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") return null;
+    throw e;
+  }
 }
 
 // Lazy dial: any browse (list) of /Neighbors' root (Filer, terminal, the
@@ -344,23 +384,33 @@ export const yoreNetSource: NeighborSource = {
   fs: {
     async list(pubkey: string, remote: string) {
       const entries = await client.list(pubkey, remote);
-      return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, pubkey));
+      return entries
+        .map((e) => knownFields(e as RemoteEntry))
+        .filter((e) => e["name"] !== undefined)
+        .map((e) => shapeRemoteEntry(e, pubkey));
     },
 
-    // For file/folder entries inside a peer: fetch with body via client.read
-    // so that consumers calling vfs.read(path) get the body the same way
-    // they would for a local userFS file.
+    // Looking a file up does not fetch it. What an alias or a shortcut points
+    // at, only a read of it says.
     async stat(pubkey: string, remote: string) {
-      let rec: unknown;
-      try {
-        rec = await client.read(pubkey, remote);
-      } catch (e) {
-        if ((e as { code?: string }).code === "ENOENT") return null;
-        throw e;
-      }
-      if (!rec) return null;
-      return shapeRemoteEntry(rec as RemoteEntry, pubkey);
+      const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
+      if (rec?.type === "alias" || rec?.type === "shortcut") return readRemote(pubkey, remote);
+      return rec && shapeRemoteEntry(knownFields(rec), pubkey);
     },
+
+    read: readRemote,
+
+    // Null from a neighbor that predates parts of files: the file is not read
+    // whole for this, and its type is what its name says.
+    async readHead(pubkey, remote, count) {
+      const head = await client.readPart(pubkey, remote, 0, Math.min(count, MAX_PART_BYTES));
+      return head && head.length <= count ? head : null;
+    },
+
+    thumbnail: (pubkey, remote, ask) => client.thumbnail(pubkey, remote, ask),
+
+    // The host takes new files, each in one request.
+    writesOnce: true,
 
     async write(
       pubkey: string,
@@ -369,17 +419,21 @@ export const yoreNetSource: NeighborSource = {
     ) {
       // The host only accepts `body` (+ optional type/creator). Strip
       // anything else to keep the wire payload predictable.
-      const payload: { type: string; body: unknown; creator?: string } = {
-        type: record.type || "page",
-        body: record.body,
+      const type = record.type || "page";
+      const content = contentOf(record);
+      if (content === null) throw new YoreError(`${remote} has no content to send`, "EINVAL");
+      const name = remote.slice(remote.lastIndexOf("/") + 1);
+      const payload: { type: string; body: string; creator?: string } = {
+        type,
+        body: await sentBody(content, type, name),
       };
       if (typeof record.creator === "string") payload.creator = record.creator;
       await client.write(pubkey, remote, payload);
       // Synthesize the new entry locally — the host only echoes the path.
       return {
         id: idFor(pubkey, remote),
-        name: remote.slice(remote.lastIndexOf("/") + 1),
-        type: payload.type,
+        name,
+        type,
         path: remote,
         modifiedAt: Date.now(),
       };

@@ -1,3 +1,5 @@
+import { pageLines } from "../../sdk/platform/page-text.ts";
+import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { safeRichTextDocumentPreview } from "../../sdk/gui/rich-text-preview.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 
@@ -50,6 +52,29 @@ export function documentPreview(type: string | undefined, body: string): string 
     body,
     richTextDocumentPolicy(() => false),
   );
+}
+
+/** What a file elsewhere is asked for to show how it begins. */
+const OPENING_BYTES = 8 * 1024;
+
+/** How a note or page on another computer begins, of which only that much is
+ *  fetched; null for any other, or when it is no text. */
+export async function openingFromElsewhere(entry: {
+  readonly path?: string | null;
+  readonly type?: string;
+}): Promise<string | null> {
+  const { path, type } = entry;
+  if (!path || (type !== "note" && type !== "page")) return null;
+  const head = await boundFileSystem().readHead?.(path, OPENING_BYTES);
+  if (!head || head.includes(0)) return null;
+  let text: string;
+  try {
+    // What it cuts in two at the end is no error.
+    text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true });
+  } catch {
+    return null;
+  }
+  return type === "page" ? pageLines(text, 40).join("\n") : normalizeLineEndings(text);
 }
 
 export { documentVersionPair } from "../../sdk/system/documents/internal/version-preview.ts";

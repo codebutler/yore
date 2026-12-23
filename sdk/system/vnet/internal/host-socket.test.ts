@@ -68,6 +68,37 @@ describe("adaptByteStream", () => {
     expect(duplex.written.map((bytes) => [...bytes])).toEqual([[9, 8, 7]]);
   });
 
+  test("a connection the other end is done with is released, once what was sent has gone", async () => {
+    for (const how of ["end", "error"] as const) {
+      const duplex = makeDuplex();
+      const events: string[] = [];
+      let written!: () => void;
+      const writable = new WritableStream<Uint8Array>({
+        write: () =>
+          new Promise<void>((resolve) => {
+            written = resolve;
+          }),
+      });
+      const socket = adaptByteStream({
+        readable: duplex.readable,
+        writable,
+        close: () => void events.push("released"),
+      });
+      socket.onClose = (error) => events.push(`closed ${String(error)}`);
+      socket.send(new Uint8Array([1]));
+      duplex[how]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (how === "end") {
+        expect(events).toEqual(["closed false"]);
+        written();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(events).toEqual(["closed false", "released"]);
+      } else expect(events).toEqual(["closed true", "released"]);
+      socket.close();
+      expect(events).toHaveLength(2);
+    }
+  });
+
   test("closing a TCP duplex uses its full close operation once", async () => {
     const duplex = makeDuplex();
     let closes = 0;

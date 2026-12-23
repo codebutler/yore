@@ -1157,7 +1157,8 @@ answers. Each chosen for safer-default + cheap-to-revisit.
    per-app first-use prompt — "Allow scripts to control <App>?" with
    Always / Once / Never (`sdk/system/scripting/internal/permissions.ts`, wired via
    `createAppDispatcher`'s `checkPermission` hook in the Wren stdlib
-   only). Always/Never persist in identity prefs and are manageable in
+   only). No button is the default, and Escape refuses this time without
+   remembering it. Always/Never persist in identity prefs and are manageable in
    Sharing settings; read-only queries, Bus subscriptions, in-realm
    direct callers, and Butler's `tell_app` tool stay ungated.
 

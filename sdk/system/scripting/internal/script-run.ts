@@ -132,19 +132,6 @@ export function noteAppMade(id: string, project: string, libraries: Libraries): 
   });
 }
 
-/** Where a program is, for the question. */
-async function whereabouts(path: string): Promise<string> {
-  if (path.startsWith("/Neighbors/"))
-    return `It is on your neighbor ${path.split("/")[2] ?? ""}’s computer.`;
-  const { isEjectable, listMounts } = await import("../../files.ts");
-  const volume = listMounts()
-    .map((mount) => mount.path)
-    .find((mount) => path.startsWith(`${mount}/`) && isEjectable(mount));
-  if (volume) return `It is on ${volume.slice(volume.lastIndexOf("/") + 1)}, a disc or drive.`;
-  const folder = path.slice(0, path.lastIndexOf("/"));
-  return `It is in ${folder || "/"}, and may not have been written on this computer.`;
-}
-
 /**
  * Resolves when the program may start, asking the user the first time when it
  * was not written on this computer. Rejects when it may not: quietly when the
@@ -169,12 +156,13 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
       if (answer === "always" || answer === "never") return setPermission(key, answer);
       return undefined;
     },
-    ask: async () =>
+    ask: () =>
       ask(
         program.kind === "script" ? "Run Script" : "Run App",
         "Allow ",
         name,
-        ` to run? ${await whereabouts(path)}`,
+        " to run? It may not have been written on this computer.",
+        { path },
       ),
     denied: () => `${name} is not allowed to run`,
   });

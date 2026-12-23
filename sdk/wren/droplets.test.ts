@@ -208,10 +208,12 @@ beforeEach(() => {
       saved[key] = value;
       return Promise.resolve();
     }) as never),
-    spyOn(permissions, "askPermission").mockImplementation((_title, lead, subject, tail) => {
-      questions.push(lead + subject + tail);
-      return Promise.resolve(answer);
-    }),
+    spyOn(permissions, "askPermission").mockImplementation(
+      (_title, lead, subject, tail, detail) => {
+        questions.push(`${lead}${subject}${tail}\n${detail?.path ?? ""}`);
+        return Promise.resolve(answer);
+      },
+    ),
   ];
 });
 
@@ -308,18 +310,16 @@ test("Save as Droplet marks the script, one already in the folder too", async ()
 });
 
 test("a script not written here is asked about, by name and place", async () => {
-  const at = [
-    ["/Neighbors/ada/Shared/Tidy.wren", "It is on your neighbor ada’s computer."],
-    ["/Backup/Tidy.wren", "It is on Backup, a disc or drive."],
-    [
-      "/Home/Downloads/Tidy.wren",
-      "It is in /Home/Downloads, and may not have been written on this computer.",
-    ],
-  ] as const;
-  for (const [path, where] of at) {
+  for (const path of [
+    "/Neighbors/ada/Shared/Tidy.wren",
+    "/Backup/Tidy.wren",
+    "/Home/Downloads/Tidy.wren",
+  ]) {
     questions = [];
     await runWrenEntry(put(path, OPENER));
-    expect(questions).toEqual([`Allow Tidy to run? ${where}`]);
+    expect(questions).toEqual([
+      `Allow Tidy to run? It may not have been written on this computer.\n${path}`,
+    ]);
   }
 });
 
@@ -458,7 +458,7 @@ for (const [name, door] of Object.entries({ ...DOORS, ...APP_DOORS })) {
     const made = { name: "Made.wrench", type: "wrench", body: PROJECT };
     await through(door, made);
     expect(questions).toEqual([
-      `Allow Made to run? It is in ${DROPLETS}, and may not have been written on this computer.`,
+      `Allow Made to run? It may not have been written on this computer.\n${DROPLETS}/Made.wrench`,
     ]);
     expect(runs).toEqual([]);
     // The user's own answer is no error to show.

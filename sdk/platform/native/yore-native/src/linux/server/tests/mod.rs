@@ -348,3 +348,92 @@ fn a_panels_menu_stays_whatever_window_is_active() {
     panel.wire.talk(&mut server);
     assert!(panel.was_ended(menu));
 }
+
+impl Program {
+    /// Gives `surface` a picture of `width × height`, black.
+    fn draw(&mut self, surface: u32, width: i32, height: i32) {
+        let bytes = width * height * 4;
+        let memory = memory(bytes as u64);
+        let shm = self.wire.bind("wl_shm");
+        let (pool, buffer) = (self.wire.id(), self.wire.id());
+        self.wire
+            .say_with(shm, 0, &[Object(pool), Number(bytes)], &[memory.as_fd()]);
+        self.wire.say(
+            pool,
+            0,
+            &[
+                Object(buffer),
+                Number(0),
+                Number(width),
+                Number(height),
+                Number(width * 4),
+                Number(1),
+            ],
+        );
+        self.wire
+            .say(surface, 1, &[Object(buffer), Number(0), Number(0)]);
+        self.wire.say(
+            surface,
+            2,
+            &[Number(0), Number(0), Number(width), Number(height)],
+        );
+        self.wire.say(surface, 6, &[]);
+    }
+
+    /// A window that shows something: its surface and the server's number.
+    fn shown_window(&mut self, server: &mut Server) -> (u32, u32) {
+        let (surface, xdg, window) = self.window(server);
+        self.wire.say(surface, 6, &[]);
+        self.wire.talk(server);
+        let configured = self
+            .wire
+            .heard
+            .iter()
+            .find(|heard| (heard.object, heard.opcode) == (xdg, 0));
+        let serial = configured.unwrap().number(0);
+        self.wire.say(xdg, 4, &[Object(serial)]);
+        self.draw(surface, 100, 100);
+        self.wire.talk(server);
+        assert!(server.state.shown[&window].announced);
+        (surface, window)
+    }
+}
+
+/// The last number an event of `object` said.
+fn last(wire: &Wire, object: u32, opcode: u16) -> Option<u32> {
+    wire.heard
+        .iter()
+        .rfind(|heard| (heard.object, heard.opcode) == (object, opcode))
+        .map(|heard| heard.number(0))
+}
+
+#[test]
+fn a_running_program_hears_a_new_scale() {
+    const PREFERRED_BUFFER_SCALE: u16 = 2;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let output = program.wire.bind("wl_output");
+    let manager = program.wire.bind("wp_fractional_scale_manager_v1");
+    let (surface, _) = program.shown_window(&mut server);
+    let fraction = program.wire.id();
+    program
+        .wire
+        .say(manager, 1, &[Object(fraction), Object(surface)]);
+    program.wire.talk(&mut server);
+    assert_eq!(last(&program.wire, fraction, 0), Some(120));
+    server.state.set_output(800, 600, 1.5);
+    program.wire.talk(&mut server);
+    assert_eq!(last(&program.wire, fraction, 0), Some(180));
+    assert_eq!(
+        last(&program.wire, surface, PREFERRED_BUFFER_SCALE),
+        Some(2)
+    );
+    // So does a part of the window that is made after.
+    let subcompositor = program.wire.bind("wl_subcompositor");
+    let (child, role) = (program.surface(), program.wire.id());
+    let arguments = [Object(role), Object(child), Object(surface)];
+    program.wire.say(subcompositor, 1, &arguments);
+    program.wire.talk(&mut server);
+    assert_eq!(last(&program.wire, child, 0), Some(output));
+    assert_eq!(last(&program.wire, child, PREFERRED_BUFFER_SCALE), Some(2));
+}

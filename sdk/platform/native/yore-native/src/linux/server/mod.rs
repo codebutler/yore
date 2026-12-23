@@ -950,6 +950,11 @@ impl State {
         self.output
             .change_current_state(Some(mode), None, Some(scale), None);
         self.output.set_preferred(mode);
+        // The output's own word is not enough: a program draws each surface as
+        // sharp as it is told for that one.
+        for shown in self.shown.values().filter(|shown| shown.announced) {
+            self.enter_output(&shown.surface);
+        }
     }
 
     fn command(&mut self, op: i32, id: u32, [a, b, c, d]: [f64; 4]) -> Result<(), String> {

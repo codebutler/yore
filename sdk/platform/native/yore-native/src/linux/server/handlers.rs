@@ -185,7 +185,9 @@ impl State {
         }
     }
 
-    fn enter_output(&self, surface: &WlSurface) {
+    /// Tells every surface of a tree where it is, and how sharp to be there;
+    /// what one was told already is not said again.
+    pub(super) fn enter_output(&self, surface: &WlSurface) {
         let scale = self.output.current_scale();
         with_surface_tree_downward(
             surface,
@@ -345,6 +347,13 @@ impl CompositorHandler for State {
             .get_data::<Client>()
             .map(|client| &client.compositor)
             .expect("every client is inserted with its data")
+    }
+
+    /// The tree was told where it is when it came to show something.
+    fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
+        if self.announced(&root_of(parent)).is_some() {
+            self.enter_output(surface);
+        }
     }
 
     fn commit(&mut self, surface: &WlSurface) {

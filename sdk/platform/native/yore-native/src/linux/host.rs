@@ -164,7 +164,7 @@ struct HostState {
 /// first.
 struct OutputSurface {
     surface: *mut c_void,
-    picture: Output,
+    picture: Rc<Output>,
 }
 
 impl Drop for OutputSurface {
@@ -1518,7 +1518,7 @@ pub unsafe extern "C" fn ys_frame_acquire(
                 st.output = 0;
             }
             st.output_surface = None;
-            let picture = Output::new(width, height)?;
+            let picture = Rc::new(Output::new(width, height)?);
             unsafe { yore_skia_gl_reset_state(context) };
             let surface =
                 unsafe { yore_skia_gl_wrap_texture(context, picture.texture, width, height) };
@@ -1621,7 +1621,7 @@ pub unsafe extern "C" fn ys_frame_present(
         let mut st = host.state.borrow_mut();
         if host.app.owns_display {
             let output = st.output_surface.as_ref().ok_or("output texture unavailable")?;
-            let shown = display::present(&output.picture);
+            let shown = display::present(&output.picture, context);
             unsafe { yore_skia_gl_reset_state(context) };
             st.output_complete = true;
             unsafe { yore_skia_frame_set_presented(h) };

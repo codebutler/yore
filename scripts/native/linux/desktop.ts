@@ -389,6 +389,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
+      turned() {
+        options.display?.showPointer();
+      },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
         // It draws clients with the window's GL context, so it starts once

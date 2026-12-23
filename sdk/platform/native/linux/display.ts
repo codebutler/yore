@@ -12,6 +12,7 @@ const symbols = {
   ys_display_screens: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
+  ys_display_pointer: { args: [], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -21,6 +22,7 @@ interface Calls {
   ys_display_screens(out: Uint8Array, bytes: Uint8Array): number;
   ys_display_configure(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
+  ys_display_pointer(): number;
   ys_error(): unknown;
 }
 
@@ -73,6 +75,9 @@ export interface LinuxDisplay {
   configure(choices: ScreenChoices): void;
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
+  /** Shows the pointer where it is now, on screens that have no plane for it:
+   *  it is part of their picture there. A frame that is presented has it. */
+  showPointer(): void;
 }
 
 /** Takes the display, before the app and its window are made: they give it
@@ -103,6 +108,9 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     },
     sleep(asleep) {
       checked(calls.ys_display_sleep(asleep ? 1 : 0));
+    },
+    showPointer() {
+      checked(calls.ys_display_pointer());
     },
   };
 }

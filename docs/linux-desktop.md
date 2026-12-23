@@ -202,6 +202,12 @@ with it, that what is typed is in the real file, and that no partial frame
 differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
 demand.
 
+The pointer is on the hardware's cursor plane. Where there is none, or it is too
+small for the cursor, the desktop draws the pointer into each screen's picture
+(`display/pointer.rs`), and shows the last picture again when the pointer moves.
+A screenshot is taken before that, so it holds a pointer only when asked for one.
+`YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each

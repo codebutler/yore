@@ -1,11 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SHEBANG } from "../../../sdk/platform/native/linux/made-apps.ts";
+import { linuxAppInstaller, SHEBANG } from "../../../sdk/platform/native/linux/made-apps.ts";
+import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../../sdk/platform/storage-host.ts";
+import * as permissions from "../../../sdk/system/scripting/internal/permissions.ts";
 import {
-  checkMayStart,
+  noteAppMade,
   type FileProgram,
 } from "../../../sdk/system/scripting/internal/script-run.ts";
 import * as apps from "../../../sdk/system/apps.ts";
@@ -22,24 +25,81 @@ test("yore-wap runs the app its file holds", () => {
   expect(readFileSync(CALC, "utf8").length).toBeGreaterThan(0);
 });
 
-test("a file yore-wap opens is asked about by the text that was made, less its program line", async () => {
+test("an app made here starts with no question, and a stranger's is asked about", async () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-wap-"));
+  mkdirSync(join(home, "Desktop"));
+  const kept = new Map<string, string>();
+  const local: KeyValueStorage = {
+    get: (key) => kept.get(key) ?? null,
+    set: (key, value) => void kept.set(key, value),
+    delete: (key) => void kept.delete(key),
+    clear: () => {
+      kept.clear();
+    },
+    entries: () => [...kept],
+  };
+  const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
   const load = spyOn(madeApp, "installedAppProgram");
   const at = spyOn(apps, "appPath").mockReturnValue("/Apps/Accessories/Calc.wap");
-  const folder = mkdtempSync(join(tmpdir(), "yore-wap-"));
-  try {
-    const text = readFileSync(CALC, "utf8");
-    const path = join(folder, "calc");
-    writeFileSync(path, SHEBANG + text);
-    const pkg = readWapPackage({ YORE_WAP: path, YORE_APP: "wap.calc", XDG_DATA_HOME: folder });
+  const asked: string[] = [];
+  const ask = spyOn(permissions, "askPermission").mockImplementation((_title, _lead, subject) => {
+    asked.push(subject);
+    return Promise.resolve("once");
+  });
+  const answers = spyOn(permissions, "loadPermissions").mockResolvedValue([]);
+  const start = async (path: string) => {
+    load.mockClear();
+    const pkg = readWapPackage({
+      YORE_WAP: path,
+      YORE_APP: "wap.my-calc",
+      XDG_DATA_HOME: join(home, ".local/share"),
+    });
     await pkg.catalog["calc"]?.module();
-    const [, , , , carried, shipped, admit] = load.mock.calls[0] ?? [];
-    expect(await carried?.text()).toBe(text);
-    expect(shipped).toBe(false);
-    expect(admit).toBe(checkMayStart);
+    const program = load.mock.results[0]?.value as (() => Promise<unknown>) | undefined;
+    await program?.();
+  };
+  try {
+    const body = readFileSync(CALC, "utf8");
+    const libraries = { "@libraries/a": "class A {}" };
+    const installer = linuxAppInstaller({
+      folders: xdgFolders({}, home),
+      picture: () => Promise.resolve(null),
+      categories: () => [],
+      taken: () => false,
+    });
+    const install = (text: string) =>
+      installer.install({
+        id: "my-calc",
+        label: "My Calc",
+        icon: "px-calculator",
+        category: "accessories",
+        startMenu: true,
+        onDesktop: false,
+        body: text,
+        libraries,
+        source: "",
+      });
+    await noteAppMade("my-calc", body, libraries);
+    const { path } = await install(body);
+    await start(path);
+    expect(asked).toEqual([]);
+    // The line is taken off as it was written, and no other one.
+    writeFileSync(path, SHEBANG + SHEBANG + body);
+    await start(path);
+    // Installed, it is known by its name; any other file by its file's.
+    writeFileSync(path, `${SHEBANG}${body}\n# changed\n`);
+    await start(path);
+    const other = join(home, "Free Games.wap");
+    writeFileSync(other, `${body}\n# another\n`);
+    await start(other);
+    expect(asked).toEqual(["My Calc", "My Calc", "Free Games"]);
   } finally {
+    ask.mockRestore();
+    answers.mockRestore();
     load.mockRestore();
     at.mockRestore();
-    rmSync(folder, { recursive: true });
+    release();
+    rmSync(home, { recursive: true });
   }
 });
 

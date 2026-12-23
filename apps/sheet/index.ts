@@ -338,14 +338,14 @@ export function create() {
       if (typeof url === "string") await show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(u);
-    if (!params) {
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(u, "Sheet");
+    if (invite === "declined") return;
+    if (!invite) {
       await show();
       return;
     }
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    await mountPeerWindow(invite);
   }
 
   let beforeCloseUnsub: (() => void) | null = null;

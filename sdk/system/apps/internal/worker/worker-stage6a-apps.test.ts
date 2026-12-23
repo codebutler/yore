@@ -13,6 +13,7 @@ import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
+import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
 import { createCodeEditorCollaborationBinding } from "../../../../platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../../../platform/renderer/code-editor-contract.ts";
@@ -43,6 +44,12 @@ import {
 } from "../../../files/internal/vfs-folders.ts";
 
 const TEXT_ENTRY = new URL("../../../../../apps/text/index.ts", import.meta.url).href;
+/** The desktop's dialogs, agreeing to every question ("Join This Document?"). */
+const agree = () =>
+  setDialogWorkerTransport({
+    confirm: () => Promise.resolve(true),
+  } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
+
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
 
 async function until(
@@ -640,6 +647,7 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
   let joinedRoomName: string | null = null;
   let joinedRoomCount = 0;
 
+  const unbindDialogs = agree();
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -860,6 +868,7 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
     unbindClip();
     unbindFs();
     unbindStorage();
+    unbindDialogs();
     desktop.dispose();
   }
 });
@@ -886,6 +895,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
   const hostPubkey = "e".repeat(64);
   const joinedRooms: string[] = [];
 
+  const unbindDialogs = agree();
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -1036,6 +1046,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     unbindClip();
     unbindFs();
     unbindStorage();
+    unbindDialogs();
     desktop.dispose();
   }
 });

@@ -11,6 +11,7 @@ import type {
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import type { FileEntry } from "./entries.ts";
+import { isOver } from "./piece-writer.ts";
 
 /** The desktop's growing-file writer (Files.openWrite). */
 interface FileWriter {
@@ -31,6 +32,8 @@ export interface NinePFiles {
   remove: NinePVfs["remove"];
   move: NinePVfs["move"];
   openWrite?(path: string, opts: VfsOpenWriteOptions): Promise<FileWriter>;
+  /** Whether what is at this path is on another computer. */
+  isElsewhere?(path: string): Promise<boolean>;
 }
 
 function baseName(path: string): string {
@@ -97,9 +100,10 @@ class UnreadFiles {
  *  growing file is kept when the guest closes it, and Linux's 9P client drops an
  *  error it gets then: a `mv` to a full disk or to a neighbor that is gone goes
  *  on to remove the original. So a file of the same size as one that was not
- *  kept is not removed, once for each: after the error it is the user's word.
- *  A stopgap, until each write goes through to where the file is, and fails
- *  there. */
+ *  kept is not removed, once for each: after the error it is the user's word. Most
+ *  errors come at the write, where every program hears them, and are not
+ *  counted here; what is left is what only the end of a file can tell, such as a
+ *  server that stores it then. */
 class UnkeptFiles {
   /** `by`: who could not keep them. A growing file's writer took bytes that
    *  nobody else has. `size` is null where it could not even be made: then the
@@ -173,22 +177,91 @@ class UnkeptFiles {
   }
 }
 
-function writer(file: FileWriter, path: string, unkept: UnkeptFiles): VfsWriter {
+function writer(
+  file: FileWriter,
+  path: string,
+  unkept: UnkeptFiles,
+): VfsWriter & { readonly over: boolean } {
   const size = () => file.size;
-  const save = (op: () => Promise<void>) => unkept.keep(path, file, size, op);
+  /** A write failed: the guest knows that the file is not whole. */
+  let heard = false;
+  const save = (op: () => Promise<void>) => (heard ? op() : unkept.keep(path, file, size, op));
   return {
     get size() {
       return file.size;
     },
-    write: (bytes) => file.write(unshared(bytes)),
+    get over() {
+      return isOver(file);
+    },
+    async write(bytes) {
+      try {
+        await file.write(unshared(bytes));
+      } catch (error) {
+        heard = true;
+        throw error;
+      }
+    },
     truncate: (size) => file.truncate(size),
     flush: () => save(() => file.flush()),
     close: () => save(() => file.close()),
   };
 }
 
-/** The desktop's files as the 9P server's VFS. */
-export function ninePVfs(files: NinePFiles): NinePVfs {
+/** How long a file that was fetched from another computer is held. */
+const HELD_MS = 5000;
+
+/** The file that was fetched last from another computer. The 9P server asks for
+ *  it whole for each piece that a guest reads. */
+class FetchedFile {
+  readonly #files: NinePFiles;
+  #held: { key: string; blob: Promise<Blob> } | null = null;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(files: NinePFiles) {
+    this.#files = files;
+  }
+
+  async read(path: string): Promise<Blob> {
+    if (!(await this.#files.isElsewhere?.(path))) return this.#files.readBlob(path);
+    const { id, size, modifiedAt } = (await this.#files.stat(path)) ?? {};
+    const key = JSON.stringify([path, id, size, modifiedAt]);
+    if (this.#held?.key !== key) {
+      const held = { key, blob: this.#files.readBlob(path) };
+      this.#held = held;
+      const forget = () => {
+        if (this.#held === held) this.drop();
+      };
+      // One that is being written may not be at its place yet.
+      held.blob.then((blob) => {
+        if (blob.size !== size) forget();
+      }, forget);
+    }
+    const { blob } = this.#held;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      this.drop();
+    }, HELD_MS);
+    return blob;
+  }
+
+  drop(): void {
+    this.#held = null;
+    clearTimeout(this.#timer);
+  }
+}
+
+/** The desktop's files as the 9P server's VFS. `notice` tells the user why
+ *  something was not removed: the guest hears only that it was not. */
+export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): NinePVfs {
+  const fetched = new FetchedFile(files);
+  const told = async (check: () => void | Promise<void>) => {
+    try {
+      await check();
+    } catch (error) {
+      notice?.(error instanceof Error ? error.message : String(error));
+      throw error;
+    }
+  };
   const unkept = new UnkeptFiles();
   const unread = new UnreadFiles();
   async function sizeOf(path: string): Promise<number> {
@@ -210,9 +283,10 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
       }
       return records;
     },
-    readBlob: (path) => unread.read(path, () => files.readBlob(path)),
+    readBlob: (path) => unread.read(path, () => fetched.read(path)),
     // An empty one is a file being made: that error the guest does hear.
     async write(path, rec) {
+      fetched.drop();
       const size = rec.blob?.size;
       if (!size) {
         const made = await files.write(path, rec);
@@ -231,18 +305,25 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
     },
     mkdir: (path) => files.mkdir(path),
     async remove(path) {
-      unread.removing(path);
-      await unkept.removing(path, () => sizeOf(path));
+      fetched.drop();
+      await told(async () => {
+        unread.removing(path);
+        await unkept.removing(path, () => sizeOf(path));
+      });
       return files.remove(path);
     },
     async move(src, dst) {
-      unkept.moving(src);
+      fetched.drop();
+      await told(() => {
+        unkept.moving(src);
+      });
       return files.move(src, dst);
     },
   };
   const openWrite = files.openWrite?.bind(files);
   if (openWrite)
     vfs.openWrite = async (path, opts) => {
+      fetched.drop();
       // Opened to go on from what is there. The server does so with every file it
       // opens, the ones that are only read too, so a refusal here loses nothing.
       if (opts.append) return writer(await openWrite(path, opts), path, unkept);

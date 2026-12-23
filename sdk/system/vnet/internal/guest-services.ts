@@ -96,7 +96,11 @@ const lazyServer = {
       } catch {
         // VFS may be unbound or read-only in headless environments; ignore.
       }
-      return createNinePServer({ vfs: ninePVfs(files), msize: 512 * 1024 });
+      const { notify } = await import("../../notify.ts");
+      const vfs = ninePVfs(files, (text) => {
+        notify(text, { title: "Virtual computer", timeout: 8000 });
+      });
+      return createNinePServer({ vfs, msize: 512 * 1024 });
     });
     return (await serverPromise).handle(bytes, cid);
   },

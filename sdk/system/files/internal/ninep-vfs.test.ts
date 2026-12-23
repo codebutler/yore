@@ -316,3 +316,66 @@ test("through the 9P server: a save that failed leaves no zeros, and the file ca
   expect(await text("/here/log")).toBe("OLD new ");
   expect(await unlink("/here", "log")).toBe(true);
 });
+
+test("a file from another computer is fetched once for the pieces it is read in", async () => {
+  let fetched = 0;
+  const file = { path: "/far/a", type: "file", size: 3, modifiedAt: 1 };
+  const files: NinePFiles = {
+    stat: () => Promise.resolve(file),
+    list: () => Promise.resolve([]),
+    readBlob: () => {
+      fetched++;
+      return Promise.resolve(new Blob(["abc"]));
+    },
+    write: () => Promise.resolve(),
+    mkdir: () => Promise.resolve(),
+    move: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
+    isElsewhere: (path) => Promise.resolve(path.startsWith("/far")),
+  };
+  const vfs = ninePVfs(files);
+  const reads = async (path: string, times: number) => {
+    fetched = 0;
+    for (let i = 0; i < times; i++) expect((await vfs.readBlob(path)).size).toBe(3);
+    return fetched;
+  };
+  expect(await reads("/far/a", 3)).toBe(1);
+  expect(await reads("/far/a", 3)).toBe(0);
+  file.modifiedAt = 2;
+  expect(await reads("/far/a", 3)).toBe(1);
+  await vfs.write("/far/a", { type: "file", blob: new Blob(["def"]) });
+  expect(await reads("/far/a", 3)).toBe(1);
+  // One whose size is not what was said is not held.
+  file.size = 4;
+  expect(await reads("/far/a", 3)).toBe(3);
+  expect(await reads("/near/a", 3)).toBe(3);
+});
+
+test("a write that the guest heard fail holds up no removal, and a held up one is told of", async () => {
+  const { state, vfs, works } = world();
+  const notices: string[] = [];
+  const files: NinePFiles = {
+    ...vfs,
+    list: () => Promise.resolve([]),
+    openWrite: () =>
+      Promise.resolve({
+        size: 4,
+        write: () => (state.closed ? Promise.reject(new Error("full")) : Promise.resolve()),
+        truncate: () => Promise.resolve(),
+        flush: () => Promise.resolve(),
+        close: () => Promise.reject(new Error("full")),
+      }),
+  };
+  const told = ninePVfs(files, (text) => notices.push(text));
+  for (state.closed of [true, false]) {
+    const writer = await told.openWrite?.("/there/a", {
+      append: false,
+      versioning: false,
+      deferPersistence: true,
+    });
+    expect(await works(() => writer?.write(new Uint8Array(4)))).toBe(!state.closed);
+    expect(await works(() => writer?.close())).toBe(false);
+    expect(await works(() => told.remove("/here/a"))).toBe(state.closed);
+  }
+  expect(notices).toEqual(["/here/a is not removed: /there/a could not be written"]);
+});

@@ -31,6 +31,7 @@ import {
 } from "../platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
+import { notify } from "../system/notify.ts";
 import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
@@ -675,7 +676,9 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         nixCacheBaseUrl: ninepRootCfg.enabled
           ? (ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined)
           : (img.nixCacheBaseUrl ?? undefined),
-        vfs: ninePVfs(guestVfs),
+        vfs: ninePVfs(guestVfs, (text) => {
+          notify(text, { title: "Linux", timeout: 8000 });
+        }),
         onLog: (t) => {
           if (kernelDebug || getDevHook("__linuxWlDebug")) {
             console.debug("[linux-kernel]", t);

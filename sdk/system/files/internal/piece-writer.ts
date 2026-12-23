@@ -95,6 +95,11 @@ export async function writeWhole(writer: PieceWriter, content: PieceSource): Pro
   }
 }
 
+const over = new WeakSet();
+/** Whether a growing file failed and was given up: unlike one that is kept here
+ *  when it is closed, there is nothing to try again. */
+export const isOver = (writer: object): boolean => over.has(writer);
+
 /** The growing file of `Files.openWrite`, written through to where it is. */
 export async function writeThrough(
   path: string,
@@ -134,6 +139,8 @@ export async function writeThrough(
         await work();
       } catch (error) {
         failure = { error };
+        over.add(writer);
+        end();
         await to?.drop();
         throw error;
       }

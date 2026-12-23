@@ -99,7 +99,14 @@ const defaultAttaches: DebianAttaches = {
     return attachUnkernelWayland(port);
   },
   files: (port) =>
-    serveFsOverPort(ninePVfs(files), port, ["/Linux", linuxBootDir()], files.isWritablePath),
+    serveFsOverPort(
+      ninePVfs(files, (text) => {
+        notify(text, { title: "Linux", timeout: 8000 });
+      }),
+      port,
+      ["/Linux", linuxBootDir()],
+      files.isWritablePath,
+    ),
 };
 const defaults = {
   identity: async () => ({

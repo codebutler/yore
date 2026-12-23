@@ -249,6 +249,15 @@ export const ImageDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "source",
+      label: "Source",
+      description: "Sets the picture's address (null: none).",
+      kind: "formula",
+      setter: "source",
+      reader: "getSource",
+      default: null,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

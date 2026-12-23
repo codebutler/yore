@@ -28,7 +28,11 @@ export class Image extends Widget {
     if (source !== undefined) this.source(source);
   }
 
-  /** Sets the picture's address (null: none). */
+  /**
+   * Sets the picture's address (null: none).
+   *
+   * @wren-design row=formula
+   */
   source(value: string | null): this {
     return this.content({ imageSource: value ?? undefined });
   }

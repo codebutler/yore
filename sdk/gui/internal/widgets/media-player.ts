@@ -47,7 +47,11 @@ export class MediaPlayer extends Widget {
     });
   }
 
-  /** Plays from this address (null: nothing loaded). */
+  /**
+   * Plays from this address (null: nothing loaded).
+   *
+   * @wren-design row=formula
+   */
   source(value: string | null): this {
     if (this.state.content.mediaSource === (value ?? undefined)) return this;
     if (this.#playing.get()) this.pause();

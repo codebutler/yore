@@ -6,6 +6,8 @@ import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/typ
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
+import { FileTile } from "./file-tile.ts";
+import { signal } from "../../../std/signal.ts";
 import type { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -488,4 +490,95 @@ test("IconGrid groups share one selection and clear with their headings", () => 
   grid.clear();
   expect(grid.childNodes).toHaveLength(0);
   expect(grid.selectedIds()).toEqual([]);
+});
+
+/** The key a user presses on `id`; whether it was consumed. */
+function press(renderer: RecordingRenderer, id: WidgetId, key: string, shift = false) {
+  return renderer.emit({
+    type: "key",
+    id,
+    kind: "down",
+    key,
+    code: key,
+    repeat: false,
+    composing: false,
+    modifiers: { ...modifiers, shift },
+  });
+}
+
+function fileTile(grid: IconGrid, id: string): FileTile {
+  const tile = grid.tileWidget(id)?.childNodes[0];
+  if (!(tile instanceof FileTile)) throw new Error(`no file tile ${id}`);
+  return tile;
+}
+
+test("fileTiles keeps a file's tile when only its title, picture or badge changes", () => {
+  const files = signal([
+    { id: "a", title: "Notes.txt", icon: "file" },
+    { id: "b", title: "Cat.png" },
+  ]);
+  const grid = new IconGrid().w(320).h(200).bindFileTiles(files);
+  widgetKernel(grid).mount(new RecordingRenderer(), "root");
+  const [notes, cat] = [fileTile(grid, "a"), fileTile(grid, "b")];
+  files.set([
+    { id: "a", title: "Notes 2.txt", icon: "file" },
+    { id: "b", title: "Cat.png", picture: "blob:cat" } as { id: string; title: string },
+  ]);
+  expect(fileTile(grid, "a")).toBe(notes);
+  expect(fileTile(grid, "b")).toBe(cat);
+  expect(notes.getTitle()).toBe("Notes 2.txt");
+  expect(cat.getSpec()).toEqual({ fileImg: "blob:cat" });
+  expect(grid.getFileTiles()).toEqual(files.get());
+
+  files.set([{ id: "b", title: "Cat.png" }]);
+  expect(grid.tileWidget("a")).toBeUndefined();
+  expect(cat.lifecycle).toBe("disposed");
+  expect(fileTile(grid, "b").getSpec()).toBe("px-file");
+  grid.fileTiles(null);
+  expect(grid.getFileTiles()).toEqual([]);
+});
+
+test("a selection asked for before its files arrive is made when they do", () => {
+  const grid = new IconGrid().w(320).h(200);
+  grid.value(["b"]).fileTiles([
+    { id: "a", title: "A" },
+    { id: "b", title: "B" },
+  ]);
+  expect(grid.selectedIds()).toEqual(["b"]);
+  // The selected file stays selected while it is there.
+  grid.fileTiles([
+    { id: "b", title: "B" },
+    { id: "c", title: "C" },
+  ]);
+  expect(grid.selectedIds()).toEqual(["b"]);
+  grid.fileTiles([{ id: "c", title: "C" }]);
+  expect(grid.selectedIds()).toEqual([]);
+});
+
+test("arrowKeys: the grid opens its selection with Enter; off, it leaves every key", () => {
+  const grid = new IconGrid()
+    .w(320)
+    .h(200)
+    .fileTiles([
+      { id: "a", title: "A" },
+      { id: "b", title: "B" },
+    ]);
+  const opened: string[] = [];
+  grid.onOpen((id) => opened.push(id));
+  const renderer = new RecordingRenderer();
+  widgetKernel(grid).mount(renderer, "root");
+  const { id } = renderer.mounts[0].root;
+
+  grid.value(["b"]);
+  press(renderer, id, "Enter");
+  expect(opened).toEqual([]);
+  grid.arrowKeys();
+  expect(grid.isArrowKeys()).toBe(true);
+  press(renderer, id, "Enter", true);
+  expect(opened).toEqual([]);
+  press(renderer, id, "Enter");
+  expect(opened).toEqual(["b"]);
+  grid.arrowKeys(false);
+  press(renderer, id, "Enter");
+  expect(opened).toEqual(["b"]);
 });

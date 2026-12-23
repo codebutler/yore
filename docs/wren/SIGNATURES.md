@@ -76,8 +76,14 @@ An address bar: an address as clickable breadcrumbs that turn into a text field 
 - `static new(_)` (Wren) — `new(opts as AddressFieldOptions)`. An empty address field; the options name its parts for assistive technology and tooltips.
 - `value` (Wren) — `value as String`. Shows another address (what is being typed stays).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Shows another address (what is being typed stays).
-- `crumbs` (Wren) — `crumbs as List(of AddressCrumb)`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
-- `crumbs=(_)` (Wren) — `crumbs=(value as List(of AddressCrumb))`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
+- `crumbs` (Wren) — `crumbs as List(of AddressCrumb)`. Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.
+- `crumbs=(_)` (Wren) — `crumbs=(value as List(of AddressCrumb) or Null or Signal(of List(of AddressCrumb) or Null) or Computed(of List(of AddressCrumb) or Null) or (Fn() as List(of AddressCrumb) or Null))`. Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.
+- `fieldLabel` (Wren) — `fieldLabel as String`. Names the field for a screen reader while an address is typed.
+- `fieldLabel=(_)` (Wren) — `fieldLabel=(value as String)`. Names the field for a screen reader while an address is typed.
+- `typeLabel` (Wren) — `typeLabel as String`. The tooltip of the button that starts typing.
+- `typeLabel=(_)` (Wren) — `typeLabel=(value as String)`. The tooltip of the button that starts typing.
+- `browseLabel` (Wren) — `browseLabel as String`. The tooltip of the button that goes back to the crumbs.
+- `browseLabel=(_)` (Wren) — `browseLabel=(value as String)`. The tooltip of the button that goes back to the crumbs.
 - `editText` (Wren) — `editText as String`. Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.
 - `editText=(_)` (Wren) — `editText=(value as String)`. Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.
 - `placeholder` (Wren) — `placeholder as String`. Sets the hint shown while there is no address.
@@ -87,8 +93,16 @@ An address bar: an address as clickable breadcrumbs that turn into a text field 
 - `value(_)` → `gui/address-field.AddressField.value` — `value(address as String)`. Shows another address (what is being typed stays).
 - `getValue()` → `gui/address-field.AddressField.getValue` — `getValue() as String`. The address shown.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the address (see `value`).
-- `crumbs(_)` → `gui/address-field.AddressField.crumbs` — `crumbs(list as List(of AddressCrumb))`. Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.
+- `crumbs()` → `gui/address-field.AddressField.crumbs` — `crumbs()`. Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.
+- `crumbs(_)` → `gui/address-field.AddressField.crumbs` — `crumbs(list as List(of AddressCrumb))`. Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.
 - `getCrumbs()` → `gui/address-field.AddressField.getCrumbs` — `getCrumbs() as List(of AddressCrumb)`. The crumbs shown, first to last.
+- `bindCrumbs(_)` (Wren) — `bindCrumbs(signal as Signal(of List(of AddressCrumb)) or Computed(of List(of AddressCrumb)) or (Fn() as List(of AddressCrumb)))`. Follows a signal of the crumbs (see `crumbs`).
+- `fieldLabel(_)` → `gui/address-field.AddressField.fieldLabel` — `fieldLabel(text as String)`. Names the field for a screen reader while an address is typed.
+- `getFieldLabel()` → `gui/address-field.AddressField.getFieldLabel` — `getFieldLabel() as String`. The field's name while an address is typed (`fieldLabel`).
+- `typeLabel(_)` → `gui/address-field.AddressField.typeLabel` — `typeLabel(text as String)`. The tooltip of the button that starts typing.
+- `getTypeLabel()` → `gui/address-field.AddressField.getTypeLabel` — `getTypeLabel() as String`. The tooltip of the button that starts typing (`typeLabel`).
+- `browseLabel(_)` → `gui/address-field.AddressField.browseLabel` — `browseLabel(text as String)`. The tooltip of the button that goes back to the crumbs.
+- `getBrowseLabel()` → `gui/address-field.AddressField.getBrowseLabel` — `getBrowseLabel() as String`. The tooltip of the button that goes back to the crumbs (`browseLabel`).
 - `editText(_)` → `gui/address-field.AddressField.editText` — `editText(text as String)`. Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.
 - `getEditText()` → `gui/address-field.AddressField.getEditText` — `getEditText() as String`. The text typing starts from ("" when it is the address itself).
 - `placeholder(_)` → `gui/address-field.AddressField.placeholder` — `placeholder(text as String)`. Sets the hint shown while there is no address.
@@ -614,9 +628,10 @@ Shared transport chrome for an AudioPlayer or VideoPlayer. The player owns playb
 - `static new()` (Wren) — `new()`. Controls a player without taking ownership of its lifetime.
 - `static new(_)` (Wren) — `new(player as MediaPlayer)`. Controls a player without taking ownership of its lifetime.
 - `player` (Wren) — `player as MediaPlayer or Null`. Pair these controls with a player. Neither widget owns the other's lifetime.
-- `player=(_)` (Wren) — `player=(value as MediaPlayer or Null)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+- `player=(_)` (Wren) — `player=(value as MediaPlayer or Null or Signal(of MediaPlayer or Null) or Computed(of MediaPlayer or Null) or (Fn() as MediaPlayer or Null))`. Pair these controls with a player. Neither widget owns the other's lifetime.
 - `player()` → `gui/content.MediaControls.player` — `player()`. Pair these controls with a player. Neither widget owns the other's lifetime.
 - `player(_)` → `gui/content.MediaControls.player` — `player(value as MediaPlayer)`. Pair these controls with a player. Neither widget owns the other's lifetime.
+- `bindPlayer(_)` (Wren) — `bindPlayer(signal as Signal(of MediaPlayer) or Computed(of MediaPlayer) or (Fn() as MediaPlayer))`. Follows a signal of the player these controls are paired with (see `player`).
 - `getPlayer()` → `gui/content.MediaControls.getPlayer` — `getPlayer() as MediaPlayer or Null`. The player these controls are paired with, or null where there is none.
 - `onDownload(_)` → `gui/content.MediaControls.onDownload` — `onDownload(fn as Fn(MediaControlsDownloadEvent))`. Offers a save action for the current media. The app supplies file policy.
 
@@ -2171,21 +2186,31 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `static new()` (Wren) — `new()`. An empty browser.
 - `columnWidth` (Wren) — `columnWidth as Num`. The width of every column (200 by default).
 - `columnWidth=(_)` (Wren) — `columnWidth=(value as Num)`. The width of every column (200 by default).
-- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
-- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
 - `selectedItems` (Wren) — `selectedItems as List(of String)`. Marks the chosen entries (highlighted, like the open branches).
-- `selectedItems=(_)` (Wren) — `selectedItems=(value as List(of String))`. Marks the chosen entries (highlighted, like the open branches).
+- `selectedItems=(_)` (Wren) — `selectedItems=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))`. Marks the chosen entries (highlighted, like the open branches).
 - `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
-- `focusedItem=(_)` (Wren) — `focusedItem=(value as String or Null)`. The entry the arrow keys move from (null: none yet).
+- `focusedItem=(_)` (Wren) — `focusedItem=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. The entry the arrow keys move from (null: none yet).
+- `arrowKeys` (Wren) — `arrowKeys as Bool`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
+- `arrowKeys=(_)` (Wren) — `arrowKeys=(value as Bool)`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
 - `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
 - `getColumnWidth()` → `gui/lists.ColumnBrowser.getColumnWidth` — `getColumnWidth() as Num`. The width of every column, in pixels.
-- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right. A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change. A new last column scrolls into view.
+- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `bindColumns(_)` (Wren) — `bindColumns(signal as Signal(of List(of ColumnBrowserColumn)) or Computed(of List(of ColumnBrowserColumn)) or (Fn() as List(of ColumnBrowserColumn)))`. Follows a signal of the stack of columns (see `columns`).
 - `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
+- `selectedItems()` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems()`. Marks the chosen entries (highlighted, like the open branches).
 - `selectedItems(_)` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems(ids as List(of String))`. Marks the chosen entries (highlighted, like the open branches).
+- `bindSelectedItems(_)` (Wren) — `bindSelectedItems(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of the chosen entries (see `selectedItems`).
 - `getSelectedItems()` → `gui/lists.ColumnBrowser.getSelectedItems` — `getSelectedItems() as List(of String)`. The chosen entries (`selectedItems`).
 - `focusedItem()` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem()`. The entry the arrow keys move from (null: none yet).
 - `focusedItem(_)` → `gui/lists.ColumnBrowser.focusedItem` — `focusedItem(id as String)`. The entry the arrow keys move from (null: none yet).
+- `bindFocusedItem(_)` (Wren) — `bindFocusedItem(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the entry the arrow keys move from (see `focusedItem`).
 - `getFocusedItem()` → `gui/lists.ColumnBrowser.getFocusedItem` — `getFocusedItem() as String or Null`. The entry the arrow keys move from.
+- `arrowKeys()` → `gui/lists.ColumnBrowser.arrowKeys` — `arrowKeys()`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
+- `arrowKeys(_)` → `gui/lists.ColumnBrowser.arrowKeys` — `arrowKeys(on as Bool)`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
+- `isArrowKeys()` → `gui/lists.ColumnBrowser.isArrowKeys` — `isArrowKeys() as Bool`. Whether the browser works its own keys (`arrowKeys`).
 - `handleKey(_)` → `gui/lists.ColumnBrowser.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves with an arrow key from the focused entry: Up and Down within its column, Right into the column it opened, Left back to its branch. True when the key was one the browser uses.
 - `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
 - `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
@@ -2314,8 +2339,12 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `static new()` (Wren) — `new()`. An empty grid.
 - `tileWidth` (Wren) — `tileWidth as Num`. The width of every tile and of the grid's columns (80 by default).
 - `tileWidth=(_)` (Wren) — `tileWidth=(value as Num)`. The width of every tile and of the grid's columns (80 by default).
+- `fileTiles` (Wren) — `fileTiles as List(of IconGridFile)`. Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.
+- `fileTiles=(_)` (Wren) — `fileTiles=(value as List(of IconGridFile) or Null or Signal(of List(of IconGridFile) or Null) or Computed(of List(of IconGridFile) or Null) or (Fn() as List(of IconGridFile) or Null))`. Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.
 - `value` (Wren) — `value as List(of String)`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
-- `value=(_)` (Wren) — `value=(value as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `value=(_)` (Wren) — `value=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `arrowKeys` (Wren) — `arrowKeys as Bool`. Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).
+- `arrowKeys=(_)` (Wren) — `arrowKeys=(value as Bool)`. Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).
 - `empty` (Wren) — `empty as String`. The note shown while it has no tiles ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tiles ("" shows none).
 - `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px as Num)`. The width of every tile and of the grid's columns (80 by default).
@@ -2325,11 +2354,20 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `iconTile(_)` → `gui/lists.IconGrid.iconTile` — `iconTile(opts as IconGridIconTileOptions)`. Adds a tile of an icon over its name.
 - `fileTile(_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
 - `fileTile(_,_)` → `gui/lists.IconGrid.fileTile` — `fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile`. Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).
+- `fileTiles()` → `gui/lists.IconGrid.fileTiles` — `fileTiles()`. Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.
+- `fileTiles(_)` → `gui/lists.IconGrid.fileTiles` — `fileTiles(list as List(of IconGridFile))`. Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.
+- `getFileTiles()` → `gui/lists.IconGrid.getFileTiles` — `getFileTiles() as List(of IconGridFile)`. The files shown (`fileTiles`); empty when the tiles were added one by one.
+- `bindFileTiles(_)` (Wren) — `bindFileTiles(signal as Signal(of List(of IconGridFile)) or Computed(of List(of IconGridFile)) or (Fn() as List(of IconGridFile)))`. Follows a signal of the files shown (see `fileTiles`).
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
 - `revealTile(_)` → `gui/lists.IconGrid.revealTile` — `revealTile(id as String) as Bool`. Brings an item into view before acting on its content (for example, inline rename).
-- `value(_)` → `gui/lists.IconGrid.value` — `value(ids as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `value()` → `gui/lists.IconGrid.value` — `value()`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `value(_)` → `gui/lists.IconGrid.value` — `value(list as List(of String))`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
 - `getValue()` → `gui/lists.IconGrid.getValue` — `getValue() as List(of String)`. The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`).
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of the selected tiles' ids (see `value`).
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
+- `arrowKeys()` → `gui/lists.IconGrid.arrowKeys` — `arrowKeys()`. Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).
+- `arrowKeys(_)` → `gui/lists.IconGrid.arrowKeys` — `arrowKeys(on as Bool)`. Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).
+- `isArrowKeys()` → `gui/lists.IconGrid.isArrowKeys` — `isArrowKeys() as Bool`. Whether the grid works its own keys (`arrowKeys`).
 - `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
 - `clear()` → `gui/lists.IconGrid.clear` — `clear()`. Removes every tile.
 - `empty(_)` → `gui/lists.IconGrid.empty` — `empty(text as String)`. The note shown while it has no tiles ("" shows none).
@@ -2747,6 +2785,21 @@ A cell a table asks its program to fill (`onCellNeeded`), or gives back (`onCell
 - `cell` — `cell as Box`. The cell: an empty box the program puts the cell's content in (`child`).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## IconGridFile (value, import "gui/lists")
+
+One file of `IconGrid.fileTiles`: its tile, with its glyph.
+
+- `icon` — `icon as String or Null`. Its icon's name (a plain file's when left out).
+- `picture` — `picture as String or Null`. The address of a picture of its own, shown instead of the icon.
+- `title` — `title as String`. The file's name.
+- `id` — `id as String`. The tile's id (what selection and events report).
+- `selected` — `selected as Bool or Null`. Selected when it is added.
+- `selectable` — `selectable as Bool or Null`. Whether it can be selected (true by default).
+- `dimmed` — `dimmed as Bool or Null`. Drawn faded; by default, a tile that cannot be selected is.
+- `isAlias` — `isAlias as Bool or Null`. An alias (shortcut) arrow.
+- `isShared` — `isShared as Bool or Null`. A shared-folder mark.
+- `syncing` — `syncing as "up" or "down" or Null`. Mid-transfer in a synced folder: which way, or null when idle.
+
 ## IconGridTileContext (value, import "gui/lists")
 
 A right-click on a tile, and where.
@@ -2855,6 +2908,8 @@ One entry in a column.
 - `branch` — `branch as Bool or Null`. It opens a column of its own (a folder): its row ends in a chevron.
 - `landable` — `landable as Bool or Null`. The arrow keys may land on it (true unless false).
 - `muted` — `muted as Bool or Null`. Dims the row (an entry that cannot be chosen).
+- `icon` — `icon as String or Null`. The name of the icon before its text. A program that fills its own rows (`onRowNeeded`) draws its own.
+- `picture` — `picture as String or Null`. The address of a picture of its own, shown instead of the icon.
 
 ## SidebarItemSpec (value, import "gui/lists")
 
@@ -9116,6 +9171,12 @@ A letter: who sent it to whom, its subject and body, and when.
 - `readAt` — `readAt as Num or Null`. When it was first read here, or null while unread.
 - `kind` — `kind as String or Null`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
 - `attempts` — `attempts as Int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+
+## MediaSave (service, import "system/media-save")
+
+Saves the sound or film a player has loaded, where the user chooses.
+
+- `static saveMediaSource(_,_)` → `system/media-save.MediaSave.saveMediaSource` — `saveMediaSource(player as MediaPlayer, suggestedName as String)`. Asks where to save what `player` has loaded, and saves it there.
 
 ## Midi (service, import "system/midi")
 

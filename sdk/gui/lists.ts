@@ -52,6 +52,7 @@ export { FileList } from "./internal/widgets/file-list.ts";
 export { FolderList } from "./internal/widgets/folder-list.ts";
 export {
   IconGrid,
+  type IconGridFile,
   type IconGridFileTileOptions,
   type IconGridIconTileOptions,
   type IconGridKeyInput,

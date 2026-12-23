@@ -499,6 +499,12 @@ const NO_ROUND_TRIP: Record<
     'pointer events inherit: pointerEnabled(true) is an explicit "auto" that beats a parent\'s "none" (getPointerEvents reads null for unset)',
   "Widget.draggable":
     "turning dragging on wires the pointer handler once; turning it off leaves the (inert) handler",
+  "IconGrid.arrowKeys":
+    "turning the keys on wires the key handler once; turning them off leaves the (inert) handler, which claims no key",
+  "ColumnBrowser.arrowKeys":
+    "turning the keys on wires the key handler and makes a Tab stop once; turning them off leaves the (inert) handler, which claims no key",
+  "IconGrid.fileTiles":
+    "getFileTiles reads [] for tiles added one by one, and fileTiles([]) removes every tile",
   "Widget.items":
     'getItems reads "stretch" (or the look\'s alignment) where none was set; putting it back stores it explicitly, which lays out the same',
   "Widget.justify":
@@ -1021,6 +1027,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "FileTile.spec": { value: "px-folder" },
   "FileTile.syncing": { value: "up" },
   "IconGrid.value": { value: ["b"] },
+  "IconGrid.fileTiles": { value: [{ id: "c", title: "Notes.txt" }] },
   "PropertyGrid.sections": {
     value: [
       { id: "general", label: "General", specs: [{ key: "name", label: "Name", kind: "text" }] },

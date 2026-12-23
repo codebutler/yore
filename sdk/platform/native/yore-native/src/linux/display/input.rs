@@ -24,6 +24,7 @@ use crate::input::{
 use crate::linux::host::Event;
 use crate::skia::sdl::{SDL_GetKeyFromScancode, SDL_GetKeyName, SDL_Keymod};
 
+use super::devices::Devices;
 use super::layout::{Place, clamp};
 use super::scancodes::scancode;
 
@@ -79,6 +80,7 @@ pub struct Input {
     /// Where a tablet last was: it tells places, not movement.
     tablet: Option<(f64, f64)>,
     pinch: f64,
+    pub devices: Devices,
 }
 
 fn event(kind: f64, time: f64) -> Event {
@@ -132,6 +134,7 @@ impl Input {
             confined: None,
             tablet: None,
             pinch: 1.0,
+            devices: Devices::default(),
         })
     }
 
@@ -418,12 +421,9 @@ impl Input {
             })
         };
         match device {
-            Device::Device(DeviceEvent::Added(added)) => {
-                let mut device = added.device();
-                if device.config_tap_finger_count() > 0 {
-                    let _ = device.config_tap_set_enabled(true);
-                    let _ = device.config_tap_set_drag_enabled(true);
-                }
+            Device::Device(DeviceEvent::Added(added)) => self.devices.added(added.device()),
+            Device::Device(DeviceEvent::Removed(removed)) => {
+                self.devices.removed(&removed.device());
             }
             Device::Keyboard(KeyboardEvent::Key(key)) => {
                 return self.key(key.key(), key.key_state() == KeyState::Pressed, time, out);

@@ -8,6 +8,7 @@
 //! scale. Each screen shows its part of it, and the next frame waits until
 //! every screen has the last.
 
+mod devices;
 mod egl;
 mod held;
 mod input;
@@ -1067,6 +1068,23 @@ pub extern "C" fn ys_display_hears() -> c_int {
                 state.listen();
             }
             Ok(c_int::from(!(state.active && state.deaf)))
+        })
+    })
+}
+
+/// Sets how mice and touchpads behave, from `devices::Setup` as JSON.
+///
+/// # Safety
+/// `json` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_display_devices(json: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!json.is_null(), "missing device settings")?;
+        let setup = serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
+            .map_err(text)?;
+        required(|display| {
+            display.state.input.devices.set(setup);
+            Ok(1)
         })
     })
 }

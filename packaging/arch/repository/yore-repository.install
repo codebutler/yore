@@ -1,0 +1,60 @@
+# Adds the repository to /etc/pacman.conf, once, and takes out again exactly
+# what it added. Everything else in that file is the user's.
+_conf=etc/pacman.conf
+_begin='# >>> yore-repository: Yore and its updates. Removing the package takes these lines out.'
+_end='# <<< yore-repository'
+
+_trust() {
+  if usr/bin/pacman-key -l >/dev/null 2>&1; then
+    usr/bin/pacman-key --populate yore
+  else
+    echo ">>> pacman has no keys yet. Run: pacman-key --init && pacman-key --populate"
+  fi
+}
+
+# Writes the file in place: its owner, its mode and a link to it stay.
+_rewrite() {
+  cat "$1" > "$_conf"
+  rm -f "$1"
+}
+
+post_install() {
+  _trust
+  if grep -q '^[[:space:]]*\[yore\]' "$_conf"; then
+    echo ">>> /etc/pacman.conf has a [yore] already; it is left as it is."
+    return
+  fi
+  local new
+  new="$(mktemp)"
+  {
+    cat "$_conf"
+    # A last line without an end would swallow the first of ours.
+    [ -z "$(tail -c 1 "$_conf")" ] || echo
+    echo "$_begin"
+    echo '[yore]'
+    echo 'SigLevel = Required DatabaseRequired'
+    echo 'Server = https://yore.computer/packages/arch/$arch'
+    echo "$_end"
+  } > "$new"
+  _rewrite "$new"
+}
+
+# The entry is not looked for: whoever took it out meant to.
+post_upgrade() {
+  _trust
+}
+
+pre_remove() {
+  local fingerprint new
+  while IFS=: read -r fingerprint _; do
+    [ -z "$fingerprint" ] || usr/bin/pacman-key --delete "$fingerprint" >/dev/null 2>&1
+  done < usr/share/pacman/keyrings/yore-trusted
+  grep -qxF "$_begin" "$_conf" && grep -qxF "$_end" "$_conf" || return 0
+  new="$(mktemp)"
+  awk -v begin="$_begin" -v end="$_end" '
+    $0 == begin { ours = 1 }
+    !ours { print }
+    $0 == end { ours = 0 }' "$_conf" > "$new"
+  _rewrite "$new"
+  rm -f var/lib/pacman/sync/yore.db var/lib/pacman/sync/yore.db.sig
+}

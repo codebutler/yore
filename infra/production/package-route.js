@@ -17,8 +17,18 @@ function metadataFor(object) {
 // with versioned, immutable objects and a mutable latest.json.
 export const RANGE_PACKAGES = ["linux-debian", "champagne-root"];
 
+// The pacman repository of the Linux desktop (packages/arch/<architecture>/):
+// a package's file never changes, its database does with every release.
+const PACMAN = "arch";
+
 export function isRangePackagePath(path) {
-  return RANGE_PACKAGES.some((id) => path.startsWith("/packages/" + id + "/"));
+  return [...RANGE_PACKAGES, PACMAN].some((id) => path.startsWith("/packages/" + id + "/"));
+}
+
+function isVersioned(key) {
+  return key.startsWith(PACMAN + "/")
+    ? /\.pkg\.tar(\.[a-z0-9]+)?$/.test(key.replace(/\.sig$/, ""))
+    : RANGE_PACKAGES.some((id) => new RegExp("^" + id + "/[^/]+/.+$").test(key));
 }
 
 export async function serveLinuxPackage(request, bucket, key, headers) {
@@ -35,7 +45,7 @@ export async function serveLinuxPackage(request, bucket, key, headers) {
   );
   const head = request.method === "HEAD";
   const rangeHeader = request.headers.get("Range");
-  const versioned = RANGE_PACKAGES.some((id) => new RegExp("^" + id + "/[^/]+/.+$").test(key));
+  const versioned = isVersioned(key);
   let metadata;
   let range = null;
   if (head || rangeHeader) {

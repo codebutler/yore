@@ -176,6 +176,7 @@ test("always fetches fresh metadata for latest.json", async () => {
 test("routes every remote-image package and nothing else", () => {
   expect(isRangePackagePath("/packages/linux-debian/1/debian.erofs")).toBe(true);
   expect(isRangePackagePath("/packages/champagne-root/latest.json")).toBe(true);
+  expect(isRangePackagePath("/packages/arch/aarch64/yore.db")).toBe(true);
   expect(isRangePackagePath("/packages/omnia/3.iso")).toBe(false);
   expect(isRangePackagePath("/packages/champagne-rooted/x")).toBe(false);
 });
@@ -188,4 +189,18 @@ test("serves a champagne-root piece range as immutable", async () => {
   expect(response.headers.get("Content-Range")).toBe("bytes 2-4/10");
   expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
   expect(await response.text()).toBe("234");
+});
+
+test("a pacman package is kept by caches, the repository's database by none", async () => {
+  const cached = async (key) =>
+    (await request(fakeBucket(), key, "GET", {})).headers.get("Cache-Control");
+  const forever = "public, max-age=31536000, immutable";
+  const name = "arch/aarch64/yore-desktop-0.1.0.r1.gabc-1-aarch64.pkg.tar.zst";
+  expect(await cached(name)).toBe(forever);
+  expect(await cached(`${name}.sig`)).toBe(forever);
+  for (const database of ["yore.db", "yore.db.sig", "yore.files", "yore.db.tar.gz"])
+    expect(await cached(`arch/aarch64/${database}`)).toBe("no-store");
+  const { headers, status } = await request(fakeBucket(), name, "GET", { Range: "bytes=4-" });
+  expect(status).toBe(206);
+  expect(headers.get("Content-Range")).toBe("bytes 4-9/10");
 });

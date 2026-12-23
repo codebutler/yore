@@ -57,13 +57,26 @@ stop() {
   stopping=1
   kill -TERM "$desktop" 2>/dev/null
   # One that cannot end is ended: the login must come back.
-  (sleep 10; kill -KILL "$desktop" 2>/dev/null) &
+  (sleep 10; kill -KILL "$desktop" 2>/dev/null) 9>&- &
 }
 trap stop TERM INT HUP
+
+# The user may have another one of these, and their services are one set for all.
+# Each holds this file while it is there; one that was killed holds it no more, as
+# its desktop does not get number 9. A new one waits for one that leaves.
+held="$XDG_RUNTIME_DIR/yore/sessions" counted=""
+mkdir -p "${held%/*}" 2>/dev/null
+if command -v flock >/dev/null && (: >>"$held") 2>/dev/null; then
+  exec 9>>"$held"
+  flock -s -w 15 9
+  counted=1
+fi
 
 # However this login ends. Where the user's services stay without them, nothing
 # else ends what it began.
 leave() {
+  # The last one of them does.
+  [ -z "$counted" ] || flock -n -x 9 || return 0
   command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] || return 0
   systemctl --user stop yore-session.target 2>/dev/null
   # Sync and the web site go on, where the user has it so. Then all of the user's
@@ -140,7 +153,7 @@ call_back() {
 failures=0
 while :; do
   started=$(date +%s)
-  yore-compositor "$@" >>"$log" 2>&1 &
+  yore-compositor "$@" >>"$log" 2>&1 9>&- &
   desktop=$!
   while :; do wait "$desktop"; status=$?; kill -0 "$desktop" 2>/dev/null || break; done
   [ -z "$stopping" ] || break

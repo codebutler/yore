@@ -248,6 +248,15 @@ test("a computer that is only known shares nothing, whatever is set", async () =
     host.start();
   }
   expect(await client.thumbnail(BOB, "/Shared/known.png", ask)).not.toBeNull();
+  // One whose user has gone, while it is still there.
+  client.evictForPubkey(BOB);
+  host.withhold();
+  try {
+    expect(await failure(client.thumbnail(BOB, "/Shared/known.png", ask))).toBe("EOFFLINE");
+  } finally {
+    host.stop();
+    host.start();
+  }
 });
 
 test("notes have one, an alias, a folder and a missing file have none", async () => {

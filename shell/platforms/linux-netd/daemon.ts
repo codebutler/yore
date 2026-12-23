@@ -67,6 +67,7 @@ import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { publishSharing, shareNothing } from "./shared-folders.ts";
+import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -288,14 +289,15 @@ export async function runYoreNetDaemon(options: {
     await neighbors.startNeighbors({ files: whole });
     push(neighbors.stop);
     push(() => disconnect());
-    if (folders.runtime && whole)
-      push(
-        publishSharing({
-          home: folders.home,
-          settings: own.settings,
-          runtime: folders.runtime,
-        }),
-      );
+    const unpublish =
+      folders.runtime && whole
+        ? publishSharing({
+            home: folders.home,
+            settings: own.settings,
+            runtime: folders.runtime,
+          })
+        : () => {};
+    push(unpublish);
     const connection = stayConnected(away);
     push(() => {
       connection.stop();
@@ -330,10 +332,13 @@ export async function runYoreNetDaemon(options: {
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
     const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;
-    if (desktop) push(() => desktop.stop());
+    let closed: Promise<void> | null = null;
+    const screen = () => (closed ??= desktop?.stop() ?? Promise.resolve());
+    push(screen);
     // It reads what was set as it is loaded.
     const { startSharingService } = await import("./sharing.ts");
-    push(await startSharingService(bus, desktop?.user ?? null));
+    const sharing = await startSharingService(bus, desktop?.user ?? null);
+    push(sharing.stop);
     push(startSyncService(bus));
     if (login)
       push(
@@ -353,7 +358,18 @@ export async function runYoreNetDaemon(options: {
         push(
           followPresence(login, uid, presence, (now) => {
             console.log(`[yore-netd] the user was ${presence} and is ${now}: starting again`);
-            done("again");
+            startAgain(now, {
+              given: {
+                networkShares: unpublish,
+                neighborShares: neighbors.withholdFiles,
+                screen,
+                shells: sharing.hangUp,
+              },
+              end() {
+                done("again");
+              },
+              exit: () => process.exit(END_STATUS.again),
+            });
           }),
         );
     });

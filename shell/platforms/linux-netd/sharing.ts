@@ -42,7 +42,11 @@ export async function startSharingService(
   bus: DBusConnection,
   /** Whom a shell is asked of; without a desktop nobody has one. */
   user: DesktopUser | null,
-): Promise<() => Promise<void>> {
+): Promise<{
+  /** Ends the shells, and gives nobody another. */
+  readonly hangUp: () => void;
+  readonly stop: () => Promise<void>;
+}> {
   const endPages = runPages();
   let kept = 0;
   const served = serveOnBus(bus, SHARING_SERVICE, {
@@ -65,13 +69,20 @@ export async function startSharingService(
       served.changed();
     }),
   ];
-  const shell = user && startRemoteShell(user);
-  await web.start();
-  return async () => {
-    for (const stop of quiet) stop();
-    served.stop();
-    web.stop();
+  let shell = user && startRemoteShell(user);
+  const hangUp = () => {
     shell?.stop();
-    await endPages();
+    shell = null;
+  };
+  await web.start();
+  return {
+    hangUp,
+    async stop() {
+      for (const stop of quiet) stop();
+      served.stop();
+      web.stop();
+      hangUp();
+      await endPages();
+    },
   };
 }

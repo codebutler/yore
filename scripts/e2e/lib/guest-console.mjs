@@ -92,12 +92,14 @@ export function guestConsole(page) {
       return (await (await vfs.readBlob(p)).text()).trim();
     }, path);
   }
+  /** The file's text once it has some. `echo $? > file` makes the file before
+   * it writes it, so an empty one is a command still finishing. */
   /** @param {string} path
    * @param {number} ms */
   async function waitForHostFile(path, ms) {
     for (const end = Date.now() + ms; Date.now() < end; ) {
       const text = await hostFile(path);
-      if (text !== null) return text;
+      if (text) return text;
       await page.waitForTimeout(500);
     }
     return null;

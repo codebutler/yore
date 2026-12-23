@@ -14,7 +14,7 @@ use smithay::reexports::rustix::net::{
     SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
 };
 
-use super::super::{Client, Server};
+use super::super::Server;
 
 pub fn server() -> Server {
     static FOLDER: Once = Once::new();
@@ -70,11 +70,7 @@ impl Wire {
     pub fn connect_as(server: &mut Server, sandboxed: bool) -> Self {
         let (ours, theirs) = UnixStream::pair().unwrap();
         ours.set_nonblocking(true).unwrap();
-        server
-            .state
-            .display
-            .insert_client(theirs, Client::new(sandboxed))
-            .unwrap();
+        server.state.admit(theirs, sandboxed).unwrap();
         let mut wire = Self {
             socket: ours,
             next: 3,

@@ -678,7 +678,7 @@ impl SecurityContextHandler for State {
     fn context_created(&mut self, source: SecurityContextListenerSource, _of: SecurityContext) {
         let source = Contained::new(source, "a sandbox's socket", false);
         let listening = self.handle.insert_source(source, |stream, (), state| {
-            if let Err(error) = state.display.insert_client(stream, Client::new(true)) {
+            if let Err(error) = state.admit(stream, true) {
                 eprintln!("[wayland] a sandboxed client could not connect: {error}");
             }
         });

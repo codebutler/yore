@@ -33,10 +33,9 @@ pub struct Clipboard {
     own: Option<Offer>,
     /// The desktop's next, as it is put together.
     next: Vec<(String, Arc<[u8]>)>,
+    /// A program left: what it had copied may have gone with it.
+    pub(super) someone_left: Arc<AtomicBool>,
 }
-
-/// A program left: what it had copied may have gone with it.
-pub static SOMEONE_LEFT: AtomicBool = AtomicBool::new(false);
 
 /// How much is being given now: a thread each.
 static GIVING: AtomicUsize = AtomicUsize::new(0);
@@ -163,7 +162,7 @@ impl State {
 
     /// Tells the desktop when a program took what it had copied along.
     pub(super) fn look_after_clipboard(&mut self) {
-        if !SOMEONE_LEFT.swap(false, Ordering::Relaxed)
+        if !self.clipboard.someone_left.swap(false, Ordering::Relaxed)
             || self.clipboard.own.is_some()
             || self.clipboard.types.is_empty()
         {

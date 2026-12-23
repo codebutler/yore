@@ -34,10 +34,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::rc::Weak;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
@@ -205,15 +206,20 @@ struct Client {
     /// It came through a sandbox's own socket (`wp_security_context`).
     sandboxed: bool,
     compositor: CompositorClientState,
+    /// Told when it has gone.
+    someone_left: Arc<AtomicBool>,
 }
 
-impl Client {
-    fn new(sandboxed: bool) -> Arc<Self> {
-        Arc::new(Self {
+impl State {
+    /// A program connects.
+    fn admit(&mut self, stream: UnixStream, sandboxed: bool) -> std::io::Result<()> {
+        let client = Arc::new(Client {
             id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
             sandboxed,
             compositor: CompositorClientState::default(),
-        })
+            someone_left: Arc::clone(&self.clipboard.someone_left),
+        });
+        self.display.insert_client(stream, client).map(drop)
     }
 }
 
@@ -231,7 +237,7 @@ const RECENT_INPUT: usize = 16;
 impl ClientData for Client {
     fn initialized(&self, _client: ClientId) {}
     fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {
-        clipboard::SOMEONE_LEFT.store(true, Ordering::Relaxed);
+        self.someone_left.store(true, Ordering::Relaxed);
     }
 }
 
@@ -373,7 +379,7 @@ impl Server {
         let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
-                if let Err(error) = state.display.insert_client(stream, Client::new(false)) {
+                if let Err(error) = state.admit(stream, false) {
                     eprintln!("[wayland] a client could not connect: {error}");
                 }
             })

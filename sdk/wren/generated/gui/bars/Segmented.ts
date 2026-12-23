@@ -55,6 +55,11 @@ export const Segmented = defineClass("Segmented", {
         reads: t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
       },
     ),
+    compact: prop(
+      t.bool,
+      'Draws a tab strip\'s tabs narrower, for a strip in a small window ("strip" or "subtle").',
+      { wren: { get: "return this.isCompact()", set: "this.compact(value)" }, reads: t.bool },
+    ),
     segmentLabels: prop(
       t.list(t.string),
       "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
@@ -106,6 +111,13 @@ export const Segmented = defineClass("Segmented", {
       'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
       { fluent: true, nowait: true },
     ),
+    compact: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      'Draws a tab strip\'s tabs narrower, for a strip in a small window ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    isCompact: method({}, t.bool, "Whether a tab strip's tabs are drawn narrower."),
     getVariant: method(
       {},
       t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),

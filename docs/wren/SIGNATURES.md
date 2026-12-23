@@ -180,6 +180,8 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `variant` (Wren) — `variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `compact` (Wren) — `compact as Bool`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `compact=(_)` (Wren) — `compact=(value as Bool)`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentIcons` (Wren) — `segmentIcons as List(of String)`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
@@ -193,6 +195,9 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
 - `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `compact()` → `gui/bars.Segmented.compact` — `compact()`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `compact(_)` → `gui/bars.Segmented.compact` — `compact(on as Bool)`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `isCompact()` → `gui/bars.Segmented.isCompact` — `isCompact() as Bool`. Whether a tab strip's tabs are drawn narrower.
 - `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
@@ -4816,7 +4821,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `value` (Wren) — `value as String`. Sets the text in the field (a dropped field starts empty).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text in the field (a dropped field starts empty).
 - `placeholder` (Wren) — `placeholder as String`. Sets the grey text shown while the field is empty.
-- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the grey text shown while the field is empty.
+- `placeholder=(_)` (Wren) — `placeholder=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen as Num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `autocomplete` (Wren) — `autocomplete as "on" or "off" or Null`. Sets whether the browser may offer earlier entries: "on" or "off".
@@ -4836,6 +4841,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() as String`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value as String)`. Sets the grey text shown while the field is empty.
 - `getPlaceholder()` → `gui/toolkit.TextControl.getPlaceholder` — `getPlaceholder() as String`. The hint shown while the field is empty.
+- `bindPlaceholder(_)` (Wren) — `bindPlaceholder(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the grey text shown while the field is empty.
 - `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `getMaxLen()` → `gui/toolkit.TextControl.getMaxLen` — `getMaxLen() as Num`. The most characters the field takes (0: no limit).
 - `autocomplete()` → `gui/toolkit.TextControl.autocomplete` — `autocomplete()`. Sets whether the browser may offer earlier entries: "on" or "off".
@@ -8376,6 +8382,7 @@ Another desktop on the test's YoreNews: publish to its feed, and read what reach
 
 The microblog of a test: play the people the program's user reads.
 
+- `posted` → `net/testing.FakeMicroblog.posted` — `posted as List(of FakePostedNote) (read-only)`. The notes the program's user has posted, replies included, oldest first.
 - `person(_)` → `net/testing.FakeMicroblog.person` — `person(name as String) as FakeBlogger`. Somebody called `name`, who has a card with that name: the same person each time.
 
 ## FakeBlogger (class, import "net/testing")
@@ -8401,6 +8408,13 @@ A message the program sent in a room (`FakeNet.rooms.sent`).
 - `from` — `from as String`. The program's peer id.
 - `to` — `to as String or Null`. The peer it was sent to, or null when it went to everyone.
 - `data` — `data as Any`. What was sent.
+
+## FakePostedNote (value, import "net/testing")
+
+A note the program posted in a test (`FakeNet.microblog.posted`).
+
+- `id` — `id as String`. The note's id: what a FakeBlogger likes, reposts or answers.
+- `text` — `text as String`. What it says.
 
 ## YoreLink (service, import "net/yorelink")
 
@@ -10158,7 +10172,7 @@ One window of the running program, as a test reads and drives it.
 - `app` → `system/testing.TestWindow.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
 - `shown` → `system/testing.TestWindow.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
 - `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
-- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control as its live widget; aborts when absent.
 - `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
 - `run(_)` → `system/testing.TestWindow.run` — `run(name as String)`. Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.
 - `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
@@ -10209,6 +10223,7 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 The running program a form belongs to.
 
 - `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
+- `window(_)` → `system/testing.TestApp.window` — `window(name as String) as TestWindow`. Answers the window named `name` that the program is showing, without showing it: one its own code opened, the last when it opened several.
 - `openUrl(_)` → `system/testing.TestApp.openUrl` — `openUrl(url as String)`. Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.
 
 ## TestDialog (class, import "system/testing")

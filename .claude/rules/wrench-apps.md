@@ -184,6 +184,8 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
   nothing listens on refuses, as the real network does.
 - A control in a list's row template is named by the list and the row,
   from 0: `form["taskList[1].doneBox"]`, `form.click("favoriteList[0].star")`.
+  One inside a UserControl is named after it: `form["card.title"]`, and
+  `form["feed.posts[0].card.title"]` for a card in a list in another.
 - A dialog window the program shows (`Windows.X.showDialog()`) is answered
   with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
   given before the action that opens it: the steps run while it waits.

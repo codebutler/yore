@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Command } from "./commands.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
-import { Menu, sourceRows } from "./internal/menu-tree.ts";
+import { Menu, menuRows, sourceRows, watchMenu } from "./internal/menu-tree.ts";
 import { signal } from "../std/signal.ts";
 import { availableShortcuts, formatShortcut, setShortcutPlatform } from "./shortcuts.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
@@ -257,6 +257,26 @@ describe("Command", () => {
     command.icon(null);
     expect(button.getIconName()).toBe("");
     expect(button.getText()).toBe("Save All");
+  });
+
+  test("a row made before its command's submenu opens it, and shows what comes later", async () => {
+    const command = new Command("lists", "Add to List");
+    const popup = new Menu().add(command.menuItem());
+    expect((await sourceRows(popup))[0]?.items).toBeUndefined();
+    const lists = new Menu();
+    command.submenu(lists);
+    const items = (await sourceRows(popup))[0]?.items;
+    if (!(items instanceof Menu)) throw new Error("the row has no submenu");
+    expect(await sourceRows(items)).toEqual([]);
+    // A program in a worker puts the items in once the submenu is open.
+    let redrawn = 0;
+    const stop = watchMenu(items, () => redrawn++);
+    lists.add(new Menu("Engineers"));
+    expect(redrawn).toBe(1);
+    expect(menuRows(items).map((r) => r.label)).toEqual(["Engineers"]);
+    stop();
+    command.submenu([new Command("a", "A")]);
+    expect(menuRows(items).map((r) => r.label)).toEqual(["A"]);
   });
 
   test("a Menu submenu is read when asked", async () => {

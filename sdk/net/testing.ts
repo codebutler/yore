@@ -994,6 +994,14 @@ export class FakeNewsPeer {
   }
 }
 
+/** A note the program posted in a test (`FakeNet.microblog.posted`). */
+export interface FakePostedNote {
+  /** The note's id: what a FakeBlogger likes, reposts or answers. */
+  readonly id: string;
+  /** What it says. */
+  readonly text: string;
+}
+
 /**
  * The microblog of a test: play the people the program's user reads.
  *
@@ -1034,6 +1042,23 @@ export class FakeMicroblog {
    */
   async person(name: string): Promise<FakeBlogger> {
     return makeFakeBlogger(await this.microblog.person(name));
+  }
+
+  /**
+   * The notes the program's user has posted, replies included, oldest first.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * Microblog.open().post("Notice me")
+   * var note = FakeNet.microblog.posted[0]
+   * FakeNet.microblog.person("Grace").like(note.id)
+   * System.print(note.text) //> Notice me
+   * ```
+   */
+  get posted(): FakePostedNote[] {
+    return this.microblog.posted();
   }
 }
 

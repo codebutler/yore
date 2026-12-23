@@ -219,6 +219,9 @@ class FakeNewsPeer {
 
 // The microblog of a test: play the people the program's user reads.
 class FakeMicroblog {
+  // The notes the program's user has posted, replies included, oldest first.
+  posted as List(of FakePostedNote) // read-only
+
   // Somebody called `name`, who has a card with that name: the same person
   // each time.
   person(name as String) as FakeBlogger
@@ -273,4 +276,13 @@ class FakeRoomMessage {
 
   // What was sent.
   data as Any
+}
+
+// A note the program posted in a test (`FakeNet.microblog.posted`).
+class FakePostedNote {
+  // The note's id: what a FakeBlogger likes, reposts or answers.
+  id as String
+
+  // What it says.
+  text as String
 }

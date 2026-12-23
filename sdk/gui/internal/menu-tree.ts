@@ -24,6 +24,7 @@ let openingOf: (menu: Menu) => void;
 let watchOf: (menu: Menu, fn: () => void) => () => void;
 let paletteOf: (menu: Menu) => boolean;
 let opensOf: (menu: Menu) => boolean;
+let showOf: (item: Menu, submenu: Menu | null) => void;
 
 /** How a checkable item shows its state: a check mark, or a radio dot (one
  *  of a set of choices). */
@@ -46,16 +47,21 @@ export type MenuIndicator = "check" | "radio";
  */
 export class Menu {
   static {
-    rowsOf = (menu) => menu.#rows();
+    rowsOf = (menu) => menu.#source().#rows();
     openingOf = (menu) => {
-      for (const fn of menu.#opens.snapshot()) fn();
+      for (const fn of menu.#source().#opens.snapshot()) fn();
     };
     watchOf = (menu, fn) => {
-      menu.#watchers.add(fn);
-      return () => void menu.#watchers.delete(fn);
+      const source = menu.#source();
+      source.#watchers.add(fn);
+      return () => void source.#watchers.delete(fn);
     };
     paletteOf = (menu) => menu.#palette;
-    opensOf = (menu) => menu.#opens.size > 0;
+    opensOf = (menu) => menu.#shows !== null || menu.#opens.size > 0;
+    showOf = (item, submenu) => {
+      item.#shows = submenu;
+      item.#submenuChanged();
+    };
   }
   #text: string;
   #checked = false;
@@ -72,6 +78,8 @@ export class Menu {
   #keepOpen = false;
   #palette = true;
   readonly #items: Menu[] = [];
+  /** The menu this item opens in place of items of its own. */
+  #shows: Menu | null = null;
   #parent: Menu | null = null;
   readonly #clicks = new Listeners<() => unknown>();
   readonly #opens = new Listeners<() => void>();
@@ -317,7 +325,7 @@ export class Menu {
 
   /** The item's own items (its submenu), in order. */
   items(): Menu[] {
-    return this.#items.slice();
+    return this.#source().#items.slice();
   }
 
   /**
@@ -335,7 +343,7 @@ export class Menu {
         : Math.max(0, Math.min(this.#items.length, Math.trunc(index)));
     this.#items.splice(at, 0, item);
     item.#parent = this;
-    item.#drawnAsSubmenu = item.#opens.size > 0 || item.#items.some((kid) => kid.#visible);
+    item.#drawnAsSubmenu = item.#isSubmenu();
     this.#listChanged();
     return this;
   }
@@ -436,6 +444,16 @@ export class Menu {
     return this.#text;
   }
 
+  /** The menu whose items this one opens: itself, unless it shows another. */
+  #source(): Menu {
+    return this.#shows ?? this;
+  }
+
+  /** Whether it opens a submenu: it has items to show, or is filled as it opens. */
+  #isSubmenu(): boolean {
+    return this.#shows !== null || this.#opens.size > 0 || this.#items.some((kid) => kid.#visible);
+  }
+
   /** Whether `menu` is somewhere in this item's submenus. */
   #holds(menu: Menu): boolean {
     return this.#items.some((item) => item === menu || item.#holds(menu));
@@ -477,7 +495,7 @@ export class Menu {
   }
 
   #submenuChanged(): void {
-    const now = this.#opens.size > 0 || this.#items.some((item) => item.#visible);
+    const now = this.#isSubmenu();
     if (now === this.#drawnAsSubmenu) return;
     this.#drawnAsSubmenu = now;
     const parent = this.#parent;
@@ -513,8 +531,7 @@ export class Menu {
         ...(item.#palette ? {} : { noPalette: true }),
       };
       // A submenu: an item with items, or one that fills itself on open.
-      if (item.#items.some((kid) => kid.#visible) || item.#opens.size)
-        out.push({ ...look, items: item });
+      if (item.#isSubmenu()) out.push({ ...look, items: item });
       else {
         const row: MenuItem = {
           ...look,
@@ -545,6 +562,14 @@ export function menuRows(menu: Menu): MenuItem[] {
  *  the rows of a menu it is about to show. */
 export function menuOpening(menu: Menu): void {
   openingOf(menu);
+}
+
+/** Makes `item` open `submenu` in place of items of its own (null: its own
+ *  again). The submenu stays one menu however many items open it: its Open
+ *  handlers fill it, and an open level follows what is put in it, whenever
+ *  that comes (a program in a worker fills it a moment later). */
+export function showSubmenu(item: Menu, submenu: Menu | null): void {
+  showOf(item, submenu);
 }
 
 /** Calls `fn` whenever what `menu` shows changes (its items, or one of

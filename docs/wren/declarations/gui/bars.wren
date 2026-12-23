@@ -74,6 +74,14 @@ class Segmented is Widget {
   // value stay; an "icons" control with no segments gets List and Icons.
   variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")
 
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact as Bool
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact=(value as Bool)
+
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
   // first is selected.
@@ -131,6 +139,17 @@ class Segmented is Widget {
   // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
   // value stay; an "icons" control with no segments gets List and Icons.
   variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons") as Segmented
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact() as Segmented
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact(on as Bool) as Segmented
+
+  // Whether a tab strip's tabs are drawn narrower.
+  isCompact() as Bool
 
   // The look (`variant`).
   getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"

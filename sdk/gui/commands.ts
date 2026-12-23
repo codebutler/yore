@@ -37,7 +37,7 @@ import {
 } from "./internal/action-completion.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
-import { Menu, menuOpening } from "./internal/menu-tree.ts";
+import { Menu, showSubmenu } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
 import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
 import { itemAt } from "../std/array.ts";
@@ -433,28 +433,17 @@ export class Command {
       row.indicator(this.#indicator.get() === "radio" ? "radio" : null);
       row.checked(this.#checked.get() === true);
     });
-    const submenu = untrack(() => this.#submenu.get());
-    if (submenu instanceof Menu) {
-      // A Menu's items sit in one parent: borrow them while the row is open
-      // and give them back before the next fill.
-      const ref = new WeakRef(item);
-      item.onOpen(() => {
-        const row = ref.deref();
-        const open = this.#submenu.get();
-        if (!row || !(open instanceof Menu)) return;
-        const borrowed = row.items();
-        if (borrowed.length) open.replaceItems(borrowed);
-        menuOpening(open);
-        row.replaceItems(open.items());
-      });
-    } else if (submenu) {
-      follow(item, stops, (row) => {
-        const kids = this.#submenu.get();
-        row.replaceItems(
-          Array.isArray(kids) ? (kids as readonly Command[]).map((c) => c.menuItem()) : [],
-        );
-      });
-    }
+    // The submenu may be set after the row is made (a designed popup's row is
+    // there before its form's Load), so the row follows it too.
+    let had = false;
+    follow(item, stops, (row) => {
+      const submenu = this.#submenu.get();
+      const menu = submenu instanceof Menu ? submenu : null;
+      const kids = submenu instanceof Menu ? [] : (submenu ?? []);
+      showSubmenu(row, menu);
+      if (had || kids.length) row.replaceItems(kids.map((c) => c.menuItem()));
+      had = kids.length > 0;
+    });
     return item;
   }
 

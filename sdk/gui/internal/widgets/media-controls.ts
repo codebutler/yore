@@ -144,6 +144,8 @@ export class MediaControls extends Widget {
       .items("center")
       .gap(6)
       .wFull()
+      // Narrower than all of them, the last ones go to a second line.
+      .wrap()
       .children([play, seek, clock, mute, volume, speed, download, fullscreen]);
     this.flexCol()
       .gap(0)

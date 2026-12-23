@@ -916,7 +916,9 @@ export function formulaProblems(
     );
   if (control && type) {
     const row = rowType(types, control, ref.key);
-    if (row && !fitsRow(type, row))
+    const takes = () =>
+      service?.setterTakes(control.type, ref.key, heldType(type) ?? type) === true;
+    if (row && !fitsRow(type, row) && !takes())
       out.push(
         whole(
           "formula-type",

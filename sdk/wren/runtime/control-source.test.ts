@@ -185,6 +185,26 @@ describe("the emitted source", () => {
     expect(rowSource("Repeater", true)).toContain(wash);
   });
 
+  test("a Repeater that Hugs is as long as its rows; a placed Box that Hugs keeps its fitted size", () => {
+    const sized = (type: string): string => {
+      let doc = addControl(blankForm(), type, {
+        rect: { x: 0, y: 0, width: 200, height: 300 },
+        id: "c_list",
+      }).doc;
+      doc = setProp(doc, "c_list", "heightSizing", "hug");
+      const source = buildClassSource({
+        name: "Window1",
+        kind: "form",
+        controls: doc.controls,
+        frame: { width: 400, height: 300 },
+        backColor: null,
+      });
+      return source.split("\n").find((l) => l.includes("var w0 = ")) ?? "";
+    };
+    expect(sized("Repeater")).toContain('.heightSizing({"mode": "hug"})');
+    expect(sized("Box")).toContain('.heightSizing({"mode": "fixed", "size": 300})');
+  });
+
   test("a Repeater whose rows fill shares its length: its row box is Fill, not the template's size", () => {
     const rowRoot = (fill: boolean): string => {
       let doc = blankForm();

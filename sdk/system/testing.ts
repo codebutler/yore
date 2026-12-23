@@ -265,11 +265,13 @@ export class TestWindow {
     return this.driver.isShown();
   }
 
-  /** Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+  /** Reads a named control as its live widget; aborts when absent.
    *
    * A control in a list's row template is named by the list and the row
-   * (from 0): `form["taskList[1].doneBox"]`. Every method that takes a
-   * control's name (`click`, `type`, …) takes that name too.
+   * (from 0): `form["taskList[1].doneBox"]`. One inside a user control is
+   * named after it: `form["card.title"]`, or `form["cards[0].card.title"]`
+   * in a list. Every method that takes a control's name (`click`, `type`, …)
+   * takes these too.
    *
    * @wren-operator []
    * @example
@@ -931,6 +933,25 @@ export class TestApp {
    */
   async open(name: string): Promise<TestWindow> {
     return makeTestWindow(await this.driver.open(name));
+  }
+
+  /**
+   * Answers the window named `name` that the program is showing, without showing it: one its own code opened, the last when it opened several.
+   *
+   * Aborts when the program shows no such window.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for TestRun
+   * if (false) {
+   *   var form = TestRun.start()
+   *   form.click("newButton")
+   *   form.app.window("Compose").type("noteBox", "Hello")
+   * }
+   * ```
+   */
+  window(name: string): TestWindow {
+    return makeTestWindow(this.driver.showing(name));
   }
 
   /**

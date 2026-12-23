@@ -64,19 +64,23 @@ function tagValues(tags: readonly (readonly string[])[], name: string): string[]
     .filter((value): value is string => value !== undefined && value.length > 0);
 }
 
+/** The tags without the notes a note only mentions (a quote's), which it does
+ *  not answer. */
+function answered(tags: readonly (readonly string[])[]): (readonly string[])[] {
+  return tags.filter((t) => !(t[0] === "e" && t[3] === "mention"));
+}
+
 function replyToId(tags: readonly (readonly string[])[]): string | undefined {
   // NIP-10: prefer marked "reply", else last "e".
   const marked = tags.find((t) => t[0] === "e" && t[3] === "reply");
   if (marked?.[1]) return marked[1];
-  const es = tagValues(tags, "e");
-  return es.at(-1);
+  return tagValues(answered(tags), "e").at(-1);
 }
 
 function rootId(tags: readonly (readonly string[])[]): string | undefined {
   const marked = tags.find((t) => t[0] === "e" && t[3] === "root");
   if (marked?.[1]) return marked[1];
-  const es = tagValues(tags, "e");
-  return es.at(0);
+  return tagValues(answered(tags), "e").at(0);
 }
 
 function imetaFromTags(tags: readonly (readonly string[])[]): BlogMedia | undefined {

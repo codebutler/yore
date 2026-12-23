@@ -3439,7 +3439,7 @@ class TextControl is Widget {
   placeholder as String
 
   // Sets the grey text shown while the field is empty.
-  placeholder=(value as String)
+  placeholder=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the most characters the field takes (0: no limit).
   maxLen as Num
@@ -3503,6 +3503,9 @@ class TextControl is Widget {
 
   // The hint shown while the field is empty.
   getPlaceholder() as String
+
+  // Follows a signal with the grey text shown while the field is empty.
+  bindPlaceholder(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TextControl
 
   // Sets the most characters the field takes (0: no limit).
   maxLen(value as Num) as TextControl

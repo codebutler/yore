@@ -76,6 +76,10 @@ const ICON_PX: Record<ButtonLook, number> = {
   iconLabel: 22,
 };
 
+/** No text at all, whatever form it was given in. */
+const isBlank = (content: StyledContent): boolean =>
+  Array.isArray(content) ? content.length === 0 : content === "";
+
 const same = (a: unknown, b: unknown): boolean =>
   a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
 
@@ -139,6 +143,10 @@ export class Button extends Widget {
     };
   }
   #caption: string | null = null;
+  /** The caption in whatever form it was set. */
+  #content: StyledContent | null = null;
+  /** Laid out as a glyph beside a caption. */
+  #captioned = false;
   #look: ButtonLook = "standard";
   /** What the current look wrote (what a look change may take back). */
   #faced: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
@@ -192,6 +200,7 @@ export class Button extends Widget {
    */
   override text(value: StyledContent): this {
     this.#caption = typeof value === "string" ? value : null;
+    this.#content = value;
     const { content, key } = captionContent(value);
     if (this.#look === "icon" || this.#look === "iconLabel") {
       const plain = typeof value === "string" ? value : captionContent(value).content;
@@ -202,7 +211,19 @@ export class Button extends Widget {
       if (name) this.tooltip(name).semantics({ label: name });
       return this;
     }
-    super.text(content);
+    // Beside a glyph the caption is a child after it: a widget's own text
+    // comes before its children.
+    if (this.#iconWidget && !isBlank(content)) {
+      super.text("");
+      this.#label().text(content);
+      if (!this.#captioned) {
+        this.#captioned = true;
+        this.inlineFlex().items("center").justify("center").gap(5);
+      }
+    } else {
+      this.#dropLabel();
+      super.text(content);
+    }
     return this.semantics({ accessKey: key ?? undefined });
   }
 
@@ -234,8 +255,9 @@ export class Button extends Widget {
       this.paint({ recipe: recipeOfLook(value) });
       this.#face(value);
     });
+    this.#dropLabel();
     this.#syncChildren();
-    if (this.#caption !== null) this.text(this.#caption);
+    if (this.#content !== null) this.text(this.#content);
     return this;
   }
 
@@ -330,9 +352,20 @@ export class Button extends Widget {
       );
   }
 
+  /** The caption as a child: iconLabel's under the glyph, any other look's
+   *  after it. */
   #label(): Text {
-    if (!this.#labelWidget) this.#labelWidget = new Text().style("inline").size(12);
+    if (!this.#labelWidget) {
+      this.#labelWidget = new Text().style("inline");
+      if (this.#look === "iconLabel") this.#labelWidget.size(12);
+      this.append(this.#labelWidget);
+    }
     return this.#labelWidget;
+  }
+
+  #dropLabel(): void {
+    this.#labelWidget?.dispose();
+    this.#labelWidget = null;
   }
 
   /** Places the glyph (and the iconLabel caption) as the look lays them out. */
@@ -342,13 +375,7 @@ export class Button extends Widget {
       this.#iconWidget.w(px).h(px);
       if (this.#iconWidget.parent !== this) this.insert(this.#iconWidget, 0);
     }
-    if (this.#look === "iconLabel") {
-      const label = this.#label();
-      if (label.parent !== this) this.append(label);
-    } else if (this.#labelWidget) {
-      this.#labelWidget.dispose();
-      this.#labelWidget = null;
-    }
+    if (this.#look === "iconLabel") this.#label();
   }
 
   /**
@@ -363,6 +390,7 @@ export class Button extends Widget {
     if (!name) {
       this.#iconWidget?.dispose();
       this.#iconWidget = null;
+      if (this.#content !== null) this.text(this.#content);
       return this;
     }
     if (this.#iconWidget) {
@@ -377,6 +405,7 @@ export class Button extends Widget {
         this.#toolIconFace();
       });
     this.#syncChildren();
+    if (this.#content !== null) this.text(this.#content);
     return this;
   }
 
@@ -603,7 +632,7 @@ export class Button extends Widget {
   }
 
   #menuRow(): MenuItem {
-    const label = this.#tooltipText ?? this.state.semantics.label ?? this.state.content.text ?? "";
+    const label = this.#tooltipText ?? this.state.semantics.label ?? this.getText();
     const menu = this.#menu ?? this.#rows;
     return {
       label,

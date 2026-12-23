@@ -1427,19 +1427,23 @@ class WrenchParts_ {
   // A design-time preview builds parts but runs no wiring and no Load.
   static preview_=(on) { __preview = on }
   // Parts made on form fid start (a form's load, a Repeater row's build):
-  // the form's stored values for their code properties (F15.3), then each
-  // one's components, wiring and bound rows (F16 § 4, § 5) before its Load,
-  // as a form's are. Nested ones come first (all_).
+  // their components (F16 § 4), the form's stored values for their code
+  // properties (F15.3), then each one's wiring and bound rows (§ 5) before
+  // its Load, as a form's are. Nested ones come first (all_).
   static start_(fid, parts) {
     if (__ran == null) __ran = {}
     for (part in parts) part.commands_()
-    for (part in parts) apply_(part, part.props_)
+    // Every part's components first: a stored value's setter may keep it in
+    // one, and may pass it on to a part inside.
     for (part in parts) {
       if (__scopes == null) __scopes = {}
       var scope = Callbacks_.own_(part.callbackOwner_, Fn.new {|work| work.call() })
       __scopes[part.fid_] = scope
-      scope[1].call([Fn.new {
-      part.tray_()
+      scope[1].call([Fn.new { part.tray_() }])
+    }
+    for (part in parts) apply_(part, part.props_)
+    for (part in parts) {
+      __scopes[part.fid_][1].call([Fn.new {
       if (__preview != true) part.wire_()
       part.bindings_()
       // Whether its Load ran (not in a design preview): its Unload runs
@@ -1722,8 +1726,8 @@ export function preludeSource(
     containerSlotsSource(),
     ...forms.map((f) => buildSourceOf(f, "form")),
     ...userControls.map((u) => buildSourceOf(u, "part")),
-    // The forms' base classes compile with the project's text
-    // (formBasesSource, projectSource): a formula may name a class a
+    // The forms' and UserControls' base classes compile with the project's
+    // text (basesSource, projectSource): a formula may name a class a
     // module declares, which the prelude — compiled before the text —
     // cannot. `Form` is imported here so they find it.
     ...(forms.length ? ['import "gui/toolkit" for Window'] : []),
@@ -1732,6 +1736,21 @@ export function preludeSource(
     // What a UserControl's class says it is: the live check compiles it as
     // written; a run reads it as its base class (runnableUserControlCode).
     ...(userControls.length ? ["class UserControl {}"] : []),
+  ];
+  return parts.join("\n") + "\n";
+}
+
+/** Each UserControl's and each form's base class, compiled as the first part
+ *  of the project's text (projectSource): before the code that declares the
+ *  UserControl or the form on it (runnableUserControlCode, runnableFormCode),
+ *  and in the same compile as the modules, so a tray item's value or a bound
+ *  row's formula may name a class a module declares (Habits' streak). Empty
+ *  without either. */
+export function basesSource(
+  forms: readonly PreludeForm[],
+  userControls: readonly PreludeForm[] = [],
+): string {
+  return [
     ...userControls.map((u) =>
       userControlBaseSource({
         id: u.id,
@@ -1742,26 +1761,15 @@ export function preludeSource(
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),
-  ];
-  return parts.join("\n") + "\n";
-}
-
-/** Each form's base class (formBaseSource), compiled as the first part of
- *  the project's text (projectSource): before the form's own code, which
- *  declares the form on it (runnableFormCode), and in the same compile as
- *  the modules, so a tray item's value or a bound row's formula may name a
- *  class a module declares (Habits' streak). Empty without forms. */
-export function formBasesSource(forms: readonly PreludeForm[]): string {
-  return forms
-    .map((f) =>
+    ...forms.map((f) =>
       formBaseSource({
         id: f.id,
         name: f.name,
         handlers: f.handlers ?? [],
         ...bootFormParts(f),
       }),
-    )
-    .join("\n");
+    ),
+  ].join("\n");
 }
 
 /** A handler the boot subclass can raise: its method name and arity. */

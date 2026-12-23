@@ -205,7 +205,7 @@ export const membersFakeNewsPeer = (o: M.FakeNewsPeer): ClassImpl<typeof D.FakeN
 export const wrapFakeNewsPeer = handleClass(D.FakeNewsPeer, M.FakeNewsPeer, membersFakeNewsPeer);
 export const membersFakeMicroblog = (o: M.FakeMicroblog): ClassImpl<typeof D.FakeMicroblog> => {
   return {
-    props: {},
+    props: { posted: { get: () => [...o.posted] } },
     methods: {
       person: async (a, _c) => {
         const r = await o.person(a.name);

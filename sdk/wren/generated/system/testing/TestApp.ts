@@ -19,6 +19,14 @@ export const TestApp = defineClass("TestApp", {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var about = TestRun.start().app.open("About")\n  System.print(about.shown)\n}\n```',
       },
     ),
+    window: method(
+      { name: t.string },
+      t.handle(TestWindow),
+      "Answers the window named `name` that the program is showing, without showing it: one its own code opened, the last when it opened several.",
+      {
+        docs: 'Aborts when the program shows no such window.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.click("newButton")\n  form.app.window("Compose").type("noteBox", "Hello")\n}\n```',
+      },
+    ),
     openUrl: method(
       { url: t.string },
       t.void,

@@ -86,6 +86,7 @@ export interface NetFakeSet {
   };
   readonly microblog: {
     person(name: string): Promise<NetBlogger>;
+    posted(): { readonly id: string; readonly text: string }[];
   };
   readonly rooms: {
     join(name: string, peer: string, app: string | null): Promise<NetRoomPeer>;

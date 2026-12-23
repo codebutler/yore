@@ -21,6 +21,7 @@ import {
   buildReaction,
   buildRepost,
   buildTextNote,
+  NIP,
 } from "../../net/microblog/internal/events.ts";
 import { hashBlob, mediaKind, prepareMedia } from "../../net/microblog/internal/media.ts";
 import { mimeForName } from "../../system/files/internal/mime.ts";
@@ -46,6 +47,8 @@ export interface TestMicroblog {
   readonly binding: ServiceBinding<typeof Microblog>;
   /** Somebody called `name` (the same person each time). */
   person(name: string): TestBlogger;
+  /** The notes the program's user has posted, oldest first. */
+  posted(): { readonly id: string; readonly text: string }[];
   /** Resolves once the program's microblog is quiet. */
   settle(): Promise<void>;
   /** Settles when something is under way: true when something was. */
@@ -140,6 +143,13 @@ export function createTestMicroblog(options: TestMicroblogOptions): TestMicroblo
   return {
     binding,
     settle,
+    posted: () =>
+      nostr
+        .as(user.pubkey, now)
+        .query([{ kinds: [NIP.TEXT], authors: [user.pubkey] }])
+        .map((note) => ({ id: note.id, text: note.content, at: note.createdAt }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ id, text }) => ({ id, text })),
     async drain() {
       if (!core?.busy()) return false;
       await settle();

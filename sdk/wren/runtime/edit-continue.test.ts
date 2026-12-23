@@ -9,7 +9,7 @@ import {
   formBaseName,
   formBaseSource,
   preludeSource,
-  formBasesSource,
+  basesSource,
   runnableFormCode,
   startSource,
   type BootHandler,
@@ -134,7 +134,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
+      library: `${preludeSource(FORMS)}\n${basesSource(FORMS)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) =>
@@ -208,7 +208,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
+      library: `${preludeSource(FORMS)}\n${basesSource(FORMS)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
     });
@@ -264,7 +264,7 @@ var Greeting = "hi"
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
+      library: `${preludeSource(FORMS)}\n${basesSource(FORMS)}`,
       methods: base.methods,
       hosts: base.hosts,
       write: (text) => out.push(text),
@@ -315,7 +315,7 @@ class Window1 is Window {
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
-      library: `${preludeSource(TWO)}\n${formBasesSource(TWO)}`,
+      library: `${preludeSource(TWO)}\n${basesSource(TWO)}`,
       ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) => {

@@ -150,6 +150,10 @@ export interface WrenLanguageService {
   /** The certain type of a unit's whole text read as ONE expression (a
    *  Properties formula, F16 § 11.2), or null when nothing is certain. */
   expressionType(unit: string): Type | null;
+  /** Whether a class's one-argument `name(value)` takes a value of `type`
+   *  (`Text.text` takes a String, a Run or a list of them). False when the
+   *  class has no such member or does not say what it takes. */
+  setterTakes(className: string, name: string, type: Type): boolean;
   /** A class with no user source, as read-only Wren. */
   declaration(className: string): Declaration | null;
   /** The class by name, whoever defined it. */
@@ -219,9 +223,19 @@ export interface LanguageServiceOptions {
 // ── Per-source analysis, memoized ─────────────────────────────────────────
 
 const analyses = new Map<string, UnitScopes>();
+/** How much source the analyses kept cover, in characters. Counted by size,
+ *  not by unit: a project's bound rows are units of a line each, hundreds of
+ *  them, and every query reads them all. Holding fewer than the project has
+ *  would analyze every one again on every query. */
+const ANALYSES_MAX = 2_000_000;
+let analysesSize = 0;
 function analyze(source: string): UnitScopes {
   let a = analyses.get(source);
-  if (!a) {
+  if (a) {
+    // Newest last: what no query has read for longest goes first.
+    analyses.delete(source);
+    analyses.set(source, a);
+  } else {
     const started = performance.now();
     a = analyzeUnit(source);
     langDebug("analyze", {
@@ -230,10 +244,11 @@ function analyze(source: string): UnitScopes {
       ms: performance.now() - started,
     });
     analyses.set(source, a);
-    // A small cache: the files open in an editor, a few edits deep.
-    if (analyses.size > 64) {
-      const first = analyses.keys().next();
-      if (!first.done) analyses.delete(first.value);
+    analysesSize += source.length;
+    for (const old of analyses.keys()) {
+      if (analysesSize <= ANALYSES_MAX || old === source) break;
+      analyses.delete(old);
+      analysesSize -= old.length;
     }
   }
   return a;
@@ -3003,6 +3018,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       langDebug("expressionType", { unit: unitId, type });
       return type;
     },
+    setterTakes: (className, name, type) =>
+      inQuery(() => {
+        const takes = overloadsOf({ kind: "class", name: className }, name).find(
+          (o) => arityOf(o.member) === 1,
+        )?.member.params?.[0]?.type;
+        return takes !== undefined && assignable(type, takes, env);
+      }),
     completionScope(unit) {
       const started = performance.now();
       const scope = inQuery(() => completionScope(unit));

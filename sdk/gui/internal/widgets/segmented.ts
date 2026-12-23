@@ -15,7 +15,7 @@ import { Icon } from "./icon.ts";
 import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import { structuralLimit } from "./structural-input-limit-error.ts";
-import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 import { Listeners } from "../listeners.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
@@ -166,8 +166,22 @@ export class Segmented<T extends string = string> extends Widget {
    */
   variant(value: SegmentedVariant): this {
     if (value === this.#variant) return this;
-    // Take the old look out: its tab strip, its buttons, and the frame an
-    // icon row draws.
+    this.#clearLook();
+    this.#variant = value;
+    this.paint({ recipe: recipeOf(value) });
+    const options =
+      value === "icons" && this.#options.length === 0
+        ? (LIST_AND_ICONS as readonly SegmentedOption<T>[])
+        : this.#options;
+    if (!options.some((option) => option.value === this.#current.get()) && options[0])
+      this.#current.set(options[0].value);
+    this.#look(options);
+    return this;
+  }
+
+  /** Takes the look out: its tab strip, its buttons, and the frame an icon
+   *  row draws. */
+  #clearLook(): void {
     if (this.#strip) {
       this.#strip.dispose();
       this.#strip = null;
@@ -179,16 +193,26 @@ export class Segmented<T extends string = string> extends Widget {
       this.layout(this.#iconFrame.layout).paint(this.#iconFrame.paint);
       this.#iconFrame = null;
     }
-    this.#variant = value;
-    this.paint({ recipe: recipeOf(value) });
-    const options =
-      value === "icons" && this.#options.length === 0
-        ? (LIST_AND_ICONS as readonly SegmentedOption<T>[])
-        : this.#options;
-    if (!options.some((option) => option.value === this.#current.get()) && options[0])
-      this.#current.set(options[0].value);
-    this.#look(options);
+  }
+
+  /**
+   * Draws a tab strip's tabs narrower, for a strip in a small window
+   * ("strip" or "subtle").
+   *
+   * @wren-design label=Compact_Tabs
+   */
+  compact(on = true): this {
+    if (on === this.#compact) return this;
+    this.#compact = on;
+    if (!this.#strip) return this;
+    this.#clearLook();
+    this.#look(this.#options);
     return this;
+  }
+
+  /** Whether a tab strip's tabs are drawn narrower. */
+  isCompact(): boolean {
+    return this.#compact;
   }
 
   /** The look (`variant`). */
@@ -259,7 +283,11 @@ export class Segmented<T extends string = string> extends Widget {
   /** Segment `index`'s badge: hidden while it says nothing. */
   #badge(index: number): Badge {
     const text = { get: () => this.#badges.get()[index] ?? "" };
-    return new Badge().bindText(text).bindVisible({ get: () => text.get() !== "" });
+    return new Badge()
+      .background(accentColor(0.9))
+      .foreground(windowColor())
+      .bindText(text)
+      .bindVisible({ get: () => text.get() !== "" });
   }
 
   #report(value: T): void {

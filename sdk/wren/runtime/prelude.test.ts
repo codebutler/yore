@@ -12,7 +12,7 @@ import {
   formObjects,
   formBaseSource,
   preludeSource,
-  formBasesSource,
+  basesSource,
   startSource,
   type BootHandler,
 } from "./prelude.ts";
@@ -77,9 +77,9 @@ describe("prelude source", () => {
     );
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
-    // The base classes compile with the project's text (formBasesSource,
+    // The base classes compile with the project's text (basesSource,
     // projectSource), after the prelude's own classes.
-    const src = preludeSource(FORMS) + formBasesSource(FORMS);
+    const src = preludeSource(FORMS) + basesSource(FORMS);
     // No Wrench class per control type: a control is its generated widget.
     for (const kind of controlTypes())
       expect(src).not.toMatch(new RegExp(`^class ${kind.type} `, "m"));

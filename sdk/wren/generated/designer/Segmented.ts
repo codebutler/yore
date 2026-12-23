@@ -54,6 +54,16 @@ export const SegmentedDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "compact",
+      label: "Compact Tabs",
+      description:
+        'Draws a tab strip\'s tabs narrower, for a strip in a small window ("strip" or "subtle").',
+      kind: "boolean",
+      setter: "compact",
+      reader: "isCompact",
+      default: false,
+    },
+    {
       key: "cursor",
       label: "Cursor",
       description: "The pointer's look over the widget (null: its parent's).",

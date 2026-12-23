@@ -264,10 +264,13 @@ function ownFlowOf(spec: ControlSpec): FlowProps | null {
   return direction ? flowOf(direction, spec.props, shape.flowBy) : null;
 }
 
-/** A control's axes as it lays them out (a container that places its
- *  children has no content to hug). */
+/** A control's axes as it lays them out: a container that places its
+ *  children has no content to hug, while a list lays its rows out itself and
+ *  hugs them. */
 function layoutModes(spec: ControlSpec): ControlModes {
-  return realizedModes(modesOf(spec.props), controlShape(spec.type).container && !ownFlowOf(spec));
+  const places =
+    controlShape(spec.type).container && !ownFlowOf(spec) && templateOf(spec.type) === null;
+  return realizedModes(modesOf(spec.props), places);
 }
 
 /** The control a scope's surface takes its size from, or null. */
@@ -497,10 +500,7 @@ export function scopeSource(scope: ControlScope): string[] {
     // A control in a slot sits at its rectangle from the top-left until the
     // slot is first laid out; that size is the frame it is anchored to.
     if (parentFlow(spec) === null && slotIn(spec) !== null) {
-      const modes = realizedModes(
-        modesOf(spec.props),
-        controlShape(spec.type).container && !ownFlowOf(spec),
-      );
+      const modes = layoutModes(spec);
       const anchors = axisAnchors(spec.props);
       const min = controlShape(spec.type).minSize;
       const entry = wrenLiteral([

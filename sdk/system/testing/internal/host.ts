@@ -87,6 +87,8 @@ export interface FormDriver {
   close(): Promise<void>;
   /** Another form of the same running program. */
   open(form: string): Promise<FormDriver>;
+  /** The form of that name the program shows now (the last it opened). */
+  showing(form: string): FormDriver;
   /** Hand the running program a URL, as a link opened elsewhere does: its
    *  `Program.onUrl` runs, then what that queued. */
   openUrl(url: string): Promise<void>;

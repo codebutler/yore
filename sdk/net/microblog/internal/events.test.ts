@@ -40,6 +40,15 @@ test("noteToBlogEvent maps kind 1 text + reply tags", () => {
   expect(ev?.replyTo).toBe("parentid");
 });
 
+test("a note that only mentions another is not a reply to it", () => {
+  const quote = noteToBlogEvent(
+    note({ kind: NIP.TEXT, content: "Worth a read", tags: [["e", "quoted", "", "mention"]] }),
+  );
+  expect(quote?.kind).toBe("post");
+  expect(quote?.replyTo).toBeUndefined();
+  expect(quote?.rootId).toBeUndefined();
+});
+
 test("buildTextNote + reaction shapes", () => {
   const n = buildTextNote({
     text: "hi #pc @x",

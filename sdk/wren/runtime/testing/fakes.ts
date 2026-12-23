@@ -1020,6 +1020,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     microblog: {
+      posted: () => microblog.posted(),
       async person(name) {
         const born = generation;
         const them = microblog.person(name);

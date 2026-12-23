@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/bars.ts";
 import * as D from "./index.ts";
 import { membersButton } from "../toolkit/host.ts";
@@ -45,6 +45,10 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
       variant: (a, _c) => {
         o.variant(a.value);
       },
+      compact: (a, _c) => {
+        o.compact(opt(a.on));
+      },
+      isCompact: (_a, _c) => o.isCompact(),
       getVariant: (_a, _c) => o.getVariant(),
       segmentLabels: (a, _c) => {
         o.segmentLabels([...a.labels]);

@@ -36,9 +36,9 @@ export const TestWindow = defineClass("TestWindow", {
     "[]": method(
       { name: t.string },
       t.handle(Widget),
-      "Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.",
+      "Reads a named control as its live widget; aborts when absent.",
       {
-        docs: 'A control in a list\'s row template is named by the list and the row\n(from 0): `form["taskList[1].doneBox"]`. Every method that takes a\ncontrol\'s name (`click`, `type`, …) takes that name too.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n  form.click("list[0].doneBox")\n}\n```',
+        docs: 'A control in a list\'s row template is named by the list and the row\n(from 0): `form["taskList[1].doneBox"]`. One inside a user control is\nnamed after it: `form["card.title"]`, or `form["cards[0].card.title"]`\nin a list. Every method that takes a control\'s name (`click`, `type`, …)\ntakes these too.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n  form.click("list[0].doneBox")\n}\n```',
       },
     ),
     command: method(

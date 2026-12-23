@@ -132,6 +132,9 @@ test("a real disk's files are pages: a folder's index, Markdown, a document as i
   const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
   try {
     expect((await get("/site")).body).toEqual(LATIN);
+    expect((await get("/site/")).body).toEqual(LATIN);
+    // Which is no folder, and asks as one.
+    expect((await get("/site/notes.md/")).status).toBe(404);
     expect((await get("/site/notes.md")).body).toContain("<h1");
     const failed = await get("/site/counter.md");
     expect(failed.status).toBe(500);

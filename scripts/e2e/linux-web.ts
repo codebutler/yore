@@ -143,6 +143,7 @@ const SITES: Readonly<Record<string, string>> = {
 };
 const DISK: Readonly<Record<string, string>> = {
   "/home/u/pages/link.html": `<title>link</title><a href="../else/notes.txt" style="position:fixed;inset:0">x</a>`,
+  "/home/u/pages/goes.html": `<title>goes</title><script>setTimeout(() => { location.href = "../secret.txt" }, 500)</script>`,
   "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
   "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
 };
@@ -485,6 +486,20 @@ cases["claims"] = async () => {
   await until(() => got().includes("/vote"));
   holds("only to itself", got(), ["+/posts", "/vote"]);
   tab.close();
+};
+cases["forged"] = async () => {
+  // A press that nobody made.
+  const site = await new Tab().to(`${WEB}/?press=${encodeURIComponent(PIXEL)}`);
+  const file = await new Tab().to(
+    `${FILES}/goes.html?press=${encodeURIComponent("yore-file://local/home/u/secret.txt")}`,
+  );
+  await until(() => asked.length > 1, 3000);
+  await wait(500);
+  holds("a press only the page tells of leads to no site", site.at.startsWith(WEB), true);
+  const files = got().map((path) => path.replace(/\?.*/, ""));
+  holds("nor to a file", files, ["+/home/u/pages/goes.html"]);
+  site.close();
+  file.close();
 };
 cases["flood"] = async () => {
   const tab = new Tab();

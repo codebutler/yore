@@ -132,8 +132,9 @@ const PARTS =
 
 /** Whether the page that was opened at `page` gets the file or folder at
  *  `asked`: what is beside it or below, and elsewhere only what pages are made
- *  of; nothing hidden that it is not itself in. WebKit asks for a page's sake,
- *  and this is what holds should a page take over WebKit's process. */
+ *  of, and folders (a slash at the end, which serveLocalFileRequest answers for
+ *  nothing else); nothing hidden that it is not itself in. WebKit asks for a
+ *  page's sake, and this is what holds should a page take over its process. */
 export function mayReadFile(page: string, asked: string): boolean {
   const folder = vfsPathFromRequestPath(page.replace(/[^/]*$/, ""));
   const path = vfsPathFromRequestPath(asked);

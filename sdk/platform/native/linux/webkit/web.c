@@ -123,6 +123,7 @@ typedef struct {
   char *place;     // where among the app's own addresses it is, as is known here; NULL: at none
   char *going;     // where the app or the user sent it, until it is asked for
   bool sent;       // the page on its way is one the app or the user sent it to
+  gint64 press;    // when the app last gave it a click or an Enter of the user's; 0 once it counted
 } Page;
 
 /// A picture not shown yet, by page, and what changed since the one before.
@@ -920,6 +921,17 @@ static void on_close(WebKitWebView *web, Page *page) {
   emit(message_new(EV_CLOSED, page->id));
 }
 
+/// How long after a click or an Enter a page may say that a link was pressed.
+#define PRESS_US (2 * G_USEC_PER_SEC)
+
+/// Whether the user pressed something in the page just now. Its process says
+/// what; that there was a press, and only one, is known here.
+static bool was_pressed(Page *page) {
+  bool yes = page->press && g_get_monotonic_time() - page->press < PRESS_US;
+  page->press = 0;
+  return yes;
+}
+
 /// What process.c tells.
 static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, Page *page) {
   (void)web;
@@ -941,7 +953,7 @@ static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, 
   } else if (!strcmp(what, "document")) {
     g_free(page->origin);
     page->origin = g_strdup(text);
-  } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text)) {
+  } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text) && was_pressed(page)) {
     // In a page of the same kind the link does the rest itself. No other leads
     // to a file. `yes`: in a new page.
     if (alike(text, whose(page))) send_to(page, text);
@@ -1333,6 +1345,8 @@ static void page_pointer(Page *page, const double *n) {
         kind == 1 ? wpe_view_compute_press_count(page->wpe, n[1], n[2], button, now()) : 0;
     event = wpe_event_pointer_button_new(types[kind], page->wpe, WPE_INPUT_SOURCE_MOUSE, now(),
                                          (WPEModifiers)n[4], button, n[1], n[2], presses);
+    if (kind == 2 && (button == WPE_BUTTON_PRIMARY || button == WPE_BUTTON_MIDDLE))
+      page->press = g_get_monotonic_time();
   } else {
     event = wpe_event_pointer_move_new(types[kind], page->wpe, WPE_INPUT_SOURCE_MOUSE, now(),
                                        (WPEModifiers)n[4], n[1], n[2], 0, 0);
@@ -1342,9 +1356,12 @@ static void page_pointer(Page *page, const double *n) {
 }
 
 static void page_key(Page *page, const double *n) {
+  guint key = (guint)n[2];
+  if (n[0] && (key == WPE_KEY_Return || key == WPE_KEY_KP_Enter || key == WPE_KEY_ISO_Enter))
+    page->press = g_get_monotonic_time();
   WPEEvent *event = wpe_event_keyboard_new(n[0] ? WPE_EVENT_KEYBOARD_KEY_DOWN : WPE_EVENT_KEYBOARD_KEY_UP,
                                            page->wpe, WPE_INPUT_SOURCE_KEYBOARD, now(), (WPEModifiers)n[3],
-                                           (guint)n[1], (guint)n[2]);
+                                           (guint)n[1], key);
   wpe_view_event(page->wpe, event);
   wpe_event_unref(event);
 }

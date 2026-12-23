@@ -78,7 +78,8 @@ export async function serveLocalFileRequest(opts: {
     entry = null;
   }
 
-  if (entry && entry.type === "folder") {
+  const folder = entry?.type === "folder";
+  if (folder) {
     const home = await resolveLocalHome(vfsPath);
     if (home) entry = home;
   }
@@ -86,6 +87,10 @@ export async function serveLocalFileRequest(opts: {
   if (!entry) {
     return { status: 404, body: "Not Found" };
   }
+
+  // Only a folder has a slash after its name: who may ask for one is told by
+  // that (mayReadFile in sdk/lib/webkit).
+  if (/\/$/.test(opts.path) && !folder) return { status: 404, body: "Not Found" };
 
   // A folder with no home page. Not its bytes (Surf offered to save the
   // folder record), and not a listing: nothing the gateway sees tells a

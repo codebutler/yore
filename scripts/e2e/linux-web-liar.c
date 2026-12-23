@@ -1,7 +1,7 @@
 // A page process that has been taken over, for linux-web.ts: WebKit loads this
 // beside process.c, and it does what no page can. An address with "?lie=" is
-// asked for as what follows it, and a page with "claim=" in its address says
-// that it is what follows that.
+// asked for as what follows it, a page with "claim=" in its address says that it
+// is what follows that, and one with "press=" that the user pressed a link to it.
 #include <string.h>
 #include <wpe/webkit-web-process-extension.h>
 
@@ -18,12 +18,15 @@ static gboolean on_send(WebKitWebPage *page, WebKitURIRequest *request, WebKitUR
 
 static void on_document(WebKitWebPage *page, gpointer data) {
   (void)data;
-  const char *claim = strstr(webkit_web_page_get_uri(page), "claim=");
-  if (!claim) return;
-  char *origin = g_uri_unescape_string(claim + 6, NULL);
-  webkit_web_page_send_message_to_view(
-      page, webkit_user_message_new("document", g_variant_new("(bs)", FALSE, origin)), NULL, NULL, NULL);
-  g_free(origin);
+  static const char *const says[][2] = {{"claim=", "document"}, {"press=", "pressed"}};
+  for (int i = 0; i < 2; i++) {
+    const char *found = strstr(webkit_web_page_get_uri(page), says[i][0]);
+    if (!found) continue;
+    char *what = g_uri_unescape_string(found + strlen(says[i][0]), NULL);
+    webkit_web_page_send_message_to_view(
+        page, webkit_user_message_new(says[i][1], g_variant_new("(bs)", FALSE, what)), NULL, NULL, NULL);
+    g_free(what);
+  }
 }
 
 static void on_page(WebKitWebProcessExtension *extension, WebKitWebPage *page, gpointer data) {

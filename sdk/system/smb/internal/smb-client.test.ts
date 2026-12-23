@@ -242,6 +242,11 @@ describe("Unified SMB Client <-> Server loopback", () => {
 
     await share.writeAll("FromClient.txt", enc.encode("smb1 payload"));
     expect(dec.decode(files.get("/Home/Shared/FromClient.txt")?._bytes)).toBe("smb1 payload");
+    expect((await share.stat("FromClient.txt"))?.size).toBe(12);
+    expect(await share.stat("Client.txt")).toBeNull();
+    const long = new Uint8Array(40_000).map((_, at) => at % 251);
+    await share.writeAll("Long.bin", long);
+    expect(await share.readAll("Long.bin")).toEqual(long);
 
     await share.disconnect();
     await client.close();

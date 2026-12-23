@@ -9,8 +9,19 @@ import { buildNbstatResponse, encodeNetBiosName, NB_SUFFIX, SV_TYPE } from "./ne
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
 import { STYPE, type SmbServerBackend } from "./smb2.ts";
 import { SmbConnectionMux } from "./server-dispatch.ts";
-import type { SmbByteStream } from "./smb-client.ts";
+import { readWhole, type SmbByteStream } from "./smb-client.ts";
 import { SmbNeighbors } from "./neighbors-source.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { portFs, serveFsOverPort } from "../../../platform/vendors/unkernel/yore-fs.ts";
+import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
+import { ninePVfs } from "../../files/internal/ninep-vfs.ts";
+import { createVfsInstance } from "../../files/internal/vfs-instance.ts";
+import {
+  createNeighborsFs,
+  createNeighborSourceRegistry,
+} from "../../neighbors/internal/sources.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -18,7 +29,10 @@ const dec = new TextDecoder();
 function makeGuestServer(): {
   dial: (port: number) => SmbByteStream;
   files: Map<string, FileEntry & { _bytes?: Uint8Array }>;
+  /** It keeps nothing more. */
+  full: boolean;
 } {
+  const guest = { full: false };
   let nextId = 1;
   const byId = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
   const byPath = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
@@ -52,6 +66,8 @@ function makeGuestServer(): {
       return Promise.resolve(new Blob([r._bytes ? r._bytes.slice() : new Uint8Array(0)]));
     },
     async write(p, record: WriteRecord) {
+      if (guest.full && record.blob instanceof Blob && record.blob.size > 0)
+        throw new Error("ENOSPC");
       const bytes = new Uint8Array(
         await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
       );
@@ -99,6 +115,7 @@ function makeGuestServer(): {
       const bytes = new Uint8Array(
         await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
       );
+      if (guest.full && bytes.length > 0) throw new Error("ENOSPC");
       r._bytes = bytes;
       r.size = bytes.length;
       return r;
@@ -136,7 +153,7 @@ function makeGuestServer(): {
     closeSession: (k) => host.closeSessionHandles(k),
   };
 
-  return {
+  return Object.assign(guest, {
     files: byPath,
     dial: (port) => {
       let stream: SmbByteStream | null = null;
@@ -164,7 +181,7 @@ function makeGuestServer(): {
       };
       return stream;
     },
-  };
+  });
 }
 
 describe("SmbNeighbors (Filer ▸ Neighbors source)", () => {
@@ -271,5 +288,162 @@ describe("SmbNeighbors (Filer ▸ Neighbors source)", () => {
     expect(source.parseId(id)).toEqual({ host: "10.0.2.100", remote: "/Public/Welcome.txt" });
 
     await source.closeAll();
+  });
+});
+
+describe("Yore's files and a share, through the VFS", () => {
+  /** A share mounted at /Neighbors/WINXP/Public beside a Home on a disk. */
+  async function world() {
+    const guest = makeGuestServer();
+    const source = new SmbNeighbors({
+      guestIpv4s: () => ["10.0.2.100"],
+      selfIp: () => "10.0.2.1",
+      ownNames: () => new Set(["YORE"]),
+      connectTcp: (_host, port) =>
+        port === 445 ? Promise.resolve(guest.dial(445)) : Promise.reject(new Error("ECONNREFUSED")),
+      udpRoundTrip: () => Promise.resolve(null),
+    });
+    source.recordAnnouncement({
+      ip: "10.0.2.100",
+      serverName: "WINXP",
+      workgroup: "WORKGROUP",
+      comment: "",
+      serverType: SV_TYPE.SERVER,
+    });
+    const registry = createNeighborSourceRegistry();
+    registry.register(source);
+    const neighbors = createNeighborsFs({ registry, invalidate: () => {} });
+    const folder = await mkdtemp(join(tmpdir(), "yore-smb-"));
+    const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: folder }) });
+    await vfs.init();
+    vfs.mount("/Neighbors", neighbors, {});
+    expect(await source.connect("10.0.2.100", { method: "guest" })).toEqual({ ok: true });
+    expect(await source.mountVolume("10.0.2.100", "Public")).toEqual({ ok: true });
+    await vfs.list("/Neighbors/WINXP");
+    const share = "/Neighbors/WINXP/Public";
+    return {
+      guest,
+      vfs,
+      share,
+      there(this: void, name: string): string | undefined {
+        const file = guest.files.get(`/Home/Public/${name}`);
+        return file && dec.decode(file._bytes);
+      },
+      async end(this: void) {
+        await source.closeAll();
+        await vfs.dispose();
+        await rm(folder, { recursive: true, force: true });
+      },
+    };
+  }
+
+  test("a file made, added to or copied there holds what it was given", async () => {
+    const { vfs, share, there, end } = await world();
+    try {
+      const made = await vfs.openWrite(`${share}/made.txt`);
+      await made.write(enc.encode("one "));
+      await made.write(enc.encode("two"));
+      await made.close();
+      expect(there("made.txt")).toBe("one two");
+      const more = await vfs.openWrite(`${share}/made.txt`, { append: true });
+      await more.write(enc.encode(" and more"));
+      await more.close();
+      expect(there("made.txt")).toBe("one two and more");
+      // Each way a file is kept here.
+      await vfs.write("/Home/text", { type: "note", body: "as text" });
+      await vfs.write("/Home/bytes", { type: "file", blob: new Blob(["as bytes"]) });
+      const grown = await vfs.openWrite("/Home/grown");
+      await grown.write(enc.encode("in "));
+      await grown.write(enc.encode("parts"));
+      await grown.close();
+      const png = String.fromCharCode(137, 80, 78, 71);
+      await vfs.write("/Home/p.png", { type: "image", body: `data:image/png;base64,${btoa(png)}` });
+      for (const name of ["text", "bytes", "grown", "p.png"])
+        await vfs.copy(`/Home/${name}`, `${share}/${name}`);
+      expect(there("text")).toBe("as text");
+      expect(there("bytes")).toBe("as bytes");
+      expect(there("grown")).toBe("in parts");
+      expect((await vfs.readBlob(`${share}/p.png`)).size).toBe(4);
+      await vfs.copy(`${share}/grown`, "/Home/back");
+      expect(await (await vfs.readBlob("/Home/back")).text()).toBe("in parts");
+    } finally {
+      await end();
+    }
+  });
+
+  test("what has no bytes to give is refused, and nothing is made there", async () => {
+    const { vfs, share, there, end } = await world();
+    try {
+      await vfs.write("/Home/link", { type: "alias", target: "/Home/x" });
+      const code = (promise: Promise<unknown>) =>
+        promise.then(
+          () => "done",
+          (error: unknown) => (error as { code?: string; name?: string }).code ?? "TypeError",
+        );
+      expect(await code(vfs.copy("/Home/link", `${share}/link`))).toBe("ENOTSUP");
+      expect(await code(vfs.write(`${share}/odd`, { type: "file", blob: {} } as never))).toBe(
+        "TypeError",
+      );
+      expect(await code(vfs.write("/Home/odd", { type: "file", blobs: ["x"] } as never))).toBe(
+        "TypeError",
+      );
+      expect(await vfs.stat("/Home/odd")).toBeNull();
+      expect(there("link")).toBeUndefined();
+      expect(there("odd")).toBeUndefined();
+    } finally {
+      await end();
+    }
+  });
+
+  test("moved there by a Linux guest, a file is there before it is gone here", async () => {
+    const { guest, vfs, share, there, end } = await world();
+    const { port1, port2 } = new MessageChannel();
+    const stop = serveFsOverPort(ninePVfs(vfs), port1);
+    const fs = portFs(port2);
+    // What `mv` does between two disks. Linux tells it of no error in close().
+    const move = async (from: string, to: string) => {
+      const read = await fs.open(from, {
+        read: true,
+        write: false,
+        append: false,
+        truncate: false,
+      });
+      const bytes = await read.read(0, 1000);
+      await read.close();
+      const write = await fs.create(to);
+      await write.write(0, bytes);
+      await Promise.resolve(write.close()).catch(() => {});
+      await fs.remove(from, false);
+    };
+    try {
+      await vfs.write("/Home/a", { type: "file", blob: new Blob(["precious"]) });
+      await vfs.write("/Home/b", { type: "file", blob: new Blob(["precious"]) });
+      await move("/Home/a", `${share}/a`);
+      expect(there("a")).toBe("precious");
+      expect(await vfs.stat("/Home/a")).toBeNull();
+      // The share takes no more: the file stays here.
+      guest.full = true;
+      expect(await move("/Home/b", `${share}/b`).catch(() => "refused")).toBe("refused");
+      expect(await (await vfs.readBlob("/Home/b")).text()).toBe("precious");
+    } finally {
+      guest.full = false;
+      await stop();
+      expect(there("b")).toBe("precious"); // tried again as Linux ends
+      await end();
+    }
+  });
+});
+
+test("a file is read whole, or not at all", async () => {
+  const share = (size: number, gives: number[]) => ({
+    stat: () => Promise.resolve({ size } as never),
+    readRange: () => Promise.resolve(new Uint8Array(gives.shift() ?? 0)),
+  });
+  expect((await readWhole(share(7, [4, 3]), "a")).map((piece) => piece.length)).toEqual([4, 3]);
+  const failure = await readWhole(share(7, [4]), "a").catch((error: unknown) => error);
+  expect(failure).toMatchObject({ code: "EIO" });
+  const none = { ...share(0, []), stat: () => Promise.resolve(null) };
+  expect(await readWhole(none, "a").catch((error: unknown) => error)).toMatchObject({
+    code: "ENOENT",
   });
 });

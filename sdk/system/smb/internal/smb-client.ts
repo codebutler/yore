@@ -6,6 +6,7 @@
 // crypto.ts, enforcing strict hostile-server bounds (frame size cap, per-call
 // timeout, pagination cap) and never logging credentials or hashes.
 
+import { YoreError } from "../../../std/errors.ts";
 import {
   concatBytes,
   encodeOem,
@@ -129,7 +130,7 @@ export interface SmbShareClient {
   listDir(relPath: string): Promise<readonly SmbFileStat[]>;
   stat(relPath: string): Promise<SmbFileStat | null>;
   readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
-  readAll(relPath: string, maxBytes?: number): Promise<Uint8Array>;
+  readAll(relPath: string): Promise<Uint8Array>;
   writeAll(relPath: string, data: Uint8Array, opts?: { readonly mtimeMs?: number }): Promise<void>;
   mkdir(relPath: string): Promise<void>;
   rename(fromRel: string, toRel: string, replaceIfExists?: boolean): Promise<void>;
@@ -150,7 +151,32 @@ export interface SmbClientSession {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const MAX_DIR_PAGES = 256;
+/** What one readRange gives at most. */
 const MAX_READ_BYTES = 64 * 1024 * 1024;
+
+/** A whole file, in pieces of at most `MAX_READ_BYTES`. As long as the server
+ *  says it is, or an error: never part of one. */
+export async function readWhole(
+  share: Pick<SmbShareClient, "stat" | "readRange">,
+  relPath: string,
+): Promise<Uint8Array[]> {
+  const size = (await share.stat(relPath))?.size;
+  if (size === undefined) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
+  const pieces: Uint8Array[] = [];
+  let got = 0;
+  while (got < size) {
+    const piece = await share.readRange(relPath, got, Math.min(size - got, MAX_READ_BYTES));
+    if (piece.length === 0) break;
+    pieces.push(piece);
+    got += piece.length;
+  }
+  if (got !== size)
+    throw new YoreError(
+      `Only ${String(got)} of ${String(size)} bytes of ${relPath} could be read`,
+      "EIO",
+    );
+  return pieces;
+}
 
 /** Framed request/response transport over a single TCP stream (:445 or :139). */
 class FramedRpcTransport {
@@ -689,8 +715,8 @@ async function handshakeSmb2(
 
           readRange,
 
-          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
-            return await readRange(relPath, 0, maxBytes);
+          async readAll(this: SmbShareClient, relPath: string) {
+            return concatBytes(...(await readWhole(this, relPath)));
           },
 
           async writeAll(relPath: string, data: Uint8Array, wOpts) {
@@ -722,7 +748,8 @@ async function handshakeSmb2(
                   );
                 }
                 const count = parseSmb2WriteResponse(resp) ?? slice.length;
-                pos += Math.max(1, count);
+                if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
+                pos += count;
               }
               if (wOpts?.mtimeMs !== undefined) {
                 const basic = new Uint8Array(40);
@@ -1230,9 +1257,9 @@ async function handshakeSmb1(
             .catch(() => {});
         };
 
-        const listDir = async (relPath: string): Promise<readonly SmbFileStat[]> => {
+        const listDir = async (relPath: string, name = "*"): Promise<readonly SmbFileStat[]> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-          const pat = clean ? `\\${clean}\\*` : "\\*";
+          const pat = clean ? `\\${clean}\\${name}` : `\\${name}`;
           const patBytes = concatBytes(encodeOem(pat), Uint8Array.from([0]));
           const params = new Uint8Array(12 + patBytes.length);
           const dv = new DataView(params.buffer);
@@ -1320,7 +1347,7 @@ async function handshakeSmb1(
 
         return {
           shareName,
-          listDir,
+          listDir: (relPath) => listDir(relPath),
 
           async stat(relPath: string) {
             const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
@@ -1339,14 +1366,15 @@ async function handshakeSmb1(
             const lastSlash = clean.lastIndexOf("\\");
             const parent = lastSlash >= 0 ? clean.slice(0, lastSlash) : "";
             const leaf = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
-            const siblings = await listDir(parent);
+            // By its name: a large folder's listing may end before it.
+            const siblings = await listDir(parent, leaf);
             return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
           },
 
           readRange,
 
-          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
-            return await readRange(relPath, 0, maxBytes);
+          async readAll(this: SmbShareClient, relPath: string) {
+            return concatBytes(...(await readWhole(this, relPath)));
           },
 
           async writeAll(relPath: string, data: Uint8Array) {
@@ -1383,7 +1411,10 @@ async function handshakeSmb1(
                     "SMB1 write failed",
                   );
                 }
-                pos += slice.length;
+                // How much of it was taken: all, unless the disk is full.
+                const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+                if (count === 0) throw new YoreError("The server stopped taking the file", "EIO");
+                pos += count;
               }
             } finally {
               await closeFid(fid);

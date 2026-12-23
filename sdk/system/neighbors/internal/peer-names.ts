@@ -90,8 +90,9 @@ const LONG_GONE_MS = 24 * 60 * 60_000;
  * Who has which name, by signed announcements. The first computer to announce a
  * name keeps it, also while it goes by another name or is away for less than a
  * day; whoever announces it meanwhile is shown with the start of its key behind
- * it. What is remembered has an end: a connection holds its latest few names, and
- * a computer that comes when the list is full is shown with its key, unlisted.
+ * it. What is remembered has an end: a connection holds a few names, of which a
+ * new one takes the place of the oldest of the same key, never of another's. A
+ * computer that finds no room is shown with its key, unlisted.
  */
 export class ComputerNames {
   readonly #holders = new Map<string, { pubkey: string; peerId: string; seen: number }>();
@@ -131,9 +132,12 @@ export class ComputerNames {
     for (const [other, held] of this.#holders) {
       if (held.peerId !== peerId) continue;
       byPeer++;
-      oldest ??= other;
+      if (held.pubkey === pubkey) oldest ??= other;
     }
-    if (oldest !== undefined && byPeer >= MAX_HELD_BY_PEER) this.#holders.delete(oldest);
+    if (byPeer >= MAX_HELD_BY_PEER) {
+      if (oldest === undefined) return false;
+      this.#holders.delete(oldest);
+    }
     if (this.#holders.size >= MAX_HELD)
       for (const [other, held] of this.#holders)
         if (now - held.seen > LONG_GONE_MS) this.#holders.delete(other);

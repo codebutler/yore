@@ -15,7 +15,6 @@ import {
   fetchPost,
   getServers,
   hostnameFor,
-  onServersChanged,
   resolveHost,
   siteLabel,
 } from "../../web.ts";
@@ -69,11 +68,14 @@ afterEach(() => {
 let ts = Date.now();
 
 /** A computer whose page has the peer id `peerId`. */
-function computer(peerId: string) {
-  const { nostrPubkey: pubkey, nostrPrivKey } = generateKeypair();
+function computer(peerId: string, keys = generateKeypair()) {
+  const { nostrPubkey: pubkey, nostrPrivKey } = keys;
   return {
     pubkey,
-    /** The signed announcement in file sharing's lobby. */
+    /** The same computer after a reload: its page has another id. */
+    reloaded: (as: string) => computer(as, keys),
+    /** The signed announcement in file sharing's lobby. One that comes over
+     *  another connection than it was signed for is refused. */
     async signed(hostname: string, from = peerId) {
       const body = { v: neighborsProtocol.PROTOCOL_VERSION, hostname, pubkey, peerId, ts: ++ts };
       const sig = bytesToHex(
@@ -82,14 +84,10 @@ function computer(peerId: string) {
           systemTranscript(neighborsProtocol.HELLO_TAG, helloFields(body)),
         ),
       );
-      const changed = Promise.withResolvers<undefined>();
-      setTimeout(changed.resolve, 50);
-      const off = onServersChanged(() => {
-        changed.resolve(undefined);
-      });
+      const before = neighbors.findByPeerId(from);
       rooms.get(neighborsProtocol.ROOM)?.get(neighborsProtocol.ACT_HELLO)?.({ ...body, sig }, from);
-      await changed.promise;
-      off();
+      if (from !== peerId) await Bun.sleep(50);
+      else while (neighbors.findByPeerId(from) === before) await Bun.sleep(1);
     },
   };
 }
@@ -146,6 +144,30 @@ test("nobody else has that computer's name, key or place", async () => {
   expect(getServers().map(siteLabel)).toEqual(["OLD-PC", "Unverified (eeeeeeee)"]);
   expect(resolveHost("OLD-PC")).toBe(friend.pubkey);
 });
+
+for (const restarted of [false, true])
+  test(`a computer that reloads keeps its name, whoever has its old id${restarted ? ", also when this side starts again" : ""}`, async () => {
+    const name = `ATTIC-PC${restarted ? "-2" : ""}`;
+    // Names outlast a stop, and so does what an id holds.
+    const [old, now] = restarted ? ["r1", "r2"] : ["f1", "f2"];
+    const friend = computer(old);
+    await friend.signed(name);
+    if (restarted) {
+      neighbors.stop();
+      await neighbors.start();
+    }
+    const again = friend.reloaded(now);
+    await again.signed(name);
+    const other = computer(old);
+    for (let i = 0; i < 9; i++) await other.signed(`${name}-other-${String(i)}`);
+    await other.signed(name);
+    await again.signed(name);
+    expect(neighbors.findByPeerId(now)?.hostname).toBe(name);
+    expect(neighbors.findByPeerId(old)?.hostname).toBe(`${name}·${other.pubkey.slice(0, 4)}`);
+    site(old, other.pubkey, name);
+    site(now, friend.pubkey, name);
+    expect(resolveHost(name)).toBe(friend.pubkey);
+  });
 
 test("a site is asked in its key's own room only, whatever the list says", async () => {
   const friend = computer("f");

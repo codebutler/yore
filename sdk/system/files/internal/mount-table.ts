@@ -14,6 +14,7 @@ import type {
 } from "./file-records.ts";
 
 import type { ThumbnailAsk } from "./file-thumbnail.ts";
+import type { PieceWriter, PieceWriterAsk } from "./piece-writer.ts";
 
 export type Xattrs = Record<string, unknown>;
 
@@ -50,6 +51,12 @@ export type BackendFs = {
   /** Whether a file here is made once and whole, and cannot be changed later:
    *  a growing file is then sent when it is closed. */
   writesOnce?(sub: string): boolean;
+  /** Writes a file there piece by piece, each one kept (or refused) as it is
+   *  written: how a growing file and a large copy go to another computer. Null,
+   *  or no such member: the file is sent whole (`write`). */
+  openWriter?(sub: string, ask: PieceWriterAsk): Promise<PieceWriter | null>;
+  /** Whether openReadSource serves this path although readBlob does not. */
+  readsRanges?(sub: string): boolean;
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;

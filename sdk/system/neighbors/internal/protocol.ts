@@ -82,6 +82,8 @@ export const MAX_PART_BYTES = 256 * 1024;
 /** The longest file sent or read in pieces. */
 export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
 export const REQ_TIMEOUT_MS = 8000;
+/** The host may have to store what came, or a whole file, before it answers. */
+export const PUT_TIMEOUT_MS = 60_000;
 export const EVT_DEBOUNCE_MS = 250;
 
 export const HEARTBEAT_MS = 60 * 1000;

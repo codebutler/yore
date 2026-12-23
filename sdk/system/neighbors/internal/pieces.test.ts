@@ -1,0 +1,305 @@
+// Large files to and from a YoreNet neighbor, end to end and headless: this
+// computer's file system over the real source and client, and the neighbor's
+// real host over a file system of its own; only the network between them is a
+// pair of functions.
+
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { property } from "../../bus.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
+import { createVfsInstance, type BackendFs } from "../../files/internal/vfs-instance.ts";
+import { MAX_PART_BYTES } from "./protocol.ts";
+
+type Json = Record<string, unknown>;
+type Hear = (payload: unknown, peer: string) => void;
+const ME = "a".repeat(64);
+const BOB = "b".repeat(64);
+
+let hostHears: Hear = () => {};
+let clientHears: Hear = () => {};
+/** What went to the neighbor, and what may be done to it on the way. */
+let requests: Json[] = [];
+let onRequest: ((request: Json) => Json | null | Promise<Json | null>) | null = null;
+const wire = (payload: unknown) => JSON.parse(JSON.stringify(payload)) as Json;
+const actions = {
+  async sendReq(payload: unknown) {
+    const request = wire(payload);
+    requests.push(request);
+    const answer = await onRequest?.(request);
+    if (answer) clientHears({ v: 2, reqId: request["reqId"], ...answer }, "p-bob");
+    else hostHears(request, "p-me");
+  },
+  recvReq: (fn: Hear) => (hostHears = fn),
+  sendResp(payload: unknown) {
+    clientHears(wire(payload), "p-bob");
+    return Promise.resolve();
+  },
+  recvResp: (fn: Hear) => (clientHears = fn),
+  sendEvt: () => Promise.resolve(),
+  recvEvt: () => {},
+};
+const roster = [
+  { hostname: "Bob", pubkey: BOB, peerId: "p-bob" },
+  { hostname: "Me", pubkey: ME, peerId: "p-me" },
+];
+const leaving = new Set<(peer: string) => void>();
+await mock.module("./lobby.ts", () => ({
+  getActions: () => actions,
+  getRoster: () => roster,
+  findPeerByPubkey: () => "p-bob",
+  onPeerLeave: (fn: (peer: string) => void) => {
+    leaving.add(fn);
+    return () => leaving.delete(fn);
+  },
+}));
+let shared = ["/Shared"];
+await mock.module("../identity.ts", () => ({
+  sharedPathsProp: property("test.pieces.shared", shared),
+  sharingEnabledProp: property("test.pieces.enabled", true),
+  getIdentitySync: () => ({ pubkey: "c".repeat(64), hostname: "Somebody" }),
+  getSharedPaths: () => Promise.resolve(shared),
+  getSharedPathsSync: () => shared,
+  getSharingEnabled: () => Promise.resolve(true),
+  getSharingEnabledSync: () => false,
+}));
+await mock.module("./bootstrap.ts", () => ({ ensureNetworkForBrowse: () => {} }));
+
+const host = await import("./host.ts");
+const client = await import("./client.ts");
+const { yoreNetSource } = await import("./yorenet-source.ts");
+const { createNeighborsFs, createNeighborSourceRegistry } = await import("./sources.ts");
+
+let folders: string[] = [];
+/** The neighbor's files, and this computer's. */
+let theirs: ReturnType<typeof createNativeVfs>;
+let mine: ReturnType<typeof createVfsInstance>;
+let room = Infinity;
+let unbind = () => {};
+
+beforeAll(async () => {
+  folders = [
+    await mkdtemp(join(tmpdir(), "yore-pieces-theirs-")),
+    await mkdtemp(join(tmpdir(), "yore-pieces-mine-")),
+  ];
+  const [there = "", here = ""] = folders;
+  theirs = createNativeVfs({
+    rootDirectory: there,
+    catalog: [],
+    storageEstimate: () => Promise.resolve({ kind: "disk", available: 2 ** 40 }),
+  });
+  await theirs.init();
+  unbind = bindFileSystem(theirs);
+  if (!(await theirs.stat("/Home/Shared"))) await theirs.mkdir("/Home/Shared");
+  const registry = createNeighborSourceRegistry();
+  registry.register(yoreNetSource);
+  const neighbors = createNeighborsFs({ registry, invalidate: () => {} });
+  mine = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: here }),
+    neighbors: neighbors as BackendFs,
+    storageEstimate: () => Promise.resolve({ kind: "disk", available: room }),
+  });
+  await mine.init();
+  host.start();
+  client.start();
+  expect(await neighbors.connect("Bob")).toEqual({ ok: true });
+  expect(await neighbors.mountVolume("Bob", "/Shared")).toMatchObject({ ok: true });
+});
+afterAll(async () => {
+  client.stop();
+  host.stop();
+  unbind();
+  await mine.dispose();
+  await theirs.dispose();
+  for (const folder of folders) await rm(folder, { recursive: true, force: true });
+});
+beforeEach(() => {
+  requests = [];
+  onRequest = null;
+  room = Infinity;
+  shared = ["/Shared"];
+});
+
+const AT = "/Neighbors/Bob/Shared";
+/** Bytes that are no text. */
+const bytesOf = (length: number) =>
+  Uint8Array.from({ length }, (_, at) => (at * 31 + (at >> 8)) & 255);
+const content = async (files: { readBlob(path: string): Promise<Blob> }, path: string) =>
+  new Uint8Array(await (await files.readBlob(path)).arrayBuffer());
+const code = (work: Promise<unknown>) =>
+  work.then(
+    () => "",
+    (error: unknown) => (error as { code?: string }).code ?? String(error),
+  );
+const kinds = () => new Set(requests.map((request) => request["kind"]));
+
+const LONG = bytesOf(3 * MAX_PART_BYTES + 77);
+const pdf = (bytes: Uint8Array<ArrayBuffer>) => ({
+  type: "file",
+  blob: new Blob([bytes], { type: "application/pdf" }),
+  mime: "application/pdf",
+  size: bytes.length,
+});
+
+describe("to a neighbor", () => {
+  test("a PDF arrives as it is, a small one and a large one", async () => {
+    for (const [name, bytes] of [
+      ["small.pdf", bytesOf(100_000)],
+      ["large.pdf", LONG],
+    ] as const) {
+      await mine.write(`/Home/${name}`, pdf(bytes));
+      const made = await mine.copy(`/Home/${name}`, `${AT}/${name}`);
+      expect(made).toMatchObject({ path: `${AT}/${name}`, size: bytes.length });
+      expect(await content(theirs, `/Home/Shared/${name}`)).toEqual(bytes);
+      expect(await theirs.stat(`/Home/Shared/${name}`)).toMatchObject({
+        type: "file",
+        mime: "application/pdf",
+      });
+      expect((await mine.stat(`${AT}/${name}`))?.size).toBe(bytes.length);
+    }
+  });
+
+  test("a long text stays a text, a long picture a picture", async () => {
+    const text = "Zoë wrote this. ".repeat(90_000);
+    await mine.write(`${AT}/long.txt`, { type: "note", body: text });
+    expect(await theirs.stat("/Home/Shared/long.txt")).toMatchObject({ type: "note", body: text });
+    const picture = bytesOf(900_000);
+    const body = `data:image/png;base64,${Buffer.from(picture).toString("base64")}`;
+    await mine.write(`${AT}/long.png`, { type: "image", body });
+    expect(await theirs.stat("/Home/Shared/long.png")).toMatchObject({ type: "image" });
+    expect(await content(theirs, "/Home/Shared/long.png")).toEqual(picture);
+    // Copied from here, its record counts the data URL.
+    await mine.write("/Home/long.png", { type: "image", body });
+    await mine.copy("/Home/long.png", `${AT}/copied.png`);
+    expect(await content(theirs, "/Home/Shared/copied.png")).toEqual(picture);
+    // And back.
+    expect((await mine.read(`${AT}/long.txt`)).body).toBe(text);
+    expect(await content(mine, `${AT}/long.png`)).toEqual(picture);
+  });
+
+  test("a small text still goes in one request, and its size comes back", async () => {
+    await mine.write(`${AT}/a.txt`, { type: "note", body: "Zoë" });
+    expect(kinds().has("put")).toBe(false);
+    const made = await mine.write(`${AT}/b.txt`, { type: "note", blob: new Blob(["Zoë"]) });
+    expect(made.size).toBe(4);
+    onRequest = (request) =>
+      request["kind"] === "write" ? { ok: true, data: { path: "", size: 3 } } : null;
+    const short = mine.write(`${AT}/c.txt`, { type: "note", blob: new Blob(["Zoë"]) });
+    expect(await code(short)).toBe("EIO");
+  });
+
+  test("a host that has less than was sent has not got the file", async () => {
+    await mine.write("/Home/x.pdf", pdf(LONG));
+    onRequest = (request) =>
+      (request["payload"] as Json | undefined)?.["end"] ? { ok: true, data: { size: 5 } } : null;
+    expect(await code(mine.copy("/Home/x.pdf", `${AT}/x.pdf`))).toBe("EIO");
+  });
+
+  test("an older host gets nothing, and the error says why", async () => {
+    onRequest = (request) => (request["kind"] === "put" ? { ok: false, error: "EINVAL" } : null);
+    await mine.write("/Home/old.pdf", pdf(bytesOf(100_000)));
+    const long = { type: "note", body: "words ".repeat(300_000) };
+    expect(await code(mine.copy("/Home/old.pdf", `${AT}/old.pdf`))).toBe("ENOTSUP");
+    expect(await code(mine.write(`${AT}/old.txt`, long))).toBe("ETOOBIG");
+    expect(kinds().has("write")).toBe(false);
+    expect(await theirs.stat("/Home/Shared/old.pdf")).toBeNull();
+  });
+
+  test("a growing file: each write is an answer from there", async () => {
+    const file = await mine.openWrite(`${AT}/grows.bin`, { deferPersistence: true });
+    expect(await theirs.stat("/Home/Shared/grows.bin")).toMatchObject({ size: 0 });
+    await file.write(LONG);
+    await file.write(LONG.subarray(0, 10));
+    expect((await mine.stat(`${AT}/grows.bin`))?.size).toBe(LONG.length + 10);
+    await file.close();
+    expect((await theirs.stat("/Home/Shared/grows.bin"))?.size).toBe(LONG.length + 10);
+    expect(await code(mine.openWrite(`${AT}/grows.bin`))).toBe("EEXIST");
+    const lost = await mine.openWrite(`${AT}/lost.bin`);
+    await lost.write(LONG);
+    shared = [];
+    expect(await code(lost.write(LONG))).toBe("EROFS");
+    expect(await code(lost.close())).toBe("EROFS");
+    shared = ["/Shared"];
+    expect(await theirs.stat("/Home/Shared/lost.bin")).toBeNull();
+  });
+
+  test("the way Linux writes one: made empty first, then opened to go on", async () => {
+    await mine.write(`${AT}/linux`, { type: "file", blob: new Blob([]), size: 0 });
+    const file = await mine.openWrite(`${AT}/linux`, { append: true });
+    await file.write(LONG);
+    await file.close();
+    expect(await content(theirs, "/Home/Shared/linux")).toEqual(LONG);
+  });
+});
+
+describe("from a neighbor", () => {
+  test("a large file is copied in parts, with what it is", async () => {
+    await theirs.write("/Home/Shared/from.pdf", { ...pdf(LONG), creator: "viewer" });
+    const made = await mine.copy(`${AT}/from.pdf`, "/Home/from.pdf");
+    expect(made).toMatchObject({ path: "/Home/from.pdf", type: "file", size: LONG.length });
+    expect(await content(mine, "/Home/from.pdf")).toEqual(LONG);
+    expect(await mine.stat("/Home/from.pdf")).toMatchObject({
+      mime: "application/pdf",
+      creator: "viewer",
+      versioning: true,
+    });
+    expect(kinds().has("read")).toBe(false);
+    // Over a file that is there: it stays that file.
+    await mine.write("/Home/over.pdf", { type: "file", body: "old" });
+    const { id } = (await mine.stat("/Home/over.pdf")) ?? {};
+    await mine.copy(`${AT}/from.pdf`, "/Home/over.pdf");
+    expect((await mine.stat("/Home/over.pdf"))?.id).toBe(id ?? "");
+    expect(await content(mine, "/Home/over.pdf")).toEqual(LONG);
+    const names = (await mine.list("/Home", { hidden: true })).map((entry) => entry.name);
+    expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+  });
+
+  test("read whole, or a range of it", async () => {
+    await theirs.write("/Home/Shared/range.bin", pdf(LONG));
+    expect(await content(mine, `${AT}/range.bin`)).toEqual(LONG);
+    requests = [];
+    const source = await mine.openReadSource(`${AT}/range.bin`);
+    if (source instanceof Blob) throw new Error("read whole");
+    expect(source.size).toBe(LONG.length);
+    expect(await source.read(300_000, 10)).toEqual(LONG.subarray(300_000, 300_010));
+    expect(await source.read(5, 2 * MAX_PART_BYTES)).toEqual(
+      LONG.subarray(5, 5 + 2 * MAX_PART_BYTES),
+    );
+    expect(kinds()).toEqual(new Set(["bytes"]));
+  });
+
+  test("a file that changes on the way is no copy, and leaves none", async () => {
+    await theirs.write("/Home/Shared/moves.bin", pdf(LONG));
+    let parts = 0;
+    onRequest = async (request) => {
+      if (request["kind"] === "bytes" && ++parts === 2)
+        await theirs.write("/Home/Shared/moves.bin", pdf(LONG.slice().reverse()));
+      return null;
+    };
+    expect(await code(mine.copy(`${AT}/moves.bin`, "/Home/moves.bin"))).toBe("ESTALE");
+    expect(await mine.stat("/Home/moves.bin")).toBeNull();
+    const names = (await mine.list("/Home", { hidden: true })).map((entry) => entry.name);
+    expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+  });
+
+  test("no room here: nothing is fetched", async () => {
+    await theirs.write("/Home/Shared/big.bin", pdf(LONG));
+    room = 1000;
+    expect(await code(mine.copy(`${AT}/big.bin`, "/Home/big.bin"))).toBe("ENOSPC");
+    expect(kinds().has("bytes")).toBe(false);
+  });
+});
+
+test("a full disk here is an error of the write, not of the close", async () => {
+  room = 600_000;
+  const file = await mine.openWrite("/Home/full.bin", { deferPersistence: true });
+  await file.write(new Uint8Array(300_000));
+  expect(await code(file.write(new Uint8Array(400_000)))).toBe("ENOSPC");
+  expect(file.size).toBe(300_000);
+  await file.write(new Uint8Array(100));
+  await file.close();
+  expect((await mine.stat("/Home/full.bin"))?.size).toBe(300_100);
+});

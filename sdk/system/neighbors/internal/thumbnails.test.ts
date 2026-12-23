@@ -338,8 +338,8 @@ test("a part of a file is that part, of a file a neighbor may read", async () =>
   await put("/Shared/words", { type: "note", body: "Milk" });
   await put("/Private/long", { type: "file", blob: new Blob(["secret"]) });
   const part = async (path: string, at: number, count: number) => {
-    const bytes = await client.readPart(BOB, path, at, count);
-    return bytes && new TextDecoder().decode(bytes);
+    const got = await client.readPart(BOB, path, at, count);
+    return got && new TextDecoder().decode(got.bytes);
   };
   expect(await part("/Shared/long", 2, 3)).toBe("234");
   expect(await part("/Shared/long", 8, 100)).toBe("89");

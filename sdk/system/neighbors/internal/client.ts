@@ -18,7 +18,7 @@
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
-import { base64ToBytes } from "../../../std/internal/base64.ts";
+import { base64ToBytes, bytesToBase64 } from "../../../std/internal/base64.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import {
@@ -27,6 +27,9 @@ import {
   KIND_READ,
   KIND_BYTES,
   KIND_WRITE,
+  KIND_PUT,
+  MAX_PART_BYTES,
+  PUT_TIMEOUT_MS,
   KIND_UNWATCH,
   KIND_THUMBNAIL,
   THUMBNAIL_TIMEOUT_MS,
@@ -255,6 +258,16 @@ export async function read(pubkey: string, remotePath: string) {
   return resp.data;
 }
 
+/** Some of a file's bytes, and what the whole file is at that moment. */
+export interface FilePart {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** How long the whole file is; null when the peer does not say. */
+  readonly size: number | null;
+  readonly modifiedAt: number | null;
+}
+
+const numberOr = (value: unknown) => (typeof value === "number" ? value : null);
+
 /** Part of a file: up to `count` (at most MAX_PART_BYTES) of its bytes from
  *  `at`. Null when the peer can only give files whole (`read`). */
 export async function readPart(
@@ -262,18 +275,18 @@ export async function readPart(
   remotePath: string,
   at: number,
   count: number,
-): Promise<Uint8Array<ArrayBuffer> | null> {
+): Promise<FilePart | null> {
   const payload = { at, count };
   const resp = await sendAndWait(pubkey, { kind: KIND_BYTES, path: remotePath, payload });
   if (!resp.ok) {
     if (resp.error === "EINVAL") return null;
     throw new YoreError(`Unable to read ${remotePath}`, resp.error || "EIO");
   }
-  const bytes = (resp.data as { bytes?: unknown } | null | undefined)?.bytes;
+  const { bytes, size, modifiedAt } = (resp.data ?? {}) as Record<string, unknown>;
   // Not more than was asked for, whatever it sends.
   if (typeof bytes !== "string" || bytes.length > Math.ceil(count / 3) * 4)
     throw new YoreError(`Unable to read ${remotePath}`, "EIO");
-  return base64ToBytes(bytes);
+  return { bytes: base64ToBytes(bytes), size: numberOr(size), modifiedAt: numberOr(modifiedAt) };
 }
 
 export async function write(pubkey: string, remotePath: string, record: Record<string, unknown>) {
@@ -283,11 +296,110 @@ export async function write(pubkey: string, remotePath: string, record: Record<s
     payload: record,
   });
   if (!resp.ok) throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
-  // Bust the parent listing so the new file shows up on the next refresh.
-  const parent = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
-  invalidate(pubkey, parent);
-  invalidate(pubkey, remotePath); // known not to be there until now
+  invalidateNew(pubkey, remotePath);
   return resp.data;
+}
+
+// Bust the parent listing so the new file shows up on the next refresh, and
+// the file, which was known not to be there until now.
+function invalidateNew(pubkey: string, remotePath: string) {
+  invalidate(pubkey, remotePath.slice(0, remotePath.lastIndexOf("/")) || "/");
+  invalidate(pubkey, remotePath);
+}
+
+/** What a file is that is sent in pieces. */
+export interface PutFile {
+  readonly type: string;
+  readonly mime?: string;
+  readonly creator?: string;
+  /** Its bytes are the words of a file of this type. */
+  readonly text?: boolean;
+  /** How long it is; null for a file that grows. */
+  readonly size: number | null;
+}
+
+/** A file on its way to a peer. */
+export interface Put {
+  /** Sends what comes next, `at` bytes into the file (any length). */
+  piece(at: number, bytes: Uint8Array): Promise<void>;
+  /** All of it is sent; how long the peer says it is there. */
+  end(size: number): Promise<number>;
+  /** Gives it up. */
+  drop(): Promise<void>;
+}
+
+/** A peer forgets a file when nothing comes for a minute. */
+const PUT_ALIVE_MS = 20_000;
+
+/** Begins a new file at a peer, to be sent in pieces. Null when the peer takes
+ *  files only whole (`write`). */
+export async function openPut(
+  pubkey: string,
+  remotePath: string,
+  { size, ...file }: PutFile,
+): Promise<Put | null> {
+  const id = crypto.randomUUID().replaceAll("-", "");
+  const ask = (payload: object) =>
+    sendAndWait(
+      pubkey,
+      { kind: KIND_PUT, path: remotePath, payload: { id, ...payload } },
+      PUT_TIMEOUT_MS,
+    );
+  const says = size === null ? { grows: true } : { size };
+  const begun = await ask({ at: 0, bytes: "", ...file, ...says });
+  // Nothing in this request is wrong: the peer does not know it.
+  if (!begun.ok && begun.error === "EINVAL") return null;
+  let over = false;
+  let alive: ReturnType<typeof setTimeout> | undefined;
+  const held = (resp: NfsResp) => {
+    if (resp.ok) return (resp.data ?? {}) as { at?: unknown; size?: unknown };
+    over = true;
+    clearTimeout(alive);
+    // Also when it was only the answer that got lost: the peer lets go of it.
+    if (resp.error === "ETIMEDOUT") void ask({ at: 0, bytes: "", drop: true });
+    throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
+  };
+  const wait = (at: number) => {
+    clearTimeout(alive);
+    alive = setTimeout(() => {
+      // An error of this one comes with the next piece.
+      void ask({ at, bytes: "" }).then((resp) => {
+        if (resp.ok && !over) wait(at);
+      });
+    }, PUT_ALIVE_MS);
+  };
+  held(begun);
+  invalidateNew(pubkey, remotePath);
+  wait(0);
+  return {
+    async piece(at, bytes) {
+      clearTimeout(alive);
+      for (let sent = 0; sent < bytes.length; ) {
+        const part = bytes.subarray(sent, sent + MAX_PART_BYTES);
+        const answer = held(await ask({ at: at + sent, bytes: bytesToBase64(part) }));
+        sent += part.length;
+        if (answer.at !== at + sent)
+          throw new YoreError(`${remotePath} did not arrive whole`, "EIO");
+      }
+      wait(at + bytes.length);
+    },
+    async end(total) {
+      clearTimeout(alive);
+      const answer = held(await ask({ at: total, bytes: "", end: true, size: total }));
+      over = true;
+      invalidateNew(pubkey, remotePath);
+      if (typeof answer.size !== "number")
+        throw new YoreError(`${remotePath} did not arrive`, "EIO");
+      return answer.size;
+    },
+    async drop() {
+      clearTimeout(alive);
+      if (over) return;
+      over = true;
+      await ask({ at: 0, bytes: "", drop: true });
+      invalidateNew(pubkey, remotePath);
+    },
+  };
 }
 
 // Bust local caches so the next call refetches. Used after a successful

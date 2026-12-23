@@ -51,6 +51,8 @@ await mock.module("./client.ts", () => ({
       return readResult();
     });
   },
+  // An older neighbor: it takes no files in pieces.
+  openPut: () => fixturePromise(() => null),
   write: (pubkey: string, remote: string, payload: unknown) => {
     return fixturePromise(() => {
       calls.push(`write ${pubkey.slice(0, 1)} ${remote} ${JSON.stringify(payload)}`);

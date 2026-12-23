@@ -82,7 +82,10 @@ function checkDrawing(kit: SkiaApi): void {
   expect(at(small, 15, 16)).toEqual([255, 0, 0, 255]);
   expect(at(small, 16, 16)).toEqual([0, 0, 255, 255]);
 
-  const text = required(drawThumbnail(kit, { kind: "text", lines: ["Title"] }, 64), "a text");
+  const text = required(
+    drawThumbnail(kit, { kind: "text", bytes: new TextEncoder().encode("Title") }, 64),
+    "a text",
+  );
   expect([text.width, text.height]).toEqual([49, 64]);
   expect(at(text, 24, 50)).toEqual([255, 255, 255, 255]);
   expect(at(text, 7, 7)[0]).toBeLessThan(120);
@@ -99,12 +102,6 @@ function checkDrawing(kit: SkiaApi): void {
   expect(
     drawThumbnail(kit, { kind: "image", bytes: new TextEncoder().encode("no picture") }, 48),
   ).toBeNull();
-
-  // A small file that unpacks to a quarter of a gigabyte is not unpacked.
-  const huge = flat(8000, 8000);
-  expect(huge.length).toBeLessThan(100_000);
-  expect(drawThumbnail(kit, { kind: "image", bytes: huge }, 48)).toBeNull();
-  expect(drawThumbnail(kit, { kind: "image", bytes: flat(800, 800) }, 48)).not.toBeNull();
 }
 
 test("Skia draws a picture, a page and a text as thumbnails", async () => {
@@ -129,6 +126,17 @@ test.skipIf(!library)("the native library draws them in a worker", async () => {
     expect(at(picture, 10, 12)).toEqual([255, 0, 0, 255]);
     expect(await engine.render({ kind: "image", bytes: new Blob(["no picture"]) }, 48)).toBeNull();
     expect(await engine.render({ kind: "video", bytes: new Blob([]) }, 48)).toBeNull();
+    // A small file that unpacks to a quarter of a gigabyte is not unpacked for
+    // anybody else.
+    const huge = new Blob([flat(8000, 8000)]);
+    expect(huge.size).toBeLessThan(100_000);
+    expect(await engine.render({ kind: "image", bytes: huge }, 48, { untrusted: true })).toBeNull();
+    const text = new Blob(["<h1>Title</h1>"]);
+    const page = required(
+      await engine.render({ kind: "text", bytes: text, page: true }, 64),
+      "a page",
+    );
+    expect([page.width, page.height]).toEqual([49, 64]);
   } finally {
     await thumbnails.dispose();
     await release();

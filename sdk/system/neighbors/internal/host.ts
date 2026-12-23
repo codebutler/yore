@@ -11,9 +11,26 @@
 // folder (`folder("home")`) is the peer-visible root. So `/Shared` over the
 // wire maps to the host's shared folder (`folder("shared")`) locally.
 
-import { watch as vfsWatch, type FileWatch } from "../../files.ts";
-import { answerFiles, home, isVisible, normalizeRemote, type HostResp } from "./host-files.ts";
-import { KIND_LIST, KIND_UNWATCH, PROTOCOL_VERSION, EVT_DEBOUNCE_MS } from "./protocol.ts";
+import { stat as vfsStat, watch as vfsWatch, type FileWatch } from "../../files.ts";
+import {
+  answerFiles,
+  home,
+  isShared,
+  isVisible,
+  normalizeRemote,
+  type HostResp,
+  type SharedPaths,
+} from "./host-files.ts";
+import {
+  KIND_BYTES,
+  KIND_LIST,
+  KIND_READ,
+  KIND_STAT,
+  KIND_THUMBNAIL,
+  KIND_UNWATCH,
+  PROTOCOL_VERSION,
+  EVT_DEBOUNCE_MS,
+} from "./protocol.ts";
 import { getActions, getRoster, onPeerLeave } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
@@ -24,6 +41,9 @@ import {
 } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
+import { findByPubkey, load as loadContacts } from "../../contacts.ts";
+import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
+import { RequestLines } from "./request-lines.ts";
 
 // The wire request as it arrives from a peer — untrusted until validated
 // field-by-field below, hence the `unknown`s.
@@ -36,6 +56,8 @@ interface ReqPayload {
 }
 
 let started = false;
+const thumbnails = new ThumbnailHost();
+const reads = new RequestLines();
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
@@ -64,9 +86,14 @@ export function start() {
   actions.recvReq(handleRequest);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
+    thumbnails.forget(peerId);
+    reads.forget(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
-    if (!enabled) clearPushState();
+    if (!enabled) {
+      clearPushState();
+      reads.clear();
+    }
     watchShared();
   });
   unsubShared = sharedPathsProp.on(() => {
@@ -85,6 +112,8 @@ export function stop() {
   unsubShared?.();
   unsubLeave = unsubEnabled = unsubShared = null;
   clearPushState();
+  thumbnails.clear();
+  reads.clear();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -132,6 +161,32 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
+    // Coming back by another connection, it is still them.
+    const who = getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId);
+    if (payload.kind === KIND_THUMBNAIL) {
+      thumbnails.ask({
+        peer: peerKey(peerId),
+        who,
+        known: isKnown(who),
+        payload: payload.payload,
+        file: () => readableFile(remotePath),
+        respond,
+      });
+      return;
+    }
+
+    if (payload.kind === KIND_READ || payload.kind === KIND_BYTES) {
+      const answer = await reads.take(who, peerKey(peerId), () =>
+        whileShared(remotePath, (shared) =>
+          answerFiles(payload.kind, remotePath, payload.payload, shared),
+        ),
+      );
+      if (answer === "busy") respond({ ok: false, error: "EBUSY" });
+      else if (answer === "ended") respond({ ok: false, error: "EOFFLINE" });
+      else if (answer !== "left") respond(answer);
+      return;
+    }
+
     const shared = await getSharedPaths();
 
     if (payload.kind === KIND_UNWATCH) {
@@ -147,6 +202,44 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
   }
+}
+
+/** Whether this user keeps a card on them (or they are this computer). */
+function isKnown(who: string): boolean {
+  // Read once; until it is here, nobody is.
+  loadContacts().catch((error: unknown) => {
+    console.warn("[net-fs/host] no address book:", error);
+  });
+  return who === peerKey(SELF) || findByPubkey(who) !== null;
+}
+
+/** The file at `remotePath`, if a neighbor may read it now: what is shared
+ *  can change while a request waits for its turn. */
+async function readableFile(
+  remotePath: string,
+): Promise<{ ok: true; file: HostFile } | { ok: false; error: string }> {
+  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  const seen = await answerFiles(KIND_STAT, remotePath, null, await getSharedPaths());
+  if (!seen?.ok) return seen ?? { ok: false, error: "ENOENT" };
+  const file = (await vfsStat(home() + remotePath)) as HostFile | null;
+  return file ? { ok: true, file } : { ok: false, error: "ENOENT" };
+}
+
+/** What `work` comes to, if a neighbor may read what is at `remotePath` both
+ *  when it begins and when it is done: a request may have waited for its
+ *  turn, and a file takes a while to read. */
+async function whileShared(
+  remotePath: string,
+  work: (shared: SharedPaths) => Promise<HostResp | null>,
+): Promise<HostResp> {
+  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  // It looks itself whether the file is shared before it reads it.
+  const answer = await work(await getSharedPaths());
+  if (!answer?.ok) return answer ?? { ok: false, error: "EINVAL" };
+  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  return (await isShared(remotePath, await getSharedPaths()))
+    ? answer
+    : { ok: false, error: "ENOENT" };
 }
 
 function peerKey(peerId: string | typeof SELF) {

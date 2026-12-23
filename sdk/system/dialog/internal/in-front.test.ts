@@ -1,0 +1,244 @@
+// A question that something else than the user opened: what agrees takes no press
+// until the question has been in front for a second, each time it comes to the front.
+
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
+import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
+import { Box, Button, type Widget, Window } from "../../../gui/toolkit.ts";
+import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
+import { required } from "../../../std/testing/required.ts";
+import * as timers from "../../../std/timers.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { messageDialog } from "../../dialog.ts";
+import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { createDesktopWindowMounts } from "../../windows/internal/browser-window-mounts.ts";
+import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
+import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
+import { createMountedWindowHost } from "../../windows/internal/mounted-window-host.ts";
+import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
+import { bindWindowMounts, mountBuiltWindow } from "../../windows/mount.ts";
+import { READ_MS } from "./in-front.ts";
+import { customDialog } from "./open-dialog.ts";
+
+let system: DesktopWindowSystem;
+let host: ReturnType<typeof recordingWindowEnvironment>;
+let releases: (() => void)[];
+let mounted: Window[];
+let hidden = false;
+let pageShown: (hidden: boolean) => void;
+/** The waits that run; the test lets the second pass. */
+let waits: { ms: number; done: () => void }[];
+
+beforeEach(() => {
+  hidden = false;
+  mounted = [];
+  waits = [];
+  const waiting = spyOn(timers, "after").mockImplementation((ms, fn) => {
+    const wait = { ms, done: fn as () => void };
+    waits.push(wait);
+    return {
+      cancel: () => void (waits = waits.filter((other) => other !== wait)),
+    } as unknown as timers.Timer;
+  });
+  host = recordingWindowEnvironment(1024, 720, {
+    host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
+  });
+  system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const mounts = createDesktopWindowMounts({
+    environment: host.environment,
+    windowSystem: system,
+    geometry: { load: () => null, save() {} },
+    root: environmentRootHost(host.environment),
+  });
+  releases = [
+    bindLifecycleHost({
+      onUnhandledRejection: () => () => {},
+      isPageHidden: () => hidden,
+      onPageHide: () => () => {},
+      onVisibilityChange(changed) {
+        pageShown = changed;
+        return () => {};
+      },
+    }),
+    installDesktopEnvironment(host.environment),
+    bindDesktopWindowSystem(system),
+    bindAppRuntime({ APPS: {}, captureProcessScope: () => null } as unknown as AppRuntime),
+    () => {
+      system.dispose();
+    },
+    () => {
+      mounts.dispose();
+    },
+    bindWindowMounts({
+      ...mounts,
+      async mountExistingWindow(existing, manifest, scope) {
+        const win = await mounts.mountExistingWindow(existing, manifest, scope);
+        mounted.push(win);
+        return win;
+      },
+    }),
+    () => {
+      waiting.mockRestore();
+    },
+  ];
+});
+
+afterEach(() => {
+  for (const release of releases.reverse()) release();
+  host.environment.dispose();
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    await Bun.sleep(1);
+    host.scheduler.flush();
+  }
+}
+
+const buttons = (node: Widget): Button[] => [
+  ...(node instanceof Button ? [node] : []),
+  ...node.childNodes.flatMap(buttons),
+];
+const button = (win: Window, label: string) =>
+  required(
+    buttons(win).find((each) => each.getText() === label),
+    label,
+  );
+const enabled = (win: Window) =>
+  buttons(win)
+    .filter((each) => each.isEnabled())
+    .map((each) => each.getText());
+/** The second passes. */
+const pass = () => {
+  expect(waits.map(({ ms }) => ms)).toEqual([READ_MS]);
+  for (const { done } of waits.splice(0)) done();
+};
+
+test("what agrees is greyed and takes no press until the question could be read", async () => {
+  const answer = messageDialog("Send?", { buttons: ["Cancel", "Send"], agree: ["Send"] });
+  let answered = false;
+  void answer.then(() => (answered = true));
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(enabled(win)).toEqual(["Cancel"]);
+  button(win, "Send").activate();
+  await settle();
+  expect(answered).toBe(false);
+  pass();
+  expect(enabled(win).sort()).toEqual(["Cancel", "Send"]);
+  button(win, "Send").activate();
+  expect(await answer).toBe("Send");
+  expect(waits).toEqual([]);
+});
+
+test("Cancel answers at once, and the wait ends with the question", async () => {
+  const answer = messageDialog("Send?", { buttons: ["Cancel", "Send"], agree: ["Send"] });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(waits).toHaveLength(1);
+  button(win, "Cancel").activate();
+  expect(await answer).toBe("Cancel");
+  await settle();
+  expect(waits).toEqual([]);
+});
+
+test("it waits again each time the page comes back to the front", async () => {
+  void messageDialog("Send?", { buttons: ["Cancel", "Send"], agree: ["Send"] });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  pass();
+  hidden = true;
+  pageShown(true);
+  expect(enabled(win)).toEqual(["Cancel"]);
+  expect(waits).toEqual([]);
+  hidden = false;
+  pageShown(false);
+  expect(enabled(win)).toEqual(["Cancel"]);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+});
+
+test("a sheet waits while its window is behind another one", async () => {
+  const form = await mountBuiltWindow(
+    { app: "a", title: "Form", width: 300, height: 200 },
+    new Window(),
+  );
+  const other = await mountBuiltWindow(
+    { app: "b", title: "Other", width: 300, height: 200 },
+    new Window(),
+  );
+  await settle();
+  system.activateFromPress(form, 1);
+  await settle();
+  void messageDialog("Send?", { buttons: ["Cancel", "Send"], agree: ["Send"], parent: form });
+  await settle();
+  const win = required(mounted.at(-1), "the dialog");
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+  system.activateFromPress(other, 1);
+  await settle();
+  expect(enabled(win)).toEqual(["Cancel"]);
+  system.activateFromPress(form, 1);
+  await settle();
+  expect(enabled(win)).toEqual(["Cancel"]);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+});
+
+test("OK may agree too: Enter and accept() do nothing before, and an app's own gate stays", async () => {
+  const question = customDialog({ body: new Box(), okLabel: "Allow", agree: ["Allow"] });
+  let answered = false;
+  void question.result().then(() => (answered = true));
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  question.setPrimaryEnabled(true);
+  question.accept();
+  win.pressWindowAction("default");
+  await settle();
+  expect(answered).toBe(false);
+  question.setPrimaryEnabled(false);
+  pass();
+  expect(enabled(win)).toEqual(["Cancel"]);
+  question.setPrimaryEnabled(true);
+  question.accept();
+  expect(await question.result()).toBe(true);
+});
+
+test("one that floats waits when it is put away, not for being the active window", async () => {
+  const answer = messageDialog("Let in?", {
+    buttons: ["Allow", "Deny"],
+    agree: ["Allow"],
+    modal: false,
+  });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(win.isActive()).toBe(false);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+  windowSystem(win).applyFrameState({ minimized: true });
+  await settle();
+  expect(enabled(win)).toEqual(["Deny"]);
+  windowSystem(win).applyFrameState({ minimized: false });
+  await settle();
+  expect(enabled(win)).toEqual(["Deny"]);
+  pass();
+  button(win, "Deny").activate();
+  expect(await answer).toBe("Deny");
+});
+
+test("without the option every button works at once", async () => {
+  const answer = messageDialog("Save?", { buttons: ["Save", "Cancel"] });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(enabled(win)).toHaveLength(2);
+  expect(waits).toEqual([]);
+  button(win, "Save").activate();
+  expect(await answer).toBe("Save");
+});

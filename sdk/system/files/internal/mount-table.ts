@@ -13,7 +13,12 @@ import type {
   WriteCtx,
 } from "./file-records.ts";
 
+import type { ThumbnailAsk } from "./file-thumbnail.ts";
+
 export type Xattrs = Record<string, unknown>;
+
+/** Reads up to `count` bytes from a file's start; null when it cannot. */
+export type HeadReader = (count: number) => Promise<Uint8Array | null>;
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -42,6 +47,9 @@ export type BackendFs = {
    *  every path. False: the VFS reads the record's own bytes, exactly as for
    *  a backend without readBlob. */
   readsBytes?(sub: string): boolean;
+  /** Whether a file here is made once and whole, and cannot be changed later:
+   *  a growing file is then sent when it is closed. */
+  writesOnce?(sub: string): boolean;
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;
@@ -52,6 +60,18 @@ export type BackendFs = {
    *  `forkLengths`): asked only where readsBytes says the backend serves
    *  bytes. Null when there is no such fork. */
   readFork?(sub: string, name: string): Promise<Blob | null>;
+  /** Its files are on another computer: reading one takes the network, so
+   *  none is read before somebody asks for it. `stat` need not have a file's
+   *  content; `read` and `readById` do. */
+  readonly elsewhere?: true;
+  /** How the first bytes of this file are read, where reading files whole
+   *  just to tell their type costs too much (they are on another computer);
+   *  null, or no such member, where they are read as any others. */
+  headReader?(sub: string): HeadReader | null;
+  /** A small picture of a file, made where the file is. A backend with this
+   *  (even one that answers null) is asked for it and its files are never read
+   *  to draw one here: they are on another computer. */
+  thumbnail?(sub: string, ask: ThumbnailAsk): Promise<Blob | null>;
   write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;

@@ -25,6 +25,9 @@ export const MEMORY_ESTIMATES_MB = {
   // Browser-only vnet scenarios.
   "keyed-prefix-slaac": 400,
   "keyed-lan-cross-pc": 700,
+  // Two desktops over WebRTC, no emulator (1.7 GB on a Mac, not measured on the
+  // runner yet).
+  "neighbor-thumbnails": 1800,
   // One DOM renderer and its agent-browser driver.
   "wrench-samples": 1000,
 };

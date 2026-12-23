@@ -151,7 +151,8 @@ provisions.
 
 Pinned to Node 22:
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
-  install, Atlas streaming edition, Machines guest-services). Push to `main`
+  install, Atlas streaming edition, Machines guest-services, two computers
+  sharing files: `neighbors`). Push to `main`
   + `workflow_dispatch` (every scenario); the catalog commit is skipped at
   job level (see "Catalog rebuild")
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`

@@ -1244,19 +1244,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return new Blob([bytes.slice()], { type: mimeForName(basename(path)) });
   }
 
-  /** The file to be read a part at a time: a type is told from its first
-   *  bytes, whatever its size. */
+  /** A reader of parts of the file, which holds none of it. */
   async function openReadSource(path: string) {
     path = normalize(path);
-    const readRange = ops.readRange?.bind(ops);
-    if (!readRange) return readBlob(path);
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     return {
       size: info.size,
-      read: (at: number, count: number) => readRange(path, at, count),
+      read: (offset: number, length: number) => ops.readAt(path, offset, length),
       close: () => Promise.resolve(),
     };
+  }
+
+  /** Whether the file at `path` is a neighbor's, or a link on the way leads to
+   *  one: reading it sends it over YoreNet. */
+  async function onNeighbor(path: string): Promise<boolean> {
+    const shared = options.neighbors?.();
+    if (!shared) return false;
+    const inShared = (at: string) => at === shared || at.startsWith(`${shared}/`);
+    // By name first: following a neighbor's path would ask the neighbor.
+    if (inShared(path)) return true;
+    const real = await ops.realPath?.(path).catch(() => null);
+    return !!real && inShared(real);
   }
 
   async function readText(path: string): Promise<string> {
@@ -1799,9 +1808,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    ...(ops.readRange ? { readRange: ops.readRange.bind(ops) } : {}),
     ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     openReadSource,
+    // A folder's icons are drawn without its files where those are a
+    // neighbor's: their names say what they are.
+    readHead: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
+    thumbnail: async (path: string) => ((await onNeighbor(normalize(path))) ? null : undefined),
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);

@@ -137,22 +137,14 @@ export function upgradeGlyphSpecWhenDetected(
   runDetectionUpgrade(entry, apply);
 }
 
-/** What a file is by its first bytes; null for a neighbor's, which a folder's
- *  icons do not fetch. */
-async function detected(entry: GlyphEntry) {
-  const { onNeighbor } = await import("./files/internal/neighbor-files.ts");
-  if (entry.path && (await onNeighbor(entry.path))) return null;
-  const { detectEntry } = await import("./files/internal/type-detect.ts");
-  return detectEntry(entry);
-}
-
 // Run the detection chain against a concrete `file` entry and repaint the
 // container in place when it lands. `isGeneric` is read from the entry's own
 // sync glyph so a mime-family class glyph only replaces the plain px-file
 // default — a raster extracted icon always wins.
 function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void) {
   const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
-  detected(entry)
+  import("./files/internal/type-detect.ts")
+    .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
       if (!det?.icon) return;
       const isRaster = typeof det.icon === "object" && det.icon.fileImg;

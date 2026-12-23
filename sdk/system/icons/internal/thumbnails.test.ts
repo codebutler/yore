@@ -51,9 +51,9 @@ beforeEach(async () => {
             opened.push(path);
             return ops.read(path);
           },
-          readRange(path, at, count) {
+          readAt(path, at, count) {
             opened.push(path);
-            return required(ops.readRange?.(path, at, count), "readRange");
+            return ops.readAt(path, at, count);
           },
         },
         appDataRoot: join(root, "app-data"),

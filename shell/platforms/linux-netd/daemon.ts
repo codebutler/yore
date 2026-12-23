@@ -31,6 +31,7 @@ import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/i
 import { getIdentitySync, getSharingEnabledSync } from "../../../sdk/system/neighbors/identity.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/bootstrap.ts";
 import * as client from "../../../sdk/system/neighbors/internal/client.ts";
+import { useThumbnailMaker } from "../../../sdk/system/neighbors/internal/host-thumbnails.ts";
 import { getRoster } from "../../../sdk/system/neighbors/internal/lobby.ts";
 import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
 import {
@@ -169,6 +170,8 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
+    // Nothing here draws: neighbors keep their glyphs for this computer's files.
+    push(useThumbnailMaker(() => "none"));
     await neighbors.startNeighbors();
     push(neighbors.stop);
     push(() => disconnect());

@@ -41,7 +41,10 @@ import { basename as pathBasename } from "../../sdk/system/sync/internal/paths.t
 import { buildSyncMenuItems, type SyncMenuFolders } from "./sync-menu.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
-import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import {
+  dropletIdForEntry,
+  isWrenScript,
+} from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
 import { collectFileActions, runFileAction } from "../../sdk/system/files/internal/file-actions.ts";
 import { fileIconForGlyph, glyphForEntry } from "../../sdk/system/icons.ts";
@@ -350,7 +353,7 @@ export async function openIconMenu(
   // app with a console window; see sdk/wren/droplets.js), distinct
   // from Open which edits the script in Scribe.
   const runItem =
-    entry.type === "wren" && !inTrash
+    isWrenScript(entry) && !inTrash
       ? new Menu("Run").onClick(() => {
           return import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) =>
             runWrenEntry(entry),

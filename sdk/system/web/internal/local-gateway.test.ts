@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,9 @@ import { registerPageVmFactory } from "../render.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 import { getLog } from "../request-log.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
-import { handleConnection, setAppLinkHandlerForTests } from "./proxy.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import * as dialog from "../../dialog.ts";
+import { handleConnection } from "./proxy.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
@@ -249,6 +251,43 @@ async function sandboxOf(path: string, method = "GET"): Promise<string[] | null>
   return rights;
 }
 
+test("a neighbor's page shows, though looking it up does not fetch it", async () => {
+  const at = "/Neighbors/ANN/Shared";
+  const dir = await mkdtemp(join(tmpdir(), "yore-neighbors-page-"));
+  const vfs = createNativeVfs({ rootDirectory: dir, catalog: [] });
+  await vfs.init();
+  const words: Record<string, string> = { "/page": "<!doctype html><p>Hello", "/note": "# Milk" };
+  const record = (sub: string) => ({
+    id: `far:${sub}`,
+    name: sub.slice(1),
+    type: sub === "/page" ? "webpage" : "note",
+    path: sub,
+  });
+  let there = true;
+  vfs.mount(at, {
+    elsewhere: true,
+    list: () => Promise.resolve(Object.keys(words).map(record)),
+    stat: (sub) => Promise.resolve(sub in words ? record(sub) : null),
+    read: (sub) =>
+      there
+        ? Promise.resolve({ ...record(sub), body: words[sub] })
+        : Promise.reject(new Error("too large to send")),
+  });
+  const release = bindFileSystem(vfs);
+  try {
+    const page = await get(`${at}/page`);
+    expect(page).toMatchObject({ status: 200, body: words["/page"] });
+    expect(page.headers?.["content-security-policy"]).toBeTruthy();
+    expect((await get(`${at}/note`)).body).toContain("Milk</h1>");
+    there = false;
+    expect(await get(`${at}/page`)).toMatchObject({ status: 404, body: "Not Found" });
+  } finally {
+    release();
+    await vfs.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a page outside the user's own site has an origin of its own", async () => {
   const disk = {
     "/home/Downloads/page.html": "<!doctype html><script src=page.js></script>",
@@ -365,6 +404,14 @@ test("the gateway holds a page to its own origin", async () => {
     dnsZone: "yore.internal",
     thunk: () => Promise.reject(new Error("unused in this test")),
   });
+  const releaseApps = bindAppRuntime({
+    APPS: { mail: { id: "mail", label: "Mail", kind: "app" } },
+  } as never);
+  const questions: string[] = [];
+  const question = spyOn(dialog, "messageDialog").mockImplementation((message) => {
+    questions.push(message);
+    return Promise.resolve("Cancel");
+  });
   const ask = async (line: string, ...headers: string[]) => {
     let out = "";
     const request = [`${line} HTTP/1.1`, "Host: local.yore.internal", ...headers, "", ""];
@@ -405,8 +452,6 @@ test("the gateway holds a page to its own origin", async () => {
 
     // An app link it shows as a picture or a frame, or fetches, as Surf's engine
     // asks for each: no Origin, and the Referer only names the gateway.
-    const opened: string[] = [];
-    setAppLinkHandlerForTests((url) => Promise.resolve(void opened.push(url)));
     const link = (...headers: string[]) =>
       ask("GET /.yore/open/mail%3Acompose", "Referer: http://local.yore.internal/", ...headers);
     for (const headers of [
@@ -416,11 +461,13 @@ test("the gateway holds a page to its own origin", async () => {
       ["Accept: */*", "Priority: u=4"],
     ])
       expect(await link(...headers)).toStartWith("HTTP/1.1 403 ");
-    expect(opened).toEqual([]);
+    expect(questions).toEqual([]);
     // The page itself going there.
     const going = await link("Upgrade-Insecure-Requests: 1", "Priority: u=0, i");
     expect(going).toStartWith("HTTP/1.1 204 ");
-    expect(opened).toEqual(["mail:compose"]);
+    expect(questions).toEqual([
+      "A page from your files wants to open Mail with this address:\n\nmail:compose",
+    ]);
 
     // Its fonts, and its links to other files.
     const font = await ask("GET /.yore/fonts/VT323.woff2", "Origin: null");
@@ -429,7 +476,8 @@ test("the gateway holds a page to its own origin", async () => {
   } finally {
     if (previous) table.set(80, previous);
     else table.delete(80);
-    setAppLinkHandlerForTests(null);
+    question.mockRestore();
+    releaseApps();
     releaseFiles();
     releaseHost();
   }

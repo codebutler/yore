@@ -11,6 +11,7 @@ import * as toolkitWindows from "../../sdk/system/windows/toolkit-app.ts";
 import * as follow from "../../sdk/system/files/follow.ts";
 import * as views from "./view.ts";
 import * as state from "./store.ts";
+import * as scripts from "../../sdk/system/scripting.ts";
 import { create } from "./index.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 
@@ -92,9 +93,11 @@ function fixture(
     return options.write ?? Promise.resolve(file);
   });
   const saveFailed = spyOn(documentPolicy, "documentSaveFailed").mockImplementation(() => {});
+  const noted = spyOn(scripts, "noteScriptEdited").mockResolvedValue(undefined);
   const mocks = [
     write,
     saveFailed,
+    noted,
     spyOn(files, "stat").mockResolvedValue(options.stat ?? file),
     spyOn(files, "readById").mockImplementation(() => options.read ?? Promise.resolve(file)),
     spyOn(files, "isWritablePath").mockReturnValue(true),
@@ -158,6 +161,7 @@ function fixture(
     app,
     write,
     saveFailed,
+    noted,
     events,
     view: () => required(view, "Scribe view"),
     callbacks: () => required(callbacks, "Scribe callbacks"),
@@ -424,5 +428,47 @@ test("Scribe records editor initialization failure once through the tracked publ
     expect(f.write).not.toHaveBeenCalled();
   } finally {
     await f.dispose();
+  }
+});
+
+test("Scribe notes what a script was edited from and to, and nothing for an untouched one", async () => {
+  const f = fixture();
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.callbacks().onSave();
+    expect(f.noted).not.toHaveBeenCalled();
+    f.edit("one");
+    f.callbacks().onSave();
+    f.edit("two");
+    f.callbacks().onSave();
+    f.callbacks().onSave();
+    expect(f.noted.mock.calls).toEqual([
+      ["scribe-fixture", "original source", "one"],
+      ["scribe-fixture", "one", "two"],
+    ]);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("a script begun empty is noted only once the user types in it", async () => {
+  const f = fixture({ read: Promise.resolve({ ...file, body: "" }) });
+  try {
+    await f.app.show("/Home/Documents/example.wren");
+    f.edit("put there by code");
+    f.callbacks().onSave();
+    expect(f.noted).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+  const g = fixture({ read: Promise.resolve({ ...file, body: "" }) });
+  try {
+    await g.app.show("/Home/Documents/example.wren");
+    g.edit("typed");
+    g.callbacks().onEditorUserEdit();
+    g.callbacks().onSave();
+    expect(g.noted.mock.calls).toEqual([["scribe-fixture", "", "typed"]]);
+  } finally {
+    await g.dispose();
   }
 });

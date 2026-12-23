@@ -289,7 +289,7 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
         port: httpsPort,
         ca: localCaPem,
         servername: ALICE_HOST,
-        rawRequest: `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nContent-Length: ${String(postBody.length)}\r\n\r\n${postBody}`,
+        rawRequest: `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nOrigin: https://${ALICE_HOST}\r\nContent-Length: ${String(postBody.length)}\r\n\r\n${postBody}`,
       });
       expect(postRes.authorized).toBe(true);
       expect(postRes.response).toContain("HTTP/1.1 200 OK");
@@ -325,7 +325,7 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
       expect(
         await request(
           ALICE_HOST,
-          `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+          `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nOrigin: https://${ALICE_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
         ),
       ).toStartWith("HTTP/1.1 403");
     });

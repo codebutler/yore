@@ -10,6 +10,7 @@ import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
+import { whenReadable } from "./in-front.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 
 /**
@@ -67,6 +68,8 @@ export function openDialog({
   initialFocus = null,
   signal = null,
   modal = true,
+  agree = [],
+  defaultButton = true,
 }: {
   title?: string;
   message?: string;
@@ -85,6 +88,11 @@ export function openDialog({
   initialFocus?: WidgetNode | null;
   signal?: AbortSignal | null;
   modal?: boolean;
+  /** The buttons that agree, by label (see CustomDialogOptions). */
+  agree?: readonly string[];
+  /** False: no button answers Enter, has the focus or looks chosen when the
+   *  dialog opens, for a question whose OK gives something away. */
+  defaultButton?: boolean;
 }) {
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
@@ -109,6 +117,8 @@ export function openDialog({
       parentWin?.getTitle() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
 
     let primaryOn = primaryEnabled;
+    const primaryWaits = agree.includes(okLabel || "OK");
+    let readable = false;
     let okBtnRef: { enabled: (enabled: boolean) => void } | null = null;
     let win: Window | null = null;
     let explicitResult: { readonly value: unknown } | null = null;
@@ -135,10 +145,10 @@ export function openDialog({
 
     primaryControl.setEnabled = (v: boolean) => {
       primaryOn = v;
-      okBtnRef?.enabled(v);
+      okBtnRef?.enabled(v && (readable || !primaryWaits));
     };
     primaryControl.accept = () => {
-      if (primaryOn) closeWith(okValue);
+      if (primaryOn && (readable || !primaryWaits)) closeWith(okValue);
     };
     dismiss = () => {
       closeWith(cancelValue);
@@ -189,13 +199,13 @@ export function openDialog({
         }
 
         const okBtn = new Button(okLabel || "OK")
-          .dialog({ primary: true, mobile })
-          .defaultButton(!floating);
+          .dialog({ primary: defaultButton, mobile })
+          .defaultButton(defaultButton && !floating);
         okBtn.onClick(() => {
           closeWith(okValue);
         });
         okBtnRef = okBtn;
-        okBtn.enabled(primaryOn);
+        okBtn.enabled(primaryOn && !primaryWaits);
 
         const cancelBtn = hasCancel
           ? new Button(cancelLabel || "Cancel")
@@ -207,7 +217,9 @@ export function openDialog({
           : null;
 
         const extraPairs = extras.map((extra) => {
-          const btn = new Button(extra.label).dialog({ mobile });
+          const btn = new Button(extra.label)
+            .dialog({ mobile })
+            .enabled(!agree.includes(extra.label));
           btn.onClick(() => {
             closeWith(extra.value);
           });
@@ -268,6 +280,13 @@ export function openDialog({
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
         win = dialogWin;
         mountedWin = dialogWin;
+        if (agree.length)
+          whenReadable(dialogWin, { floats: floating && !owner }, (now) => {
+            readable = now;
+            primaryControl.setEnabled(primaryOn);
+            for (const { extra, btn } of extraPairs)
+              if (agree.includes(extra.label)) btn.enabled(now);
+          });
 
         if (floating) {
           dialogWin.startPosition("center");
@@ -360,6 +379,12 @@ export interface CustomDialogOptions {
   /** False: a parentless dialog floats as an ordinary window that leaves the
    *  desktop usable, for a question nobody at the desktop asked (default true). */
   modal?: boolean;
+  /** For a question that something else than the user's own act opened (a page,
+   *  a script, another computer): the labels of the buttons that agree. They
+   *  are greyed until the dialog has been in front for a second, and again each
+   *  time it comes back to the front, so no click or key meant for something
+   *  else agrees. */
+  agree?: readonly string[];
 }
 
 /**
@@ -445,6 +470,7 @@ export function customDialog({
   initialFocus,
   signal,
   modal,
+  agree,
 }: CustomDialogOptions = {}): CustomDialog {
   return makeCustomDialog(
     openDialog({
@@ -463,6 +489,7 @@ export function customDialog({
       initialFocus,
       signal,
       modal,
+      agree,
       mode: "custom",
     }),
   );

@@ -70,9 +70,22 @@ it in its own viewer or, as this build does, offers to save it.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
-  navigation. A script that goes to the address looks the same as a press. Old
-  browsers in guests send no such mark, and their app links do nothing. A link
-  that holds another one (`#link=`) is refused.
+  navigation, and the page has to be one of the site itself. Old browsers in
+  guests send no such mark, and their app links do nothing. A link that holds
+  another one (`#link=`) is refused.
+- **Forms:** a form is signed as the user. Within a site it is sent; to another
+  site only after a question; from the Internet, or from a page that does not say
+  where it is, never (`mayPost`).
+- **Questions** (`askForSite`): a script that goes to an app link looks the same as
+  a press, so the user is always asked. The question names the site and the start
+  of its key, the app or the other site, and the whole address; one too long to be
+  shown is refused. Enter and Escape answer Cancel, and the button that agrees is
+  greyed until the question has been in front for a second (`agree` of
+  `messageDialog`, for any question the user's own act did not open). One question
+  is open at a time, and a site that was refused does not ask again for five
+  minutes.
+- **Errors** are plain text in the gateway's own words: the error of a page may be
+  another computer's (`PAGE_ERRORS`).
 
 ## Navigation and forms
 
@@ -107,7 +120,7 @@ Set `YORE_PROBE_PEERS=1` to run the same checks with an independent publisher
 browser. This mode uses real network probes and relay discovery, checks that the
 two identities differ and the reader has no local fixture, and verifies
 GET/HEAD/POST entries in the publisher's web request log. Gecko connects to the
-publisher’s HTTP gateway, which serves its own files through SELF. Both browser processes
+reader's own HTTP gateway, which asks the publisher over YoreNet. Both browser processes
 run on the test host; this does not exercise a connection across different NATs.
 
 The probe records computed styles and screenshots. The earlier
@@ -126,8 +139,15 @@ passed; the isolated test suite passed 6,528 tests with 31 skipped.
 
 A gateway takes forms (POST) and the reserved link and form addresses only from
 its own computer and that computer's guests: it looks sites up and signs what it
-sends on as its user. A neighbor's direct request for one gets 403, so a
-`yore://` link or a form in a neighbor's page needs the visitor's own gateway.
+sends on as its user. A neighbor's direct request for one gets 403.
+
+Surf therefore visits every YoreNet site through the visitor's own gateway,
+which fetches the page over YoreNet, takes its links and signs its forms as the
+visitor. A form sent from a page of the Internet, or with no Origin, is refused.
+
+`scripts/e2e/surf-local-pages-probe.mjs BASE OUT_DIR` checks both kinds of page in
+one browser with the shipped disc: what a local page shows and is refused, links,
+forms at a local address and at a YoreNet one, saves, and a PDF.
 
 ## HTTP addresses and the socket bridge
 

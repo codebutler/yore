@@ -137,7 +137,7 @@ export async function startInstalledApps(): Promise<() => Promise<void>> {
             }
           }
           for (const [id, manifest] of result.rows) {
-            registerProvidedApp(id, manifest, path);
+            registerProvidedApp(id, { ...manifest, shipped: entry.shipped === true }, path);
             applied.push(id);
           }
           installed.set(path, { revision: result.revision, ids: [...ids] });

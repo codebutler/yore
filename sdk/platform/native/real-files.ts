@@ -6,8 +6,8 @@ import {
   access,
   appendFile,
   lstat,
-  open,
   mkdir,
+  open,
   readdir,
   readFile,
   readlink,
@@ -226,7 +226,7 @@ export function bunRealFileOperations(
       await requireContents(path);
       return new Uint8Array(await readFile(path));
     },
-    async readRange(path, at, count) {
+    async readAt(path, at, count) {
       await requireContents(path);
       const file = await open(path, "r");
       try {

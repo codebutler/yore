@@ -61,6 +61,11 @@ until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 
+**Apps from elsewhere.** Nothing on a disk says where a file came from, so a
+Wrench app that was not made on this computer asks once before it first runs
+(`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
+Security lists it. What was made here is one of the settings all programs share.
+
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
 is decided by what the program says over the protocol and by its buffer, never
@@ -386,6 +391,9 @@ they saved with what was typed.
 - Talking Alerts. Profile Transfer. Factory Reset is offered, then refused.
 
 **YoreNet**
+- Small pictures of files between neighbors: `yore-netd` shares the files and
+  draws nothing, so it says it has none, and the neighbors' folders here are
+  files like any other, which cannot ask for one.
 - Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
 - YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
 - Settings for the virtual network emulators use. Contact cards that follow a

@@ -8,6 +8,7 @@ export type {
   RichTextHtmlPolicy,
   RichTextTreeNode,
 } from "../platform/renderer/rich-text-contract.ts";
+import { RICH_TEXT_TREE_HEADER as HEADER } from "../platform/page-text.ts";
 import { admitRichHtmlTree, parseRichHtml } from "../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../platform/renderer/rich-text-policy.ts";
 
@@ -16,7 +17,6 @@ export { richOuterHtml } from "../platform/renderer/rich-text-html.ts";
 /** Public document policy for Page and other word-processing consumers. */
 export const richTextDocumentPolicy = wordProcessorPolicy;
 
-const HEADER = "YORE-RICH-TEXT\n";
 const FORMAT = "yore.rich-text-tree";
 const VERSION = 1;
 const MAX_DEPTH = 256;

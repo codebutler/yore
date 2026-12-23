@@ -25,16 +25,19 @@ depends=(
   libglvnd
   libinput
   libpipewire
+  libpulse
   libstdc++
   libxkbcommon
   mesa
   pam
+  pipewire-pulse
   polkit
   seatd
   shared-mime-info
   systemd
   udisks2
   wayland
+  wireplumber
   xdg-desktop-portal
   xdg-user-dirs
 )
@@ -58,9 +61,6 @@ makedepends=(
 optdepends=(
   'xwayland-satellite: X11 programs'
   'xorg-xwayland: X11 programs'
-  'pipewire-pulse: sound'
-  'libpulse: choosing what the sound plays through'
-  'wireplumber: sound and screen sharing'
   'networkmanager: Wi-Fi in the taskbar'
   'bluez: Bluetooth in the taskbar'
   'upower: the battery in the taskbar'

@@ -1,5 +1,6 @@
 // The desktop's side of `computer.yore.Desktop` (desktop-bus.ts).
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { NoticeLog } from "./notice-log.ts";
 import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import {
@@ -72,13 +73,14 @@ export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
+  notices: NoticeLog,
 ): Promise<() => void> {
   const stop = bus.serve(DESKTOP_PATH, [
     {
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
       // where another window draws the edge ("": it draws every one).
-      signals: { EdgeCovered: "uss", ScreenHoldersChanged: "" },
+      signals: { EdgeCovered: "uss", NoticesChanged: "", ScreenHoldersChanged: "" },
       methods: {
         ActivationToken: {
           in: "",
@@ -124,6 +126,31 @@ export async function serveDesktop(
           out: "",
           call() {
             screen.lock();
+            return undefined;
+          },
+        },
+        Notices: {
+          in: "",
+          out: "a(ussssdb)",
+          call: () => [
+            notices
+              .all()
+              .map((each) => [
+                each.id,
+                each.program,
+                each.programName,
+                each.title,
+                each.text,
+                each.at,
+                each.shown,
+              ]),
+          ],
+        },
+        ClearNotices: {
+          in: "",
+          out: "",
+          call() {
+            notices.clear();
             return undefined;
           },
         },

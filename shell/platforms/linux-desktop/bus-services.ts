@@ -40,6 +40,8 @@ import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
+import { noticeSettings, showsNotice } from "../../../sdk/system/notices.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
@@ -162,18 +164,29 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
+  const notices = createNoticeLog();
   start("desktop", session, async (bus) => {
-    const stop = await serveDesktop(bus, options.focus, options.screen);
-    const quiet = options.screen.onHolders(() => {
-      bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
-    });
+    const stop = await serveDesktop(bus, options.focus, options.screen, notices);
+    const stops = [
+      options.screen.onHolders(() => {
+        bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
+      }),
+      notices.onChange(() => {
+        bus.emit(DESKTOP_PATH, DESKTOP_BUS, "NoticesChanged");
+      }),
+      stop,
+    ];
     return () => {
-      quiet();
-      stop();
+      for (const each of stops) each();
     };
   });
   start("notifications", session, (bus) =>
-    serveNotifications(bus, { activationToken: () => options.activationToken() }),
+    serveNotifications(bus, {
+      activationToken: () => options.activationToken(),
+      nameOf: (program) => options.nameOf(program),
+      shows: (program, urgent) => showsNotice(noticeSettings(), program, urgent),
+      log: notices,
+    }),
   );
   start("portal", session, (bus) =>
     servePortal(bus, {

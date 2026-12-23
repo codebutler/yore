@@ -6,10 +6,12 @@ import type { DBusCall, DBusConnection } from "./dbus/connection.ts";
 import { Variant } from "./dbus/wire.ts";
 import {
   asksForFirstPassword,
+  enableKeyring,
   identifyAsker,
   lockedAfterLogin,
   lockedLogin,
   loginGavePassword,
+  renewedKeyring,
   startKeyring,
 } from "./keyring.ts";
 import { SECRETS } from "./secret-service.ts";
@@ -120,21 +122,6 @@ test("a program that has the keyring's names is not the keyring", async () => {
 });
 
 test("a login keyring is asked about when it is locked and holds something", async () => {
-  let looks = 0;
-  const bus = {
-    call: () => Promise.resolve([false]),
-  } as unknown as DBusConnection;
-  const waits: number[] = [];
-  const wait = (ms: number) => {
-    waits.push(ms);
-    return Promise.resolve();
-  };
-  const collections = () => {
-    looks++;
-    return Promise.resolve([]);
-  };
-  expect(await lockedAfterLogin(bus, { collections }, { wait })).toBeNull();
-  expect([looks, waits.length > 10]).toEqual([0, true]);
   const login = {
     path: "/org/freedesktop/secrets/collection/login",
     label: "Login",
@@ -149,6 +136,59 @@ test("a login keyring is asked about when it is locked and holds something", asy
   expect(await lockedLogin(of({ ...login, size: 0 }))).toBeNull();
   expect(await lockedLogin(of({ ...login, locked: false }))).toBeNull();
   expect(await lockedLogin(of({ ...login, path: "/other" }))).toBeNull();
+
+  let here = false;
+  const waits: number[] = [];
+  const wait = (ms: number) => {
+    here ||= waits.push(ms) > 3;
+    return Promise.resolve();
+  };
+  const bus = {
+    call: ({ member }: DBusCall) =>
+      Promise.resolve([member === "NameHasOwner" ? here : member === "GetNameOwner" ? ":1.7" : ""]),
+  } as unknown as DBusConnection;
+  let process = "7@1";
+  const known = (keyring: boolean) => () => Promise.resolve({ keyring, program: "x", process });
+  const keyring = await lockedAfterLogin(bus, of(login), wait, known(true));
+  expect([keyring?.name, waits.length]).toEqual([":1.7", 4]);
+  expect(await keyring?.still()).toBe(true);
+  process = "7@2";
+  expect(await keyring?.still()).toBe(false);
+  expect(await lockedAfterLogin(bus, of(login), wait, known(false))).toBeNull();
+  expect(await lockedAfterLogin(bus, of(), wait, known(true))).toBeNull();
+});
+
+test("a keyring that could not change its password is started again", async () => {
+  const calls: string[] = [];
+  let owner = ":1.7";
+  let comes = true;
+  const bus = {
+    call({ member }: DBusCall) {
+      calls.push(member);
+      if (member === "RestartUnit" && comes) owner = ":1.8";
+      return Promise.resolve([member === "GetNameOwner" ? owner : ""]);
+    },
+  } as unknown as DBusConnection;
+  const wait = () => Promise.resolve();
+  const runs = (program: string) => () =>
+    Promise.resolve({ keyring: true, program, process: "7@1" });
+  // Another keyring is not the desktop's to start again.
+  const gnome = await renewedKeyring(bus, wait, runs("/usr/bin/gnome-keyring-daemon"));
+  expect([gnome?.name, calls.includes("RestartUnit")]).toEqual([":1.7", false]);
+  expect((await renewedKeyring(bus, wait, runs("/usr/lib/oo7-daemon")))?.name).toBe(":1.8");
+  comes = false;
+  expect(await renewedKeyring(bus, wait, runs("/usr/lib/oo7-daemon"))).toBeNull();
+});
+
+test("old keyrings are copied once the user wants it, from then on", async () => {
+  const { bus, started } = session({});
+  put("keyrings/login.keyring");
+  await enableKeyring(bus);
+  expect(started.map(({ member, body }) => [member, body])).toEqual([
+    ["EnableUnitFiles", [["oo7-daemon.service"], false, false]],
+    ["Reload", []],
+    ["StartUnit", ["oo7-daemon.service", "replace"]],
+  ]);
 });
 
 test("a login says whether it gave a password", () => {

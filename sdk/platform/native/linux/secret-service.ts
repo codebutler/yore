@@ -87,26 +87,30 @@ export interface SecretService {
   lock(paths: readonly string[]): Promise<boolean>;
   /** Unlocks one with its password, and asks nobody; false when that is not
    *  its password. */
-  unlockWith(collection: string, password: string): Promise<boolean>;
+  unlockWith(keyring: PasswordTaker, collection: string, password: Uint8Array): Promise<boolean>;
   /** Has the user choose another password for a collection. */
   changePassword(collection: string): Promise<boolean>;
   /** Gives one another password, and asks nobody. `from` is the one that has
    *  just opened it: oo7 does not compare it when the collection is open. */
-  changeWith(collection: string, from: string, to: string): Promise<void>;
+  changeWith(
+    keyring: PasswordTaker,
+    collection: string,
+    from: Uint8Array,
+    to: Uint8Array,
+  ): Promise<void>;
   dispose(): void;
 }
 
-export interface SecretServiceOptions {
-  /** Runs after anything there changed, or the keeper itself. */
-  readonly changed?: () => void;
-  /** Whether the keeper is one to tell a password: asked before each time. */
-  readonly trusted?: () => Promise<boolean>;
+/** The keyring a password is typed for (`knownKeyring`): no other gets it. */
+export interface PasswordTaker {
+  /** Its own name on the bus, which never passes to another program. */
+  readonly name: string;
+  /** Whether it is still the one it was before the password was typed. */
+  readonly still: () => Promise<boolean>;
 }
 
-export function openSecretService(
-  bus: DBusConnection,
-  { changed, trusted }: SecretServiceOptions = {},
-): SecretService {
+/** `changed` runs after anything there changed, or the keeper itself. */
+export function openSecretService(bus: DBusConnection, changed?: () => void): SecretService {
   let session: Promise<{ path: string; key: Uint8Array }> | null = null;
   /** Prompts waited for: rejected when who asks is gone. */
   const waiting = new Set<(error: Error) => void>();
@@ -117,7 +121,8 @@ export function openSecretService(
     signature: string,
     body: readonly DBusValue[],
     iface: string,
-  ) => bus.call({ destination: SECRETS, path, interface: iface, member, signature, body });
+    destination = SECRETS,
+  ) => bus.call({ destination, path, interface: iface, member, signature, body });
 
   const openSession = async () => {
     const agreement = beginAgreement("modp1024");
@@ -156,22 +161,18 @@ export function openSecretService(
     return [path, iv, data, contentType];
   };
 
-  const sealedPassword = (path: string, key: Uint8Array, password: string): DBusValue => {
-    const value = new TextEncoder().encode(password);
-    const sealed = sealedFor(path, key, { value, contentType: "text/plain" });
-    value.fill(0);
-    return sealed;
-  };
+  const sealedPassword = (path: string, key: Uint8Array, value: Uint8Array): DBusValue =>
+    sealedFor(path, key, { value, contentType: "text/plain" });
 
   /** As inSession, with a keyring's password in `work`. */
-  const withPassword = async <T>(work: (path: string, key: Uint8Array) => Promise<T>) => {
-    // Agreed on first: the last thing before it is told is who hears it.
-    return await inSession(async (path, key) => {
-      if (!(await trusted?.()))
-        throw new Error("It is not known to be the password keyring that would get the password.");
+  const withPassword = <T>(
+    { still }: PasswordTaker,
+    work: (path: string, key: Uint8Array) => Promise<T>,
+  ) =>
+    inSession(async (path, key) => {
+      if (!(await still())) throw new Error("The password keyring is not the one it was.");
       return await work(path, key);
     });
-  };
 
   /** Waits for the user where a call wants that; whether it went on. */
   const prompted = async (prompt: DBusValue | undefined): Promise<DBusValue | null> => {
@@ -344,8 +345,8 @@ export function openSecretService(
     },
     unlock: (paths) => setLocked(paths, "Unlock"),
     lock: (paths) => setLocked(paths, "Lock"),
-    unlockWith: (collection, password) =>
-      withPassword(async (path, key) => {
+    unlockWith: (keyring, collection, password) =>
+      withPassword(keyring, async (path, key) => {
         const sealed = sealedPassword(path, key, password);
         try {
           await call(
@@ -354,6 +355,7 @@ export function openSecretService(
             "o(oayays)",
             [collection, sealed],
             INTERNAL,
+            keyring.name,
           );
           return true;
         } catch (error) {
@@ -361,8 +363,8 @@ export function openSecretService(
           throw error;
         }
       }),
-    changeWith: (collection, from, to) =>
-      withPassword(async (path, key) => {
+    changeWith: (keyring, collection, from, to) =>
+      withPassword(keyring, async (path, key) => {
         const sealed = [from, to].map((password) => sealedPassword(path, key, password));
         await call(
           SECRETS_PATH,
@@ -370,6 +372,7 @@ export function openSecretService(
           "o(oayays)(oayays)",
           [collection, ...sealed],
           INTERNAL,
+          keyring.name,
         );
       }),
     async changePassword(collection) {

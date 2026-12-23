@@ -7,11 +7,15 @@ import type {
   SecretAsker,
   SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
 
 /** Of the caller's words, in pixels; more of them scrolls. */
 const WORDS_HEIGHT = 150;
+
+/** What the kernel says of a program whose file is not there any more. */
+const GONE = / \(deleted\)$/;
 
 /** A program's path, cut in the middle: its folder and its name both show. */
 function shortPath(path: string): string {
@@ -25,8 +29,10 @@ function shortPath(path: string): string {
  *  the bus does not say, and it could say anything itself. */
 export function askedBy({ keyring, program }: SecretAsker): string {
   if (keyring) return "The password keyring asks.";
-  const who = shortPath(program) || "A program that is not known";
-  return `${who} asks. It is not known to be the password keyring.`;
+  const who = shortPath(program.replace(GONE, "")) || "A program that is not known";
+  return `${who} asks. It is not known to be the password keyring${
+    GONE.test(program) ? ": its file was updated or removed. Log in again to be sure." : "."
+  }`;
 }
 
 /** What is wrong with a new password, or worth saying once; "" goes on. */
@@ -106,11 +112,11 @@ export async function askSecret(
       ...(fields[0] ? { initialFocus: fields[0].input } : {}),
       signal,
     });
-    const yes = await dialog.result();
+    const yes = await dialog.result().finally(fields.length ? keepOutOfDumps() : null);
     const [first = "", second = first] = fields.map(({ input }) => input.getValue());
     if (!yes) return null;
     problem = question.choosing ? newPasswordProblem(first, second, warned) : "";
-    if (!problem) return { password: first, chosen };
+    if (!problem) return { password: new TextEncoder().encode(first), chosen };
     warned = first === second;
   }
 }

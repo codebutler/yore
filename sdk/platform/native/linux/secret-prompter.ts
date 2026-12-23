@@ -10,6 +10,7 @@
 import { DBusError, type DBusConnection, type DBusInterface } from "./dbus/connection.ts";
 import { text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
+import { stillKeyring } from "./keyring.ts";
 import { plainText } from "./plain-text.ts";
 import { beginAgreement, readExchange, seal, writeExchange } from "./secret-exchange.ts";
 import type { Turns } from "./turns.ts";
@@ -49,8 +50,8 @@ export interface SecretQuestion {
 }
 
 export interface SecretAnswer {
-  /** "" for a question that wants none. */
-  readonly password: string;
+  /** Empty for a question that wants none. Whoever gets it wipes it. */
+  readonly password: Uint8Array;
   readonly chosen: boolean;
 }
 
@@ -159,12 +160,22 @@ export async function serveSecretPrompter(
       },
       caller.ended.signal,
     );
+    try {
+      await reply(caller, asker, theirs, { kind, choice }, answer);
+    } finally {
+      answer?.password.fill(0);
+    }
+  };
+  const reply = async (
+    caller: Caller,
+    asker: SecretAsker,
+    theirs: Uint8Array,
+    { kind, choice }: Pick<SecretQuestion, "kind" | "choice">,
+    answer: SecretAnswer | null,
+  ) => {
     if (over(caller)) return;
-    // The user answered whom the dialog named. A process number can pass from
-    // one program to another, so the answer goes to nobody who is not it now.
     if (answer && asker.keyring) {
-      const now = await options.identify(caller.sender);
-      if (!now.keyring || now.process !== asker.process)
+      if (!(await stillKeyring((sender) => options.identify(sender), caller.sender, asker)))
         throw new Error("it was not the keyring any more that asked");
       if (over(caller)) return;
     }
@@ -176,10 +187,8 @@ export async function serveSecretPrompter(
     }
     let exchange = writeExchange(caller.agreement.publicKey);
     if (answer && kind === "password") {
-      const password = new TextEncoder().encode(answer.password);
       const key = caller.agreement.agree(theirs);
-      exchange = writeExchange(caller.agreement.publicKey, seal(key, password));
-      password.fill(0);
+      exchange = writeExchange(caller.agreement.publicKey, seal(key, answer.password));
       key.fill(0);
     }
     ready(caller, answer ? "yes" : "no", changed, exchange);

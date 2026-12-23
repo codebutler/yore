@@ -32,6 +32,8 @@ function keeper() {
   let opened = 0;
   const prompts = new Map<string, () => DBusValue>();
   const calls: string[] = [];
+  /** Who was told a password. */
+  const told: string[][] = [];
   const signal = (path: string, iface: string, member: string, body: readonly DBusValue[]) => {
     for (const { match, listener } of subscriptions)
       if (
@@ -152,7 +154,8 @@ function keeper() {
   const bus = {
     call: (call: DBusCall) =>
       Promise.resolve().then(() => {
-        if (call.destination !== SECRETS) return [];
+        if (call.member.endsWith("WithMasterPassword")) told.push([call.destination, call.member]);
+        else if (call.destination !== SECRETS) return [];
         return answer(call);
       }),
     subscribe(match: DBusMatch, listener: (message: DBusMessage) => void) {
@@ -165,6 +168,7 @@ function keeper() {
     bus,
     items,
     calls,
+    told,
     sessions,
     opened: () => opened,
     breakIt: (how: string) => void (fault = how),
@@ -255,34 +259,51 @@ test("what is locked is the user's to unlock, or not", async () => {
 
 test("a password unlocks a collection, and another does after it", async () => {
   const it = keeper();
-  let known = true;
-  const secrets = openSecretService(it.bus, { trusted: () => Promise.resolve(known) });
+  const secrets = openSecretService(it.bus);
+  const oo7 = { name: ":1.7", still: () => Promise.resolve(true) };
   await secrets.create(LOGIN, MAIL);
   await secrets.lock([LOGIN]);
-  // Whoever has the name now is told nothing.
-  known = false;
-  expect(await secrets.unlockWith(LOGIN, "old").then(() => "", String)).toContain("not known");
-  known = true;
   // What else goes wrong is not a wrong password.
   it.breakIt("Failed to unlock keyring: No space left on device");
-  expect(await secrets.unlockWith(LOGIN, "old").then(() => "", String)).toContain("No space");
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("old")).then(() => "", String)).toContain(
+    "No space",
+  );
   it.breakIt("");
-  expect(await secrets.unlockWith(LOGIN, "bad")).toBe(false);
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("bad"))).toBe(false);
   // Its session ended, which is not a wrong password.
   it.sessions.clear();
-  expect(await secrets.unlockWith(LOGIN, "old")).toBe(true);
-  await secrets.changeWith(LOGIN, "old", "pässword");
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("old"))).toBe(true);
+  await secrets.changeWith(oo7, LOGIN, bytes("old"), bytes("pässword"));
   await secrets.lock([LOGIN]);
   expect((await secrets.collections())[0]).toMatchObject({ locked: true, size: 2 });
-  expect(await secrets.unlockWith(LOGIN, "old")).toBe(false);
-  expect(await secrets.unlockWith(LOGIN, "pässword")).toBe(true);
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("old"))).toBe(false);
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("pässword"))).toBe(true);
+  secrets.dispose();
+});
+
+test("a password goes to the keyring it was typed for, and to no other", async () => {
+  const it = keeper();
+  const secrets = openSecretService(it.bus);
+  await secrets.lock([LOGIN]);
+  let same = true;
+  const oo7 = { name: ":1.7", still: () => Promise.resolve(same) };
+  expect(await secrets.unlockWith(oo7, LOGIN, bytes("old"))).toBe(true);
+  // Another program has its name now: a new session is agreed on with it.
+  it.leave();
+  same = false;
+  const told = await secrets
+    .changeWith(oo7, LOGIN, bytes("old"), bytes("mine"))
+    .then(() => "", String);
+  expect(told).toContain("not the one it was");
+  // One that takes the name in the last moment is not whom the call is for.
+  expect(it.told).toEqual([[":1.7", "UnlockWithMasterPassword"]]);
   secrets.dispose();
 });
 
 test("a keeper that starts again is a new one", async () => {
   const it = keeper();
   let changes = 0;
-  const secrets = openSecretService(it.bus, { changed: () => changes++ });
+  const secrets = openSecretService(it.bus, () => changes++);
   const item = (await secrets.create(LOGIN, MAIL)) ?? "";
   // Its sessions ended, and nobody said so.
   it.sessions.clear();

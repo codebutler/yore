@@ -120,7 +120,11 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
   };
   const answer = async (given: SecretAnswer | string | null) => {
     await settle();
-    answers.shift()?.(typeof given === "string" ? { password: given, chosen: false } : given);
+    answers.shift()?.(
+      typeof given === "string"
+        ? { password: new TextEncoder().encode(given), chosen: false }
+        : given,
+    );
     await settle();
   };
   return { program, answer, askers, questions, signals, turns, stop };
@@ -191,7 +195,7 @@ test("a ticked box is told, in a variant of its own", async () => {
     "choice-label": "Remember",
     "choice-chosen": new Variant("b", false),
   });
-  await it.answer({ password: "x", chosen: true });
+  await it.answer({ password: new TextEncoder().encode("x"), chosen: true });
   expect(it.questions[0]).toMatchObject({ choice: "Remember", chosen: false });
   expect(keyring.changes).toEqual([
     new Map([["choice-chosen", new Variant("v", new Variant("b", true))]]),

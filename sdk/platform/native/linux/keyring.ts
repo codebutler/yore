@@ -11,10 +11,12 @@ import { join } from "node:path";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { busPeer } from "./bus-peer.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
+import type { DBusValue } from "./dbus/wire.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
 import {
   SECRETS,
   SECRETS_PATH,
+  type PasswordTaker,
   type SecretCollection,
   type SecretService,
 } from "./secret-service.ts";
@@ -72,24 +74,25 @@ export async function identifyAsker(
 export const loginGavePassword = (runtime: string): boolean =>
   existsSync(join(runtime, "oo7-daemon-login.sock"));
 
-/** The login keyring, when it holds something and the login left it locked.
- *  Waits for the keyring to come; null for any other than those above, which
- *  ask in their own ways. */
+/** Who keeps the login keyring, when that holds something and the login left
+ *  it locked. Waits for the keyring to come; null for any other than those
+ *  above, which ask in their own ways. */
 export async function lockedAfterLogin(
   bus: DBusConnection,
   secrets: Pick<SecretService, "collections">,
-  { wait, proc }: { readonly wait: (ms: number) => Promise<void>; readonly proc?: string },
-): Promise<SecretCollection | null> {
+  wait: (ms: number) => Promise<void>,
+  identify?: (sender: string) => Promise<SecretAsker>,
+): Promise<PasswordTaker | null> {
   let here = false;
   for (let tries = 0; !here && tries < COMES_TRIES; tries++) {
     if (tries) await wait(COMES_MS);
     here = (await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true;
   }
-  if (!here || !(await knownKeeper(bus, proc))) return null;
-  if (!(await lockedLogin(secrets))) return null;
+  const keyring = here ? await knownKeyring(bus, identify) : null;
+  if (!keyring || !(await lockedLogin(secrets))) return null;
   // It may still be unlocking it.
   await wait(UNLOCKS_MS);
-  return await lockedLogin(secrets);
+  return (await lockedLogin(secrets)) && keyring;
 }
 
 /** The login keyring, when it is locked and holds something. */
@@ -100,10 +103,48 @@ export const lockedLogin = async (
     ({ path, locked, size }) => path === LOGIN && locked && size > 0,
   ) ?? null;
 
-/** Whether one of those keyrings keeps the session's passwords now. */
-export async function knownKeeper(bus: DBusConnection, proc?: string): Promise<boolean> {
-  const owner = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
-  return owner !== "" && (await identifyAsker(bus, owner, proc)).keyring;
+/** Whether `sender` is still the keyring that `before` was: asked right before
+ *  a password goes to it. The user answered whom they were told of, and a
+ *  process number can pass from one program to another. */
+export async function stillKeyring(
+  identify: (sender: string) => Promise<SecretAsker>,
+  sender: string,
+  before: SecretAsker,
+): Promise<boolean> {
+  const now = await identify(sender);
+  return now.keyring && now.process === before.process;
+}
+
+/** The keyring that keeps the session's passwords now, to be told one; null
+ *  when it is none of those above. */
+export async function knownKeyring(
+  bus: DBusConnection,
+  identify = (sender: string) => identifyAsker(bus, sender),
+): Promise<PasswordTaker | null> {
+  const name = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
+  if (!name) return null;
+  const before = await identify(name);
+  return before.keyring ? { name, still: () => stillKeyring(identify, name, before) } : null;
+}
+
+/** The keyring, with what is on the disk and nothing else. oo7 is started again
+ *  for that: when it cannot write a new password it keeps that one in memory,
+ *  and its next lock and unlock with the old one break it (0.7.1). Null when
+ *  it did not come back, or is run by something else than its unit. */
+export async function renewedKeyring(
+  bus: DBusConnection,
+  wait: (ms: number) => Promise<void>,
+  identify = (sender: string) => identifyAsker(bus, sender),
+): Promise<PasswordTaker | null> {
+  const before = await knownKeyring(bus, identify);
+  if (before && (await identify(before.name)).program !== OO7) return before;
+  await systemd(bus, "RestartUnit", "ss", [UNIT, "replace"]);
+  for (let tries = 0; tries < COMES_TRIES; tries++) {
+    const now = await knownKeyring(bus, identify);
+    if (now && now.name !== before?.name) return now;
+    await wait(COMES_MS);
+  }
+  return null;
 }
 
 const askBus = async (
@@ -134,16 +175,32 @@ export async function startKeyring(
   if (list(await askBus(bus, "ListActivatableNames")).includes(SECRETS)) return "another";
   const others = othersKeyrings(data);
   if (others.length) return { others };
-  await bus.call({
+  await systemd(bus, "StartUnit", "ss", [UNIT, "replace"]);
+  return "started";
+}
+
+/** Has oo7 started now and at every login, whatever others kept: the user
+ *  wants that copied (`systemctl --user enable --now`). */
+export async function enableKeyring(bus: DBusConnection): Promise<void> {
+  await systemd(bus, "EnableUnitFiles", "asbb", [[UNIT], false, false]);
+  await systemd(bus, "Reload", "", []);
+  await systemd(bus, "StartUnit", "ss", [UNIT, "replace"]);
+}
+
+const systemd = (
+  bus: DBusConnection,
+  member: string,
+  signature: string,
+  body: readonly DBusValue[],
+) =>
+  bus.call({
     destination: "org.freedesktop.systemd1",
     path: "/org/freedesktop/systemd1",
     interface: "org.freedesktop.systemd1.Manager",
-    member: "StartUnit",
-    signature: "ss",
-    body: [UNIT, "replace"],
+    member,
+    signature,
+    body,
   });
-  return "started";
-}
 
 /** Whether `asker` is oo7 asking for the password of a login keyring that
  *  never had one: it says "unlock", takes whatever comes, and keeps it from

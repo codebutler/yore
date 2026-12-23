@@ -153,8 +153,9 @@ systemd start `oo7-daemon.service` for the user (`startKeyring`, `keyring.ts`).
 Whoever owns the name on the bus keeps it, GNOME Keyring and KWallet too. oo7
 copies the files of those two when it starts and when it is unlocked (it deletes
 none, and leaves a `.migrated` beside each), so where the user has such files
-that are not copied yet the desktop does not start it, and says so in its log.
-Who wants them copied starts it once: `systemctl --user enable --now oo7-daemon`.
+that are not copied yet the desktop does not start it. No program can save a
+password then, which one notification says, once; its Copy Them does what
+`systemctl --user enable --now oo7-daemon` does.
 
 *The login password unlocks it*, through oo7's PAM module, in two files that are
 Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
@@ -177,11 +178,23 @@ wants them there adds these at the end of that service's file in `/etc/pam.d`,
     -auth optional pam_oo7.so
     -session optional pam_oo7.so auto_start
 
+*If nobody can log in any more*, the module may be what ends it: optional lines
+do not help against one that crashes (a bad update), since it runs in the login's
+own process. The text console has no such line: press Ctrl+Alt+F3, log in, and
+take the two lines with `pam_oo7.so` out of `/etc/pam.d/yore-login` for the login
+screen, or out of `/etc/pam.d/yore` for the lock screen. The package says so too
+when it is installed (`yore-desktop.install`).
+
 *What a login leaves locked is asked about once*, when the session starts and
 only if the keyring holds something (`keyring-login.ts`): an automatic login
 gives no password, and after `passwd` the keyring still has the old one. In
 that second case the dialog says that the login password does not open it, and
-once the old one has, offers to give the keyring the new one. After Not Now, a
+once the old one has, offers to give the keyring the new one. Where oo7 runs
+before the desktop (its unit is enabled), what the login gave cannot be seen any
+more: the dialog fits both cases, and the change is offered if the password that
+opened the keyring is not the login's. When a change fails, oo7 is started again
+(it would go on with a password in memory that is not in its file), both
+passwords are tried, and a dialog says which one opens the keyring now. After Not Now, a
 program that needs a password asks for itself. With
 `-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
 changes with the login's; a password that root sets for a user never reaches it.
@@ -194,7 +207,9 @@ time, those for an administrator's password (`polkit.ts`) included. What is
 typed crosses the bus encrypted, and is in no log. The first line says who asks,
 which the desktop finds out itself: "the password keyring" is the process that
 owns `org.freedesktop.secrets` and runs the file a package installed, looked at
-again before it gets the answer. Anyone else is named by the path of its
+again before it gets the answer. The question at login goes the same way: its
+passwords are sent to that process's own name on the bus, which no other can
+take. Anyone else is named by the path of its
 program, and is said not to be the keyring. Which program wanted the password
 the keyring does not say, so neither does the dialog. A caller's own words stand
 below that line, without control or direction characters, cut to a length and in
@@ -204,8 +219,21 @@ a box that scrolls.
 harm. It can put itself into the keyring's process (`LD_PRELOAD` in an override
 of the unit, a debugger), read any password once the keyring is unlocked, or
 ask oo7's login helper for the login password in the two minutes that it keeps
-it for the daemon. The buffers a password was in are wiped; the text of the
-field it was typed in is JavaScript's, and goes when that is collected.
+it for the daemon (at every login, also where no daemon comes because of old
+keyrings). It can take `org.freedesktop.secrets` or
+`org.gnome.keyring.SystemPrompter` before the desktop does and be given the
+passwords itself, or draw a dialog that looks like the desktop's.
+
+*What is left of a password.* The buffers it was in are wiped, and one kept for
+the question behind ours goes after use, or after ten seconds. The text of the
+field it was typed in is JavaScript's: it stays in memory until that is collected
+and written over. While one is typed or kept, and while the screen is locked, a
+crash writes no private memory to the disk (`core-dumps.ts`, `coredump_filter`);
+a crash later can still hold such a leftover, in `/var/lib/systemd/coredump`,
+which the user and root can read. `Storage=none` in
+`/etc/systemd/coredump.conf` keeps none. The password itself is in no log, but
+oo7's module writes its length to the system journal at each login and unlocking
+("Captured authentication token of length …").
 
 `secret-service.ts` is the client: collections and items, searching, reading,
 writing, unlocking, locking and changing the password. oo7 and GNOME Keyring

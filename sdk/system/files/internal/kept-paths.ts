@@ -34,14 +34,18 @@ const SECRET_PLACES = [
   "Library/Application Support/KeePassXC",
 ];
 
-/** Keys, and the files password managers keep anywhere. */
-const SECRET_KIND = /\.(key|pem|p12|pfx|kdbx?|psafe3|agilekeychain|opvault|keychain|keychain-db)$/i;
+/** Keys, and the files password managers keep anywhere. (Not `.key`, which is
+ *  Keynote's ending too: `isSecret`.) */
+const SECRET_KIND = /\.(pem|p12|pfx|kdbx?|psafe3|agilekeychain|opvault|keychain|keychain-db)$/i;
 /** What programs keep passwords in, browsers among them. */
 const SECRET_NAME =
   /^(\.netrc|\.git-credentials|\.pgpass|logins(-backup)?\.json|key[34]\.db|signons\.sqlite|Login Data( For Account)?(-journal)?)$/;
 
-/** The most of a file `isPrivateKey` looks at. */
+/** The most of a file `isSecret` looks at. */
 export const KEY_LINE = 100;
+/** How a ZIP begins, as a presentation of Keynote's does. (Its older ones are
+ *  folders.) */
+const ZIP = [0x50, 0x4b, 0x03, 0x04];
 
 /** Whether the file at `path` is where keys and passwords are kept. */
 export function keepsSecrets(path: string, home: string): boolean {
@@ -49,8 +53,12 @@ export function keepsSecrets(path: string, home: string): boolean {
   return SECRET_PLACES.some((place) => `${path}/`.startsWith(`${home}/${place}/`));
 }
 
-/** Whether a file that begins so is a private key, whatever its name. */
-export function isPrivateKey(start: Uint8Array): boolean {
+export const isNamedKey = (path: string): boolean => /\.key$/i.test(path);
+
+/** Whether the file at `path` that begins so holds a key: a private key of any
+ *  name, and whatever is named `.key` and is no presentation. */
+export function isSecret(path: string, start: Uint8Array): boolean {
+  if (isNamedKey(path) && !ZIP.every((byte, at) => start[at] === byte)) return true;
   const line = new TextDecoder().decode(start.subarray(0, KEY_LINE));
   return /^\uFEFF?\s*(-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-\d)/.test(
     line,

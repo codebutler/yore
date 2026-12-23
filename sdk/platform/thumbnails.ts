@@ -30,8 +30,9 @@ export type ThumbnailSource =
   | { readonly kind: "video"; readonly bytes: Blob }
   /** A page already drawn (a PDF's first page), shown as paper. */
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
-  /** A text document's opening lines, shown greeked on paper. */
-  | { readonly kind: "text"; readonly lines: readonly string[] };
+  /** The start of a text, or of a Page document, whose opening lines are
+   *  shown greeked on paper. It may be cut off anywhere. */
+  | { readonly kind: "text"; readonly bytes: Blob; readonly page?: boolean };
 
 /** How long one drawing may take. A file can be made to take for ever. */
 export const DRAWING_LIMIT_MS = 15_000;

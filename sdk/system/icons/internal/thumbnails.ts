@@ -52,7 +52,8 @@ export interface ThumbnailEntry {
 export const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 export const MAX_PDF_BYTES = 60 * 1024 * 1024;
 const TEXT_BYTES = 4096;
-const TEXT_LINES = 48;
+/** Of the user's own page: past the pictures it may begin with. */
+const PAGE_BYTES = 1024 * 1024;
 const MAX_RUNNING = 2;
 const CACHE_LIMIT = 400;
 
@@ -73,23 +74,11 @@ export function thumbnailKindForMime(
   return null;
 }
 
-/** The opening lines of a text, as a greeked page shows them. */
-export function openingLines(text: string): string[] {
-  return text.slice(0, TEXT_BYTES).split(/\r?\n/).slice(0, TEXT_LINES);
-}
-
-async function textOf(entry: ThumbnailEntry, path: string): Promise<string | null> {
-  const blob = await readBlob(path);
-  const text = await blob.slice(0, entry.type === "page" ? undefined : TEXT_BYTES).text();
-  if (entry.type !== "page") return text;
-  const [{ safeRichTextDocumentPreview }, { richTextDocumentPolicy }] = await Promise.all([
-    import("../../../gui/rich-text-preview.ts"),
-    import("../../../gui/rich-text-codec.ts"),
-  ]);
-  return safeRichTextDocumentPreview(
-    text,
-    richTextDocumentPolicy(() => false),
-  );
+/** The start of a text, which is read, and told from markup, by the worker:
+ *  a page can be made to take long. */
+async function textSource(type: string, path: string, most: number): Promise<ThumbnailSource> {
+  const page = type === "page";
+  return { kind: "text", bytes: (await readBlob(path)).slice(0, most), page };
 }
 
 /** An image's bytes, unless it is too large. The entry's own size is checked
@@ -118,12 +107,11 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
     case "movie":
       return { kind: "video", bytes: await readBlob(path) };
     case "page":
+      return textSource(entry.type, path, PAGE_BYTES);
     case "note":
     case "txt":
-    case "wren": {
-      const text = await textOf(entry, path);
-      return text === null ? null : { kind: "text", lines: openingLines(text) };
-    }
+    case "wren":
+      return textSource(entry.type, path, TEXT_BYTES);
     case "file": {
       const detection = await detectEntry(entry);
       if (!detection) return null;
@@ -134,10 +122,8 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
           return { kind: "video", bytes: await readBlob(path) };
         case "pdf":
           return size > MAX_PDF_BYTES ? null : pdfPage(path, px);
-        case "text": {
-          const text = await textOf(entry, path);
-          return text === null ? null : { kind: "text", lines: openingLines(text) };
-        }
+        case "text":
+          return textSource(entry.type, path, TEXT_BYTES);
         default:
           return null;
       }

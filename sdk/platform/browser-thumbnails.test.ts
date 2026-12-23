@@ -29,7 +29,9 @@ const settle = async () => {
   for (let turn = 0; turn < 5; turn++) await Promise.resolve();
 };
 const draw = () =>
-  browserThumbnails.render({ kind: "text", lines: [] }, 24).catch((error: unknown) => error);
+  browserThumbnails
+    .render({ kind: "text", bytes: new Blob([]) }, 24)
+    .catch((error: unknown) => error);
 
 beforeEach(async () => {
   jest.useFakeTimers();

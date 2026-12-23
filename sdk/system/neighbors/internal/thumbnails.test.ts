@@ -194,7 +194,9 @@ test("a shared picture comes as a small JPEG, made once", async () => {
 test("notes have one, an alias, a folder and a missing file have none", async () => {
   const note = await put("/Shared/note", { type: "note", body: "Milk\nBread" });
   expect(await client.thumbnail(BOB, "/Shared/note", note)).not.toBeNull();
-  expect(drawn).toEqual([{ kind: "text", lines: ["Milk", "Bread"] }]);
+  const [milk] = drawn;
+  expect(milk).toMatchObject({ kind: "text", page: false });
+  expect(milk?.kind === "text" && (await milk.bytes.text())).toBe("Milk\nBread");
   // The client asks for no such type; a host that is asked anyway answers none.
   await put("/Private/secret.png", image());
   await put("/Shared/link", { type: "alias", target: `${home}/Private/secret.png` });
@@ -204,6 +206,13 @@ test("notes have one, an alias, a folder and a missing file have none", async ()
   expect(await client.thumbnail(BOB, "/Shared", { ...note, type: "image" })).toBeNull();
   expect(await failure(client.thumbnail(BOB, "/Shared/gone", note))).toBe("ENOENT");
   expect(drawn).toHaveLength(1);
+});
+
+test("a page made to take long is only handed on, to where it can be ended", async () => {
+  const depth = 5000;
+  const ask = await put("/Shared/deep", { type: "page", body: "<div>".repeat(depth) + "x" });
+  expect(await client.thumbnail(BOB, "/Shared/deep", ask)).not.toBeNull();
+  expect(drawn).toMatchObject([{ kind: "text", page: true }]);
 });
 
 test("what a neighbor may not read has no picture either", async () => {

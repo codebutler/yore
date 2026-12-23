@@ -6,13 +6,21 @@
 // when drawing failed.
 
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
-import { fitInside, greekBars, pageSize, sprocketHoles } from "./thumbnail-layout.ts";
+import { pageLines } from "./page-text.ts";
+import {
+  fitInside,
+  GREEK_LINES,
+  greekBars,
+  openingLines,
+  pageSize,
+  sprocketHoles,
+} from "./thumbnail-layout.ts";
 
 export type WorkerThumbnailSource =
   | { readonly kind: "image"; readonly bytes: Blob; readonly finished?: boolean }
   | { readonly kind: "video"; readonly frame: ImageBitmap }
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
-  | { readonly kind: "text"; readonly lines: readonly string[] };
+  | { readonly kind: "text"; readonly bytes: Blob; readonly page?: boolean };
 
 export interface ThumbnailWorkerRequest {
   readonly id: number;
@@ -125,8 +133,10 @@ async function render(source: WorkerThumbnailSource, size: number): Promise<Canv
       }
     case "page":
       return page(source.pixels, size);
-    case "text":
-      return text(source.lines, size);
+    case "text": {
+      const words = await source.bytes.text();
+      return text(source.page ? pageLines(words, GREEK_LINES) : openingLines(words), size);
+    }
   }
 }
 

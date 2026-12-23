@@ -3,8 +3,10 @@
 //! the counterpart of `skia/metal.rs`; `gl.rs` the GL calls it makes itself;
 //! `server/` the desktop's Wayland server; `display/` the screens and devices
 //! themselves, for a desktop that is no other session's window; `keyboard.rs`
-//! what the keyboards of both type.
+//! what the keyboards of both type; `bus.rs` the open files a D-Bus passes.
 
+#[cfg(feature = "skia")]
+pub mod bus;
 #[cfg(feature = "skia")]
 pub mod display;
 #[cfg(feature = "skia")]

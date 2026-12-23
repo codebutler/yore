@@ -6,7 +6,7 @@ import { effect, onCleanup, type ReadSignal } from "../../sdk/std/signal.ts";
 import { canvasPicture, recordPicture, type PictureCommand } from "../../sdk/gui/canvas-surface.ts";
 import { Paint } from "../../sdk/gui/drawing.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
-import { Canvas, Color, prefersReducedMotion } from "../../sdk/gui/toolkit.ts";
+import { Canvas, Color, prefersReducedMotion, type Window } from "../../sdk/gui/toolkit.ts";
 
 export const GLOBE_SIZE = 20;
 const MERIDIANS = 6;
@@ -62,8 +62,11 @@ function globePicture(step: number): PictureCommand[] {
   });
 }
 
-/** The globe, turning while `loading`. */
-export function createGlobe(loading: ReadSignal<boolean>): Canvas {
+/** The globe, turning while `loading` in a `window` somebody can see. */
+export function createGlobe(
+  loading: ReadSignal<boolean>,
+  window: Pick<Window, "isSuspended">,
+): Canvas {
   const pictures = Array.from({ length: GLOBE_STEPS }, (_, step) => globePicture(step));
   const canvas = new Canvas().w(GLOBE_SIZE).h(GLOBE_SIZE).flexNone();
   let step = 0;
@@ -73,7 +76,7 @@ export function createGlobe(loading: ReadSignal<boolean>): Canvas {
   show();
   canvas.own(
     effect(() => {
-      if (!loading.get()) return;
+      if (!loading.get() || window.isSuspended()) return;
       const timer = every(STEP_MS, () => {
         const environment = mountedEnvironmentOf(canvas);
         if (!environment || prefersReducedMotion(environment)) return;

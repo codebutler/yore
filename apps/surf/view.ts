@@ -657,7 +657,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     .items("center")
     .flexNone()
     .padX(6)
-    .child(createGlobe(loading))
+    .child(createGlobe(loading, cx.window))
     .bindTooltip(computed(() => (loading.get() ? "Loading…" : "Idle")));
 
   // The URL box and the globe are widgets, so they are toolbar items.

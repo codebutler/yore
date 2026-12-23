@@ -469,6 +469,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           );
           releases.push(
             bindSessionHost({
+              canReset: false,
               endSession: (action: SessionAction) =>
                 action === "reset"
                   ? Promise.reject(new Error("The home folder is yours: there is nothing to reset"))

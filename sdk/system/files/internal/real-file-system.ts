@@ -1624,7 +1624,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** Whoever shows the Trash folder shows what is in a volume's trash too. */
   function trashChanged(path: string): void {
     const trash = folder("trash");
-    if (!path.startsWith(`${trash}/`)) notify(trash, { kind: "remove" });
+    if (!path.startsWith(`${trash}/`)) notify(trash);
   }
 
   async function removeById(id: string): Promise<void> {

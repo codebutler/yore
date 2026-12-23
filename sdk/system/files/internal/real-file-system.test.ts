@@ -1982,7 +1982,7 @@ test("what is in another volume's trash is in the Trash folder's listing, and le
   const seen: unknown[] = [];
   const watching = withTrash.watch(trash, (event: unknown) => seen.push(event));
   await withTrash.remove(join(volume, "a.txt"));
-  expect(seen).toEqual([{ path: trash, kind: "remove" }]);
+  expect(seen).toEqual([{ path: trash }]);
   await withTrash.remove(join(trash, "b.txt"));
   watching.cancel();
   expect(forgotten).toEqual([join(volume, "a.txt"), join(trash, "b.txt")]);

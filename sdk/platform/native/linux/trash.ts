@@ -224,6 +224,7 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const files = dirname(trashed);
       const root = dirname(files);
       if (basename(files) !== "files") throw new Error(`${trashed} is not a trashed item`);
+      await requireOwnTrash(root);
       const info = join(root, "info", `${basename(trashed)}.trashinfo`);
       const text = await readFile(info, "utf8");
       const written = /^Path=(.*)$/m.exec(text)?.[1];

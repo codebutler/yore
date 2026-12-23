@@ -38,3 +38,48 @@ test("two answers, one added and one taken off all arrive", () => {
     ],
   });
 });
+
+test("an event's times go together: it cannot end before it starts", () => {
+  const moved = { ...read, dtStart: 5, dtEnd: 6 };
+  const form = { title: "Lunch", dtStart: 1, dtEnd: 3 };
+  expect({ ...moved, ...rebaseEventChange(read, form, moved) }).toMatchObject({
+    dtStart: 1,
+    dtEnd: 3,
+  });
+  // The end alone, as a script gives it.
+  expect({ ...moved, ...rebaseEventChange(read, { dtEnd: 3 }, moved) }).toMatchObject({
+    dtStart: 1,
+    dtEnd: 3,
+  });
+  // One day left out here, the event moved there: both.
+  expect({ ...moved, ...rebaseEventChange(read, { exdates: [9] }, moved) }).toMatchObject({
+    dtStart: 5,
+    dtEnd: 6,
+    exdates: [9],
+  });
+});
+
+test("an attendee taken off stays off when their answer arrives", () => {
+  const current = { ...read, attendees: [{ pubkey: "a" }, { pubkey: "c" }] };
+  const attendees = [{ pubkey: "a" }, { pubkey: "b", rsvp: "accepted" }, { pubkey: "c" }];
+  expect(rebaseEventChange(read, { attendees }, current)).toEqual({
+    attendees: [{ pubkey: "a" }, { pubkey: "c" }],
+  });
+});
+
+test("a later revision is taken whole, but for what is the user's own", () => {
+  const first = { ...read, sequence: 1 };
+  const second = { ...first, sequence: 2, location: "Roof", privateNote: "bring cake" };
+  const third = { ...first, sequence: 3 };
+  expect(rebaseEventChange(first, third, second)).toMatchObject({
+    sequence: 3,
+    location: "Canteen",
+    title: "Lunch",
+  });
+  expect(rebaseEventChange(first, third, second)).not.toHaveProperty("privateNote");
+  // An answer to the revision that was read does not bring that one back.
+  const answer = { ...first, attendees: [{ pubkey: "a", rsvp: "accepted" }] };
+  expect(rebaseEventChange(first, answer, second)).toEqual({
+    attendees: [{ pubkey: "a", rsvp: "accepted" }],
+  });
+});

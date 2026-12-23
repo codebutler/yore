@@ -104,6 +104,32 @@ test("the original of a file that could not be kept stays, and other files go", 
   expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(true);
 });
 
+test("a folder goes, or has its place taken, only once it is empty", async () => {
+  const { files, vfs, works } = world();
+  const inside = [{ path: "/here/.a", type: "file" }];
+  files.list = (_path, options) => Promise.resolve(options?.hidden ? [...inside] : []);
+  const done: string[] = [];
+  files.remove = (path) => Promise.resolve(done.push(path));
+  files.move = (from, to) => Promise.resolve(done.push(`${from} to ${to}`));
+  const stat = files.stat.bind(files);
+  files.stat = (path) =>
+    path === "/there" ? Promise.resolve({ path, type: "folder" }) : stat(path);
+  const code = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code(vfs.remove("/here"))).toBe("ENOTEMPTY");
+  expect(await code(vfs.move("/there", "/here"))).toBe("ENOTEMPTY");
+  // The guest sees what keeps the folder.
+  expect(await vfs.list("/here")).toMatchObject([{ path: "/here/.a" }]);
+  expect(await works(() => vfs.remove("/here/.a"))).toBe(true);
+  inside.length = 0;
+  expect(await works(() => vfs.move("/there", "/here"))).toBe(true);
+  expect(await works(() => vfs.remove("/here"))).toBe(true);
+  expect(done).toEqual(["/here/.a", "/there to /here", "/here"]);
+});
+
 test("a folder's files that were not kept stay, however many and however late", async () => {
   const { vfs, works, removes } = world();
   const write = (path: string, size: number) =>

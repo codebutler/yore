@@ -37,6 +37,7 @@
 //     stamp it) and only falls back to a full `readBlob` for records that don't
 //     carry a size (notes/images/static assets); stat is never cached.
 
+import { mayReplace, mustBeEmpty } from "../../../system/files/internal/folder-rules.ts";
 import { VfsError, ERRNO, normPath } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The async, promise-returning form of SyncVfs the servicer awaits, plus the
@@ -68,7 +69,10 @@ export interface VfsSyncBacking extends AsyncSyncVfs {
  * (only `type`/`size` are read here); the rest mirror the real signatures. */
 export interface VfsBackingApi {
   stat(path: string): Promise<{ type?: string; size?: number } | null>;
-  list(path: string): Promise<Array<{ name?: string; type?: string }>>;
+  list(
+    path: string,
+    options?: { hidden?: boolean },
+  ): Promise<Array<{ name?: string; type?: string }>>;
   readBlob(path: string): Promise<Blob>;
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
@@ -243,6 +247,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
     async remove(path) {
       try {
+        await mustBeEmpty(vfs, full(path));
         await vfs.remove(full(path));
       } catch (e) {
         wrap(e, path);
@@ -252,6 +257,7 @@ export function vfsSyncBacking(vfs: VfsBackingApi, rootDir: string): VfsSyncBack
 
     async move(src, dst) {
       try {
+        await mayReplace(vfs, full(src), full(dst));
         await vfs.move(full(src), full(dst));
       } catch (e) {
         wrap(e, src);

@@ -12,6 +12,7 @@ import type {
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import type { FileEntry } from "./entries.ts";
+import { mayReplace, mustBeEmpty } from "./folder-rules.ts";
 import { isOver } from "./piece-writer.ts";
 
 /** The desktop's growing-file writer (Files.openWrite). */
@@ -26,7 +27,7 @@ interface FileWriter {
 /** The parts of the desktop's file service the 9P server uses. */
 export interface NinePFiles {
   stat(path: string): Promise<FileEntry | null>;
-  list(path: string): Promise<FileEntry[]>;
+  list(path: string, options?: { hidden?: boolean }): Promise<FileEntry[]>;
   readBlob: NinePVfs["readBlob"];
   write: NinePVfs["write"];
   mkdir: NinePVfs["mkdir"];
@@ -205,8 +206,9 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
       const entry = await files.stat(path);
       return entry ? record(entry, path) : null;
     },
+    // Hidden ones too: a guest that empties a folder has to see them.
     async list(path) {
-      const entries = await files.list(path);
+      const entries = await files.list(path, { hidden: true });
       const records: VfsRecord[] = [];
       for (const entry of entries) {
         const at = entry.path ?? (entry.name !== undefined ? childPath(path, entry.name) : null);
@@ -234,10 +236,12 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
     },
     mkdir: (path) => files.mkdir(path),
     async remove(path) {
+      await mustBeEmpty(files, path);
       await told(() => unkept.removing(path, () => sizeOf(path)));
       return files.remove(path);
     },
     async move(src, dst) {
+      await mayReplace(files, src, dst);
       await told(() => {
         unkept.moving(src);
       });

@@ -5,6 +5,7 @@
 // writes, all it sees of the folder until it ends.
 
 import { YoreError } from "../../../std/errors.ts";
+import { mustBeEmpty } from "../../files/internal/folder-rules.ts";
 
 /** A file or folder as the VFS lists it. */
 export interface DriveRecord {
@@ -19,7 +20,7 @@ export interface DriveRecord {
 /** The file operations an emulator's drives are made of. */
 export interface DriveFiles {
   stat(path: string): Promise<DriveRecord | null>;
-  list(path: string): Promise<DriveRecord[]>;
+  list(path: string, options?: { hidden?: boolean }): Promise<DriveRecord[]>;
   readBlob(path: string): Promise<Blob>;
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
@@ -37,11 +38,8 @@ export const within = (path: string, dir: string) => path === dir || path.starts
 /** Removes what a program may: a file, a link and never what it leads to, or a
  *  folder with nothing in it, also nothing the program does not see. */
 export async function removeOne(files: DriveFiles, path: string): Promise<void> {
-  const it = await files.stat(path);
-  if (!it) throw notThere(path);
-  const single = it.type !== "folder" || typeof it.linkTarget === "string";
-  if (!single && (await files.list(path)).length)
-    throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
+  if (!(await files.stat(path))) throw notThere(path);
+  await mustBeEmpty(files, path);
   await files.remove(path);
 }
 

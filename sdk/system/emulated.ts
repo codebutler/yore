@@ -10,6 +10,7 @@
 // starts is covered by its answer. Settings ▸ Security lists the answers.
 
 import { YoreError } from "../std/errors.ts";
+import { mayReplace } from "./files/internal/folder-rules.ts";
 import { notThere, removeOne, within, type DriveFiles } from "./emulated/internal/folder.ts";
 import { appDataFolder, folder, type FolderName } from "./files.ts";
 import { realPathOf } from "./files/internal/files-binding.ts";
@@ -243,6 +244,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       if (!(await inside(to))) throw notThere(to);
       await mayMove(from);
       await mayMove(to);
+      await mayReplace(files, from, to);
       return files.move(from, to);
     }),
     ...(files.patch && {

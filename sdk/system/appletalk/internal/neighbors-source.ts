@@ -1068,7 +1068,9 @@ export class AppleTalkNeighbors implements ClientRole {
   async list(id: string, remote: string): Promise<NeighborRecord[]> {
     const { mac, session, mount, rel } = this.#where(id, remote);
     const cached = mount.listings.get(rel);
-    if (cached && Date.now() - cached.at < DIR_TTL_MS) {
+    // That nothing is there is always asked again: whoever hears it may remove
+    // the folder.
+    if (cached?.records.length && Date.now() - cached.at < DIR_TTL_MS) {
       dbg("mac", id, "list cached", remote, cached.records.length);
       return cached.records;
     }

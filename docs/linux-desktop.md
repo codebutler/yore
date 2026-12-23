@@ -199,7 +199,9 @@ links to Yore's own pages that the user presses, and the page's console.
 - *A WebView's content stays.* No link, form, script, refresh or frame in it
   takes it elsewhere, only its app does (`on_policy` in `web.c`). WebKit does
   not say whether a page or a frame in it is about to go, so an address that the
-  content goes to by itself is asked for, and its answer never shown.
+  content goes to by itself is asked for, and its answer never shown. That holds
+  for a page of the web in one, too: one that sends its visitors on by a script
+  or a refresh stays, where a browser's frame would follow.
 - *YoreNet's sites.* `yore://` and the system's pages are schemes the app
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
@@ -209,16 +211,20 @@ links to Yore's own pages that the user presses, and the page's console.
   never with its source. The user's own site opens in Surf, except its scripted
   pages, which say so.
 - *This computer's files.* Only a page the user opened as a file gets any: those
-  in its folder and below, and elsewhere folders' lists of pages and what pages
-  are made of (`mayReadFile`), but nothing hidden. A link the user presses in it
-  opens any file, as a page of its own; one it goes to by itself keeps the
-  rights of the first.
+  in its folder and below, and elsewhere folders (which show a page in them) and
+  what pages are made of (`mayReadFile`), but nothing hidden. A link the user
+  presses in it opens any file, as a page of its own. One it goes to by itself
+  has the rights of the first, after Reload and Back too.
+- *Scripts in pages* (`<?wren ?>`) run on no platform in a page outside the
+  user's own site: any other opens as it is, a download as well.
 - *Left to WebKit's sandbox.* The app holds a request against where it or the
-  user sent the page (`refused` in `addresses.ts`), not against what the page's
-  process says. A process that a page has taken over still knows three things
-  nobody else does: it could say that the user pressed a link to a site, a
-  site's could pass for another site's, and a local page's gets the files above
-  without the page having named them.
+  user sent the page (`refused` in `addresses.ts`, `Page.been` in `web.c`), not
+  against what the page's process says. A process that a page has taken over
+  still knows some things nobody else does. For two seconds after the user
+  clicks in the page, or presses Enter, it can say that this was on a link: to
+  any site, or in a local page to any file, which it then reads. A site's can
+  pass for another site's. A local page's gets the files above without the page
+  having named them.
 - *Size.* `wpewebkit` is about 155 MB and a dependency of the one package.
   Sound and video in pages need `gst-plugins-good` and `gst-libav`.
 

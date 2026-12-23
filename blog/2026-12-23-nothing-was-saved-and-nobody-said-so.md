@@ -70,10 +70,11 @@ once. An unrelated file of the same size costs its owner one error message.
 
 Reading had the same fault the other way round. The server that answers Linux
 turned a file it could not read into an empty one, so `mv` copied nothing and
-removed the original. A file whose last read failed now stays as well, once.
+removed the original. A file of which any read failed now stays as well, once:
+a copy is made of many reads, and a good one after a bad one does not mend it.
 And when a second program opened the copy while its save failed, the lost start
-was filled with zeros and the next save succeeded. A file that lost bytes can
-no longer be written on.
+was filled with zeros and the next save succeeded. A write that would leave
+such a hole is refused now.
 
 All of this makes `mv` from Linux safer. It does not make it safe: a move from
 the Linux machine's own disk to a full Home never asks us before it removes

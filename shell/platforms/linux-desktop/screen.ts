@@ -30,6 +30,8 @@ const TELL_MS = 500;
 const LOOK_MS = 1000;
 /** How long after it slept the power key may be the one that woke it. */
 const WOKEN_MS = 2000;
+/** The longest logind waits for the programs before it sleeps, and then some. */
+const FALLING_ASLEEP_MS = 30_000;
 /** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
 const FINGER = 39;
 
@@ -247,7 +249,8 @@ export function createScreen(options: ScreenOptions): Screen {
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     sleeping() {
-      wokenUntil = Infinity;
+      // Whoever says "awake" may be gone by then, and the key with it.
+      wokenUntil = now() + FALLING_ASLEEP_MS;
     },
     awake() {
       wokenUntil = now() + WOKEN_MS;

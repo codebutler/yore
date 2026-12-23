@@ -196,3 +196,14 @@ test("what programs say of themselves stays short", () => {
   expect(long).toEndWith("and 292 more");
   expect(long.length).toBeLessThan(1000);
 });
+
+test("of three asked for in one breath the last is done", async () => {
+  const { log, asked, end } = setUp([window(1, "Text", { own: true, pid: 100 })]);
+  const first = end.ask("logoff");
+  const others = [end.ask("shutdown"), end.ask("logoff")];
+  await until(() => asked.length > 0);
+  asked.at(-1)?.answer(true);
+  await Promise.all([first, ...others]);
+  expect(log).toContain("end logoff");
+  expect(log.filter((each) => each.includes("shutdown"))).toEqual([]);
+});

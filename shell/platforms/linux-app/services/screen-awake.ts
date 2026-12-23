@@ -2,13 +2,13 @@
 // (`org.freedesktop.ScreenSaver`), on Yore's desktop or another.
 import { errorText } from "../../../../sdk/std/errors.ts";
 import {
-  connectDBus,
   sessionBusAddress,
   type DBusConnection,
 } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 import { bindScreenAwakeHost } from "../../../../sdk/platform/screen-awake.ts";
 import { bindSeam } from "../../seams.ts";
 import type { SingleAppBinding } from "../../macos-app/runtime.ts";
+import { lazyBus } from "./bus.ts";
 
 const SAVER = {
   destination: "org.freedesktop.ScreenSaver",
@@ -49,20 +49,15 @@ export function screenHold(
 }
 
 const bindAwake: SingleAppBinding = ({ app }) => {
-  let bus: Promise<DBusConnection> | null = null;
+  const bus = lazyBus(sessionBusAddress);
   const unbind = bindSeam("bindScreenAwakeHost", () =>
     bindScreenAwakeHost({
-      hold: screenHold(() => (bus ??= connectDBus(sessionBusAddress())), app.manifest.label),
+      hold: screenHold(() => bus.open(), app.manifest.label),
     }),
   );
   return () => {
     unbind();
-    bus?.then(
-      (made) => {
-        made.close();
-      },
-      () => {},
-    );
+    bus.close();
   };
 };
 export default bindAwake;

@@ -1,9 +1,5 @@
 // What programs have told the user, asked of the desktop.
-import {
-  connectDBus,
-  sessionBusAddress,
-  type DBusConnection,
-} from "../../../../sdk/platform/native/linux/dbus/connection.ts";
+import { sessionBusAddress } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 import {
   clearNotices,
   DESKTOP_BUS,
@@ -13,18 +9,18 @@ import {
 import { bindNoticesHost } from "../../../../sdk/platform/notices.ts";
 import { bindSeam } from "../../seams.ts";
 import type { SingleAppBinding } from "../../macos-app/runtime.ts";
+import { lazyBus } from "./bus.ts";
 
 const bindNotices: SingleAppBinding = () => {
-  let bus: Promise<DBusConnection> | null = null;
-  const connection = () => (bus ??= connectDBus(sessionBusAddress()));
+  const bus = lazyBus(sessionBusAddress);
   const unbind = bindSeam("bindNoticesHost", () =>
     bindNoticesHost({
-      read: async () => readNotices(await connection()),
-      clear: async () => clearNotices(await connection()),
+      read: async () => readNotices(await bus.open()),
+      clear: async () => clearNotices(await bus.open()),
       subscribe(changed) {
         let stop = () => {};
         let stopped = false;
-        connection().then(
+        bus.open().then(
           (made) => {
             if (stopped) return;
             stop = made.subscribe(
@@ -43,12 +39,7 @@ const bindNotices: SingleAppBinding = () => {
   );
   return () => {
     unbind();
-    bus?.then(
-      (made) => {
-        made.close();
-      },
-      () => {},
-    );
+    bus.close();
   };
 };
 export default bindNotices;

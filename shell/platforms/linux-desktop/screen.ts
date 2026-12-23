@@ -2,7 +2,7 @@
 // idle, and one that has played for a minute locks the screen behind it. A
 // locked screen shows a saver too, over the password; the first touch takes
 // that away and is spent on it. Later the screen goes off (rest.ts); what
-// lights it again is spent on that.
+// lights it again is spent on that. No saver starts on a screen that is off.
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import {
@@ -97,9 +97,25 @@ export function createScreen(options: ScreenOptions): Screen {
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let releaseDark: (() => void) | null = null;
+  /** No saver starts while nobody can see it. */
+  const heedDark = () => {
+    if (rest?.isDark()) releaseDark ??= holdSaver();
+    else {
+      releaseDark?.();
+      releaseDark = null;
+    }
+  };
+  /** True when all it did was light the screens. */
+  const touch = () => {
+    const lit = rest?.touched() ?? false;
+    heedDark();
+    return lit;
+  };
+
   const here = () => {
     clients.activeNow();
-    rest?.touched();
+    touch();
     observed.touched();
   };
   const hold = (by: ScreenHolder) => {
@@ -138,6 +154,7 @@ export function createScreen(options: ScreenOptions): Screen {
       asked = null;
     }
     rest?.look();
+    heedDark();
   }, LOOK_MS);
   const rest = options.rest
     ? createRest({
@@ -176,7 +193,7 @@ export function createScreen(options: ScreenOptions): Screen {
       return true;
     }
     // A saver under a dark screen goes too, below.
-    if (touched && rest?.touched() && !screensaverActive.get()) {
+    if (touched && touch() && !screensaverActive.get()) {
       observed.touched();
       spent = kind === 6;
       if (kind === 6) spentKey = values[13] ?? -1;
@@ -271,6 +288,7 @@ export function createScreen(options: ScreenOptions): Screen {
       clearTimeout(lockTimer);
       unfollow();
       asked?.();
+      releaseDark?.();
       limitSaverWait(null);
     },
   };

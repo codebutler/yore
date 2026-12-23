@@ -356,6 +356,9 @@ export interface LinuxClients {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** Whether the desktop is on a screen now. While it is not, every window's
+   *  program is told that nobody sees it; the frames stop by themselves. */
+  seen(on: boolean): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
   /** The program of a window that shows and asks for the screen to stay on. */
@@ -409,6 +412,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
+  /** The screens are off, or another session's. */
+  let dark = false;
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
     toplevels.get(id)?.surface ?? popups.get(id)?.view ?? layers.get(id)?.view ?? null;
@@ -740,7 +745,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const state = {
       maximized: host.frameState(top.win).maximized,
       fullscreen: top.fullscreen !== null,
-      suspended: !host.isPresented(top.win),
+      suspended: dark || !host.isPresented(top.win),
     };
     const next = JSON.stringify(state);
     if (next === top.told) return;
@@ -1777,6 +1782,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const own = groups.get(pid) ?? new Map<string, Grouped>();
       groups.set(pid, own.set(title.trim(), { place, covered }));
       joinGroups();
+    },
+    seen(on) {
+      if (on !== dark) return;
+      dark = !on;
+      for (const top of toplevels.values()) tellState(top);
     },
     displayChanged() {
       if (layers.size) arrange();

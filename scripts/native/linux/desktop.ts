@@ -442,6 +442,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
+    /** Hears each turn whether what is drawn is on a screen. */
+    let onSeen: ((seen: boolean) => void) | null = null;
     let surfaces: ClientSurfaces | null = null;
     const running = () => {
       if (!server) throw new Error("The Wayland server is not running");
@@ -470,8 +472,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
-      turned() {
+      turned(lit) {
         options.display?.showPointer();
+        onSeen?.(lit);
       },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
@@ -802,6 +805,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         {
                           showAs: (pid, layer) => shown().showAs(pid, layer),
                           obstacles: getObstacleRects,
+                          isSeen: () => surface.isLit(),
                           taken: roomTaken,
                           onInput(heard: (sample: RawInputSample) => void) {
                             return observed.observers.onInput(heard);
@@ -900,8 +904,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
           });
           clients = made;
+          onSeen = (seen) => {
+            made.seen(seen);
+          };
           releases.push(
             () => {
+              onSeen = null;
               made.dispose();
             },
             surface.onFrame(() => {

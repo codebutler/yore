@@ -1092,8 +1092,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       popup.dirty = true;
     }
     popup.accessibility?.update();
-    popup.hidden = status.hidden;
-    if (!popup.dirty || status.hidden) return false;
+    popup.hidden = status.hidden || status.unseen === true;
+    if (!popup.dirty || popup.hidden) return false;
     if (status.inFlight >= 2) {
       backpressure++;
       return true;
@@ -1395,8 +1395,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
     const status = view.os.poll();
-    view.hidden = status.hidden;
-    if (status.hidden) return false;
+    // One whose last frame nobody has seen yet draws when that is shown.
+    view.hidden = status.hidden || status.unseen === true;
+    if (view.hidden) return false;
     if (view.stepping) {
       if (status.revision === view.stepping.revision && performance.now() < view.stepping.until)
         return true;

@@ -63,6 +63,7 @@ ffi() {
     -DSK_GANESH -DSK_GL -DSK_UNICODE_ICU_IMPLEMENTATION -I"$skia" \
     "$here/sdk/platform/native/skia/bindings.cc" "$here/sdk/platform/native/skia/svg.cc" \
     "$here/sdk/platform/native/linux/wayland/client-drag.cc" \
+    "$here/sdk/platform/native/linux/wayland/client-frames.cc" \
     -Wl,--whole-archive "$CARGO_TARGET_DIR/release/libyore_native.a" -Wl,--no-whole-archive \
     -Wl,--start-group "$out"/*.a -Wl,--end-group \
     -L"$native/lib" -lSDL3 -lwayland-client -linput -ludev -lseat -lgbm -lxkbcommon -lEGL -lGLESv2 -lfontconfig -lpthread -ldl -lm \

@@ -185,9 +185,26 @@ struct LinuxHost {
     minimized: Cell<bool>,
     /// A frame was drawn before the window was on the display.
     owed: Cell<bool>,
+    /// Its last frame, until the compositor has shown it.
+    unseen: RefCell<Option<Unseen>>,
     hit_regions: RefCell<Vec<HitRegion>>,
     text_input_traits: Cell<c_int>,
     state: RefCell<HostState>,
+}
+
+/// A frame the compositor was given and has not said it showed.
+struct Unseen {
+    /// Of `client-frames.cc`.
+    answer: *mut c_void,
+    /// The window's revision then: one of another size is due whatever became
+    /// of this one.
+    revision: u32,
+}
+
+impl Drop for Unseen {
+    fn drop(&mut self) {
+        unsafe { yore_wayland_frame_end(self.answer) };
+    }
 }
 
 struct FrameCtx {
@@ -269,6 +286,17 @@ impl LinuxApp {
             }
         }
         unsafe { yore_wayland_drags_pump() };
+        let windows: Vec<_> = self.windows.borrow().values().cloned().collect();
+        for host in windows.iter().filter_map(Weak::upgrade) {
+            if host.take_seen() {
+                // Its next frame may be drawn.
+                let mut event = Event::new();
+                event.values[0] = 42.0;
+                event.values[1] = now_ms();
+                event.values[15] = f64::from(host.handle.get());
+                self.push_event(event)?;
+            }
+        }
         if self.owns_display {
             self.hear_display()?;
         } else if self.wayland && !self.orphaned.get() && self.session_is_gone() {
@@ -367,6 +395,12 @@ impl LinuxApp {
             };
             out.values[15] = f64::from(found.handle.get());
             target = Some(found);
+        }
+        if kind == SDL_EVENT_WINDOW_EXPOSED
+            && let Some(target) = &target
+        {
+            // It is to be drawn, whatever became of its last frame.
+            drop(target.unseen.take());
         }
         match kind {
             SDL_EVENT_GAMEPAD_ADDED => {
@@ -723,6 +757,43 @@ impl LinuxHost {
             .is_null()
     }
 
+    /// Asks to be told when the frame about to be swapped is shown.
+    fn ask_seen(&self, revision: u32) {
+        let surface = unsafe {
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(self.window.get()),
+                c"SDL.window.wayland.surface".as_ptr(),
+                ptr::null_mut(),
+            )
+        };
+        let unseen = (self.app.wayland && !surface.is_null()).then(|| Unseen {
+            answer: unsafe { yore_wayland_frame_ask(surface) },
+            revision,
+        });
+        drop(self.unseen.replace(unseen));
+    }
+
+    /// Whether the frame waited for has been shown since.
+    fn take_seen(&self) -> bool {
+        let mut unseen = self.unseen.borrow_mut();
+        let seen = unseen
+            .as_ref()
+            .is_some_and(|unseen| unsafe { yore_wayland_frame_shown(unseen.answer) } != 0);
+        if seen {
+            *unseen = None;
+        }
+        seen
+    }
+
+    /// Whether the next frame is to wait: the compositor has yet to show the
+    /// last one of this size.
+    fn waits_to_be_seen(&self, revision: u32) -> bool {
+        self.unseen
+            .borrow()
+            .as_ref()
+            .is_some_and(|unseen| unseen.revision == revision)
+    }
+
     fn poll(&self) -> Result<(), String> {
         self.app.pump()?;
         self.geometry()
@@ -739,6 +810,7 @@ impl LinuxHost {
         if self.closed.replace(true) {
             return;
         }
+        drop(self.unseen.take());
         let window = self.window.replace(ptr::null_mut());
         // The output's texture goes with the context current, on the anchor.
         let _ = self.app.make_current(self.app.anchor.get());
@@ -983,6 +1055,7 @@ fn make_window(
         closed: Cell::new(false),
         minimized: Cell::new(false),
         owed: Cell::new(false),
+        unseen: RefCell::new(None),
         hit_regions: RefCell::new(Vec::new()),
         text_input_traits: Cell::new(0),
         state: RefCell::new(HostState::default()),
@@ -1392,6 +1465,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             1.0,
             0.0,
             scale,
+            f64::from(u8::from(!owned && host.waits_to_be_seen(st.revision))),
         ];
         let count = (bytes / size_of::<f64>()).min(values.len());
         unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, count) };
@@ -1685,6 +1759,7 @@ pub unsafe extern "C" fn ys_frame_present(
         unsafe { yore_skia_gl_reset_state(context) };
         st.output_complete = true;
         unsafe { yore_skia_frame_set_presented(h) };
+        host.ask_seen(st.revision);
         // EGL's damage has its origin at the bottom left.
         let damage: Vec<c_int> = if count > 0 && !stale {
             unsafe { std::slice::from_raw_parts(rects, count as usize * 4) }
@@ -1706,6 +1781,7 @@ pub unsafe extern "C" fn ys_frame_present(
             _ => unsafe { SDL_GL_SwapWindow(window) },
         };
         if !swapped {
+            drop(host.unseen.take());
             st.skipped += 1;
             return Ok(2);
         }
@@ -1837,6 +1913,8 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
     main_boundary(-1, || {
         let host = get_host(w)?;
         let window = host.window.get();
+        // One taken off the display is told nothing more of its last frame.
+        drop(host.unseen.take());
         let done = unsafe {
             let hidden = SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN != 0;
             match op {
@@ -2362,6 +2440,13 @@ pub unsafe extern "C" fn ys_host_text_accessibility(
 unsafe extern "C" {
     fn wl_display_get_fd(display: *mut c_void) -> c_int;
     fn wl_display_get_error(display: *mut c_void) -> c_int;
+}
+
+// client-frames.cc
+unsafe extern "C" {
+    fn yore_wayland_frame_ask(surface: *mut c_void) -> *mut c_void;
+    fn yore_wayland_frame_shown(frame: *const c_void) -> c_int;
+    fn yore_wayland_frame_end(frame: *mut c_void);
 }
 
 // client-drag.cc

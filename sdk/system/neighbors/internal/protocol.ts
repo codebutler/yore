@@ -1,6 +1,8 @@
 // Wire protocol for the net-fs subsystem. Four Trystero actions share the
 // `yore-netfs` room: presence, request/response file sharing, and raw IPv6.
 
+import { MAX_FAR_BYTES } from "../../files/internal/piece-writer.ts";
+
 export const ROOM = "yore-netfs";
 export const APP_ID = "yore-netfs";
 
@@ -21,11 +23,36 @@ export const KIND_STAT = "stat";
  *  file's words; a body without it may be a data URL of its bytes. */
 export const KIND_READ = "read";
 /** Part of a file's bytes: `payload` is `{ at, count }` (at most
- *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's> }`.
+ *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's>,
+ *  modifiedAt }`. A file longer than one KIND_READ answer is read so.
  *  Added within protocol version 2: a host that predates it answers EINVAL,
  *  and the client reads the file whole with KIND_READ instead. */
 export const KIND_BYTES = "bytes";
+/** A new file whole, in one request: `{ type, body, creator? }`, `body` its
+ *  words or a picture's data URL, at most MAX_BYTES long. The answer is `{ path,
+ *  size }`, the size what the host reads there (an older one does not say).
+ *  Errors: ETOOBIG, EEXIST, ENAMETOOLONG, ENOSPC. */
 export const KIND_WRITE = "write";
+/** A new file in pieces, for one that KIND_WRITE cannot carry. Every request
+ *  has `{ id, at, bytes }`: an id of the sender's making (hex), how many bytes
+ *  went before, and the next as base64 (at most MAX_PART_BYTES). The first has
+ *  no bytes and says what is coming: `{ type, size, mime?, creator?, text? }`
+ *  (`text: true`: the bytes are the words of a file of this type, in UTF-8), or
+ *  `grows: true` instead of the size, when the sender does not know it yet.
+ *  Each answer is `{ at: <bytes kept so far> }`. The last has `end: true` and
+ *  `size`, the total; its answer, `{ size }`, comes when the file is in its
+ *  place, and is what the host reads there. `drop: true` gives it up. The host
+ *  makes the file empty at the start (or takes the empty one that the same
+ *  neighbor made with KIND_WRITE just before), exchanges it for the whole one
+ *  at the end, and removes it when no piece comes for a minute, the sender
+ *  leaves, or an error is answered: ESTALE (no such file is on its way, or the
+ *  piece is not the next), EBUSY (too many are), EEXIST, EFBIG (over
+ *  MAX_FILE_BYTES, over the size it said, or over MAX_BYTES from somebody the
+ *  host does not know), EACCES (it does not know them any more), ENAMETOOLONG,
+ *  EIO (not all of it came), ENOSPC (also: what all who are not known may store
+ *  there together is used up).
+ *  Added within protocol version 2: a host that predates it answers EINVAL. */
+export const KIND_PUT = "put";
 /** Stop pushing change events for a folder and everything below it ("/":
  *  every folder), sent when a share is unmounted or a host disconnected.
  *  Added within protocol version 2 so mixed versions keep working: a host
@@ -58,7 +85,13 @@ export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 export const MAX_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 256 * 1024;
+/** The longest name, type or creator of a file that a peer may give. */
+export const MAX_LABEL = 255;
+/** The longest file sent or read in pieces. */
+export const MAX_FILE_BYTES = MAX_FAR_BYTES;
 export const REQ_TIMEOUT_MS = 8000;
+/** The host may have to store what came, or a whole file, before it answers. */
+export const PUT_TIMEOUT_MS = 60_000;
 export const EVT_DEBOUNCE_MS = 250;
 
 export const HEARTBEAT_MS = 60 * 1000;

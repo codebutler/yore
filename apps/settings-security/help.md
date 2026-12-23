@@ -27,9 +27,9 @@ The first time you run a script or a Wrench app that was not written on this com
 
 ## The network
 
-A program that uses `Http` or `Socket` can send what it reads to another computer. For a script or app from elsewhere the question before its first run says "It can also use the network", and the answer is good for both. If a program gets there in another way, you're asked when it first tries. The answer is a row of its own in the list: with **Never** the program goes on, and its call fails with an error it can handle; only you can take a **Never** back, here. What you wrote on this computer, what comes with Yore, and Yore's own files are not asked about.
+A program that uses `Http` or `Socket`, joins a YoreNet room, opens Remote Desktop, or shows a picture, a film or a page from the web can send what it reads to another computer. For a script or app from elsewhere that imports one of the first four the question before its first run says "It can also use the network". Otherwise you're asked when it first tries, and one answer is good for all of it. Until you answer, nothing from the web is shown: a picture leaves its place empty.
 
-This answer is only about `Http` and `Socket`. A program that shows a picture, a film or a page from the web still loads it from its address, and one that joins a YoreNet room still talks to whoever is in it, also after **Never**, so for a program you do not trust choose **Never** at the question before its first run.
+The answer is a row of its own in the list. With **Never** the program goes on without the network: its calls fail with an error it can handle, and what it would show from the web stays empty. Only you can take a **Never** back, here. If you close the question with Esc, the program goes without the network until you run it again. What you wrote on this computer, what comes with Yore, and Yore's own files are not asked about. Chat rooms, shared documents, news and mail have questions of their own.
 
 ## Windows and Mac programs
 
@@ -53,5 +53,7 @@ One person on two computers at once: mail and messages go to the one that came o
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 
 Choose a unique passphrase of 16 to 1024 characters to encrypt your identity keys inside the archive. Keep other apps idle while exporting — if any store changes mid-export, the export cancels cleanly rather than writing an inconsistent snapshot.
+
+The whole archive is signed with your identity, so that an import can tell that nothing in it was changed. An archive that was changed is refused. One from an older Yore has no signature, so nothing proves that it is yours: a new export brings more.
 
 On the native desktop, imported browser folder grants (`yore-host-mounts`) appear under **Imported Folder Grants**. Choose the matching local folder to reauthorize and mount it, or dismiss it.

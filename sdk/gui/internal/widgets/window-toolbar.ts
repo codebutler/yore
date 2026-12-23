@@ -13,6 +13,7 @@ import { effect, root, untrack, type Dispose } from "../../../std/signal.ts";
 import { detachedRoot } from "../../../std/internal/reactive.ts";
 import { Command } from "../../commands.ts";
 import type { ToolbarEntry, ToolbarItem, ToolbarLabels } from "../../toolbar-item.ts";
+import { firstTabStop } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import type { Button } from "./button.ts";
 import { Spacer } from "./spacer.ts";
@@ -85,6 +86,14 @@ export class WindowToolbar extends Box {
   /** The Toolbar it shows now (null before anything is drawn). */
   bar(): Toolbar | null {
     return this.#bar;
+  }
+
+  /** Gives the focus to the first thing on the strip that can have it; false
+   *  when nothing can. */
+  focusFirst(): boolean {
+    const stop = this.lifecycle === "mounted" ? firstTabStop(this) : null;
+    stop?.focus();
+    return stop !== null;
   }
 
   #render(): void {

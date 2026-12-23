@@ -67,6 +67,8 @@ export class EngineSurface extends Widget {
   #canvases: Canvas[] = [];
   #stage: Box | null = null;
   #session: EngineSession | null = null;
+  /** Counts the web pages asked for, so that a later one is not undone. */
+  #loads = 0;
   #starting: AbortController | null = null;
   #overlay: EmptyState | null = null;
   readonly #statusHandlers = new Listeners<(message: string) => void>();
@@ -276,6 +278,14 @@ export class EngineSurface extends Widget {
           });
       }
       return this;
+    }
+    // An address of the engine's own (doom:) names what comes with it.
+    if (!options.url.startsWith(`${this.#kind}:`)) {
+      const load = ++this.#loads;
+      const allowed = this.webAccessAllows(() => {
+        if (load === this.#loads && this.lifecycle === "mounted") this.load(options);
+      });
+      if (!allowed) return this;
     }
     this.#loaded.set(true);
     this.#lastLoad = options;

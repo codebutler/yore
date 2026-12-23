@@ -554,6 +554,9 @@ export interface ContentState {
   readonly webDocument?: string;
   /** Give an embedded document the desktop's page chrome in the host web engine. */
   readonly webDesktopChrome?: boolean;
+  /** The program of the page may not use the network: nobody can use the page
+   *  before its renderer hears of the links in it. */
+  readonly webHeld?: boolean;
   /** What the page may do; absent, the page is not sandboxed. */
   readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;

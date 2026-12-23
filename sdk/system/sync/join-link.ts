@@ -5,8 +5,8 @@
 
 import { confirmDialog } from "../dialog.ts";
 import { joinShare, shares, type SyncShare } from "../sync.ts";
+import { isFolderTaken, newShareRoot } from "./internal/placing.ts";
 import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./invite.ts";
-import { newShareRoot } from "./roots.ts";
 
 /** Asks whether to join the folder `link` shares, and joins it. Null when the
  *  user said no, or the link is not a sync invite. */
@@ -19,16 +19,25 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
   }
   if (!params) return null;
   const name = params.name ?? DEFAULT_SHARE_NAME;
-  const roots = (await shares()).map((share) => share.localRoot);
-  const localRoot = await newShareRoot(name, roots);
   const owner = `${params.hostPubkey.slice(0, 8)}…${params.hostPubkey.slice(-8)}`;
   const yours =
     params.role === "read-only"
       ? "Your own changes are not sent to them."
       : "So can you, for everybody.";
-  const join = await confirmDialog(
-    `Join the shared folder “${name}”?\n\nIts owner is ${owner}. Join only if you were expecting this invite.\n\nIt will be in a new folder on this computer, ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
-    { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
-  );
-  return join ? joinShare(link, { localRoot }) : null;
+  for (;;) {
+    const localRoot = await newShareRoot(name, await shares());
+    const join = await confirmDialog(
+      `Join the shared folder “${name}”?\n\nIts owner is ${owner}. Join only if you were expecting this invite.\n\nIt will be in a new folder on this computer, ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
+      { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
+    );
+    if (!join) return null;
+    // The folder may be in use by now: by another link agreed to meanwhile, or
+    // by the user. Then the question names the next one.
+    if ((await newShareRoot(name, await shares())) !== localRoot) continue;
+    try {
+      return await joinShare(link, { localRoot });
+    } catch (error) {
+      if (!isFolderTaken(error)) throw error;
+    }
+  }
 }

@@ -172,6 +172,7 @@ function harness(
     processChanged?: () => void;
     close?: (window: Window) => Promise<boolean>;
     launchFailed?: AppRuntimeOptions["events"]["launchFailed"];
+    playSaver?: (id: string) => void;
     createFactoryContext?: (
       scope: AppProcessScope,
       catalog: AppCatalogContext,
@@ -199,6 +200,7 @@ function harness(
         return () => closed.delete(callback);
       },
       ...(options.launchFailed ? { launchFailed: options.launchFailed } : {}),
+      ...(options.playSaver ? { playSaver: options.playSaver } : {}),
     },
     scheduling: scheduler.scheduling,
     windows: {
@@ -2161,6 +2163,32 @@ test("stopping a visual cancels its pending module before it can start, without 
   expect(runtime.currentVisualId()).toBe("probe");
   await runtime.dispose();
   expect(active).toBe(false);
+});
+
+test("a saver is started by the host's runner alone, whoever asks for it", async () => {
+  let active = false;
+  const played: string[] = [];
+  const instance = () => ({
+    create: () => ({
+      start: () => void (active = true),
+      stop: () => void (active = false),
+      isActive: () => active,
+    }),
+  });
+  const { runtime } = harness(
+    { probe: manifest(() => fixturePromise(instance), "saver") },
+    { playSaver: (id) => void played.push(id) },
+  );
+  await runtime.openApp("probe");
+  await runtime.toggleAppVisibility("probe");
+  await runtime.startApp("probe");
+  expect([played, active]).toEqual([["probe", "probe", "probe"], false]);
+  await runtime.startVisual("probe");
+  expect(active).toBe(true);
+  // One that plays can still be switched off.
+  await runtime.toggleAppVisibility("probe");
+  expect([played.length, active]).toEqual([3, false]);
+  await runtime.dispose();
 });
 
 test("a cancelled visual's late start rejection cannot retire its replacement", async () => {

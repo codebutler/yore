@@ -16,6 +16,7 @@ import {
   connectSmbClient,
   type SmbByteStream,
   type SmbCredentials,
+  type SmbShareClient,
 } from "../../../sdk/system/smb/internal/smb-client.ts";
 import {
   buildSmb2NegotiateRequest,
@@ -98,6 +99,12 @@ const enter = (credentials: SmbCredentials, options: { door?: SmbDoor } = { door
     connectTcp: () => Promise.resolve(wire(options)),
     forceDialect: "smb2",
   });
+/** Makes a file there. */
+async function upload(share: SmbShareClient, name: string, bytes: Uint8Array) {
+  const file = await share.openWriter(name, "new");
+  await file.write(0, bytes);
+  await file.close();
+}
 const ADA: SmbCredentials = { kind: "user", user: "Ada", password: "correct horse" };
 
 test("one who knows the password reads and changes the real files", async () => {
@@ -107,7 +114,7 @@ test("one who knows the password reads and changes the real files", async () => 
   expect(new TextDecoder().decode(await papers.readAll("NOTE.txt"))).toBe("what the owner wrote");
 
   await papers.mkdir("New");
-  await papers.writeAll("New\\a.txt", new TextEncoder().encode("by Ada"));
+  await upload(papers, "New\\a.txt", new TextEncoder().encode("by Ada"));
   await papers.rename("New\\a.txt", "New\\b.txt");
   expect(readFileSync(join(root, "Papers/New/b.txt"), "utf8")).toBe("by Ada");
   await papers.remove("New\\b.txt");
@@ -131,7 +138,7 @@ test("links are neither shown nor followed", async () => {
   expect(names).not.toContain("up");
   await expect(papers.readAll("way-out")).rejects.toThrow();
   await expect(papers.readAll("up\\secret.txt")).rejects.toThrow();
-  await expect(papers.writeAll("up\\new.txt", new Uint8Array(1))).rejects.toThrow();
+  await expect(papers.openWriter("up\\new.txt", "new")).rejects.toThrow();
   expect(readdirSync(root).sort()).toEqual(["Papers", "secret.txt"]);
 });
 
@@ -139,7 +146,7 @@ test("a folder to look at only stays as it is, and one no longer shared is gone"
   shares = shares.map((share) => ({ ...share, change: false }));
   const papers = await (await enter(ADA)).connectShare("Papers");
   expect((await papers.readAll("note.txt")).length).toBeGreaterThan(0);
-  await expect(papers.writeAll("note.txt", new Uint8Array(1))).rejects.toThrow();
+  await expect(papers.openWriter("note.txt", "there")).rejects.toThrow();
   await expect(papers.mkdir("New")).rejects.toThrow();
   await expect(papers.remove("note.txt")).rejects.toThrow();
   await expect(papers.rename("note.txt", "x.txt")).rejects.toThrow();

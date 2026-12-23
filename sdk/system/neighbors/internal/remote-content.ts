@@ -107,8 +107,11 @@ export function wordsIn(bytes: Uint8Array, type: string, mime: string): string |
   }
 }
 
+/** Whether a file of this type may hold words. */
+export const holdsWords = (type: string) => !NO_WORDS.has(type);
+
 /** The bytes and MIME type of `body` when all of it is a base64 data URL. */
-function dataUrl(body: string): { bytes: Uint8Array<ArrayBuffer>; mime: string } | null {
+export function dataUrl(body: string): { bytes: Uint8Array<ArrayBuffer>; mime: string } | null {
   const comma = body.startsWith("data:") ? body.indexOf(",") : -1;
   const head = body.slice(5, Math.max(comma, 5));
   if (comma < 0 || comma > 200 || !head.endsWith(";base64")) return null;
@@ -133,3 +136,15 @@ export function withContent(sent: Fields): Fields {
   if (words !== null) return { ...known, body: words };
   return { ...known, body: null, blob: new Blob([held.bytes], { type: held.mime }) };
 }
+
+/** What is no file: a neighbor may leave none of these. */
+export const NOT_FILES = new Set<unknown>([
+  "folder",
+  "alias",
+  "shortcut",
+  "app",
+  "game",
+  "wallpaper",
+  "saver",
+  "screensaver",
+]);

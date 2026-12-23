@@ -2,8 +2,9 @@
 
 `createVM({ thread: "worker", stdlib, methods, binMethods, write, onError })`
 returns the same `{ id, interpret(source), dispose() }` handle as the default
-`thread: "main"` backend. Scribe and droplets explicitly select workers.
-Slide and net-web remain on main, pending separate consumer verification.
+`thread: "main"` backend. Scribe, droplets, Slide's button scripts, Buzz's
+scripts and the pages of a web site (`sdk/wren/page-vm.ts`) explicitly select
+workers.
 
 ## Why ASYNCIFY + messages
 
@@ -246,9 +247,14 @@ to unchanged assets because a full reference worktree exceeded available disk.
 
 Follow-ups/limits:
 
-- Slide and net-web retain main-thread execution, shared scheduling and its
-  freeze risk. Migration needs their own lifecycle/rendering checks. Droplets
-  moved to workers with the watchdog (W3).
+- Droplets moved to workers with the watchdog (W3).
+- A page of a web site has a worker VM per request, made and ended with it. Any
+  visitor can have its scripts run and nobody sits in front of them, so it has a
+  limit instead of the question: three seconds, and four million characters. Over
+  it the VM is disposed, what the page stored is dropped, the visitor gets an
+  error page and the owner's log says why. Pages with scripts are made one after
+  another (each reads the store as the last one left it), so a looping page
+  delays the next one by those three seconds.
 - Worker termination cannot undo host side effects or cancel arbitrary promises
   already running on the main thread. The current global dialog backdrop still
   blocks desktop clicks; the isolation test starts B before opening A's prompt

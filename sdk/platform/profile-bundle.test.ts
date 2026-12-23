@@ -127,6 +127,7 @@ test("streaming profile bundle round-trips multi-chunk binary sections and OPFS/
       expect(event.bundleId).toBe("bundle-test-1");
       expect(event.sections["user-fs"].bytes).toBe(300_000);
       expect(event.sections["linux-disk"].bytes).toBe(0);
+      expect(event.signature).toBeNull();
     }
   }
   expect(ended).toBe(true);

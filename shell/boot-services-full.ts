@@ -393,6 +393,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { kvSet } = await import("../sdk/system/web/storage.ts");
             return kvSet(key as string, value);
           },
+          "webStorage.kvKeep": async (writes) => {
+            const { kvKeep } = await import("../sdk/system/web/storage.ts");
+            return kvKeep(writes as [string, unknown][]);
+          },
           "webStorage.kvDelete": async (key) => {
             const { kvDelete } = await import("../sdk/system/web/storage.ts");
             return kvDelete(key as string);

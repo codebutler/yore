@@ -813,6 +813,31 @@ test.skipIf(process.platform !== "darwin")(
         }),
       );
 
+      // Whole in itself, with the user's keys in it, but not as it was signed.
+      const lines = rawBundle.toString("utf8").trimEnd().split("\n");
+      const footer = JSON.parse(lines.pop() ?? "") as unknown[];
+      const signedAs = async (name: string, ...signature: unknown[]) => {
+        const path = join(scratch, `${name}.yoreprofile`);
+        const last = JSON.stringify([...footer.slice(0, 4), ...signature]);
+        await writeFile(path, [...lines, last, ""].join("\n"));
+        return path;
+      };
+      const wrong = await signedAs("wrong", { pubkey: keys.nostrPubkey, sig: "0".repeat(128) });
+      await expectRejects(
+        composeNativeProfileBundle(wrong, join(scratch, "from-wrong"), {
+          identityPassphrase: passphrase,
+        }),
+        "changed after its export",
+      );
+      // One of an older Yore has no signature: it comes, and the receipt says so.
+      const unsigned = join(scratch, "from-unsigned");
+      await composeNativeProfileBundle(await signedAs("unsigned"), unsigned, {
+        identityPassphrase: passphrase,
+      });
+      expect(
+        JSON.parse(await readFile(join(unsigned, "profile-import-receipt.json"), "utf8")),
+      ).toMatchObject({ bundle: { signedBy: null } });
+
       await expectRejects(
         composeNativeProfileBundle(bundlePath, join(scratch, "wrong-pass"), {
           identityPassphrase: "totally-wrong-passphrase-123456",

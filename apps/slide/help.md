@@ -54,6 +54,10 @@ show.
 
 ## Scripting
 
+A button's script that does not come to an end is asked about after a few
+seconds: **End** stops it, **Wait** gives it more time. Other stacks go on
+meanwhile.
+
 Slide exposes navigation verbs (`next`, `previous`, `first`, `last`, `goTo`,
 `count`, `current`) that act on the frontmost stack — see the
 [Scripting Reference](help://scripting-ref).

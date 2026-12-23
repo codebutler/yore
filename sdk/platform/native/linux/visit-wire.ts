@@ -6,7 +6,10 @@
 // Whoever connects is nobody yet. The desktop says a secret on the line, and
 // the caller repeats it on the bus (`ClaimVisit`), where the desktop can see
 // which program it is; a program that only listens there learns nothing it
-// could use, for the line is the other's.
+// could use, for the line is the other's. One of the same user that puts a
+// socket of its own in the desktop's place and hands on what is said there
+// gets between the two: this keeps programs apart, not one that goes to
+// lengths (bus-peer.ts).
 
 /** Someone who sees the desktop, and uses it when `control` is set. */
 export interface Visitor {
@@ -41,13 +44,30 @@ export type VisitOrder =
   /** What the visitor did, as the protocol between the computers has it. */
   | { readonly type: "input"; readonly input: { readonly type: string; readonly sample: unknown } }
   /** What the visitor holds is let go. */
-  | { readonly type: "cancel" };
+  | { readonly type: "cancel" }
+  /** The visitor who has control wants the question taken away that the visit
+   *  waits for (`visiting`); answered with "dismissed". */
+  | { readonly type: "dismiss"; readonly question: number }
+  /** Said while somebody has control: `yore-netd` still runs. */
+  | { readonly type: "alive" };
+
+/** How often it is said, and after how long without it what a visitor holds
+ *  is let go. */
+export const ALIVE_MS = 1000;
+export const SILENT_MS = 5000;
 
 /** What it answers. */
 export type VisitNews =
   | { readonly type: "hello"; readonly secret: string }
   | { readonly type: "admitted" }
-  | { readonly type: "visiting"; readonly visiting: "yes" | "waits" | "no" }
+  /** `question`: what it waits for can be taken away by this number. */
+  | {
+      readonly type: "visiting";
+      readonly visiting: "yes" | "waits" | "no";
+      readonly question: number | null;
+    }
+  /** Whether the question was taken away. */
+  | { readonly type: "dismissed"; readonly done: boolean }
   /** Null: nobody was asked, or nobody answered. */
   | { readonly type: "answer"; readonly id: string; readonly answer: VisitAnswer | null }
   /** The user ended a visit, or takes only the control. */

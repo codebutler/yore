@@ -8,8 +8,10 @@ import { createServer, type Socket } from "node:net";
 import { dirname } from "node:path";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import {
+  ALIVE_MS,
   readVisits,
   sendVisit,
+  SILENT_MS,
   type VisitNews,
   type VisitQuestion,
   type Visitor,
@@ -23,6 +25,9 @@ import { createVisitors, type Visitors } from "./visitors.ts";
 /** How long a caller has to say who it is. */
 const CLAIM_MS = 5000;
 const MOST_UNKNOWN = 8;
+/** Whoever did something here so short a time ago answers a question
+ *  themselves. */
+const HERE_MS = 10_000;
 
 const text = (value: unknown, most: number): string =>
   typeof value === "string" ? value.slice(0, most) : "";
@@ -32,6 +37,8 @@ function readVisitors(value: unknown): readonly Visitor[] {
   return value.flatMap((each: unknown) => {
     if (typeof each !== "object" || each === null) return [];
     const { id, name, key, control } = each as Record<string, unknown>;
+    // The user would know nothing of one without a key: the name is only said.
+    if (!text(id, 80) || !text(key, 200)) return [];
     return [
       { id: text(id, 80), name: text(name, 200), key: text(key, 200), control: control === true },
     ];
@@ -41,7 +48,7 @@ function readVisitors(value: unknown): readonly Visitor[] {
 function readQuestion(value: unknown): VisitQuestion | null {
   if (typeof value !== "object" || value === null) return null;
   const { grant, name, key } = value as Record<string, unknown>;
-  if (grant !== "view" && grant !== "control") return null;
+  if ((grant !== "view" && grant !== "control") || !text(key, 200)) return null;
   return { grant, name: text(name, 200), key: text(key, 200) };
 }
 
@@ -56,8 +63,11 @@ export interface VisitPort {
 
 export async function openVisitPort(options: {
   readonly path: string;
-  readonly gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate">;
-  readonly remote: Pick<RemoteInput, "input" | "start" | "stop" | "active">;
+  readonly gate: Pick<
+    VisitorGate,
+    "visiting" | "onChange" | "keepPrivate" | "waitsFor" | "cancel"
+  >;
+  readonly remote: Pick<RemoteInput, "input" | "start" | "stop" | "active" | "sinceHere">;
   readonly pixels: Pick<ScreenPixels, "still">;
   readonly tray: Parameters<typeof createVisitors>[0]["tray"];
   /** Asks the user something a visitor wants. */
@@ -83,9 +93,30 @@ export async function openVisitPort(options: {
    *  only once `yore-netd` gave it anew. */
   let controller = "";
   let takenFrom = "";
+  /** Whose visit the lock ended, though `yore-netd` may name them still. */
+  let gone: ReadonlySet<string> = new Set();
+  let named: readonly string[] = [];
+  let heardAt = 0;
+  let listening: ReturnType<typeof setInterval> | undefined;
 
   const say = (news: VisitNews, bytes?: Uint8Array) => {
     if (line && !line.destroyed) sendVisit(line, news, bytes);
+  };
+  const sayVisiting = () => {
+    say({ type: "visiting", visiting: gate.visiting(), question: gate.waitsFor() });
+  };
+  /** What a visitor holds does not stay down when `yore-netd` hangs. */
+  const listen = () => {
+    clearInterval(listening);
+    listening = undefined;
+    if (!controller) return;
+    let quiet = false;
+    listening = setInterval(() => {
+      const silent = performance.now() - heardAt > SILENT_MS;
+      if (silent && !quiet) remote.input.cancel();
+      quiet = silent;
+    }, ALIVE_MS);
+    listening.unref();
   };
   const takeBack = () => {
     takenFrom = controller;
@@ -110,15 +141,22 @@ export async function openVisitPort(options: {
       cut: () => line?.destroy(),
     },
   });
-  const over = () => {
-    line = null;
+  /** Nobody visits any more. */
+  const end = () => {
     visitors.clear();
     unwatch?.();
     unwatch = null;
     asked = false;
     controller = "";
     takenFrom = "";
+    listen();
     remote.stop();
+  };
+  const over = () => {
+    line = null;
+    gone = new Set();
+    named = [];
+    end();
   };
 
   async function picture() {
@@ -179,6 +217,7 @@ export async function openVisitPort(options: {
 
   function hear(message: unknown) {
     if (typeof message !== "object" || message === null) return;
+    heardAt = performance.now();
     const order = message as {
       type?: unknown;
       visitors?: unknown;
@@ -186,24 +225,37 @@ export async function openVisitPort(options: {
       question?: unknown;
       input?: unknown;
     };
+    // (`alive` says no more than that.)
     switch (order.type) {
       case "visitors": {
-        const now = readVisitors(order.visitors);
+        const said = readVisitors(order.visitors);
+        named = said.map(({ id }) => id);
+        // Behind the lock nobody's visit begins, nor goes on after it.
+        gone = new Set(named.filter((id) => gate.visiting() === "no" || gone.has(id)));
+        const now = said.filter(({ id }) => !gone.has(id));
         visitors.set(now);
         watch(now.length > 0);
         if (asked) void picture();
         const next = now.find((visitor) => visitor.control)?.id ?? "";
         if (next !== takenFrom) takenFrom = "";
         if (next !== controller) remote.stop();
-        controller = next;
+        if (next !== controller) {
+          controller = next;
+          listen();
+        }
+        if (!next && said.some(({ control }) => control)) say({ type: "ended" });
         if (!next || next === takenFrom || remote.active()) return;
         remote.start();
-        if (!remote.active()) say({ type: "ended" });
+        if (remote.active()) return;
+        // It begins once it is given anew, not by itself.
+        takenFrom = next;
+        say({ type: "ended" });
         return;
       }
       case "ask": {
         const question = readQuestion(order.question);
         if (question) visitors.ask(String(order.id), question);
+        else say({ type: "answer", id: String(order.id), answer: null });
         return;
       }
       case "withdraw":
@@ -212,6 +264,16 @@ export async function openVisitPort(options: {
       case "picture":
         asked = true;
         void picture();
+        return;
+      case "dismiss":
+        say({
+          type: "dismissed",
+          done:
+            remote.active() &&
+            remote.sinceHere() > HERE_MS &&
+            typeof order.question === "number" &&
+            gate.cancel(order.question),
+        });
         return;
       case "cancel":
         remote.input.cancel();
@@ -272,8 +334,11 @@ export async function openVisitPort(options: {
   server.unref();
 
   const unfollow = gate.onChange((visiting) => {
-    say({ type: "visiting", visiting });
-    if (visiting === "no") asked = false;
+    if (visiting === "no") {
+      gone = new Set(named);
+      end();
+    }
+    sayVisiting();
     if (asked) void picture();
   });
 
@@ -289,7 +354,7 @@ export async function openVisitPort(options: {
       last?.destroy();
       line = caller.socket;
       say({ type: "admitted" });
-      say({ type: "visiting", visiting: gate.visiting() });
+      sayVisiting();
       return true;
     },
     ended() {

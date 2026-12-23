@@ -6,7 +6,7 @@ import {
   sdlKeyOf,
 } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { EVDEV_CODES } from "./evdev-codes.ts";
-import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
+import { bothInputs, createRemoteInput, type RemoteInput } from "./remote-input.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
@@ -307,4 +307,25 @@ test("locked is over, whatever is asked meanwhile", () => {
   away = false;
   gate.changed();
   expect(told).toEqual(["waits", "no", "yes"]);
+});
+
+test("a key here is heard once the visitor holds nothing any more", () => {
+  key("down", "ControlLeft", "Control");
+  expect(heard()).toEqual(["down 29"]);
+  const values = new Float64Array(20);
+  values[0] = 6;
+  values[13] = 17;
+  const all = Array.from(
+    bothInputs([{ values, text: "" }], remote),
+    ({ from, event }) =>
+      `${from} ${String(KINDS[event?.values[0] ?? 0])} ${String(event?.values[13])}`,
+  );
+  expect(all).toEqual(["visitor up 29", "here down 17"]);
+  expect(remote.active()).toBe(false);
+});
+
+test("the keys with a lamp stay as they are here", () => {
+  key("down", "CapsLock", "CapsLock");
+  key("down", "NumLock", "NumLock");
+  expect(heard()).toEqual([]);
 });

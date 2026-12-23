@@ -8,6 +8,7 @@ import type {
 } from "../../../sdk/platform/desktop-capture.ts";
 import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
 import {
+  ALIVE_MS,
   readVisits,
   sendVisit,
   type VisitNews,
@@ -20,6 +21,11 @@ import {
 /** A picture of a very large desktop. */
 const MOST_BYTES = 256 * 1024 * 1024;
 
+export interface Waits {
+  /** The number to have it taken away by; null when only the user may. */
+  readonly question: number | null;
+}
+
 export interface DesktopLine {
   readonly capture: DesktopCaptureSource;
   readonly input: DesktopRemoteInput;
@@ -28,6 +34,11 @@ export interface DesktopLine {
   visitors(visitors: readonly Visitor[]): void;
   /** Asks the user; null when nobody was asked or nobody answered. */
   ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
+  /** What a visit waits for: the desktop asks its user something that is not
+   *  the visitor's to see. */
+  waits(): Waits | null;
+  /** Has it taken away unanswered, for whoever has control; whether it was. */
+  dismiss(question: number): Promise<boolean>;
   close(): void;
 }
 
@@ -41,6 +52,8 @@ export function openDesktopLine(options: {
     height: number;
     data: Uint8ClampedArray;
   }): Promise<Uint8Array>;
+  /** What the visits wait for is another. */
+  waiting?(waits: Waits | null): void;
   /** The user ended a visit, or takes only the control. */
   stop(visitor: string, what: "control" | "visit"): void;
   /** The desktop was taken back by whoever is at it. */
@@ -54,6 +67,9 @@ export function openDesktopLine(options: {
   const questions = new Map<string, (answer: VisitAnswer | null) => void>();
   let lastQuestion = 0;
   let visiting: "yes" | "waits" | "no" = "no";
+  let waits: Waits | null = null;
+  const dismissals: ((done: boolean) => void)[] = [];
+  let alive: ReturnType<typeof setInterval> | undefined;
   let open = false;
 
   const order = (message: VisitOrder) => {
@@ -117,6 +133,12 @@ export function openDesktopLine(options: {
     },
     visitors(visitors) {
       order({ type: "visitors", visitors });
+      clearInterval(alive);
+      alive = undefined;
+      if (visitors.some(({ control }) => control))
+        alive = setInterval(() => {
+          order({ type: "alive" });
+        }, ALIVE_MS);
     },
     ask(question, signal) {
       if (!open || signal?.aborted) return Promise.resolve(null);
@@ -134,6 +156,14 @@ export function openDesktopLine(options: {
         questions.set(id, done);
         signal?.addEventListener("abort", withdraw, { once: true });
         order({ type: "ask", id, question });
+      });
+    },
+    waits: () => waits,
+    dismiss(question) {
+      if (!open) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        dismissals.push(resolve);
+        order({ type: "dismiss", question });
       });
     },
     close() {
@@ -163,9 +193,14 @@ export function openDesktopLine(options: {
           return;
         case "visiting":
           visiting = news.visiting;
+          waits = visiting === "waits" ? { question: news.question } : null;
           if (visiting === "no") answer(null);
           resolve(line);
+          options.waiting?.(waits);
           changed();
+          return;
+        case "dismissed":
+          dismissals.shift()?.(news.done);
           return;
         case "changed":
           changed();
@@ -214,7 +249,10 @@ export function openDesktopLine(options: {
       const was = open;
       open = false;
       visiting = "no";
+      waits = null;
+      clearInterval(alive);
       answer(null);
+      for (const done of dismissals.splice(0)) done(false);
       for (const done of Array.from(questions.values())) done(null);
       changed();
       refuse("The desktop closed the line");

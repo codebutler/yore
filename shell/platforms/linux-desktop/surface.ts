@@ -54,7 +54,7 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
-import type { RemoteInput } from "./remote-input.ts";
+import { bothInputs, type RemoteInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -548,8 +548,22 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         editing !== null || running.typing(),
         editing?.textEntry,
       );
-      for (const event of app.events()) {
+      for (const { from, event } of bothInputs(app.events(), running.visitor)) {
         busy = true;
+        if (from === "visitor") {
+          // What fails is their visit, not the desktop.
+          try {
+            if (event) dispatch(event);
+            else {
+              running.letGo();
+              input.cancel();
+            }
+          } catch (error) {
+            console.error("[linux-desktop] a visitor's input:", error);
+            running.visitor.end();
+          }
+          continue;
+        }
         if (event.values[0] === 1 || event.values[0] === 37) {
           // The session it is nested in closed its window.
           for (const listener of suspendListeners) listener();
@@ -560,22 +574,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           unshown = true;
           continue;
         }
-        running.visitor.here(event);
         dispatch(event);
-      }
-      for (const event of running.visitor.events()) {
-        busy = true;
-        // What fails is their visit, not the desktop.
-        try {
-          if (event) dispatch(event);
-          else {
-            running.letGo();
-            input.cancel();
-          }
-        } catch (error) {
-          console.error("[linux-desktop] a visitor's input:", error);
-          running.visitor.end();
-        }
       }
       // Before it draws, which may take a while.
       if (busy) running.flush();

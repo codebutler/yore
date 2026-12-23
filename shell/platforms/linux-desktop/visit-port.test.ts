@@ -293,12 +293,53 @@ test("the lock ends it, with whatever was asked for", async () => {
   expect(await picture).toBeNull();
   await until(() => heard.ended === 1);
   expect([line.capture.available(), remote.active()]).toEqual([false, false]);
-  // It cannot be begun again behind the lock.
+  // It cannot be begun again behind the lock, nor goes on after it.
   line.visitors([ada]);
   line.visitors([{ ...ada, control: true }]);
   await until(() => heard.ended === 2);
   expect(await line.capture.snapshot()).toBeNull();
   expect(stills).toHaveLength(0);
+  away = false;
+  gate.changed();
+  line.visitors([{ ...ada, control: true }]);
+  void line.capture.snapshot();
+  await quiet();
+  expect([remote.active(), icon, stills.length]).toEqual([false, null, 0]);
+  line.visitors([{ ...ada, id: "2" }]);
+  await until(() => stills.length === 1);
+});
+
+test("a visitor has a password's question taken away, unless somebody is here", async () => {
+  const line = await uses();
+  let cancelled = 0;
+  const release = gate.keepPrivate(() => void cancelled++);
+  await until(() => line.waits() !== null);
+  const question = line.waits()?.question ?? -1;
+  remote.here({ values: Float64Array.of(6, 0, 0, 0, 0, 0, 0, 0, 0, 0) });
+  expect(await line.dismiss(question)).toBe(false);
+  // Of its own the visit's question is not theirs to take away.
+  const own = gate.keepPrivate();
+  await until(() => line.waits()?.question === null);
+  own();
+  await until(() => typeof line.waits()?.question === "number");
+  expect([await line.dismiss(question), cancelled]).toEqual([false, 0]);
+  release();
+});
+
+test("one question shows at a time, and none without a key", async () => {
+  const line = await open();
+  const first = line.ask({ grant: "view", ...grace });
+  const second = line.ask({ grant: "view", ...ada });
+  expect(await line.ask({ grant: "view", name: "Yore", key: "" })).toBeNull();
+  await until(() => questions.length === 1);
+  questions[0]?.answer("deny");
+  expect(await first).toBe("deny");
+  await until(() => questions.length === 2);
+  expect(questions[1]?.question.message).toStartWith("Ada (");
+  // The lock takes it away, and says so.
+  away = true;
+  gate.changed();
+  expect(await second).toBeNull();
 });
 
 test("what is held is let go when YoreNet's process ends, and a new one takes its place", async () => {
@@ -429,7 +470,7 @@ test("the question for control says what it gives away", async () => {
   await until(() => questions.length === 1);
   const { message } = questions[0]?.question ?? { message: "" };
   expect(message).toContain("can do everything you can");
-  expect(message).toEndWith("It ends when the screen locks or the screen saver starts.");
+  expect(message).toEndWith("A visit ends when the screen locks or the screen saver starts.");
   questions[0]?.answer("deny");
   expect(await answer).toBe("deny");
 });

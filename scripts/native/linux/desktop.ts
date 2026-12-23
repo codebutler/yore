@@ -82,6 +82,7 @@ import {
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
@@ -708,6 +709,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
+          releases.push(
+            bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }),
+          );
           const unfollowSaver = screensaverActive.on(() => {
             gate.changed();
           });
@@ -1032,23 +1036,31 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             pointer: () => surface.pointer(),
           });
-          const port = await openVisitPort({
-            path: visitSocket(runtime),
-            gate,
-            remote: visitor,
-            pixels,
-            tray,
-            ask: (question, signal) => askAboutVisit(question, signal, surface.environment),
-            notify(text) {
-              notify(text, { title: "Remote Desktop" });
-            },
-            area: primaryScreen,
-            onFrame: (listener) => surface.onFrame(listener),
-          });
-          visits = port;
-          releases.push(() => {
-            port.dispose();
-          });
+          /** What `yore-netd` has a visitor's picture and input over. Without
+           *  it nobody visits. */
+          const beginVisits = async () => {
+            const port = await openVisitPort({
+              path: visitSocket(runtime),
+              gate,
+              remote: visitor,
+              pixels,
+              tray,
+              ask: askAboutVisit,
+              notify(text) {
+                notify(text, { title: "Remote Desktop" });
+              },
+              area: primaryScreen,
+              onFrame: (listener) => surface.onFrame(listener),
+            });
+            if (end.signal.aborted) {
+              port.dispose();
+              return;
+            }
+            visits = port;
+            releases.push(() => {
+              port.dispose();
+            });
+          };
           const capture = createCapture({
             pixels,
             folder: join(folders.user.pictures, "Screenshots"),
@@ -1137,8 +1149,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
-            visits: port,
-            keepPrivate: () => gate.keepPrivate(),
+            visits: { claim: (secret) => visits?.claim(secret) ?? false },
+            owned() {
+              beginVisits().catch((error: unknown) => {
+                console.warn("[linux-desktop] nobody can visit:", String(error));
+              });
+            },
+            keepPrivate: (cancel) => gate.keepPrivate(cancel),
             restart: () => {
               void sessionEnd.ask("restart");
             },

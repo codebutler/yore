@@ -291,6 +291,12 @@ export function openDialog({
           .child(bodyBox)
           .child(btnsBox);
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
+        // A question that opened by itself, and whose OK agrees to nothing:
+        // that is what the keys press, once the user goes to it.
+        else if (floating && agree.length && !primaryWaits && !hasCancel) {
+          okBtn.cancelButton(true);
+          dialogWin.initialFocus(okBtn);
+        }
         win = dialogWin;
         mountedWin = dialogWin;
         if (agree.length)

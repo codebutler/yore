@@ -55,7 +55,7 @@ function worded(question: VisitQuestion): Shown {
   const allowed = question.grant === "control" ? "lets them in" : "lets them see it";
   return {
     title: "Remote Desktop",
-    message: `${who(question)} ${wants}\n\nAlways Allow ${allowed} from now on without asking, also when nobody is here. It ends when the screen locks or the screen saver starts.`,
+    message: `${who(question)} ${wants}\n\nAlways Allow ${allowed} from now on without asking, also when nobody is here. A visit ends when the screen locks or the screen saver starts.`,
   };
 }
 
@@ -68,7 +68,10 @@ export function createVisitors(options: {
   notify(text: string): void;
 }): Visitors {
   const { line, gate, tray } = options;
-  const questions = new Map<string, AbortController>();
+  /** Those not answered yet, in the order they came; only the first shows, so
+   *  that a press meant for it never answers the next. */
+  const questions = new Map<string, VisitQuestion>();
+  let shown: { readonly id: string; readonly asked: AbortController } | null = null;
   /** What the user ended, and is still there. */
   const ending = new Map<string, ReturnType<typeof setTimeout>>();
   let here: readonly Visitor[] = [];
@@ -157,44 +160,64 @@ export function createVisitors(options: {
     show();
   };
 
+  const next = () => {
+    const [first] = questions;
+    if (shown || !first) return;
+    const [id, question] = first;
+    const asked = new AbortController();
+    const mine = { id, asked };
+    shown = mine;
+    // Whoever sees the desktop already does not see this, nor answer it.
+    const release = gate.keepPrivate();
+    asked.signal.addEventListener("abort", release, { once: true });
+    void options
+      .show(worded(question), asked.signal)
+      .catch((error: unknown) => {
+        console.error("[linux-desktop] a visitor's question:", error);
+        return null;
+      })
+      .then((answer) => {
+        release();
+        if (shown !== mine) return;
+        shown = null;
+        questions.delete(id);
+        if (answer === "once" || answer === "always")
+          agreed.add(`${question.grant} ${question.key}`);
+        line.answer(id, answer);
+        next();
+      });
+  };
+  const withdraw = (id: string) => {
+    questions.delete(id);
+    if (shown?.id !== id) return;
+    const { asked } = shown;
+    shown = null;
+    asked.abort();
+  };
+
   return {
     set,
     any: () => here.some(({ id }) => !ending.has(`visit ${id}`)),
     ask(id, question) {
-      questions.get(id)?.abort();
+      withdraw(id);
       // Nobody is here to answer. And while someone uses the desktop from
       // afar, a stranger's question would keep them from it.
       if (gate.visiting() === "no" || here.some(({ control }) => control)) {
         line.answer(id, null);
         return;
       }
-      const asked = new AbortController();
-      questions.set(id, asked);
-      // Whoever sees the desktop already does not see this, nor answer it.
-      const release = gate.keepPrivate();
-      asked.signal.addEventListener("abort", release, { once: true });
-      void options
-        .show(worded(question), asked.signal)
-        .catch((error: unknown) => {
-          console.error("[linux-desktop] a visitor's question:", error);
-          return null;
-        })
-        .then((answer) => {
-          release();
-          if (questions.get(id) !== asked) return;
-          questions.delete(id);
-          if (answer === "once" || answer === "always")
-            agreed.add(`${question.grant} ${question.key}`);
-          line.answer(id, answer);
-        });
+      questions.set(id, question);
+      next();
     },
     withdraw(id) {
-      questions.get(id)?.abort();
-      questions.delete(id);
+      withdraw(id);
+      next();
     },
     clear() {
-      for (const asked of questions.values()) asked.abort();
-      questions.clear();
+      for (const id of Array.from(questions.keys())) {
+        withdraw(id);
+        line.answer(id, null);
+      }
       agreed.clear();
       set([]);
     },

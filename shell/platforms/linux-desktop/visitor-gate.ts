@@ -5,23 +5,31 @@
 // Locked, with a saver on, or with another session on the screens, a visit is
 // over: nobody unlocks this computer from afar, or uses it where whoever is
 // here cannot see that. While the desktop asks for a password the visit waits,
-// and only whoever sits here sees the question and answers it.
+// and only whoever sits here sees the question and answers it. A visitor may
+// have it taken away unanswered, or nobody could use the desktop from afar
+// after a program asked for one.
 
 /** `yes`; `waits`, for a question that is not theirs to see; `no`, over. */
 export type Visiting = "yes" | "waits" | "no";
 
 export interface VisitorGate {
   visiting(): Visiting;
-  /** Keeps visitors from what shows now, until it is let go. */
-  keepPrivate(): () => void;
+  /** Keeps visitors from what shows now, until it is let go. `cancel` takes it
+   *  away as the user would, unanswered. */
+  keepPrivate(cancel?: () => void): () => void;
+  /** What the visit waits for, by a number no other has, when all of it can
+   *  be taken away; null when it cannot. */
+  waitsFor(): number | null;
+  /** Takes that away; false when it is not there any more. */
+  cancel(question: number): boolean;
   /** What `away` says may have changed. */
   changed(): void;
   onChange(listener: (visiting: Visiting) => void): () => void;
 }
 
-/** A closed dialog still shows while it leaves, by the longest of the window
- *  effects, with what was typed in it. */
-const LEAVING_MS = 2000;
+/** A closed dialog still shows while it leaves, with what was typed in it: by
+ *  the longest of the window effects, which may wait a second to begin. */
+const LEAVING_MS = 3000;
 
 export function createVisitorGate(options: {
   /** Whether the screen is locked, a saver covers it, or another session
@@ -29,13 +37,24 @@ export function createVisitorGate(options: {
   away(): boolean;
 }): VisitorGate {
   const listeners = new Set<(visiting: Visiting) => void>();
-  let questions = 0;
-  const visiting = (): Visiting => (options.away() ? "no" : questions ? "waits" : "yes");
+  /** What shows, and what takes it away. */
+  const showing = new Set<{ readonly cancel: (() => void) | undefined }>();
+  let leaving = 0;
+  let number = 0;
+  const visiting = (): Visiting =>
+    options.away() ? "no" : showing.size || leaving ? "waits" : "yes";
+  const waitsFor = () =>
+    visiting() === "waits" && showing.size && [...showing].every(({ cancel }) => cancel)
+      ? number
+      : null;
   let told = visiting();
+  let toldOf = waitsFor();
   const changed = () => {
     const now = visiting();
-    if (now === told) return;
+    const of = waitsFor();
+    if (now === told && of === toldOf) return;
     told = now;
+    toldOf = of;
     for (const listener of Array.from(listeners))
       try {
         listener(now);
@@ -46,15 +65,24 @@ export function createVisitorGate(options: {
   return {
     visiting,
     changed,
-    keepPrivate() {
-      questions++;
+    waitsFor,
+    cancel(question) {
+      if (question !== waitsFor()) return false;
+      for (const { cancel } of Array.from(showing)) cancel?.();
+      return true;
+    },
+    keepPrivate(cancel) {
+      const shown = { cancel };
+      showing.add(shown);
+      number++;
       changed();
-      let held = true;
       return () => {
-        if (!held) return;
-        held = false;
+        if (!showing.delete(shown)) return;
+        number++;
+        leaving++;
+        changed();
         setTimeout(() => {
-          questions--;
+          leaving--;
           changed();
         }, LEAVING_MS);
       };

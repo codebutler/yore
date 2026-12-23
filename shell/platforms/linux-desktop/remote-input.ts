@@ -25,7 +25,12 @@ const BUTTONS = [
   [1, 1],
   [4, 2],
   [2, 3],
+  [8, 4],
+  [16, 5],
 ] as const;
+/** Caps, Num and Scroll Lock. Each keyboard has its own: the one here has
+ *  lamps for them, which a visitor's key would leave wrong. */
+const LOCKS: ReadonlySet<number> = new Set([58, 69, 70]);
 
 /** An event; or null, for a press that is taken back. */
 export type RemoteEvent = NativeSkiaEvent | null;
@@ -47,6 +52,8 @@ export interface RemoteInput {
   /** Something was done at the computer itself: a key, a press or the wheel
    *  takes the desktop back. */
   here(event: Pick<NativeSkiaEvent, "values">): void;
+  /** How long ago that was, in milliseconds. */
+  sinceHere(): number;
   /** What the visitor did since, each asked for once the last was heard. */
   events(): Iterable<RemoteEvent>;
   dispose(): void;
@@ -76,6 +83,7 @@ export function createRemoteInput(options: {
 }): RemoteInput {
   const { gate } = options;
   let started = false;
+  let lastHere = -Infinity;
   let lettingGo = false;
   let queue: Sample[] = [];
   /** The held keys, by the kernel's numbers. */
@@ -201,7 +209,7 @@ export function createRemoteInput(options: {
     // Backspace are the names of places too.
     const code = sample.code || sample.key;
     const evdev = EVDEV_CODES.get(code);
-    if (evdev === undefined) return;
+    if (evdev === undefined || LOCKS.has(evdev)) return;
     const modifiers = maskOf(sample.modifiers);
     if (sample.kind === "up") {
       yield* released(evdev, modifiers);
@@ -271,12 +279,18 @@ export function createRemoteInput(options: {
     end,
     active: () => started,
     here({ values }) {
-      // They answer the question the visitor cannot.
-      if (gate.visiting() === "waits") return;
       const kind = values[0];
-      if (kind === PRESS || kind === WHEEL || (kind === KEY_DOWN && !values[9])) end();
-      else if (kind === FINGER && values[4] === FINGER_PHASES.down) end();
+      const does =
+        kind === PRESS ||
+        kind === WHEEL ||
+        (kind === KEY_DOWN && !values[9]) ||
+        (kind === FINGER && values[4] === FINGER_PHASES.down);
+      if (!does) return;
+      lastHere = performance.now();
+      // Then they answer the question the visitor cannot.
+      if (gate.visiting() !== "waits") end();
     },
+    sinceHere: () => performance.now() - lastHere,
     *events() {
       for (;;) {
         if (lettingGo) yield* everythingUp();
@@ -295,4 +309,27 @@ export function createRemoteInput(options: {
       stop();
     },
   };
+}
+
+/** What was done here and by the visitor, in the order the desktop is to hear
+ *  it. What takes the desktop back is heard once the visitor holds nothing any
+ *  more: a key here would otherwise come with the Control they hold. */
+export function* bothInputs(
+  here: Iterable<NativeSkiaEvent>,
+  visitor: Pick<RemoteInput, "here" | "events">,
+): Generator<
+  | { readonly from: "here"; readonly event: NativeSkiaEvent }
+  | { readonly from: "visitor"; readonly event: RemoteEvent },
+  void,
+  undefined
+> {
+  function* theirs() {
+    for (const event of visitor.events()) yield { from: "visitor", event } as const;
+  }
+  for (const event of here) {
+    visitor.here(event);
+    yield* theirs();
+    yield { from: "here", event };
+  }
+  yield* theirs();
 }

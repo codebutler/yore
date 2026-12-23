@@ -43,8 +43,9 @@ export interface KeyringSession {
   readonly atLogin: boolean;
   /** The screen is locked: its password unlocks the keyring too. */
   locked(): boolean;
-  /** Keeps those who look from another computer out of a question. */
-  keepPrivate(): () => void;
+  /** Keeps those who look from another computer out of a question, which
+   *  `cancel` takes away unanswered. */
+  keepPrivate(cancel: () => void): () => void;
   checkLogin(password: string, signal: AbortSignal): ReturnType<KeyringLogin["checkLogin"]>;
   readonly signal: AbortSignal;
 }
@@ -88,12 +89,15 @@ export async function serveKeyring(
   let opened: { readonly password: Uint8Array; forget(): void } | null = null;
 
   const ask = async (question: SecretQuestion, given: AbortSignal) => {
-    const release = session.keepPrivate();
+    const cancelled = new AbortController();
+    const release = session.keepPrivate(() => {
+      cancelled.abort();
+    });
     // A dialog that is taken away never answers.
     given.addEventListener("abort", release, { once: true });
     if (given.aborted) release();
     try {
-      return await askSecret(question, given);
+      return await askSecret(question, given, cancelled.signal);
     } finally {
       given.removeEventListener("abort", release);
       release();

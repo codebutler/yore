@@ -78,7 +78,6 @@ beforeEach(async () => {
   void askAboutVisit(
     { title: "Remote Desktop", message: "Ada wants to see your desktop." },
     over.signal,
-    host.environment,
   ).then((answer) => {
     answered = answer;
   });
@@ -91,23 +90,10 @@ afterEach(() => {
   for (const release of releases) release();
 });
 
-test("Enter says no, and neither agrees nor blocks", async () => {
+test("Escape says no, and no key agrees", async () => {
   jest.advanceTimersByTime(1500);
-  expect(win.pressWindowAction("default")).toBe(true);
-  await settle();
-  expect(answered).toBe("deny");
-});
-
-test("Escape says no", async () => {
-  windowFrameNode(win)._windowKeyHandler()?.({
-    key: "Escape",
-    code: "Escape",
-    ctrl: false,
-    meta: false,
-    alt: false,
-    shift: false,
-    inText: false,
-  });
+  expect(win.pressWindowAction("default")).toBe(false);
+  expect(win.pressWindowAction("cancel")).toBe(true);
   await settle();
   expect(answered).toBe("deny");
 });

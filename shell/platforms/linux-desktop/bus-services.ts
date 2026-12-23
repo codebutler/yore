@@ -106,8 +106,11 @@ export interface BusServicesOptions {
   readonly portal: Omit<PortalOptions, "stayAwake" | "keepFromSleep">;
   readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
   readonly visits: DesktopVisits;
-  /** Keeps those who look from another computer out of a question. */
-  keepPrivate(): () => void;
+  /** This is the session's desktop: no other has its name on the bus. */
+  owned(): void;
+  /** Keeps those who look from another computer out of a question, which
+   *  `cancel` takes away unanswered. */
+  keepPrivate(cancel?: () => void): () => void;
   /** The system bus: the computer's own services. */
   readonly system: Promise<DBusConnection>;
   readonly computer: Pick<Computer, "keepFromSleep">;
@@ -192,8 +195,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       restart: () => {
         options.restart();
       },
-      keepPrivate: () => options.keepPrivate(),
+      keepPrivate: (cancel) => options.keepPrivate(cancel),
     });
+    options.owned();
     const stops = [
       options.screen.onHolders(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
@@ -245,7 +249,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       data: options.dataFolder,
       turns,
       locked: () => options.lock.locked(),
-      keepPrivate: () => options.keepPrivate(),
+      keepPrivate: (cancel) => options.keepPrivate(cancel),
       signal: ended.signal,
     }),
   );
@@ -256,8 +260,10 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       uid: userInfo().uid,
       userName,
       prompt(request) {
-        const release = options.keepPrivate();
         const prompt = permissionPrompt(request);
+        const release = options.keepPrivate(() => {
+          prompt.cancel();
+        });
         return {
           ask: (question, secret, refused) => prompt.ask(question, secret, refused),
           close() {

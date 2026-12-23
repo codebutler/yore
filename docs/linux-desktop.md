@@ -163,9 +163,10 @@ optional, are passed over where the module is missing, and come after all that
 decides who gets in. pacman takes such a file for one the user has edited: an
 update of it may come as `.pacnew`. Other login managers (SDDM, GDM, LightDM)
 are not set up; there, and after an automatic login, the keyring stays locked.
-The lock screen's own file has the module too: its helper first says whether
-the password was right and only then lets the module have it, so that nothing the
-keyring does can hold the lock (`yore-pam-helper.c`). A password that root sets
+The lock screen's own file has the module too. It takes the password with the
+check, and does nothing with it until the session after it, which the helper
+opens only once it has said that the password was right: a keyring that hangs
+does not hold the lock (`yore-pam-helper.c`). A password that root sets
 for a user does not reach the keyring, which keeps the old one.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`

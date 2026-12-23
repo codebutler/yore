@@ -20,7 +20,7 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
+import { rewriteInPlace, type RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import { typeCreatorFor } from "../../../sdk/system/appletalk/internal/types.ts";
 import type { ForkBytes, VolumeVfs } from "../../../sdk/system/appletalk/internal/volumes.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
@@ -56,15 +56,6 @@ async function readAt(file: FileHandle, at: number, length: number): Promise<Uin
     read += bytesRead;
   }
   return bytes.subarray(0, read);
-}
-
-/** Puts `bytes` in the place of all there is. */
-async function fill(file: FileHandle, bytes: Uint8Array): Promise<void> {
-  for (let at = 0; at < bytes.length; ) {
-    const { bytesWritten } = await file.write(bytes, at, bytes.length - at, at);
-    at += bytesWritten;
-  }
-  await file.truncate(bytes.length);
 }
 
 // ── AppleDouble ───────────────────────────────────────────────────────────────
@@ -164,7 +155,9 @@ async function changeBeside(
     const resource =
       change.resource ??
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
-    await fill(file, appleDouble(finder, resource));
+    const bytes = appleDouble(finder, resource);
+    if (there) await rewriteInPlace(place, await file.stat(), bytes);
+    else await file.writeFile(bytes);
   } finally {
     await file.close();
   }
@@ -401,13 +394,11 @@ export function macFiles(options: {
       const { blob } = record as FileRecord & { blob?: Blob };
       const bytes = new Uint8Array((await blob?.arrayBuffer()) ?? new ArrayBuffer(0));
       const path = await on(id, async (by, path) => {
-        const file = await open(by, O_RDWR | O_NOFOLLOW | O_NONBLOCK);
-        try {
-          if (idOf(await file.stat()) !== id) throw failure("ENOENT", "it was replaced");
-          await fill(file, bytes);
-        } finally {
-          await file.close();
-        }
+        const was = await lstat(by);
+        if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
+        // It stays the file the Mac knows, and what it held is beside it until
+        // the new bytes are on the disk.
+        await rewriteInPlace(by, was, bytes);
         return path;
       });
       return mustStat(path);

@@ -1,5 +1,5 @@
 // The shared folders as an old Mac asks for them: volume calls over real files.
-import { afterEach, beforeEach, expect, test as anywhere } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test as anywhere } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -215,4 +216,32 @@ test("a folder is not moved with one in it that is shared to look at only", asyn
   const moved = files.whole?.moveById(folder?.id ?? "", join(papers, "New"));
   expect(await moved?.then(() => "moved", String)).toContain("EACCES");
   expect(existsSync(inner)).toBe(true);
+});
+
+test("a save that fails half way leaves what was there", async () => {
+  const files = macFiles({
+    shares: () => [{ name: "Papers", path: papers, change: true }],
+    renameNew: null,
+  });
+  const note = await files.stat(join(papers, "note.txt"));
+  const id = note?.id ?? "";
+  const handle = await open(join(papers, "note.txt"));
+  const handles = Object.getPrototypeOf(handle) as typeof handle;
+  await handle.close();
+  // The old bytes are written over by then.
+  const cut = spyOn(handles, "truncate").mockImplementationOnce(() =>
+    Promise.reject(new Error("the disk is full")),
+  );
+  try {
+    const saved = files.writeById(id, { blob: new Blob(["new"]) } as never);
+    expect(await saved.then(() => "saved", String)).toContain("the disk is full");
+  } finally {
+    cut.mockRestore();
+  }
+  expect(readFileSync(join(papers, "note.txt"), "utf8")).toBe("what the owner wrote");
+  // And one that goes well leaves nothing else, in the same file.
+  const saved = await files.writeById(id, { blob: new Blob(["new"]) } as never);
+  expect(saved.id).toBe(id);
+  expect(readFileSync(join(papers, "note.txt"), "utf8")).toBe("new");
+  expect(readdirSync(papers).filter((name) => name.startsWith("."))).toEqual([]);
 });

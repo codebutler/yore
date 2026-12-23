@@ -11,7 +11,7 @@ import { confirmDialog, openFileDialog, openFolderDialog } from "../../../../sdk
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
-import { isFolder, unpack } from "../shelf/folders.ts";
+import { isFolder, unpack, wayOut } from "../shelf/folders.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import { configuration, DEFAULTS, PROGRAM_SETTINGS, SETTINGS } from "./configuration.ts";
@@ -45,6 +45,12 @@ export function create(context: AppFactoryContext) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
       else if (!(await isFolder(item.place)))
         throw new Error(`Its folder ${item.place} is not there any more.`);
+      // DOSBox follows links, and the program is to have this folder alone.
+      const out = await wayOut(item.place);
+      if (out !== null)
+        throw new Error(
+          `“${out}” in ${item.place} is a link that leads out of the folder, and a DOS program could change what is there. Take the link away to play.`,
+        );
       const program = item.values[PROGRAM];
       const runtime = xdgFolders(process.env, homedir()).runtime;
       if (!runtime) throw new Error("There is no session to run it in.");

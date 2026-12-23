@@ -7,7 +7,7 @@ RUN sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
  && pacman -Syu --noconfirm --needed \
       mkinitcpio sudo greetd greetd-tuigreet seatd mesa weston foot grim wtype wl-clipboard \
       xwayland-satellite xorg-xwayland spice-vdagent firefox dbus polkit oo7 udisks2 upower networkmanager \
-      pipewire pipewire-pulse wireplumber ffmpeg fuse3 fontconfig ttf-liberation noto-fonts-cjk \
+      pipewire pipewire-pulse wireplumber ffmpeg wpewebkit gst-plugins-good gst-libav fuse3 fontconfig ttf-liberation noto-fonts-cjk \
       fcitx5 fcitx5-chinese-addons fcitx5-gtk xdg-utils xdg-user-dirs \
       xdg-desktop-portal shared-mime-info hicolor-icon-theme libinput libxkbcommon \
  && pacman -Scc --noconfirm

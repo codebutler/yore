@@ -423,7 +423,7 @@ async function askToRun(): Promise<void> {
 export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
-  attach?: StandaloneRoot["attach"],
+  shared: Pick<StandaloneRoot, "attach" | "pictures"> = {},
   /** What other programs know it by, where that is not the app's id. */
   program?: string,
   /** Started only for a script to ask it something. */
@@ -496,7 +496,7 @@ export function linuxAppRoot(
           };
         },
       },
-      ...(attach ? { attach } : {}),
+      ...shared,
       opensByItself: () => !told,
       started: async () => {
         // A session that starts again is the user's: it opens as usual.

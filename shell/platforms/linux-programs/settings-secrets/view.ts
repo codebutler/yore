@@ -112,12 +112,12 @@ async function askPasswords(
 }
 
 function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
-  const { window } = cx;
+  const { window: win } = cx;
   const over = new AbortController();
   onCleanup(() => {
     over.abort();
   });
-  const on = { parent: window, signal: over.signal };
+  const on = { parent: win, signal: over.signal };
   const { current, shown, keyrings } = store;
   const has = computed(() => current.get() !== null);
   const open = computed(() => keyrings.get().some(({ locked }) => !locked));
@@ -169,10 +169,10 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     clearTimeout(away);
     if (gone) away = setTimeout(store.hide, AWAY_MS);
   };
-  window.onSuspendedChange((suspended) => {
+  win.onSuspendedChange((suspended) => {
     if (suspended) store.hide();
   });
-  window.onActiveChange((active) => {
+  win.onActiveChange((active) => {
     leave(!active);
   });
   onCleanup(() => {
@@ -184,8 +184,8 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     else if (await trusted()) {
       await store.show();
       // The user may have gone while it was asked for and read.
-      if (window.isSuspended()) store.hide();
-      else leave(!window.isActive());
+      if (win.isSuspended()) store.hide();
+      else leave(!win.isActive());
     }
   });
   const copy = act(async () => {
@@ -292,8 +292,8 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
         changePassword(main())();
       }),
   };
-  for (const command of Object.values(commands)) window.addCommand(command);
-  window.titleCommands(["secrets.lock-all", "secrets.change-password"]);
+  for (const command of Object.values(commands)) win.addCommand(command);
+  win.titleCommands(["secrets.lock-all", "secrets.change-password"]);
 
   const search = new SearchField({ placeholder: "Find" }).bindValue(store.query).onInput((text) => {
     store.query.set(text);
@@ -462,7 +462,7 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     .minH(0);
 
   return {
-    root: window
+    root: win
       .flexCol()
       .fill()
       .background(windowColor())

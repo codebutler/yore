@@ -3,7 +3,9 @@
 // online — so you discover peers' sites and serve your own /Home/Site — and
 // tears down when the network goes away.
 //
-// Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens.
+// Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens. Where
+// the desktop's services are another process's (Linux), that joins the web to
+// browse it and serves nobody: only start() serves the user's site.
 
 import { getState, ensureOnline, networkState } from "../../yorenet.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
@@ -31,7 +33,22 @@ function isWebActive() {
   return getServingEnabledSync() && getState() === "online";
 }
 
+/** Serves the user's site, and browses. */
 export async function start() {
+  if (lobby.isHosting()) return;
+  lobby.setHosting(true);
+  registerService("web-server", {
+    label: "Web Server",
+    isActive: isWebActive,
+    quit: () => setServingEnabled(false),
+  });
+  if (!booted) return join();
+  // Somebody browsed first.
+  if (getState() === "online") await startAll();
+  if (lobby.isStarted()) await lobby.broadcastHello();
+}
+
+async function join() {
   if (booted) return;
   booted = true;
 
@@ -39,12 +56,6 @@ export async function start() {
   // loopback self-detection work before the first announce.
   await getWebIdentity().catch((e: unknown) => {
     console.warn("[net-web] identity load failed:", e);
-  });
-
-  registerService("web-server", {
-    label: "Web Server",
-    isActive: isWebActive,
-    quit: () => setServingEnabled(false),
   });
 
   unsubscribe = [
@@ -74,7 +85,7 @@ export async function start() {
 async function startAll() {
   try {
     await lobby.start();
-    host.start();
+    if (lobby.isHosting()) host.start();
     client.start();
     notifyServicesChanged();
     // Signal readiness so a pending Surf load can retry now that the room is
@@ -89,6 +100,7 @@ async function startAll() {
 export function stop() {
   if (!booted) return;
   booted = false;
+  lobby.setHosting(false);
   for (const off of unsubscribe.splice(0)) off();
   try {
     client.stop();
@@ -117,6 +129,9 @@ function stopAll() {
 // Lazy dial helper — Surf calls this on open so the network connect modal
 // appears when offline. Idempotent and non-throwing.
 export function ensureNetworkForBrowse() {
+  join().catch((e: unknown) => {
+    console.warn("[net-web] start failed:", e);
+  });
   const state = getState();
   if (state === "online" || state === "connecting") return;
   if (pendingEnsure) return;

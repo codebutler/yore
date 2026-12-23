@@ -21,13 +21,13 @@ export const create = (context: AppFactoryContext) =>
       minWidth: 320,
       minHeight: 280,
     },
-    (window) => {
+    (win) => {
       const store = createSecretsStore({
         host: secretsHost(),
         copy: writeClipboardSecret,
         forget: forgetClipboardSecret,
       });
-      const view = buildSecretsView(window, store);
+      const view = buildSecretsView(win, store);
       return {
         dispose() {
           view.dispose();

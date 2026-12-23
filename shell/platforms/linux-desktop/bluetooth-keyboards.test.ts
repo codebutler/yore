@@ -12,8 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { createStrangers } from "../../../../shell/platforms/linux-desktop/strangers.ts";
-import { openKeyboardList, openLoginKeyboardList } from "./bluetooth-keyboards.ts";
+import { createStrangers } from "./strangers.ts";
+import {
+  openKeyboardList,
+  openLoginKeyboardList,
+} from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 
 const MINE = "38:18:4C:AA:BB:CC";
 const THEIRS = "11:22:33:44:55:66";

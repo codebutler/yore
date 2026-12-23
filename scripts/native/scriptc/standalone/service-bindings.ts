@@ -233,6 +233,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/secrets.ts",
     linuxOnly: true,
   },
+  // Who sees and uses the desktop from afar, which yore-netd serves.
+  {
+    service: "sdk/system/remote-desktop/internal/transport.ts",
+    binding: "shell/platforms/linux-app/services/remote-desktop.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",
@@ -252,6 +258,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/platform/pdf-export.ts",
     binding: `${SERVICES}/pdf-export.ts`,
+    bunOnly: true,
+  },
+  // Another desktop's pictures.
+  {
+    service: "sdk/platform/desktop-image.ts",
+    binding: `${SERVICES}/desktop-image.ts`,
     bunOnly: true,
   },
   // Files' icons show their content, drawn by the native library in a worker.

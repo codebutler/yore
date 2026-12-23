@@ -346,7 +346,8 @@ programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by
 the letter the first of the user's layouts that has one gives it, as in GTK and
 Qt (`latin-keys.ts`; the desktop works the letters out, and its programs read
-them from the settings they share).
+them from the settings they share). Super+L locks the screen, unless a panel or
+launcher has the keyboard to itself.
 libinput does the rest (`display/pointing.rs`), for each device as it comes.
 
 **The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
@@ -461,6 +462,29 @@ on; the window unrolls for the password of a disk and for how far a disk check
 is. Its pictures are drawn from the login screen itself (`draw.ts`), at the
 scales a login has by itself. It is installed and not switched on
 (`yore-start-up`, below).
+
+**Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
+Porthole, and lets it be used from there once the user agrees. Two processes do it:
+- `yore-netd` (`linux-netd/remote-desktop.ts`) has the network, the peer's proof, the
+  switch and who is always let in, and encodes the pictures. Off, it is not in the
+  room at all. `computer.yore.RemoteDesktop` is how Settings reads and changes it;
+  nothing that gives more is taken while somebody uses the desktop from afar.
+- The desktop gives the picture and takes the input over a socket of its own
+  (`visit.sock`, `visit-port.ts`), which it opens to nobody but the installed
+  `yore-netd`. It asks the user (`visit-question.ts`: one question at a time, with
+  the peer's name and short key; Enter does not agree), has the tray icon, and
+  feeds a visitor's keys and pointer in where a keyboard's come in
+  (`remote-input.ts`), so the lock and the shortcuts hold for them too.
+
+A key, press or wheel at the computer itself takes the desktop back at once.
+Locking, the screen saver and logging off end a visit. While the desktop asks for a
+password or shows one, a visitor sees neither it nor anything else and can only
+cancel the question (`visitor-gate.ts`); a password field in another program's
+window is not known from any other. Whoever is sent away is asked about the next
+time, "Always Allow" or not. A visitor sees the main monitor. Only what the renderer
+says has changed is read back, sent and compared (`ScreenPixels.track`), and a
+desktop larger than the protocol takes (4096 pixels a side, 8 megapixels) is made
+smaller. While a visitor moves the pointer it is green.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -1022,7 +1046,11 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
+- Sharing `~/Site` or a shell with neighbors: only files and the desktop are.
+- Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
+  pointer. A letter goes to a program by its place on the keyboard, so a visitor
+  with another layout types this computer's; an accent put together, or an emoji,
+  reaches only programs that say they have a text field.
 - YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.

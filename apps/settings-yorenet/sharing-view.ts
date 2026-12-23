@@ -199,6 +199,8 @@ function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailabil
       return "Sharing is paused while you view another desktop.";
     case "capture-unavailable":
       return "This renderer cannot capture the desktop. DOM hosting requires html-in-canvas; Skia needs an active canvas.";
+    case "desktop-unavailable":
+      return "The desktop cannot be shown now: it is locked, or does not answer. Sharing resumes when it can.";
   }
 }
 
@@ -475,6 +477,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       notify(on ? "Remote Desktop sharing on." : "Remote Desktop sharing off.");
   }
 
+  const extras = canOffer("remote-desktop-extras");
   const remoteDesktopWidget = new Box()
     .flexCol()
     .grow()
@@ -530,6 +533,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Box()
+            .hidden(!extras)
             .flexRow()
             .items("center")
             .gap(8)
@@ -577,6 +581,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Allow controlling viewer to resize virtual display")
+            .hidden(!extras)
             .bindChecked(remoteAllowResize)
             .onChange((on) => {
               setRemoteDesktopAllowResize(on);
@@ -584,6 +589,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Forward desktop audio to viewers")
+            .hidden(!extras)
             .bindChecked(remoteAudio)
             .onChange((on) => {
               setRemoteDesktopAudioEnabled(on);
@@ -591,6 +597,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Forward pointer lock for relative-motion games")
+            .hidden(!extras)
             .bindChecked(remotePointerLock)
             .onChange((on) => {
               setRemoteDesktopAllowPointerLock(on);

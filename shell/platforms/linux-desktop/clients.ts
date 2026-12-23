@@ -325,6 +325,11 @@ export interface LinuxClients {
   /** Runs `route`, which hands a release at a place to the desktop: what is
    *  dragged is let go there when no program is under it. */
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  /** What is dragged goes nowhere. */
+  letGo(): void;
+  /** Writes text no key makes where the program that has the keyboard takes
+   *  it; one that has not said that it has a text field gets none. */
+  write(text: string): void;
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
@@ -854,6 +859,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** Those whose window went, of all that went lately: none of them is another
+   *  window for the rest. */
+  const leftOver = new Set<Toplevel>();
   /** The windows that belonged to one the user closed are asked to close too:
    *  those that are left over once their program has had time to give them to
    *  another window, and has no other. Its program may say no. */
@@ -862,17 +870,19 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // all that is unsaved in it.
     const left = orphans.filter((each) => each.pid !== server.x11Speaker());
     if (!left.length) return;
+    for (const each of left) leftOver.add(each);
     setTimeout(() => {
       if (disposed) return;
-      const alone = left.filter((each) => toplevels.get(each.id) === each && !each.parent);
+      for (const each of leftOver)
+        if (toplevels.get(each.id) !== each || each.parent) leftOver.delete(each);
       const leadOf = (top: Toplevel): Toplevel => {
         let lead = top;
         for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
         return lead;
       };
-      const others = [...toplevels.values()].filter((each) => !alone.includes(leadOf(each)));
-      for (const each of alone) {
-        if (others.some((other) => other.pid === each.pid)) continue;
+      const others = [...toplevels.values()].filter((each) => !leftOver.has(leadOf(each)));
+      for (const each of left) {
+        if (!leftOver.has(each) || others.some((other) => other.pid === each.pid)) continue;
         each.closing = Infinity;
         server.close(each.id);
       }
@@ -882,6 +892,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user goes on with a window: if it was asked to close, it soon either
    *  is gone or was kept. */
   function used(top: Toplevel) {
+    leftOver.delete(top);
     if (top.closing !== undefined) top.closing = Math.min(top.closing, performance.now() + KEPT_MS);
   }
 
@@ -1754,6 +1765,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       server.button(0, true);
     },
+    letGo() {
+      if (!dragging || droppedAt) return;
+      server.leave();
+      server.button(0, true);
+    },
     moved(at, by) {
       pointer.x = at.x;
       pointer.y = at.y;
@@ -1769,6 +1785,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
+    write(text) {
+      server.write(text);
+    },
     dragFiles(paths) {
       if (!paths.length || dragging) return false;
       dragging = { files: true, own: paths };

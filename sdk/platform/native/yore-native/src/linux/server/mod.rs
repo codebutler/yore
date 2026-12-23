@@ -1426,6 +1426,21 @@ pub unsafe extern "C" fn ys_wl_drag(list: *const u8, bytes: usize) -> c_int {
     })
 }
 
+/// Writes text no key makes in the text field the keyboard is on; 0 when the
+/// program there has not said that it has one.
+///
+/// # Safety
+/// `text` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_write(text: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!text.is_null() && bytes > 0, "nothing to write")?;
+        let text = unsafe { std::slice::from_raw_parts(text, bytes) };
+        let text = std::str::from_utf8(text).map_err(|error| error.to_string())?;
+        with_server(|server| Ok(c_int::from(server.state.write_text(text))))
+    })
+}
+
 /// The window a program named with `handle` (`xdg_foreign`), told to the
 /// desktop by another way than Wayland: a portal's `parent_window`. 0: none.
 ///

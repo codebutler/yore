@@ -83,10 +83,15 @@ import {
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
-import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import {
+  createScreenLock,
+  isLockKey,
+  wasLocked,
+} from "../../../shell/platforms/linux-desktop/lock.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
@@ -143,6 +148,15 @@ import {
   createCapture,
   type CaptureWindow,
 } from "../../../shell/platforms/linux-desktop/capture.ts";
+import { createRemoteInput } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import {
+  openVisitPort,
+  type VisitPort,
+} from "../../../shell/platforms/linux-desktop/visit-port.ts";
+import { askAboutVisit } from "../../../shell/platforms/linux-desktop/visit-question.ts";
+import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -692,6 +706,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               dumpsHeld = locked ? keepOutOfDumps() : null;
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              gate.changed();
               // Whoever let a keyboard in there may not have been the user.
               if (!locked) strangers?.forgetGuests();
             },
@@ -701,7 +716,42 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             lock.dispose();
           });
-          releases.push(bindScreenLockHost(lock));
+          releases.push(
+            bindScreenLockHost(lock),
+            surface.environment.services.keyboard.push("lock-screen", (key) => {
+              if (!isLockKey(key)) return false;
+              lock.lock();
+              return true;
+            }),
+          );
+          /** Another session has the screens. */
+          let elsewhere = false;
+          const gate = createVisitorGate({
+            away: () => elsewhere || lock.locked() || screensaverActive.get(),
+          });
+          releases.push(
+            bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }),
+          );
+          const unfollowSaver = screensaverActive.on(() => {
+            gate.changed();
+          });
+          releases.push(() => {
+            unfollowSaver();
+          });
+          let visits: VisitPort | null = null;
+          const visitor = createRemoteInput({
+            gate,
+            area: primaryScreen,
+            wake: () => {
+              surface.wake();
+            },
+            ended() {
+              visits?.ended();
+            },
+          });
+          releases.push(() => {
+            visitor.dispose();
+          });
           const icons = createIconTheme({
             dataFolders: [folders.data, ...folders.dataDirs],
             home: folders.home,
@@ -996,17 +1046,42 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             place: () => win.rect(),
             open: () => win.lifecycle === "mounted",
           });
-          const capture = createCapture({
-            pixels: createScreenPixels({
-              kit: native.kit,
-              renderer: surface.desktop.renderer,
-              scale: () => surface.geometry().geometry.scale,
-              onFrame: (listener) => surface.onFrame(listener),
-              drawFrame: () => {
-                surface.drawFrame();
+          const pixels = createScreenPixels({
+            kit: native.kit,
+            renderer: surface.desktop.renderer,
+            scale: () => surface.geometry().geometry.scale,
+            onFrame: (listener) => surface.onFrame(listener),
+            drawFrame: () => {
+              surface.drawFrame();
+            },
+            pointer: () => surface.pointer(),
+          });
+          /** What `yore-netd` has a visitor's picture and input over. Without
+           *  it nobody visits. */
+          const beginVisits = async () => {
+            const port = await openVisitPort({
+              path: visitSocket(runtime),
+              gate,
+              remote: visitor,
+              pixels,
+              tray,
+              ask: askAboutVisit,
+              notify(text) {
+                notify(text, { title: "Remote Desktop" });
               },
-              pointer: () => surface.pointer(),
-            }),
+              area: primaryScreen,
+            });
+            if (end.signal.aborted) {
+              port.dispose();
+              return;
+            }
+            visits = port;
+            releases.push(() => {
+              port.dispose();
+            });
+          };
+          const capture = createCapture({
+            pixels,
             folder: join(folders.user.pictures, "Screenshots"),
             screens: () =>
               options.display
@@ -1097,6 +1172,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
+            visits: { claim: (secret) => visits?.claim(secret) ?? false },
+            owned() {
+              beginVisits().catch((error: unknown) => {
+                console.warn("[linux-desktop] nobody can visit:", String(error));
+              });
+            },
+            keepPrivate: (cancel) => gate.keepPrivate(cancel),
             restart: () => {
               void sessionEnd.ask("restart");
             },
@@ -1156,7 +1238,27 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             pump: () => {
               made.pump();
             },
-            take: (event) => watched.take(event) || (strangers?.take(event) ?? false),
+            take(event) {
+              const [kind] = event.values;
+              // In a window of another desktop's these say that one is in front.
+              if (options.display && (kind === 10 || kind === 11)) {
+                elsewhere = kind === 10;
+                gate.changed();
+              }
+              return watched.take(event) || (strangers?.take(event) ?? false);
+            },
+            visitor,
+            letGo() {
+              made.letGo();
+              // What only watches the input forgets the press too.
+              observed.event({ values: Float64Array.of(10) });
+            },
+            placePointer: (x, y) => {
+              options.display?.placePointer(x, y);
+            },
+            write: (text) => {
+              made.write(text);
+            },
             typing: () => lock.locked(),
             flush: () => {
               made.flush();

@@ -314,6 +314,11 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
               capsLock.set(((values[8] ?? 0) & CAPS_LOCK) !== 0);
             return false;
           },
+          // Nobody uses the login screen from another computer.
+          visitor: { here() {}, events: () => [], end() {}, active: () => false },
+          placePointer() {},
+          write() {},
+          letGo() {},
           typing: () => false,
           key({ evdev, down }, route) {
             if (down) held.add(evdev);

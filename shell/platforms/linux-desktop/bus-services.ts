@@ -23,7 +23,7 @@ import {
   followLoginSession,
   type LoginSession,
 } from "../../../sdk/platform/native/linux/login-session.ts";
-import { serveDesktop, type DesktopScreen } from "./desktop-service.ts";
+import { serveDesktop, type DesktopScreen, type DesktopVisits } from "./desktop-service.ts";
 import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
@@ -115,6 +115,12 @@ export interface BusServicesOptions {
   /** The native library: files come over a bus through it alone. */
   readonly library: string;
   readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
+  readonly visits: DesktopVisits;
+  /** This is the session's desktop: no other has its name on the bus. */
+  owned(): void;
+  /** Keeps those who look from another computer out of a question, which
+   *  `cancel` takes away unanswered. */
+  keepPrivate(cancel?: () => void): () => void;
   /** The system bus: the computer's own services. */
   readonly system: Promise<DBusConnection>;
   readonly computer: Pick<Computer, "keepFromSleep">;
@@ -193,9 +199,15 @@ export function startBusServices(options: BusServicesOptions): BusServices {
 
   const notices = createNoticeLog();
   start("desktop", session, async (bus) => {
-    const stop = await serveDesktop(bus, options.focus, options.screen, notices, () => {
-      options.restart();
+    const stop = await serveDesktop(bus, options.focus, options.screen, {
+      notices,
+      visits: options.visits,
+      restart: () => {
+        options.restart();
+      },
+      keepPrivate: (cancel) => options.keepPrivate(cancel),
     });
+    options.owned();
     const stops = [
       options.screen.onHolders(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
@@ -266,6 +278,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       data: options.dataFolder,
       turns,
       locked: () => options.lock.locked(),
+      keepPrivate: (cancel) => options.keepPrivate(cancel),
       signal: ended.signal,
     }),
   );
@@ -275,7 +288,19 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       session: process.env["XDG_SESSION_ID"] ?? "",
       uid: userInfo().uid,
       userName,
-      prompt: permissionPrompt,
+      prompt(request) {
+        const prompt = permissionPrompt(request);
+        const release = options.keepPrivate(() => {
+          prompt.cancel();
+        });
+        return {
+          ask: (question, secret, refused) => prompt.ask(question, secret, refused),
+          close() {
+            prompt.close();
+            release();
+          },
+        };
+      },
       locale: process.env["LANG"] ?? "C",
     }),
   );

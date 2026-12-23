@@ -34,6 +34,7 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
   const copied: string[] = [];
   /** What the keyring was given as its password, to change it. */
   const tried: string[] = [];
+  const hidden: boolean[] = [];
   let takenBack = 0;
   const login = (): SecretCollection => ({
     path: "/login",
@@ -89,6 +90,10 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
     },
     checkLogin: (password) => Promise.resolve({ right: password === "me" }),
     forgetCopied: () => Promise.resolve(options.forgets !== false),
+    keepPrivate(on) {
+      hidden.push(on);
+      return Promise.resolve();
+    },
   };
   const store = createSecretsStore({
     host: {
@@ -115,6 +120,7 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
     given,
     copied,
     tried,
+    hidden,
     takenBack: () => takenBack,
     names,
     changed: () => {
@@ -247,4 +253,26 @@ test("without a keyring, the panel says so", () => {
   });
   expect(store.missing.get()).toContain("no password keyring");
   store.dispose();
+});
+
+test("nobody sees a password from another computer, nor what is asked for it", async () => {
+  const { store, hidden } = await panel();
+  const asked = await store.keepPrivate();
+  expect(hidden).toEqual([true]);
+  await store.trust("me");
+  asked();
+  asked();
+  await settle();
+  expect(hidden).toEqual([true, false]);
+  store.pick("/login/1");
+  await store.show();
+  expect(hidden).toEqual([true, false, true]);
+  // Asked for something while it shows: one stays, the other goes.
+  const second = await store.keepPrivate();
+  store.hide();
+  await settle();
+  expect(hidden).toHaveLength(3);
+  second();
+  await settle();
+  expect(hidden).toEqual([true, false, true, false]);
 });

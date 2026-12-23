@@ -61,7 +61,7 @@ interface Verdict {
 
 /** Asks for passwords, once more with what was wrong, until `accept` finds
  *  nothing wrong or the user says no; whether they were taken. */
-async function askPasswords(
+async function askUntilRight(
   options: {
     readonly parent: Window;
     readonly signal: AbortSignal;
@@ -131,6 +131,12 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
       lasting.find((each) => each.isDefault) ??
       lasting[0]
     );
+  };
+
+  /** The same, with nobody at another computer to see it. */
+  const askPasswords: typeof askUntilRight = async (options, accept) => {
+    const letGo = await store.keepPrivate();
+    return askUntilRight(options, accept).finally(letGo);
   };
 
   let busy = false;

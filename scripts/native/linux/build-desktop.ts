@@ -47,6 +47,9 @@ import { shareAssets } from "./share-assets.ts";
 const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
 
+/** What yore-netd starts: it compares the pictures of a visit off its thread. */
+const NETD_WORKERS = ["sdk/platform/desktop-tile-encoder.worker.ts"];
+
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
 /** What a new home folder is given (shell/system-defaults.ts). */
@@ -63,48 +66,72 @@ function contentFiles(): string[] {
 }
 
 /** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
- *  and no app, window or renderer in it. */
-async function buildService(usr: string, name: string, sources?: string): Promise<void> {
+ *  the workers it starts, and no app, window or renderer in it. */
+async function buildService(
+  usr: string,
+  name: string,
+  programs: readonly string[],
+  sources?: string,
+): Promise<void> {
   const out = join(usr, "lib/yore/session", name);
   const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  const build = await Bun.build({
-    entrypoints: [launcher],
-    target: "bun",
-    format: "esm",
-    outdir: out,
-    naming: "main.mjs",
-    metafile: true,
-    plugins: [compiledResourcePaths(repository, new Map())],
-  });
-  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
-  if (sources) {
-    rmSync(join(out, "main.mjs"));
-    const folder = join(sources, name, "source");
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "main.ts"), `import ${JSON.stringify(launcher)};\n`);
-    writeProgramSource(folder, {
-      entry: "main.ts",
-      named: [],
-      painters: [],
-      tasks: [],
-      workers: [],
-      webAssembly: [],
+  const work = sources
+    ? join(sources, name)
+    : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
+  try {
+    const source = join(work, "source");
+    mkdirSync(source, { recursive: true });
+    const workers: ReadonlyMap<string, string> = new Map(
+      programs.map((program) => [program, moduleWorkerEntryName(program)]),
+    );
+    await bundleBunModuleWorkers(source, workers, repository, new Map(), "linux");
+    const entry = join(source, "main.ts");
+    writeFileSync(
+      entry,
+      [
+        ...packagedResourceRootLines("linux"),
+        `await import(${JSON.stringify(launcher)});`,
+        "",
+      ].join("\n"),
+    );
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    const build = await Bun.build({
+      entrypoints: [entry],
+      target: "bun",
+      format: "esm",
+      outdir: out,
+      naming: "main.mjs",
+      metafile: true,
+      plugins: [compiledResourcePaths(repository, workers)],
     });
+    if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+    if (sources) {
+      rmSync(join(out, "main.mjs"));
+      writeProgramSource(source, {
+        entry: basename(entry),
+        named: [],
+        painters: [],
+        tasks: [],
+        workers: programs,
+        webAssembly: [],
+      });
+    } else for (const file of workers.values()) cpSync(join(source, file), join(out, file));
+    symlinkSync("../../bun", join(out, `yore-${name}`));
+    mkdirSync(join(usr, "bin"), { recursive: true });
+    const command = join(usr, "bin", `yore-${name}`);
+    rmSync(command, { force: true });
+    symlinkSync("../lib/yore/yore-launch", command);
+    const inputs = Object.keys(build.metafile?.inputs ?? {});
+    const drawn = inputs.filter((path) =>
+      /(?:^|\/)(?:apps\/[^/]+\/(?:index|view)|renderer\/)/.test(path),
+    );
+    console.log(`[linux-desktop] yore-${name}: ${String(inputs.length)} modules`);
+    if (drawn.length)
+      console.warn(`[linux-desktop] yore-${name} carries ${drawn.slice(0, 5).join(", ")}`);
+  } finally {
+    if (!sources) rmSync(work, { recursive: true, force: true });
   }
-  symlinkSync("../../bun", join(out, `yore-${name}`));
-  mkdirSync(join(usr, "bin"), { recursive: true });
-  const command = join(usr, "bin", `yore-${name}`);
-  rmSync(command, { force: true });
-  symlinkSync("../lib/yore/yore-launch", command);
-  const inputs = Object.keys(build.metafile?.inputs ?? {});
-  const drawn = inputs.filter((path) =>
-    /(?:^|\/)(?:apps\/[^/]+\/(?:index|view)|renderer\/)/.test(path),
-  );
-  console.log(`[linux-desktop] yore-${name}: ${String(inputs.length)} modules`);
-  if (drawn.length)
-    console.warn(`[linux-desktop] yore-${name} carries ${drawn.slice(0, 5).join(", ")}`);
 }
 
 export async function buildLinuxDesktop(root: string, sources?: string): Promise<void> {
@@ -228,8 +255,8 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
-    await buildService(usr, "netd", sources);
-    await buildService(usr, "updates", sources);
+    await buildService(usr, "netd", NETD_WORKERS, sources);
+    await buildService(usr, "updates", [], sources);
     // The pictures of the start, light and dark, for each scale of the login.
     const startUp = join(repository, "scripts/native/linux/start-up");
     for (const look of ["yore", "yore-dark"]) {

@@ -33,6 +33,7 @@ import {
   remoteDesktopPointerId,
   remoteDesktopPointerLockDelegate,
 } from "../../sdk/platform/desktop-remote-input.ts";
+import { nativeDesktopImageDecoder } from "../../sdk/platform/native/desktop-image.ts";
 import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
@@ -182,41 +183,6 @@ export interface NativeTrace {
   kind: string;
   time: number;
   [key: string]: string | number | boolean;
-}
-
-/** Decode a remote PNG through the native Skia surface API, owning both
- * temporary resources until the RGBA copy has been read. */
-export function decodeNativeDesktopPng(
-  kit: ReturnType<typeof createNativeSkia>["kit"],
-  bytes: Uint8Array,
-  width: number,
-  height: number,
-): { width: number; height: number; data: Uint8ClampedArray } {
-  const image = kit.MakeImageFromEncoded(bytes);
-  if (!image) throw new Error("Remote PNG cannot be decoded");
-  try {
-    if (image.width() !== width || image.height() !== height)
-      throw new Error("Remote frame size mismatch");
-    const surface = kit.MakeSurface(width, height);
-    if (!surface) throw new Error("Remote PNG cannot allocate a decode surface");
-    try {
-      const canvas = surface.getCanvas();
-      canvas.drawImage(image, 0, 0);
-      const pixels = canvas.readPixels(0, 0, {
-        width,
-        height,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      });
-      if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
-      return { width, height, data: new Uint8ClampedArray(pixels) };
-    } finally {
-      surface.dispose();
-    }
-  } finally {
-    image.delete();
-  }
 }
 
 /** Encode the captured CPU pixels only when a PNG keyframe is needed, after
@@ -1101,13 +1067,7 @@ export async function startNativeDesktop(options: {
       }),
     );
     cleanups.push(
-      bindDesktopImageDecoder({
-        decode(bytes, width, height) {
-          return promiseFrom(() => {
-            return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
-          });
-        },
-      }),
+      bindDesktopImageDecoder(nativeDesktopImageDecoder(renderer.native.kit)),
     );
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),

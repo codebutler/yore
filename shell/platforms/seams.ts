@@ -345,6 +345,19 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPrivateContentHost",
+    module: "sdk/platform/private-content.ts",
+    // The Linux desktop's, which others may look at, and its apps'.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
     seam: "bindSecretsHost",
     module: "sdk/platform/secrets.ts",
     owner: {
@@ -743,14 +756,14 @@ export const SEAMS = [
   {
     seam: "bindDesktopImageDecoder",
     module: "sdk/platform/desktop-image.ts",
+    // Given to an app that views another desktop (macos-app/services/desktop-image.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI, BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindDesktopRemoteInput",

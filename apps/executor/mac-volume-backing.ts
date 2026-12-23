@@ -58,6 +58,8 @@ export interface MacVfsApi extends VfsBackingApi {
 
 /** The sidecar reader also supports reading through EOF when length is omitted. */
 export interface MacVolumeBacking extends VfsSyncBacking {
+  /** Stores what the guest wrote to forks and types and is still held here. */
+  settle(): Promise<void>;
   read(path: string, offset: number, length?: number): Promise<Uint8Array>;
 }
 
@@ -131,7 +133,8 @@ export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): MacVolumeBac
   // not yet folded into the record. Reads prefer this over the synthesized
   // value so a mid-write read is self-consistent.
   const pending = new Map<string, Uint8Array>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const timers = new Map<string, { timer: ReturnType<typeof setTimeout>; fold: () => void }>();
+  const folding = new Set<Promise<void>>();
   const foldKey = (ownerRel: string, kind: SidecarKind): string => kind + ":" + ownerRel;
 
   const record = (ownerRel: string): Promise<MacRecord | null> =>
@@ -156,15 +159,13 @@ export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): MacVolumeBac
 
   function scheduleFold(ownerRel: string, kind: SidecarKind): void {
     const key = foldKey(ownerRel, kind);
-    const prev = timers.get(key);
-    if (prev !== undefined) clearTimeout(prev);
-    timers.set(
-      key,
-      setTimeout(() => {
-        timers.delete(key);
-        void fold(ownerRel, kind);
-      }, FOLD_DEBOUNCE_MS),
-    );
+    clearTimeout(timers.get(key)?.timer);
+    const now = () => {
+      timers.delete(key);
+      const folded = fold(ownerRel, kind).finally(() => folding.delete(folded));
+      folding.add(folded);
+    };
+    timers.set(key, { timer: setTimeout(now, FOLD_DEBOUNCE_MS), fold: now });
   }
 
   async function fold(ownerRel: string, kind: SidecarKind): Promise<void> {
@@ -317,10 +318,18 @@ export function macVolumeBacking(vfs: MacVfsApi, rootDir = "/mac"): MacVolumeBac
       inner.invalidatePath(absPath);
     },
 
+    async settle() {
+      for (const { timer, fold: now } of timers.values()) {
+        clearTimeout(timer);
+        now();
+      }
+      await Promise.all(folding);
+    },
+
     invalidateAll() {
       inner.invalidateAll();
       pending.clear();
-      for (const t of timers.values()) clearTimeout(t);
+      for (const { timer } of timers.values()) clearTimeout(timer);
       timers.clear();
     },
   };

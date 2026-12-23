@@ -29,18 +29,15 @@
 // wait / goTo / beep) aren't bound here at all — net-web only registers the
 // `log` method — so a remote page can't pop dialogs, open files, or navigate.
 //
-// Request/store data is handed to the script as code-point arrays decoded
-// at runtime (Wren forbids a literal '%' in a string literal — it's always
-// interpolation — so building literals from untrusted text is unsafe; the
-// code-point path sidesteps lexing entirely and can't smuggle in `%(…)`
-// interpolation). Store.set tells the host by a call of its own, never through
-// the output: that may hold whatever a visitor sent (#3013).
+// Request/store data is handed to the script as string literals in which
+// nothing is code (std/wren-literal). Store.set tells the host by calls of its
+// own, never through the output: that may hold whatever a visitor sent (#3013).
 //
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
 import { kvKeep, kvSnapshot } from "./storage.ts";
-import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
+import { wrenKeysVals, wrenPrime, wrenStrExpr } from "./internal/wren-encode.ts";
 import type { PostSignature } from "./post-signature.ts";
 import { postDebug } from "./post-signature.ts";
 
@@ -67,15 +64,6 @@ export function registerPageVmFactory(factory: WrenPageVmFactory): void {
 // wrapped in a System.write at scan time (see renderScripted).
 const BLOCK_RE = /<\?(=|wren\b)([\s\S]*?)\?>/g;
 
-/** What Store.set sends: the length of the key in characters as Wren counts
- *  them (code points), a colon, the key, the value. */
-function storeWrite(sent: string): [string, string] {
-  const colon = sent.indexOf(":");
-  const text = Array.from(sent.slice(colon + 1));
-  const length = Number(sent.slice(0, colon));
-  return [text.slice(0, length).join(""), text.slice(length).join("")];
-}
-
 function markdownText(value: string): string {
   return value.replace(/[\\`*_{}[\]()#+.!|<>\r\n]/g, (ch) =>
     ch === "\r" || ch === "\n" ? " " : "\\" + ch,
@@ -87,26 +75,20 @@ export function hasScript(body: string) {
 }
 
 // Class defs are static + safe; only the prime() lines (built below) carry
-// data, and only as code-point lists.
+// data, and only as literals.
 const RUNTIME = `
-class Dec {
-  static s(codes) {
-    var out = ""
-    for (c in codes) { out = out + String.fromCodePoint(c) }
-    return out
-  }
-}
 class Store {
   static prime(keys, vals) {
-    __m = {}
+    if (!__m) { __m = {} }
     for (i in 0...keys.count) { __m[keys[i]] = vals[i] }
   }
   static get(k) { (__m && __m.containsKey(k)) ? __m[k] : null }
   static set(k, v) {
     if (!__m) { __m = {} }
     __m[k] = v
-    var key = k.toString
-    Host.post("store", key.count.toString + ":" + key + v.toString)
+    var value = v.toString
+    Host.post("storeKey", k.toString)
+    Host.post("storeValue", value)
   }
 }
 class Req {
@@ -201,7 +183,6 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   const store = ctx.storeOverlay
     ? Object.fromEntries(ctx.storeOverlay)
     : await kvSnapshot().catch(() => ({}));
-  const kv = wrenKeysVals(store);
   const q = wrenKeysVals(ctx.query || {});
   const b = wrenKeysVals(ctx.post || {});
   postDebug("render", {
@@ -244,7 +225,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   segments.push(rest);
 
   // A fresh, isolated VM for this one request, torn down when the page is
-  // done. Define the runtime (Dec/Store/Req) and prime the request + store
+  // done. Define the runtime (Store/Req) and prime the request + store
   // snapshot once; then interpret each block into the SAME VM, so a `var`
   // from a block up top is in scope for a <?= … ?> below. Each block's output
   // is captured on its own — no separators, no merged stream.
@@ -252,6 +233,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
   const writes: [string, string][] = [];
+  let storeKey: string | null = null;
   if (!vmFactory) {
     throw new Error("Web page Wren VM factory is not registered");
   }
@@ -261,8 +243,14 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     },
     methods: {
       markdown: (value) => markdownText(value),
-      store: (sent) => {
-        writes.push(storeWrite(sent));
+      // Store.set's two calls, which come one after the other: the key and
+      // the value are never one text with a boundary to be moved.
+      storeKey: (key) => {
+        storeKey = key;
+      },
+      storeValue: (value) => {
+        if (storeKey !== null) writes.push([storeKey, value]);
+        storeKey = null;
       },
       // Console.log(x) — a debug channel separate from System.write (which
       // builds the page). Surfaced in Spin's console; on a served page it
@@ -285,8 +273,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   try {
     await vm.interpret(
       RUNTIME +
-        `\nStore.prime(${kv.keys}, ${kv.vals})` +
-        `\nReq.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")}, ${wrenStrExpr(ctx.signer?.proof ? JSON.stringify(ctx.signer.proof) : "")})\n`,
+        "\n" +
+        wrenPrime("Store", store) +
+        `Req.prime(${wrenStrExpr(ctx.path || "/")}, ${wrenStrExpr(ctx.method || "GET")}, ${q.keys}, ${q.vals}, ${b.keys}, ${b.vals}, ${wrenStrExpr(ctx.signer?.pubkey || "")}, ${wrenStrExpr(ctx.signer?.screenName || "")}, ${wrenStrExpr(ctx.signer?.signature || "")}, ${wrenStrExpr(ctx.signer?.time || "")}, ${wrenStrExpr(ctx.signer?.proof ? JSON.stringify(ctx.signer.proof) : "")})\n`,
     );
     for (let i = 0; i < codes.length; i++) {
       const code = codes[i];

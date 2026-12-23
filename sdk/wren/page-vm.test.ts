@@ -97,3 +97,28 @@ Store.set("hits", 2)
     ["hits", 2],
   ]);
 }, 20_000);
+
+test("half a character that a visitor sends moves nothing from the key to the value", async () => {
+  registerPageVmFactory(timedPageVm());
+  const overlay = new Map<string, unknown>();
+  await renderPage('<?wren Store.set("n/" + Req.query("name") + "/end", "VALUE") ?>', {
+    query: { name: "x\ud800y" },
+    preview: true,
+    storeOverlay: overlay,
+  });
+  expect([...overlay]).toEqual([["n/x\ufffdy/end", "VALUE"]]);
+}, 20_000);
+
+test("a page is made from a full store: one long value, or very many", async () => {
+  registerPageVmFactory(timedPageVm());
+  const page = '<?= Store.get("k0").count ?> <?= Store.get("last") ?>';
+  const long = new Map<string, unknown>([
+    ["k0", "%é".repeat(450_000)],
+    ["last", "here"],
+  ]);
+  expect(await renderPage(page, { preview: true, storeOverlay: long })).toBe("900000 here");
+  const many = new Map<string, unknown>();
+  for (let i = 0; i < 70_000; i++) many.set(`k${String(i)}`, `v${String(i)}`);
+  many.set("last", "here");
+  expect(await renderPage(page, { preview: true, storeOverlay: many })).toBe("2 here");
+}, 30_000);

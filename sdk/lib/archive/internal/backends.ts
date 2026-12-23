@@ -1,13 +1,11 @@
 // The two archive backends behind sdk/lib/archive.ts: the vendored
 // libarchive.js WASM port (vendor/libarchive/: zip, tar, 7z, rar, …) and the
 // StuffIt decoder (sdk/platform/vendors/stuffit/). Each turns a Blob into a
-// flat list of leaf entries whose bytes are pulled on demand. Browser-only
-// (a Worker + WASM + Blob), so it can't run under `bun test`.
+// flat list of leaf entries whose bytes are pulled on demand.
 //
-// libarchive.js spawns a module worker (worker-bundle.js) that loads
-// libarchive.wasm — both resolve sibling-relative to the vendored
-// libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
-// here and everything stays same-origin under COOP/COEP isolation.
+// libarchive.js runs in a module worker (worker-bundle.js), which loads the
+// libarchive.wasm beside it. It is started here, by a name a packaged app's
+// build can read: it compiles in only the workers it finds so.
 
 import { promiseFrom } from "../../../std/promise.ts";
 import { Archive } from "../../../../vendor/libarchive/libarchive.mjs";
@@ -52,11 +50,25 @@ function isRealOsType(code: string | undefined): boolean {
   return !!code && code !== "????" && code.trim() !== "";
 }
 
-let inited = false;
-function ensureInit() {
-  if (inited) return;
-  Archive.init();
-  inited = true;
+async function openLibarchive(blob: Blob): Promise<Backend> {
+  const worker = new Worker(
+    new URL("../../../../vendor/libarchive/worker-bundle.js", import.meta.url),
+    { type: "module" },
+  );
+  // libarchive.js only waits for the worker's answers: one that cannot start
+  // gives none.
+  const failed = new Promise<never>((_, reject) => {
+    worker.addEventListener("error", (event) => {
+      reject(new Error(`The archive reader stopped: ${event.message}`));
+    });
+  });
+  Archive.init({ getWorker: () => worker });
+  try {
+    return makeHandle(await Promise.race([Archive.open(blob), failed]));
+  } catch (error) {
+    worker.terminate();
+    throw error;
+  }
 }
 
 // Normalize a libarchive lastModified value to epoch-milliseconds.
@@ -83,9 +95,7 @@ export async function openBackend(blob: Blob): Promise<Backend> {
   if (await isStuffit(blob)) {
     return makeStuffitHandle(await openStuffit(blob));
   }
-  ensureInit();
-  const archive = await Archive.open(blob);
-  return makeHandle(archive);
+  return openLibarchive(blob);
 }
 
 type SitHandle = Awaited<ReturnType<typeof openStuffit>>;

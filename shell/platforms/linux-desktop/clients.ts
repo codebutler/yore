@@ -51,6 +51,7 @@ import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
+import { fitWindowToWorkArea } from "../../../sdk/system/windows/internal/window-placement.ts";
 import { FramePace } from "./pace.ts";
 import type { OpenWindow } from "./session-end.ts";
 import { resizeMeter, type ResizeMeter } from "./resize-meter.ts";
@@ -104,8 +105,9 @@ export interface LinuxClientsOptions {
   display(): WaylandSize;
   /** The screen the taskbar is on. */
   screen(): WaylandRect;
-  /** What the taskbar, and what `reserve` keeps, leave of it. */
-  free(): WaylandRect;
+  /** What the taskbar, and what `reserve` keeps, leave of it, or of the
+   *  screen that `at` is on. */
+  free(at?: WaylandRect): WaylandRect;
   /** Whether the user is on the bare desktop: no window is active, and
    *  nothing is typed into. */
   bare(): boolean;
@@ -186,6 +188,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   body?: WaylandSize | undefined;
   /** Its window is being resized, and follows what the program draws. */
   pace?: FramePace | undefined;
+  /** Where the desktop put this dialog, until the user moves or resizes it. */
+  put?: { left: number; top: number } | undefined;
   meter?: ResizeMeter | undefined;
   metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
@@ -656,6 +660,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Starts following what the program draws. */
   function pace(top: Toplevel, win: WaylandWindow, chrome = chromeOf(top, win)): FramePace {
     const picture = { width: top._bufW ?? 1, height: top._bufH ?? 1 };
+    // From here on it is where the user puts it.
+    top.put = undefined;
     top.pace?.dispose();
     clearTimeout(top.settle);
     const made = new FramePace(
@@ -863,9 +869,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (parent && !sheet) {
       const over = parent.frame();
       const own = win.frame();
-      win.setFrame({
+      putDialog(top, win, {
         left: Math.round(over.left + (over.width - own.width) / 2),
-        top: Math.max(0, Math.round(over.top + (over.height - own.height) / 2)),
+        top: Math.round(over.top + (over.height - own.height) / 2),
       });
     }
     wirePointer(top.id, surface, () => {
@@ -968,6 +974,23 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     tellState(top);
   }
 
+  /** Puts a dialog at a place, or as near to it as lies on its screen. */
+  function putDialog(top: Toplevel, win: WaylandWindow, at: { left: number; top: number }) {
+    const { width, height } = win.frame();
+    const fit = fitWindowToWorkArea(
+      { ...at, width, height },
+      options.free({ ...at, width, height }),
+      {
+        minWidth: 0,
+        minHeight: 0,
+        resizable: false,
+        maximizable: false,
+      },
+    );
+    top.put = { ...at, ...(fit.kind === "move" ? fit.geometry : {}) };
+    win.setFrame(top.put);
+  }
+
   function applySize(top: Toplevel, size: WaylandSize) {
     if (top.fullscreen || top.pace) return;
     applyWaylandBodySize(top, size.width, size.height, {
@@ -975,6 +998,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       isMaximized: (win) => host.frameState(win).maximized,
       isResizing: () => resizing(top),
     });
+    // Many a dialog takes its real size only after its first picture.
+    const { win, put } = top;
+    const now = win?.frame();
+    if (win && put && now?.left === put.left && now.top === put.top) putDialog(top, win, put);
   }
 
   // --- outside any window ----------------------------------------------------

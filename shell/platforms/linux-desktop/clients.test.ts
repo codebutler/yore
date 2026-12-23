@@ -438,6 +438,41 @@ test("an X11 window is of the program the user started, and has the keyboard if 
   expect(await x11("Unheard of 0.8", true, false)).toEqual(["Unheard of 0.8", false]);
 });
 
+test("a dialog larger than its window opens on the screen, and stays there as it grows", async () => {
+  const desktop = rig();
+  const { say, appear, draw, make, step } = desktop;
+  const place = () => {
+    const { left, top, width, height } = desktop.windowOf(2).frame();
+    return [left, top, width, height];
+  };
+  appear(1);
+  await make();
+  step({ left: 20, top: 500 });
+  say({ type: "created", id: 2, client: 1, pid: 1 }, { type: "parent", id: 2, parent: 1 });
+  draw(2, 100, 100);
+  await make();
+  expect(place()).toEqual([20, 500, 100, 100]);
+  // Its real size comes with the next picture. The screen is 1000 by 670.
+  draw(2, 300, 200);
+  expect(place()).toEqual([20, 470, 300, 200]);
+  // Moved by the user, it is left alone.
+  desktop.windowOf(2).setFrame({ left: -40, top: 600 });
+  draw(2, 320, 200);
+  expect(place()).toEqual([-40, 600, 320, 200]);
+});
+
+test("a dialog of a window at the edge opens inside the screen", async () => {
+  const desktop = rig();
+  const { say, appear, draw, make, step } = desktop;
+  appear(1);
+  await make();
+  step({ left: -60, top: -30 });
+  say({ type: "created", id: 2, client: 1, pid: 1 }, { type: "parent", id: 2, parent: 1 });
+  draw(2, 100, 100);
+  await make();
+  expect(desktop.windowOf(2).frame()).toMatchObject({ left: 0, top: 0 });
+});
+
 test("a dialog has the keyboard when its window had it, and only then", async () => {
   const { calls, say, appear, make } = rig();
   appear(1);

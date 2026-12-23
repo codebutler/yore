@@ -372,7 +372,8 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
             : c.left + c.width;
   const intervals: Array<[number, number]> = [];
   for (const n of all) {
-    if (n === child || windowSystem(n).frameState().minimized) continue;
+    const { minimized, closed } = windowSystem(n).frameState();
+    if (n === child || minimized || closed) continue;
     const f = n.frame(),
       ns = size(n),
       nEdge =
@@ -395,6 +396,11 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
     cursor = Math.max(cursor, b);
   }
   coverEdge(child, cursor >= end - 2 ? side : null);
+}
+/** Works out which edges the members of `group` draw, where they lie now. */
+function markEdges(group: string): void {
+  const all = members(group).filter((win) => !windowSystem(win).isGroupDetached());
+  for (const win of all) if (!windowSystem(win).isGroupLead()) markEdgeCoverage(win, all);
 }
 function fitColumnHeight(child: Window, all: Window[]): void {
   if (!dock(child).fitHeight) return;
@@ -452,11 +458,8 @@ export function reflowCluster(group: string | null | undefined): void {
         queue.push(child);
       }
   }
-  for (const child of all)
-    if (child !== lead) {
-      fitColumnHeight(child, all);
-      markEdgeCoverage(child, all);
-    }
+  for (const child of all) if (child !== lead) fitColumnHeight(child, all);
+  markEdges(group);
 }
 registerReflowCluster(reflowCluster);
 
@@ -475,8 +478,11 @@ export function bindClusterDrag(frame: Window): void {
         if (!group) return;
         ensureDefaultDocks(group);
         const subtree = collectDockSubtree(frame);
-        if (!windowSystem(frame).isGroupLead())
+        if (!windowSystem(frame).isGroupLead()) {
           for (const m of subtree) if (!windowSystem(m).isGroupLead()) setDetached(m, true);
+          // What it covered of the others' edges is theirs to draw again.
+          markEdges(group);
+        }
         head = event.gesture.frame;
         starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
         activeDrags.set(

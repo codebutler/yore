@@ -70,7 +70,7 @@ async function cluster(scale: number) {
   ) => host.renderer.emit(event, on);
   return {
     treeOf,
-    mount: (options: { app: string; title: string; width: number; height: number }) =>
+    mount: (options: Omit<Parameters<typeof mounts.mountWindow>[0], "body">) =>
       mounts.mountWindow({ ...options, body: new Box() }, null),
     lead,
     member,
@@ -193,6 +193,55 @@ test("a program is told the edge its window's neighbor draws, and when it is tor
     c.emit({ type: "window-frame", id, event: { type: "drag-start", gesture } }, tree);
     expect(heard).toEqual(["bottom", null]);
     guest.dispose();
+  } finally {
+    c.dispose();
+  }
+});
+
+const besideBoth = async (c: Awaited<ReturnType<typeof cluster>>, dockFitHeight = true) => {
+  const { reflowCluster } = await import("./cluster.ts");
+  // As tall as Lead and Tools together, whose right edges stand for its left.
+  const list = await c.mount({
+    app: "probe",
+    title: "List",
+    group: "probe",
+    dockTo: "Lead",
+    dockSide: "right",
+    dockFitHeight,
+    width: 200,
+    height: dockFitHeight ? 50 : c.lead.frame().height + c.member.frame().height,
+  });
+  reflowCluster("probe");
+  return { list, left: () => widgetKernel(windowFrameNode(list)).state.paint.borderLeft };
+};
+
+test("a window whose neighbor is torn off draws the edge that was its neighbor's", async () => {
+  const c = await cluster(1);
+  try {
+    const { list, left } = await besideBoth(c);
+    const height = list.frame().height;
+    expect(height).toBeGreaterThan(c.lead.frame().height);
+    expect(left()).toMatchObject({ width: 0 });
+    const id = frameSystem(c.member).frameId();
+    const gesture = { pointer: { x: 110, y: 310 }, frame: c.member.frame() };
+    c.emit({ type: "window-frame", id, event: { type: "drag-start", gesture } }, c.treeOf(id));
+    expect(left()).toBeUndefined();
+    // It stays as it is otherwise.
+    expect(list.frame().height).toBe(height);
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a closed neighbor covers no edge", async () => {
+  const c = await cluster(1);
+  try {
+    const { left } = await besideBoth(c, false);
+    expect(left()).toMatchObject({ width: 0 });
+    frameSystem(c.member).applyFrameState({ closed: true });
+    const { reflowCluster } = await import("./cluster.ts");
+    reflowCluster("probe");
+    expect(left()).toBeUndefined();
   } finally {
     c.dispose();
   }

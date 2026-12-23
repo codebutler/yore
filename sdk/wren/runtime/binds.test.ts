@@ -317,6 +317,54 @@ describe("a UserControl's rows", () => {
     }
   });
 
+  test("its tray may hold a class of the project, which a stored property's setter writes", async () => {
+    const { project, id } = addUserControl(blankProject());
+    let unit = setFormProp(project.userControls[0].doc, "name", "Card");
+    unit = setCode(
+      unit,
+      `class Card is UserControl {
+  title as String { shown.value.title }
+  title=(value as String) { shown.set(Note.new(value)) }
+}
+`,
+    );
+    const shown = { ...count, id: "t_shown", name: "shown", type: "Note", value: 'Note.new("")' };
+    unit = { ...unit, tray: [shown] };
+    const doc = addControl(blankForm(), "Card", {
+      rect: { x: 0, y: 0, width: 100, height: 30 },
+      id: "c_card",
+      name: "card",
+    }).doc;
+    const note = `class Note {
+  construct new(title as String) { _title = title }
+  title as String { _title }
+}
+`;
+    const placed = replaceForm(
+      {
+        ...project,
+        userControls: [{ id, doc: unit }],
+        modules: [{ id: "m_note", name: "Notes", code: note }],
+      },
+      "f_1",
+      setCode(
+        {
+          ...doc,
+          controls: doc.controls.map((c) => ({ ...c, props: { ...c.props, title: "Kept" } })),
+        },
+        'import "gui/toolkit" for Window\nclass Window1 is Window {}\n',
+      ),
+    );
+    const run = await startRun(wireByName(placed));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      await run.vm.interpret("System.print(Windows.Window1.card.title)");
+      expect(run.vm.output().trim()).toBe("Kept");
+    } finally {
+      await run.vm.dispose();
+    }
+  });
+
   test("where it is stays the form's: a bound Left is left out", async () => {
     const { formBindings } = await import("./prelude.ts");
     const controls = withBadge({ left: "count.value", visible: "done.value" }).forms[0].doc

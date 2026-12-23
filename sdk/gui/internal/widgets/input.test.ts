@@ -1,6 +1,7 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 import { TextArea } from "./text-area.ts";
@@ -217,4 +218,12 @@ test("text controls leave composing Enter and Escape to the native input method"
     expect(actions).toEqual(["enter:candidate", "escape"]);
     mounted.dispose();
   }
+});
+
+test("bindPlaceholder follows its signal", () => {
+  const hint = signal("What's happening?");
+  const field = new TextArea().bindPlaceholder(hint);
+  expect(field.getPlaceholder()).toBe("What's happening?");
+  hint.set("Write your reply");
+  expect(field.getPlaceholder()).toBe("Write your reply");
 });

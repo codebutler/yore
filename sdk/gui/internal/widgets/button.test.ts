@@ -315,3 +315,18 @@ test("state overrides replace as a layer; clearing them shows the widget's own",
   kernel.setStateOverrides({});
   expect(widgetKernel(button).state.paint.states).toEqual(kernel.ownStates);
 });
+
+test("a glyph comes before the caption, whichever is set first", () => {
+  const kinds = (button: Button) => button.childNodes.map((child) => child.constructor.name);
+  for (const button of [
+    new Button("Find").icon("search"),
+    new Button().icon("search").text("Find"),
+  ]) {
+    expect(kinds(button)).toEqual(["Icon", "Text"]);
+    expect(button.getText()).toBe("Find");
+    // The caption is the child's: a widget's own text would come first.
+    expect(widgetKernel(button).state.content.text ?? "").toBe("");
+    button.text("");
+    expect(kinds(button)).toEqual(["Icon"]);
+  }
+});

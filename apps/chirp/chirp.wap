@@ -4157,6 +4157,7 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for Fake, TestRun
       import "net/testing" for FakeNet
+      import "system/files" for Files
 
       // The first card of a feed, by the part of it a test reads or presses.
       var First = Fn.new {|feed, part| "%(feed).posts[0].card.%(part)" }
@@ -4282,11 +4283,12 @@ tests:
           Expect.value(form[First.call("myFeed", "quotes[0].quoteText")].text).toEqual("Pass it on")
         }
         it.should("attach a picture to a new note, and take it off") {
-          Fake.files.write("/Home/Pictures/moth.png", "a moth")
+          var picture = Files.folder("pictures") + "/moth.png"
+          Fake.files.write(picture, "a moth")
           var form = TestRun.open("ChirpWindow")
           form.run("newChirp")
           var compose = form.app.window("Compose")
-          Fake.dialogs.answer("open-file", "/Home/Pictures/moth.png")
+          Fake.dialogs.answer("open-file", picture)
           compose.click("attachButton")
           Expect.value(compose["attachedPicture"].visible).toEqual(true)
           Expect.value(compose["sendButton"].enabled).toEqual(true)

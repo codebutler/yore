@@ -127,3 +127,22 @@ test("badges follow their texts, and the last segments sit at the end as glyphs"
   expect(tabs()).toEqual(kept);
   expect(badge(0)?.getText()).toBe("4");
 });
+
+test("compact() draws narrower tabs over the same value and badges", () => {
+  const seg = twin("strip").segmentBadges(["3", ""]);
+  seg.value("icons");
+  const looks = () =>
+    seg.childNodes
+      .map((c) => widgetKernel(c as Widget).state)
+      .filter((state) => state.semantics.role === "tab")
+      .map((state) => state.layout.paddingLeft);
+  const wide = looks();
+  seg.compact();
+  expect(seg.isCompact()).toBe(true);
+  expect(looks()).toHaveLength(2);
+  expect(looks()).not.toEqual(wide);
+  expect(seg.getValue()).toBe("icons");
+  expect(seg.getSegmentBadges()).toEqual(["3", ""]);
+  seg.compact(false);
+  expect(looks()).toEqual(wide);
+});

@@ -1381,3 +1381,20 @@ test("a window that hears keys while not shown releases them when the page loses
     unbind();
   }
 });
+
+test("a look set before the window is shown reaches its frame once it is", () => {
+  const renderer = new RecordingRenderer();
+  const win = new Window({ frame: { name: "early-look" } });
+  win.appearance({ clientDecorated: true });
+  win.appearance({ detached: true });
+  expect(renderer.commands).toEqual([]);
+  const mounted = widgetKernel(win).mount(renderer, "desktop");
+  expect(
+    renderer.commands.flatMap((command) =>
+      command.type === "window-frame" && command.command.type === "set-appearance"
+        ? [command.command.appearance]
+        : [],
+    ),
+  ).toEqual([{ clientDecorated: true, detached: true }]);
+  mounted.dispose();
+});

@@ -76,16 +76,6 @@
 //    once already — it was executor's and butler's own hub windows opening
 //    un-focused, not a mount failure: both had thousands/dozens of real
 //    child nodes at the time).
-//
-// 6. A pageerror that traces to a MODULE-LEVEL null-guard race in an
-//    unrelated app (e.g. chirp/net.ts nulling its `hooks` on teardown while
-//    an in-flight async `netStart()` is still resolving) can surface
-//    attributed to whatever OTHER app's window happens to be open at that
-//    moment in a shared-page sequential run — it is a real, pre-existing,
-//    unrelated bug the rapid open/close cycling exposes, not a Cut 1
-//    regression. Confirm by opening the FLAGGED app in total isolation
-//    (its own fresh page, nothing else touched) before concluding its own
-//    driver is at fault.
 import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
@@ -314,20 +304,6 @@ async function freezeTransitions(page) {
 
 const NETWORK_NOISE = /fetch|network|NetworkError|ERR_|CORS|Failed to load|WebSocket|relay/i;
 
-// Trap #6, named precisely: chirp/net.ts's module-level `hooks` is nulled by
-// `stop()` on teardown while `start()`'s own in-flight `await ensureNostr()`
-// (a real WebSocket connect attempt with no bounded timeout in a sandbox
-// with no reachable relay) can still be pending — when it resolves, `start()`
-// resumes and touches `hooks.onRoster` with no null-guard, throwing on
-// WHATEVER window this shared-page script happens to have open at that
-// moment. Confirmed pre-existing and unrelated to Cut 1 by opening the
-// flagged app in total isolation (a fresh page, chirp never touched) and
-// seeing zero pageerrors — do that FIRST before trusting a new match here,
-// don't just extend the regex. Not something this script's own timing can
-// reliably dodge (the delay is an uncontrolled network timeout, not a fixed
-// settle), so it's named and excluded from the app's verdict instead.
-const CHIRP_HOOKS_RACE = /Cannot read properties of null \(reading 'onRoster'\)/;
-
 // ── Run ──────────────────────────────────────────────────────────────────
 
 // SwiftShader flags are REQUIRED, not optional: this now runs on a GPU-less CI
@@ -343,11 +319,6 @@ const browser = await chromium.launch({
 });
 /** @type {{id:string, status:"PASS"|"FAIL"|"EXCLUDED", detail:string}[]} */
 const results = [];
-/** Pre-existing-race pageerrors seen, misattributed to whatever app was open
- *  at the time — reported separately, never silently dropped. */
-/** @type {{landedOn:string,message:string}[]} */
-const knownRaceHits = [];
-
 /** @param {string} id @param {"PASS"|"FAIL"|"EXCLUDED"} status @param {string} detail */
 function record(id, status, detail) {
   results.push({ id, status, detail });
@@ -356,22 +327,16 @@ function record(id, status, detail) {
 
 /** Standard verdict: FAIL only on a real pageerror or an openApp throw; PASS
  *  when it painted clean. Console noise is appended to the PASS detail for
- *  visibility but never flips the verdict. The one named exception is
- *  CHIRP_HOOKS_RACE (see above) — set aside into knownRaceHits instead of
- *  failing whatever app it landed on. */
+ *  visibility but never flips the verdict. */
 /** @param {string} id @param {Awaited<ReturnType<typeof openAndCheck>>} r */
 function standardVerdict(id, r) {
-  const raceHit = r.newPageErrors.find((e) => CHIRP_HOOKS_RACE.test(e));
-  const otherPageErrors = r.newPageErrors.filter((e) => e !== raceHit);
-  if (raceHit) knownRaceHits.push({ landedOn: id, message: raceHit });
-
   if (r.openErr) {
     record(id, "FAIL", `openApp threw: ${r.openErr}`);
-  } else if (otherPageErrors.length) {
+  } else if (r.newPageErrors.length) {
     record(
       id,
       "FAIL",
-      `${String(otherPageErrors.length)} pageerror(s): ${String(otherPageErrors[0])}`,
+      `${String(r.newPageErrors.length)} pageerror(s): ${String(r.newPageErrors[0])}`,
     );
   } else if (!r.painted) {
     record(id, "FAIL", `did not paint (0 pageerrors): ${JSON.stringify(r.info)}`);
@@ -380,13 +345,10 @@ function standardVerdict(id, r) {
     const noise = r.newConsoleErrors.length
       ? `, ${String(r.newConsoleErrors.length)} console.error (noise)`
       : "";
-    const raceNote = raceHit
-      ? " [chirp/net.ts hooks race landed here, see below — not this app's fault]"
-      : "";
     record(
       id,
       "PASS",
-      `painted ${String(r.info.w)}x${String(r.info.h)}, ${String(r.info.kids)} nodes, ${String(r.info.windowCount)} window(s), 0 pageerrors${noise}${raceNote}`,
+      `painted ${String(r.info.w)}x${String(r.info.h)}, ${String(r.info.kids)} nodes, ${String(r.info.windowCount)} window(s), 0 pageerrors${noise}`,
     );
   }
 }
@@ -504,15 +466,6 @@ console.log(`\n=== ${String(results.length)}/${String(ALL.length)} apps accounte
 const missing = ALL.filter((id) => !results.some((r) => r.id === id));
 if (missing.length) {
   console.log(`MISSING (no disposition recorded!): ${missing.join(", ")}`);
-}
-
-if (knownRaceHits.length) {
-  console.log(
-    `\n${String(knownRaceHits.length)} known-unrelated chirp/net.ts hooks-race pageerror(s) observed ` +
-      "(pre-existing, confirmed by opening the landed-on app in isolation with zero pageerrors — " +
-      "see the script header's trap #6). Excluded from the landed-on app's verdict, not swept under the rug:",
-  );
-  for (const h of knownRaceHits) console.log(`  landed on ${h.landedOn}: ${h.message}`);
 }
 
 const pass = results.filter((r) => r.status === "PASS").length;

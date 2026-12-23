@@ -46,6 +46,16 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
   await vm.dispose();
 }, 15_000);
 
+test("a program that cannot start says why", async () => {
+  const starting = createVM({ stdlib: true, library: "var Broken = Nowhere.new()\n" });
+  const said = await starting.then(
+    () => "",
+    (error: unknown) => (error as Error).message,
+  );
+  expect(said).toStartWith("wren: bootstrap failed (");
+  expect(said).toContain("Nowhere");
+}, 15_000);
+
 // Twelve boots (a warm-up and five samples per thread, six in workers) went
 // past bun's 5 s default on a contended CI runner (5.1 s, #1098). Where
 // nothing is asserted there is nothing for a median or a warm-up to protect:

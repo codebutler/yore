@@ -92,13 +92,16 @@ the goal; Load mostly wires what rows cannot say.
   Telnet's session makes its TerminalSurface in a module class. The gate
   in `apps/wap-apps.test.ts` forbids constructing a control in form and
   UserControl code; module code is not covered while this gap stands.
-- **A very large form fails to start with only "bootstrap failed".**
-  Observed once: Calendar's first month, six static weeks of 252 controls
+- **A very large form fails to start** ("bootstrap failed", which now
+  adds the first compile error). Observed once: Calendar's first month, six static weeks of 252 controls
   added to a form of about a hundred, failed to boot and Wrench went Not
   Responding on Start. Suspected cause, unmeasured: the form's build
   method declares one Wren local per control, and a Wren function allows
   256 locals. Use a Repeater for repeated rows; the fix is a build split
-  into smaller methods, and an error that names the limit.
+  into smaller methods.
+- **A library's UserControl cannot name its library's module classes** in a
+  tray item's type or value: a program's own UserControls can (their base
+  classes compile with the project's text), a library's compile before it.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
   Rows that should share the list's height (Calendar's six weeks) set the

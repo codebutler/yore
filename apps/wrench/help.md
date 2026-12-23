@@ -107,7 +107,11 @@ Every change is one step in History (*Width → Fill*, *Resize input1*,
 `listBox1.heightSizing("fill")`.
 
 A Fill control inside a container that Hugs the same axis has no space to
-fill, so it Hugs too.
+fill, so it Hugs too. Across a Row or Column that Hugs, it is as large as
+the largest control beside it: a bar down the side of a card, say.
+
+A list with a row template can Hug as well: it is then as tall as its rows
+and does not scroll.
 
 ### Anchors
 
@@ -317,6 +321,12 @@ reads and writes.
 - **Input** — a one-line text field; Placeholder, Password, Read Only,
   MaxLength and Alignment (`input1`, …).
 - **TextArea** — text over several lines, scrolling (`textArea1`, …).
+  Typing a name after its **Completion Trigger** (`@`) offers the
+  **Completions**.
+- **Segmented** — one of a few choices, as buttons, tabs or icons
+  (**Variant**; `segmented1`, …). **Segment Badges** puts a count on a tab,
+  **End Icons** moves the last ones to the far end as glyphs, and **Compact
+  Tabs** fits more in a small window.
 - **Canvas** — a surface code paints a frame at a time, and animates
   (`canvas1`, …). See *Drawing* below.
 - **Frame** — a titled frame that holds related controls (`frame1`, …);
@@ -1606,12 +1616,16 @@ left for the next.
   the same test answers the same form. **`TestRun.open("Settings")`** starts
   the project with another form as the startup form, and
   `form.app.open("About")` shows another form of the running program.
+  `form.app.window("Compose")` is one the program has opened itself (the
+  last, when it opened several).
 - **`form["name"]`** is the named control — the live widget, so read any of
   its properties (`form["status"].text`, `form["add"].enabled`). It is
   declared as a `Widget`; to get an Input's own members completed, check it
   first: `if (entry is Input) …`. A name the form does not have fails the
-  test. A control inside a placed UserControl can be addressed by its
-  qualified id, such as `form["c_score~c_rating1"]`. `form.name` is the
+  test. A control in a list's row is named by the list and the row, from 0:
+  `form["taskList[1].doneBox"]`. One inside a placed UserControl is named
+  after it, `form["score.stars"]`, and the two combine:
+  `form["feed.posts[0].card.title"]`. `form.name` is the
   form's name and `form.shown` whether it is on screen.
 - **Drivers** act as the user would, then wait until the handlers the event
   ran — and the dialogs they asked — have finished. A timer a handler starts
@@ -1837,6 +1851,12 @@ member kept past its test aborts when used.
   session reaches the program a moment later: call `sync()` before reading
   the program's side. The program's own edits need nothing — a click or
   any other driver call waits for them.
+
+- **`FakeNet.microblog`** — `person(name)` is someone on the program's
+  `Microblog`. They `post(text)`, `reply(id, text)`, `like(id)`,
+  `repost(id)` (with a comment, a quote), `deleteNote(id)` and
+  `message(text)` the program's user. `posted` is what the program's user has
+  posted, each with its `id` and `text`.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect

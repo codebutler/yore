@@ -159,11 +159,20 @@ mod tests {
     #[test]
     fn a_desktop_covers_a_screen_its_scale_does_not_divide() {
         for scale in [1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
-            for screen in [(1360, 768), (1366, 768), (1440, 900), (1920, 1080), (2560, 1600)] {
+            for screen in [
+                (1360, 768),
+                (1366, 768),
+                (1440, 900),
+                (1920, 1080),
+                (2560, 1600),
+            ] {
                 let place = &arrange(&[(screen, scale, None)])[0];
                 for (logical, pixels) in [(place.width, screen.0), (place.height, screen.1)] {
                     let over = f64::from(logical) * scale - f64::from(pixels);
-                    assert!((-1e-3..scale).contains(&over), "{screen:?} at {scale}: {over}");
+                    assert!(
+                        (-1e-3..scale).contains(&over),
+                        "{screen:?} at {scale}: {over}"
+                    );
                 }
             }
         }
@@ -195,7 +204,14 @@ mod tests {
     fn the_command_line_names_a_scale() {
         assert_eq!(named_scale("root=/dev/vda yore.scale=2 quiet\n"), Some(2.0));
         assert_eq!(named_scale("yore.scale=1 yore.scale=1.5"), Some(1.5));
-        for none in ["", "quiet", "yore.scale=", "yore.scale=big", "yore.scale=NaN", "yore.scale=9"] {
+        for none in [
+            "",
+            "quiet",
+            "yore.scale=",
+            "yore.scale=big",
+            "yore.scale=NaN",
+            "yore.scale=9",
+        ] {
             assert_eq!(named_scale(none), None, "{none}");
         }
     }

@@ -381,12 +381,17 @@ impl Screen {
             if self.cursor.take().is_some() || self.cursor_revision != 0 {
                 self.cursor_revision = 0;
                 #[allow(deprecated)]
-                let _ = self.device.set_cursor2(self.crtc, None::<&BufferObject<()>>, (0, 0));
+                let _ = self
+                    .device
+                    .set_cursor2(self.crtc, None::<&BufferObject<()>>, (0, 0));
             }
             return Ok(());
         };
         let times = (place.scale.round() as u32).max(1);
-        let hotspot = (cursor.hotspot.0 * times as i32, cursor.hotspot.1 * times as i32);
+        let hotspot = (
+            cursor.hotspot.0 * times as i32,
+            cursor.hotspot.1 * times as i32,
+        );
         if self.cursor_revision != cursor.revision {
             let buffer = cursor_buffer(gbm, limits, cursor, times)
                 .map_err(|error| format!("cursor: {error}"))?;

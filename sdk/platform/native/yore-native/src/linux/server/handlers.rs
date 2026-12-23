@@ -121,7 +121,11 @@ impl State {
         let own = [
             geometry.size.w,
             geometry.size.h,
-            if matches!(role, Role::Icon) { -1 } else { parent as i32 },
+            if matches!(role, Role::Icon) {
+                -1
+            } else {
+                parent as i32
+            },
             place.x,
             place.y,
             geometry.loc.x,
@@ -216,7 +220,9 @@ impl State {
 
     fn toplevel_text(
         toplevel: &ToplevelSurface,
-        read: impl FnOnce(&smithay::wayland::shell::xdg::XdgToplevelSurfaceRoleAttributes) -> Option<String>,
+        read: impl FnOnce(
+            &smithay::wayland::shell::xdg::XdgToplevelSurfaceRoleAttributes,
+        ) -> Option<String>,
     ) -> Option<String> {
         with_states(toplevel.wl_surface(), |states| {
             states

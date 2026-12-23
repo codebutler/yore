@@ -205,8 +205,7 @@ impl State {
         let Ok(nowhere) = File::options().write(true).open("/dev/null") else {
             return false;
         };
-        let asked =
-            request_data_device_client_selection(&self.seat, String::new(), nowhere.into());
+        let asked = request_data_device_client_selection(&self.seat, String::new(), nowhere.into());
         matches!(asked, Err(SelectionRequestError::NoSelection))
     }
 }

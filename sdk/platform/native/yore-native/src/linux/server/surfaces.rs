@@ -6,9 +6,7 @@ use std::ffi::c_int;
 use std::rc::Rc;
 
 use smithay::backend::allocator::format::has_alpha;
-use smithay::backend::renderer::utils::{
-    CommitCounter, RendererSurfaceStateUserData, SurfaceView,
-};
+use smithay::backend::renderer::utils::{CommitCounter, RendererSurfaceStateUserData, SurfaceView};
 use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_shm::Format;
@@ -75,7 +73,11 @@ type UploadedCell = RefCell<Uploaded>;
 pub fn geometry(surface: &WlSurface) -> Rectangle<i32, Logical> {
     let drawn = bbox_from_surface_tree(surface, (0, 0));
     let said = with_states(surface, |states| {
-        states.cached_state.get::<SurfaceCachedState>().current().geometry
+        states
+            .cached_state
+            .get::<SurfaceCachedState>()
+            .current()
+            .geometry
     });
     said.and_then(|said| said.intersection(drawn))
         .unwrap_or(drawn)
@@ -180,7 +182,9 @@ pub fn upload(surface: &WlSurface, state: &mut State) {
 fn number(picture: &Rc<Picture>, state: &mut State) -> u32 {
     let number = state.next_picture;
     state.next_picture = state.next_picture.wrapping_add(1).max(1);
-    state.pictures.retain(|_, picture| picture.strong_count() > 0);
+    state
+        .pictures
+        .retain(|_, picture| picture.strong_count() > 0);
     state.pictures.insert(number, Rc::downgrade(picture));
     number
 }
@@ -211,12 +215,15 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
     if let Ok(shared) = get_dmabuf(buffer) {
         let buffers = state.gpu_buffers.as_mut().ok_or("no GPU buffers here")?;
         let picture = buffers.picture(shared)?;
-        if !kept.picture.as_ref().is_some_and(|held| Rc::ptr_eq(held, &picture)) {
+        if !kept
+            .picture
+            .as_ref()
+            .is_some_and(|held| Rc::ptr_eq(held, &picture))
+        {
             kept.number = number(&picture, state);
             kept.picture = Some(picture);
         }
-        kept.opaque =
-            said || !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
+        kept.opaque = said || !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
         kept.commit = Some(commit);
         return Ok(true);
     }
@@ -373,7 +380,8 @@ pub fn cursor_pixels(surface: &WlSurface) -> Option<(i32, i32, Vec<u8>)> {
                     let alpha = u32::from(pixel[3]);
                     if alpha != 0 && alpha != 255 {
                         for channel in &mut pixel[..3] {
-                            *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+                            *channel =
+                                ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
                         }
                     }
                     out.extend_from_slice(&pixel);
@@ -405,7 +413,10 @@ mod tests {
         let rect = |x, y, w, h| Rectangle::new((x, y).into(), (w, h).into());
         let size = (640, 400).into();
         assert!(covers(&[rect(0, 0, 640, 400)], size));
-        assert!(covers(&[rect(0, 0, 640, 100), rect(0, 100, 640, 300)], size));
+        assert!(covers(
+            &[rect(0, 0, 640, 100), rect(0, 100, 640, 300)],
+            size
+        ));
         // Rounded corners, or nothing said.
         assert!(!covers(&[rect(0, 8, 640, 392), rect(8, 0, 624, 8)], size));
         assert!(!covers(&[], size));

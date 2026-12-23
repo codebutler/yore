@@ -1344,7 +1344,10 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
         let owned = host.app.owns_display;
         let flag = |mask: SDL_WindowFlags| f64::from(u8::from((flags & mask) != 0));
         let shown = display::is_shown();
-        let scale = host.app.display_geometry().map_or(0.0, |(geometry, _)| geometry.scale);
+        let scale = host
+            .app
+            .display_geometry()
+            .map_or(0.0, |(geometry, _)| geometry.scale);
         // The next frame waits until every screen has the last.
         let waiting = owned && display::in_flight();
         let presented = st.submitted - u64::from(waiting);
@@ -1624,7 +1627,10 @@ pub unsafe extern "C" fn ys_frame_present(
         host.flush_surface(surface);
         let mut st = host.state.borrow_mut();
         if host.app.owns_display {
-            let output = st.output_surface.as_ref().ok_or("output texture unavailable")?;
+            let output = st
+                .output_surface
+                .as_ref()
+                .ok_or("output texture unavailable")?;
             let shown = display::present(&output.picture);
             unsafe { yore_skia_gl_reset_state(context) };
             st.output_complete = true;

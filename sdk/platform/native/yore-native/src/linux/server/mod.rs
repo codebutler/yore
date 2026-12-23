@@ -13,9 +13,9 @@
 mod capture;
 mod clipboard;
 mod contained;
+mod dialogs;
 mod dmabuf;
 mod drag;
-mod dialogs;
 mod foreign;
 mod guards;
 mod handlers;
@@ -82,8 +82,8 @@ use smithay::wayland::shm::ShmState;
 use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::text_input::TextInputManagerState;
-use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 
 use crate::skia::bridge::*;
@@ -1003,10 +1003,7 @@ impl State {
             command::FRAME => self.presented(id),
             command::PLACE_POPUP => self.place_popup(
                 id,
-                Rectangle::new(
-                    (a as i32, b as i32).into(),
-                    (c as i32, d as i32).into(),
-                ),
+                Rectangle::new((a as i32, b as i32).into(), (c as i32, d as i32).into()),
             ),
             command::DISMISS_POPUPS => self.dismiss_popups(id),
             command::STATE => self.window_state(id, a as i32),
@@ -1226,7 +1223,13 @@ pub extern "C" fn ys_wl_x11() -> c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_wl_x11_speaker() -> c_int {
     main_boundary(-1, || {
-        with_server(|server| Ok(server.state.x11.as_ref().map_or(0, |x11| x11.speaker as c_int)))
+        with_server(|server| {
+            Ok(server
+                .state
+                .x11
+                .as_ref()
+                .map_or(0, |x11| x11.speaker as c_int))
+        })
     })
 }
 

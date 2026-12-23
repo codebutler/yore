@@ -186,13 +186,16 @@ impl Display {
 
         let gpu_id = drm.device_id();
         handle
-            .insert_source(UdevBackend::new(&name).map_err(text)?, move |event, (), state| {
-                if let UdevEvent::Changed { device_id } = event
-                    && device_id == gpu_id
-                {
-                    state.changed();
-                }
-            })
+            .insert_source(
+                UdevBackend::new(&name).map_err(text)?,
+                move |event, (), state| {
+                    if let UdevEvent::Changed { device_id } = event
+                        && device_id == gpu_id
+                    {
+                        state.changed();
+                    }
+                },
+            )
             .map_err(text)?;
 
         let timer = unsafe {
@@ -395,9 +398,7 @@ impl State {
                     Some(known)
                 }
             })
-            .filter(|info| {
-                info.state() == connector::State::Connected && !info.modes().is_empty()
-            })
+            .filter(|info| info.state() == connector::State::Connected && !info.modes().is_empty())
             .map(|info| {
                 let monitor = Monitor::read(&device, &info);
                 (info, monitor)
@@ -426,9 +427,9 @@ impl State {
         self.dark.clear();
         let mut wanted = Vec::new();
         // One screen always stays lit, whatever was chosen for the others.
-        let all_off = connected.iter().all(|(_, monitor)| {
-            self.choice(&monitor.name).enabled == Some(false)
-        });
+        let all_off = connected
+            .iter()
+            .all(|(_, monitor)| self.choice(&monitor.name).enabled == Some(false));
         for (index, (info, monitor)) in connected.into_iter().enumerate() {
             let choice = self.choice(&monitor.name);
             let on = choice.enabled != Some(false) || (all_off && index == 0);
@@ -475,13 +476,10 @@ impl State {
             &lit.iter()
                 .map(|((_, monitor, mode, choice), _)| {
                     let pixels = (u32::from(mode.size().0), u32::from(mode.size().1));
-                    let scale = choice
-                        .scale
-                        .filter(|scale| scale.is_finite())
-                        .map_or_else(
-                            || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
-                            |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
-                        );
+                    let scale = choice.scale.filter(|scale| scale.is_finite()).map_or_else(
+                        || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
+                        |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
+                    );
                     (pixels, scale, choice.x.zip(choice.y))
                 })
                 .collect::<Vec<_>>(),

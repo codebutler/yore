@@ -12,15 +12,11 @@ use smithay::reexports::input::event::EventTrait;
 use smithay::reexports::input::event::gesture::{
     GestureEvent, GesturePinchEvent, GesturePinchEventTrait,
 };
-use smithay::reexports::input::event::keyboard::{
-    KeyState, KeyboardEvent, KeyboardEventTrait,
-};
+use smithay::reexports::input::event::keyboard::{KeyState, KeyboardEvent, KeyboardEventTrait};
 use smithay::reexports::input::event::pointer::{
     Axis, ButtonState, PointerEvent, PointerScrollEvent,
 };
-use smithay::reexports::input::event::touch::{
-    TouchEvent, TouchEventPosition, TouchEventSlot,
-};
+use smithay::reexports::input::event::touch::{TouchEvent, TouchEventPosition, TouchEventSlot};
 
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
@@ -155,7 +151,10 @@ impl Input {
                 _ => 0,
             };
         }
-        for (name, bit) in [(xkb::MOD_NAME_CAPS, KMOD_CAPS), (xkb::MOD_NAME_NUM, KMOD_NUM)] {
+        for (name, bit) in [
+            (xkb::MOD_NAME_CAPS, KMOD_CAPS),
+            (xkb::MOD_NAME_NUM, KMOD_NUM),
+        ] {
             if self.state.mod_name_is_active(name, xkb::STATE_MODS_LOCKED) {
                 out |= bit;
             }
@@ -462,25 +461,22 @@ impl Input {
                 }
                 _ => {}
             },
-            Device::Touch(touch) => {
-                match touch {
-                    TouchEvent::Down(down) => {
-                        (self.x, self.y) =
-                            on_first(down.x_transformed(wide), down.y_transformed(high));
-                        out.push(self.finger(1.0, down.seat_slot(), time));
-                    }
-                    TouchEvent::Motion(motion) => {
-                        (self.x, self.y) =
-                            on_first(motion.x_transformed(wide), motion.y_transformed(high));
-                        out.push(self.finger(2.0, motion.seat_slot(), time));
-                    }
-                    TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
-                    TouchEvent::Cancel(cancel) => {
-                        out.push(self.finger(4.0, cancel.seat_slot(), time));
-                    }
-                    _ => {}
+            Device::Touch(touch) => match touch {
+                TouchEvent::Down(down) => {
+                    (self.x, self.y) = on_first(down.x_transformed(wide), down.y_transformed(high));
+                    out.push(self.finger(1.0, down.seat_slot(), time));
                 }
-            }
+                TouchEvent::Motion(motion) => {
+                    (self.x, self.y) =
+                        on_first(motion.x_transformed(wide), motion.y_transformed(high));
+                    out.push(self.finger(2.0, motion.seat_slot(), time));
+                }
+                TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
+                TouchEvent::Cancel(cancel) => {
+                    out.push(self.finger(4.0, cancel.seat_slot(), time));
+                }
+                _ => {}
+            },
             _ => {}
         }
         None

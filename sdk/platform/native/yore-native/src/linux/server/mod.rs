@@ -12,6 +12,7 @@
 
 mod capture;
 mod clipboard;
+mod contained;
 mod dmabuf;
 mod drag;
 mod dialogs;
@@ -86,6 +87,7 @@ use smithay::wayland::xdg_activation::XdgActivationState;
 use crate::skia::bridge::*;
 
 use super::gl::Picture;
+use contained::Contained;
 use surfaces::Layer;
 
 /// What an event says (its first value). The rest of the values follow it:
@@ -363,6 +365,7 @@ impl Server {
 
         let socket = ListeningSocketSource::new_auto().map_err(|error| error.to_string())?;
         let name = socket.socket_name().to_string_lossy().into_owned();
+        let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
                 if let Err(error) = state.display.insert_client(stream, Client::new(false)) {
@@ -375,7 +378,9 @@ impl Server {
                 Generic::new(display, Interest::READ, Trigger::Level),
                 |_, display, state| {
                     // Safety: the display is not dropped here.
-                    unsafe { display.get_mut().dispatch_clients(state) }?;
+                    if let Err(error) = unsafe { display.get_mut().dispatch_clients(state) } {
+                        eprintln!("[wayland] programs were not heard: {error}");
+                    }
                     Ok(PostAction::Continue)
                 },
             )

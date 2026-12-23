@@ -4,8 +4,10 @@
 mod wire;
 
 use std::fs::File;
+use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd};
 
+use super::handlers::MOST_NESTED;
 use super::*;
 use wire::Say::{Number, Object, Text};
 use wire::{Wire, server};
@@ -76,7 +78,7 @@ fn a_pool_of_no_size_costs_only_its_client() {
     let shm = wire.bind("wl_shm");
     let pool = wire.id();
     let memory = memory(4096);
-    wire.say_with(shm, 0, &[Object(pool), Number(4096)], Some(memory.as_fd()));
+    wire.say_with(shm, 0, &[Object(pool), Number(4096)], &[memory.as_fd()]);
     wire.say(pool, 2, &[Number(8192)]);
     assert!(wire.is_answered(&mut server));
     wire.say(pool, 2, &[Number(0)]);
@@ -146,4 +148,85 @@ fn what_a_text_field_says_that_nobody_knows_is_left_out() {
         (method.count(instance, 0), method.count(instance, 2)),
         (1, 1)
     );
+}
+
+#[test]
+fn a_sandbox_whose_socket_does_not_listen_costs_only_itself() {
+    let mut server = server();
+    let mut other = Wire::connect(&mut server);
+    let mut wire = Wire::connect(&mut server);
+    let manager = wire.bind("wp_security_context_manager_v1");
+    let context = wire.id();
+    // One end of a pair is no socket that anybody can connect to, and with
+    // something to read in it the server looks at it.
+    let (deaf, mut close) = std::os::unix::net::UnixStream::pair().unwrap();
+    close.write_all(b"?").unwrap();
+    wire.say_with(
+        manager,
+        1,
+        &[Object(context)],
+        &[deaf.as_fd(), close.as_fd()],
+    );
+    wire.say(context, 4, &[]);
+    assert!(wire.is_answered(&mut server));
+    assert!(other.is_answered(&mut server));
+}
+
+impl Program {
+    /// A popup on `xdg`, opened from the `xdg_surface` `parent`.
+    fn popup(&mut self, xdg: u32, parent: u32) -> u32 {
+        let (positioner, popup) = (self.wire.id(), self.wire.id());
+        self.wire.say(self.shell, 1, &[Object(positioner)]);
+        self.wire.say(positioner, 1, &[Number(50), Number(50)]);
+        self.wire
+            .say(positioner, 2, &[Number(0), Number(0), Number(1), Number(1)]);
+        self.wire
+            .say(xdg, 2, &[Object(popup), Object(parent), Object(positioner)]);
+        popup
+    }
+}
+
+const INVALID_POPUP_PARENT: u32 = 3;
+
+#[test]
+fn a_popup_is_not_opened_from_itself() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, xdg) = program.xdg_surface();
+    let popup = program.popup(xdg, xdg);
+    program.wire.talk(&mut server);
+    assert_eq!(program.wire.refused(), Some((popup, INVALID_POPUP_PARENT)));
+}
+
+#[test]
+fn popups_are_not_opened_from_each_other() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, window, _) = program.window(&mut server);
+    let ((_, one), (_, other)) = (program.xdg_surface(), program.xdg_surface());
+    let first = program.popup(one, window);
+    program.popup(other, one);
+    assert!(program.wire.is_answered(&mut server));
+    // The first is opened again, from the one that was opened from it.
+    program.wire.say(first, 0, &[]);
+    let again = program.popup(one, other);
+    program.wire.talk(&mut server);
+    assert_eq!(program.wire.refused(), Some((again, INVALID_POPUP_PARENT)));
+}
+
+#[test]
+fn menus_open_from_menus_but_not_without_end() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, mut parent, _) = program.window(&mut server);
+    for _ in 0..MOST_NESTED {
+        let (_, xdg) = program.xdg_surface();
+        program.popup(xdg, parent);
+        parent = xdg;
+    }
+    assert!(program.wire.is_answered(&mut server));
+    let (_, xdg) = program.xdg_surface();
+    let popup = program.popup(xdg, parent);
+    program.wire.talk(&mut server);
+    assert_eq!(program.wire.refused(), Some((popup, INVALID_POPUP_PARENT)));
 }

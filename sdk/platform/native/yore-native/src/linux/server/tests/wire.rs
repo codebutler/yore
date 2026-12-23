@@ -102,16 +102,17 @@ impl Wire {
     }
 
     pub fn say(&mut self, object: u32, opcode: u16, arguments: &[Say<'_>]) {
-        self.say_with(object, opcode, arguments, None);
+        self.say_with(object, opcode, arguments, &[]);
     }
 
-    /// A descriptor's place among the arguments does not show in the message.
+    /// Descriptors go beside a message: their place among the arguments does
+    /// not show in it.
     pub fn say_with(
         &mut self,
         object: u32,
         opcode: u16,
         arguments: &[Say<'_>],
-        fd: Option<BorrowedFd<'_>>,
+        fds: &[BorrowedFd<'_>],
     ) {
         let mut body = Vec::new();
         for argument in arguments {
@@ -129,11 +130,10 @@ impl Wire {
         let mut message = object.to_ne_bytes().to_vec();
         message.extend((((body.len() as u32 + 8) << 16) | u32::from(opcode)).to_ne_bytes());
         message.extend(body);
-        let fds: Vec<_> = fd.into_iter().collect();
-        let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(1))];
+        let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(2))];
         let mut beside = SendAncillaryBuffer::new(&mut space);
         if !fds.is_empty() {
-            assert!(beside.push(SendAncillaryMessage::ScmRights(&fds)));
+            assert!(beside.push(SendAncillaryMessage::ScmRights(fds)));
         }
         let sent = sendmsg(
             self.socket.as_fd(),

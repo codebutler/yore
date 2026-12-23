@@ -8,6 +8,7 @@ use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_to
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::{
     ResizeEdge, State as WindowState,
 };
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_wm_base;
 use smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::{
     Mode as KdeMode, OrgKdeKwinServerDecoration,
 };
@@ -52,7 +53,12 @@ use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
 
+use super::contained::Contained;
 use super::{Client, Kind, Role, State, root_of, surfaces};
+
+/// How many popups may be open from one another: more than any menu has, and
+/// as many as the desktop can place in one go.
+pub(super) const MOST_NESTED: usize = 32;
 
 impl State {
     /// A surface tree has a new picture, or its first, or none any more.
@@ -286,6 +292,25 @@ impl State {
         self.emit(Kind::PopupPlace, id, &[f64::from(parent)], &[]);
     }
 
+    /// Whether a popup's parents come to an end. Smithay lets one be opened
+    /// from itself, or from what was opened from it, and the desktop places
+    /// each in its parent.
+    fn has_end(&self, popup: &PopupSurface) -> bool {
+        let mut parent = popup.get_parent_surface();
+        for _ in 0..=MOST_NESTED {
+            let Some(surface) = parent else { return true };
+            if surface == *popup.wl_surface() {
+                return false;
+            }
+            let shown = self.id_of(&surface).and_then(|id| self.shown.get(&id));
+            parent = match shown.map(|shown| &shown.role) {
+                Some(Role::Popup(popup)) => popup.get_parent_surface(),
+                _ => None,
+            };
+        }
+        false
+    }
+
     /// The desktop moves or sizes the window from here: the pointer is taken
     /// from the client until the button is let go.
     fn take_pointer(&mut self) {
@@ -384,6 +409,13 @@ impl XdgShellHandler for State {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        if !self.has_end(&surface) {
+            surface.xdg_popup().post_error(
+                xdg_wm_base::Error::InvalidPopupParent,
+                "a popup is opened from a window, through others or not",
+            );
+            return;
+        }
         surface.with_pending_state(|state| state.geometry = positioner.get_geometry());
         self.show(&surface.wl_surface().clone(), Role::Popup(surface));
     }
@@ -639,6 +671,7 @@ impl FractionalScaleHandler for State {
 impl SecurityContextHandler for State {
     /// A sandbox (Flatpak) made a socket for its program.
     fn context_created(&mut self, source: SecurityContextListenerSource, _of: SecurityContext) {
+        let source = Contained::new(source, "a sandbox's socket", false);
         let listening = self.handle.insert_source(source, |stream, (), state| {
             if let Err(error) = state.display.insert_client(stream, Client::new(true)) {
                 eprintln!("[wayland] a sandboxed client could not connect: {error}");

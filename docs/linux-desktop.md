@@ -739,8 +739,15 @@ everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
 nobody is logged in.
 
 Letters are drawn at the screen's own density at every scale. The UI's pixel font
-has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
-at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+(VT323) has twelve and a half rows to its size and is used at 14 pixels, so its
+edges are softened at 100 %, and least at 200, in a browser too. At a scale that is
+not whole, from 125 %, a pixel face is fitted to the screen instead
+(`sdk/platform/native/skia/pixel-letters.h`): every stroke begins on a whole pixel
+and strokes of one width have one width, while each letter stands where it was
+measured, so no line changes its length. The painter knows a pixel face by its
+outlines, whose lines are all level or upright. Left as they were are letters with
+less than 1.15 pixels to a row (VT323 under 12 pixels at 125 %), where `@` and `M`
+would close up, those over 64 pixels, and slanted ones. Lines and borders
 are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:

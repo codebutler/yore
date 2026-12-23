@@ -70,6 +70,9 @@ export interface ShareStatusView {
   offlineRelay?: boolean;
   ignoreRuleCount?: number;
   stopped?: ShareStop;
+  /** Rules that kept files back here, and that the list of the others lacks
+   *  (or exceptions it adds): they hold until the user agrees. */
+  letOut?: string[];
   /** Files that are not in step, and why. */
   problems?: ShareProblem[];
 }
@@ -281,6 +284,7 @@ export interface SyncServiceActions {
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
   answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
+  agreeToList?(shareId: string, letOut: readonly string[]): Promise<void>;
 }
 
 let serviceActions: SyncServiceActions | null = null;
@@ -335,4 +339,11 @@ export async function answerSyncShareStop(
 ): Promise<void> {
   if (!serviceActions?.answerStop) throw new Error("Folder Sync service is unavailable.");
   await serviceActions.answerStop(shareId, question, answer);
+}
+
+/** Lets files go out that only the user's own list kept back, by the rules the
+ *  user was shown (`ShareStatusView.letOut`). */
+export async function agreeToSyncList(shareId: string, letOut: readonly string[]): Promise<void> {
+  if (!serviceActions?.agreeToList) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.agreeToList(shareId, letOut);
 }

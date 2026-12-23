@@ -18,7 +18,7 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 ## Features
 
 - **Read-only invites:** Click **Copy read-only** to share a folder that recipients can mirror without pushing edits back.
-- **`.syncignore`:** Place a `.syncignore` file in any synced folder root using `.gitignore`-style patterns (`*.tmp`, `build/`, `!important.tmp`) to exclude paths from syncing.
+- **`.syncignore`:** Place a `.syncignore` file in any synced folder root using `.gitignore`-style patterns (`*.tmp`, `build/`, `!important.tmp`) to exclude paths from syncing. The list is synced like any file. When another computer's list takes the place of yours and would let more out, what yours kept back stays on this computer until you choose **Sync It Too** in the Sync Status window.
 - **Your other devices:** Desktops signed into the same Yore/Nostr account discover each other automatically over a private key-derived room and can join each other's synced folders in one click.
 - **Verified computers:** Files and changes go only to a computer that has proven whose it is. One that has not is listed as **Unverified**, or as **Needs a newer Yore** when it runs an older Yore and has to update or reload.
 - **Synced badges & tray:** Idle synced files wear a quiet checkmark corner overlay in Filer; the Sync tray icon reports up-to-date status, live transfers, and conflicts.

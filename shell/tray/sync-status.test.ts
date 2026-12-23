@@ -331,6 +331,7 @@ describe("Sync Status window helpers and actions", () => {
       clearConflicts: () => {},
       openSettings: () => {},
       answerStop: (each, answer) => void answers.push(`${each.id}:${answer}`),
+      agreeToList: (each) => void answers.push(`${each.id}:${String(each.letOut)}`),
     };
     try {
       renderSyncStatusBody(body, { transfers: [], shares: [share], conflicts: [] }, actions);
@@ -348,6 +349,20 @@ describe("Sync Status window helpers and actions", () => {
           ),
         );
       expect(answers).toEqual(["s1:keep", "s1:delete"]);
+
+      // What only the user's own list keeps back waits for a word, too.
+      const { stopped: _, ...going } = share;
+      const held = { ...going, letOut: ["Private/"] };
+      expect(syncTrayState([], [held], 0)).toMatchObject({
+        label: "Sync — “Docs” asks",
+        attention: true,
+      });
+      renderSyncStatusBody(body, { transfers: [], shares: [held], conflicts: [] }, actions);
+      const button = nodes(body).find(
+        (n): n is Button => n instanceof Button && n.getText() === "Sync It Too",
+      );
+      pressButton(host, required(button, "Sync It Too"));
+      expect(answers.at(-1)).toBe("s1:Private/");
     } finally {
       win.dispose();
       host.environment.dispose();

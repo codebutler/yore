@@ -54,6 +54,7 @@ import {
   listedPaths,
   lookAt,
   lookAtRoot,
+  spelledHere,
   type Look,
   type ProblemReason,
   type StopReason,
@@ -80,8 +81,9 @@ import {
   sanitizeRelPath,
 } from "./paths.ts";
 import {
+  anyIgnores,
   compileSyncIgnore,
-  EMPTY_SYNC_IGNORE,
+  letOut,
   SYNC_IGNORE_FILE,
   type SyncIgnoreMatcher,
 } from "./ignore.ts";
@@ -103,6 +105,7 @@ const RELAY_PEER_PREFIX = "relay:";
 export const syncTimes = {
   deletionConfirmMs: DELETION_CONFIRM_MS,
   stoppedRetryMs: STOPPED_RETRY_MS,
+  stoppedRetryMaxMs: STOPPED_RETRY_MAX_MS,
   /** How long somebody may take over the next piece of a file. */
   answerMs: REQ_TIMEOUT_MS,
 };
@@ -180,16 +183,69 @@ function readOnlyUrlOf(share: ShareRecord): string {
   }
 }
 
-async function loadIgnoreForRoot(localRoot: string): Promise<SyncIgnoreMatcher> {
+/** The text of the folder's `.syncignore`. Until it is certain that the list
+ *  was deleted, the one that was last read is in force. */
+async function listHere(share: ShareRecord): Promise<string> {
+  const path = joinRoot(share.localRoot, SYNC_IGNORE_FILE);
+  const entry = await stat(path);
+  if (entry?.type === "file") return (await readBlob(path)).text();
+  return shared(share, SYNC_IGNORE_FILE) ? (share.ignoreList ?? "") : "";
+}
+
+/** Whether the disk takes names for one that differ in case only. Where no
+ *  list is there to ask it by, the lists that are held are read as if it did. */
+async function foldsCase(localRoot: string): Promise<boolean> {
+  const ids = [SYNC_IGNORE_FILE, SYNC_IGNORE_FILE.toUpperCase()].map(
+    async (name) => (await stat(joinRoot(localRoot, name)))?.id,
+  );
+  const [own, other] = await Promise.all(ids);
+  return own === undefined || own === other;
+}
+
+/** What is not synced here: by the folder's list, and by the user's own ones
+ *  that others' lists took the place of. */
+async function loadIgnore(share: ShareRecord): Promise<SyncIgnoreMatcher> {
+  let folds = true;
   try {
-    const ignorePath = joinRoot(localRoot, SYNC_IGNORE_FILE);
-    const st = await stat(ignorePath);
-    if (!st || st.type !== "file") return EMPTY_SYNC_IGNORE;
-    const blob = await readBlob(ignorePath);
-    return compileSyncIgnore(await blob.text());
-  } catch {
-    return EMPTY_SYNC_IGNORE;
+    share.ignoreList = await listHere(share);
+    folds = await foldsCase(share.localRoot);
+  } catch (error) {
+    console.warn("[folder-sync] cannot read the list of what is not synced:", error);
+    // Nobody knows what it keeps back.
+    if (share.ignoreList === undefined)
+      return { ruleCount: 0, isIgnored: (rel) => rel !== SYNC_IGNORE_FILE };
   }
+  const now = share.ignoreList ?? "";
+  const held = (share.heldLists ?? []).filter((each) => letOut(each, now).length);
+  if (held.length) share.heldLists = held;
+  else delete share.heldLists;
+  return anyIgnores([now, ...held].map((each) => compileSyncIgnore(each, folds)));
+}
+
+/** Keeps `list` in force beside `next`, which takes its place and was not
+ *  written here, as far as that ignores less. */
+function holdList(share: ShareRecord, list: string, next: string): void {
+  // From a folder that is only read nothing goes out.
+  if (roleOf(share) === "read-only" || !letOut(list, next).length) return;
+  share.heldLists = [...new Set([...(share.heldLists ?? []), list])];
+}
+
+/** The rules the user has not given up, and that the folder's list lacks. */
+function letOutOf(share: ShareRecord): string[] {
+  const rules = (share.heldLists ?? []).flatMap((held) => letOut(held, share.ignoreList ?? ""));
+  return [...new Set(rules)];
+}
+
+/** Reads the folder's list anew and takes what it no longer ignores. */
+async function takeList(session: Session): Promise<void> {
+  session.ignore = await loadIgnore(session.share);
+  later(session, () => takeLocalChanges(session, null));
+}
+
+/** Whether `rel` is in the share, and not as deleted. */
+function shared(share: ShareRecord, rel: string): boolean {
+  const noted = propertyAt(share.synced, rel);
+  return !!noted && !noted.deleted;
 }
 
 /** Runs `change` once the changes before it are done; not at all once the
@@ -269,6 +325,7 @@ function publishSyncedPaths(session: Session) {
 }
 
 function shareViewFor(share: ShareRecord, session?: Session) {
+  const rules = letOutOf(share);
   return {
     id: share.id,
     name: share.name,
@@ -293,6 +350,7 @@ function shareViewFor(share: ShareRecord, session?: Session) {
     offlineRelay: !!share.offlineRelay,
     ignoreRuleCount: session?.ignore.ruleCount ?? 0,
     ...stopView(share, session),
+    ...(rules.length ? { letOut: rules } : {}),
     problems: [...(session?.problems ?? [])].map(([path, why]) => ({ path, why })),
   };
 }
@@ -513,6 +571,27 @@ async function versionHere(
   return { look, ours: localVersion(rel, noted, look, me(), Date.now()) };
 }
 
+/** `versionHere` for a path others name. Where it is another spelling of a
+ *  file here that they were not told of, it is not theirs to change. */
+async function versionNamed(session: Session, rel: string): ReturnType<typeof versionHere> {
+  const { share, problems } = session;
+  const known = (path: string) => shared(share, path);
+  let here: string | null;
+  try {
+    here = await spelledHere(share.localRoot, rel, known);
+  } catch (error) {
+    console.warn("[folder-sync] cannot look at", rel, error);
+    problems.set(rel, "unreadable");
+    return null;
+  }
+  if (here !== null && !known(here)) {
+    problems.set(rel, "spelling");
+    return null;
+  }
+  if (problems.get(rel) === "spelling") problems.delete(rel);
+  return versionHere(session, rel);
+}
+
 function decide(
   session: Session,
   ours: SyncEntry | null,
@@ -640,7 +719,7 @@ async function applyRemoteEntry(
   remote: SyncEntry,
   peer: PeerInfo,
 ): Promise<SyncEntry[]> {
-  const here = await versionHere(session, remote.path);
+  const here = await versionNamed(session, remote.path);
   if (!here) return [];
   const op = decide(session, here.ours, remote, peer);
   if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
@@ -665,7 +744,7 @@ async function settle(
   blob: Blob | null,
 ): Promise<SyncEntry[]> {
   const { share } = session;
-  const here = await versionHere(session, remote.path);
+  const here = await versionNamed(session, remote.path);
   if (!here) return [];
   const { ours } = here;
   const op = decide(session, ours, remote, peer);
@@ -679,6 +758,13 @@ async function settle(
     if (op.op === "noop") {
       if (op.adopt) adopt(session, remote, ours);
       return [];
+    }
+    if (
+      remote.path === SYNC_IGNORE_FILE &&
+      (op.op === "download" || (op.op === "conflict" && op.remoteWins))
+    ) {
+      holdList(share, await listHere(share), blob ? await blob.text() : "");
+      await persist(share);
     }
     if (op.op === "download") {
       await put();
@@ -765,7 +851,7 @@ async function applyRemoteDeletions(
   const told: SyncEntry[] = [];
   const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
   for (const remote of deletions) {
-    const here = await versionHere(session, remote.path);
+    const here = await versionNamed(session, remote.path);
     if (!here?.ours) continue;
     const op = decide(session, here.ours, remote, peer);
     if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
@@ -816,12 +902,13 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   publishShares();
 }
 
+const plain = (path: string) => path.normalize("NFC").toLowerCase();
+
 /** Where a file that is deleted under `rel` goes on under a name that differs
  *  only in how it is written, on a disk that takes both for one: null when it
  *  does not. */
 async function writtenOtherwise(session: Session, rel: string): Promise<string | null> {
   const { share } = session;
-  const plain = (path: string) => path.normalize("NFC").toLowerCase();
   const other = Object.values(share.synced).find(
     (entry) => !entry.deleted && entry.path !== rel && plain(entry.path) === plain(rel),
   );
@@ -843,6 +930,10 @@ async function trashAll(
   const byLength = [...going.keys()].sort((a, b) => a.length - b.length);
   const trash = async (rel: string, inside: readonly string[]) => {
     try {
+      if (rel === SYNC_IGNORE_FILE) {
+        holdList(session.share, await listHere(session.share), "");
+        await persist(session.share);
+      }
       const other = await writtenOtherwise(session, rel);
       if (other) await vfsRename(joinRoot(root, rel), joinRoot(root, other)).catch(() => {});
       else await moveToTrash(joinRoot(root, rel));
@@ -866,6 +957,7 @@ async function trashAll(
   for (const rel of byLength.reverse()) {
     if (going.get(rel)?.ours.type === "file") await trash(rel, []);
   }
+  if (byLength.includes(SYNC_IGNORE_FILE)) await takeList(session);
 }
 
 /** The paths in the folder `rel`, at any depth; null when one cannot be listed. */
@@ -951,10 +1043,7 @@ async function finalizeDownload(
   if (stagePath) await cleanupStaging(stagePath);
   session.share.lastSyncAt = Date.now();
   await persist(session.share);
-  if (remote.path === SYNC_IGNORE_FILE) {
-    session.ignore = await loadIgnoreForRoot(session.share.localRoot);
-    later(session, () => takeLocalChanges(session, null));
-  }
+  if (remote.path === SYNC_IGNORE_FILE) await takeList(session);
   publishSyncedPaths(session);
   publishShares();
   return told;
@@ -1077,10 +1166,12 @@ async function findVersion(
   hash: string,
 ): Promise<{ abs: string; blob: Blob } | null> {
   const { share } = session;
-  const copies = Object.values(share.synced).filter(
-    (entry) => entry.type === "file" && !entry.deleted && entry.hash === hash,
-  );
-  for (const rel of new Set([path, ...copies.map((entry) => entry.path)])) {
+  // `path` is what they say: only what they were told of is looked at.
+  const told = Object.values(share.synced)
+    .filter((entry) => entry.type === "file" && !entry.deleted)
+    .filter((entry) => entry.path === path || entry.hash === hash)
+    .sort((a, b) => Number(b.path === path) - Number(a.path === path));
+  for (const { path: rel } of told) {
     if (session.ignore.isIgnored(rel, false)) continue;
     const abs = joinRoot(share.localRoot, rel);
     const blob = await readBlob(abs).catch(() => null);
@@ -1229,6 +1320,8 @@ async function pushEntriesToOfflineRelay(
         const abs = joinRoot(share.localRoot, entry.path);
         const blob = await readBlob(abs);
         if (blob.size > MAX_FILE_BYTES) continue;
+        // Another file by now: it goes out once it was looked at.
+        if (!(await verifyBlobHash(blob, entry.hash))) continue;
         const plain = new Uint8Array(await blob.arrayBuffer());
         const cipher = await encryptShareBlob(share.secret, share.roomId, entry.hash, plain);
         const ref = await adapter.uploadBlob(cipher, {
@@ -1506,7 +1599,9 @@ async function confirmDeletions(session: Session): Promise<void> {
     await stopShare(share, missing.stop, missing);
     return;
   }
-  await announce(session, noteDeletions(share, gone));
+  const told = noteDeletions(share, gone);
+  if (gone.includes(SYNC_IGNORE_FILE)) await takeList(session);
+  await announce(session, told);
   if (back.length) await takeLocalChanges(session, back);
 }
 
@@ -1533,7 +1628,7 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
     ?.map((abs) => (abs.startsWith("/") ? relFromRoot(share.localRoot, abs) : abs))
     .filter((rel): rel is string => !!rel && !isOwnName(rel));
   const ignoreChanged = !!rels?.includes(SYNC_IGNORE_FILE);
-  if (ignoreChanged) session.ignore = await loadIgnoreForRoot(share.localRoot);
+  if (ignoreChanged) session.ignore = await loadIgnore(share);
 
   // Read-only shares never publish local changes to peers.
   if (roleOf(share) !== "read-only") {
@@ -1558,6 +1653,11 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
       }
       delete share.missing?.[rel];
       if (!here.ours || here.ours === noted) continue;
+      if (!noted && (await spelledHere(share.localRoot, rel, (at) => shared(share, at)))) {
+        // A look at everything finds it by the name it has.
+        all = true;
+        continue;
+      }
       if (here.ours.type === "folder") all = true;
       told.push(noteOwn(session, here.ours));
     }
@@ -1571,7 +1671,15 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
         for (const [path, why] of scan.problems) session.problems.set(path, why);
       }
     }
+    // The file whose name stood in the way may be gone, or in the share now.
+    const spelled = [...session.problems.entries()].flatMap(([path, why]) =>
+      why === "spelling" && rels?.some((rel) => (plain(path) + "/").startsWith(plain(rel) + "/"))
+        ? [path]
+        : [],
+    );
+    for (const path of spelled) session.problems.delete(path);
     await announce(session, told);
+    if (spelled.length) askManifests(session);
     confirmLater(session);
   }
   await persist(share);
@@ -1690,7 +1798,7 @@ async function stopShare(
   await closeSession(share.id);
   clearStop(share.id);
   console.warn("[folder-sync] stopped:", why, share.localRoot, files, "of", known);
-  const wait = Math.min(syncTimes.stoppedRetryMs * 2 ** tries, STOPPED_RETRY_MAX_MS);
+  const wait = Math.min(syncTimes.stoppedRetryMs * 2 ** tries, syncTimes.stoppedRetryMaxMs);
   const retry = timer(() => {
     void startSession(share).catch((error: unknown) => {
       console.warn("[folder-sync] start session failed", share.id, error);
@@ -1763,6 +1871,22 @@ async function answerHeld(
   await announce(session, told);
 }
 
+/** Gives up the user's own lists that others took the place of. `rules` are
+ *  what the user was shown: a list that came since is another question. */
+export async function agreeToList(shareId: string, rules: readonly string[]): Promise<void> {
+  const session = sessions.get(shareId);
+  if (!session) return;
+  await inTurn(session, async () => {
+    const { share } = session;
+    if (JSON.stringify(letOutOf(share)) !== JSON.stringify(rules)) return;
+    delete share.heldLists;
+    await persist(share);
+    await takeList(session);
+    // What others have there was refused so far.
+    askManifests(session);
+  });
+}
+
 /** What the user said, and to what. */
 type Answered = StoppedShare & { answer: StopAnswer };
 
@@ -1797,12 +1921,18 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     // Storage may be unavailable in tests or private browsing.
   }
   await loadOrCreate();
-  const ignore = await loadIgnoreForRoot(share.localRoot);
   const localRole = roleOf(share);
 
   const root = await lookAtRoot(share.localRoot);
   if ("stopped" in root) return stopShare(share, root.stopped);
   const sameRoot = share.rootId === undefined || share.rootId === root.id;
+  const lastList = share.ignoreList ?? "";
+  let ignore = await loadIgnore(share);
+  if (!sameRoot) {
+    // The list of another folder is no change the user made to this one's.
+    holdList(share, lastList, share.ignoreList ?? "");
+    ignore = await loadIgnore(share);
+  }
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
   let notSeen: string[] | undefined;
@@ -1844,6 +1974,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
       if ((await at(rel)) === "gone") gone.push(rel);
     changed.push(...noteDeletions(share, gone));
   } else if (answer === "keep") {
+    if (paths.includes(SYNC_IGNORE_FILE)) holdList(share, share.ignoreList ?? "", "");
     forget(share, paths);
   } else if (paths.length && !sameRoot) {
     share.synced = synced;
@@ -2057,6 +2188,8 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
   sessionRef.s = session;
   clearStop(share.id);
   sessions.set(share.id, session);
+  if (changed.some(({ path, deleted }) => deleted && path === SYNC_IGNORE_FILE))
+    await takeList(session);
   confirmLater(session);
   publishSyncedPaths(session);
   publishShares();
@@ -2153,7 +2286,7 @@ export async function reloadShare(shareId: string): Promise<void> {
 export async function reloadShareIgnore(shareId: string): Promise<number> {
   const s = sessions.get(shareId);
   if (!s) return 0;
-  s.ignore = await loadIgnoreForRoot(s.share.localRoot);
+  s.ignore = await loadIgnore(s.share);
   publishSyncedPaths(s);
   publishShares();
   if (roleOf(s.share) === "read-write" && !s.share.paused) {

@@ -9,7 +9,7 @@ import {
   setShareOfflineRelay,
   setSharePaused,
 } from "./shares.ts";
-import { answerStop, startAllSessions, stopAllSessions } from "./engine.ts";
+import { agreeToList, answerStop, startAllSessions, stopAllSessions } from "./engine.ts";
 import { startDeviceRoster, stopDeviceRoster } from "./device-roster.ts";
 import * as status from "./status.ts";
 
@@ -37,6 +37,7 @@ export async function start(): Promise<void> {
     setSharePaused,
     setShareOfflineRelay,
     answerStop,
+    agreeToList,
     async joinFromDevice(deviceId, roomId, localRoot) {
       await joinShareFromDevice(deviceId, roomId, localRoot ? { localRoot } : {});
     },

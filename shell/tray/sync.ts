@@ -39,6 +39,8 @@ export function syncTrayState(
       attention: true,
     };
   }
+  const held = shares.find((s) => !s.paused && s.letOut);
+  if (held) return { label: `Sync — “${held.name}” asks`, icon: "px-sync", attention: true };
   const active = transfers.filter((t) => t.status === "active");
   if (active.length) {
     return {

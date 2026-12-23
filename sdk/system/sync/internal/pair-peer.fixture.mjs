@@ -131,6 +131,8 @@ const engine = await import("./engine.ts");
 Object.assign(engine.syncTimes, {
   deletionConfirmMs: 250,
   stoppedRetryMs: 300,
+  // Always as soon: how long a test takes does not lengthen the next wait.
+  stoppedRetryMaxMs: 300,
   answerMs: 900,
 });
 const store = await import("./store.ts");
@@ -152,6 +154,7 @@ const root = join(home, "Family");
  *   what?: string;
  *   answer: StopAnswer;
  *   question: number;
+ *   rules: string[];
  *   clock: VectorClock;
  * }} Args */
 
@@ -208,6 +211,7 @@ const commands = {
     else refused.delete(end);
   },
   answer: ({ answer, question }) => engine.answerStop(SHARE, question, answer),
+  agree: ({ rules }) => engine.agreeToList(SHARE, rules),
   know({ clock }) {
     const share = engine.getSessions()[0]?.share;
     if (share) share.vectorClock = { ...share.vectorClock, ...clock };

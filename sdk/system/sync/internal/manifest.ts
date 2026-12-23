@@ -6,13 +6,8 @@ import { folderPolicyForPath } from "../../files/policy.ts";
 import { sha256Blob } from "./hash.ts";
 import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { libraryRoot } from "./folders.ts";
-import { isOwnName, joinRoot, relFromRoot, sanitizeRelPath } from "./paths.ts";
-import {
-  compileSyncIgnore,
-  EMPTY_SYNC_IGNORE,
-  SYNC_IGNORE_FILE,
-  type SyncIgnoreMatcher,
-} from "./ignore.ts";
+import { isOwnName, relFromRoot, sanitizeRelPath } from "./paths.ts";
+import { EMPTY_SYNC_IGNORE, type SyncIgnoreMatcher } from "./ignore.ts";
 
 export interface LocalTreeScan {
   entries: Map<string, SyncEntry>;
@@ -21,19 +16,6 @@ export interface LocalTreeScan {
   /** Files over `MAX_FILE_BYTES`. */
   large: Set<string>;
   rootAvailable: boolean;
-}
-
-/** Load and compile `${localRoot}/.syncignore`, or an empty matcher when absent. */
-export async function loadSyncIgnore(localRoot: string): Promise<SyncIgnoreMatcher> {
-  try {
-    const ignorePath = joinRoot(localRoot, SYNC_IGNORE_FILE);
-    const st = await stat(ignorePath);
-    if (!st || st.type !== "file") return EMPTY_SYNC_IGNORE;
-    const blob = await readBlob(ignorePath);
-    return compileSyncIgnore(await blob.text());
-  } catch {
-    return EMPTY_SYNC_IGNORE;
-  }
 }
 
 export async function walkLocalTree(

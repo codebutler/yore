@@ -22,8 +22,9 @@ test("the tree is rebuilt only when its revision changes, so idle does no work",
         published.push(json);
       },
       accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
     },
-    100,
+    { quietMs: 100 },
   );
   tree.update(0);
   expect(builds).toBe(1);
@@ -61,9 +62,12 @@ test("a tree that changes every frame is built once a second, then when it stops
       frame: () => null,
       action: () => {},
     },
-    { accessibilityTree: () => {}, accessibilityTreeFrames: () => {} },
-    100,
-    1000,
+    {
+      accessibilityTree: () => {},
+      accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
+    },
+    { quietMs: 100, longestWaitMs: 1000 },
   );
   tree.update(0);
   expect(builds).toBe(1);
@@ -106,6 +110,7 @@ test("each node carries its frame, so the native side answers without JavaScript
         published.push(json);
       },
       accessibilityTreeFrames: () => {},
+      accessibilityWanted: () => 1,
     },
   );
   tree.update(0);

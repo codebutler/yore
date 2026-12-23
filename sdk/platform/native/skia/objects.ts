@@ -651,6 +651,9 @@ export interface NativeSkiaWindow {
   /** Publishes the desktop's accessibility tree (accessibility-tree.h), as
    *  the JSON the native bridge validates; "" clears it. */
   accessibilityTree(json: string): void;
+  /** Whether anything reads that tree: 0 while nothing does, else a number
+   *  that is another one each time a reader begins (it has seen none of it). */
+  accessibilityWanted(): number;
   /** Answers the bridge's frame requests: where `widget` of `root` is, in
    *  the window's top-left coordinates, or null; null stops answering. */
   accessibilityTreeFrames(
@@ -2555,6 +2558,10 @@ export function createNativeSkiaFromBindings(
         const bytes = encoder.encode(json);
         status(s.ys_host_accessibility_tree(h, bytes, bytes));
         checkGeometryFailure();
+      },
+      accessibilityWanted() {
+        assertWindow();
+        return status(s.ys_host_accessibility_wanted(h));
       },
       accessibilityTreeFrames(frame) {
         assertWindow();

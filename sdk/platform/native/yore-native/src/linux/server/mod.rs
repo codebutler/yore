@@ -373,6 +373,15 @@ pub fn descriptor() -> Option<RawFd> {
     SERVER.with_borrow(|server| server.as_ref().map(|server| server.events.as_raw_fd()))
 }
 
+/// Whether a program has the keyboard, and not the desktop itself.
+pub fn has_keyboard() -> bool {
+    SERVER.with_borrow(|server| {
+        server
+            .as_ref()
+            .is_some_and(|server| server.state.keyboard.current_focus().is_some())
+    })
+}
+
 fn output_mode(width: i32, height: i32, scale: f64) -> (Mode, Scale) {
     let pixels = |size: i32| (f64::from(size) * scale).round() as i32;
     let mode = Mode {

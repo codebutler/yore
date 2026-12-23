@@ -12,6 +12,7 @@ import {
   Button,
   computed,
   dangerColor as danger,
+  effect,
   foregroundColor as fg,
   Icon,
   px,
@@ -155,6 +156,9 @@ export function openLogOnScreen(
     /** What can be done with the computer: at the left. */
     readonly actions: readonly Widget[];
     readonly ok: Widget;
+    /** Where the keyboard is, of a dialog that reads the keys itself: a screen
+     *  reader is told of it. */
+    readonly active?: ReadSignal<Widget | null>;
   },
 ): LogOnScreen {
   const time = signal(new Date(now()));
@@ -182,6 +186,13 @@ export function openLogOnScreen(
     .look({ title: options.title, border: "dialog", close: false })
     .role("dialog")
     .ariaLabel(options.title);
+  const { active } = options;
+  if (active)
+    dialog.own(
+      effect(() => {
+        widgetKernel(dialog).semantics({ activeDescendant: active.get()?.id });
+      }),
+    );
   const place = new Box().absolute().flexCol().items("center").justify("center").child(dialog);
   const follow = () => {
     const [main] = screens();

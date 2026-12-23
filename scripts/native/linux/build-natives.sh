@@ -11,8 +11,8 @@
 #                           it, with yrtc_shown_certificate)
 #   build-natives.sh cast   libyore-cast.so: the PipeWire stream a shared
 #                           screen or window is (pipewire/cast.c)
-#   build-natives.sh media  libyore-media.so and yore-media: sound files and
-#                           films, decoded by the system's FFmpeg (ffmpeg/)
+#   build-natives.sh media  yore-media: sound files and films, decoded by the
+#                           system's FFmpeg (ffmpeg/)
 #   build-natives.sh web    libyore-web.so: web pages, by the system's WPE
 #                           WebKit (webkit/web.c), and the module its processes
 #                           load (webkit/process.c), in web/
@@ -132,12 +132,6 @@ cast() {
 }
 
 media() {
-  # shellcheck disable=SC2046 # pkg-config's words are arguments
-  cc -std=gnu17 -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared \
-    -Wl,--no-undefined -Wl,-soname,libyore-media.so -o "$native/lib/libyore-media.so.tmp" \
-    "$here"/sdk/platform/native/linux/ffmpeg/{media,film,input}.c \
-    $(pkg-config --cflags --libs libavformat libavcodec libavutil libswresample libswscale) -lpthread -lm
-  mv "$native/lib/libyore-media.so.tmp" "$native/lib/libyore-media.so"
   # shellcheck disable=SC2046 # pkg-config's words are arguments
   cc -std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIE -pie -fstack-protector-strong \
     -Wl,-z,relro,-z,now -Wl,--no-undefined -o "$native/lib/yore-media.tmp" \

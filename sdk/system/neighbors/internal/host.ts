@@ -24,9 +24,12 @@ import {
   KIND_LIST,
   KIND_STAT,
   KIND_READ,
+  KIND_BYTES,
   KIND_WRITE,
+  KIND_THUMBNAIL,
   KIND_UNWATCH,
   MAX_BYTES,
+  MAX_PART_BYTES,
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
@@ -39,7 +42,14 @@ import {
   sharedPathsProp,
 } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { bytesToBase64 } from "../../../std/internal/base64.ts";
+import { mimeForName } from "../../files/internal/mime.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
+import { findByPubkey, load as loadContacts } from "../../contacts.ts";
+import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
+import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
+import { RequestLines } from "./request-lines.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
 function home(): string {
@@ -68,10 +78,11 @@ interface FileEntry {
   type: string;
   path: string;
   modifiedAt: number;
+  size?: number;
   icon?: string;
   creator?: string;
+  mime?: unknown;
   body?: unknown;
-  file?: unknown;
   target?: unknown;
 }
 
@@ -80,11 +91,14 @@ interface SanitizedEntry {
   type: string;
   path: string;
   modifiedAt: number;
+  size?: number;
   icon?: string;
   creator?: string;
 }
 
 let started = false;
+const thumbnails = new ThumbnailHost();
+const reads = new RequestLines();
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
@@ -104,9 +118,13 @@ export function start() {
   unsubVfs = vfsWatch(home(), handleLocalChange);
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
+    thumbnails.forget(peerId);
+    reads.forget(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
-    if (!enabled) clearPushState();
+    if (enabled) return;
+    clearPushState();
+    reads.clear();
   });
   unsubShared = sharedPathsProp.on(() => {
     watches.clear();
@@ -122,6 +140,8 @@ export function stop() {
   unsubShared?.();
   unsubVfs = unsubLeave = unsubEnabled = unsubShared = null;
   clearPushState();
+  thumbnails.clear();
+  reads.clear();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -169,6 +189,30 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
+    // Coming back by another connection, it is still them.
+    const who = getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId);
+    if (payload.kind === KIND_THUMBNAIL) {
+      thumbnails.ask({
+        peer: peerKey(peerId),
+        who,
+        known: isKnown(who),
+        payload: payload.payload,
+        file: () => readableFile(remotePath),
+        respond,
+      });
+      return;
+    }
+
+    if (payload.kind === KIND_READ || payload.kind === KIND_BYTES) {
+      const work = () =>
+        payload.kind === KIND_READ ? doRead(remotePath) : doBytes(remotePath, payload.payload);
+      const answer = await reads.take(who, peerKey(peerId), () => whileShared(remotePath, work));
+      if (answer === "busy") respond({ ok: false, error: "EBUSY" });
+      else if (answer === "ended") respond({ ok: false, error: "EOFFLINE" });
+      else if (answer !== "left") respond(answer);
+      return;
+    }
+
     const shared = await getSharedPaths();
 
     switch (payload.kind) {
@@ -182,10 +226,6 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
       case KIND_STAT: {
         respond(await doStat(remotePath, shared));
-        return;
-      }
-      case KIND_READ: {
-        respond(await doRead(remotePath, shared));
         return;
       }
       case KIND_WRITE: {
@@ -207,6 +247,41 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
   }
+}
+
+/** Whether this user keeps a card on them (or they are this computer). */
+function isKnown(who: string): boolean {
+  // Read once; until it is here, nobody is.
+  loadContacts().catch((error: unknown) => {
+    console.warn("[net-fs/host] no address book:", error);
+  });
+  return who === peerKey(SELF) || findByPubkey(who) !== null;
+}
+
+/** The file at `remotePath`, if a neighbor may read it now: what is shared
+ *  can change while a request waits for its turn. */
+async function readableFile(
+  remotePath: string,
+): Promise<{ ok: true; file: HostFile } | { ok: false; error: string }> {
+  if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+  const seen = await doStat(remotePath, await getSharedPaths());
+  if (!seen.ok) return seen;
+  const file = (await vfsStat(home() + remotePath)) as HostFile | null;
+  return file ? { ok: true, file } : { ok: false, error: "ENOENT" };
+}
+
+/** What `work` comes to, if a neighbor may read what is at `remotePath` both
+ *  when it begins and when it is done: a request may have waited for its
+ *  turn, and a file takes a while to read. */
+async function whileShared(remotePath: string, work: () => Promise<HostResp>): Promise<HostResp> {
+  const refused = async (): Promise<HostResp | null> => {
+    if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+    return isVisible(remotePath, await getSharedPaths()) ? null : { ok: false, error: "ENOENT" };
+  };
+  const before = await refused();
+  if (before) return before;
+  const answer = await work();
+  return (await refused()) ?? answer;
 }
 
 function peerKey(peerId: string | typeof SELF) {
@@ -263,10 +338,7 @@ function toLocal(remotePath: string) {
 
 // At-or-under one of the shared roots.
 function isVisible(remotePath: string, shared: SharedPaths) {
-  for (const sp of shared) {
-    if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
-  }
-  return false;
+  return isInside(remotePath, shared);
 }
 
 // Inside a shared root (strictly deeper than the shared folder itself).
@@ -289,6 +361,7 @@ function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
   };
   if (e.icon) out.icon = e.icon;
   if (e.creator) out.creator = e.creator;
+  if (typeof e.size === "number") out.size = e.size;
   return out;
 }
 
@@ -331,8 +404,15 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
   return { ok: true, data: sanitizeEntry(s, home().length) };
 }
 
-async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
+/** What an alias or a shortcut points at, as a neighbor may know it: a web
+ *  address, or a place in the shared folders. */
+async function targetThere({ type, target }: FileEntry): Promise<string | null> {
+  const inHome = typeof target === "string" && target.startsWith(home() + "/");
+  if (!inHome) return webAddress(type, target);
+  return sharedTarget({ type, target: target.slice(home().length) }, await getSharedPaths());
+}
+
+async function doRead(remotePath: string): Promise<HostResp> {
   let s: FileEntry | null;
   try {
     s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
@@ -343,20 +423,94 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   // Cap body size. Doc bodies are utf-8 strings; image bodies are
   // data:image/png;base64,… strings. Either way, .length is an OK
   // approximation for the wire-size guard.
-  const body = s.body;
+  let body = s.body;
+  let words = typeof body === "string" && s.type !== "image";
+  // A file kept as bytes, or one that came with Yore: words go as they are,
+  // the rest as a data URL.
+  if (body == null && s.type !== "folder" && !s.target) {
+    const stored = await readPart(s.path, 0, MAX_BYTES, (size) => (size * 4) / 3 <= MAX_BYTES);
+    if (!stored.bytes) return { ok: false, error: "ETOOBIG" };
+    const mime = (typeof s.mime === "string" && s.mime) || stored.type || mimeForName(s.name);
+    const text = wordsIn(stored.bytes, s.type, mime);
+    if (text !== null) {
+      body = text;
+      words = true;
+    } else body = `data:${mime};base64,${bytesToBase64(stored.bytes)}`;
+  }
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
+  const target = await targetThere(s);
   return {
     ok: true,
     data: {
       ...sanitizeEntry(s, home().length),
       body: body ?? null,
-      // Pass through fields apps rely on (Amp reads `file` URL paths).
-      ...(s.file ? { file: s.file } : {}),
-      ...(s.target ? { target: s.target } : {}),
+      // Or words that look like a data URL would be taken for one.
+      ...(words ? { text: true } : {}),
+      ...(target === null ? {} : { target }),
     },
   };
+}
+
+// Part of a file, for a peer that needs no more of it (the start, which tells
+// its type) or reads it as one.
+async function doBytes(remotePath: string, asked: unknown): Promise<HostResp> {
+  const { at, count } = (asked && typeof asked === "object" ? asked : {}) as {
+    at?: unknown;
+    count?: unknown;
+  };
+  if (
+    typeof at !== "number" ||
+    !Number.isSafeInteger(at) ||
+    at < 0 ||
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > MAX_PART_BYTES
+  )
+    return { ok: false, error: "EINVAL" };
+  const entry = (await vfsStat(toLocal(remotePath)).catch(() => null)) as FileEntry | null;
+  if (!entry) return { ok: false, error: "ENOENT" };
+  if (entry.type === "folder") return { ok: false, error: "EISDIR" };
+  const { bytes, size } = await readPart(entry.path, at, count);
+  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size } };
+}
+
+/** Up to `count` bytes of a file from `at`, and what it says of itself: it is
+ *  not read whole for them. No bytes when `fits` refuses its size. */
+async function readPart(
+  path: string,
+  at: number,
+  count: number,
+  fits: (size: number) => boolean = () => true,
+): Promise<{ bytes: Uint8Array | null; size: number; type: string }> {
+  const source = await openReadSource(path);
+  const { size } = source;
+  if (source instanceof Blob) {
+    const part = source.slice(at, at + count);
+    const bytes = fits(size) ? new Uint8Array(await part.arrayBuffer()) : null;
+    return { bytes, size, type: source.type };
+  }
+  try {
+    if (!fits(size)) return { bytes: null, size, type: "" };
+    // A reader may give less than it is asked for.
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    for (const most = Math.min(count, size - at); got < most; ) {
+      const part = await source.read(at + got, most - got);
+      if (!part.length) break;
+      parts.push(part);
+      got += part.length;
+    }
+    return {
+      bytes: new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()),
+      size,
+      type: "",
+    };
+  } finally {
+    await source.close();
+  }
 }
 
 async function doWrite(

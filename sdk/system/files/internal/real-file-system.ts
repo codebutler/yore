@@ -1099,6 +1099,18 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return new Blob([bytes.slice()], { type: mimeForName(basename(path)) });
   }
 
+  /** A reader of parts of the file, which holds none of it. */
+  async function openReadSource(path: string) {
+    path = normalize(path);
+    const info = await ops.stat(path);
+    if (!info) throw notFound(path);
+    return {
+      size: info.size,
+      read: (offset: number, length: number) => ops.readAt(path, offset, length),
+      close: () => Promise.resolve(),
+    };
+  }
+
   async function readText(path: string): Promise<string> {
     return (await readBlob(path)).text();
   }
@@ -1475,7 +1487,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    openReadSource: readBlob,
+    openReadSource,
     async readURL(path: string) {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);

@@ -71,6 +71,9 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
+  /** Up to `length` bytes from `offset`, without reading the rest: fewer at
+   *  the file's end. */
+  readAt(path: string, offset: number, length: number): Promise<Uint8Array>;
   /** Replaces the file atomically: a temporary file in the same folder,
    *  renamed over it, with the original's permissions (and owner, where
    *  allowed). The file is usually a new inode afterwards. A symlink is

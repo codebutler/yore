@@ -10,6 +10,8 @@ const PLAYLIST =
 test("a movie is known by its first bytes", () => {
   expect(movieContainer(bytes("\0\0\0\x20ftypisom\0\0"))).toBe("video/mp4");
   expect(movieContainer(bytes("\0\0\0\x14ftypqt  \0\0"))).toBe("video/mp4");
+  for (const box of ["moov", "mdat", "wide", "free", "skip"])
+    expect(movieContainer(bytes(`\0\0\0\x08${box}\0\0\0\0`))).toBe("video/mp4");
   expect(movieContainer(bytes("\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81"))).toBe(
     "video/webm",
   );

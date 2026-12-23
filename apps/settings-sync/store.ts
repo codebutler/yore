@@ -51,6 +51,22 @@ export async function syncDeviceFolder(
   return joinFromDevice(deviceId, roomId, localRoot ? { localRoot } : {});
 }
 
+/** Why a folder could not be shared or joined: the failures the user can do
+ *  something about, by code. */
+const REASONS: Readonly<Record<string, string>> = {
+  EEXIST: "The folder on this computer is in another synced folder, or holds one.",
+  EACCES: "The folder on this computer cannot be used for syncing.",
+  EROFS: "The folder on this computer cannot be written to.",
+  ENOSPC: "There is not enough space on this computer.",
+};
+
+/** `what` went wrong, followed by why when that is known. */
+export function failureText(what: string, error: unknown): string {
+  const code = error instanceof Error && "code" in error ? String(error.code) : "";
+  const reason = Object.hasOwn(REASONS, code) ? REASONS[code] : undefined;
+  return reason ? `${what} ${reason}` : what;
+}
+
 export async function removeShare(id: string): Promise<void> {
   return leaveShare(id);
 }

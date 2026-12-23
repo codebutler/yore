@@ -1619,7 +1619,12 @@ function handleMessage(message: MainMessage): void {
       const waiting = pending.get(message.to);
       if (!waiting) return;
       pending.delete(message.to);
-      if (message.error !== undefined) waiting.reject(new Error(message.error));
+      if (message.error !== undefined)
+        waiting.reject(
+          message.errorCode === undefined
+            ? new Error(message.error)
+            : new YoreError(message.error, message.errorCode),
+        );
       else waiting.resolve(message.result);
       return;
     }

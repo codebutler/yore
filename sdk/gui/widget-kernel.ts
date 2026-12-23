@@ -7230,9 +7230,27 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "web-view",
 ]);
 
-/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
- *  semantics, or as a capability with a private focusable peer. The caller
- *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+/** The first Tab stop in a subtree that can take the focus: nothing hidden,
+ *  inert or disabled. Its window's own state is not asked. */
+export function firstTabStop(node: WidgetNode): WidgetNode | null {
+  const { control, layout, paint, semantics } = widgetKernel(node).state;
+  if (
+    control.enabled === false ||
+    layout.hidden === true ||
+    paint.visibility === "hidden" ||
+    semantics.disabled === true ||
+    semantics.hidden === true ||
+    semantics.inert === true
+  )
+    return null;
+  if (sequentialTabStop(node)) return node;
+  for (const child of node.childNodes) {
+    const found = firstTabStop(child);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Whether Tab stops on the widget by its own declaration — a natural stop
  *  or a declared one, not removed (`tabIndex < 0`, `focusable: false`) —
  *  whatever its window's state. */
@@ -7241,6 +7259,9 @@ function sequentialTabStop(node: WidgetNode): boolean {
   return (semantics.tabIndex ?? 0) >= 0 && semantics.focusable !== false && declaresTabStop(node);
 }
 
+/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
+ *  semantics, or as a capability with a private focusable peer. The caller
+ *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
 function declaresTabStop(node: WidgetNode): boolean {
   const { semantics, control } = widgetKernel(node).state;
   return (

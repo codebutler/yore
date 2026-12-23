@@ -16,6 +16,8 @@ export interface DriveRecord {
   linkTarget?: unknown;
 }
 
+type MoveOver = { readonly overwrite: boolean };
+
 /** The file operations an emulator's drives are made of. */
 export interface DriveFiles {
   stat(path: string): Promise<DriveRecord | null>;
@@ -24,7 +26,8 @@ export interface DriveFiles {
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
   remove(path: string): Promise<void>;
-  move(from: string, to: string): Promise<unknown>;
+  /** Never onto a file that is there, unless `overwrite` says so. */
+  move(from: string, to: string, opts?: MoveOver): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
   readFork?(path: string, name: string): Promise<Blob | null>;
   /** Where the path leads, on a disk with links. Default: the bound one's. */
@@ -207,9 +210,9 @@ export class TakenFolder {
         if (await disk.stat(path)) await removeOne(disk, path);
         drop(path);
       },
-      move: async (from: string, to: string) => {
+      move: async (from: string, to: string, opts?: MoveOver) => {
         const moving = inside(to) ? await all(from) : [];
-        const done = await disk.move(from, to);
+        const done = await disk.move(from, to, opts);
         drop(from);
         drop(to);
         for (const [it, { record, bytes }] of moving)

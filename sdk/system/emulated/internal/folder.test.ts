@@ -37,7 +37,8 @@ const files = {
     for (const it of disk.keys()) if (it === path || it.startsWith(`${path}/`)) disk.delete(it);
     return Promise.resolve();
   },
-  move: async (from, to) => {
+  move: async (from, to, opts) => {
+    if (disk.has(to) && !opts?.overwrite) throw new Error(`EEXIST: ${to}`);
     for (const [it, { record, text }] of Array.from(disk))
       if (it === from || it.startsWith(`${from}/`)) {
         disk.delete(it);
@@ -149,6 +150,19 @@ test("what it moves in and out goes along", async () => {
   expect(await drive.stat("/Home/letter")).toBeNull();
   expect(await names(drive, "/Home/Game")).toEqual(["game", "letter"]);
   expect(await read(drive, "/Home/Levels/one")).toBe("1");
+});
+
+test("a program puts a finished file in the place of the old one, as the disk lets it", async () => {
+  const drive = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  await write(drive, "/Home/Game/new", "new code");
+  const [refused] = await Promise.allSettled([drive.move("/Home/Game/new", "/Home/Game/game")]);
+  expect(refused.status).toBe("rejected");
+  expect(await read(drive, "/Home/Game/game")).toBe("code");
+  await drive.move("/Home/Game/new", "/Home/Game/game", { overwrite: true });
+  for (const it of [drive, files]) {
+    expect(await read(it, "/Home/Game/game")).toBe("new code");
+    expect(await names(it, "/Home/Game")).toEqual(["Levels", "game"]);
+  }
 });
 
 test("a folder that somebody else put something in stays", async () => {

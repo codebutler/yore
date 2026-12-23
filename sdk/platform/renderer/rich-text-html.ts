@@ -7,6 +7,14 @@ import {
 } from "../../../vendor/html-parser/html-parser.mjs";
 import type { RichTextHtmlPolicy as RichHtmlPolicy } from "./rich-text-contract.ts";
 import type { RichTextTreeNode as RichHtmlNode } from "./rich-text-contract.ts";
+import type { RichTextVocabulary } from "./rich-page-vocabulary.ts";
+import { isRichEmbed } from "./rich-text-embeds.ts";
+import {
+  admittedArtAttribute,
+  admittedArtElement,
+  admittedAttribute,
+  admittedElement,
+} from "./rich-text-admission.ts";
 
 interface ParsedAttribute {
   name: string;
@@ -29,6 +37,7 @@ export type { RichTextHtmlPolicy as RichHtmlPolicy } from "./rich-text-contract.
 export type { RichTextTreeNode as RichHtmlNode } from "./rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
+const svgNamespace = "http://www.w3.org/2000/svg";
 const attributeName = (attribute: ParsedAttribute) =>
   attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
 
@@ -54,6 +63,78 @@ export function parseRichHtml(
     root = { nodeName: "#document-fragment", childNodes: body.childNodes ?? [] };
   }
   return admitParsedTree(root, policy);
+}
+
+/** The words inside a node, comments and code aside. */
+function wordsOf(node: ParsedNode): ParsedNode[] {
+  if (node.nodeName === "#text") return [node];
+  if (/^(script|style|title|desc|metadata)$/iu.test(node.tagName ?? "")) return [];
+  return (node.childNodes ?? []).flatMap(wordsOf);
+}
+
+/** Keep of a tree what a document may be made of (`rich-text-admission.ts`),
+ *  in place. A tree that holds nothing else is left as it is. */
+function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void {
+  const attributes = (node: ParsedNode, admit: (name: string, value: string) => string | null) => {
+    node.attrs = (node.attrs ?? []).flatMap((attribute) => {
+      const value = admit(attributeName(attribute), attribute.value);
+      if (value === null) return [];
+      if (value !== attribute.value) attribute.value = value;
+      return [attribute];
+    });
+  };
+  const art = (node: ParsedNode): void => {
+    attributes(node, (name, value) => admittedArtAttribute(name, value, vocabulary));
+    node.childNodes = (node.childNodes ?? []).filter((child) => {
+      if (!child.tagName) return true;
+      if (child.namespaceURI !== svgNamespace || !admittedArtElement(child.tagName)) return false;
+      art(child);
+      return true;
+    });
+  };
+  const visit = (parent: ParsedNode): void => {
+    const nodes = parent.childNodes ?? [];
+    const kept = nodes.flatMap((node): ParsedNode[] => {
+      if (!node.tagName) return [node];
+      if (node.namespaceURI !== htmlNamespace) {
+        const classes = (node.attrs ?? []).find((one) => attributeName(one) === "class")?.value;
+        if (
+          node.namespaceURI === svgNamespace &&
+          isRichEmbed({ tagName: node.tagName, attributes: { class: classes ?? "" } })
+        ) {
+          art(node);
+          return [node];
+        }
+        return wordsOf(node);
+      }
+      const tag = node.tagName.toUpperCase();
+      const verdict = admittedElement(tag, vocabulary);
+      if (verdict === "nothing") return [];
+      visit(node);
+      if (verdict === "contents") return node.childNodes ?? [];
+      if (verdict === "block") {
+        node.nodeName = node.tagName = "div";
+        node.attrs = [];
+        return [node];
+      }
+      node.attrs = (node.attrs ?? []).filter((attribute) => !attribute.namespace);
+      attributes(node, (name, value) => admittedAttribute(tag, name, value, vocabulary));
+      delete node.content;
+      return [node];
+    });
+    if (kept.length === nodes.length && kept.every((node, i) => node === nodes[i])) return;
+    // Words that now stand side by side are one text, as a parser reads them.
+    const joined: ParsedNode[] = [];
+    for (const node of kept) {
+      const before = joined.at(-1);
+      if (node.nodeName === "#text" && before?.nodeName === "#text")
+        before.value = (before.value ?? "") + (node.value ?? "");
+      else joined.push(node);
+      node.parentNode = parent;
+    }
+    parent.childNodes = joined;
+  };
+  visit(root);
 }
 
 function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
@@ -88,6 +169,7 @@ function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
     });
   };
   scrub(root);
+  if (policy.vocabulary) admitVocabulary(root, policy.vocabulary);
   const project = (node: ParsedNode): RichHtmlNode =>
     Object.freeze({
       nodeType:

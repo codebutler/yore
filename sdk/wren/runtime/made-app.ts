@@ -43,7 +43,7 @@ import { snapshotLibraries } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
 import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
-import { quitApp, maybeQuit } from "../../system/apps.ts";
+import { getProc, maybeQuit, quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { terminalIO } from "./terminal-io.ts";
@@ -343,8 +343,15 @@ function systemDeps(
       hideWindowGroup(win, { skipDirtyCheck: true });
     },
     isShowing: (win) => win.isShowing() && !win.isMinimized() && !win.isClosed(),
+    // The run it speaks for is over, so nothing else keeps the app: without
+    // this a program of its own ends before the message is up.
     alert: async (message, title) => {
-      await alertDialog(message, { title });
+      const release = getProc(id).keepAlive();
+      try {
+        await alertDialog(message, { title });
+      } finally {
+        release();
+      }
     },
   };
 }

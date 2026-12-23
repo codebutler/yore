@@ -14,7 +14,8 @@
 // "throws" (a Load that raises), "prompt" (⌘Q while the program waits on a
 // prompt), "paints" (a Canvas painted from Wren), "shapes" (a form's
 // Shapes), "opens" (the app's window opens and its Load runs, with no
-// error sheet: a program over a Wrench library).
+// error sheet: a program over a Wrench library; or, for one that does not
+// compile, the message and whether the app still runs to show it).
 
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -261,6 +262,8 @@ try {
       await Bun.sleep(2_000);
       report.titles = session.windows.windows().map((win) => win.getTitle());
       report.shown = texts();
+      // A program whose session has ended is gone, dialogs and all.
+      report.running = !session.signal.aborted;
     } else if (scenario === "paints" || scenario === "shapes") {
       // Each canvas (a Paint handler's, a Shape's retained picture) is sized
       // as the macOS window renderer answers, a display-paced command

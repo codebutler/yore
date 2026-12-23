@@ -215,8 +215,9 @@ links to Yore's own pages that the user presses, and the page's console.
   what pages are made of (`mayReadFile`), but nothing hidden. A link the user
   presses in it opens any file, as a page of its own. One it goes to by itself
   has the rights of the first, after Reload and Back too. A page shows its files,
-  but its scripts read none of them, not even one beside it: WebKit holds each
-  apart, so the policy the gateway gives such a page for Gecko is left out here.
+  but its scripts read none of them, not even one beside it. That is WebKit's own
+  rule, so the policy the gateway gives such a page for Gecko is left out here.
+  What pages keep (`localStorage`) is shared by all of them.
 - *Downloads.* One goes where the user says, over no file they did not agree to
   replace. One that replaces is made beside the file, as `name.part`, and takes
   its place when it is complete; the old file goes to the Trash.

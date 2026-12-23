@@ -301,8 +301,8 @@ export async function checkProgramMay(
 /** What a saved decision about running a script lets it do, as Settings words it. */
 export const SCRIPT_RUN_DOING = "run on this computer";
 
-/** The saved-decision key for running a script (script-run.ts): the SHA-256
- *  of its text, and what it was called when the user was asked. */
+/** The saved-decision key for running a program (script-run.ts): the
+ *  SHA-256 of the whole of it, and what it was called when the user was asked. */
 export function scriptRunKey(digest: string, name: string): string {
   return `run:${digest}/${name}`;
 }

@@ -19,7 +19,7 @@ export {
   type SavedPermission,
   type SavedDecisionSubject,
 } from "./scripting/internal/permissions.ts";
-export { noteScriptEdited } from "./scripting/internal/script-run.ts";
+export { noteAppMade, noteScriptEdited } from "./scripting/internal/script-run.ts";
 export { tell as tellApp, type TellOptions } from "./scripting/apps.ts";
 export {
   verb,

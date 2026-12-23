@@ -41,6 +41,12 @@ export function dropletKind(entry: { type?: string; name?: string } | null): Dro
   return null;
 }
 
+/** Whether an entry is a Wren script Run can start. The Run menu and the
+ *  runner both ask here; a made app (by its type or its name) is not one. */
+export function isWrenScript(entry: { type?: string; name?: string } | null): boolean {
+  return entry?.type === "wren" && dropletKind(entry) === "wren";
+}
+
 // Registry id for a droplet. The colon can't collide with regular app
 // ids (manifest ids are bare words) and never matches a URL scheme
 // (RFC 3986 schemes can't contain ":"), so the implicit scheme claim in

@@ -61,7 +61,7 @@ import {
   dropletFiles as registered,
   type DropletFile,
 } from "../system/scripting/internal/droplet-files.ts";
-import { checkScriptMayRun } from "../system/scripting/internal/script-run.ts";
+import { checkMayStart, noteAppMade } from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
@@ -77,6 +77,7 @@ import {
   detectHandlers,
   dropletProblem,
   dropletKind,
+  isWrenScript,
   dropletRegistration,
   isDropletId,
   isRegistrableDroplet,
@@ -202,7 +203,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         const text = rec && typeof rec.body !== "string" ? await readBlob(rec.path ?? "") : null;
         const source = (text ? await text.text() : rec?.body) || "";
         if (!dropletProblem(source))
-          await checkScriptMayRun({ name: stem, path: rec?.path ?? "", source });
+          await checkMayStart({ kind: "script", name: stem, path: rec?.path ?? "", text: source });
         return source;
       })().catch((error: unknown) => {
         // The next launch asks again; until then the droplet is not running.
@@ -373,12 +374,18 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
           appKind === "terminal"
-          ? () => import("./runtime/made-app.ts").then((m) => m.madeTerminalFileModule(id, inode))
+          ? () =>
+              import("./runtime/made-app.ts").then((m) =>
+                m.madeTerminalFileModule(id, inode, checkMayStart),
+              )
           : appKind === "app"
-            ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+            ? () =>
+                import("./runtime/made-app.ts").then((m) =>
+                  m.madeAppFileModule(id, inode, checkMayStart),
+                )
             : () =>
                 import("./runtime/made-app.ts").then((m) =>
-                  m.madeVisualFileModule(id, appKind, inode),
+                  m.madeVisualFileModule(id, appKind, inode, checkMayStart),
                 )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
@@ -566,12 +573,14 @@ export async function restoreDroplets() {
 
 // ── Entry points for Filer / Scribe ──────────────────────────────────
 
-// Context-menu "Run" on any .wren entry. A registered droplet opens
-// through its app id; anything else gets a hidden ad-hoc registration
+// Context-menu "Run" on a Wren script. A registered droplet opens through
+// its app id; anything else gets a hidden ad-hoc registration
 // so the run still flows through the standard droplet lifecycle
 // (console window, process record, quit-on-close).
 export async function runWrenEntry(entry: VfsEntryLike | null | undefined) {
   if (!entry) return;
+  if (!isWrenScript(entry))
+    throw new YoreError(`${String(entry.name)} is not a Wren script.`, "EINVAL");
   const id = inodeRegisteredAs(entry.id) || registerDropletFile(entry, { hidden: true });
   await openApp(id);
 }
@@ -728,6 +737,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${dropletsDir()}/${fileName}`;
+  await noteAppMade(req.sourceId, req.body, req.libraries ?? {});
   let inode: string;
   if (existing) {
     inode = existing.id as string;

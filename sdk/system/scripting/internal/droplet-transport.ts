@@ -3,7 +3,17 @@
 
 export interface DropletWorkerTransport {
   saveAsDroplet(inode: string): Promise<string>;
-  noteScriptEdited(fileId: string, from: string, to: string): Promise<void>;
+  noteScriptEdited(
+    fileId: string,
+    from: string,
+    to: string,
+    libraries: Readonly<Record<string, string>>,
+  ): Promise<void>;
+  noteAppMade(
+    id: string,
+    project: string,
+    libraries: Readonly<Record<string, string>>,
+  ): Promise<void>;
 }
 
 let transport: DropletWorkerTransport | null = null;

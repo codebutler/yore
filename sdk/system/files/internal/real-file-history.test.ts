@@ -658,58 +658,108 @@ test("keys, and files on volumes that are not the home's, have no versions", asy
   expect((await historyUsage())?.files).toEqual([]);
 });
 
-test("what was kept of keys before they were known goes, by name and by first line", async () => {
+test("versions that are private keys go once these are known, not those with a name", async () => {
   await stop();
-  const KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nqzjxkvwpfy1";
-  const texts = { "server.txt": KEY, "server.pem": "qzjxkvwpfy2", "notes.txt": "a note" };
+  const KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\n";
   const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
-  for (const [name, text] of Object.entries(texts)) {
+  for (const [name, versions] of Object.entries({
+    "server.txt": [[`${KEY}qzjxkvwpfy1`, null]],
+    "both.txt": [
+      [`${KEY}qzjxkvwpfy2`, null],
+      ["a note", null],
+      [`${KEY}bdghmnrtlc3`, "Old key"],
+    ],
+    // Only its name is a key's.
+    "server.pem": [["bdghmnrtlc4", null]],
+  } as Record<string, [string, string | null][]>)) {
     const path = join(docs, name);
-    await writeFile(path, text);
-    const chunks = encodeStream(new TextEncoder().encode(text));
-    await store.run(async (tx) => {
+    await writeFile(path, "now");
+    await store.run((tx) => {
       tx.putFile({ id: name, path, device: 0, signature: "" });
-      const vid = await tx.addVersion({
-        recordId: name,
-        ts: Date.now(),
-        size: text.length,
-        snapshot: { id: name, type: "file", modifiedAt: 1 },
-      });
-      tx.putContent(vid, 0, await chunks, true);
     });
+    for (const [text, label] of versions) {
+      const chunks = await encodeStream(new TextEncoder().encode(text));
+      await store.run(async (tx) => {
+        const vid = await tx.addVersion({
+          recordId: name,
+          ts: Date.now(),
+          size: text.length,
+          snapshot: { id: name, type: "file", modifiedAt: 1 },
+          label,
+        });
+        tx.putContent(vid, 0, chunks, true);
+      });
+    }
   }
   await store.dispose();
-  start();
-  expect((await historyUsage())?.files).toHaveLength(3);
-  expect(await refusal(fs.checkpoint(join(docs, "server.txt")))).toBe("ENOTSUP");
-  await Bun.sleep(6000);
-  expect((await historyUsage())?.files.map(({ id }) => id)).toEqual(["notes.txt"]);
+  await later(0);
+  expect(
+    (await historyUsage())?.files.map(({ id, versions, named }) => [id, versions, named]).sort(),
+  ).toEqual([
+    ["both.txt", 2, 1],
+    ["server.pem", 1, 0],
+  ]);
   expect(await stored("qzjxkvwpfy")).toBe(false);
 }, 15_000);
 
 test("a presentation named .key has versions, a key of that name has none", async () => {
-  const [talk, key, renamed] = [
-    join(docs, "talk.key"),
-    join(docs, "server.key"),
-    join(docs, "later.key"),
-  ];
+  const [talk, key] = [join(docs, "talk.key"), join(docs, "server.key")];
   await fs.writeText(talk, "PK\x03\x04one");
   await fs.checkpoint(talk);
   await fs.writeText(talk, "PK\x03\x04two");
   expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
   await fs.writeText(key, "MIIEpAIBAAKCAQEA");
   expect(await refusal(fs.checkpoint(key))).toBe("ENOTSUP");
-  // A key that was known under another name goes when it has a key's.
-  await fs.writeText(join(docs, "a.txt"), "qzjxkvwpfy1");
-  await fs.checkpoint(join(docs, "a.txt"));
-  await fs.rename(join(docs, "a.txt"), renamed);
-  await restart();
-  expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
-  await Bun.sleep(6000);
-  expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
-  expect((await historyUsage())?.files.map(({ path }) => path)).not.toContain(renamed);
-  expect(await stored("qzjxkvwpfy1")).toBe(false);
-}, 15_000);
+});
+
+test("a key's name, and back: no versions are made meanwhile, and none is lost", async () => {
+  await mkdir(join(root, ".ssh"));
+  const path = join(docs, "a.txt");
+  const names = ["a.key", "a.pem", "logins.json"].map((name) => join(docs, name));
+  names.push(join(root, ".ssh/a.txt"));
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path, { label: "Sent" });
+  await fs.writeText(path, "two");
+  await fs.checkpoint(path);
+  await fs.writeText(path, "three");
+  let was = path;
+  for (const secret of names) {
+    await fs.rename(was, secret);
+    await fs.writeText(secret, "three, a secret");
+    expect(await kept(secret)).toEqual(["two", "one"]);
+    expect(await refusal(fs.checkpoint(secret))).toBe("ENOTSUP");
+    was = secret;
+  }
+  // Two clean-ups, more than a month apart.
+  await stop();
+  await later(0);
+  await stop();
+  await later(40);
+  expect(await kept(was)).toEqual(["two", "one"]);
+  // It is a file like any other again.
+  await fs.rename(was, path);
+  expect(await kept(path)).toEqual(["three, a secret", "two", "one"]);
+  expect((await fs.listVersions(path)).map(({ label }) => label ?? null)).toEqual([
+    null,
+    null,
+    "Sent",
+  ]);
+}, 30_000);
+
+test("a file with a key's name that another program saves anew keeps its versions", async () => {
+  const [path, secret] = [join(docs, "a.txt"), join(docs, "a.key")];
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await fs.rename(path, secret);
+  const born = (await stat(secret)).birthtimeMs;
+  await stop();
+  await saveElsewhere(secret, "two");
+  made.set((await stat(secret)).ino, born);
+  await later(0);
+  await stop();
+  await later(40);
+  expect(await kept(secret)).toEqual(["one"]);
+}, 30_000);
 
 test("a volume that does not say when a file was made gets no versions, and keeps saving", async () => {
   await restart({ born: false });

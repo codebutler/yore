@@ -58,7 +58,10 @@ export const isNamedKey = (path: string): boolean => /\.key$/i.test(path);
 /** Whether the file at `path` that begins so holds a key: a private key of any
  *  name, and whatever is named `.key` and is no presentation. */
 export function isSecret(path: string, start: Uint8Array): boolean {
-  if (isNamedKey(path) && !ZIP.every((byte, at) => start[at] === byte)) return true;
+  return (isNamedKey(path) && !ZIP.every((byte, at) => start[at] === byte)) || isPrivateKey(start);
+}
+
+export function isPrivateKey(start: Uint8Array): boolean {
   const line = new TextDecoder().decode(start.subarray(0, KEY_LINE));
   return /^\uFEFF?\s*(-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-\d)/.test(
     line,

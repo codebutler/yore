@@ -236,14 +236,15 @@ folder: one store for all programs, which only the user can read
   a file's only one last. Those with a name never go, and are counted beside that.
   No new ones are made with less than 5 % of the disk free, or 10 GB on a disk
   larger than 200 GB; never with less than 1 GB.
-- **What has none:** files of 64 MB or more; keys and certificates' files (a `.key`
-  that is a ZIP or a folder is a Keynote presentation and has some), private
+- **What gets none:** files of 64 MB or more; keys and certificates' files (a `.key`
+  that is a ZIP or a folder is a Keynote presentation and gets some), private
   keys by their first line, what programs and browsers keep passwords in, keyrings
-  and the stores of password managers (`kept-paths.ts`; what the store has of such
-  files goes); volumes that say no birth time; volumes other than the home's that
-  are encrypted, can be taken away or are on another computer, and folders
-  encrypted with another key than the store's folder
-  (`sdk/platform/native/linux/foreign-volume.ts`).
+  and the stores of password managers (`kept-paths.ts`); volumes that say no birth
+  time; volumes other than the home's that are encrypted, can be taken away or are
+  on another computer, and folders encrypted with another key than the store's
+  folder (`sdk/platform/native/linux/foreign-volume.ts`). A file that comes to be
+  one of these keeps the versions it has. Only a version that is itself a private
+  key goes, unless it has a name.
 - **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
   versions at once, and the store gives the space back, overwritten. Of a file
   that another program certainly deleted (Yore held it open) the versions

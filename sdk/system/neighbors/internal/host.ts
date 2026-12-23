@@ -162,7 +162,8 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     }
 
     // Coming back by another connection, it is still them.
-    const who = findByPeerId(peerId)?.pubkey ?? peerKey(peerId);
+    const who =
+      (typeof peerId === "string" ? findByPeerId(peerId)?.pubkey : null) ?? peerKey(peerId);
     if (payload.kind === KIND_THUMBNAIL) {
       thumbnails.ask({
         peer: peerKey(peerId),

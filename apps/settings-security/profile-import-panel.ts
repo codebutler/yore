@@ -24,7 +24,7 @@ const hint = (text: string) => line().foreground(fg(0.55)).text(text);
 export function buildProfileImportPanel(
   profile: ReturnType<typeof createProfileImport>,
   window: Window,
-): Box {
+): Frame {
   const { stage, contents, report, owner } = profile;
   const isOpen = computed(() => stage.get() === "open" || stage.get() === "bringing");
   const idle = computed(() => stage.get() === "open");

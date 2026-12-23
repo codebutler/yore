@@ -494,6 +494,24 @@ test("a file written through is not read back, and one that is lost is told and 
     fails = "open";
     expect(await fs.open("/a", { ...how, truncate: true }).catch(code)).toBe("EACCES");
     expect(await blob("/a").text()).toBe("one two");
+    // Nor is it emptied for another program that has it open, whether that one
+    // only reads it or has written something that is not kept yet.
+    for (const write of [false, true]) {
+      fails = "";
+      const other = await fs.open("/a", { ...how, write });
+      if (write) await other.write(0, enc.encode("One"));
+      const now = write ? "One two" : "one two";
+      fails = "open";
+      expect(await fs.open("/a", { ...how, truncate: true }).catch(code)).toBe("EACCES");
+      fails = "";
+      expect(await text(other)).toBe(now);
+      await other.close();
+      expect(await blob("/a").text()).toBe(now);
+    }
+    await fs.setattr("/a", { size: 0 });
+    const back = await fs.open("/a", how);
+    await back.write(0, enc.encode("one two"));
+    await back.close();
     // A write that failed: the next one to open the file gets what is there.
     fails = "write";
     const lost = await fs.open("/a", { ...how, truncate: true });

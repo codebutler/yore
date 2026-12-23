@@ -449,10 +449,14 @@ export function serveFsOverPort(
           s = newState(path, blob);
         }
         if (flags?.truncate) {
-          await truncate(s, 0);
           // Begun now, and not at the first write: a file that cannot be written
-          // is an error of the open, which every program hears.
-          s.writer = await vfs.openWrite?.(path, { ...opening, append: false });
+          // is an error of the open, which every program hears. Until it is,
+          // nothing is emptied: another program may have the file open, and would
+          // keep it empty when it closes it.
+          if (s.writer) await flush(s, true);
+          const writer = await vfs.openWrite?.(path, { ...opening, append: false });
+          await truncate(s, 0);
+          s.writer = writer;
         }
         live.set(path, s);
         s.refs++;

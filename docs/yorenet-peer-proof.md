@@ -62,6 +62,7 @@ at all, with the start of the key it claims or marked.
 | Chat rooms (`sdk/net/chat/internal/rooms.ts`) | The mark beside a member. What is said in a room is signed by who said it, and shown whoever passes it on |
 | News (`sdk/net/yorenews/internal/core.ts`) | The names and follows of the people here, and which computer is asked for somebody's posts |
 | DOOM (`apps/doom/net.ts`) | Which computer a match is joined at and its packets go to. A match nobody has proven is listed and cannot be joined |
+| WASM-4 netplay (`apps/wasm4/net.ts`) | Which computer in a room is the host: a new room's code carries the start of its key. A code without one goes by who says first that it hosts |
 
 In Buzz and Wire the user may go on with a computer that proved nothing: the app
 asks, and the yes is for that key on that one connection. Folder sync, devices,

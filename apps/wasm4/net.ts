@@ -1,6 +1,13 @@
 // YoreNet multiplayer for WASM-4 cartridges: up to four players share a room
 // on sdk/net/rooms.ts, syncing deterministic save states on join and streaming
 // 2-byte gamepad masks ([playerIndex, buttons]) over a ByteChannel.
+//
+// A room code carries the start of the key of whoever hosts, and a guest takes
+// the game from the computer that has proven such a key, whoever else says that
+// it hosts. A code of an older version, or a word two people agreed on, has none:
+// there the first who says so is the host.
+import { peerKeys, type PeerKeys } from "../../sdk/net/peer-keys.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 import { join, type ByteChannel, type Room, type RoomChannel } from "../../sdk/net/rooms.ts";
 import type { Wasm4SavedState } from "../../sdk/lib/wasm4.ts";
 
@@ -103,8 +110,26 @@ export function normalizeRoomCode(raw: string): string {
     .slice(0, 24);
 }
 
-function randomRoomCode(): string {
-  return Math.random().toString(36).slice(2, 8);
+/** No letter that reads as a digit. */
+const LETTERS = "0123456789abcdefghjkmnpqrstvwxyz";
+const HOSTED_CODE = new RegExp(`^[${LETTERS}]{6}-([${LETTERS}]{10})$`);
+
+/** The start of a key (50 bits) as a room code has it. */
+function keyStart(pubkey: string): string {
+  let bits = BigInt(`0x${pubkey.slice(0, 13)}`) >> 2n;
+  let text = "";
+  for (let i = 0; i < 10; i++, bits >>= 5n) text = LETTERS.charAt(Number(bits & 31n)) + text;
+  return text;
+}
+
+/** The start of the host's key in a room code, or null for one without. */
+function hostIn(roomCode: string): string | null {
+  return HOSTED_CODE.exec(roomCode)?.[1] ?? null;
+}
+
+function newRoomCode(pubkey: string): string {
+  const random = crypto.getRandomValues(new Uint8Array(6));
+  return `${Array.from(random, (byte) => LETTERS.charAt(byte & 31)).join("")}-${keyStart(pubkey)}`;
 }
 
 export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayController {
@@ -117,7 +142,8 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     readonly sync: ByteChannel;
     readonly peerSlots: Map<string, number>;
     playerIndex: number;
-    /** A guest's host: whoever says first that it hosts, until it leaves. */
+    /** A guest's host: whoever says first that it hosts, and may (mayHost),
+     *  until it leaves. */
     hostPeerId: string | null;
     lastLocalMask: number;
   }
@@ -198,6 +224,12 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     if (!roomCode) throw new Error("A room code is required for WASM-4 netplay");
     leave();
     const mine = ++generation;
+    const wanted = hostIn(roomCode);
+    if (role === "host" && wanted !== null) {
+      if (keyStart((await publicIdentity()).pubkey) !== wanted)
+        throw new Error("This room code is another computer's. Join it instead.");
+      if (mine !== generation) return roomCode;
+    }
     const room = await join(ROOM_PREFIX + roomCode, { app: APP_ID });
     if (mine !== generation) {
       room.leave();
@@ -207,6 +239,8 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     const control = room.channel("ctrl");
     const inputs = room.byteChannel("in");
     const sync = room.byteChannel("sync");
+    // Both sides ask for them: the host has to answer.
+    const keys: PeerKeys = peerKeys(room);
     const peerSlots = new Map<string, number>();
     if (role === "host") peerSlots.set(room.peerId, 0);
 
@@ -223,6 +257,20 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
       lastLocalMask: 0,
     };
     active = session;
+
+    /** Whether `peer` may be the host: its key is the one in the code. */
+    const mayHost = (peer: string): boolean => {
+      const key = keys.keyOf(peer);
+      return wanted === null || (key !== null && keyStart(key) === wanted);
+    };
+    let warned = false;
+    /** Says once that somebody else says it hosts. */
+    const warn = (peer: string) => {
+      // One that still has time to prove its key is not somebody else yet.
+      if (warned || (keys.keyOf(peer) === null && !keys.unproven(peer, ""))) return;
+      warned = true;
+      hooks.onNotice?.("Somebody else in this room says they host it. Waiting for the real host.");
+    };
 
     control.onMessage(({ from, data }) => {
       if (active !== session) return;
@@ -247,6 +295,10 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
       if (!isSlotMessage(data)) return;
       if (role === "guest") {
         if (data.hostPeerId !== from || (session.hostPeerId ?? from) !== from) return;
+        if (!mayHost(from)) {
+          warn(from);
+          return;
+        }
         session.hostPeerId = from;
         session.peerSlots.clear();
         for (const [peerId, slot] of Object.entries(data.slots)) {
@@ -270,7 +322,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
 
     sync.onMessage(({ from, bytes, meta }) => {
       if (active !== session || role !== "guest" || !isSyncMeta(meta)) return;
-      if (from !== session.hostPeerId) return;
+      if (from !== session.hostPeerId || !mayHost(from)) return;
       const state = unpackState(bytes, meta);
       if (!state) return;
       void hooks.importState(state).catch((error: unknown) => {
@@ -279,6 +331,12 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
             `Netplay state apply failed: ${error instanceof Error ? error.message : String(error)}`,
           );
       });
+    });
+
+    // What the host said before it had proven its key was not taken.
+    keys.onChange((peerId) => {
+      if (active === session && role === "guest" && wanted !== null && mayHost(peerId))
+        control.send({ type: "hello" }, peerId);
     });
 
     room.onJoin((peerId) => {
@@ -334,8 +392,8 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
   };
 
   return {
-    host(roomCode = randomRoomCode()) {
-      return begin("host", roomCode);
+    async host(roomCode) {
+      return begin("host", roomCode ?? newRoomCode((await publicIdentity()).pubkey));
     },
     async join(roomCode: string) {
       await begin("guest", roomCode);

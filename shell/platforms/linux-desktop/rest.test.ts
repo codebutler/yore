@@ -78,6 +78,74 @@ test("a screen that has been off for a minute is locked", () => {
   expect(done).toEqual(["off", "lock"]);
 });
 
+test("a program that wants the screen on after it went off neither lights it nor stops the lock", () => {
+  setPowerSettings({ screenOffSec: 60, batterySleepSec: 300 });
+  battery = true;
+  pass(60);
+  held = true;
+  pass(59);
+  expect(done).toEqual(["off"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock"]);
+  // Nor does the computer sleep under it, however long.
+  pass(5000);
+  expect(done).toEqual(["off", "lock"]);
+  // Let go, the wait for sleep begins; the lock is not asked for twice.
+  held = false;
+  pass(299);
+  expect(done).toEqual(["off", "lock"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock", "sleep"]);
+  expect(rest.touched()).toBe(true);
+  expect(done).toEqual(["off", "lock", "sleep", "on"]);
+});
+
+test("a hold that comes and goes in the dark does not put the lock off", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(70);
+  held = true;
+  pass(10);
+  held = false;
+  pass(39);
+  expect(done).toEqual(["off"]);
+  pass(1);
+  expect(done).toEqual(["off", "lock"]);
+});
+
+test("whoever is back within the minute is not locked out", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(119);
+  expect(rest.touched()).toBe(true);
+  held = true;
+  pass(500);
+  expect(done).toEqual(["off", "on"]);
+});
+
+test("a clock that jumps over the lock's time locks at once, whatever comes first", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(60);
+  at += 8 * 3600_000;
+  held = true;
+  rest.look();
+  expect(done).toEqual(["off", "lock"]);
+  held = false;
+  rest.touched();
+  done = [];
+  pass(60);
+  at += 8 * 3600_000;
+  // The key that wakes it, before anything looked.
+  expect(rest.touched()).toBe(true);
+  expect(done).toEqual(["off", "lock", "on"]);
+});
+
+test("screens that light up by themselves do not stop the lock", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(70);
+  dark = false;
+  pass(50);
+  expect(done).toEqual(["off", "lock"]);
+});
+
 test("never is never", () => {
   setPowerSettings({ screenOffSec: null });
   battery = true;

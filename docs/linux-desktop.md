@@ -157,8 +157,9 @@ key turns the computer off without a question.
 **Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
 screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
 Screen Saver says not to, and on its battery the computer sleeps if the user
-chose so (Power settings). A program that keeps the screen on puts all of it
-off, and what lights the screen does nothing else. Another user's session at the
+chose so (Power settings). A program that keeps the screen on puts the
+dark and the sleep off, but never a lock that is already due, and does not light
+a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of

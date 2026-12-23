@@ -334,7 +334,7 @@ export function create() {
         at: join(data, "Systems", start.profile ?? BROWSER),
         disk: mac,
         home,
-        hidden: await privatePlaces(home, libraryFolders()),
+        hidden: await privatePlaces(home, libraryFolders(), runtime),
         looks: join(assets, "vendor/executor/appearance"),
         runtime,
         mark: randomBytes(4).toString("hex"),

@@ -28,12 +28,25 @@ disallows objects and base URL changes. Wren runs only on the publisher.
 
 ## Files opened as pages
 
-`file://` addresses are served by the gateway at `local.<zone>`. A page in the
-user's own site (the folder Spin edits and its published copy) has that address
-as its origin. Every other file has an origin of its own: it is answered with
+The gateway serves `file://` addresses at two hosts. The user's own site (the
+folder Spin edits and its published copy) is alone at `site.<zone>`: its pages
+share that origin, and a script in one reads the site and no other file. Every
+other file is at `local.<zone>` and has an origin of its own. It is answered with
 `LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
 downloads but not `allow-same-origin`. A PDF is the exception: an engine shows
 it in its own viewer or, as this build does, offers to save it.
+
+Surf asks for every file at `local.`. Each host sends a request for what belongs to
+the other there, so links, pictures, styles and scripts lead from one to the
+other, with the query as it was written. A page of the site shows a file outside of
+it and cannot read it. `site.` says nothing of that file; that it is there the page
+can tell, since it can show it.
+
+A Yore alias in the site leads to where the file is, so to `local.` when that is
+outside. On a disk of real files a symbolic link in the site is part of the site,
+as with other web servers.
+
+For a page at `local.`:
 
 - Its pictures, styles and scripts load, and its links open other local pages.
   A page it opens in a new window has its own rights, not this one's.
@@ -60,13 +73,17 @@ it in its own viewer or, as this build does, offers to save it.
   number, a key or a name of Yore's gets the start of the computer's key behind
   it, after a mark (`·`) that no announced name keeps. The first computer to
   announce a name keeps it until it has been gone for a day; another that wants it
-  gets the same ending. Names come from file sharing's signed announcements only.
+  gets the same ending. Names come only from computers that have proven their key in
+  file sharing's lobby ([peer proofs](../yorenet-peer-proof.md)); one that has not
+  is listed with the start of its key and leads nowhere.
 - **Sites:** the site lobby lists sites; its announcements are not signed. A site
-  has its computer's name there when file sharing's lobby has a signed announcement
-  of its key from a peer of the same id, and otherwise reads "Unverified" with the
-  start of its key, to which no name leads. A peer id is what the other side says,
-  so this is a label and no proof. Nothing is sent to a site because it is listed:
-  a page or a form goes to the key's own room, where the host signs for the key.
+  has its computer's name there when the peer of that id has proven the site's key
+  in file sharing's lobby, and otherwise reads "Unverified" with the start of its
+  key, to which no name leads. This is a label: nothing is sent to a site because
+  it is listed. A page or a form goes to the key's own room, to the peer there that
+  proves the key on its connection. When somebody there only says so, the page
+  tells the reader that the site's computer needs a newer Yore, or did not prove
+  that the site is its own.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
@@ -146,7 +163,7 @@ which fetches the page over YoreNet, takes its links and signs its forms as the
 visitor. A form sent from a page of the Internet, or with no Origin, is refused.
 
 `scripts/e2e/surf-local-pages-probe.mjs BASE OUT_DIR` checks both kinds of page in
-one browser with the shipped disc: what a local page shows and is refused, links,
+one browser with the shipped disc: what each shows and is refused, links,
 forms at a local address and at a YoreNet one, saves, and a PDF.
 
 ## HTTP addresses and the socket bridge

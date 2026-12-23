@@ -12,15 +12,40 @@ export interface ByteDuplex {
   close?(): void | Promise<void>;
 }
 
-export function adaptByteStream(duplex: ByteDuplex): HostSocket {
+/** How long what is on its way may take once the other end has closed. */
+const LAST_SEND_MS = 30_000;
+
+/** `duplex` as a socket. What came before `onData` was set is handed over then,
+ *  and `onClose` is heard at once when the other side already closed. */
+export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): HostSocket {
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();
   let closed = false;
   let sent: Promise<void> = Promise.resolve();
+  let onData: HostSocket["onData"] = null;
+  let onClose: HostSocket["onClose"] = null;
+  const early: Uint8Array[] = [];
+  let ended: { error: boolean } | null = null;
+  const end = (error: boolean): void => {
+    ended = { error };
+    onClose?.(error);
+  };
 
   const sock: HostSocket = {
-    onData: null,
-    onClose: null,
+    get onData() {
+      return onData;
+    },
+    set onData(handler) {
+      onData = handler;
+      if (handler) for (const bytes of early.splice(0)) handler(bytes);
+    },
+    get onClose() {
+      return onClose;
+    },
+    set onClose(handler) {
+      onClose = handler;
+      if (ended) handler?.(ended.error);
+    },
     send(bytes) {
       sent = writer.write(bytes).catch(() => {});
     },
@@ -50,18 +75,26 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          sock.onData?.(value);
+          if (onData) onData(value);
+          else early.push(value);
         }
       } catch {
         error = true;
       }
       if (closed) return;
       // To its user the socket is over now. The stack holds the connection until
-      // this end is closed too, and has room for 128. What was sent goes first.
+      // this end is closed too, and has room for 128. The send on its way goes
+      // first, unless the other end does not read it.
       try {
-        sock.onClose?.(error);
+        end(error);
       } finally {
-        if (!error) await sent;
+        if (!error) {
+          const limit = setTimeout(() => {
+            sock.close();
+          }, lastSendMs);
+          await sent;
+          clearTimeout(limit);
+        }
         sock.close();
       }
     })();

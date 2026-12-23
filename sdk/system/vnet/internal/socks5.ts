@@ -277,6 +277,7 @@ export function serveSocks5Tcp(
   return registerService({
     port,
     label: "SOCKS5 proxy",
+    service: "socks5",
     onConnection(conn: TcpConn) {
       void handleSocks5Connection(conn, connect).catch((err: unknown) => {
         console.warn("socks5: connection failed:", err);

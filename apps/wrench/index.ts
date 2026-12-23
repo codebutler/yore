@@ -26,6 +26,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
+import { changeByScript, changeFromElsewhere, noteSave, type Provenance } from "./provenance.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -53,7 +54,12 @@ import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
+import {
+  notableParticipants,
+  peerReadOnlyBanner,
+  peerSessionEditable,
+  type LinkParticipant,
+} from "../../sdk/net/yorelink/collab.ts";
 import {
   isDraftPath,
   launchDocumentDialog,
@@ -181,7 +187,7 @@ interface TestRunStarting {
   readonly starting: true;
 }
 
-interface WrenchEntry {
+interface WrenchEntry extends Provenance {
   win: WinHandle;
   view: WrenchViewHandle;
   store: ProjectStore;
@@ -191,13 +197,8 @@ interface WrenchEntry {
   pathSignal: Signal<string>;
   readonly saves: DocumentSaves;
   saveTimer: ReturnType<typeof setTimeout> | null;
-  /** The text its file holds, as this window last read or wrote it. */
-  saved: string;
   /** The libraries its file keeps beside it (a made app's own file). */
   libraries: Record<string, string>;
-  /** Something other than an edit made here changed the project since: a
-   *  session's peer, or a version put back. */
-  changedElsewhere: boolean;
   unfollow: (() => void) | null;
   unlistenEdit: (() => void) | null;
   /** This designer's one Run, while it lives. */
@@ -908,6 +909,7 @@ export function create() {
       saved: init.saved ?? "",
       libraries: init.libraries ?? {},
       changedElsewhere: false,
+      ownText: null,
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -1643,7 +1645,7 @@ export function create() {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
     entry.unlistenEdit = entry.store.onEdit((project, info) => {
-      if (info.remote) entry.changedElsewhere = true;
+      if (info.remote) changeFromElsewhere(entry);
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
@@ -1670,7 +1672,7 @@ export function create() {
       apply: async () => {
         const loaded = await loadDocument(entry.id, entry.path);
         if (loaded.ok) {
-          entry.changedElsewhere = true;
+          changeFromElsewhere(entry);
           entry.store.restore(loaded.project, "Restore");
           entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
@@ -1747,7 +1749,8 @@ export function create() {
     readonly memberCount: number;
     readonly hostName: string;
     readonly hostDocName: string;
-    readonly participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
+    readonly hostProblem: string;
+    readonly participants?: readonly LinkParticipant[];
   }
 
   // Forward the WHOLE payload to the chip and the info sheet — never
@@ -1758,10 +1761,7 @@ export function create() {
     entry.shareInfo?.update(s);
     // The file's history records who took part in this session.
     if (s.role === "host" && s.participants?.length) {
-      noteDocumentParticipants(
-        entry.win,
-        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
-      );
+      noteDocumentParticipants(entry.win, notableParticipants(s.participants));
     }
     if (s.role !== "peer") return;
     if (s.hostDocName) {
@@ -1770,7 +1770,7 @@ export function create() {
     }
     // A peer edits only while a verified host is connected.
     entry.store.readOnly.set(!peerSessionEditable(s.state));
-    entry.view.setBanner(peerReadOnlyBanner(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state, s.hostProblem));
   }
 
   function onShareStopped(entry: WrenchEntry): void {
@@ -1939,14 +1939,14 @@ export function create() {
   /** `wrench:join?s=…&k=…` — an invite; anything else just opens Wrench. */
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = u ? parseJoinParams(u) : null;
-    if (!params) {
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = u ? await acceptInvite(u, "Wrench") : null;
+    if (invite === "declined") return;
+    if (!invite) {
       await show();
       return;
     }
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    await mountPeerWindow(invite);
   }
 
   // ── Run / End / Restart ────────────────────────────────────────────────
@@ -2528,7 +2528,7 @@ export function create() {
    *  one version per burst of autosaves). */
   async function saveNow(entry: WrenchEntry | undefined): Promise<void> {
     if (!entry) return;
-    await flushSave(entry);
+    await flushSave(entry, true);
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     try {
       await checkpointById(entry.id);
@@ -2544,7 +2544,7 @@ export function create() {
     if (saving) retirement.own(saving);
   }
 
-  function flushSave(entry: WrenchEntry | undefined): Promise<unknown> | undefined {
+  function flushSave(entry: WrenchEntry | undefined, byHand = false): Promise<unknown> | undefined {
     if (!entry) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -2553,15 +2553,12 @@ export function create() {
     // A peer's window has no file: the host owns (and saves) the project.
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     const body = entry.store.serialize();
-    if (body !== entry.saved) {
-      // What was written here runs without a question (script-run.ts).
-      if (!entry.changedElsewhere)
-        void noteScriptEdited(entry.id, entry.saved, body, entry.libraries).catch((e: unknown) => {
-          console.warn("[wrench] could not note the edit:", e);
-        });
-      entry.saved = body;
-      entry.changedElsewhere = false;
-    }
+    // What was written here runs without a question (script-run.ts).
+    const edit = noteSave(entry, body, byHand);
+    if (edit)
+      void noteScriptEdited(entry.id, edit.from, edit.to, entry.libraries).catch((e: unknown) => {
+        console.warn("[wrench] could not note the edit:", e);
+      });
     return entry.saves.save(body).catch((e: unknown) => {
       console.error("[wrench] save failed:", e);
     });
@@ -2663,8 +2660,16 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
+  /** The front project, about to be changed by a script: what the user typed
+   *  is saved as theirs first, and what follows is not until they save. */
+  function scriptedEntry(): WrenchEntry {
+    const entry = frontEntry();
+    void flushSave(entry);
+    changeByScript(entry);
+    return entry;
+  }
   function addControl(args: { type: string; name?: string; form?: string }): string {
-    return verbs.addControl(frontEntry().store, args);
+    return verbs.addControl(scriptedEntry().store, args);
   }
   function setProperty(args: {
     object?: string;
@@ -2672,10 +2677,10 @@ export function create() {
     value: unknown;
     form?: string;
   }): void {
-    verbs.setProperty(frontEntry().store, args);
+    verbs.setProperty(scriptedEntry().store, args);
   }
   function insertCode(args: { code: string; into?: string; line?: number }): number {
-    return verbs.insertCode(frontEntry().store, args);
+    return verbs.insertCode(scriptedEntry().store, args);
   }
   function startProject(): void {
     const entry = frontEntry();

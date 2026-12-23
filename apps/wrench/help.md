@@ -2705,7 +2705,8 @@ mark and the "Delete this draft?" prompt.
   document live: **YoreLink…** in its title palette (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
   app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
-  it in the made app gets a window of the document form showing the same
+  it in the made app is asked whether to join, and then gets a window of
+  the document form showing the same
   document, read only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
   `onChange` (local false). The host keeps the file and saves what anyone

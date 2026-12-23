@@ -29,6 +29,9 @@ export type HeadReader = (count: number) => Promise<Uint8Array | null>;
 // `object` (each backend keeps its own record type); reshape() is the
 // single place they're widened to FileEntry.
 export type BackendFs = {
+  /** The Blobs of a record it returns name what it has stored: written again,
+   *  they are not stored again. */
+  readonly keepsParts?: boolean;
   name?: string;
   readOnly?: boolean;
   /** How many independent creates the backend overlaps usefully (folder

@@ -6,6 +6,8 @@ export interface HttpRequest {
   method: string;
   path: string;
   query: Record<string, string>;
+  /** The query as it was written, without its "?". */
+  search: string;
   headers: Record<string, string>;
   body: Uint8Array;
 }
@@ -67,7 +69,7 @@ export async function readHttpRequest(
       headers[key] = val;
     }
 
-    const { path, query } = splitUrl(rawUrl);
+    const { path, query, search } = splitUrl(rawUrl);
     const contentLength = parseInt(headers["content-length"] || "0", 10) || 0;
     if (contentLength > maxBody) throw new Error("HTTP body too large");
 
@@ -85,7 +87,7 @@ export async function readHttpRequest(
     if (contentLength > 0) body = body.subarray(0, contentLength);
     else body = new Uint8Array(0);
 
-    return { method, path, query, headers, body };
+    return { method, path, query, search, headers, body };
   } finally {
     reader.releaseLock();
   }
@@ -150,15 +152,15 @@ function statusTextFor(code: number): string {
   return map[code] || "OK";
 }
 
-function splitUrl(raw: string): { path: string; query: Record<string, string> } {
+function splitUrl(raw: string): Pick<HttpRequest, "path" | "query" | "search"> {
   const q = raw.indexOf("?");
   const pathPart = q < 0 ? raw : raw.slice(0, q);
-  const queryStr = q < 0 ? "" : raw.slice(q + 1);
+  const search = q < 0 ? "" : raw.slice(q + 1);
   const path = pathPart.startsWith("/") ? pathPart : "/" + pathPart;
   const query: Record<string, string> = {};
-  for (const [key, value] of new URLSearchParams(queryStr)) query[key] = value;
+  for (const [key, value] of new URLSearchParams(search)) query[key] = value;
 
-  return { path, query };
+  return { path, query, search };
 }
 
 function indexOfHeaderEnd(buf: Uint8Array): number {

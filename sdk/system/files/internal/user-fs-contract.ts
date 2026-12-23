@@ -68,6 +68,9 @@ export interface UserFsStorage {
 export interface UserFsBackend {
   readonly name: string;
   readonly rootId: string;
+  /** The Blobs of a record it returns name what it has stored: written again,
+   *  they are not stored again. */
+  readonly keepsParts?: boolean;
   init(): Promise<void>;
   dispose(): Promise<void>;
   purgePhantomRootChildren(): Promise<void>;

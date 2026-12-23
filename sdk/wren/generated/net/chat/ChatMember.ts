@@ -13,11 +13,14 @@ export const ChatMember = defineValue("ChatMember", {
   fields: {
     pubkey: t.string,
     screenName: t.string,
+    unproven: t.string,
     source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
     pubkey: "Their public key.",
     screenName: "Their screen name.",
+    unproven:
+      'Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat.',
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

@@ -16,7 +16,8 @@
  * A connection carries bytes both ways; text is bytes too (a Wren String
  * is its bytes). Everything a program opens is closed when it ends. The
  * network must be on (Settings ▸ Network); without it, `connect` fails
- * with "vnet: network is down".
+ * with "vnet: network is down". This computer's own services (its mail, chat,
+ * files and the like) are for its guests: a program is refused there.
  *
  * @example
  * ```wren
@@ -35,9 +36,10 @@
  */
 
 import { socketHost, type HostDatagram } from "../platform/sockets.ts";
-import type { Program } from "../system/program/internal/program.ts";
+import { programSpec, type Program } from "../system/program/internal/program.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
+import type { Opener } from "../system/vnet/internal/reach.ts";
 import {
   registerService,
   registerUdpService,
@@ -48,7 +50,8 @@ import {
 export interface SocketOptions {
   /** Closes the socket when aborted (its program ended). */
   readonly signal?: AbortSignal;
-  /** The program connecting (the caller supplies it). */
+  /** The program connecting (the caller supplies it): this computer's own
+   *  services answer by it. Without one it counts as any program. */
   readonly program?: Program;
 }
 
@@ -90,6 +93,11 @@ export interface Datagram {
   readonly port: number;
   /** The datagram's bytes. */
   readonly bytes: Uint8Array;
+}
+
+/** Who asks: only a program that came with Yore is told from the others. */
+function openerFor(program: Program | undefined): Opener {
+  return program && programSpec(program).shipped === true ? "shipped" : "program";
 }
 
 /** The stack, loaded on the first connect: importing Socket (every Wren VM's
@@ -232,6 +240,7 @@ export class Listener {
       registerService({
         port,
         label: options.label ?? "",
+        service: "program",
         onConnection: (conn) => {
           accept(adaptByteStream(conn));
         },
@@ -301,7 +310,12 @@ export class UdpListener {
     };
     this.#unregister =
       socketHost()?.listenUdp(port, hear) ??
-      registerUdpService({ port, label: options.label ?? "", onDatagram: hear }).unregister;
+      registerUdpService({
+        port,
+        label: options.label ?? "",
+        service: "program",
+        onDatagram: hear,
+      }).unregister;
     closeWith(options.signal, () => {
       this.close();
     });
@@ -371,7 +385,7 @@ export async function connect(
   const own = socketHost();
   const socket = own
     ? await own.connect(host, port, () => checkProgramMay(options.program, "local-network"))
-    : await (await stack()).hostConnect(host, port);
+    : await (await stack()).hostConnect(host, port, openerFor(options.program));
   return makeConnection(socket, options.signal);
 }
 
@@ -388,7 +402,7 @@ export async function connectUdp(
   const own = socketHost();
   const socket = own
     ? await own.connectUdp(host, port, () => checkProgramMay(options.program, "local-network"))
-    : await (await stack()).hostUdpConnect(host, port);
+    : await (await stack()).hostUdpConnect(host, port, openerFor(options.program));
   return makeConnection(socket, options.signal);
 }
 

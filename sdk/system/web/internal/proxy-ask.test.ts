@@ -207,8 +207,8 @@ test("only a page of the site itself, going there, may ask", async () => {
     expect(answer).toStartWith("HTTP/1.1 403 ");
     expect(answer).toContain("opens only from the page it is on, in the same tab");
   }
-  // A link in a link.
-  for (const outer of ["memo:b", "nobodys:", "http://a.example/", ""]) {
+  // A web address with a link in it, which would open what is inside.
+  for (const outer of ["http://a.example/", "https://yore.computer/", ""]) {
     const target = `${outer}#link=${encodeURIComponent("memo:join?s=1")}`;
     expect(await open(target)).not.toContain(" 204 ");
   }

@@ -63,11 +63,16 @@ export interface ShareStatusView {
   readOnlyInviteUrl?: string;
   role?: ShareRole;
   peers: SharePeerView[];
+  /** Who is there and not synced with, because it did not prove who it is. */
+  unproven?: { hostname: string; why: string }[];
   lastSyncAt: number | null;
   paused: boolean;
   offlineRelay?: boolean;
   ignoreRuleCount?: number;
   stopped?: ShareStop;
+  /** Rules that kept files back here, and that the list of the others lacks
+   *  (or exceptions it adds): they hold until the user agrees. */
+  letOut?: string[];
   /** Files that are not in step, and why. */
   problems?: ShareProblem[];
 }
@@ -93,6 +98,8 @@ export interface AccountDeviceView {
   online: boolean;
   lastSeen: number;
   shares: AccountDeviceShareView[];
+  /** Why nothing can be synced from it; absent when it can. */
+  unproven?: string;
 }
 
 interface Snapshot {
@@ -277,6 +284,7 @@ export interface SyncServiceActions {
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
   answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
+  agreeToList?(shareId: string, letOut: readonly string[]): Promise<void>;
 }
 
 let serviceActions: SyncServiceActions | null = null;
@@ -331,4 +339,11 @@ export async function answerSyncShareStop(
 ): Promise<void> {
   if (!serviceActions?.answerStop) throw new Error("Folder Sync service is unavailable.");
   await serviceActions.answerStop(shareId, question, answer);
+}
+
+/** Lets files go out that only the user's own list kept back, by the rules the
+ *  user was shown (`ShareStatusView.letOut`). */
+export async function agreeToSyncList(shareId: string, letOut: readonly string[]): Promise<void> {
+  if (!serviceActions?.agreeToList) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.agreeToList(shareId, letOut);
 }

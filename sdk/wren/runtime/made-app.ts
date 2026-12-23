@@ -660,7 +660,7 @@ export function installedAppModule(
 
 /** Reads a made app's project from its file, fresh at each launch, and asks
  *  `admit` before it gives it. */
-function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppProgram> {
+export function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppProgram> {
   return async () => {
     const path = (await pathFor(inode)) ?? "";
     const rec = (await readById(inode)) as {

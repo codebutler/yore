@@ -236,6 +236,9 @@ export interface AppManifest {
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
   contextItems?: () => readonly AppContextItem[];
+  /** A saver made from a user's file: whether it may start, asking the user
+   *  when `ask`. Absent: there is nothing to ask. */
+  mayStart?: (ask: boolean) => Promise<boolean>;
   scriptClass?: string;
   /** The app's own Wren module, named after its id (`import "buzz" for
    *  Chat`): the source of what the app's script VMs import. Editors read

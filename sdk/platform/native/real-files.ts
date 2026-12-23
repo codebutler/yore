@@ -372,6 +372,16 @@ export function bunRealFileOperations(
         return false;
       }
     },
+    async realPath(path) {
+      try {
+        return await realpath(path);
+      } catch (error) {
+        if (code(error) !== "ENOENT" && code(error) !== "ENOTDIR") throw error;
+        // A name that is there and leads nowhere is a link, and not nothing.
+        if (await lstat(path).catch(() => null)) throw error;
+        return null;
+      }
+    },
     homeDirectory() {
       return homedir();
     },

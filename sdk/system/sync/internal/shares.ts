@@ -12,8 +12,8 @@ import {
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { basename } from "./paths.ts";
-import { JOINED_SHARE_NAME, newShareRoot, requireOwnRoot } from "../roots.ts";
-import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
+import { newShareRoot, requireOwnRoot } from "../roots.ts";
+import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
   loadShare,
@@ -138,7 +138,7 @@ export async function joinShare(opts: {
     for (const s of await listShares()) {
       if (s.roomId === roomId) return { rec: s, joined: false };
     }
-    const localRoot = await claimRoot(name || JOINED_SHARE_NAME, opts.localRoot);
+    const localRoot = await claimRoot(name || DEFAULT_SHARE_NAME, opts.localRoot);
     const made: ShareRecord = {
       id: newShareId(),
       // Two that say no name are told apart by their folders'.

@@ -28,13 +28,8 @@ import {
   noteDocumentRecent,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
-import {
-  stat as vfsStat,
-  list as vfsList,
-  readBlob,
-  isWritablePath,
-  folder,
-} from "../../sdk/system/files.ts";
+import * as files from "../../sdk/system/files.ts";
+import type { EmulatedAccess } from "../../sdk/system/emulated.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { wineInstanceToken, type WineDriver, type WineBootInput } from "./wine-common.ts";
@@ -51,9 +46,11 @@ import {
   demoDlls,
   demoSetup,
   demoBaseUrl,
+  isCatalogCode,
 } from "./demos-store.ts";
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
+import { entryName, mayStart, type WineEntry } from "./may-start.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -79,71 +76,9 @@ export interface WineLaunchOptions {
   setup?: WineLaunchSetup;
 }
 
-// Sibling-import budget: everything next to the exe becomes the guest's C:\,
-// but a user's folder shouldn't drag the whole disk in.
-// Sized for the biggest catalog programs (installed game demos nest data
-// several folders deep, and Half-Life: Uplink is ~92 MB).
-const MAX_SIBLING_DEPTH = 8;
-const MAX_SIBLING_FILE = 128 * 1024 * 1024;
-const MAX_SIBLING_TOTAL = 384 * 1024 * 1024;
-
 interface WineWindowInstance {
   driver: WineDriver;
   booted: boolean;
-}
-
-// This launch intent requires the concrete VFS path supplied by stat/list.
-// Imported legacy basename metadata remains opaque until native coercion.
-interface WineEntry {
-  id?: string | number;
-  path: string;
-  type?: string;
-  origName?: unknown;
-  name?: unknown;
-}
-
-function entryName(entry: WineEntry | null | undefined): string {
-  // Legacy imported metadata deliberately uses native String coercion, including custom toString.
-  // oxlint-disable-next-line typescript/no-base-to-string
-  return String(entry?.origName || entry?.name || "app.exe");
-}
-
-// Read the exe's folder (recursively, capped) into guest-VFS material.
-async function gatherSiblings(entry: WineEntry): Promise<WineBootInput["siblings"]> {
-  const out: WineBootInput["siblings"] = [];
-  const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
-  if (!dir) return out;
-  let total = 0;
-  async function walk(path: string, prefix: string, depth: number): Promise<void> {
-    if (depth > MAX_SIBLING_DEPTH) return;
-    let entries: WineEntry[] = [];
-    try {
-      entries = (await vfsList(path)) as WineEntry[];
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (e.type === "folder") {
-        await walk(e.path, prefix + entryName(e) + "/", depth + 1);
-        continue;
-      }
-      if (e.type !== "file" || e.path === entry.path) continue;
-      try {
-        const blob = await readBlob(e.path);
-        if (blob.size > MAX_SIBLING_FILE) continue;
-        if (total + blob.size > MAX_SIBLING_TOTAL) return;
-        total += blob.size;
-        out.push({
-          relPath: prefix + entryName(e),
-          bytes: new Uint8Array(await blob.arrayBuffer()),
-        });
-      } catch {
-        /* unreadable sibling — skip */
-      }
-    }
-  }
-  await walk(dir, "", 0);
-  return out;
 }
 
 /** Fetch companion PEs (e.g. wordpad.exe for write.exe) when missing from the
@@ -170,7 +105,9 @@ async function ensureCompanionExes(
     try {
       const resp = await fetch(base + remote);
       if (!resp.ok) continue;
-      out.push({ relPath: name, bytes: new Uint8Array(await resp.arrayBuffer()) });
+      const bytes = new Uint8Array(await resp.arrayBuffer());
+      if (!(await isCatalogCode(bytes))) continue;
+      out.push({ relPath: name, bytes });
       seen.add(key);
     } catch {
       /* companion fetch is best-effort; launch may still fail clearly */
@@ -197,7 +134,8 @@ export function create() {
   }
   const catalogViews = new Set<DemosViewHandle>();
 
-  async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
+  /** Whether it was started: not when it cannot be, or the user said no. */
+  async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<boolean> {
     let name = entryName(entry);
     const isHlp = /\.hlp$/i.test(name);
 
@@ -205,6 +143,8 @@ export function create() {
     let siblings: WineBootInput["siblings"] = [];
     let mirrorDir: string | undefined;
     let launchArgs = opts.args;
+    let access: EmulatedAccess = "own";
+    let registry: string | undefined = "help";
     // Window / progress label — keep the .hlp basename when we rewrite `name`
     // to winhlp32.exe so the taskbar still says "mirc.hlp", not the viewer.
     let labelName = name;
@@ -212,23 +152,25 @@ export function create() {
     // The alerts in this launch path are deliberately screen modals: the
     // open-file intent can arrive from Filer, the desktop or a yore: URL, so
     // there is no Wine window yet to attach a sheet to.
-    const blob = await readBlob(entry.path).catch(() => null);
+    const blob = await files.readBlob(entry.path).catch(() => null);
     if (!blob) {
       await alertDialog(`Can’t read “${name}”.`, { title: "Berrrywine" });
-      return;
+      return false;
     }
     const fileBytes = new Uint8Array(await blob.arrayBuffer());
 
     // Classic WinHelp (.hlp) — not a PE. Boot Microsoft winhlp32.exe with the
     // help file (+ viewer companions) as C:\ siblings. Generic: no app-name
-    // branching — any .hlp takes this path.
+    // branching — any .hlp takes this path. The viewer is ours and the file is
+    // not: a help file can hold macros, so the viewer gets that file and nothing
+    // else of the user's.
     if (isHlp) {
       let viewer: Awaited<ReturnType<typeof loadWinHlp32>>;
       try {
         viewer = await loadWinHlp32();
       } catch {
         await alertDialog(`Help viewer isn’t available.`, { title: "Berrrywine" });
-        return;
+        return false;
       }
       const boot = hlpBootInput(name, fileBytes, viewer.exe, viewer.companions);
       name = boot.name;
@@ -250,15 +192,22 @@ export function create() {
           ...(typeof entry.name === "string" ? { name: entry.name } : {}),
           ...(typeof entry.origName === "string" ? { origName: entry.origName } : {}),
         });
-        return;
+        return true;
       }
       if (kind === "unknown") {
         await alertDialog(`“${name}” doesn’t look like a Windows program.`, {
           title: "Berrrywine",
         });
-        return;
+        return false;
       }
-      siblings = await gatherSiblings(entry);
+      const start = await mayStart(files, entry, name, bytes).catch(async (error: unknown) => {
+        await alertDialog(error instanceof Error ? error.message : String(error), {
+          title: "Berrrywine",
+        });
+        return null;
+      });
+      if (!start) return false;
+      ({ access, siblings, registry } = start);
       siblings = await ensureCompanionExes(name, siblings);
       // Assembly's ShellExecuteA is a no-op success — Write would ExitProcess
       // immediately, so boot WordPad directly when the companion is present.
@@ -275,8 +224,7 @@ export function create() {
           siblings = await ensureCompanionExes(name, siblings);
         }
       }
-      const exeDir = entry.path.slice(0, entry.path.lastIndexOf("/"));
-      mirrorDir = exeDir && isWritablePath(exeDir) ? exeDir : undefined;
+      mirrorDir = start.dir && files.isWritablePath(start.dir) ? start.dir : undefined;
     }
 
     const mode = wineDecorations();
@@ -364,11 +312,14 @@ export function create() {
           winver: opts.winver,
           dlls: opts.dlls,
           setup: opts.setup,
+          access,
+          registry,
         })
         .catch(() => {
           /* surfaced by the driver */
         });
     }
+    return true;
   }
 
   // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
@@ -381,10 +332,10 @@ export function create() {
     canCreate: false,
     fileAccept: ".exe,.scr",
     get startFolder() {
-      return folder("home");
+      return files.folder("home");
     },
     open: async (path) => {
-      const entry = (await vfsStat(path)) as WineEntry | null;
+      const entry = (await files.stat(path)) as WineEntry | null;
       if (!entry) return;
       noteDocumentRecent(programs, path);
       await openExeEntry(entry, {});
@@ -440,15 +391,15 @@ export function create() {
         await installDemo(demo).catch(() => {});
       }
       view.handle.setStatus(`Launching ${demo.label}…`);
-      const entry = (await vfsStat(exePath(demo))) as WineEntry | null;
+      const entry = (await files.stat(exePath(demo))) as WineEntry | null;
       if (!entry) throw new Error("installed file vanished");
-      await openExeEntry(entry, {
+      const started = await openExeEntry(entry, {
         args: demo.args,
         winver: demo.winver,
         dlls: demoDlls(demo),
         setup: demoSetup(demo),
       });
-      view.handle.setStatus(`Launched ${demo.label}`);
+      view.handle.setStatus(started ? `Launched ${demo.label}` : `${demo.label} was not started`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       view.handle.setStatus(`Failed: ${msg}`);
@@ -530,10 +481,12 @@ export function create() {
     show: showCatalog,
     hide,
     isVisible,
-    openFile: (entry: WineEntry) => openExeEntry(entry, {}),
+    openFile: async (entry: WineEntry): Promise<void> => {
+      await openExeEntry(entry, {});
+    },
     /** Published intent: run an exe by VFS path with hints. */
     async openExe(path: string, opts: WineLaunchOptions = {}): Promise<void> {
-      const entry = (await vfsStat(path)) as WineEntry | null;
+      const entry = (await files.stat(path)) as WineEntry | null;
       if (!entry) {
         await alertDialog(`“${path}” isn’t there any more.`, { title: "Berrrywine" });
         return;

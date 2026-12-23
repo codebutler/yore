@@ -2,8 +2,14 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { problemWords, stopWords } from "../../sdk/system/sync/internal/stop-words.ts";
 import {
+  LET_OUT_LABEL,
+  letOutWords,
+  problemWords,
+  stopWords,
+} from "../../sdk/system/sync/internal/stop-words.ts";
+import {
+  agreeToSyncList,
   answerSyncShareStop,
   clearConflicts as clearSyncConflicts,
   joinSyncShareFromDevice,
@@ -17,7 +23,7 @@ import {
   type StopAnswer,
 } from "../../sdk/system/sync/internal/status.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { dispatchUrl, fileUrlForPath } from "../../sdk/system/urls.ts";
 import { Filer } from "../../sdk/system/scripting/clients.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import {
@@ -46,16 +52,6 @@ function fmtBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Encodes a VFS absolute path into a `file:///` URL that Filer reveals and selects. */
-export function fileUrlForPath(absPath: string): string {
-  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
-  const encoded = normalized
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  return `file://${encoded}`;
-}
-
 export interface SyncStatusState {
   readonly transfers: readonly TransferRow[];
   readonly shares: readonly ShareStatusView[];
@@ -70,6 +66,7 @@ export interface SyncStatusActions {
   copyReadOnlyInvite?(share: ShareStatusView): void | Promise<void>;
   toggleOfflineRelay?(share: ShareStatusView): void | Promise<void>;
   answerStop?(share: ShareStatusView, answer: StopAnswer): void | Promise<void>;
+  agreeToList?(share: ShareStatusView): void | Promise<void>;
   openFolder(share: ShareStatusView): void | Promise<void>;
   syncFromDevice?(deviceId: string, roomId: string): void | Promise<void>;
   revealConflict(conflict: ConflictRow): void | Promise<void>;
@@ -172,6 +169,7 @@ export function renderSyncStatusBody(
             : isUpToDate
               ? "✓ Up to date · Waiting for peers…"
               : "Waiting for peers…";
+      const unproven = (s.unproven ?? []).map(({ hostname, why }) => `${hostname}: ${why}`);
 
       const metaParts: string[] = [];
       if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
@@ -188,6 +186,8 @@ export function renderSyncStatusBody(
         .padT(6)
         .child(new Text().text(heading))
         .child(new Text().opacity(0.75).text(statusText));
+      if (unproven.length && !s.paused)
+        block.child(new Text().opacity(0.75).text(`Not synced with ${unproven.join(", ")}`));
       if (metaParts.length) {
         block.child(new Text().opacity(0.65).text(metaParts.join(" · ")));
       }
@@ -206,6 +206,15 @@ export function renderSyncStatusBody(
             }),
           );
         block.child(answers);
+      }
+      if (s.letOut && !stop && !s.paused) {
+        block.child(new Text().foreground(warn()).text(letOutWords(s.letOut))).child(
+          new Box().flexRow().child(
+            new Button(LET_OUT_LABEL).onClick(() => {
+              void actions.agreeToList?.(s);
+            }),
+          ),
+        );
       }
       const actionRow = new Box()
         .flexRow()
@@ -249,7 +258,9 @@ export function renderSyncStatusBody(
         .borderTop(fg(0.15))
         .padT(6)
         .child(new Text().text(`${dev.hostname}${dev.online ? " (online)" : " (offline)"}`));
-      if (!dev.shares.length) {
+      if (dev.unproven) {
+        devBlock.child(new Text().opacity(0.65).text(dev.unproven));
+      } else if (!dev.shares.length) {
         devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
       } else {
         for (const ds of dev.shares) {
@@ -366,6 +377,14 @@ const defaultActions: SyncStatusActions = {
     } catch (e) {
       console.warn("[sync-status] answer failed", e);
       setNotice("Could not go on with this folder.");
+    }
+  },
+  async agreeToList(share) {
+    try {
+      await agreeToSyncList(share.id, share.letOut ?? []);
+    } catch (e) {
+      console.warn("[sync-status] agreeing failed", e);
+      setNotice("Could not change what is synced.");
     }
   },
   async openFolder(share) {

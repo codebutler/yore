@@ -19,7 +19,9 @@ export type ProblemReason =
   /** It was deleted elsewhere, and the Trash did not take it. */
   | "trash"
   /** It came, and could not be written. */
-  | "write";
+  | "write"
+  /** Here a file has that name, spelled otherwise, that is not in the share. */
+  | "spelling";
 
 export type Look = DiskState | { at: "unknown"; why: ProblemReason; error?: unknown };
 
@@ -47,23 +49,67 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   }
 }
 
+/** What a folder lists: the names, and the name of each by its id. */
+interface Listing {
+  readonly names: ReadonlySet<string>;
+  readonly byId: ReadonlyMap<unknown, string>;
+}
+
+/** Lists folders, each once: for looking at many paths in one go. */
+export function listOnce(): (dir: string) => Promise<Listing> {
+  const listed = new Map<string, Promise<Listing>>();
+  return (dir) => {
+    const known = listed.get(dir);
+    if (known) return known;
+    const listing = list(dir, { hidden: true }).then((entries) => ({
+      names: new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
+      byId: new Map(entries.map((entry) => [entry.id, String(entry.name)])),
+    }));
+    listed.set(dir, listing);
+    return listing;
+  };
+}
+
+/** What is at `rel`, or the last folder on the way that is there, by the name
+ *  it has here; null when that is spelled as in `rel`. A disk may take
+ *  "Private" and "private" for one. `known` paths are not looked up. */
+export async function spelledHere(
+  localRoot: string,
+  rel: string,
+  known: (rel: string) => boolean,
+  listing = listOnce(),
+): Promise<string | null> {
+  const asked: string[] = [];
+  const here: string[] = [];
+  let dir = localRoot.replace(/\/+$/, "");
+  for (const name of rel.split("/")) {
+    asked.push(name);
+    let own = name;
+    if (!known(asked.join("/"))) {
+      const entry = await stat(`${dir}/${name}`);
+      if (!entry) break;
+      const { names, byId } = await listing(dir);
+      if (!names.has(name.normalize("NFC")) && entry.id !== undefined)
+        own = byId.get(entry.id) ?? name;
+    }
+    here.push(own);
+    dir += `/${own}`;
+  }
+  return here.every((name, at) => name === asked[at]) ? null : here.join("/");
+}
+
 /** Looks for paths in what their folders list, each folder listed once. A
  *  folder that cannot be listed says nothing of what is in it, and a link that
  *  leads nowhere just now is not listed, and is there. */
 export function listedPaths(
   localRoot: string,
 ): (rel: string) => Promise<DiskState["at"] | "link" | null> {
-  const listed = new Map<string, Promise<Set<string> | null>>();
-  const namesIn = (dir: string) => {
-    const known = listed.get(dir);
-    if (known) return known;
-    const names = list(dir, { hidden: true }).then(
-      (entries) => new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
+  const listing = listOnce();
+  const namesIn = (dir: string) =>
+    listing(dir).then(
+      ({ names }) => names,
       () => null,
     );
-    listed.set(dir, names);
-    return names;
-  };
   return async (rel) => {
     let dir = localRoot.replace(/\/+$/, "");
     for (const name of rel.split("/")) {

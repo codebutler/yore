@@ -23,8 +23,11 @@ export function updatesLook({
 } | null {
   if (run?.outcome === null)
     return run.question
-      ? { label: "The update needs an answer", attention: true }
-      : { label: "Updating…", attention: false };
+      ? {
+          label: `The ${run.kind === "install" ? "installation" : "update"} needs an answer`,
+          attention: true,
+        }
+      : { label: run.kind === "install" ? "Installing…" : "Updating…", attention: false };
   // No server that is back tomorrow: it stays so until somebody looks at it.
   if (signatureRefused(checkError)) return { label: "Updates have stopped", attention: true };
   const count = waiting.length;

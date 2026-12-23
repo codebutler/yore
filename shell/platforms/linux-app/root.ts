@@ -61,12 +61,8 @@ import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
 import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
 import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import {
-  findExecutable,
-  launcherAt,
-  startLinuxPrograms,
-  type LinuxPrograms,
-} from "../linux-desktop/programs.ts";
+import { launcherAt, startLinuxPrograms, type LinuxPrograms } from "../linux-desktop/programs.ts";
+import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";

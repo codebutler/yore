@@ -112,6 +112,9 @@ interface SanitizedEntry {
   creator?: string;
 }
 
+/** What depends on whose computer asks. The others are answered at once. */
+const BY_WHOM: ReadonlySet<unknown> = new Set([KIND_WRITE, KIND_PUT, KIND_THUMBNAIL]);
+
 let started = false;
 const thumbnails = new ThumbnailHost();
 const reads = new RequestLines();
@@ -226,8 +229,9 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
     }
     // Before anything is looked at: it can take a while, and what is shared can
-    // change meanwhile.
-    if (peerId !== SELF) await whenSettled(peerId);
+    // change meanwhile. What was asked by somebody who has left is not done:
+    // nothing would clear up after it.
+    if (peerId !== SELF && BY_WHOM.has(payload.kind) && !(await whenSettled(peerId))) return;
     if (!(await getSharingEnabled())) {
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.

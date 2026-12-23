@@ -118,23 +118,43 @@ export function provenKey(peerId: string): string | null {
   return proof?.keyOf(peerId) ?? null;
 }
 
-/** How many requests may wait for a proof at once; the next ones go on as if
- *  from somebody unknown. */
+/** How many requests may wait for a proof at once, of one peer and of all; the
+ *  next ones go on as if from somebody unknown. */
+const SETTLING_OF_ONE = 4;
 const SETTLING = 32;
-let settling = 0;
+/** Well before whoever asked gives up (REQ_TIMEOUT_MS): nothing is done after
+ *  they were told that it failed. */
+const SETTLE_MS = 5_000;
+const settling = new Map<string, number>();
 
 /** Waits for a proof that is on its way. A computer may know this one a moment
  *  before it is known here, and its first request then comes too early. One
- *  that never speaks of proofs is not waited for. */
-export async function whenSettled(peerId: string): Promise<void> {
-  if (proof?.standing(peerId) !== "waiting" || proof.verdict(peerId) === "old") return;
-  if (settling >= SETTLING) return;
-  settling++;
+ *  that never speaks of proofs is not waited for. False: whoever asked is gone,
+ *  and `peerId` may be another connection's by now. */
+export async function whenSettled(peerId: string): Promise<boolean> {
+  const asked = proof;
+  if (!asked) return false;
+  if (asked.standing(peerId) !== "waiting" || asked.verdict(peerId) === "old") return true;
+  const mine = settling.get(peerId) ?? 0;
+  let all = 0;
+  for (const count of settling.values()) all += count;
+  if (mine >= SETTLING_OF_ONE || all >= SETTLING) return true;
+  const link = asked.linkOf(peerId);
+  if (link === null) return false;
+  settling.set(peerId, mine + 1);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await proof.whenProven(peerId);
+    await Promise.race([
+      asked.whenProven(peerId),
+      new Promise((resolve) => (timer = setTimeout(resolve, SETTLE_MS))),
+    ]);
   } finally {
-    settling--;
+    clearTimeout(timer);
+    const left = (settling.get(peerId) ?? 1) - 1;
+    if (left > 0) settling.set(peerId, left);
+    else settling.delete(peerId);
   }
+  return proof === asked && asked.linkOf(peerId) === link;
 }
 
 /** Who announced a key here and has not proven it, for a list only: nothing is

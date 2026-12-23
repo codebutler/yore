@@ -1971,6 +1971,22 @@ test("paint and release failures retain both errors and release only once", asyn
   }
 });
 
+test("a scale taken from the pixels fits them, and one that is too big does not", async () => {
+  const current = await acquiredHostFixture();
+  try {
+    // 385 x (481 / 385) is a hair over 481.
+    const surfacePixels = { width: 481, height: 200 };
+    const at = (scale: number) => ({ geometry: { width: 385, height: 160, scale }, surfacePixels });
+    expect(385 * (481 / 385)).toBeGreaterThan(481);
+    current.host.updateGeometry(at(481 / 385));
+    expect(() => {
+      current.host.updateGeometry(at(1.26));
+    }).toThrow("surface capacity is 481x200");
+  } finally {
+    current.dispose();
+  }
+});
+
 test("persistent geometry updates require no drawable and unchanged geometry does not redraw", async () => {
   const current = await acquiredHostFixture();
   try {

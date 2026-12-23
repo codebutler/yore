@@ -65,8 +65,9 @@ pub struct Geometry {
 }
 
 impl Geometry {
+    /// The picture's size, with room for all of it.
     pub fn pixels(&self) -> (c_int, c_int) {
-        let pixels = |size: c_int| (f64::from(size) * self.scale).round() as c_int;
+        let pixels = |size: c_int| (f64::from(size) * self.scale - 1e-6).ceil() as c_int;
         (pixels(self.width), pixels(self.height))
     }
 }

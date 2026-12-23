@@ -593,6 +593,10 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       due = performance.now();
     }
     started();
+  } catch (error) {
+    // Now, in case what follows never ends.
+    console.error("[linux-desktop] the desktop stopped:", error);
+    throw error;
   } finally {
     loopWait?.close();
     ticker ??= setInterval(advance, 8);

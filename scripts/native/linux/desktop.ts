@@ -400,6 +400,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         const releases: Array<() => void | Promise<void>> = [];
         const end = new AbortController();
         const release = async () => {
+          // A fault nobody asked for must not leave a still picture either.
+          if (!told) watchEnding("fault", () => ending);
           const failures: unknown[] = [];
           for (const stop of releases.splice(0).reverse())
             try {

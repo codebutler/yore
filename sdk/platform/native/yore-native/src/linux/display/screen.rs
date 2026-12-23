@@ -272,11 +272,17 @@ impl Screen {
         let (width, height) = self.mode.size();
         let (width, height) = (i32::from(width), i32::from(height));
         let place = &self.place;
+        // Drawn at this screen's own scale it is shown pixel for pixel.
+        let (part_width, part_height) = if place.scale == scale {
+            (width, height)
+        } else {
+            (pixels(place.width), pixels(place.height))
+        };
         picture.blit_region(Region {
             x: pixels(place.x),
             y: pixels(place.y),
-            width: pixels(place.width),
-            height: pixels(place.height),
+            width: part_width,
+            height: part_height,
             to: (width, height),
         })?;
         // A software renderer's buffer is copied as it is at the flip, with no

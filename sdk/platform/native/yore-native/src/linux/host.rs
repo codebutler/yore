@@ -1344,6 +1344,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
         let owned = host.app.owns_display;
         let flag = |mask: SDL_WindowFlags| f64::from(u8::from((flags & mask) != 0));
         let shown = display::is_shown();
+        let scale = host.app.display_geometry().map_or(0.0, |(geometry, _)| geometry.scale);
         // The next frame waits until every screen has the last.
         let waiting = owned && display::in_flight();
         let presented = st.submitted - u64::from(waiting);
@@ -1383,6 +1384,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             st.skipped as f64,
             1.0,
             0.0,
+            scale,
         ];
         let count = (bytes / size_of::<f64>()).min(values.len());
         unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, count) };

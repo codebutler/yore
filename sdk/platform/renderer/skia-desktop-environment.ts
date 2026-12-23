@@ -253,8 +253,10 @@ function validateGeometry(candidate: SkiaDesktopGeometry): SkiaDesktopGeometry {
     geometry.scale <= 0
   )
     throw new Error("Skia desktop geometry must have positive finite dimensions and scale");
-  const requiredWidth = Math.ceil(geometry.width * geometry.scale);
-  const requiredHeight = Math.ceil(geometry.height * geometry.scale);
+  // A scale taken from the pixels can come out a hair over them.
+  const pixels = (size: number) => Math.ceil(size * geometry.scale - 1e-6);
+  const requiredWidth = pixels(geometry.width);
+  const requiredHeight = pixels(geometry.height);
   if (requiredWidth > surfacePixels.width || requiredHeight > surfacePixels.height)
     throw new Error(
       `Skia desktop geometry requires ${String(requiredWidth)}x${String(requiredHeight)} pixels; surface capacity is ${String(surfacePixels.width)}x${String(surfacePixels.height)}`,

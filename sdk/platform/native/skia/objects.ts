@@ -2067,7 +2067,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(27);
+    const pollValues = new Float64Array(28);
     const windowFrameValues = new Float64Array(8);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
@@ -2202,23 +2202,22 @@ export function createNativeSkiaFromBindings(
           if (n < 32) break;
         }
         checkGeometryFailure();
+        const [width, height, logicalWidth, logicalHeight, displayScale] = [0, 1, 6, 7, 27].map(
+          (at) => requiredNumberAt(v, at, "Skia native output"),
+        ) as [number, number, number, number, number];
+        // A display names its scale. A window's pixels were rounded on each
+        // side by itself: the smaller ratio is the one that fits both.
         const scale =
-          requiredNumberAt(v, 6, "Skia native output") > 0
-            ? requiredNumberAt(v, 0, "Skia native output") /
-              requiredNumberAt(v, 6, "Skia native output")
-            : 1;
+          displayScale > 0
+            ? displayScale
+            : logicalWidth > 0 && logicalHeight > 0
+              ? Math.min(width / logicalWidth, height / logicalHeight)
+              : 1;
         const previousRevision = latest?.revision;
         latest = {
           geometry: {
-            surfacePixels: {
-              width: requiredNumberAt(v, 0, "Skia native output"),
-              height: requiredNumberAt(v, 1, "Skia native output"),
-            },
-            geometry: {
-              width: requiredNumberAt(v, 6, "Skia native output"),
-              height: requiredNumberAt(v, 7, "Skia native output"),
-              scale,
-            },
+            surfacePixels: { width, height },
+            geometry: { width: logicalWidth, height: logicalHeight, scale },
           },
           revision: requiredNumberAt(v, 2, "Skia native output"),
           submitted: requiredNumberAt(v, 3, "Skia native output"),

@@ -1,0 +1,34 @@
+#!/bin/sh
+# The keyboard of the computer, a line each: xkb's layout, variant, model and
+# options. The login screen and the session both ask it, so that a password is
+# typed the same everywhere. It prints nothing where nobody said which.
+conf=${YORE_XKB_CONF:-/etc/X11/xorg.conf.d/00-keyboard.conf}
+console=${YORE_VCONSOLE:-/etc/vconsole.conf}
+maps=${YORE_KEYMAPS:-/usr/share/systemd/kbd-model-map}
+
+layout="" variant="" model="" options=""
+# What localectl keeps.
+if [ -r "$conf" ]; then
+  option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" "$conf" | tail -1; }
+  layout=$(option XkbLayout) variant=$(option XkbVariant)
+  model=$(option XkbModel) options=$(option XkbOptions)
+fi
+# Else Debian's file, else the text console's, by systemd's own table: a login
+# in text is typed by it.
+for file in "${YORE_KEYBOARD:-/etc/default/keyboard}" "$console"; do
+  [ -z "$layout" ] && [ -r "$file" ] || continue
+  value() { sed -n "s/^[[:space:]]*$1=[\"']\{0,1\}\([A-Za-z0-9_,.:-]*\).*/\1/p" "$file" | tail -1; }
+  layout=$(value XKBLAYOUT) variant=$(value XKBVARIANT)
+  if [ -n "$layout" ]; then
+    model=$(value XKBMODEL) options=$(value XKBOPTIONS)
+  elif [ -r "$maps" ]; then
+    keymap=$(value KEYMAP)
+    # Its columns: the console's name, then the layout, model and variant.
+    while read -r name mapped _ of _; do
+      [ "$name" = "$keymap" ] || continue
+      layout=$mapped variant=${of#-}
+      break
+    done <"$maps"
+  fi
+done
+[ -z "$layout$model$options" ] || printf '%s\n' "$layout" "$variant" "$model" "$options"

@@ -41,7 +41,8 @@ import {
 import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts";
 import { createNativeTextAccessibility } from "../text-accessibility.ts";
 import { skiaAccessibleRevision, skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
-import type { PaintState, PrintOptions } from "../../renderer/types.ts";
+import type { PaintState } from "../../renderer/types.ts";
+import type { PrintDocument } from "../../renderer/document-pages.ts";
 import type { ShadowState } from "../../renderer/paint-contract.ts";
 import type { FloatingArea, UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
@@ -208,11 +209,17 @@ export interface SkiaWindowRendererOptions {
   /** Gives a canvas to a worker that draws into it (an emulator, a game's
    *  engine); refused without. */
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
+  /** Plays an AudioPlayer; refused without. */
+  readonly audioMedia?: SkiaTarget["audioMedia"];
+  /** Plays a VideoPlayer; refused without. */
+  readonly videoMedia?: SkiaTarget["videoMedia"];
   /** The environment windows and overlays are owned by (built after this). */
   readonly environment: () => UiEnvironment;
   /** Shows the cursor the pointer is over, in the window it last moved in
    *  (null: the default arrow). The OS shows one cursor, over that window. */
   readonly cursor?: (value: PaintState["cursor"] | null) => void;
+  /** Prints for a window, where the OS has no print panel. */
+  readonly print?: (win: Window) => PrintDocument;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   /** Reads the files a window is given from Finder (the host's file IO:
@@ -624,9 +631,13 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   }
 
   /** Prints with `os`'s print panel, a sheet on that window. */
-  function printDocument(os: NativeSkiaWindow) {
-    return async (pdf: Promise<Uint8Array>, print: PrintOptions) => {
-      os.printPdf(await pdf, {
+  function printWithPanel(os: NativeSkiaWindow): PrintDocument {
+    return async (layOut, print) => {
+      const pages = await layOut(print);
+      const pdf = await pages.pdf().finally(() => {
+        pages.release();
+      });
+      os.printPdf(pdf, {
         title: print.title ?? "",
         landscape: print.orientation === "landscape",
         ...(options.printDestination ? { destination: options.printDestination } : {}),
@@ -645,6 +656,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       invalidate(): void;
       textInput(rect: TextInputRect | null, active: boolean): void;
     },
+    win: Window,
     os: NativeSkiaWindow,
     layoutEnvironment: WindowView["layoutEnvironment"],
     pointerLockHost?: NativePointerLock,
@@ -653,6 +665,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       ...(pointerLockHost ? { pointerLockHost } : {}),
       assets: options.assets,
       workerSurfaces: options.workerSurfaces,
+      audioMedia: options.audioMedia,
+      videoMedia: options.videoMedia,
       editingHost: {
         keyboardPlatform: options.keyboardPlatform ?? "mac",
         readClipboard: () => os.readClipboardText(),
@@ -670,7 +684,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         return surface;
       },
       pictureContext: options.kit,
-      printDocument: printDocument(os),
+      printDocument: options.print?.(win) ?? printWithPanel(os),
       text: options.text,
       get palette() {
         return options.palette();
@@ -738,6 +752,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
             applyTextInput(window);
           },
         },
+        win,
         os,
         layoutEnvironment,
         pointerLock,
@@ -877,6 +892,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           applyTextInput(view);
         },
       },
+      base,
       view.os,
       view.layoutEnvironment,
     );

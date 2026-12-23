@@ -15,7 +15,11 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
+import { bindGamepadHost } from "../../../sdk/platform/gamepads.ts";
+import { clearNativeGamepads, nativeGamepadHost } from "../../../sdk/platform/native/gamepads.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
 import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
@@ -27,6 +31,7 @@ import {
 } from "../../../sdk/platform/system-network.ts";
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
 import { busNotices } from "./notices.ts";
+import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
@@ -40,6 +45,8 @@ import { createNativeServiceStorage } from "../../../scripts/native/profile-reco
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
+import { linuxPrivateContent } from "./private-content.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
@@ -61,20 +68,20 @@ import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
 import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
 import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import {
-  findExecutable,
-  launcherAt,
-  startLinuxPrograms,
-  type LinuxPrograms,
-} from "../linux-desktop/programs.ts";
+import { launcherAt, startLinuxPrograms, type LinuxPrograms } from "../linux-desktop/programs.ts";
+import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { yoreNetAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
+import { bindPrintingHost } from "../../../sdk/platform/printing.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
 import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
@@ -93,6 +100,9 @@ import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
+
+/** The user's services are kept after logging out for YoreNet alone. */
+const KEPT_FOR_AWAY = "yore.yorenet.kept-for-away";
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
@@ -320,6 +330,8 @@ export function bindLinuxAppSeams(options: {
   const network = lazyNetwork(system);
   const bluetooth = lazyBluetooth(system);
   const inputDevices = openInputDevices();
+  // It asks for nothing before something follows it.
+  const printing = openCups({ bus: system });
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
@@ -327,7 +339,26 @@ export function bindLinuxAppSeams(options: {
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
-  const yoreNet = linuxYoreNetService(sessionBus);
+  const yoreNet = linuxYoreNetService(
+    sessionBus,
+    yoreNetAway({
+      session: sessionBus,
+      system,
+      uid: userInfo().uid,
+      kept: {
+        get: () => storageHost().local.get(KEPT_FOR_AWAY) === "1",
+        set(on) {
+          if (on) storageHost().local.set(KEPT_FOR_AWAY, "1");
+          else storageHost().local.delete(KEPT_FOR_AWAY);
+        },
+      },
+    }),
+  );
+  const servers = linuxFileServers({
+    bus: sessionBus,
+    systemBus: system,
+    config: options.folders.config,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -349,6 +380,11 @@ export function bindLinuxAppSeams(options: {
     () => {
       drives.dispose();
     },
+    bindSeam("bindFileServersHost", () => bindFileServersHost(servers)),
+    announceServers(servers),
+    () => {
+      servers.dispose();
+    },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
@@ -356,6 +392,10 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
     () => {
       bluetooth.dispose();
+    },
+    bindSeam("bindPrintingHost", () => bindPrintingHost(printing)),
+    () => {
+      printing.dispose();
     },
     bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
     () => {
@@ -389,6 +429,9 @@ export function bindLinuxAppSeams(options: {
         },
       }),
     ),
+    bindSeam("bindPrivateContentHost", () =>
+      bindPrivateContentHost(linuxPrivateContent(sessionBus)),
+    ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindDesktopEffectsHost", () =>
       bindDesktopEffectsHost(() =>
@@ -396,6 +439,8 @@ export function bindLinuxAppSeams(options: {
       ),
     ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
+    bindSeam("bindGamepadHost", () => bindGamepadHost(nativeGamepadHost)),
+    clearNativeGamepads,
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
     bindSeam("bindSystemSoundHost", () => bindSystemSoundHost(sound)),
     sound.subscribe(restoreAudioPreferences),
@@ -423,7 +468,7 @@ async function askToRun(): Promise<void> {
 export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
-  attach?: StandaloneRoot["attach"],
+  shared: Pick<StandaloneRoot, "attach" | "pictures"> = {},
   /** What other programs know it by, where that is not the app's id. */
   program?: string,
   /** Started only for a script to ask it something. */
@@ -460,6 +505,7 @@ export function linuxAppRoot(
       osFrameGestures: true,
       seeThroughPopups: true,
       inputWakes: true,
+      print: printFrom,
       // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },
@@ -480,6 +526,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        yoreFolders: [join(folders.data, "yore"), own.settings],
         trash,
         launcher: (path) =>
           launcherAt(
@@ -496,7 +543,7 @@ export function linuxAppRoot(
           };
         },
       },
-      ...(attach ? { attach } : {}),
+      ...shared,
       opensByItself: () => !told,
       started: async () => {
         // A session that starts again is the user's: it opens as usual.

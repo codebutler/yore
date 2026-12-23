@@ -7,6 +7,10 @@ A plain-text editor — no formatting, just the characters you type.
 - Type into the editor; what you see is exactly what gets saved.
 - Good for notes, code, configuration, and any `.txt` file.
 
+- A `.md` or `.html` file has a preview. Pictures it would load from the web
+  wait there for **Show Pictures**: loading one tells its site that you opened
+  the file.
+
 ## Files
 
 - Make a new document from the desktop **New** menu, or by launching Text

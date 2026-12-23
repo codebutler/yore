@@ -4,8 +4,11 @@
 // orientation or margin (`PdfPageSetup`). Pure: the caller rasterizes and
 // encodes; this writes the file.
 
-/** A print's page: `Widget.print`'s orientation and margin. */
+/** A print's page: `Widget.print`'s orientation and margin, and the paper
+ *  where the user chose one. */
 export interface PdfPageSetup {
+  /** Its size upright, in points; US letter without. */
+  readonly paper?: { readonly width: number; readonly height: number };
   readonly orientation?: "portrait" | "landscape";
   readonly margin?: "normal" | "narrow" | "none";
 }
@@ -16,12 +19,13 @@ const LETTER = { width: 612, height: 792 };
 const EXPORT_MARGIN = 36;
 const PRINT_MARGINS = { normal: 54, narrow: 28.8, none: 0 } as const;
 
-/** A page and its margin, points: letter, turned and spaced as `setup` says. */
+/** A page and its margin, points: turned and spaced as `setup` says. */
 export function pageGeometry(setup?: PdfPageSetup) {
+  const { width, height } = setup?.paper ?? LETTER;
   const landscape = setup?.orientation === "landscape";
   return {
-    width: landscape ? LETTER.height : LETTER.width,
-    height: landscape ? LETTER.width : LETTER.height,
+    width: landscape ? height : width,
+    height: landscape ? width : height,
     margin: setup ? PRINT_MARGINS[setup.margin ?? "normal"] : EXPORT_MARGIN,
   };
 }

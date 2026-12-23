@@ -18,6 +18,7 @@ let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
+let waitingCount = 0;
 let stdoutCount = 0;
 let autoShownThisSession = false;
 type ScriptVM = {
@@ -101,11 +102,15 @@ function timeStr() {
     .join(":");
 }
 
-function statsText(): string {
+export function statsText(): string {
   const scripts = `${String(scriptCount)} script${scriptCount === 1 ? "" : "s"} loaded`;
   const errors =
     errorCount > 0 ? ` · ${String(errorCount)} error${errorCount === 1 ? "" : "s"}` : "";
-  return scripts + errors;
+  const waiting =
+    waitingCount > 0
+      ? ` · ${String(waitingCount)} script${waitingCount === 1 ? " is" : "s are"} waiting`
+      : "";
+  return scripts + waiting + errors;
 }
 
 function renderStats() {
@@ -301,8 +306,15 @@ export function noteUnloaded() {
   renderStats();
 }
 
+/** A script the user has not allowed to run yet. */
+export function noteWaiting() {
+  waitingCount++;
+  renderStats();
+}
+
 export function resetForReload() {
   scriptCount = 0;
+  waitingCount = 0;
   errorCount = 0;
   scriptOrder.length = 0;
   scriptErrors.clear();

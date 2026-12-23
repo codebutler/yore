@@ -47,6 +47,7 @@ export function startSshTcp(opts: { port?: number } = {}): void {
   handle = registerService({
     port,
     label: "sshd (Yore Shell)",
+    service: "shell",
     onConnection(conn: TcpConn) {
       if (!getServingEnabledSync()) {
         try {

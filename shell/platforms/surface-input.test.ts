@@ -41,6 +41,8 @@ afterEach(() => {
  *  input observers bound to what the input reports. */
 function harness(options: { shielded?: () => boolean } = {}) {
   const routed: string[] = [];
+  /** Each pointer sample's button and mask. */
+  const buttons: unknown[] = [];
   const observed = new Set<(sample: RawInputSample) => void>();
   unbind = bindInputObservers({
     onInput(callback) {
@@ -55,6 +57,7 @@ function harness(options: { shielded?: () => boolean } = {}) {
     router: {
       pointer(sample) {
         routed.push(`pointer ${sample.type} ${String(sample.pointerType)}`);
+        buttons.push([sample.type, sample.button, sample.buttons]);
         return true;
       },
       wheel() {
@@ -83,7 +86,7 @@ function harness(options: { shielded?: () => boolean } = {}) {
     shielded: options.shielded ?? (() => false),
     editing: () => null,
   };
-  return { input: createSurfaceInput(host), routed };
+  return { input: createSurfaceInput(host), routed, buttons };
 }
 
 /** Counts what each activity observer heard. */
@@ -156,6 +159,31 @@ describe("the iOS app's input observers", () => {
     input.dispatch(mouse(3, 10, 10));
     input.dispatch(mouse(4, 11, 10));
     expect(phases).toEqual(["down", "up", "click"]);
+    stop();
+  });
+
+  test("a mouse's back and forward are themselves, and no click", () => {
+    const { input, buttons } = harness();
+    const clicks: string[] = [];
+    const stop = onDesktopPointer((sample) => {
+      if (sample.phase === "click") clicks.push("click");
+    });
+    input.dispatch(mouse(3, 10, 10, 4));
+    input.dispatch(event(2, { 2: 11, 3: 10, 5: 8 }));
+    input.dispatch(mouse(4, 11, 10, 4));
+    input.dispatch(mouse(3, 10, 10, 5));
+    // The left one beside it is still the left one.
+    input.dispatch(mouse(3, 10, 10, 1));
+    input.dispatch(event(2, { 2: 11, 3: 10, 5: 16 | 4 | 2 | 1 }));
+    expect(buttons).toEqual([
+      ["down", 3, 8],
+      ["move", undefined, 8],
+      ["up", 3, 0],
+      ["down", 4, 16],
+      ["down", 0, 17],
+      ["move", undefined, 16 | 4 | 2 | 1],
+    ]);
+    expect(clicks).toEqual([]);
     stop();
   });
 

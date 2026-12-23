@@ -8,7 +8,7 @@ const BOB = "b".repeat(64);
 const EVE = "e".repeat(64);
 const text = new TextDecoder();
 
-function setup(options: { old?: boolean; bytes?: Uint8Array } = {}) {
+function setup(options: { old?: boolean; off?: boolean; bytes?: Uint8Array } = {}) {
   const bytes = options.bytes ?? new TextEncoder().encode("hello");
   const size = options.old ? {} : { size: bytes.length };
   const listings: Record<string, NetFsProxyEntry[]> = {
@@ -31,6 +31,7 @@ function setup(options: { old?: boolean; bytes?: Uint8Array } = {}) {
       { pubkey: EVE, hostname: ".." },
     ],
     list: (_pubkey, path) => {
+      if (options.off) return Promise.reject(new YoreError(path, "EOFFLINE"));
       const listing = listings[path];
       return listing ? Promise.resolve(listing) : Promise.reject(new YoreError(path, "ENOENT"));
     },
@@ -71,6 +72,12 @@ test("neighbors and their shares are folders, under names a file can have", asyn
   expect(await volume.stat("/Bob's-PC/Work/none")).toBeNull();
   expect(await volume.stat("/Bob's-PC/None/x")).toBeNull();
   expect(await volume.stat("/Nobody")).toBeNull();
+});
+
+test("a neighbor that is here and does not share is an empty folder", async () => {
+  const { volume } = setup({ off: true });
+  expect(await volume.list("/Bob's-PC")).toEqual([]);
+  expect(await volume.stat("/Bob's-PC/Work")).toBeNull();
 });
 
 test("a neighbor that cannot be used is a folder with the reason in it", async () => {

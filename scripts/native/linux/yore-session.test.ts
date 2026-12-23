@@ -57,6 +57,13 @@ exit "$1"
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst`), "");
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst.sig`), "");
   }
+  // The user's systemd, which writes down what it is asked.
+  mkdirSync(join(home, "systemd"));
+  program("systemctl", `echo "$*" >> "${home}/systemd/asked"`);
+  const manager = Bun.listen({
+    unix: join(home, "systemd/private"),
+    socket: { data() {} },
+  });
   const { status, stdout } = spawnSync("sh", [join(import.meta.dir, "session/yore-session")], {
     timeout: 20_000,
     env: {
@@ -70,7 +77,9 @@ exit "$1"
     },
     encoding: "utf8",
   });
+  manager.stop(true);
   return {
+    asked: readFileSync(join(home, "systemd/asked"), "utf8").trim().split("\n"),
     desktops: readFileSync(runs, "utf8").length,
     status,
     stdout,
@@ -78,24 +87,27 @@ exit "$1"
   };
 }
 
-test("it types as the text console does, where nothing else says how", () => {
+test("it types as the computer does, and else as the text console", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-console-"));
   made.push(folder);
   const YORE_VCONSOLE = join(folder, "vconsole.conf");
   const YORE_KEYMAPS = join(folder, "map");
   const YORE_KEYBOARD = join(folder, "keyboard");
+  const YORE_XKB_CONF = join(folder, "00-keyboard.conf");
+  const files = {
+    YORE_LOGIN_KEYBOARD: join(import.meta.dir, "session/login-keyboard"),
+    YORE_VCONSOLE,
+    YORE_KEYMAPS,
+    YORE_KEYBOARD,
+    YORE_XKB_CONF,
+  };
   writeFileSync(
     YORE_KEYMAPS,
     "# a table\nsg\t\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\nde-latin1\tde\tpc105\t-\tterminate:x\t-\n",
   );
   const typed = (says: string, own: Readonly<Record<string, string>> = {}) => {
     writeFileSync(YORE_VCONSOLE, says);
-    const { keyboard } = session([END_STATUS.logoff], {
-      YORE_VCONSOLE,
-      YORE_KEYMAPS,
-      YORE_KEYBOARD,
-      ...own,
-    });
+    const { keyboard } = session([END_STATUS.logoff], { ...files, ...own });
     return keyboard;
   };
   expect(typed("KEYMAP=de-latin1\nFONT=x\n")).toBe("de/");
@@ -108,6 +120,10 @@ test("it types as the text console does, where nothing else says how", () => {
   expect(typed("KEYMAP=sg\n")).toBe("us,ru/,phonetic");
   writeFileSync(YORE_KEYBOARD, "# nothing\n");
   expect(typed("KEYMAP=sg\n")).toBe("ch/de_nodeadkeys");
+  writeFileSync(YORE_XKB_CONF, '  Option "XkbLayout" "cz"\n  Option "XkbVariant" "qwerty"\n');
+  expect(typed("KEYMAP=sg\n")).toBe("cz/qwerty");
+  // A computer without that part types by its own default.
+  expect(typed("KEYMAP=sg\n", { YORE_LOGIN_KEYBOARD: "/nowhere" })).toBe("/");
 });
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {
@@ -216,4 +232,15 @@ test("a locked desktop is locked again after a crash, and no way back opens it",
     expect(desktops).toEqual(["2-1 open", "2-1 locked", "2-1 locked"]);
     expect(status).toBe(0);
   }
+}, 90_000);
+
+test("a login that ends with a fault ends what it began too, and the keyring", () => {
+  for (const status of [END_STATUS.fault, END_STATUS.logoff])
+    expect(session([status]).asked).toEqual([
+      "--user stop yore-session.target",
+      "--user -q is-enabled yore-netd-away.service",
+      "--user stop oo7-daemon.service gnome-keyring-daemon.service",
+      "--user --no-block start yore-netd-away.service",
+      expect.stringContaining("--user unset-environment WAYLAND_DISPLAY"),
+    ]);
 }, 90_000);

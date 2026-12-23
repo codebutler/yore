@@ -34,6 +34,7 @@ import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-o
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
+import { machineHost, type MachineWire } from "../../../sdk/lib/emulator/machines.ts";
 import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import {
   exists as vfsExists,
@@ -249,11 +250,17 @@ export const basiliskiiBackend: Backend = {
     let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
     let netPort: { id: string; detach(): void } | null = null;
     let unregisterVmDns: (() => void) | null = null;
+    /** Its port in the computer's network of machines, where there is one. */
+    let wire: MachineWire | null = null;
     const cleanup = () =>
       runBackendCleanup([
         () => {
           unregisterVmDns?.();
           unregisterVmDns = null;
+        },
+        () => {
+          wire?.unplug();
+          wire = null;
         },
         () => {
           try {
@@ -373,7 +380,12 @@ export const basiliskiiBackend: Backend = {
           else activity.pulse("hdd", id ?? "root");
         },
         onNetSend: (frame) => {
-          if (lifetime.isActive()) netBridge.deliver(frame);
+          if (!lifetime.isActive()) return;
+          if (!wire) netBridge.deliver(frame);
+          else {
+            activity.pulse("network");
+            wire.send(frame);
+          }
         },
         onAudioActivity: () => {
           if (lifetime.isActive()) activity.pulse("audio");
@@ -381,17 +393,39 @@ export const basiliskiiBackend: Backend = {
       });
 
       let netMac: string | null = null;
-      try {
-        const stream = createV86NetworkStream(netBridge.netShim);
-        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
-        netMac = etherMac;
-        netPort = vnet.addPort(stream, { mac: netMac });
-        // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
-        // guest's learned address; unregistered at destroy().
-        unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
-      } catch (e) {
-        console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
-      }
+      let netLabel: string | null = null;
+      // The computer's own machines have a network: this one is in it too, and
+      // Yore's is not used.
+      const host = machineHost();
+      if (host) {
+        try {
+          wire = await host.plug(machineId, etherMac, (frame) => {
+            if (!lifetime.isActive()) return;
+            activity.pulse("network");
+            engine?.receiveEthernet(frame);
+          });
+          // Closed meanwhile, nothing else would let go of it.
+          if (!lifetime.isActive()) {
+            wire.unplug();
+            wire = null;
+          }
+          netLabel = "a private network";
+        } catch (error) {
+          netLabel = `No network: ${error instanceof Error ? error.message : String(error)}`;
+          console.warn(`[machines] basiliskii: ${netLabel}`);
+        }
+      } else
+        try {
+          const stream = createV86NetworkStream(netBridge.netShim);
+          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          netMac = etherMac;
+          netPort = vnet.addPort(stream, { mac: netMac });
+          // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
+          // guest's learned address; unregistered at destroy().
+          unregisterVmDns = registerVmName(profile.name, { portId: netPort.id });
+        } catch (e) {
+          console.warn("[machines] basiliskii vnet attach failed — guest will have no network:", e);
+        }
 
       // Clipboard + audio unlock on canvas gesture.
       // Never call navigator.clipboard.readText() from the click path — in
@@ -441,7 +475,8 @@ export const basiliskiiBackend: Backend = {
         { kind: "cdrom", id: "cdrom0", label: "CD-ROM" },
         { kind: "audio", label: "Mac sound (22 kHz s16)" },
       ];
-      if (netPort) devices.push({ kind: "network", label: "Ethernet (vnet)" });
+      if (netPort) netLabel = "Ethernet (vnet)";
+      if (netLabel) devices.push({ kind: "network", label: netLabel });
 
       return {
         display: screen,

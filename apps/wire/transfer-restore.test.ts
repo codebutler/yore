@@ -8,6 +8,7 @@ function record(reqId: string, blob = new Blob(["abc"])): WirePartialRecord {
   return {
     reqId,
     peerPubkey: "peer",
+    proven: false,
     peerScreenName: "Peer",
     sourcePath: "/Shared/file",
     name: "file",
@@ -61,7 +62,7 @@ test("Wire restore cannot publish a cancelled database result into a newer run",
     expect(transfer.snapshot().downloads.some((row) => row.reqId === "old-run")).toBe(false);
     expect(transfer.snapshot().downloads.find((row) => row.reqId === "new-run")).toBe(current);
     expect(current.status).toBe("paused");
-    expect(current.chunks.get(0)).toEqual(new TextEncoder().encode("abc"));
+    expect([...current.chunks.values()][0]).toEqual(new TextEncoder().encode("abc"));
   } finally {
     pending.resolve([]);
     all.mockRestore();

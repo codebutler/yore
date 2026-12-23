@@ -6,7 +6,10 @@ import {
   type BluetoothState,
   type PairingHelp,
 } from "../platform/bluetooth.ts";
+import { bindComputersHost, type ComputersState } from "../platform/computers.ts";
+import { bindFileServersHost, type FoundServer } from "../platform/file-servers.ts";
 import { bindInputDevicesHost } from "../platform/input-devices.ts";
+import { bindPrintingHost, type Printer, type PrintingState } from "../platform/printing.ts";
 import {
   bindSystemNetworkHost,
   WifiPasswordError,
@@ -123,7 +126,7 @@ function computer(has: {
       set() {},
       setMuted() {},
       subscribe: () => () => {},
-      devices: outputs.read,
+      devices: () => ({ inputs: [], programs: [], listening: [], ...outputs.read() }),
       subscribeDevices: outputs.subscribe,
       chooseOutput: (id) => done(`play ${id}`),
       chooseInput: () => Promise.resolve(),
@@ -459,4 +462,162 @@ test("with nobody left to answer, a question is answered with no", async () => {
   ended.abort();
   await Bun.sleep(10);
   expect(given).toBe(null);
+});
+
+test("a printer that is found is added, and one is the default", async () => {
+  const said: string[] = [];
+  const printer = (id: string, more: Partial<Printer>): Printer => ({
+    id,
+    label: id,
+    model: "Laser 9",
+    place: "Second floor",
+    state: "ready",
+    trouble: null,
+    isDefault: false,
+    isOwn: true,
+    papers: [],
+    loaded: null,
+    printsColor: true,
+    printsBothSides: true,
+    ...more,
+  });
+  const den = { id: "Den", label: "Den", model: "Den", place: "", works: true };
+  const state = followed<PrintingState>({
+    printers: [
+      printer("Study", { isDefault: true, trouble: "It is out of paper." }),
+      printer("Office", { isOwn: false, state: "away" }),
+    ],
+    found: [den, { ...den, id: "Old", label: "Old", works: false }],
+    jobs: [],
+    why: null,
+    isOff: false,
+  });
+  const done = (what: string) => {
+    said.push(what);
+    return Promise.resolve();
+  };
+  undo.push(
+    bindPrintingHost({
+      ...state,
+      look() {
+        said.push("look");
+        return () => said.push("stop looking");
+      },
+      switchOn: () => done("switch on"),
+      add: (id) => done(`add ${id}`),
+      remove: (id) => done(`remove ${id}`),
+      setDefault: (id) => done(`default ${id}`),
+      lastChoice: () => ({}),
+      regionPaper: "",
+      print: () => done("print"),
+      cancel: () => done("cancel"),
+    }),
+  );
+  const ended = new AbortController();
+  undo.push(() => {
+    ended.abort();
+  });
+  const nearby = openNearby(ended.signal);
+  const things = () => nearby.kinds.get().find((each) => each.id === "printer")?.things ?? [];
+  expect(things().map(({ id, state: is, can, about }) => [id, is, can.join(" "), about])).toEqual([
+    ["Study", "connected", "forget", "Laser 9, Second floor"],
+    ["Den", "new", "connect", ""],
+    ["Old", "new", "", "Den"],
+    ["Office", "out-of-reach", "connect", "Laser 9, Second floor"],
+  ]);
+  expect(things()[0]).toMatchObject({ inUse: true, trouble: "It is out of paper.", why: null });
+  const stop = nearby.look("printer");
+  nearby.connect("printer", "Den");
+  expect(things()[1]?.state).toBe("joining");
+  await Bun.sleep(0);
+  nearby.connect("printer", "Office");
+  nearby.forget("printer", "Study");
+  await Bun.sleep(0);
+  stop();
+  expect(said).toEqual(["look", "add Den", "default Office", "remove Study", "stop looking"]);
+});
+
+test("computers with Yore and servers of this network are one kind, each with what it offers", () => {
+  const key = "a".repeat(64);
+  const yore = followed<ComputersState | null>({
+    network: "online",
+    error: "",
+    computers: [
+      {
+        id: key,
+        name: "Ada",
+        known: true,
+        poses: null,
+        folder: "/run/neighbors/Ada",
+        web: true,
+        screen: false,
+        shell: true,
+        why: null,
+      },
+      {
+        id: "b".repeat(64),
+        name: "Ada",
+        known: false,
+        poses: "Ada",
+        folder: null,
+        web: false,
+        screen: false,
+        shell: true,
+        why: null,
+      },
+    ],
+  });
+  let hears: (found: readonly FoundServer[]) => void = () => {};
+  const nothing = () => Promise.reject(new Error("not asked here"));
+  undo.push(
+    bindComputersHost({ ...yore, look: () => () => {}, connect: () => Promise.resolve() }),
+    bindFileServersHost({
+      read: () => [],
+      subscribe: () => () => {},
+      look(listener) {
+        hears = listener;
+        return () => {
+          hears = () => {};
+        };
+      },
+      folders: nothing,
+      connect: nothing,
+      disconnect: nothing,
+      forget: nothing,
+      lookForDevices: nothing,
+    }),
+  );
+  const ended = new AbortController();
+  undo.push(() => {
+    ended.abort();
+  });
+  const nearby = openNearby(ended.signal);
+  const things = () => nearby.kinds.get().find(({ id }) => id === "computer")?.things ?? [];
+  const stop = nearby.look("computer");
+  hears([
+    { name: "NAS", kind: "sftp", address: "sftp://nas.local" },
+    { name: "NAS", kind: "smb", address: "smb://nas.local" },
+    { name: "NAS", kind: "smb", address: "smb://stranger.local" },
+  ]);
+  const seen = things();
+  expect(seen.map(({ label, offers }) => [label, offers])).toEqual([
+    ["Ada", { files: "/run/neighbors/Ada", web: `yore://${key}/`, shell: key }],
+    ["Ada", { shell: "b".repeat(64) }],
+    // A server that can be spoken to in two ways is one, opened in the better;
+    // another that takes its name hides it from nobody.
+    ["NAS", { files: "smb://nas.local" }],
+    ["NAS", { files: "smb://stranger.local" }],
+  ]);
+  expect(seen.map(({ trouble, about }) => trouble ?? about)).toEqual([
+    "Known",
+    "Not the “Ada” you know",
+    "Windows sharing at nas.local",
+    "Windows sharing at stranger.local",
+  ]);
+  stop();
+  yore.set({ network: "offline", error: "No relay answers", computers: [] });
+  expect(nearby.kinds.get().find(({ id }) => id === "computer")).toMatchObject({
+    isOff: true,
+    why: "No relay answers",
+  });
 });

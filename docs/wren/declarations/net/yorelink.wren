@@ -189,7 +189,7 @@ class SessionMember {
   // Their screen name.
   name as String
 
-  // Their public key, or null when they have not said.
+  // Their public key, or null while they have not proven it.
   pubkey as String or Null
 
   // "host" or "peer".
@@ -197,6 +197,10 @@ class SessionMember {
 
   // Whether this is the user.
   isSelf as Bool
+
+  // What to say of someone who has not proven who they are: "Needs a newer
+  // Yore", "Unverified", or "".
+  unproven as String
 }
 
 // Where a session is.
@@ -206,6 +210,10 @@ class SessionStatus(of T as Session) {
 
   // The host's screen name, once they have proved who they are ("" before).
   hostName as String
+
+  // Why the host that is there cannot be connected to, as a sentence ("" when
+  // nothing is wrong).
+  hostProblem as String
 
   // How many people are in it, the user included.
   memberCount as Num

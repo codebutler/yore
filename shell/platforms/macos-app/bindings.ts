@@ -68,7 +68,10 @@ export function bindStandaloneAppPlatform(
       bindSeam("bindStoragePersistence", () => bindStoragePersistence(nativeStoragePersistence)),
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
-    releases.push(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: false })));
+    // On Linux `yore-netd` follows them, whatever app runs.
+    releases.push(
+      bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: platform === "linux-app" })),
+    );
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
     // The output-damage kill switches, read per frame from the environment
     // as the full-screen Bun desktop reads them (scripts/native/desktop.ts):

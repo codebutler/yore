@@ -1,6 +1,7 @@
 // The update service on the system bus (`computer.yore.Updates`): what
 // `yore-updates`, which runs as root, says of itself, and all that can be
-// asked of it. No call names a package, a file or an option.
+// asked of it. No call names a file or an option, and a package only from the
+// list that is built into the service (`optional-packages.ts`).
 import type { UpdatePhase, UpdateRun } from "../../system-updates.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { list, number, properties, text, type Properties } from "./dbus/objects.ts";
@@ -17,6 +18,7 @@ const BUS = "org.freedesktop.DBus";
 export const UPDATE_ACTIONS = {
   update: "computer.yore.updates.update",
   "go-back": "computer.yore.updates.go-back",
+  install: "computer.yore.updates.install",
 } as const satisfies Record<UpdateRun["kind"], string>;
 
 /** A run as properties, "" and 0 for what it has not. */
@@ -66,7 +68,7 @@ const OUTCOMES: readonly string[] = ["done", "nothing", "cancelled", "failed"];
 
 export function runOf(held: Properties): UpdateRun | null {
   const kind = text(held["Kind"]);
-  if (kind !== "update" && kind !== "go-back") return null;
+  if (kind !== "update" && kind !== "go-back" && kind !== "install") return null;
   const phase = text(held["Phase"]);
   const outcome = text(held["Outcome"]);
   const id = number(held["QuestionId"]);
@@ -93,7 +95,9 @@ export function runOf(held: Properties): UpdateRun | null {
 export interface UpdatesService {
   read(): UpdateRun | null;
   /** Each may refuse: `sender` is the caller's name on the bus. */
-  start(kind: UpdateRun["kind"], sender: string): Promise<void>;
+  start(kind: Exclude<UpdateRun["kind"], "install">, sender: string): Promise<void>;
+  /** Installs `names`, and `withUpdate` everything that waits too. */
+  install(names: readonly string[], withUpdate: boolean, sender: string): Promise<void>;
   answer(question: number, answer: string, sender: string): Promise<void>;
   cancel(sender: string): Promise<void>;
   output(): string;
@@ -122,6 +126,9 @@ export async function serveUpdates(
       methods: {
         Update: method("", (_args, sender) => service.start("update", sender)),
         GoBack: method("", (_args, sender) => service.start("go-back", sender)),
+        Install: method("asb", ([names, withUpdate], sender) =>
+          service.install(list(names).map(text), withUpdate === true, sender),
+        ),
         Answer: method("us", ([question, answer], sender) =>
           service.answer(number(question), text(answer), sender),
         ),
@@ -173,7 +180,8 @@ export function openUpdatesService(
   bus: DBusConnection,
   changed: (run: UpdateRun | null) => void,
 ): {
-  start(kind: UpdateRun["kind"]): Promise<void>;
+  start(kind: Exclude<UpdateRun["kind"], "install">): Promise<void>;
+  install(names: readonly string[], withUpdate: boolean): Promise<void>;
   answer(question: number, answer: string): Promise<void>;
   cancel(): Promise<void>;
   output(): Promise<string>;
@@ -242,6 +250,9 @@ export function openUpdatesService(
   return {
     async start(kind) {
       await ask(kind === "update" ? "Update" : "GoBack");
+    },
+    async install(names, withUpdate) {
+      await ask("Install", "asb", [[...names], withUpdate]);
     },
     async answer(question, answer) {
       await ask("Answer", "us", [question, answer]);

@@ -22,6 +22,7 @@ import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
 import { turnMeterOf } from "./turn-meter.ts";
+import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import type { SkiaWorkerSurfaces } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
@@ -40,6 +41,8 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { createAudioMedia } from "../../../sdk/platform/media.ts";
+import { boundVideoMedia } from "../../../sdk/platform/video-media.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
@@ -54,6 +57,7 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
+import { bothInputs, isComposed, type RemoteInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -63,6 +67,12 @@ import {
   turnWait,
   waitWhileIdle,
 } from "../macos-app/loop-pacing.ts";
+
+/** The pointer's events: it moved, was pressed or let go, or the wheel turned. */
+const MOTION = 2;
+const WHEEL = 5;
+/** The pointer in a visitor's hand, in the colour of what is shared. */
+const VISITOR_COLOR = [80, 214, 162] as const;
 
 type NativeSkia = ReturnType<typeof createNativeSkiaFromBindings>;
 
@@ -89,6 +99,15 @@ export interface LinuxSurfaceSession {
     at: { readonly x: number; readonly y: number },
     by?: { readonly x: number; readonly y: number },
   ): void;
+  /** A press is taken back, where it is: nothing is clicked or dropped. */
+  letGo(): void;
+  /** Writes text of a visitor's that no key made in the program that has the
+   *  keyboard. */
+  write(text: string): void;
+  /** Someone who uses the desktop from another computer. */
+  readonly visitor: Pick<RemoteInput, "here" | "events" | "end" | "active">;
+  /** The visitor moved the pointer there; it is one pointer. */
+  placePointer(x: number, y: number): void;
   /** Hands files dragged over a program on to it. */
   dragPaths(paths: readonly string[], x: number, y: number): boolean;
   /** Whether something is dragged between programs. */
@@ -124,9 +143,10 @@ export interface LinuxSurfaceHost {
   isLit(): boolean;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
-  /** Hears each frame once it is drawn, with its picture; the picture is only
-   *  there until the listener returns. */
-  onFrame(listener: (picture: Surface) => void): () => void;
+  /** Hears each frame once it is drawn, with its picture and what it changed
+   *  of the last one's, in the picture's pixels; the picture is only there
+   *  until the listener returns. */
+  onFrame(listener: (picture: Surface, changed: OutputDamage) => void): () => void;
   /** Draws a frame now, though nothing changed. */
   drawFrame(): void;
   /** The pointer: where it is and what it looks like (null: hidden). */
@@ -138,6 +158,8 @@ export interface LinuxSurfaceHost {
     at: { readonly x: number; readonly y: number },
     own: boolean,
   ): void;
+  /** Has the next turn come now: there is something new to ask for. */
+  wake(): void;
   /** Hears the session leaving. */
   readonly onSuspend: (callback: () => void) => () => void;
 }
@@ -209,7 +231,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     },
     skiaCursorDecoder(native.kit),
   );
-  const frameListeners = new Set<(picture: Surface) => void>();
+  const frameListeners = new Set<(picture: Surface, changed: OutputDamage) => void>();
   const artwork = await loadNativeCursorArtwork(
     native.kit,
     async (file) =>
@@ -233,6 +255,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     pictureContext: native.kit,
     effects: native.effects,
     workerSurfaces,
+    audioMedia: createAudioMedia,
+    videoMedia: boundVideoMedia(native.kit),
     layout: options.layout,
     editingHost: {
       keyboardPlatform: "other",
@@ -267,8 +291,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         },
       },
     },
-    postDraw({ frame }) {
-      for (const listener of Array.from(frameListeners)) listener(frame.surface);
+    postDraw({ frame, changed }) {
+      for (const listener of Array.from(frameListeners)) listener(frame.surface, changed);
     },
     presentation: {
       geometry: status.geometry,
@@ -338,7 +362,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   releases.push(() => {
     void externalDrop.dispose();
   });
-  const pointer = { x: 0, y: 0, known: false, stale: false };
+  /** `visitor`: somebody at another computer moved it last. */
+  const pointer = { x: 0, y: 0, known: false, stale: false, visitor: false };
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {
@@ -388,6 +413,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         for (const path of paths) externalDrop.event(15, at.x, at.y, path);
         externalDrop.event(16, at.x, at.y, "", own ? 1 : 0);
       },
+      wake: wake.wake,
       onSuspend(callback) {
         suspendListeners.add(callback);
         return () => {
@@ -463,7 +489,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
       },
     });
-    const dispatch = (event: NativeSkiaEvent) => {
+    /** `sign` is what a visitor's key types on their keyboard. */
+    const dispatch = (event: NativeSkiaEvent, sign = "") => {
       const value = (index: number) =>
         requiredValue(event.values[index], `native event slot ${String(index)}`);
       const kind = value(0);
@@ -482,7 +509,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       else if (kind === 4) running.release({ x: pointer.x, y: pointer.y }, route);
       else if (kind === 6 || kind === 7)
         running.key(
-          { evdev: value(13), down: kind === 6, repeat: value(9) !== 0, time: value(1) },
+          {
+            evdev: value(13),
+            down: kind === 6,
+            repeat: value(9) !== 0,
+            time: value(1),
+            sign,
+          },
           route,
         );
       else route();
@@ -540,8 +573,30 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         editing !== null || running.typing(),
         editing?.textEntry,
       );
-      for (const event of app.events()) {
+      for (const { from, event } of bothInputs(app.events(), running.visitor)) {
         busy = true;
+        if (from === "visitor") {
+          // What fails is their visit, not the desktop.
+          try {
+            if (event && isComposed(event) && !host.renderer.editingTarget())
+              running.write(event.text);
+            else if (event) {
+              const [kind = 0, , x = 0, y = 0] = event.values;
+              if (kind >= MOTION && kind <= WHEEL) {
+                pointer.visitor = true;
+                running.placePointer(x, y);
+              }
+              dispatch(event, event.text);
+            } else {
+              running.letGo();
+              input.cancel();
+            }
+          } catch (error) {
+            console.error("[linux-desktop] a visitor's input:", error);
+            running.visitor.end();
+          }
+          continue;
+        }
         if (event.values[0] === 1 || event.values[0] === 37) {
           // The session it is nested in closed its window.
           for (const listener of suspendListeners) listener();
@@ -552,9 +607,15 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           unshown = true;
           continue;
         }
+        const [kind = 0] = event.values;
         // Its last frame was shown: this turn draws the next.
-        if (event.values[0] === 42) continue;
+        if (kind === 42) continue;
+        if (kind >= MOTION && kind <= WHEEL) pointer.visitor = false;
         dispatch(event);
+      }
+      if (pointer.visitor && !running.visitor.active()) {
+        pointer.visitor = false;
+        pointer.stale = true;
       }
       // Before it draws, which may take a while.
       if (busy) running.flush();
@@ -586,6 +647,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
             (typeof shape === "string" && shape !== "none"
               ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)
               : shape),
+          pointer.visitor ? VISITOR_COLOR : undefined,
         );
       }
       parts?.mark("the pointer's picture");

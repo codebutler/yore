@@ -10,6 +10,7 @@
 //! A surface's origin, everywhere across the ABI, is the corner of its window
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
+mod apart;
 mod capture;
 mod capture_session;
 mod clipboard;
@@ -30,6 +31,7 @@ mod surfaces;
 #[cfg(test)]
 mod tests;
 mod x11;
+mod zones;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -41,7 +43,7 @@ use std::ptr;
 use std::rc::Weak;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
@@ -175,6 +177,8 @@ enum Kind {
     /// A program has the pointer: `[4]` 1 it stays in place, 2 it stays in the
     /// part `[5..9]` of the window, 0 it is free (`pointer.rs`).
     Held = 29,
+    /// Its program wants it at `[4,5]` of the room windows have (`zones.rs`).
+    Zoned = 30,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -203,6 +207,12 @@ mod command {
     pub const WENT: i32 = 21;
     pub const HOLD: i32 = 22;
     pub const LET_GO: i32 = 23;
+    /// The room windows have.
+    pub const ZONE: i32 = 24;
+    /// Where a window is in it.
+    pub const ZONED: i32 = 25;
+    /// The desktop's frame around a window: top, bottom, left, right.
+    pub const FRAMED: i32 = 26;
 }
 
 struct Event {
@@ -212,10 +222,22 @@ struct Event {
 
 static NEXT_CLIENT: AtomicU32 = AtomicU32::new(1);
 
+/// What keeps a client from the rest of the computer.
+#[derive(Clone, PartialEq, Eq)]
+enum Kept {
+    /// Nothing.
+    Not,
+    /// A sandbox: it came through the socket that one made for it
+    /// (`wp_security_context`).
+    Sandboxed,
+    /// A sandbox of Yore's, for a program the user does not trust (`apart.rs`):
+    /// what it is known as, by who started it.
+    Apart(Arc<str>),
+}
+
 struct Client {
     id: u32,
-    /// It came through a sandbox's own socket (`wp_security_context`).
-    sandboxed: bool,
+    kept: Kept,
     compositor: CompositorClientState,
     /// Told when it has gone.
     someone_left: Arc<AtomicBool>,
@@ -223,10 +245,10 @@ struct Client {
 
 impl State {
     /// A program connects.
-    fn admit(&mut self, stream: UnixStream, sandboxed: bool) -> std::io::Result<()> {
+    fn admit(&mut self, stream: UnixStream, kept: Kept) -> std::io::Result<()> {
         let client = Arc::new(Client {
             id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
-            sandboxed,
+            kept,
             compositor: CompositorClientState::default(),
             someone_left: Arc::clone(&self.clipboard.someone_left),
         });
@@ -239,7 +261,7 @@ impl State {
 fn unsandboxed(client: &WaylandClient) -> bool {
     client
         .get_data::<Client>()
-        .is_some_and(|data| !data.sandboxed)
+        .is_some_and(|data| data.kept == Kept::Not)
 }
 
 /// How many of the last presses and keys may still answer for a request.
@@ -307,6 +329,8 @@ pub struct State {
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
+    /// Whom the last of them went to, and when.
+    last_input: Option<(u32, Instant)>,
     /// Keys whose press went to a client, so its release must too, and whether
     /// `Keys` keeps count of each: as it was when the key went down, whatever
     /// the layout is by now.
@@ -351,6 +375,7 @@ pub struct State {
     ext_data_control_state: ExtDataControlState,
     xdg_activation_state: XdgActivationState,
     dialogs: dialogs::Dialogs,
+    zones: zones::Zones,
     foreign: foreign::Foreign,
     captures: capture::Captures,
     clipboard: clipboard::Clipboard,
@@ -405,7 +430,7 @@ impl Server {
         let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
-                if let Err(error) = state.admit(stream, false) {
+                if let Err(error) = state.admit(stream, Kept::Not) {
                     eprintln!("[wayland] a client could not connect: {error}");
                 }
             })
@@ -490,6 +515,7 @@ impl Server {
             grabs: Vec::new(),
             active: None,
             input: VecDeque::new(),
+            last_input: None,
             pressed: HashMap::new(),
             last_pressed: None,
             modifiers_unsent: false,
@@ -532,6 +558,7 @@ impl Server {
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
             dialogs: dialogs::Dialogs::start(&dh),
+            zones: zones::Zones::start(&dh, size),
             foreign: foreign::Foreign::start(&dh),
             captures: capture::Captures::start(&dh),
             clipboard: clipboard::Clipboard::default(),
@@ -751,6 +778,7 @@ impl State {
             self.input.pop_front();
         }
         self.input.push_back((serial, client));
+        self.last_input = Some((client, Instant::now()));
     }
 
     /// Hands on what a virtual keyboard does. An input method is given every key
@@ -831,7 +859,7 @@ impl State {
             WindowSurfaceType::ALL,
         )
         .map(|(surface, at)| (surface, at.to_f64()))
-        .filter(|_| !self.drag.forged());
+        .filter(|(surface, _)| self.may_hear_drag(surface));
         if let Some((_, start)) = &under {
             self.hold.moved(location, *start);
         }
@@ -928,15 +956,15 @@ impl State {
         if forward && down {
             self.last_pressed = Some(evdev);
         }
+        let focus = keyboard.current_focus().map(|focus| focus.0);
         if forward {
-            let focus = keyboard.current_focus().map(|focus| focus.0);
             if std::mem::take(&mut self.modifiers_unsent)
                 && let Some(surface) = &focus
             {
                 let seat = self.seat.clone();
                 surface.modifiers(&seat, self, modifiers, serial);
             }
-            self.sent_input(serial, focus);
+            self.sent_input(serial, focus.clone());
         }
         keyboard.input::<(), _>(
             self,
@@ -948,8 +976,14 @@ impl State {
             },
             serial,
             time,
-            |_, _, _| {
+            |state, modifiers, key| {
                 if forward {
+                    if down
+                        && let Some(focus) = &focus
+                        && apart::pastes(modifiers, &key)
+                    {
+                        state.hand_over(focus);
+                    }
                     FilterResult::Forward
                 } else {
                     FilterResult::Intercept(())
@@ -1173,6 +1207,9 @@ impl State {
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::WENT => self.went(a, b),
             command::HOLD => self.allow_hold(id),
+            command::ZONE => self.set_zone((a as i32, b as i32)),
+            command::ZONED => self.zoned(id, (a as i32, b as i32)),
+            command::FRAMED => self.framed(id, [a, b, c, d].map(|side| side as i32)),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
         self.look_after_hold();
@@ -1349,12 +1386,6 @@ pub unsafe extern "C" fn ys_wl_layers(
     })
 }
 
-unsafe extern "C" fn release_picture(picture: *mut c_void) {
-    if !picture.is_null() {
-        unsafe { drop(std::rc::Rc::from_raw(picture.cast::<Picture>())) };
-    }
-}
-
 /// A layer's picture as an image of `host`'s Skia context.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
@@ -1366,27 +1397,7 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
                 .get(&picture)
                 .and_then(Weak::upgrade)
                 .ok_or_else(|| "the client picture is gone".to_string())?;
-            let (texture, format) = (picture.texture, picture.format);
-            let (width, height) = (picture.width, picture.height);
-            let image = unsafe {
-                yore_skia_borrow_gl_texture(
-                    host,
-                    texture,
-                    super::gl::TEXTURE_2D,
-                    format,
-                    width,
-                    height,
-                    opaque,
-                    0,
-                    Some(release_picture),
-                    std::rc::Rc::into_raw(picture) as *mut c_void,
-                )
-            };
-            if image == 0 {
-                Err(last_error_already_set())
-            } else {
-                Ok(image)
-            }
+            super::shared::image_of(host, picture, opaque)
         })
     })
 }
@@ -1441,6 +1452,40 @@ pub unsafe extern "C" fn ys_wl_drag(list: *const u8, bytes: usize) -> c_int {
             server.state.drag_files(list);
             Ok(1)
         })
+    })
+}
+
+/// Writes text no key makes in the text field the keyboard is on; 0 when the
+/// program there has not said that it has one.
+///
+/// # Safety
+/// `text` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_write(text: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!text.is_null() && bytes > 0, "nothing to write")?;
+        let text = unsafe { std::slice::from_raw_parts(text, bytes) };
+        let text = std::str::from_utf8(text).map_err(|error| error.to_string())?;
+        with_server(|server| Ok(c_int::from(server.state.write_text(text))))
+    })
+}
+
+/// The kernel's highest key (`KEY_MAX`).
+const HIGHEST_KEY: u32 = 0x2ff;
+
+/// Writes `text`, which the key `evdev` typed on another keyboard, where it
+/// types something else here; 0 when the key is to be pressed instead.
+///
+/// # Safety
+/// `text` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_write_key(evdev: u32, text: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!text.is_null() && bytes > 0, "nothing to write")?;
+        require(evdev <= HIGHEST_KEY, "no such key")?;
+        let text = unsafe { std::slice::from_raw_parts(text, bytes) };
+        let text = std::str::from_utf8(text).map_err(|error| error.to_string())?;
+        with_server(|server| Ok(c_int::from(server.state.write_key(evdev, text))))
     })
 }
 

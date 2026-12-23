@@ -12,7 +12,10 @@ export interface LinkParticipant {
   readonly name: string;
   readonly role: string;
   readonly isSelf: boolean;
+  /** The key they have proven to have. */
   readonly pubkey?: string;
+  /** What to say of somebody who has not proven who they are. */
+  readonly unproven?: string;
 }
 
 /** Where the transport is: joinSession's onStatusChange payload. */
@@ -21,6 +24,8 @@ export interface LinkStatus {
   readonly state: string;
   /** The verified host's screen name ("" until verified). */
   readonly hostName: string;
+  /** Why the host that is there is not taken for the invite's ("" or absent: nothing to say). */
+  readonly hostProblem?: string;
   /** The host's name for the session. */
   readonly hostDocName: string;
   readonly participants: readonly LinkParticipant[];

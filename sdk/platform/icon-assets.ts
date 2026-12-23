@@ -178,6 +178,7 @@ export const ICON_ASSETS = {
   article: "img/icons/pixelarticons/article.svg",
   bookmark: "img/icons/pixelarticons/bookmark.svg",
   folder: "img/icons/pixelarticons/folder.svg",
+  "folder-plus": "img/icons/pixelarticons/folder-plus.svg",
   home: "img/icons/pixelarticons/home.svg",
   toolcase: "img/icons/pixelarticons/tool-case-sharp.svg",
   sunglasses: "img/icons/pixelarticons/sunglasses.svg",
@@ -196,6 +197,7 @@ export const ICON_ASSETS = {
   globe: "img/icons/pixelarticons/globe.svg",
   "external-link": "img/icons/pixelarticons/external-link.svg",
   server: "img/icons/pixelarticons/server.svg",
+  smartphone: "img/icons/pixelarticons/smartphone.svg",
   // A compact all-in-one computer: Neighbors hosts that are classic Macs.
   "retro-pc": "img/icons/hackernoon/regular/retro-pc.svg",
   "cloud-server": "img/icons/pixelarticons/cloud-server.svg",

@@ -1,0 +1,53 @@
+# The two DLLs of FEX that translate the code of Windows programs for Intel
+# processors into ARM's, inside Wine: libarm64ecfex.dll for 64-bit programs,
+# libwow64fex.dll for 32-bit ones. FEX for Linux programs is not in it.
+#
+#   scripts/native/linux/build-wine.sh <folder>
+pkgname=yore-wine-fex
+pkgver=2612.1
+pkgrel=1
+_commit=89de358992ff7d14a789010f320d067866d9697d
+pkgdesc="Translates Windows programs for Intel processors, for yore-wine"
+arch=(aarch64)
+url="https://fex-emu.com/"
+license=(MIT)
+_mingw=llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64
+makedepends=(cmake git ninja python)
+options=(!strip !debug !lto)
+source=("https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$_mingw.tar.xz")
+sha256sums=(8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5)
+
+prepare() {
+  # By its commit, which also names those of the parts it takes from others.
+  [ -d fex/.git ] || git init -q fex
+  cd fex
+  git fetch -q --depth 1 https://github.com/FEX-Emu/FEX.git "$_commit"
+  git checkout -q --force --detach "$_commit"
+  git submodule update --init --depth 1 -- External/{fmt,range-v3,rpmalloc,unordered_dense,xxhash} \
+    Source/Common/cpp-optparse
+}
+
+build() {
+  export PATH="$srcdir/$_mingw/bin:$PATH"
+  # makepkg's flags are for Linux code.
+  unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+  local triple
+  # For any ARM processor, not the one that builds it.
+  for triple in arm64ec aarch64; do
+    cmake -G Ninja -S fex -B "build-$triple" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_TOOLCHAIN_FILE="$srcdir/fex/Data/CMake/toolchain_mingw.cmake" \
+      -DMINGW_TRIPLE="$triple-w64-mingw32" -DENABLE_LTO=False -DBUILD_TESTING=False \
+      -DTUNE_CPU=none -DTUNE_ARCH=generic \
+      -DENABLE_CCACHE=False -DENABLE_JEMALLOC_GLIBC_ALLOC=False \
+      -DOVERRIDE_VERSION="FEX-$pkgver" -DOVERRIDE_HASH="$_commit"
+  done
+  ninja -j"${JOBS:-$(nproc)}" -C build-arm64ec arm64ecfex
+  ninja -j"${JOBS:-$(nproc)}" -C build-aarch64 wow64fex
+}
+
+package() {
+  local to="$pkgdir/usr/lib/wine/aarch64-windows"
+  install -Dm644 -t "$to" build-arm64ec/Bin/libarm64ecfex.dll build-aarch64/Bin/libwow64fex.dll
+  "$srcdir/$_mingw/bin/llvm-strip" --strip-debug "$to"/*.dll
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" fex/LICENSE
+}

@@ -213,6 +213,12 @@ export function readChanges(printed: string, outdated: string): PackageChange[] 
     .sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
+/** Whether `outdated`, by `pacman -Qu`, names a package that an update would
+ *  change. One the user has set aside (`IgnorePkg`) stays as it is. */
+export function hasOutdated(outdated: string): boolean {
+  return outdated.split("\n").some((line) => / -> \S+$/.test(line.trim()));
+}
+
 /** Whether `packages`, what pacman is about to do, is no more than `shown`: the
  *  user agreed to those. One it would remove was never shown. */
 export function wasShown(packages: readonly string[], shown: readonly PackageChange[]): boolean {

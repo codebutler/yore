@@ -60,6 +60,16 @@ AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.
 | Peer Chooser gateway | `…/internal/peer-gateway.ts` | Exposes online YoreNet peers with shared folders as read-only AFP servers in Chooser (secondary stations inside the worker; own addresses excluded from Mac discovery). |
 | UI | `apps/settings-yorenet/sharing-view.ts` | One status line; Help in `apps/settings-yorenet/help.md`, `apps/machines/help.md`. |
 
+## In Yore's own Linux desktop
+
+There the same service runs in the Machines app, wired by
+`shell/platforms/linux-share/old-macs.ts`: its port is on the machines' bridge
+(`MachineHost.plug`), it is there only while a small Mac is, and it has the server
+role alone (no client role, no peer gateway, no Desktop database of the host's).
+Its volumes are real folders (`mac-files.ts`), which a VFS that has `whole` gives to
+the Macs as disks of their own where the user lets others change them; without
+`whole` a volume stays the drop box described here.
+
 ## One station, two roles
 
 - **The station** (worker + LAN port) runs while the network is on and a

@@ -19,6 +19,15 @@ off to start offline. Changes are saved for the next boot and do not change
 the current connection; use **Connect / Disconnect** for that. Apps can still
 connect to YoreNet when needed.
 
+On a Linux desktop, **Go on with sync and the web site after I log out** keeps
+those two going while nobody is logged in, also from when the computer starts.
+It is off until you switch it on. Shared folders, the remote shell and the
+remote desktop stay out of reach until you log in. The system can keep only all
+of your background services going or none, so any others you have set up (with
+`systemctl --user`) keep running after you log out, too. Saved passwords are
+locked when you log out. If your home folder is
+locked until then, nothing can go on before your first login.
+
 ### TURN relay
 
 If a direct connection cannot reach another desktop, enter a TURN URL,
@@ -73,7 +82,24 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+### Other computers and machines (Yore on Linux)
+
+Under the list are two switches that give the same folders to more than
+neighbors:
+
+- **Computers on this network** (Windows, macOS, Linux), who need the name and
+  the password you choose there.
+- **Machines on this computer**, without a password. Old Windows finds this
+  computer in its network. Old Macs see it in **Chooser ▸ AppleShare**, only
+  while one of them runs in Machines.
+
+They look only, unless you tick the box beside a folder that lets others change
+it; then they may also change, move and delete what is in it.
+
 ### Macs on the Yore LAN
+
+(Not Yore on Linux, whose Macs are under "Other computers and machines".)
+
 
 The same shared folders are offered to classic Macs running in Machines: this
 computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer
@@ -149,9 +175,13 @@ computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under
-`/Home/Site` and published to `/Home/Library/web/Public` — so peers can
-browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
-"not sharing" error.
+`/Home/Site` and published to `/Home/Library/web/Public` — so everybody on
+YoreNet can visit it in Surf at `yore://<your pubkey>/`. While off, visitors
+see a real "not sharing" error.
+
+A page's scripts have a few seconds for each visit. When very many ask at
+once, some are told that the site is busy; when the store below is full,
+nothing more is kept until something is removed.
 
 Below the switch, a row of sub-views inspects the live server:
 
@@ -193,3 +223,42 @@ Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
+
+On Linux it is a shell of this computer, over YoreNet only: you are asked who
+may have one, the tray shows who has, and it ends when the screen locks or the
+screen saver starts. Whoever has a shell can do everything you can.
+
+## Remote Desktop
+
+Turn this on and other Yore desktops can ask to see yours, in **Porthole**.
+It is off until you do, and off, this computer does not appear there.
+
+Every visit begins with a question on this screen, with the visitor's name and
+the start of their key. The name is what they call themselves; the key is what
+their computer has proved. Seeing the desktop and using it are two questions.
+**Whoever uses it can do everything you can:** open and change your files, run
+programs, and send things in your name.
+
+- **Allow Once** is for this visit. **Always Allow** lets them in from now on
+  without asking, also when nobody is here. They are then listed under
+  **Trusted**, where you can take it back.
+- **Block** turns them away from now on, without a question. They are listed
+  under **Blocked**.
+- **Copy 10-minute invite link** puts a link on the clipboard for somebody who
+  does not have you in their list. It lets them ask; you still answer.
+- **Stop current session** ends every visit at once.
+
+While somebody looks, an icon in the tray says so, and its menu ends the visit
+or takes the control back. A key or a click of yours takes the control back too.
+
+### On Linux
+
+- A visit ends when the screen locks or the screen saver starts, and nobody can
+  connect or unlock it from afar until you have. That goes for the trusted ones
+  too.
+- A dialog of the desktop's that asks for a password is not shown to visitors.
+  They see that one is being asked for, and can cancel it, not answer it. A
+  password you type into another program's window or a web page is not hidden:
+  the desktop cannot tell it from any other text.
+- With several monitors a visitor sees the main one.
+- The clipboard and sound do not go across.

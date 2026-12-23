@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import type { RichTextTreeNode } from "../rich-text-contract.ts";
 import {
+  buildRichTextProjection,
   DOM_RICH_UNBROKEN_CAPACITY,
   measureRichUnbrokenRun,
   normalizeRootBlockHit,
@@ -144,4 +146,112 @@ test("normalizeRootBlockHit descends root-level hits into child blocks", () => {
     node: inlineOnly,
     offset: 0,
   });
+});
+
+/** As much of a document as a projection makes its nodes with. */
+function pageDocument() {
+  interface Made {
+    nodeType: number;
+    name: string;
+    attributes: Map<string, string>;
+    childNodes: Made[];
+  }
+  const make = (nodeType: number, name: string) => {
+    const attributes = new Map<string, string>();
+    const childNodes: Made[] = [];
+    // The page refuses a name with a space in it, and a prefix of its own.
+    const set = (key: string, value: string) => {
+      if (/\s/u.test(key)) throw new DOMException("bad name", "InvalidCharacterError");
+      attributes.set(key, value);
+    };
+    return {
+      nodeType,
+      name,
+      attributes,
+      childNodes,
+      setAttribute: set,
+      setAttributeNS(namespace: string, key: string, value: string) {
+        if (key.startsWith("xmlns") !== namespace.endsWith("/xmlns/"))
+          throw new DOMException("bad namespace", "NamespaceError");
+        set(key, value);
+      },
+      getAttribute: (key: string) => attributes.get(key) ?? null,
+      removeAttribute: (key: string) => attributes.delete(key),
+      appendChild: (child: Made) => childNodes.push(child),
+      replaceChildren(from: Made) {
+        childNodes.splice(0, childNodes.length, ...from.childNodes);
+      },
+    };
+  };
+  const document = {
+    createDocumentFragment: () => make(11, "#fragment"),
+    createElementNS: (_namespace: string, tag: string) => make(1, tag),
+    createTextNode: (data: string) => make(3, data),
+    createComment: () => make(8, "#comment"),
+  };
+  return {
+    document: document as unknown as Document,
+    host: () => make(1, "div"),
+  };
+}
+
+test("the page makes only a document's elements, and leaves out what it cannot set", async () => {
+  const html = "http://www.w3.org/1999/xhtml";
+  const svg = "http://www.w3.org/2000/svg";
+  const element = (
+    tagName: string,
+    attributes: Record<string, string> = {},
+    childNodes: RichTextTreeNode[] = [],
+    more: Partial<RichTextTreeNode> = {},
+  ): RichTextTreeNode => ({
+    nodeType: 1,
+    tagName,
+    namespace: html,
+    attributes,
+    childNodes,
+    ...more,
+  });
+  const text = (data: string): RichTextTreeNode => ({
+    nodeType: 3,
+    data,
+    namespace: null,
+    attributes: {},
+    childNodes: [],
+  });
+  const { document, host } = pageDocument();
+  const page = host();
+  // No codec has seen this tree.
+  const projection = await buildRichTextProjection(document, {
+    nodeType: 11,
+    namespace: null,
+    attributes: {},
+    childNodes: [
+      element("P", { align: "left", onclick: "x", ONFOCUS: "x", "a b": "x" }, [text("a")]),
+      element("IFRAME", { src: "x" }, [text("b")]),
+      element(
+        "svg",
+        { class: "fancytext", "x:onload": "x", fill: "red" },
+        [
+          element("path", { d: "M0 0" }, [], { namespace: svg }),
+          element("script", {}, [text("c")], { namespace: svg }),
+        ],
+        { namespace: svg, attributeNamespaces: { fill: "http://www.w3.org/2000/xmlns/" } },
+      ),
+      element("math", {}, [], { namespace: "http://www.w3.org/1998/Math/MathML" }),
+      element("P", {}, [text("d")]),
+    ],
+  });
+  projection.install(page as unknown as Element);
+  const shape = (made: ReturnType<typeof host>["childNodes"][number]): unknown =>
+    made.nodeType === 1
+      ? [made.name, Object.fromEntries(made.attributes), made.childNodes.map(shape)]
+      : made.name;
+  // What is left out keeps its place, so positions stay the tree's.
+  expect(page.childNodes.map(shape)).toEqual([
+    ["p", { align: "left" }, ["a"]],
+    "#comment",
+    ["svg", { class: "fancytext" }, [["path", { d: "M0 0" }, []], "#comment"]],
+    "#comment",
+    ["p", {}, ["d"]],
+  ]);
 });

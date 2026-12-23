@@ -12,6 +12,7 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { raiseWithToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { makeUserFolders, xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { createMadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { setOutputDamageDebug } from "../../../sdk/platform/renderer/output-damage-debug.ts";
 import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
 import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
@@ -27,6 +28,7 @@ export async function runLinuxPackagedApp(
 ) {
   const app = dirname(Bun.main);
   const lib = dirname(process.execPath);
+  const pictures = createMadePictures();
   const folders = xdgFolders(process.env, homedir());
   makeUserFolders(folders);
   // One that runs from a file goes by that file's name (yore-launch.c).
@@ -77,12 +79,12 @@ export async function runLinuxPackagedApp(
           bindings.map(
             (bind): SingleAppBinding =>
               (host) =>
-                bind({ ...host, ffiLibrary: library }),
+                bind({ ...host, ffiLibrary: library, pictures }),
           ),
           linuxAppRoot(
             folders,
             process.getuid?.() ?? 0,
-            (running) => instance.attach(running),
+            { attach: (running) => instance.attach(running), pictures },
             name,
             told,
           ),

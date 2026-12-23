@@ -42,6 +42,10 @@ export function testNewsRoom() {
     readonly channels: Map<string, ((data: JsonValue, from: string) => void)[]>;
     readonly joins: ((peer: string) => void)[];
     readonly leaves: ((peer: string) => void)[];
+    /** What the others have proven to it, by peer id. */
+    readonly keys: Map<string, string>;
+    readonly proofs: ((peer: string) => void)[];
+    readonly honest: boolean;
     joined: boolean;
   }
   const members: Member[] = [];
@@ -56,9 +60,19 @@ export function testNewsRoom() {
   return {
     /** Whether a message, join or leave is still on its way. */
     pending: () => inFlight > 0,
-    /** `peerId` joins: the members already in the room hear it. */
-    member(peerId: string): TestNewsRoomMember {
-      const me: Member = { peerId, channels: new Map(), joins: [], leaves: [], joined: true };
+    /** `peerId` joins: the members already in the room hear it. It proves the
+     *  key it says it goes by, unless it is not `honest`. */
+    member(peerId: string, honest = true): TestNewsRoomMember {
+      const me: Member = {
+        peerId,
+        channels: new Map(),
+        joins: [],
+        leaves: [],
+        keys: new Map(),
+        proofs: [],
+        honest,
+        joined: true,
+      };
       for (const other of members)
         if (other.joined)
           for (const fire of other.joins)
@@ -91,6 +105,18 @@ export function testNewsRoom() {
         onLeave(handler) {
           me.leaves.push(handler);
         },
+        askKey(peer, pubkey) {
+          const asked = members.find((other) => other.peerId === peer && other.joined);
+          if (!asked?.honest || me.keys.get(peer) === pubkey) return;
+          later(() => {
+            me.keys.set(peer, pubkey);
+            for (const fire of me.proofs) fire(peer);
+          });
+        },
+        keyOf: (peer) => me.keys.get(peer) ?? null,
+        onKey(handler) {
+          me.proofs.push(handler);
+        },
         leave() {
           if (!me.joined) return;
           me.joined = false;
@@ -98,6 +124,7 @@ export function testNewsRoom() {
             if (other.joined)
               for (const fire of other.leaves)
                 later(() => {
+                  other.keys.delete(peerId);
                   fire(peerId);
                 });
         },

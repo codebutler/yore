@@ -204,12 +204,11 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     let msgId = 0n;
 
     // 1. SMB2 NEGOTIATE (propose up to 3.1.1)
-    const negResp = await server.handleMessage(
-      buildSmb2NegotiateRequest({
-        messageId: msgId++,
-        clientGuid: new Uint8Array(16).fill(0x11),
-      }),
-    );
+    const hello = buildSmb2NegotiateRequest({
+      messageId: msgId++,
+      clientGuid: new Uint8Array(16).fill(0x11),
+    });
+    const negResp = await server.handleMessage(hello);
     if (!negResp) throw new Error("expected negResp");
     expect(parseSmb2Header(negResp)?.status).toBe(NTSTATUS.SUCCESS);
     const negParsed = parseSmb2NegotiateResponse(negResp);
@@ -479,6 +478,35 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     );
     await server.handleMessage(buildSmb2LogoffRequest({ messageId: msgId++, sessionId }));
     await server.close();
+
+    // What the client offered is said again, signed: another offer than the one
+    // that came was changed on its way.
+    const body = hello.subarray(64);
+    const dialects = body.subarray(36, 36 + new DataView(body.buffer, 64).getUint16(2, true) * 2);
+    const offer = concatBytes(
+      body.subarray(8, 28),
+      body.subarray(4, 6),
+      body.subarray(2, 4),
+      dialects,
+    );
+    const again = (input: Uint8Array) =>
+      server.handleMessage(
+        buildSmb2IoctlRequest({
+          messageId: msgId++,
+          sessionId,
+          treeId: ipcTreeId,
+          fileId: pipeFid,
+          ctlCode: FSCTL.VALIDATE_NEGOTIATE_INFO,
+          input,
+        }),
+      );
+    expect(parseSmb2Header((await again(offer)) ?? new Uint8Array(0))?.status).toBe(
+      NTSTATUS.SUCCESS,
+    );
+    const changed = offer.slice();
+    changed[4] = 0x99;
+    await again(changed);
+    expect(server.isOver).toBe(true);
   });
 
   test("SMB1 multi-protocol NEGOTIATE upgrade responds with SMB2 0x02FF wildcard", () => {
@@ -489,4 +517,27 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     const parsed = parseSmb2NegotiateResponse(resp);
     expect(parsed?.dialectRevision).toBe(SMB2_DIALECT.WILDCARD);
   });
+});
+
+test("a listing whose entries lie in one another is refused", () => {
+  const entry = (name: string, next: number) => {
+    const letters = new Uint8Array(new Uint16Array([...name].map((c) => c.charCodeAt(0))).buffer);
+    const bytes = new Uint8Array(Math.max(next, 104 + letters.length));
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, next, true);
+    view.setUint32(60, letters.length, true);
+    bytes.set(letters, 104);
+    return bytes;
+  };
+  const read = (...parts: Uint8Array[]) =>
+    parseDirectoryEntries(
+      FILE_INFO_CLASS.ID_BOTH_DIRECTORY,
+      Uint8Array.from(parts.flatMap((each) => [...each])),
+    ).map(({ name }) => name);
+  expect(read(entry("a", 112), entry("b", 0))).toEqual(["a", "b"]);
+  expect(read()).toEqual([]);
+  expect(() => read(entry("abcd", 8), entry("b", 0))).toThrow("damaged");
+  expect(() => read(entry("x".repeat(256), 0))).toThrow("damaged");
+  // It says that there is more, and there is none.
+  expect(() => read(entry("a", 112))).toThrow("damaged");
 });

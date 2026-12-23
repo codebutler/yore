@@ -1,0 +1,13 @@
+# From the start-up picture to Yore's login screen (hand-over).
+[Unit]
+Description=The start-up picture stays until the login screen is there
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+ExecStart=/usr/lib/yore/start-up/hand-over run
+SuccessExitStatus=1
+ExecStopPost=-/bin/sh -c 'timeout -k 1 15 /usr/lib/yore/start-up/hand-over end || timeout -k 1 5 plymouth quit || pkill -KILL -x plymouthd'
+RuntimeMaxSec=60
+TimeoutStopSec=30

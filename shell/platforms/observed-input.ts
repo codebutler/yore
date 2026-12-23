@@ -2,6 +2,11 @@
 // watch it hear it (sdk/platform/input.ts): the screen saver's timer, a
 // wallpaper that follows the pointer, the away status, a guest's drag that
 // leaves its canvas. What the input does is the router's.
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import type { InputObservers, KeySample, RawInputSample } from "../../sdk/platform/input.ts";
 import {
   mapSdlShortcutKey,
@@ -38,9 +43,9 @@ export function observeInput(options: {
   function pointer(kind: number, value: (slot: number) => number) {
     const x = value(2);
     const y = value(3);
-    const button = value(4) === 3 ? 2 : value(4) === 2 ? 1 : 0;
-    const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-    if (kind === 2) buttons = (value(5) & 1) | ((value(5) & 2) << 1) | ((value(5) & 4) >> 1);
+    const button = pointerButtonOfSdl(value(4));
+    const bit = pointerButtonBit(button);
+    if (kind === 2) buttons = pointerButtonsOfSdl(value(5));
     else if (kind === 3) buttons |= bit;
     else buttons &= ~bit;
     const strayed = down && Math.abs(x - down.x) + Math.abs(y - down.y) > CLICK_REACH;

@@ -66,6 +66,13 @@ const LEFT_OVER_MS = 1000;
 /** A window asked to close that is used, and still there after this long, was
  *  kept ("Save?", Cancel). */
 const KEPT_MS = 2000;
+/** How long after the user closed a program's window its next one is still what
+ *  they wait for. */
+const NEXT_WINDOW_MS = 5000;
+
+type PointerButton = Parameters<WaylandServer["button"]>[0];
+/** A mouse may have more, which no program is told of. */
+const isButton = (button: number): button is PointerButton => button >= 0 && button <= 4;
 
 /** A key as its event tells it. */
 export interface KeyStroke {
@@ -75,6 +82,9 @@ export interface KeyStroke {
   readonly repeat: boolean;
   /** When, on the clock of every event. */
   readonly time: number;
+  /** What it types on the keyboard of a visitor, which may be another than the
+   *  one here; "" for a key that types nothing, and for one here. */
+  readonly sign?: string;
 }
 
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
@@ -89,6 +99,7 @@ const ASKED_OF_A_WINDOW: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "maximize",
   "fullscreen",
   "minimize",
+  "zoned",
 ]);
 
 const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
@@ -97,6 +108,7 @@ const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "minimize",
   "move",
   "window-menu",
+  "zoned",
 ]);
 
 /** How tall the titlebar a Yore app draws is: the desktop's own. */
@@ -107,6 +119,8 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** What its windows are called, whatever they say themselves. */
+  readonly title?: string;
   /** A glyph of its own, for a program that is not one of the installed. */
   readonly icon?: string;
   /** No program here goes by what the window says it is. */
@@ -179,6 +193,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   /** It was asked to close: until when (`performance.now()`) its going is the
    *  answer to that. */
   closing?: number;
+  /** When it last came to the front (`performance.now()`). */
+  fronted?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -216,6 +232,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   pace?: FramePace | undefined;
   /** Where the desktop put this dialog, until the user moves or resizes it. */
   put?: { left: number; top: number } | undefined;
+  /** Its program places it, and was told that it is here. */
+  zoned?: { x: number; y: number } | undefined;
   meter?: ResizeMeter | undefined;
   metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
@@ -280,6 +298,8 @@ export function desktopChord(sample: Pick<WaylandKeySample, "modifiers" | "key">
   return meta || (ctrl && alt) || (alt && sample.key === "F2");
 }
 
+/** How much of a window its program places stays to be seen. */
+const ZONE_SEEN = 24;
 /** The parent of what a program shows at the pointer while it drags. */
 const DRAGGED = -1;
 const DRAG_OFFSET = 12;
@@ -321,6 +341,11 @@ export interface LinuxClients {
   /** Runs `route`, which hands a release at a place to the desktop: what is
    *  dragged is let go there when no program is under it. */
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  /** What is dragged goes nowhere. */
+  letGo(): void;
+  /** Writes text no key makes where the program that has the keyboard takes
+   *  it; one that has not said that it has a text field gets none. */
+  write(text: string): void;
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
@@ -395,6 +420,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let disposed = false;
   let grab: Grab | null = null;
   let lastInput = 0;
+  /** Whose window the last key or press was for; 0: no program's. */
+  let inputOf: number | string = 0;
+  /** The program whose active window went as the user would have it, for as
+   *  long as they press nothing more: its next window is what they wait for. */
+  let awaited: {
+    readonly of: number | string;
+    readonly input: number;
+    readonly until: number;
+  } | null = null;
   /** The program that may bring its next window forward. */
   let granted: { readonly pid: number; readonly until: number } | null = null;
   let pressed = 0;
@@ -414,6 +448,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
    *  to, unless they took the pointer back since (0). What a program does
    *  never changes it, or one could keep the pointer from them. */
   let mayHold = 0;
+  /** Whose surface has the keyboard. */
+  let keyboardOf: number | null = null;
+  /** The held keys whose sign was written, and to whom: nobody was told of the
+   *  key. */
+  const signs = new Map<number, number | null>();
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
@@ -465,15 +504,22 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     readonly pointerId: number;
   } | null = null;
 
-  /** The press on a program's window that is not over: where, by which
-   *  pointer, and its button. */
+  /** The last press on a program's window while a button is down: where, and by
+   *  which pointer. */
   let held: {
     readonly id: number;
     readonly pointerId: number;
     readonly x: number;
     readonly y: number;
-    readonly button: number;
   } | null = null;
+  /** The buttons programs were told are down, and not yet that they are up. */
+  const down = new Set<PointerButton>();
+  /** Tells that all of them are up, but for the one `kept`. */
+  function letGo(kept?: PointerButton): void {
+    for (const button of down) if (button !== kept) server.button(button, true);
+    down.clear();
+    held = null;
+  }
 
   // --- input -----------------------------------------------------------------
   function follow(sample: WaylandPointerSample): boolean {
@@ -534,6 +580,31 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** The program a window is of. All X11 windows are one process's: there it
+   *  is the app they say. */
+  const programOf = (top: Toplevel): number | string =>
+    top.pid !== 0 && top.pid === server.x11Speaker() ? (top.app ?? top.appId) : top.pid;
+
+  /** The active window goes. Its program's next one is waited for where that is
+   *  the user's doing (they closed it, or pressed in it last), and where they
+   *  did nothing since it came, as with a picture shown while a program
+   *  starts. */
+  function awaitNext(top: Toplevel) {
+    const of = programOf(top);
+    if (!of) return;
+    const now = performance.now();
+    if (now < (top.closing ?? 0) || inputOf === of || lastInput < (top.fronted ?? 0))
+      awaited = { of, input: lastInput, until: now + NEXT_WINDOW_MS };
+  }
+
+  /** Whether this new window is the one the user waits for. */
+  function isAwaited(top: Toplevel): boolean {
+    if (awaited?.of !== programOf(top)) return false;
+    const { input, until } = awaited;
+    awaited = null;
+    return input === lastInput && performance.now() < until;
+  }
+
   /** The window surface `id` is of; 0 for one outside any window. */
   function windowOf(id: number): number {
     const popup = popups.get(id);
@@ -581,20 +652,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           pointerId: sample.pointerId,
           x: sample.clientX,
           y: sample.clientY,
-          button,
         };
         capturing = { view, pointerId: sample.pointerId };
         turnedTo(windowOf(id));
         focus?.();
         view.capturePointer(sample.pointerId);
+        if (isButton(button)) {
+          down.add(button);
+          server.button(button, false);
+        }
       } else if (sample.phase === "up" || sample.phase === "cancel") {
-        view.releasePointer(sample.pointerId);
-        // It heard so when the press became a move of its window.
-        if (!held) return;
+        // One it heard of already, when the press became a move of its window, is
+        // not among them.
+        if (sample.phase === "cancel") letGo();
+        else if (isButton(button) && down.delete(button)) server.button(button, true);
+        if (down.size) return;
         held = null;
-      } else return;
-      if (button >= 0 && button <= 4)
-        server.button(button as 0 | 1 | 2 | 3 | 4, sample.phase !== "down");
+        view.releasePointer(sample.pointerId);
+      }
     });
     view.onWheel?.((dx, dy, x, y) => {
       if (disposed) return;
@@ -828,6 +903,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** Those whose window went, of all that went lately: none of them is another
+   *  window for the rest. */
+  const leftOver = new Set<Toplevel>();
   /** The windows that belonged to one the user closed are asked to close too:
    *  those that are left over once their program has had time to give them to
    *  another window, and has no other. Its program may say no. */
@@ -836,17 +914,19 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // all that is unsaved in it.
     const left = orphans.filter((each) => each.pid !== server.x11Speaker());
     if (!left.length) return;
+    for (const each of left) leftOver.add(each);
     setTimeout(() => {
       if (disposed) return;
-      const alone = left.filter((each) => toplevels.get(each.id) === each && !each.parent);
+      for (const each of leftOver)
+        if (toplevels.get(each.id) !== each || each.parent) leftOver.delete(each);
       const leadOf = (top: Toplevel): Toplevel => {
         let lead = top;
         for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
         return lead;
       };
-      const others = [...toplevels.values()].filter((each) => !alone.includes(leadOf(each)));
-      for (const each of alone) {
-        if (others.some((other) => other.pid === each.pid)) continue;
+      const others = [...toplevels.values()].filter((each) => !leftOver.has(leadOf(each)));
+      for (const each of left) {
+        if (!leftOver.has(each) || others.some((other) => other.pid === each.pid)) continue;
         each.closing = Infinity;
         server.close(each.id);
       }
@@ -856,6 +936,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user goes on with a window: if it was asked to close, it soon either
    *  is gone or was kept. */
   function used(top: Toplevel) {
+    leftOver.delete(top);
     if (top.closing !== undefined) top.closing = Math.min(top.closing, performance.now() + KEPT_MS);
   }
 
@@ -930,6 +1011,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
   }
 
+  /** What a window is called. */
+  const titleOf = (top: Toplevel, identity: ClientIdentity): string =>
+    // A window of the program's beside its first (a question of its) says
+    // what it is.
+    (top.parent ? undefined : identity.title) ?? (top.title.trim() || identity.label);
+
   async function mount(top: Toplevel, content: MountContent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
@@ -947,15 +1034,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const sheet = sheetFor(top);
     const turn = {};
     top.turn = turn;
-    const title = top.title.trim();
+    const title = titleOf(top, identity);
     const mounted = await host.mountToplevel({
       app: identity.app,
       instanceKey: `wayland-${String(top.id)}`,
-      title: title || identity.label,
+      title,
       ...(identity.icon ? { icon: identity.icon } : {}),
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
-      hideFromTaskbar: hideFromTaskbar(title || identity.label) || ownerOf(top) !== null,
+      hideFromTaskbar: hideFromTaskbar(title) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
       ...(sheet ? { sheet } : {}),
     });
@@ -976,7 +1063,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     belong();
     // One too large for the screen, and with a frame of its own, is maximized.
     const { maximized } = host.frameState(win);
-    if (parent && !sheet && !maximized) {
+    if (parent && !sheet && !maximized && !zones(top)) {
       const over = parent.frame();
       const own = win.frame();
       putDialog(top, win, {
@@ -1000,6 +1087,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const active = (on: boolean) => {
       if (on) {
+        top.fronted = performance.now();
         if (byUser) turnedTo(top.id);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
@@ -1009,7 +1097,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           });
         const over = front(top);
         (over.surface ?? surface).focus();
-        if (!keyed) server.activate(over.surface ? over.id : top.id);
+        if (!keyed) giveKeyboard(over.surface ? over.id : top.id);
         tellCovered();
         return;
       }
@@ -1034,6 +1122,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     win.onGeometrySettled(() => {
       fit(top);
+      sayZoned(top);
       placePopups(top.id);
     });
     win.onContentResize((width, height) => {
@@ -1070,7 +1159,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // would bring both back, or go to their desktop, while the user types.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
-    // (Those it opens with it are made after it.)
+    // (Those it opens with it are made after it.) And the next one of a program
+    // whose window the user just closed, a question they answered say.
+    const next = isAwaited(top);
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
     );
@@ -1078,9 +1169,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (
       (parent && host.frameState(parent).active) ||
       ((!parent || host.isPresented(parent)) &&
-        [...toplevels.values()].some(
-          (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
-        )) ||
+        (next ||
+          [...toplevels.values()].some(
+            (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+          ))) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
@@ -1094,6 +1186,54 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
     for (const event of top.asked.splice(0)) handle(event);
     tellState(top);
+  }
+
+  /** Whether its program is about to say where it goes. */
+  const zones = (top: Toplevel) => top.asked.some((event) => event.type === "zoned");
+
+  /** Puts a window where its program wants it in the room windows have, or as
+   *  near to that as part of it can be seen and moved. */
+  function zone(top: Toplevel, wanted: { readonly x: number; readonly y: number }) {
+    const { win } = top;
+    if (!win) return;
+    const room = options.free();
+    const { width } = win.frame();
+    const within = (at: number, least: number, most: number) =>
+      Math.round(Math.max(least, Math.min(at, most)));
+    top.zoned = { x: Number.NaN, y: Number.NaN };
+    // Not from under the user's hand, nor out of the whole screen.
+    if (!resizing(top) && !top.pace && !top.fullscreen && !host.frameState(win).maximized) {
+      top.put = undefined;
+      win.setFrame({
+        left: room.left + within(wanted.x, ZONE_SEEN - width, room.width - ZONE_SEEN),
+        top: room.top + within(wanted.y, 0, room.height - ZONE_SEEN),
+      });
+    }
+    sayZoned(top);
+  }
+
+  /** Tells a program that places its windows where one is now. */
+  function sayZoned(top: Toplevel) {
+    const { win, zoned } = top;
+    if (!win || !zoned) return;
+    const room = options.free();
+    const frame = win.frame();
+    const x = Math.round(frame.left - room.left);
+    const y = Math.round(frame.top - room.top);
+    if (x === zoned.x && y === zoned.y) return;
+    top.zoned = { x, y };
+    const body = top.surface?.clientRect();
+    const own = !body || top.clientDecorated;
+    server.zoned(
+      top.id,
+      { x, y },
+      {
+        top: own ? 0 : Math.round(body.top - frame.top),
+        left: own ? 0 : Math.round(body.left - frame.left),
+        right: own ? 0 : Math.round(frame.left + frame.width - body.left - body.width),
+        bottom: own ? 0 : Math.round(frame.top + frame.height - body.top - body.height),
+      },
+    );
   }
 
   /** Puts a dialog at a place, or as near to it as lies on its screen. */
@@ -1132,10 +1272,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     heard = false;
   };
 
+  function giveKeyboard(id: number | null) {
+    keyboardOf = id;
+    server.activate(id);
+  }
+
   /** The keyboard with no window active: the panel's that has it, else the
    *  wallpaper's, which hears what is pressed on the bare desktop. */
   function focusDesktop() {
-    if (!keyed) server.activate(wallpaper()?.id ?? null);
+    if (!keyed) giveKeyboard(wallpaper()?.id ?? null);
   }
 
   const wallpaper = () =>
@@ -1146,13 +1291,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (keyed === id) return;
     keyed = id;
     if (id) {
-      server.activate(id);
+      giveKeyboard(id);
       return;
     }
     const active = [...toplevels.values()].find(
       (top) => top.win && host.frameState(top.win).active,
     );
-    if (active) server.activate(front(active).id);
+    if (active) giveKeyboard(front(active).id);
     else focusDesktop();
   }
 
@@ -1495,6 +1640,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       case "drag-started":
         dragging ??= { files: event.files };
         droppedAt = null;
+        // `release` tells of the button that drags.
+        letGo(0);
         // It goes to whatever is under the pointer from here on.
         capturing?.view.releasePointer(capturing.pointerId);
         return;
@@ -1531,8 +1678,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     switch (event.type) {
       case "title": {
         top.title = event.title;
-        const title = event.title.trim();
-        if (title) top.win?.setTitle(title);
+        // Until it says one, its window keeps the name it was given.
+        if (event.title.trim())
+          top.win?.setTitle(titleOf(top, options.identify(top.appId, top.pid)));
         return;
       }
       case "app-id":
@@ -1565,6 +1713,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         top.win?.setInputMargins(top.reach);
         return;
       }
+      case "zoned":
+        zone(top, event);
+        return;
       case "focus-requested":
         top.win?.activate();
         return;
@@ -1578,9 +1729,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (event.type === "move") {
           host.beginDrag(top.win, held.pointerId, held.x, held.y);
           // The pointer is the desktop's now, its release too.
-          if (held.button >= 0 && held.button <= 4)
-            server.button(held.button as 0 | 1 | 2 | 3 | 4, true);
-          held = null;
+          letGo();
           return;
         }
         grab = {
@@ -1617,6 +1766,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   function destroy(id: number) {
     inhibitors.delete(id);
+    // Nothing more is heard of what was pressed on it.
+    if (held?.id === id) letGo();
     const layer = layers.get(id);
     if (layer) {
       removeLayer(layer);
@@ -1649,6 +1800,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!top.win) return;
     const under = toplevels.get(top.sheetOn);
     const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);
+    if (hadKeys) awaitNext(top);
     host.setCloseAction(top.win, null);
     host.close(top.win);
     // The window under it has the keyboard again.
@@ -1656,7 +1808,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!host.frameState(under.win).active) under.win.activate();
     else {
       under.surface?.focus();
-      if (!keyed) server.activate(front(under).id);
+      if (!keyed) giveKeyboard(front(under).id);
     }
   }
 
@@ -1694,6 +1846,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  server.zone(options.free());
   return {
     pump() {
       if (disposed) return;
@@ -1707,6 +1860,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       lastInput = performance.now();
       pressed = 0;
       asUser(route);
+      const on = toplevels.get(windowOf(pressed));
+      inputOf = on ? programOf(on) : 0;
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
@@ -1724,6 +1879,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       server.button(0, true);
     },
+    letGo() {
+      if (!dragging || droppedAt) return;
+      server.leave();
+      server.button(0, true);
+    },
     moved(at, by) {
       pointer.x = at.x;
       pointer.y = at.y;
@@ -1739,6 +1899,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
+    write(text) {
+      server.write(text);
+    },
     dragFiles(paths) {
       if (!paths.length || dragging) return false;
       dragging = { files: true, own: paths };
@@ -1748,21 +1911,37 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     flush() {
       server.flush();
     },
-    key({ evdev, down, repeat, time }, route) {
+    key({ evdev, down, repeat, time, sign = "" }, route) {
       const hand = (forward: boolean) => {
         if (evdev <= 0) return;
-        if (!repeat) server.key(evdev, down, forward, time);
-        else if (forward) server.repeat(evdev, time);
+        // It goes on and ends as it began, whatever opened or closed since:
+        // written, nobody was told that it is down.
+        if (!down) {
+          if (!signs.delete(evdev)) server.key(evdev, false, forward, time);
+          return;
+        }
+        if (repeat) {
+          if (!forward) return;
+          if (!signs.has(evdev)) server.repeat(evdev, time);
+          else if (sign && signs.get(evdev) === keyboardOf) server.writeKey(evdev, sign);
+          return;
+        }
+        signs.delete(evdev);
+        if (forward && sign && server.writeKey(evdev, sign)) signs.set(evdev, keyboardOf);
+        else server.key(evdev, true, forward, time);
       };
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
+        if (down) inputOf = 0;
         if (down && !repeat) freePointer();
         hand(true);
         return;
       }
       const before = mayHold;
+      const to = [...toplevels.values()].find((top) => top.win && host.frameState(top.win).active);
       asUser(route);
+      if (down) inputOf = heard && to ? programOf(to) : 0;
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       hand(heard || its);
@@ -1818,6 +1997,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     displayChanged() {
       if (layers.size) arrange();
+      server.zone(options.free());
     },
     keepsAwake() {
       for (const id of inhibitors) {

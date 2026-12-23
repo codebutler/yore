@@ -88,10 +88,14 @@ export async function start() {
   await startNeighbors();
 }
 
-/** The same with no desktop around it: a service of the computer's own. */
-export async function startNeighbors() {
+let files = true;
+
+/** The same with no desktop around it: a service of the computer's own. Without
+ *  `files` the others know this computer by its name, and it shares nothing. */
+export async function startNeighbors(options: { files: boolean } = { files: true }) {
   if (booted) return;
   booted = true;
+  files = options.files;
   // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
   await getIdentity().catch((e: unknown) => {
@@ -144,7 +148,7 @@ export async function startNeighbors() {
 async function startLobby() {
   try {
     await lobby.start();
-    host.start();
+    host.start({ files });
     client.start();
     overlay.start();
     // Roster may already have entries (peers' hellos arrive between

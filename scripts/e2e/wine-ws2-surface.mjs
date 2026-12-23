@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGuestExe } from "./lib/mingw.mjs";
+import { startAndAnswer } from "./lib/emulated.mjs";
 
 /** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
@@ -98,11 +99,13 @@ await page.evaluate(
 );
 
 console.log("[e2e] wine.openExe ws2probe.exe…");
-await page.evaluate(async () => {
-  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-  const wine = await loadWineApp();
-  await wine.openExe("/Home/Programs/ws2probe.exe");
-});
+await startAndAnswer(page, () =>
+  page.evaluate(async () => {
+    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+    const wine = await loadWineApp();
+    await wine.openExe("/Home/Programs/ws2probe.exe");
+  }),
+);
 
 let transcript = "";
 for (let i = 0; i < 120; i++) {

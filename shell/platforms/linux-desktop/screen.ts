@@ -17,6 +17,7 @@ import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
+import { isOfReader } from "./reader.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 
@@ -34,8 +35,6 @@ const WOKEN_MS = 2000;
 const FALLING_ASLEEP_MS = 30_000;
 /** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
 const FINGER = 39;
-/** What a screen reader does: an edit (17 to 19), a press or a focus. */
-const isOfReader = (kind: number) => kind >= 17 && kind <= 21;
 
 export interface ScreenOptions {
   readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;

@@ -563,8 +563,29 @@ cases["large"] = async () => {
   await wait(1500);
   holds("what a page sends has an end", got(), ["+/sends"]);
   await tab.to(`${SITE}/home`);
+  await until(() => tab.at === `${SITE}/home`);
   holds("and the page is heard after it", tab.at, `${SITE}/home`);
   tab.close();
+};
+cases["end"] = async () => {
+  const ping = (name: string) => `setInterval(() => fetch("/${name}"), 50)`;
+  const heard = (name: string) => seen.filter((each) => each.path === `/${name}`).length;
+  const opens = `b.onclick = () => window.open("/?run=" + encodeURIComponent(${JSON.stringify(ping("tock"))}))`;
+  const tab = await new Tab().to(`${WEB}/?run=${encodeURIComponent(`${ping("tick")}; ${opens}`)}`);
+  await tab.press();
+  await until(() => heard("tick") > 2 && heard("tock") > 2);
+  tab.opened?.close();
+  await wait(500);
+  const tock = heard("tock");
+  const tick = heard("tick");
+  await wait(1000);
+  holds("a closed window has ended", [tock > 2, heard("tock") - tock], [true, 0]);
+  holds("and not the one it is from", heard("tick") > tick, true);
+  tab.close();
+  await wait(500);
+  const last = heard("tick");
+  await wait(1000);
+  holds("until that is closed", heard("tick") - last, 0);
 };
 cases["close"] = async () => {
   const tab = await new Tab().to(`${WEB}/?do=save`);

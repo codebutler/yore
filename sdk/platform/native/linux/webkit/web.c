@@ -950,8 +950,8 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
   if (outside(page, action, address) || (own(address) && !alike(address, whose(page)))) return NULL;
   int width, height;
   wpe_toplevel_get_size(page->toplevel, &width, &height);
-  WebKitWebView *opened = g_object_ref_sink(
-      g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", web, "settings", settings, NULL));
+  WebKitWebView *opened =
+      g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", web, "settings", settings, NULL);
   uint32_t id = next_opened++;
   Page *next = page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
   // Empty, it is its opener's.
@@ -1313,6 +1313,9 @@ static void page_free(gpointer data) {
   g_free(page);
 }
 
+/// Takes over the caller's reference to `web`, the only one: the page ends when
+/// it is let go (page_free). (A view is not made with a floating one, as a
+/// widget of GTK's is.)
 static Page *page_new(uint32_t id, WebKitWebView *web, int flags, int width, int height, double scale) {
   Page *page = g_new0(Page, 1);
   page->been = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
@@ -1374,11 +1377,11 @@ static WebKitNetworkSession *session_for(bool private) {
 static void page_open(uint32_t id, const double *n, const char *policy, const char *bridge) {
   int flags = (int)n[3];
   WebKitNetworkSession *kept = session_for(flags & FLAG_PRIVATE);
-  WebKitWebView *web = g_object_ref_sink(g_object_new(
+  WebKitWebView *web = g_object_new(
       WEBKIT_TYPE_WEB_VIEW, "display", display, "web-context", context, "network-session",
       kept, "settings",
       flags & FLAG_NO_SCRIPTS ? settings_no_scripts : settings, "default-content-security-policy",
-      *policy ? policy : NULL, NULL));
+      *policy ? policy : NULL, NULL);
   g_object_unref(kept);
   Page *page = page_new(id, web, flags, (int)n[0], (int)n[1], n[2]);
   if (!*bridge) return;

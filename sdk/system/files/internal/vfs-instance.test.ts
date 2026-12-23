@@ -953,8 +953,10 @@ test("a file on another computer is fetched when it is read or copied, not when 
   const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
   const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: root }) });
   const fetched: string[] = [];
+  let written: object = {};
   const file = { id: "far:1", name: "a.txt", type: "txt", path: "/a.txt" };
   const picture = { id: "far:2", name: "b.pdf", type: "file", path: "/b.pdf" };
+  const top = { id: "far:0", name: "Far", type: "folder", path: "/" };
   const whole = (record: typeof file) =>
     fixturePromise(() => {
       fetched.push(record.path);
@@ -965,11 +967,14 @@ test("a file on another computer is fetched when it is read or copied, not when 
   const far: BackendFs = {
     elsewhere: true,
     list: () => fixturePromise(() => [file, picture]),
-    stat: (sub) => fixturePromise(() => [file, picture].find((one) => one.path === sub) ?? null),
+    stat: (sub) =>
+      fixturePromise(() => [top, file, picture].find((one) => one.path === sub) ?? null),
     read: (sub) => whole(sub === file.path ? file : picture),
     ownsId: (id) => id.startsWith("far:"),
     statById: (id) => fixturePromise(() => (id === file.id ? file : picture)),
     readById: (id) => whole(id === file.id ? file : picture),
+    isWritablePath: () => true,
+    write: (_sub, record) => fixturePromise(() => ((written = record), file)),
   };
   try {
     await vfs.init();
@@ -986,6 +991,12 @@ test("a file on another computer is fetched when it is read or copied, not when 
     await vfs.copy("/Far/b.pdf", "/Home/b.pdf");
     expect((await vfs.read("/Home/a.txt")).body).toBe("words");
     expect(await (await vfs.readBlob("/Home/b.pdf")).text()).toBe("%PDF");
+    // Added to, it keeps what it had.
+    const writer = await vfs.openWrite("/Far/a.txt", { append: true });
+    await writer.write(new TextEncoder().encode(" and more"));
+    await writer.close();
+    const { blob, blobs } = written as { blob?: Blob; blobs?: Blob[] };
+    expect(await new Blob(blobs ?? (blob ? [blob] : [])).text()).toBe("words and more");
   } finally {
     await vfs.dispose();
     rmSync(root, { recursive: true, force: true });

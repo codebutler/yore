@@ -672,7 +672,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         async load() {
           const rec = await stat(path);
           if (!rec || rec.type === "folder") return null;
-          const parts = recordParts(rec);
+          // What it is to be added to; `stat` has not fetched it.
+          const elsewhere = backendFor(path)?.fs.elsewhere;
+          const parts = elsewhere && opts.append ? [await readBlob(path)] : recordParts(rec);
           return { parts, mime: typeof rec.mime === "string" ? rec.mime : undefined };
         },
         async save(parts, meta) {

@@ -20,7 +20,7 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
-import { publicRoot, siteRoot } from "../config.ts";
+import { isOfOwnSite } from "../config.ts";
 import { LOCAL_PAGE_CSP, renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { isPage, pageText } from "../pages.ts";
 import { KIND_GET, KIND_POST } from "../protocol.ts";
@@ -265,12 +265,6 @@ async function servePage(
     },
     body: opts.method === "HEAD" ? "" : html,
   };
-}
-
-/** Whether a path is in the user's own site: what Spin edits, or its published
- *  copy. Its folder itself is with a slash behind it. */
-function isOfOwnSite(path: string): boolean {
-  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
 }
 
 /** What gives a file its own origin when it is opened as a page. A PDF

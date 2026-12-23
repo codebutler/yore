@@ -212,6 +212,7 @@ const DISK: Readonly<Record<string, string>> = {
   "/home/u/pages/goes.html": `<title>goes</title><script>setTimeout(() => { location.href = "../secret.txt" }, 500)</script>`,
   "/home/u/pages/apart.html": `<title>apart</title><a target=_blank href="../else/paper.txt" style="position:fixed;inset:0">x</a>`,
   "/home/u/pages/reads.html": READS,
+  "/home/u/pages/keeps.html": `<title>?</title><script>document.title = localStorage.getItem("a") ?? "nothing"</script>`,
   "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
   "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
 };
@@ -593,6 +594,10 @@ cases["reads"] = async () => {
   await tab.to(`${FILES}/reads.html`);
   holds("one of this computer's only shows it", await says(), "script style storage");
   holds("its pictures too", got().includes("/home/u/pages/b.png"), true);
+  await tab.to(`${FILES}/keeps.html`);
+  holds("what it keeps another file's page has", await says(), "1");
+  await tab.to(`${FILES.replace("//local/", "//site/")}/keeps.html`);
+  holds("and the user's own site has not", await says(), "nothing");
   tab.close();
 };
 cases["claims"] = async () => {

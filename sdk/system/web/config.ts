@@ -36,6 +36,12 @@ export function publicRoot(): string {
   return `${appDataFolder("web")}/Public`;
 }
 
+/** Whether a path is in the user's own site: what Spin edits, or its published
+ *  copy. Its folder itself is with a slash behind it. */
+export function isOfOwnSite(path: string): boolean {
+  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
+}
+
 // Master switch, persisted in localStorage so it's a synchronous read (the
 // lobby presence builder, the host, and Task Manager all need it sync).
 const SERVING_KEY = "yore.netweb.serving";

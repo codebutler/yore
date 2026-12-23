@@ -5,17 +5,30 @@
 // A YoreNet site's address in the engine is its key, so the cookies and
 // storage of a site stay its own whatever name it goes by.
 import type { EngineSurfaceLocation } from "../../gui/engines.ts";
-import type { WebDocumentHost } from "../../platform/web-document-host.ts";
+import type { WebAssetResponse, WebDocumentHost } from "../../platform/web-document-host.ts";
 import type { WebAnswer, WebRequest } from "../../platform/native/linux/webkit/engine.ts";
 import { WEB_ASSET_ROOT } from "../../system/web/document.ts";
-import { answerLocalFile, answerPeerPage } from "../../system/web/internal/answers.ts";
-import { vfsPathFromRequestPath } from "../../system/web/internal/local-gateway-host.ts";
+import {
+  answerLocalFile,
+  answerPeerPage,
+  type PageRequest,
+} from "../../system/web/internal/answers.ts";
+import { isOfOwnSite } from "../../system/web/config.ts";
+import {
+  LOCAL_FILE_LABEL,
+  OWN_SITE_LABEL,
+  vfsPathFromRequestPath,
+} from "../../system/web/internal/local-gateway-host.ts";
 import { systemWebPages } from "../../system/web/internal/system-pages.ts";
 import { ensureNetworkForBrowse, hostnameFor, resolveHost } from "../../system/web.ts";
 import * as web from "../../system/web.ts";
 
 const FILE_SCHEME = "yore-file";
-const FILE_ORIGIN = `${FILE_SCHEME}://local`;
+/** A file's address has one of the gateway's two hosts (local-gateway.ts): the
+ *  user's own site has one to itself, since what a page keeps goes by the host. */
+const FILE_HOSTS: readonly string[] = [LOCAL_FILE_LABEL, OWN_SITE_LABEL];
+/** What the gateway's hosts are names in; WebKit's have none. */
+const ZONE = "yore";
 
 /** The kinds of address the engine asks the app for. */
 export const WEB_SCHEMES = [{ name: "yore" }, { name: FILE_SCHEME, local: true }] as const;
@@ -26,7 +39,10 @@ export function engineAddress(url: string, pubkey?: string | null): string {
   if (yore)
     return `yore://${pubkey ?? yore[1] ?? ""}${yore[2]?.startsWith("/") ? "" : "/"}${yore[2] ?? ""}`;
   const file = /^file:\/\/(?:localhost)?\/*(.*)$/i.exec(url);
-  return file ? `${FILE_ORIGIN}/${file[1] ?? ""}` : url;
+  if (!file) return url;
+  const path = `/${file[1] ?? ""}`;
+  const own = isOfOwnSite(`${vfsPathFromRequestPath(path.replace(/[?#].*$/, ""))}/`);
+  return `${FILE_SCHEME}://${own ? OWN_SITE_LABEL : LOCAL_FILE_LABEL}${path}`;
 }
 
 /** The same, with a site's key where its name is known: for a page that is not
@@ -74,6 +90,18 @@ export function leadsToFiles(address: string): boolean {
   return new RegExp(`^\\s*(file|${FILE_SCHEME}):`, "i").test(address);
 }
 
+/** Whether the engine's address is of a file here. */
+function isFile({ protocol, host }: URL): boolean {
+  return protocol === `${FILE_SCHEME}:` && FILE_HOSTS.includes(host);
+}
+
+/** The file the page at `address` is, null when it is none. */
+function fileAt(address: string): string | null {
+  if (!URL.canParse(address)) return null;
+  const at = new URL(address);
+  return isFile(at) ? at.pathname : null;
+}
+
 /** A host as it is written; whoever makes an address may write it wrong. */
 function decoded(host: string): string {
   try {
@@ -89,7 +117,8 @@ const text = (status: number, body: string): WebAnswer => ({
   body,
 });
 
-/** Sends a page asked for by its site's name on to the site's key. */
+/** Sends a page on to another address: one asked for by its site's name to the
+ *  site's key, a file to the host it is at. */
 function sendOn(address: string): WebAnswer {
   const to = address.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
   return {
@@ -116,7 +145,13 @@ function fromItsOwnSite(request: WebRequest, to: URL): boolean {
     return false;
   }
   if (from.protocol !== to.protocol) return false;
-  if (from.protocol !== "yore:") return from.host === to.host;
+  if (from.protocol !== "yore:") {
+    const page = fileAt(request.page);
+    return (
+      from.host === to.host &&
+      (to.host !== OWN_SITE_LABEL || (page !== null && isOfOwnSite(vfsPathFromRequestPath(page))))
+    );
+  }
   const site = siteOf(from);
   return site !== null && site === siteOf(to) && site === siteAt(request.page);
 }
@@ -154,12 +189,47 @@ export function refused(request: WebRequest): number | null {
   // A page that is no YoreNet site has nothing of one in it, not even a frame:
   // the site would learn who visits that page, and the user would not know.
   if (at.protocol === "yore:" && !request.next && !/^yore:/i.test(request.page)) return 403;
-  if (at.protocol === `${FILE_SCHEME}:` && !request.next) {
-    if (!request.page.startsWith(`${FILE_ORIGIN}/`)) return 403;
-    if (!mayReadFile(new URL(request.page).pathname, at.pathname)) return 403;
+  if (at.protocol === `${FILE_SCHEME}:`) {
+    const page = fileAt(request.page);
+    if (!isFile(at)) return 403;
+    if (!request.next && (page === null || !mayReadFile(page, at.pathname))) return 403;
   }
   // What is posted is signed as the user, so only the site itself may.
   return method === "POST" && !fromItsOwnSite(request, at) ? 403 : null;
+}
+
+/** A file, from the host it is at. The other one sends it there; WebKit follows
+ *  that for no answer of the app's, so a page is sent on in its own words and
+ *  what is in one is answered as it is. */
+async function answerFile(at: URL, asked: PageRequest, next: boolean): Promise<WebAssetResponse> {
+  const ask = (host: string, more: Partial<PageRequest> = {}) => {
+    const name = `${host}.${ZONE}`;
+    // Who may post is known by here (refused).
+    const origin = asked.method === "POST" ? `http://${name}` : undefined;
+    return answerLocalFile({ ...asked, ...more, host: name, origin });
+  };
+  const answer = await ask(at.host);
+  const location = answer.headers?.["location"];
+  if (location === undefined) return withoutPolicy(answer);
+  const other = at.host === OWN_SITE_LABEL ? LOCAL_FILE_LABEL : OWN_SITE_LABEL;
+  let path = new URL(location, "http://local").pathname;
+  // A folder is asked for as one (mayReadFile).
+  const same = vfsPathFromRequestPath(path) === vfsPathFromRequestPath(asked.path);
+  if (same && asked.path.endsWith("/") && !path.endsWith("/")) path += "/";
+  const sent = `${FILE_SCHEME}://${other}${path}${at.search}${at.hash}`;
+  if (next) return sendOn(sent);
+  const { headers } = await ask(other, { path, method: "HEAD" });
+  if (headers?.["content-type"]?.startsWith("text/html")) return sendOn(sent);
+  // A drawing can be a page in a frame: with the policy it has nothing of this
+  // host's. A picture, a style or a script is none the less for it.
+  return ask(other, { path });
+}
+
+/** The policy is for engines to which all files of a host are one site. To
+ *  WebKit each is apart as it is, and one with it has nothing beside it. */
+function withoutPolicy({ headers, ...answer }: WebAssetResponse): WebAssetResponse {
+  const { "content-security-policy": _, ...rest } = headers ?? {};
+  return { ...answer, headers: rest };
 }
 
 /** Answers what the engine asks for. `documents` gives pages their chrome;
@@ -184,13 +254,7 @@ export async function answerAddress(
     // The system's own pages, which are no files of the disk's.
     const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
     const file = own?.file;
-    if (!file) {
-      // The policy is for engines to which all files are one site. To WebKit
-      // each is apart as it is, and one with that policy has nothing beside it.
-      const { headers, ...answer } = await answerLocalFile(asked);
-      const { "content-security-policy": _, ...rest } = headers ?? {};
-      return { ...answer, headers: rest };
-    }
+    if (!file) return answerFile(at, asked, request.next);
     if (method === "POST") return text(405, "Method Not Allowed");
     return {
       status: 200,

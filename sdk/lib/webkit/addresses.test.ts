@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindFileSystem } from "../../system/files/internal/files-binding.ts";
 import type { WebDocumentHost } from "../../platform/web-document-host.ts";
 import {
@@ -8,10 +8,40 @@ import {
   mayReadFile,
   leadsToFiles,
   placeOf,
+  refused,
   shownAddress,
 } from "./addresses.ts";
 
 const KEY = "ab".repeat(32);
+
+const DISK: Readonly<Record<string, string>> = {
+  "/home/u/page.html": "<!doctype html>page",
+  "/home/u/drawing.svg": "<svg/>",
+  "/home/u/near.js": "near()",
+  "/home/u/Site/index.html": "<!doctype html>my site",
+  "/home/u/Site/drawing.svg": "<svg/>",
+  "/home/u/more/index.html": "<!doctype html>more",
+};
+let release = () => {};
+beforeAll(() => {
+  const entry = (path: string) => ({ type: "file", path, name: path.replace(/^.*\//, "") });
+  const under = (path: string) => Object.keys(DISK).filter((each) => each.startsWith(`${path}/`));
+  release = bindFileSystem({
+    folder: () => "/home/u/Site",
+    appDataFolder: (id: string) => `/home/u/data/${id}`,
+    resolveAlias: (path: string) =>
+      Promise.resolve(path === "/home/u/Site/alias" ? entry("/home/u/page.html") : null),
+    stat: (path: string) =>
+      Promise.resolve(
+        path in DISK ? entry(path) : under(path).length > 0 ? { type: "folder", path } : null,
+      ),
+    list: (path: string) => Promise.resolve(under(path).map(entry)),
+    readBlob: (path: string) => Promise.resolve(new Blob([DISK[path] ?? ""])),
+  } as never);
+});
+afterAll(() => {
+  release();
+});
 
 test("a site is loaded by its key, a file from an origin of its own, the web as it is", () => {
   expect(engineAddress("yore://alice/blog?p=1", KEY)).toBe(`yore://${KEY}/blog?p=1`);
@@ -20,6 +50,19 @@ test("a site is loaded by its key, a file from an origin of its own, the web as 
     "yore-file://local/home/a/My%20Page.html",
   );
   expect(engineAddress("https://a.test/x")).toBe("https://a.test/x");
+});
+
+test("the user's own site has a host to itself", () => {
+  for (const [url, address] of [
+    ["file:///home/u/Site", "yore-file://site/home/u/Site"],
+    ["file:///home/u/Site/a%20b.html?q=1#two", "yore-file://site/home/u/Site/a%20b.html?q=1#two"],
+    ["file:///home/u/data/web/Public/", "yore-file://site/home/u/data/web/Public/"],
+    ["file:///home/u/Site2/a.html", "yore-file://local/home/u/Site2/a.html"],
+    ["file:///home/u/Site/../page.html", "yore-file://local/home/u/Site/../page.html"],
+    ["file:///home/u/page.html?/home/u/Site/", "yore-file://local/home/u/page.html?/home/u/Site/"],
+  ] as const)
+    expect(engineAddress(url)).toBe(address);
+  expect(shownAddress("yore-file://site/home/u/Site/a.html")).toBe("file:///home/u/Site/a.html");
 });
 
 test("and shown as the address it was opened by", () => {
@@ -73,27 +116,75 @@ test("the system's own page comes with the app", async () => {
 });
 
 test("a file is answered without the policy that would keep it from what is beside it", async () => {
-  const release = bindFileSystem({
-    folder: () => "/home/u/Site",
-    appDataFolder: (id: string) => `/home/u/data/${id}`,
-    resolveAlias: () => Promise.resolve(null),
-    stat: (path: string) => Promise.resolve({ type: "file", path, name: path.slice(8) }),
-    readBlob: () => Promise.resolve(new Blob(["<!doctype html>"])),
-  } as never);
-  try {
-    for (const [name, type] of [
-      ["page.html", "text/html"],
-      ["drawing.svg", "image/svg+xml"],
-      ["near.js", "text/javascript"],
-    ] as const) {
-      const at = `yore-file://local/home/u/${name}`;
-      const { status, headers } = await ask(at, "GET", {}, { next: true });
-      expect([name, status, headers?.["content-type"]]).toEqual([name, 200, type]);
-      expect(headers).not.toHaveProperty("content-security-policy");
-    }
-  } finally {
-    release();
+  for (const [name, type] of [
+    ["local/home/u/page.html", "text/html"],
+    ["local/home/u/drawing.svg", "image/svg+xml"],
+    ["local/home/u/near.js", "text/javascript"],
+    ["site/home/u/Site/index.html", "text/html"],
+    ["site/home/u/Site/drawing.svg", "image/svg+xml"],
+  ] as const) {
+    const { status, headers } = await ask(`yore-file://${name}`, "GET", {}, { next: true });
+    expect([name, status, headers?.["content-type"]]).toEqual([name, 200, type]);
+    expect(headers).not.toHaveProperty("content-security-policy");
   }
+});
+
+test("a page at the other host is sent to its own", async () => {
+  const site = "yore-file://site/home/u/Site/index.html";
+  const page = "yore-file://local/home/u/page.html";
+  const goes = (to: string): string =>
+    expect.stringContaining(`content="0;url=yore-file://${to}"`) as string;
+  for (const [address, to] of [
+    ["local/home/u/Site", "site/home/u/Site/index.html"],
+    ["local/home/u/Site/index.html?q=1&x", "site/home/u/Site/index.html?q=1&amp;x"],
+    ["site/home/u/page.html", "local/home/u/page.html"],
+    ["site/home/u/Site/alias", "local/home/u/page.html"],
+    ["site/home/u/more/", "local/home/u/more/"],
+  ] as const) {
+    const { status, body } = await ask(`yore-file://${address}`, "GET", {}, { next: true });
+    expect([address, status, body]).toEqual([address, 200, goes(to)]);
+  }
+  // In a frame too.
+  expect((await ask("yore-file://site/home/u/page.html", "GET", {}, { page: site })).body).toEqual(
+    goes("local/home/u/page.html"),
+  );
+
+  // What else a page shows is answered, and is nobody's when it is a page itself.
+  const script = await ask("yore-file://site/home/u/near.js", "GET", {}, { page: site });
+  expect(new TextDecoder().decode(script.body as Uint8Array)).toBe("near()");
+  const drawing = await ask("yore-file://site/home/u/drawing.svg", "GET", {}, { page: site });
+  const policy = drawing.headers?.["content-security-policy"];
+  expect(policy).toStartWith("sandbox ");
+  expect(policy).not.toContain("allow-same-origin");
+  const mine = await ask("yore-file://local/home/u/Site/drawing.svg", "GET", {}, { page });
+  expect(mine.status).toBe(200);
+
+  // There are no more hosts.
+  expect((await ask("yore-file://x/home/u/page.html", "GET", {}, { next: true })).status).toBe(403);
+  expect(
+    (
+      await ask(
+        "yore-file://local/home/u/near.js",
+        "GET",
+        {},
+        { page: "yore-file://x/home/u/page.html" },
+      )
+    ).status,
+  ).toBe(403);
+});
+
+test("only a page of the user's own site posts to it", () => {
+  const to = "yore-file://site/home/u/Site/index.html";
+  const page = to;
+  const own = { origin: "yore-file://site" };
+  // Past the refusal nobody here can sign.
+  const post = (headers: Record<string, string>, from: string, address = to) =>
+    refused({ address, method: "POST", headers, body: new Uint8Array(), page: from, next: true });
+  expect(post(own, page)).toBeNull();
+  expect(post({ origin: "yore-file://local" }, "yore-file://local/home/u/page.html")).toBe(403);
+  expect(post(own, "yore-file://local/home/u/page.html")).toBe(403);
+  expect(post(own, "https://evil.test/")).toBe(403);
+  expect(post({ origin: "null" }, page)).toBe(403);
 });
 
 test("only a site's own page posts to it", async () => {

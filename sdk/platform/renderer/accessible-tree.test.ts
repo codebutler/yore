@@ -13,9 +13,8 @@ const node = (
 
 test("the focused widget is read, wherever it is", () => {
   const button = node(3, "button", { focused: true });
-  expect(accessibleReadingFocus([[node(1, "group", { children: [node(2, "group"), button] })]])).toBe(
-    id(3),
-  );
+  const root = node(1, "group", { children: [node(2, "group"), button] });
+  expect(accessibleReadingFocus([[root]])).toBe(id(3));
   expect(accessibleReadingFocus([[node(1, "group")]])).toBeNull();
 });
 

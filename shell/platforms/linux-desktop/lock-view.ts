@@ -178,7 +178,8 @@ export function openLockScreen(
     show(next) {
       state.set(next);
     },
-    control: (id) => controls.find(([, shown, { id: its }]) => its === id && shown.get())?.[0] ?? null,
+    control: (id) =>
+      controls.find(([, shown, { id: its }]) => its === id && shown.get())?.[0] ?? null,
     at(x, y) {
       for (const [control, shown, widget] of controls) {
         if (!shown.get()) continue;

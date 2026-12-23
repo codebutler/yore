@@ -45,7 +45,7 @@ export function holdPowerKey(
 
   const take = () => {
     if (disposed) return;
-    const [program = "", ...args] = [
+    const [program, ...args] = [
       ...inhibit,
       "bash",
       "-c",

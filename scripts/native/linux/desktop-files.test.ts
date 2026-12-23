@@ -91,10 +91,8 @@ test("an app's entry names the packages it declares, so Packages lists them ther
 
 test("what an app is called here can be its own", () => {
   expect(APP_TABLE["settings-network"]?.label).toBe("TCP/IP");
-  expect(linuxManifest("settings-network")).toMatchObject({
-    label: "Network",
-    keywords: expect.arrayContaining(["address"]),
-  });
+  expect(linuxManifest("settings-network").label).toBe("Network");
+  expect(linuxManifest("settings-network").keywords).toContain("address");
   expect(linuxManifest("settings-display").label).toBe("Appearance");
 });
 

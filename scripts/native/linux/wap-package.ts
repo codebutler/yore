@@ -27,8 +27,11 @@ function librariesOf(name: string, environment: Environment): Record<string, str
 }
 
 /** The package of the file `$YORE_WAP`, whose program is called `$YORE_APP`
- *  (yore-launch.c gives both). */
-export function readWapPackage(environment: Environment): AppPackage {
+ *  (yore-launch.c gives both), and the `companions` carried beside it. */
+export function readWapPackage(
+  environment: Environment,
+  companions: AppPackage["catalog"] = {},
+): AppPackage {
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
   const body = readFileSync(path, "utf8");
@@ -46,6 +49,6 @@ export function readWapPackage(environment: Environment): AppPackage {
   });
   return {
     initialApp: app.id,
-    catalog: Object.fromEntries(rows.filter(([id]) => id === app.id)),
+    catalog: { ...Object.fromEntries(rows.filter(([id]) => id === app.id)), ...companions },
   };
 }

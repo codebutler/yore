@@ -14,7 +14,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
-import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -154,9 +153,13 @@ async function writeWapPackage(
       "",
     ].join("\n"),
   );
+  const entryModules = [...hosts, ...WREN_RUN_ENTRIES];
+  const companions = await companionApps(entryModules, [INSTALLING]);
+  const beside = companionSource(companions);
   writeFileSync(
     destination,
     [
+      ...beside.imports,
       "import { parseProject } from " +
         JSON.stringify(join(repository, "sdk/wren/runtime/project-model.ts")) +
         ";",
@@ -173,11 +176,14 @@ async function writeWapPackage(
       "const carried = { text: () => Promise.resolve(body), libraries };",
       "export const appPackage: AppPackage = {",
       `  initialApp: ${JSON.stringify(id)},`,
-      "  catalog: Object.fromEntries(",
-      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried, ${String(shipped)}).filter(`,
-      `      ([entry]) => entry === ${JSON.stringify(id)},`,
+      "  catalog: {",
+      "    ...Object.fromEntries(",
+      `      installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried, ${String(shipped)}).filter(`,
+      `        ([entry]) => entry === ${JSON.stringify(id)},`,
+      "      ),",
       "    ),",
-      "  ),",
+      ...beside.rows.map((row) => `    ${row},`),
+      "  },",
       "};",
       "",
     ].join("\n"),
@@ -196,7 +202,7 @@ async function writeWapPackage(
         ),
       ]),
     ].sort(),
-    bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
+    bindingEntries: [...entryModules, ...companions.map(manifestPath)],
   };
 }
 
@@ -213,7 +219,8 @@ function writeWapRunner(destination: string): WrittenPackage {
     destination,
     [
       `import { readWapPackage } from ${module("scripts/native/linux/wap-package.ts")};`,
-      "export const appPackage = readWapPackage(process.env);",
+      `import { manifest as setup } from ${module(manifestPath("installer"))};`,
+      "export const appPackage = readWapPackage(process.env, { installer: setup });",
       "",
     ].join("\n"),
   );
@@ -225,15 +232,36 @@ function writeWapRunner(destination: string): WrittenPackage {
       ...STDLIB_FILES,
       ...Object.values(STDLIB_MODULE_FILES),
     ].sort(),
-    bindingEntries: ["sdk/wren/generated/host.ts", ...WREN_RUN_ENTRIES],
+    bindingEntries: ["sdk/wren/generated/host.ts", ...WREN_RUN_ENTRIES, manifestPath("installer")],
   };
 }
 
-/** The apps a package carries beside `manifest`'s own, by what the manifest
- *  declares: one that installs disc packages carries Setup, the installer
- *  that ensureDisc opens (packages/internal/install.ts). */
-export function companionApps(manifest: AppManifest): string[] {
-  return manifest.packages?.length ? ["installer"] : [];
+/** What installs disc packages: Setup does it, which ensureDisc opens. */
+const INSTALLING = "sdk/system/packages/internal/install.ts";
+/** The Wren library, whole: a script may ask for a package
+ *  (`Packages.install`, `Program.disc`). A Wrench package carries only the
+ *  modules its program imports. */
+const WREN_LIBRARY = "sdk/wren/generated-bindings-source.ts";
+
+/** The apps a package carries beside its own, by what its code reaches from
+ *  `entries`: one that reaches any of `services` carries Setup. */
+async function companionApps(
+  entries: readonly string[],
+  services: readonly string[],
+): Promise<string[]> {
+  const setup = services.map((service) => ({ service, binding: "setup" }));
+  return (await reachedBindings(entries, setup)).length ? ["installer"] : [];
+}
+
+/** The emitted imports of `companions`' manifests, and their catalog rows. */
+function companionSource(companions: readonly string[]): { imports: string[]; rows: string[] } {
+  return {
+    imports: companions.map(
+      (companion, i) =>
+        `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, manifestPath(companion)))};`,
+    ),
+    rows: companions.map((companion, i) => `${JSON.stringify(companion)}: companion${String(i)}`),
+  };
 }
 
 /** Where app `id`'s manifest is, in the repository. */
@@ -260,22 +288,20 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
-    const companions = companionApps(manifest);
+    const companions = await companionApps([manifestPath(id)], [INSTALLING, WREN_LIBRARY]);
+    const beside = companionSource(companions);
     writeFileSync(
       destination,
       [
         "import { manifest } from " + JSON.stringify(source) + ";",
-        ...companions.map(
-          (companion, i) =>
-            `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, "apps", companion, "manifest.ts"))};`,
-        ),
+        ...beside.imports,
         "import type { AppPackage } from " +
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
         `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
-          `${JSON.stringify(id)}:manifest`,
-          ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
-        ].join(",")}}};`,
+          `${JSON.stringify(id)}: manifest`,
+          ...beside.rows,
+        ].join(", ")}}};`,
         "",
       ].join("\n"),
     );

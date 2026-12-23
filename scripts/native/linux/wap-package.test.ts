@@ -12,6 +12,10 @@ test("yore-wap runs the app its file holds", () => {
   expect(pkg.initialApp).toBe("calc");
   expect(Object.keys(pkg.catalog)).toEqual(["calc"]);
   expect(pkg.catalog["calc"]?.label).toBe("Calc");
+  // What it carries beside it (Setup) runs in the same program.
+  const setup = { label: "Setup" } as never;
+  const beside = readWapPackage({ YORE_WAP: CALC }, { installer: setup });
+  expect(Object.keys(beside.catalog)).toEqual(["calc", "installer"]);
   expect(readFileSync(CALC, "utf8").length).toBeGreaterThan(0);
 });
 

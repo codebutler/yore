@@ -239,7 +239,7 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
 });
 
-test("an app that declares disc packages carries Setup beside it; one that does not, nothing", async () => {
+test("an app that installs disc packages carries Setup beside it; one that does not, nothing", async () => {
   const out = join(folder, "companions");
   await mkdir(out);
   const atlas = await writeAppPackage("atlas", join(out, "atlas.ts"));
@@ -257,6 +257,39 @@ test("an app that declares disc packages carries Setup beside it; one that does 
     appPackage: AppPackage;
   };
   expect(Object.keys(glyphsPackage.appPackage.catalog)).toEqual(["glyphs"]);
+
+  // What counts is what the code reaches: Settings' Packages declares none of
+  // its own, and a script (Scribe's) may ask for one.
+  for (const id of ["settings-packages", "machines", "scribe"]) {
+    await mkdir(join(out, id));
+    const { bindingEntries } = await writeAppPackage(id, join(out, id, "package.ts"));
+    expect(bindingEntries).toContain("apps/installer/manifest.ts");
+  }
+}, 60_000);
+
+test("a Wrench app whose program installs packages carries Setup, one that does not, not", async () => {
+  const out = join(folder, "wap-companions");
+  await mkdir(out);
+  const plain = fixture("shapes.wap");
+  const text = await readFile(fileURLToPath(plain.url), "utf8");
+  const importing = text.replace(
+    /( +)import "gui\/toolkit" for/,
+    '$1import "system/packages" for Packages\n$1import "gui/toolkit" for',
+  );
+  expect(importing).not.toBe(text);
+  await writeFile(join(out, "asks.wap"), importing);
+  const asks = { path: plain.path, url: pathToFileURL(join(out, "asks.wap")).href };
+  for (const [name, wap, carried] of [
+    ["plain", plain, ["shapes"]],
+    ["asks", asks, ["installer", "shapes"]],
+  ] as const) {
+    await mkdir(join(out, name));
+    const at = join(out, name, "package.ts");
+    const written = await writeAppPackage("shapes", at, { waps: [wap] });
+    expect(written.bindingEntries.includes("apps/installer/manifest.ts")).toBe(name === "asks");
+    const { appPackage } = (await import(pathToFileURL(at).href)) as { appPackage: AppPackage };
+    expect(Object.keys(appPackage.catalog).sort()).toEqual([...carried]);
+  }
 }, 60_000);
 
 test("a packaged Help carries every file its pages read by site path (#2929)", async () => {

@@ -24,7 +24,9 @@ import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
 import { hostServicesOf } from "../../../../sdk/gui/internal/host-services.ts";
-import { Menu } from "../../../../sdk/gui/toolkit.ts";
+import { Button, Menu } from "../../../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../../../sdk/gui/widget-kernel.ts";
+import { install, packages, remove } from "../../../../sdk/system/packages.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import {
   setWindowCloseAction,
@@ -194,6 +196,10 @@ async function session(
       await rm(root, { recursive: true, force: true });
     },
   };
+}
+
+function descendants(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(descendants)];
 }
 
 /** Quits the app as the Dock's Close does, and waits for it to end. */
@@ -1030,6 +1036,82 @@ test.skipIf(!onMac)(
       await until(() => s.returned(), "the app to quit");
       await s.running;
     } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "Settings' Packages installs a disc through Setup into real files, and removes it",
+  async () => {
+    const carried = await reachedBindings(
+      ["apps/settings-packages/manifest.ts", "apps/installer/manifest.ts"],
+      SERVICE_BINDINGS,
+    );
+    const s = await session(undefined, "settings-packages", {
+      trash: true,
+      // Thumbnails are drawn by the native library, which no test loads.
+      bindings: await loadBindings(
+        carried.filter(({ binding }) => !binding.endsWith("/thumbnails.ts")),
+      ),
+    });
+    const disc = new Uint8Array(
+      await readFile(resolve(repository, "test-fixtures/sample-disc.iso")),
+    );
+    const fetched = spyOn(globalThis, "fetch").mockImplementation(((url: string | URL) =>
+      Promise.resolve(
+        String(url).endsWith("/sample/1.iso")
+          ? new Response(disc, { headers: { "content-length": String(disc.length) } })
+          : new Response(null, { status: 404 }),
+      )) as typeof fetch);
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Packages window",
+      );
+      const sample = async () => (await packages()).find(({ id }) => id === "sample");
+      expect(await sample()).toMatchObject({ state: "missing" });
+
+      const installed = install("sample");
+      const press = async (label: string) => {
+        const button = () => {
+          const [setup] = appWindows("installer");
+          return setup
+            ? descendants(setup).find(
+                (each): each is Button =>
+                  each instanceof Button &&
+                  each.getText() === label &&
+                  each.isEnabled() &&
+                  each.measure().width > 0,
+              )
+            : undefined;
+        };
+        await until(() => button() !== undefined, `Setup's ${label}`);
+        const found = button();
+        const os = s.recorded.windows.find(
+          (each) => each.title.includes("Setup") && !each.disposed,
+        );
+        if (!found || !os) throw new Error("no Setup window");
+        const at = found.measure();
+        const point = { 2: at.left + at.width / 2, 3: at.top + at.height / 2, 8: 0 };
+        s.recorded.push(os, 2, point);
+        s.recorded.push(os, 3, { ...point, 4: 1 });
+        s.recorded.push(os, 4, { ...point, 4: 1 });
+        await Bun.sleep(50);
+      };
+      await press("Install");
+      await press("Finish");
+      expect(await installed).toBe(true);
+      expect(await sample()).toMatchObject({ state: "current", installedVersion: "1" });
+      expect((await listFiles("/Discs/Sample Disc")).length).toBeGreaterThan(0);
+
+      expect(await remove("sample")).toBe(true);
+      expect(await sample()).toMatchObject({ state: "missing" });
+      expect(s.trashed()).toEqual(["sample.iso"]);
+      await quit(s);
+    } finally {
+      fetched.mockRestore();
       await s.dispose();
     }
   },

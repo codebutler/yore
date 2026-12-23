@@ -148,6 +148,7 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
   let unblocked = 0;
   /** What the display is told to hear. */
   const heard = new Set<string>();
+  const list = { full: false };
   const bluetooth = openBluez(memory.connect(), {
     settleMs: 1,
     againMs: 1,
@@ -156,7 +157,10 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
       add(addresses) {
         for (const each of addresses) heard.add(each);
       },
-      remove: (address) => void heard.delete(address),
+      remove(address) {
+        if (list.full) throw new Error("ENOSPC: no space left on device");
+        heard.delete(address);
+      },
     },
   });
   closes.push(() => {
@@ -175,6 +179,7 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
     settle,
     known,
     heard,
+    list,
     unblocked: () => unblocked,
   };
 }
@@ -261,7 +266,7 @@ test("a new device is paired, trusted and connected, and not looked for meanwhil
 });
 
 test("a keyboard's code is shown, with how much of it is typed", async () => {
-  const { device, settle, bluetooth, askAgent, heard } = await bluetoothd();
+  const { device, settle, bluetooth, askAgent, heard, list, known } = await bluetoothd();
   const id = "11:22:33:44:55:66";
   const path = device(id, KEYS, {
     pair: async () => {
@@ -287,8 +292,19 @@ test("a keyboard's code is shown, with how much of it is typed", async () => {
   expect(overs.map((over) => over.aborted)).toEqual([true, true]);
   // It was picked as a keyboard, so the display hears it.
   expect([...heard]).toEqual([id]);
+  // One that would still be heard is not gone, and the user is told.
+  await settle();
+  list.full = true;
+  const failure = await bluetooth.forget(id).then(
+    () => null,
+    (error: unknown) => String(error),
+  );
+  expect(failure).toContain("the list of keyboards cannot be written");
+  expect(known(id)).toMatchObject({ paired: true });
+  list.full = false;
   await bluetooth.forget(id);
-  expect([...heard]).toEqual([]);
+  await settle();
+  expect([[...heard], known(id)]).toEqual([[], undefined]);
 });
 
 test("the user says whether the codes are the same, and types one a device came with", async () => {

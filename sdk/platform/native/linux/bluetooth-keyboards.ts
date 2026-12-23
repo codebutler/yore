@@ -8,9 +8,11 @@
 // anybody may write to, as /var/tmp is (tmpfiles.d makes it). There a file
 // counts only when it is its owner's, and only the login screen reads it.
 //
-// A user who has no list was never asked, and everything is heard as before.
-// A list that is there and cannot be read is another matter: what was last read
-// from it holds, and else nobody is on it and all are asked about.
+// In a session with neither list nobody was ever asked, and everything is heard
+// as before. A list that is there and cannot be read is another matter: what was
+// last read from it holds, and else nobody is on it and all are asked about. The
+// login screen lets in what it can read and never everything: the number on the
+// screen is everybody's way in there.
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -37,14 +39,17 @@ const MOST_USERS = 64;
 const SETTLE_MS = 100;
 
 export interface KeyboardList {
-  /** Those that are let in; null when nobody was ever asked. */
+  /** Those that are let in; null, in a session only, when nobody was ever
+   *  asked. */
   addresses(): readonly string[] | null;
   /** Adds to the user's own, and makes one even of nothing. Throws where it
    *  cannot be kept. */
   add(addresses: readonly string[]): void;
-  /** Takes one off the user's own. */
+  /** Takes one off the user's own, and off the login screen's copy whatever
+   *  the user's own says. Throws where it is still on either. */
   remove(address: string): void;
-  /** Calls when the user's own changes, until the returned function runs. */
+  /** Calls when the user's own changes, until the returned function runs. The
+   *  login screen's copy is kept the same meanwhile. */
   follow(listener: () => void): () => void;
 }
 
@@ -110,6 +115,8 @@ export function openKeyboardList(
     readonly home?: string;
     readonly file?: string;
     readonly administrators?: string;
+    /** The number of the administrator. */
+    readonly root?: number;
     readonly shared?: string;
   } = {},
 ): KeyboardList {
@@ -117,19 +124,46 @@ export function openKeyboardList(
     home = homedir(),
     file = join(configFolder(), "yore/bluetooth-keyboards"),
     administrators = ADMINISTRATORS,
+    root = 0,
     shared = SHARED,
   } = options;
   const { uid } = userInfo();
+  const copy = join(shared, String(uid));
   const read = createReader();
+  /** What the user's own said when their home was last there. */
   let before: readonly string[] = [];
-  /** There was a list since this started: without it nothing is heard. */
+  /** There was a list since this started: from then on not everything is
+   *  heard, should it go. */
   let wasAsked = false;
-  /** Leaves the login screen what the list says now. */
+  /** Leaves the login screen what the list says now, or nothing: it asks about
+   *  each then. Throws where it still finds one there that is on it no more. */
   const share = (addresses: readonly string[]) => {
     try {
-      write(join(shared, String(uid)), addresses, 0o644);
+      write(copy, addresses, 0o644);
+      return;
     } catch (error) {
       console.warn("[bluetooth] the login screen will ask about each keyboard:", String(error));
+    }
+    let left: readonly string[] = [];
+    try {
+      rmSync(copy, { force: true });
+    } catch {
+      try {
+        left = readFile(copy, uid);
+      } catch {
+        // What is there is not this user's list, and the login screen takes it
+        // for none either.
+      }
+    }
+    if (left.some((each) => !addresses.includes(each)))
+      throw new Error(`${copy} is out of date and cannot be changed`);
+  };
+  /** As `share`, where nobody waits for it. */
+  const shareQuietly = (addresses: readonly string[]) => {
+    try {
+      share(addresses);
+    } catch (error) {
+      console.error("[bluetooth]", String(error));
     }
   };
   const keep = (addresses: readonly string[]) => {
@@ -141,28 +175,37 @@ export function openKeyboardList(
   };
   return {
     addresses() {
-      // Its disk is not there: that is no user who was never asked.
-      if (!existsSync(home)) return before;
-      const own = read(file, uid);
-      if (own) wasAsked = true;
-      if (!wasAsked) return null;
-      return (before = merged([own ?? [], read(administrators, 0) ?? []]));
+      const isHome = existsSync(home);
+      const own = isHome ? read(file, uid) : null;
+      const everybodys = read(administrators, root);
+      if (own || everybodys) wasAsked = true;
+      if (isHome) before = own ?? [];
+      // With its disk not there it is no user who was never asked.
+      return wasAsked || !isHome ? merged([before, everybodys ?? []]) : null;
     },
     add(addresses) {
       const has = read(file, uid);
       const more = addresses.map((each) => each.toUpperCase()).filter((each) => ADDRESS.test(each));
       const all = merged([has ?? [], more]);
       if (!has || all.length > has.length) keep(all);
-      share(all);
+      shareQuietly(all);
     },
     remove(address) {
       const has = read(file, uid) ?? [];
       const left = has.filter((each) => each !== address.toUpperCase());
-      if (left.length === has.length) return;
-      keep(left);
-      share(left);
+      try {
+        if (left.length < has.length) keep(left);
+      } finally {
+        share(left);
+      }
     },
     follow(listener) {
+      const copyIt = () => {
+        // A home that went away says nothing about its list.
+        if (existsSync(home)) shareQuietly(read(file, uid) ?? []);
+      };
+      // It may have been changed while nobody followed it.
+      copyIt();
       let timer: ReturnType<typeof setTimeout> | null = null;
       try {
         mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -170,6 +213,7 @@ export function openKeyboardList(
           if (name !== null && name !== basename(file)) return;
           timer ??= setTimeout(() => {
             timer = null;
+            copyIt();
             listener();
           }, SETTLE_MS);
         });
@@ -189,20 +233,25 @@ export function openKeyboardList(
 }
 
 /** What the users of the computer left the login screen, which keeps nothing
- *  of its own. Files of other names are not looked at, however many. */
+ *  of its own, and the administrator's. It is never null: whatever is missing
+ *  or cannot be read, those that are on no list are asked about. Files of other
+ *  names are not looked at, however many. */
 export function openLoginKeyboardList(options: {
   /** The numbers of those who can log in; null until they are known. */
   readonly users: () => readonly number[] | null;
+  readonly administrators?: string;
+  /** The number of the administrator. */
+  readonly root?: number;
   readonly shared?: string;
 }): KeyboardList {
-  const { users, shared = SHARED } = options;
+  const { users, administrators = ADMINISTRATORS, root = 0, shared = SHARED } = options;
   const read = createReader();
   return {
     addresses() {
-      const asked = users()?.slice(0, MOST_USERS) ?? [];
-      if (!asked.length || !existsSync(shared)) return [];
-      const lists = asked.map((uid) => read(join(shared, String(uid)), uid));
-      return lists.every((each) => each === null) ? null : merged(lists.map((each) => each ?? []));
+      const lists = (users()?.slice(0, MOST_USERS) ?? []).map((uid) =>
+        read(join(shared, String(uid)), uid),
+      );
+      return merged([read(administrators, root), ...lists].map((each) => each ?? []));
     },
     add() {
       throw new Error("The login screen keeps no list");

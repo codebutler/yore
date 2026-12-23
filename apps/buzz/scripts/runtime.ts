@@ -431,7 +431,9 @@ export async function loadScript(
           `import "${BUZZ_MODULE}" for Chat\nChat.runTransform_(${wrenJsonLiteral({ chan, text })})`,
         ),
       );
-      return hung ? text : lastTransformResult;
+      if (!hung) return lastTransformResult;
+      consoleAppend(name, "does not respond: a line was sent without it", true);
+      return text;
     },
     runAlias: (aliasName: string, chan: string, args: readonly string[]) =>
       unlessHung(() =>

@@ -212,15 +212,18 @@ test("the calls that wait for a busy script are limited, and the next ones are r
     waitingBlocks: { limit: 3, onDropped: () => dropped++ },
   });
   try {
-    for (let id = 1; id <= 5; id++) await binding.fire(id, []);
+    for (let i = 0; i < 5; i++) await binding.fire(1, []);
     expect([queued.length, dropped]).toEqual([3, 2]);
-    // One the host waits for is not dropped.
-    const awaited = binding.fire(6, [], true).catch(() => {});
-    expect([queued.length, dropped]).toEqual([4, 2]);
+    // One the host waits for is not dropped, nor the only one of its block.
+    const awaited = binding.fire(1, [], true).catch(() => {});
+    await binding.fire(2, []);
+    expect([queued.length, dropped]).toEqual([5, 2]);
+    await binding.fire(2, []);
+    expect([queued.length, dropped]).toEqual([5, 3]);
     for (const done of ran.splice(0)) done();
     await Bun.sleep(0);
-    await binding.fire(7, []);
-    expect([queued.length, dropped]).toEqual([5, 2]);
+    await binding.fire(1, []);
+    expect([queued.length, dropped]).toEqual([6, 3]);
     binding.dispose();
     await awaited;
   } finally {

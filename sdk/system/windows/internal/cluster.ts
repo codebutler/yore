@@ -566,4 +566,12 @@ export function bindClusterDrag(frame: Window): void {
     }),
   );
   frame.own(() => activeDrags.delete(frame));
+  // One closed or shown again on its own, by whatever way: the others draw the
+  // edges it covered, or leave them to it. When the group goes as a whole, it
+  // goes as it is.
+  frame.onShowingChange(() => {
+    const group = windowSystem(frame).group();
+    if (group && members(group).some((win) => windowSystem(win).isGroupLead() && win.isShowing()))
+      markEdges(group);
+  });
 }

@@ -247,15 +247,21 @@ test("a window whose neighbor left the group draws the edge that was its neighbo
   }
 });
 
-test("a closed neighbor covers no edge", async () => {
+test("a neighbor that is closed covers no edge, and one shown again does", async () => {
   const c = await cluster(1);
   try {
     const { left } = await besideBoth(c, false);
     expect(left()).toMatchObject({ width: 0 });
-    frameSystem(c.member).applyFrameState({ closed: true });
-    const { reflowCluster } = await import("./cluster.ts");
-    reflowCluster("probe");
-    expect(left()).toBeUndefined();
+    // By its own close button, and by the program (Amp's buttons).
+    for (const close of [
+      () => c.system.prepareClose(c.member),
+      () => Promise.resolve(c.system.hideMember(c.member)),
+    ]) {
+      await close();
+      expect(left()).toBeUndefined();
+      c.system.showMember(c.member);
+      expect(left()).toMatchObject({ width: 0 });
+    }
   } finally {
     c.dispose();
   }

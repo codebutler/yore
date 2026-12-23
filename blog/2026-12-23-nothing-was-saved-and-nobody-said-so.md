@@ -61,11 +61,16 @@ and Linux does not tell a program about an error at that point. So even with
 an honest share, a full one would cost the original: the save fails, the error
 goes to a log, and `mv` goes on to remove the source.
 
-Nothing on our side can make `mv` hear it. What our side does see is the
-removal. After a file could not be saved, a removal by the same guest is
-refused for a minute, or until that file is saved after all. It can refuse a
-removal that had nothing to do with it, which costs an error message. The
-other mistake costs the file.
+What our side does see is the removal. The first version refused every removal
+for a minute after a failed save. That was wrong in both directions: it stopped
+removals that had nothing to do with it, and moving a large folder can take
+longer than a minute between the failed copy and the removal of the original.
+Now a file is kept when it has the same size as one that could not be saved,
+once. An unrelated file of the same size costs its owner one error message.
+
+This is a stopgap. Linux does pass on the error of a write. When each piece
+goes to the share as it is written, a full share fails there, `mv` stops, and
+none of this is needed.
 
 ## What a neighbor still cannot take
 

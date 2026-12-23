@@ -60,10 +60,7 @@ export interface CatalogOptions<P extends ListedProgram = never> {
   readonly programs?: OwnPrograms<P>;
   /** What a program is doing, where it is more than installed. */
   status?(demo: WineDemo): string | undefined;
-  actions?(
-    selected: ReadSignal<DemoRow<WineDemo | P> | null>,
-    window: Window,
-  ): readonly Command[];
+  actions?(selected: ReadSignal<DemoRow<WineDemo | P> | null>, window: Window): readonly Command[];
 }
 
 export function createCatalog<P extends ListedProgram = never>(options: CatalogOptions<P>) {

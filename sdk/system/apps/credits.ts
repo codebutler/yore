@@ -878,7 +878,8 @@ export const CREDITS = {
     name: "Nestopia UE (libretro)",
     description: "Nintendo Entertainment System (NES) emulator core, used on Linux.",
     license: "GPL-2.0-or-later",
-    copyright: "Copyright (C) Martin Freij, R. Belmont, R. Danbrook and the Nestopia UE contributors",
+    copyright:
+      "Copyright (C) Martin Freij, R. Belmont, R. Danbrook and the Nestopia UE contributors",
     url: "https://github.com/libretro/nestopia",
     note: "Not part of Yore: the system's own package.",
     licenseFiles: ["vendor/emulatorjs/cores/fceumm/license.txt"],

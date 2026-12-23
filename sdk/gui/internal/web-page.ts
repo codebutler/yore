@@ -38,7 +38,8 @@ export function beginsHeld(html: string): boolean {
  *  keeps the page's rendering mode. It does not cover what a <link> asks the
  *  browser to prepare (a connection, a name looked up), nor going to another
  *  page, which a <meta> or a script can do; so there are none of these, and no
- *  page inside it, which could have them in its own text. */
+ *  page inside it, which could have them in its own text. Nor is there a shadow
+ *  tree: the desktop does not hear of a link in one. */
 export function heldPage(html: string): string {
   const doctype = DOCTYPE.exec(html)?.[0] ?? "";
   return (
@@ -48,11 +49,15 @@ export function heldPage(html: string): string {
     html
       .slice(doctype.length)
       .replace(ASKS_FOR_MORE, (_tag, ours: string | undefined) => ours ?? "<wbr")
+      .replace(/shadowrootmode/gi, "data-was")
   );
 }
 
-/** The page with its links as plain text. No policy keeps a page from being
+/** The page with its links as plain text (in a formula, anything can be one:
+ *  without the formula it is not). No policy keeps a page from being
  *  left by a link that nobody hears of. */
 export function withoutLinks(html: string): string {
-  return html.replace(/<(\/?)a(?=[\s/>])/gi, "<$1span").replace(/<area(?=[\s/>])/gi, "<wbr");
+  return html
+    .replace(/<(\/?)(?:a|math)(?=[\s/>])/gi, "<$1span")
+    .replace(/<area(?=[\s/>])/gi, "<wbr");
 }

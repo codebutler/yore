@@ -99,6 +99,7 @@ test("a link of any kind is reported and not followed", () => {
   expect(press("area[href]", { href: "/b" })).toBe(false);
   expect(press("svg a", { "xlink:href": "/c" })).toBe(false);
   expect(press("svg a", {})).toBe(false);
+  expect(press("math [*|href]", { href: "/d" })).toBe(false);
   expect(press("p", {})).toBe(true);
-  expect(reports).toEqual(["/a", "/b", "/c"].map((href) => ({ type: "link", href })));
+  expect(reports).toEqual(["/a", "/b", "/c", "/d"].map((href) => ({ type: "link", href })));
 });

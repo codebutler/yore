@@ -78,7 +78,7 @@ export function bridgeScript(forms: boolean, report = true): string {
   const queue = (window.__yoreBridge = []);
   window.__yoreHostSends = 0;
   document.addEventListener("click", (event) => {
-    const a = event.target && event.target.closest ? event.target.closest("a[href], area[href], svg a") : null;
+    const a = event.target && event.target.closest ? event.target.closest("a[href], area[href], svg a, math[*|href], math [*|href]") : null;
     if (!a) return;
     event.preventDefault();
     const href = a.getAttribute("href") || a.getAttribute("xlink:href");

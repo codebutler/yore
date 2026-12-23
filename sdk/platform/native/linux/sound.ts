@@ -261,9 +261,15 @@ export function openLinuxSound(options: {
     },
     async chooseOutput(id) {
       await run("pactl", ["set-default-sink", id]);
-      await readDevices();
-      if (devices && !devices.outputs.some((each) => each.id === id))
-        throw new Error("It is no longer there.");
+      // The sound server says so a moment after it was told.
+      for (let tries = 0; tries < 10; tries++) {
+        await readDevices();
+        const wanted = devices?.outputs.find((each) => each.id === id);
+        if (devices && !wanted) throw new Error("It is no longer there.");
+        if (!wanted || wanted.chosen) return;
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      }
+      throw new Error("The sound does not go there.");
     },
     dispose() {
       disposed = true;

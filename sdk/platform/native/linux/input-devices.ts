@@ -80,20 +80,27 @@ export function openInputDevices(
     },
     subscribe(listener) {
       listeners.add(listener);
+      const leave = () => {
+        listeners.delete(listener);
+        if (!listeners.size) stop();
+      };
       try {
-        watcher ??= watch(nodes, () => {
+        if (watcher) return leave;
+        watcher = watch(nodes, () => {
           timer ??= setTimeout(() => {
             timer = null;
             for (const each of listeners) each();
           }, SETTLE_MS);
         });
+        // Without a listener it would end the program.
+        watcher.on("error", (error) => {
+          console.warn("[input] new devices are not seen:", String(error));
+          stop();
+        });
       } catch {
         // A computer without any.
       }
-      return () => {
-        listeners.delete(listener);
-        if (!listeners.size) stop();
-      };
+      return leave;
     },
     dispose() {
       listeners.clear();

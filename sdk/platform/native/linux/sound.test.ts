@@ -57,7 +57,7 @@ test("the outputs are what sound can come out of now, and one is in use", () => 
   expect(parseOutputs("", "not JSON")).toEqual([]);
 });
 
-function pipewire() {
+function pipewire(options: { deaf?: boolean } = {}) {
   let chosen = "alsa_output.pci";
   let say: ((line: string) => void) | null = null;
   const sound = openLinuxSound({
@@ -69,7 +69,9 @@ function pipewire() {
       };
     },
     run(command, args) {
-      if (args[0] === "set-default-sink") chosen = args[1] ?? "";
+      if (args[0] === "set-default-sink" && !options.deaf)
+        // It does so a moment after it was told.
+        setTimeout(() => (chosen = args[1] ?? ""), 20);
       const answer = args.includes("info") ? info(chosen) : JSON.stringify(SINKS);
       return Promise.resolve(command === "pactl" ? answer : "");
     },
@@ -109,4 +111,8 @@ test("another output is chosen, and one that has gone is said to have", async ()
   expect(inUse()).toBe("alsa_output.usb");
   expect(await sound.chooseOutput("gone").catch(String)).toContain("no longer there");
   sound.dispose();
+  const deaf = pipewire({ deaf: true }).sound;
+  deaf.subscribeDevices(() => {});
+  expect(await deaf.chooseOutput(BUDS).catch(String)).toContain("does not go there");
+  deaf.dispose();
 });

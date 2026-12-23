@@ -191,12 +191,12 @@ export async function isCatalogCode(bytes: Uint8Array): Promise<boolean> {
 
 /**
  * Whether `dir` is where a catalog program was installed and every file of
- * code in it is one the program came with. A file placed there, or one that
+ * code in it (`code`: their digests) is one the program came with. A file placed there, or one that
  * was changed, makes it a program the catalog does not know.
  */
 export async function isCatalogProgram(
   dir: string,
-  code: readonly Uint8Array[],
+  code: readonly string[],
   digests?: Readonly<Partial<Record<string, readonly string[]>>>,
 ): Promise<boolean> {
   const all = digests ?? (await import("./catalog-code.ts")).WINE_CATALOG_CODE;
@@ -204,8 +204,7 @@ export async function isCatalogProgram(
     CATALOG.filter((demo) => demoDir(demo) === dir).flatMap((demo) => all[demo.id] ?? []),
   );
   if (known.size === 0) return false;
-  for (const bytes of code) if (!known.has(await contentDigest([bytes]))) return false;
-  return true;
+  return code.every((digest) => known.has(digest));
 }
 
 export async function isInstalled(demo: WineDemo): Promise<boolean> {

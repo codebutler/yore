@@ -12,6 +12,7 @@ const symbols = {
   listen: { args: ["i32", "i32"], returns: "i32" },
   sendmsg: { args: ["i32", "ptr", "i32"], returns: "i64" },
   poll: { args: ["ptr", "u64", "i32"], returns: "i32" },
+  mkfifo: { args: ["ptr", "u32"], returns: "i32" },
 } as const;
 
 interface LibC {
@@ -22,6 +23,7 @@ interface LibC {
   listen(socket: number, waiting: number): number;
   sendmsg(socket: number, message: Uint8Array, flags: number): number | bigint;
   poll(waited: Uint8Array, count: number, milliseconds: number): number;
+  mkfifo(path: Uint8Array, mode: number): number;
 }
 
 let opened: LibC | null = null;
@@ -41,6 +43,13 @@ export function openPipe(): { read: number; write: number } {
   if (c().pipe2(ends, CLOEXEC) !== 0) throw new Error("no pipe could be opened");
   const view = new DataView(ends.buffer);
   return { read: view.getInt32(0, true), write: view.getInt32(4, true) };
+}
+
+/** Makes a pipe with a name: who opens it to write reaches who reads it. */
+export function makeNamedPipe(path: string): void {
+  const FOR_THE_USER = 0o600;
+  if (c().mkfifo(new TextEncoder().encode(`${path}\0`), FOR_THE_USER) !== 0)
+    throw new Error(`not made: ${path}`);
 }
 
 function openSocket(path: string, use: "connect" | "bind"): number {

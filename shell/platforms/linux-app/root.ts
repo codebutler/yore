@@ -476,6 +476,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        yoreFolders: [join(folders.data, "yore"), own.settings],
         trash,
         launcher: (path) =>
           launcherAt(

@@ -3,13 +3,15 @@
 // comes through `mayStart`; what it gives is all the program gets.
 
 import {
-  codeDigest,
+  contentDigest,
+  digestOfCode,
   emulatedAccess,
   inLibrary,
   keptFolder,
   ownFolder,
   programView,
   takeFolder,
+  type DigestedCode,
   type DriveFiles,
   type EmulatedAccess,
 } from "../../sdk/system/emulated.ts";
@@ -33,15 +35,17 @@ export function entryName(entry: WineEntry | null | undefined): string {
   return String(entry?.origName || entry?.name || "app.exe");
 }
 
-/** Everything beside the program: read once, which is what the question is about
+/** What lies beside the program, and in a folder of its own (`deep`) all that is
+ *  in there: read once, which is what the question is about
  *  and what becomes its C:\. */
 async function gatherSiblings(
   files: DriveFiles,
   entry: WineEntry,
+  deep: boolean,
 ): Promise<WineBootInput["siblings"]> {
   const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
   if (!dir) return [];
-  return [...(await takeFolder(programView(files, dir), dir))].flatMap(
+  return [...(await takeFolder(programView(files, dir), dir, { deep }))].flatMap(
     ([path, { record, bytes }]) =>
       bytes && path !== entry.path && record.type === "file"
         ? [
@@ -72,15 +76,57 @@ const isLibraryName = (relPath: string) => !relPath.includes("/") && !/\.(exe|sc
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/** The folder with only the program at `path` in it, or null. */
+export const programFolder = (path: string) => ownFolder(path, demosDir());
+
+/** A program that may start. */
+export interface Allowed {
+  readonly access: EmulatedAccess;
+  /** The folder that is its own; null when it lies among other files. */
+  readonly folder: string | null;
+  /** The code beside it that belongs to it. */
+  readonly code: readonly DigestedCode[];
+  /** What the answer was given to. None: it is the catalog's. */
+  readonly digest?: string;
+}
+
 /**
  * Asks about a program that is not one of the catalog's, in the folder it was
  * installed to and unchanged. Null: it does not start.
  *
- * All code in a program's own folder counts as part of it. One that lies among
- * other files gets of the code there only the libraries next to it, and with
- * only its own folder it is run from a folder kept for it, with copies of them.
- * A catalog program's folder is nobody else's: what is in it steers a program
- * that has everything.
+ * `beside` is the code next to it, in its own folder (`programFolder`) all that
+ * is in there: that counts as part of it. One that lies among other files gets
+ * of the code there only the libraries next to it. A catalog program's folder
+ * is nobody else's: what is in it steers a program that has everything.
+ */
+export async function allowed(
+  path: string,
+  name: string,
+  digest: string,
+  beside: readonly DigestedCode[],
+  { native = false } = {},
+): Promise<Allowed | null> {
+  const dir = path.slice(0, path.lastIndexOf("/"));
+  if (await isCatalogProgram(dir, [digest, ...beside.map((code) => code.digest)]))
+    return { access: "files", folder: dir, code: beside };
+  const folder = isCatalogFolder(dir) ? null : programFolder(path);
+  const code = folder ? beside : beside.filter((it) => isLibraryName(it.path));
+  const all = await digestOfCode([{ path: "", digest }, ...code]);
+  const access = await emulatedAccess({
+    system: "Windows",
+    name,
+    path,
+    folder,
+    digest: all,
+    native,
+  });
+  return access && { access, folder, code, digest: all };
+}
+
+/**
+ * What a program starts with in Berrrywine's own engine, once it may
+ * (`allowed`). One that lies among other files, with only its own folder, is
+ * run from a folder kept for it, with copies of its libraries.
  */
 export async function mayStart(
   files: DriveFiles,
@@ -88,26 +134,19 @@ export async function mayStart(
   name: string,
   bytes: Uint8Array,
 ): Promise<ProgramStart | null> {
-  const siblings = await gatherSiblings(files, entry);
   const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
+  const siblings = await gatherSiblings(files, entry, programFolder(entry.path) !== null);
   const file = baseName(entry.path);
   const allCode = siblings.filter((sibling) => isCode(sibling.bytes));
-  if (await isCatalogProgram(dir, [bytes, ...allCode.map((sibling) => sibling.bytes)]))
-    return { access: "files", dir, siblings };
-  const folder = isCatalogFolder(dir) ? null : ownFolder(entry.path, demosDir());
-  const code = folder ? allCode : allCode.filter(({ relPath }) => isLibraryName(relPath));
-  const digest = await codeDigest([
-    { path: "", parts: [bytes] },
-    ...code.map((sibling) => ({ path: sibling.relPath, parts: [sibling.bytes] })),
-  ]);
-  const access = await emulatedAccess({
-    system: "Windows",
-    name,
-    path: entry.path,
-    folder,
-    digest,
-  });
-  if (!access) return null;
+  const beside: DigestedCode[] = [];
+  for (const { relPath, bytes: content } of allCode)
+    beside.push({ path: relPath, digest: await contentDigest([content]) });
+  const start = await allowed(entry.path, name, await contentDigest([bytes]), beside);
+  if (!start) return null;
+  const { access, folder, digest } = start;
+  if (digest === undefined) return { access, dir, siblings };
+  const asked = new Set(start.code.map((it) => it.path));
+  const code = allCode.filter((sibling) => asked.has(sibling.relPath));
   if (folder) return { access, dir, siblings, registry: digest };
   if (access === "files" && !inLibrary(dir)) {
     const others = new Set(allCode.filter((sibling) => !code.includes(sibling)));
@@ -133,7 +172,7 @@ export async function mayStart(
   return {
     access,
     dir: kept,
-    siblings: await gatherSiblings(files, { type: "file", path: `${kept}/${file}` }),
+    siblings: await gatherSiblings(files, { type: "file", path: `${kept}/${file}` }, true),
     registry: digest,
   };
 }

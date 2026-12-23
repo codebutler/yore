@@ -27,6 +27,7 @@ const {
   carryAnswer,
   codeDigest,
   contentDigest,
+  digestOfCode,
   emulatedAccess,
   emulatedAnswer,
   OwnClipboard,
@@ -38,7 +39,8 @@ const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
-    bindVfsFolders(),
+    // What a Linux computer has beside the apps' data.
+    bindVfsFolders({ yoreFolders: ["/Home/.config/yore"] }),
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -157,6 +159,10 @@ test("a digest tells forks, names and files apart", async () => {
     { path: "x.dll", parts: ["b"] },
   ];
   expect(await codeDigest(two)).toBe(await codeDigest([...two].reverse()));
+  const digested = await Promise.all(
+    two.map(async ({ path, parts }) => ({ path, digest: await contentDigest(parts) })),
+  );
+  expect(await digestOfCode(digested)).toBe(await codeDigest(two));
 });
 
 test("a folder that holds other things is nobody's own", () => {
@@ -173,6 +179,9 @@ test("a folder that holds other things is nobody's own", () => {
     "/Neighbors/ann/Shared/x.exe",
     `${programs}/x.exe`,
   ])
+    expect([path, ownFolder(path, programs)]).toEqual([path, null]);
+  // The same folders in the spelling of a disk that ignores case.
+  for (const path of ["/Home/desktop/x.exe", "/home/DOWNLOADS/x.exe"])
     expect([path, ownFolder(path, programs)]).toEqual([path, null]);
   for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
     expect(ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
@@ -249,11 +258,13 @@ test("a program with the user’s files sees the home folder without its Library
     "/Home/Library/executor/Profiles/x/System",
     "/Home/Library/berrrywine/Programs/App/app.ini",
     "/Home/Documents/Library/mine",
+    "/Home/.config/yore/settings.sqlite",
     "/Neighbors/ann/b.txt",
   ]);
   const view = programView(files, "/Home");
+  await closed(view, "/Home/.config/yore/settings.sqlite", done);
   expect(await namesIn(view, "/")).toEqual(["Home"]);
-  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents"]);
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents", ".config"]);
   // Only the one in the home folder is the Library.
   expect(await namesIn(view, "/Home/Documents/Library")).toEqual(["mine"]);
   for (const path of [

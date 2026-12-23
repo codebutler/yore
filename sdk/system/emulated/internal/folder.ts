@@ -76,36 +76,48 @@ async function takeFile(
   return { record: { ...record, size: bytes.length, forks }, bytes };
 }
 
-/** Reads everything in `dir`, by path; `dir` itself is not in it. */
+/** Reads what is in `dir`, by path; `dir` itself is not in it. Not `deep`: only
+ *  the files that lie in it, for a program that lies among other things. The
+ *  `program` comes first, whatever its size, and then the smallest, so that a
+ *  large file never takes the place of a library. */
 export async function takeFolder(
   files: Pick<DriveFiles, "list" | "readBlob">,
   dir: string,
+  { deep = true, program = "" }: { deep?: boolean; program?: string } = {},
 ): Promise<Map<string, TakenFile>> {
   const taken = new Map<string, TakenFile>();
-  let total = 0;
+  const found: { path: string; record: DriveRecord }[] = [];
   const walk = async (folder: string, depth: number): Promise<void> => {
     if (depth > MAX_DEPTH) return;
     for (const record of await files.list(folder).catch(() => [])) {
       if (!record.name) continue;
       const path = `${folder}/${record.name}`;
-      if (record.type === "folder") {
+      if (record.type !== "folder") found.push({ path, record });
+      else if (deep) {
         taken.set(path, { record, bytes: null });
         await walk(path, depth + 1);
-        continue;
-      }
-      try {
-        // Asked for its size first: a large one is not read.
-        const { size } = await files.readBlob(path);
-        if (size > MAX_FILE || total + size > MAX_TOTAL) continue;
-        const file = await takeFile(files, path, record);
-        total += file.bytes?.length ?? 0;
-        taken.set(path, file);
-      } catch {
-        // Unreadable: not there for the program either.
       }
     }
   };
   await walk(dir, 0);
+  const order = ({ path, record }: (typeof found)[number]) =>
+    path === program ? -1 : (record.size ?? 0);
+  found.sort((a, b) => order(a) - order(b));
+  let total = 0;
+  for (const { path, record } of found) {
+    const tooLarge = (size: number) =>
+      path !== program && (size > MAX_FILE || total + size > MAX_TOTAL);
+    // By what the listing says: on a real disk to open a file is to read it.
+    if (tooLarge(record.size ?? 0)) break;
+    try {
+      if (tooLarge((await files.readBlob(path)).size)) continue;
+      const file = await takeFile(files, path, record);
+      total += file.bytes?.length ?? 0;
+      taken.set(path, file);
+    } catch {
+      // Unreadable: not there for the program either.
+    }
+  }
   return taken;
 }
 
@@ -123,8 +135,12 @@ export class TakenFolder {
     this.#files = files;
   }
 
-  static async take(files: DriveFiles, path: string): Promise<TakenFolder> {
-    return new TakenFolder(path, await takeFolder(files, path));
+  static async take(
+    files: DriveFiles,
+    path: string,
+    which?: Parameters<typeof takeFolder>[2],
+  ): Promise<TakenFolder> {
+    return new TakenFolder(path, await takeFolder(files, path, which));
   }
 
   /** `disk` with this folder in place of the one there. */

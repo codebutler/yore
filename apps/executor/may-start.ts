@@ -33,6 +33,7 @@ import {
   type DriveFiles,
   type EmulatedAccess,
 } from "../../sdk/system/emulated.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { isMacCode, isMacLibrary, readMacFile, type MacFile } from "./mac-code.ts";
 
 /** What a Mac may be started with. */
@@ -92,6 +93,32 @@ const within = (path: string, dir: string) => path.startsWith(`${dir}/`);
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
+// A program that changed its own file while it ran keeps its System Folder, as
+// it keeps its answer: by its new content, the name that was made from the old.
+const PROFILES_KEY = "yore-executor-profiles";
+const MAX_PROFILES = 200;
+const profileName = (access: EmulatedAccess, digest: string) => `${access}-${digest.slice(0, 32)}`;
+const isProfileName = (it: unknown) =>
+  typeof it === "string" && /^(own|files)-[0-9a-f]{32}$/.test(it);
+function keptProfiles(): [string, string][] {
+  const kept = storage.getJson(PROFILES_KEY, []);
+  return Array.isArray(kept)
+    ? kept.filter(
+        (it): it is [string, string] =>
+          Array.isArray(it) && it.length === 2 && it.every(isProfileName),
+      )
+    : [];
+}
+const profileOf = (access: EmulatedAccess, digest: string): string => {
+  const name = profileName(access, digest);
+  return keptProfiles().find(([it]) => it === name)?.[1] ?? name;
+};
+function keepProfile(access: EmulatedAccess, from: string, to: string): void {
+  const name = profileName(access, to);
+  const others = keptProfiles().filter(([it]) => it !== name);
+  storage.setJson(PROFILES_KEY, [...others, [name, profileOf(access, from)]].slice(-MAX_PROFILES));
+}
+
 /** `bundled` gives the forks of the programs Yore brings. */
 export function createMacGate(
   files: Files,
@@ -108,7 +135,8 @@ export function createMacGate(
         return new Set<string>();
       }));
 
-  const take = (dir: string) => TakenFolder.take(programView(files, dir), dir);
+  const take = (program: string, deep = true) =>
+    TakenFolder.take(programView(files, folderOf(program)), folderOf(program), { deep, program });
   const copies = () => `${places.data()}/Programs`;
   /** The folder a program has to itself, or null. */
   const ownOf = (path: string): string | null =>
@@ -194,7 +222,7 @@ export function createMacGate(
         const home = { prefix: MAC_ROOT, rootDir: "/", files: programView(held, places.home()) };
         return inHome ? [home] : [home, program];
       },
-      profile: `${access}-${it.digest.slice(0, 32)}`,
+      profile: profileOf(access, it.digest),
       async ended() {
         if (copy && access === "own") return; // asked about by the original
         // What was taken with what it wrote, and what is there.
@@ -203,6 +231,7 @@ export function createMacGate(
         if (!mine || mine.ours || mine.digest !== there?.digest || mine.digest === it.digest)
           return;
         const before = it.ours ? null : it.digest;
+        keepProfile(access, it.digest, mine.digest);
         await carryAnswer(access, before, mine.digest, nameOf(path), !copy || before !== original);
       },
     };
@@ -212,8 +241,9 @@ export function createMacGate(
     const name = nameOf(path);
     const own = ownOf(path);
     const theirs = path.startsWith("/Neighbors/");
-    const folder = own && !theirs ? await take(own) : null;
-    const it = await known(folder?.over(files) ?? files, path, own !== null);
+    const taken = await take(path, own !== null);
+    const folder = own && !theirs ? taken : null;
+    const it = await known(taken.over(files), path, own !== null);
     if (!it) throw new Error(`“${name}” is not a Mac program.`);
     const { digest } = it;
     const access = it.ours
@@ -225,7 +255,7 @@ export function createMacGate(
       if (folder) return started(access, path, it, folder, digest, false);
       const kept = await keptFolder(files, "executor", name, digest);
       await copyTo(kept, path, it);
-      const copy = await take(kept);
+      const copy = await take(`${kept}/${name}`);
       return started(access, `${kept}/${name}`, it, copy, digest, true);
     }
     const onDisk = path.startsWith(`${places.disk()}/`);
@@ -236,7 +266,7 @@ export function createMacGate(
     for (const dir of [places.data(), copies(), kept]) await files.mkdir(dir).catch(() => {});
     for (let tries = 0; tries < 2; tries++) {
       await copyTo(kept, path, it);
-      const copy = await take(kept);
+      const copy = await take(`${kept}/${name}`);
       const there = await known(copy.over(files), `${kept}/${name}`, true);
       const same = it.ours ? there?.ours && alone(there) : there?.digest === digest;
       if (there && (same || (await emulatedAnswer(there.digest)) === "files"))

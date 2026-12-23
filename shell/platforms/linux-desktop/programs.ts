@@ -34,6 +34,7 @@ import {
 } from "../../../sdk/platform/native/linux/mime.ts";
 import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { ClientIdentity } from "./clients.ts";
+import type { ProgramWatch } from "./program-watch.ts";
 
 const YORE = "computer.yore.";
 /** What the session calls itself (`$XDG_CURRENT_DESKTOP`). */
@@ -133,8 +134,14 @@ function dictionaryOf(entry: DesktopEntry): Pick<AppManifest, "verbs" | "events"
 /** What a `.desktop` file on the desktop or in a folder opens: a web address, or
  *  a program (a link to an installed one, or a copy of it). One that names no
  *  installed program is a file like any other: a file that came from anywhere
- *  may run anything. */
-export function launcherAt(path: string, dataFolders: readonly string[], locale = "") {
+ *  may run anything. For the same reason an address is one of the web's, unless
+ *  the file is in `ownFolder`, Yore's own, where shortcuts to its apps are. */
+export function launcherAt(
+  path: string,
+  dataFolders: readonly string[],
+  locale = "",
+  ownFolder?: string,
+) {
   if (!path.endsWith(".desktop")) return null;
   try {
     const real = realpathSync(path);
@@ -147,6 +154,9 @@ export function launcherAt(path: string, dataFolders: readonly string[], locale 
     const text = readFileSync(real, "utf8");
     const link = parseDesktopLink(text, locale);
     if (link) {
+      const own = ownFolder !== undefined && real.startsWith(`${realpathSync(ownFolder)}/`);
+      // An address may hold one of Yore's own behind `#link=`.
+      if (!own && (!/^(https?|mailto):/i.test(link.url) || /#link=/i.test(link.url))) return null;
       const { name, ...rest } = link;
       return { label: name, ...rest };
     }
@@ -231,6 +241,8 @@ export interface LinuxProgramsOptions {
   unregister(id: string): void;
   /** The programs changed. */
   changed?(): void;
+  /** Hears of each program a user starts, from its start to its end. */
+  readonly watch?: Pick<ProgramWatch, "starting" | "ended">;
   /** Runs a wallpaper or a screen saver: a program of the desktop's own
    *  picture, not of a window. `launch` starts it with a pipe to tell it
    *  things by. None: this process shows no desktop. */
@@ -284,6 +296,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     entry: DesktopEntry,
     command: readonly string[],
     { told = false, piped = false }: { readonly told?: boolean; readonly piped?: boolean } = {},
+    again?: () => void,
   ): Promise<ChildProcess> {
     const environment = options.environment();
     if (told) environment["YORE_TOLD"] = "1";
@@ -337,9 +350,17 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         const { pid } = child;
         // The terminal a program is in is a program of its own, and may hold others.
         if (pid !== undefined && !entry.terminal) {
-          started.set(pid, programId(entry.id));
-          child.once("exit", () => {
+          const id = programId(entry.id);
+          started.set(pid, id);
+          child.once("exit", (code, signal) => {
             started.delete(pid);
+            if (again)
+              options.watch?.ended(
+                entry,
+                id,
+                { code, signal },
+                { own: entry.id.startsWith(YORE), again },
+              );
           });
         }
         child.unref();
@@ -357,7 +378,24 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function run(entry: DesktopEntry, target: LaunchTarget = {}, told = false): Promise<void> {
     const commands = launchCommands(entry, target);
     if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
-    for (const command of commands) await spawnCommand(entry, command, { told });
+    // One a script asks something shows no window, and a terminal's program
+    // shows the terminal's.
+    const seen = !told && !entry.terminal;
+    for (const command of commands) {
+      const failed = seen
+        ? options.watch?.starting({ id: programId(entry.id), label: entry.name })
+        : undefined;
+      try {
+        await spawnCommand(entry, command, { told }, () => {
+          run(entry, target).catch((error: unknown) => {
+            console.warn(`[linux-desktop] ${entry.id} did not start again:`, String(error));
+          });
+        });
+      } catch (error) {
+        failed?.();
+        throw error;
+      }
+    }
   }
 
   function manifest(id: string, entry: DesktopEntry): AppManifest {

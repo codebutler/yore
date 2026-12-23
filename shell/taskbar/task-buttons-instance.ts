@@ -1,5 +1,6 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
+import type { AppLaunch } from "../../sdk/system/apps/internal/launching.ts";
 import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type {
@@ -21,6 +22,8 @@ import {
   px,
   prefersReducedMotion,
   Surface,
+  Throbber,
+  untrack,
   transparentColor,
   windowColor,
   each,
@@ -85,6 +88,8 @@ export interface TaskButtonsDependencies {
   viewport: () => { width: number; height: number };
   onWindowResize: (callback: () => void) => Dispose;
   scheduleFrame: (callback: () => void) => Dispose;
+  /** The apps that are starting: each has a button before it has a window. */
+  launching: ReadSignal<readonly AppLaunch[]>;
 }
 export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   const {
@@ -112,6 +117,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     viewport,
     onWindowResize,
     scheduleFrame,
+    launching,
   } = dependencies;
 
   class SwitcherSurface extends Surface {
@@ -210,6 +216,37 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     model.pressed.set(state.active && !state.minimized);
     model.minimized.set(state.minimized);
     model.attention.set(model.win.attention());
+  }
+
+  /** An app that is starting: where its window's button will be. */
+  function makeLaunchButton(launch: AppLaunch, narrowViewport: Signal<boolean>): Box {
+    const button = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padY(2)
+      .padX(8)
+      .minW(0)
+      .wFull()
+      .hFull()
+      .border(accentColor(0.35), 1, "dashed")
+      .overflow("hidden")
+      .foreground(fg(0.6))
+      .ariaLabel(`${launch.label} is starting`)
+      .child(new Throbber().loading().w(14).h(14).flexNone())
+      .child(new Text(launch.label).style("inline").ellipsis().grow().minW(0).uppercase());
+    const slot = new Box().overflow("hidden").child(button);
+    slot.own(
+      effect(() => {
+        const vertical = isVertical(taskbarEdge.get());
+        const narrow = narrowViewport.get();
+        slot
+          .minW(narrow && !vertical ? 50 : 0)
+          .flex(vertical ? "0 0 auto" : "1 1 0")
+          .maxW(vertical ? "none" : narrow ? 100 : 160);
+      }),
+    );
+    return slot;
   }
 
   function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
@@ -381,7 +418,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .map((id) => byId.get(id))
         .filter((model): model is TaskModel => !!model);
     });
-    const taskItems = computed(() => (mobile ? [] : orderedModels.get()));
+    const taskItems = computed((): readonly (TaskModel | AppLaunch)[] =>
+      mobile ? [] : [...orderedModels.get(), ...launching.get()],
+    );
     const taskStrip = bindWidget(() => {
       const edge = taskbarEdge.get();
       const strip = new Box()
@@ -414,6 +453,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       each(
         taskItems,
         (model) => {
+          if (!("win" in model)) return makeLaunchButton(model, narrowViewport);
           const button = makeTaskButton(model, narrowViewport);
           model.button = button;
           return button;
@@ -730,7 +770,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         live.add(identity);
         let model = taskModels.get(identity);
         if (!model) {
-          const snap = isDesktopSwitching();
+          // It takes the place of the button that said it was starting.
+          const app = win.app();
+          const snap =
+            isDesktopSwitching() || untrack(() => launching.get()).some(({ id }) => id === app);
           model = {
             identity,
             win,

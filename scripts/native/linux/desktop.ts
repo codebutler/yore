@@ -5,11 +5,12 @@
 // Wayland clients (shell/platforms/linux-desktop/clients.ts).
 //
 // This is a YoreOS host adapter, like the Bun and iOS desktops. Its files are
-// the user's own: nothing is seeded into the home folder. What a program does
+// the user's own: the first login adds what a new home has, and nothing there is
+// ever replaced (shell/system-defaults.ts, `kept`). What a program does
 // for itself (YoreNet, mail, the virtual network, disc packages) is not here.
 import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -84,6 +85,7 @@ import {
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { runStartupItems } from "../../../shell/startup.ts";
+import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
 import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
 import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
@@ -119,6 +121,9 @@ import { createScreenPixels } from "../../../shell/platforms/linux-desktop/scree
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
+import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
+import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import * as tray from "../../../sdk/system/tray.ts";
@@ -527,6 +532,33 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             return clients;
           };
           const tokens = trackTokens(() => running().activationToken());
+          const watch = createProgramWatch({
+            begin: beginLaunch,
+            vmstat: () => readFileSync("/proc/vmstat", "utf8"),
+            ending: () => end.signal.aborted,
+            crashed(entry, why, again) {
+              confirmDialog(why, {
+                title: `${entry.name} quit unexpectedly`,
+                okLabel: "Reopen",
+                cancelLabel: "Close",
+              }).then(
+                (reopen) => {
+                  if (reopen) again();
+                },
+                (error: unknown) => {
+                  console.warn("[linux-desktop] a crash could not be told:", String(error));
+                },
+              );
+            },
+          });
+          const heard = busOn<Window>(TOPIC_WINDOW_OPENED, (win) => {
+            const id = win.app();
+            if (id) watch.opened(id);
+          });
+          releases.push(() => {
+            heard();
+            watch.dispose();
+          });
           let programs: LinuxPrograms | null = null;
           const installed = () => {
             if (!programs) throw new Error("The programs have not been read yet");
@@ -566,6 +598,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                     configFolders: [folders.config, ...folders.configDirs],
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
+                    watch,
                     activationToken: () => tokens.make(),
                     visual: (kind, launch) =>
                       createVisual(

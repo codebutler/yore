@@ -41,6 +41,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
+import { appsLaunching } from "../../../sdk/system/apps/internal/launching.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import {
   loadNativeCursorArtwork,
@@ -546,10 +547,14 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         const shape = running.dragging()
           ? "grabbing"
           : (skiaPointerCursorAt(host, pointer.x, pointer.y) ?? "default");
+        // The arrow says that something is starting.
+        const starting = shape === "default" && appsLaunching.get().length > 0;
+        const waiting = starting ? nativeCursorArtwork(artwork, "wait", scheme()) : null;
         cursor.apply(
-          typeof shape === "string" && shape !== "none"
-            ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)
-            : shape,
+          waiting ??
+            (typeof shape === "string" && shape !== "none"
+              ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)
+              : shape),
         );
       }
       // Answers written this turn go out before the loop sleeps.

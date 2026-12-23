@@ -63,6 +63,8 @@ pub const SDL_WINDOW_MINIMIZED: SDL_WindowFlags = 0x0000_0040;
 pub const SDL_WINDOW_INPUT_FOCUS: SDL_WindowFlags = 0x0000_0200;
 pub const SDL_WINDOW_HIGH_PIXEL_DENSITY: SDL_WindowFlags = 0x0000_2000;
 pub const SDL_WINDOW_UTILITY: SDL_WindowFlags = 0x0002_0000;
+/// The keyboard never goes to it.
+pub const SDL_WINDOW_NOT_FOCUSABLE: SDL_WindowFlags = 0x8000_0000;
 /// Its alpha is kept: what is behind the window shows through.
 #[cfg(target_os = "linux")]
 pub const SDL_WINDOW_TRANSPARENT: SDL_WindowFlags = 0x4000_0000;

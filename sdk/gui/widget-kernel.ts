@@ -5321,6 +5321,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   };
 
   focusEligible = (id: WidgetId): boolean => {
+    // Suggestions for a field: it keeps the focus while one is picked.
+    if (widgetKernel(this.node).state.interactions.keysWithOpener) return false;
     const target = this.#find(id);
     return Boolean(
       target &&

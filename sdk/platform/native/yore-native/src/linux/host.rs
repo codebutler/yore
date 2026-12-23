@@ -41,6 +41,7 @@ const WINDOW_POPUP_MENU: c_int = 1 << 3;
 const WINDOW_TOOLTIP: c_int = 1 << 4;
 const WINDOW_HIDDEN: c_int = 1 << 5;
 const WINDOW_SEE_THROUGH: c_int = 1 << 6;
+const WINDOW_NO_KEYBOARD: c_int = 1 << 7;
 
 // SDL_GLAttr
 const GL_RED_SIZE: c_int = 0;
@@ -932,7 +933,7 @@ fn make_window(
     (offset_x, offset_y): (c_int, c_int),
 ) -> Result<u32, String> {
     require(w > 0 && h > 0, "invalid window dimensions")?;
-    require((flags & !0x7f) == 0, "unknown window flags")?;
+    require((flags & !0xff) == 0, "unknown window flags")?;
     let popup = (flags & (WINDOW_POPUP_MENU | WINDOW_TOOLTIP)) != 0;
     require(
         (flags & WINDOW_POPUP_MENU) == 0 || (flags & WINDOW_TOOLTIP) == 0,
@@ -954,6 +955,7 @@ fn make_window(
         (WINDOW_TOOLTIP, SDL_WINDOW_TOOLTIP),
         (WINDOW_HIDDEN, SDL_WINDOW_HIDDEN),
         (WINDOW_SEE_THROUGH, SDL_WINDOW_TRANSPARENT),
+        (WINDOW_NO_KEYBOARD, SDL_WINDOW_NOT_FOCUSABLE),
     ] {
         if (flags & flag) != 0 {
             sdl_flags |= sdl;

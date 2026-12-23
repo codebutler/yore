@@ -41,6 +41,7 @@ import {
 } from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
 import { displayScale } from "../../../gui/internal/display-scale.ts";
+import { openListbox } from "../../../gui/internal/widgets/listbox.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
@@ -1923,6 +1924,55 @@ test("text input follows the keyboard into a popup menu and back", async () => {
     await s.settle(300);
     expect(window.disposed).toBe(true);
     expect(osA.textInputActive).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("suggestions for a field take the pointer and leave it the keyboard", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(os);
+    const focus: boolean[] = [];
+    field.onFocusChange((focused) => {
+      focus.push(focused);
+    });
+    field.focus();
+    await s.settle();
+    const type = async (text: string) => {
+      s.native.push(os, 8, {}, text);
+      await s.settle();
+    };
+    await type("a");
+    expect(field.getValue()).toBe("a");
+    const anchor = { left: 20, right: 60, top: 40, bottom: 50 };
+    const open = [
+      () => openListbox({ anchor: field }, s.environment).rows([new Text("apple")]),
+      () => openPopover({ anchor, content: new Text("Hint"), keyboard: "opener" }, s.environment),
+    ];
+    for (const [index, opened] of open.entries()) {
+      s.native.push(os, 2, { 2: 20, 3: 40, 8: 0 });
+      const list = opened();
+      await s.settle();
+      const [window] = popups(s, "menu");
+      if (!window) throw new Error("no window for the suggestions");
+      expect(window.options.takesKeyboard).toBe(false);
+      expect(s.native.key()).toBe(os);
+      expect(focus).toEqual([true]);
+      expect([os.textInputActive, window.textInputActive]).toEqual([true, false]);
+      // Another program has the keyboard: the field does not keep it for the
+      // list, as a window does for its menu.
+      if (index === open.length - 1) {
+        s.native.push(os, 10);
+        await s.settle();
+        expect(focus).toEqual([true, false]);
+      } else await type("b");
+      list.close();
+      await s.settle(300);
+    }
+    expect(field.getValue()).toBe("ab");
   } finally {
     s.dispose();
   }

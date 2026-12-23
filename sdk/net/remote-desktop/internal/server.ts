@@ -82,6 +82,7 @@ import {
   type RemoteFeature,
   type Request,
   type Decision,
+  type HostGone,
 } from "./protocol.ts";
 
 /** What a desktop asks its user meanwhile, which is not a viewer's to see: no
@@ -547,7 +548,8 @@ function grantSessionControl(target: HostedSession): boolean {
   return true;
 }
 
-function closeSession(expected: HostedSession | null): void {
+/** Ends a visit; the visitor is told `why` when nobody there ended it. */
+function closeSession(expected: HostedSession | null, why?: HostGone): void {
   if (!expected || expected.closed) return;
   expected.closed = true;
   expected.controlApproval?.abort();
@@ -576,6 +578,7 @@ function closeSession(expected: HostedSession | null): void {
   if (expected.healthTimer) clearInterval(expected.healthTimer);
   if (expected.timer) clearTimeout(expected.timer);
   if (expected.ackTimer) clearTimeout(expected.ackTimer);
+  if (why) expected.room.channel("close").send({ v: VERSION, sid: expected.sid, why }, expected.peer);
   expected.room.channel("close").send(expected.sid, expected.peer);
   expected.room.leave();
   releaseSharedSubscriptionsIfEmpty();
@@ -626,7 +629,7 @@ function scheduleFrame(current: HostedSession): void {
       current.timer = null;
       void sendFrame(current).catch((error: unknown) => {
         console.warn("[remote-desktop] frame failed", error);
-        closeSession(current);
+        closeSession(current, desktopCapture()?.available() ? "failed" : "away");
       });
     },
     framePacingDelay(performance.now() - current.frameStartedAt),
@@ -646,7 +649,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
     return;
   const capture = desktopCapture();
   if (!capture?.available()) {
-    closeSession(current);
+    closeSession(current, "away");
     return;
   }
   current.busy = true;
@@ -1566,7 +1569,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         screensaverActive.get() ||
         isPageHidden()
       )
-        closeSession(current);
+        closeSession(current, "away");
       else if (current.control && Date.now() - current.lastHeartbeat > 3500)
         revokeSessionControl(current);
     }, 1000);

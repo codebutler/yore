@@ -57,6 +57,7 @@ import {
   parseDisplayResizeResult,
   parseHello,
   parseHostCaps,
+  parseHostGone,
   parseHostWaits,
   parseDecision,
   parseFrameMeta,
@@ -66,6 +67,7 @@ import {
   type DisplayResizeResult,
   type FrameMeta,
   type HostCaps,
+  type HostGone,
   type HostWaits,
   type Request,
   type SessionBinding,
@@ -285,7 +287,10 @@ export class RemoteDesktopConnection {
       if (peerId === this.#peer) this.close("Host disconnected");
     });
     room.channel("close").onMessage(({ from, data }) => {
-      if (from === this.#peer && data === this.#sid) this.close("Host ended sharing");
+      if (from !== this.#peer) return;
+      const why = parseHostGone(data, this.#sid);
+      if (why) this.close(GONE[why]);
+      else if (data === this.#sid) this.close("Host ended sharing");
     });
     room.channel("pong").onMessage(({ from, data }) => {
       if (from === this.#peer && data === this.#sid && !this.#isClosed()) {
@@ -735,6 +740,12 @@ export class RemoteDesktopConnection {
     this.#onClose(reason);
   }
 }
+
+/** What the visitor reads when a visit ends that nobody ended. */
+const GONE: Readonly<Record<HostGone, string>> = {
+  away: "That desktop cannot be seen now. A visit ends when the screen there locks.",
+  failed: "A picture of that desktop could not be sent.",
+};
 
 /** A discovery room can be leased by a picker or one or more viewer widgets. */
 export class RemoteDesktopDirectory {

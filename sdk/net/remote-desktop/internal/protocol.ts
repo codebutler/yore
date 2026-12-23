@@ -143,6 +143,10 @@ export interface Dismiss {
   readonly question: number;
 }
 
+/** Why a visit ends that nobody ended: the desktop cannot be seen now, or a
+ *  picture of it could not be sent. */
+export type HostGone = "away" | "failed";
+
 export interface ClipboardMessage {
   readonly v: typeof VERSION;
   readonly sid: string;
@@ -693,6 +697,11 @@ export function parseDismiss(value: unknown, sid: string): Dismiss | null {
   if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
   const { lease, question } = value;
   return counted(lease) && counted(question) ? { lease, question } : null;
+}
+
+export function parseHostGone(value: unknown, sid: string): HostGone | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  return value.why === "away" || value.why === "failed" ? value.why : null;
 }
 
 export function parseClipboardMessage(value: unknown, sid: string): ClipboardMessage | null {

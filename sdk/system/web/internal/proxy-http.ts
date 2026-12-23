@@ -135,8 +135,11 @@ function statusTextFor(code: number): string {
     200: "OK",
     307: "Temporary Redirect",
     400: "Bad Request",
+    403: "Forbidden",
     404: "Not Found",
     405: "Method Not Allowed",
+    421: "Misdirected Request",
+    500: "Internal Server Error",
     503: "Service Unavailable",
     504: "Gateway Timeout",
   };

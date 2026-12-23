@@ -82,6 +82,8 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.netweb.serving",
   "yore.shellServer.serving",
   "yore.remoteDesktop.serving",
+  // What was written on this computer runs without a question (script-run.ts)
+  "yore.scripts.written",
 ]);
 
 /** What a system service records of its own, a key per item: every app's part

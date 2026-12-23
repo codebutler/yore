@@ -47,7 +47,6 @@ import { manifest as settingsDisplayManifest } from "../apps/settings-display/ma
 import { manifest as settingsYoreNetManifest } from "../apps/settings-yorenet/manifest.ts";
 import { manifest as settingsSyncManifest } from "../apps/settings-sync/manifest.ts";
 import { manifest as filerManifest } from "../apps/filer/manifest.ts";
-import { manifest as archiverManifest } from "../apps/archiver/manifest.ts";
 import { manifest as retroManifest } from "../apps/retro/manifest.ts";
 import { manifest as classicubeManifest } from "../apps/classicube/manifest.ts";
 import { manifest as doomManifest } from "../apps/doom/manifest.ts";
@@ -121,7 +120,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   "settings-yorenet": settingsYoreNetManifest,
   "settings-sync": settingsSyncManifest,
   filer: filerManifest,
-  archiver: archiverManifest,
   retro: retroManifest,
   classicube: classicubeManifest,
   doom: doomManifest,

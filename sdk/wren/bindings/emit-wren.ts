@@ -1,3 +1,4 @@
+import { wrenString } from "../../std/wren-literal.ts";
 import { defined } from "../invariants.ts";
 // Descriptor → Wren source. The output is compiled into the VM's bootstrap as
 // library code (createVM's stdlib/`library` slot), so its frames are labelled
@@ -447,10 +448,6 @@ function fnDecoder(params: Params): string {
 /** A Wren list literal of strings. */
 function wrenList(items: readonly string[]): string {
   return `[${items.map(wrenString).join(", ")}]`;
-}
-
-export function wrenString(text: string): string {
-  return JSON.stringify(text).replace(/%/g, "\\%");
 }
 
 /** A constant's value as a Wren literal. */

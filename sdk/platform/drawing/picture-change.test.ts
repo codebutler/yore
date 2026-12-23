@@ -77,6 +77,21 @@ test("a line's width and its corners are part of it", () => {
   expect(boxAround(stroke?.boxes ?? [])?.left).toBeLessThanOrEqual(100 - 5);
 });
 
+test("a line has its width with a paint that fills, too, and a scale widens it", () => {
+  const filling = { ...paint, strokeWidth: 8 };
+  const steps: PictureCommand[] = [
+    { op: "drawLine", args: [10, 20, 30, 20, filling] },
+    { op: "drawPoints", args: ["lines", [10, 20, 30, 20], filling] },
+    { op: "line", x0: 10, y0: 20, x1: 30, y1: 20, paint: filling },
+  ];
+  for (const step of steps) {
+    const scaled: PictureCommand[] = [clear, { op: "scale", args: [4, 4] }, step];
+    const box = boxAround(change([clear], scaled)?.boxes ?? []);
+    expect(box?.top).toBeLessThanOrEqual((20 - 4) * 4);
+    expect(box?.bottom).toBeGreaterThanOrEqual((20 + 4) * 4);
+  }
+});
+
 test("what may reach anywhere is all of the canvas", () => {
   expect(change([clear], [{ op: "clear", args: ["#000000"] }])).toBeNull();
   expect(change([clear], [clear, { op: "drawPaint", args: [paint] }])).toBeNull();

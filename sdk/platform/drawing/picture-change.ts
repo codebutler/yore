@@ -250,12 +250,15 @@ const paintsOf = (command: PictureCommand): readonly (PaintSpec | null)[] => {
   }
 };
 
+/** Steps that draw nothing but a line, with the paint's width whatever its mode. */
+const LINES: ReadonlySet<string> = new Set(["drawLine", "drawPoints", "line"]);
+
 /** How far a paint draws past its shape: half its line and what a sharp corner
  *  adds, then its blur and its shadow (nothing is left of one at three times
  *  its sigma). */
-function pastShape(paint: PaintSpec | null): number {
+function pastShape(paint: PaintSpec | null, isLine: boolean): number {
   if (!paint) return 0;
-  const line = paint.mode === "stroke" ? Math.max(1, paint.strokeWidth) : 0;
+  const line = isLine || paint.mode === "stroke" ? Math.max(1, paint.strokeWidth) : 0;
   const corner = Math.max(2, paint.join === "miter" ? paint.miter : 1);
   let past = (line / 2) * corner;
   for (const filter of [paint.maskFilter, paint.imageFilter]) {
@@ -271,7 +274,8 @@ function reach({ command, matrix }: Step, width: TextWidth): ChangedBox | null {
   const shape = shapeOf(command, width);
   if (!shape) return null;
   let past = 0;
-  for (const paint of paintsOf(command)) past = Math.max(past, pastShape(paint));
+  for (const paint of paintsOf(command))
+    past = Math.max(past, pastShape(paint, LINES.has(command.op)));
   const [a, b, c, d, e, f] = matrix;
   const corners: number[] = [];
   for (const x of [shape.left - past, shape.right + past])

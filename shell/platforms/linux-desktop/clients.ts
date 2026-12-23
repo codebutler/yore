@@ -298,6 +298,8 @@ export interface LinuxClients {
   /** Runs `route`, which hands a release at a place to the desktop: what is
    *  dragged is let go there when no program is under it. */
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
+  /** What is dragged goes nowhere. */
+  letGo(): void;
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
@@ -811,6 +813,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user goes on with a window: if it was asked to close, it soon either
    *  is gone or was kept. */
   function used(top: Toplevel) {
+    leftOver.delete(top);
     if (top.closing !== undefined) top.closing = Math.min(top.closing, performance.now() + KEPT_MS);
   }
 
@@ -1645,6 +1648,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           return;
         }
       }
+      server.button(0, true);
+    },
+    letGo() {
+      if (!dragging || droppedAt) return;
+      server.leave();
       server.button(0, true);
     },
     moved(at, by) {

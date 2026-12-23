@@ -1,0 +1,296 @@
+// What someone at another computer does with this desktop, as events of its
+// own: the same ones a mouse, a screen and a keyboard here make, so that the
+// lock, the desktop's shortcuts and every program hear them no other way.
+import type {
+  DesktopKeySample,
+  DesktopPointerSample,
+  DesktopWheelSample,
+} from "../../../sdk/platform/desktop-input-routing.ts";
+import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
+import { sdlKeyOf } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { EVDEV_CODES } from "./evdev-codes.ts";
+import type { VisitorGate } from "./visitor-gate.ts";
+
+const SLOTS = 20;
+const [MOTION, PRESS, RELEASE, WHEEL, KEY_DOWN, KEY_UP, TEXT, PREEDIT] = [2, 3, 4, 5, 6, 7, 8, 9];
+const FINGER = 39;
+/** Not the number of a finger on a screen here. */
+const FIRST_FINGER = 100;
+const FINGER_PHASES = { down: 1, move: 2, up: 3, cancel: 4 } as const;
+/** Pixels in a line of the wheel, as the desktop reads one. */
+const LINE = 16;
+/** The buttons the desktop knows: the browser's bit, and SDL's number. */
+const BUTTONS = [
+  [1, 1],
+  [4, 2],
+  [2, 3],
+] as const;
+
+/** An event; or null, for a press that is taken back. */
+export type RemoteEvent = NativeSkiaEvent | null;
+type Sample =
+  | { readonly type: "pointer"; readonly sample: DesktopPointerSample }
+  | { readonly type: "wheel"; readonly sample: DesktopWheelSample }
+  | { readonly type: "key"; readonly sample: DesktopKeySample }
+  | { readonly type: "event"; readonly event: NativeSkiaEvent };
+
+export interface RemoteInput {
+  readonly input: DesktopRemoteInput;
+  /** From now on the visitor uses the desktop. */
+  start(): void;
+  /** Ends it, and lets go of what the visitor holds. */
+  stop(): void;
+  /** Ends it from here, and whoever let the visitor in hears so. */
+  end(): void;
+  active(): boolean;
+  /** Something was done at the computer itself: a key, a press or the wheel
+   *  takes the desktop back. */
+  here(event: Pick<NativeSkiaEvent, "values">): void;
+  /** What the visitor did since, each asked for once the last was heard. */
+  events(): Iterable<RemoteEvent>;
+  dispose(): void;
+}
+
+function event(kind: number, slots: Readonly<Record<number, number>> = {}, text = "") {
+  const values = new Float64Array(SLOTS);
+  values[0] = kind;
+  for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
+  return { values, text };
+}
+
+const maskOf = (modifiers: DesktopPointerSample["modifiers"]) =>
+  (modifiers?.shift ? 1 : 0) |
+  (modifiers?.alt ? 2 : 0) |
+  (modifiers?.ctrl ? 4 : 0) |
+  (modifiers?.meta ? 8 : 0);
+
+export function createRemoteInput(options: {
+  readonly gate: Pick<VisitorGate, "visiting" | "onChange">;
+  /** The part of the desktop the visitor sees. */
+  area(): { left: number; top: number; width: number; height: number };
+  /** There is something to ask `events` for. */
+  wake(): void;
+  /** It ended here: the screen was locked, or taken back. */
+  ended(): void;
+}): RemoteInput {
+  const { gate } = options;
+  let started = false;
+  let lettingGo = false;
+  let queue: Sample[] = [];
+  /** The held keys, by the kernel's numbers. */
+  const keys = new Map<number, { readonly code: string; readonly slots: Record<number, number> }>();
+  const fingers = new Map<number, { x: number; y: number }>();
+  let buttons = 0;
+  let pointer: { x: number; y: number } | null = null;
+
+  const letGo = () => {
+    queue = [];
+    lettingGo = true;
+    options.wake();
+  };
+  const stop = () => {
+    if (!started) return;
+    started = false;
+    letGo();
+  };
+  const end = () => {
+    if (!started) return;
+    stop();
+    options.ended();
+  };
+  const add = (sample: Sample): boolean => {
+    if (!started || gate.visiting() !== "yes") return false;
+    queue.push(sample);
+    options.wake();
+    return true;
+  };
+  const place = ({ x, y }: { readonly x: number; readonly y: number }) => {
+    const { left, top, width, height } = options.area();
+    const within = (at: number, size: number) => Math.min(Math.max(at, 0), size - 1);
+    return { x: left + within(x, width), y: top + within(y, height) };
+  };
+
+  function* move(sample: Pick<DesktopPointerSample, "x" | "y" | "modifiers">) {
+    const at = place(sample);
+    const last = pointer ?? at;
+    if (pointer && at.x === last.x && at.y === last.y) return at;
+    pointer = at;
+    const held = BUTTONS.reduce((all, [, n]) => all | (buttons & (1 << (n - 1))), 0);
+    yield event(MOTION, {
+      2: at.x,
+      3: at.y,
+      5: held,
+      6: at.x - last.x,
+      7: at.y - last.y,
+      8: maskOf(sample.modifiers),
+    });
+    return at;
+  }
+
+  function* touched(sample: DesktopPointerSample, id: number) {
+    if (sample.type === "down" ? fingers.has(id) : !fingers.has(id)) return;
+    const at = place(sample);
+    if (sample.type === "down" || sample.type === "move") fingers.set(id, at);
+    else fingers.delete(id);
+    yield event(FINGER, {
+      2: at.x,
+      3: at.y,
+      4: FINGER_PHASES[sample.type],
+      5: id,
+      6: sample.pressure ?? 1,
+    });
+  }
+
+  function* pointed(sample: DesktopPointerSample): Generator<RemoteEvent, void, undefined> {
+    if (sample.pointerType === "touch") {
+      yield* touched(sample, FIRST_FINGER + (sample.pointerId ?? 0));
+      return;
+    }
+    if (sample.type === "cancel") {
+      if (buttons) yield null;
+      buttons = 0;
+      return;
+    }
+    const at = yield* move(sample);
+    // A button pressed or let go beside another comes as a move, and one let
+    // go where nobody heard it is missing from the next.
+    for (const [bit, number] of BUTTONS) {
+      const mask = 1 << (number - 1);
+      const down = ((sample.buttons ?? 0) & bit) !== 0;
+      if (down === ((buttons & mask) !== 0)) continue;
+      buttons ^= mask;
+      yield event(down ? PRESS : RELEASE, {
+        2: at.x,
+        3: at.y,
+        4: number,
+        8: maskOf(sample.modifiers),
+      });
+    }
+  }
+
+  function* turned(sample: DesktopWheelSample): Generator<RemoteEvent, void, undefined> {
+    const at = yield* move(sample);
+    const slots = { 2: at.x, 3: at.y, 8: maskOf(sample.modifiers) };
+    if (sample.pinch) {
+      yield event(WHEEL, { ...slots, 11: sample.deltaY, 14: 1 });
+      return;
+    }
+    // A browser gives a click of a mouse's wheel as 100 or 120 pixels.
+    const click = [100, 120].find(
+      (size) => sample.deltaX % size === 0 && sample.deltaY % size === 0,
+    );
+    const lines = (delta: number) =>
+      -(sample.unit === "line"
+        ? (delta * (sample.lineStep ?? LINE)) / LINE
+        : sample.unit === "page"
+          ? (delta * options.area().height) / LINE
+          : delta / (click ?? LINE));
+    yield event(WHEEL, { ...slots, 10: lines(sample.deltaX), 11: lines(sample.deltaY) });
+  }
+
+  function* released(evdev: number, modifiers = 0) {
+    const held = keys.get(evdev);
+    if (!held) return;
+    keys.delete(evdev);
+    yield event(KEY_UP, { ...held.slots, 8: modifiers, 9: 0 });
+  }
+
+  function* keyed(sample: DesktopKeySample): Generator<RemoteEvent, void, undefined> {
+    // A keyboard on a screen says what its key is, not where: Enter and
+    // Backspace are the names of places too.
+    const code = sample.code || sample.key;
+    const evdev = EVDEV_CODES.get(code);
+    if (evdev === undefined) return;
+    const modifiers = maskOf(sample.modifiers);
+    if (sample.kind === "up") {
+      yield* released(evdev, modifiers);
+      // A Mac does not say that a key went up while Command was held.
+      if (code.startsWith("Meta"))
+        for (const [other, { code: held }] of Array.from(keys))
+          if (!/^(Meta|Shift|Control|Alt)/.test(held)) yield* released(other, modifiers);
+      return;
+    }
+    // What is being composed there comes as text once it is done.
+    if (sample.composing) return;
+    const key = sdlKeyOf(code, sample.key);
+    const slots = {
+      6: key?.keycode ?? 0,
+      7: key?.scancode ?? 0,
+      13: evdev,
+      14: key?.location ?? 0,
+    };
+    const again = keys.has(evdev);
+    keys.set(evdev, { code, slots });
+    yield event(KEY_DOWN, { ...slots, 8: modifiers, 9: again ? 1 : 0 });
+  }
+
+  function* everythingUp(): Generator<RemoteEvent, void, undefined> {
+    lettingGo = false;
+    for (const evdev of Array.from(keys.keys()).reverse()) yield* released(evdev);
+    for (const [id, at] of Array.from(fingers)) {
+      fingers.delete(id);
+      yield event(FINGER, { 2: at.x, 3: at.y, 4: FINGER_PHASES.cancel, 5: id });
+    }
+    if (buttons) {
+      buttons = 0;
+      yield null;
+    }
+  }
+
+  const unfollow = gate.onChange((visiting) => {
+    if (visiting === "no") end();
+    else if (visiting === "waits") letGo();
+  });
+
+  return {
+    input: {
+      pointer: (sample) => add({ type: "pointer", sample }),
+      wheel: (sample) => add({ type: "wheel", sample }),
+      key(sample) {
+        add({ type: "key", sample });
+      },
+      text(value) {
+        add({ type: "event", event: event(TEXT, {}, value) });
+      },
+      preedit(value, start, length) {
+        const count = (units: number) => Array.from(value.slice(0, units)).length;
+        const from = count(start);
+        const slots = { 13: from, 14: count(start + length) - from };
+        add({ type: "event", event: event(PREEDIT, slots, value) });
+      },
+      cancelComposition() {
+        add({ type: "event", event: event(PREEDIT) });
+      },
+      cancel: letGo,
+    },
+    start() {
+      if (gate.visiting() !== "no") started = true;
+    },
+    stop,
+    end,
+    active: () => started,
+    here({ values }) {
+      const kind = values[0];
+      if (kind === PRESS || kind === WHEEL || (kind === KEY_DOWN && !values[9])) end();
+      else if (kind === FINGER && values[4] === FINGER_PHASES.down) end();
+    },
+    *events() {
+      for (;;) {
+        if (lettingGo) yield* everythingUp();
+        // Each may have locked the screen, or brought up a question.
+        if (gate.visiting() !== "yes") queue = [];
+        const next = queue.shift();
+        if (!next) return;
+        if (next.type === "pointer") yield* pointed(next.sample);
+        else if (next.type === "wheel") yield* turned(next.sample);
+        else if (next.type === "key") yield* keyed(next.sample);
+        else yield next.event;
+      }
+    },
+    dispose() {
+      unfollow();
+      stop();
+    },
+  };
+}

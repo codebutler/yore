@@ -92,6 +92,8 @@ export interface BusServicesOptions {
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake">;
   readonly screen: DesktopScreen & StayAwake;
+  /** Keeps those who look from another computer out of a question. */
+  keepPrivate(): () => void;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
   readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
@@ -175,6 +177,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       data: options.dataFolder,
       turns,
       locked: () => options.lock.locked(),
+      keepPrivate: () => options.keepPrivate(),
       signal: ended.signal,
     }),
   );
@@ -184,7 +187,17 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       session: process.env["XDG_SESSION_ID"] ?? "",
       uid: userInfo().uid,
       userName,
-      prompt: permissionPrompt,
+      prompt(request) {
+        const release = options.keepPrivate();
+        const prompt = permissionPrompt(request);
+        return {
+          ask: (question, secret, refused) => prompt.ask(question, secret, refused),
+          close() {
+            prompt.close();
+            release();
+          },
+        };
+      },
       locale: process.env["LANG"] ?? "C",
     }),
   );

@@ -52,6 +52,7 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
+import type { RemoteInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -85,6 +86,10 @@ export interface LinuxSurfaceSession {
     at: { readonly x: number; readonly y: number },
     by?: { readonly x: number; readonly y: number },
   ): void;
+  /** A press is taken back, where it is: nothing is clicked or dropped. */
+  letGo(): void;
+  /** Someone who uses the desktop from another computer. */
+  readonly visitor: Pick<RemoteInput, "here" | "events" | "end">;
   /** Hands files dragged over a program on to it. */
   dragPaths(paths: readonly string[], x: number, y: number): boolean;
   /** Whether something is dragged between programs. */
@@ -131,6 +136,8 @@ export interface LinuxSurfaceHost {
     at: { readonly x: number; readonly y: number },
     own: boolean,
   ): void;
+  /** Has the next turn come now: there is something new to ask for. */
+  wake(): void;
   /** Hears the session leaving. */
   readonly onSuspend: (callback: () => void) => () => void;
 }
@@ -380,6 +387,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         for (const path of paths) externalDrop.event(15, at.x, at.y, path);
         externalDrop.event(16, at.x, at.y, "", own ? 1 : 0);
       },
+      wake: wake.wake,
       onSuspend(callback) {
         suspendListeners.add(callback);
         return () => {
@@ -536,7 +544,22 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           unshown = true;
           continue;
         }
+        running.visitor.here(event);
         dispatch(event);
+      }
+      for (const event of running.visitor.events()) {
+        busy = true;
+        // What fails is their visit, not the desktop.
+        try {
+          if (event) dispatch(event);
+          else {
+            running.letGo();
+            input.cancel();
+          }
+        } catch (error) {
+          console.error("[linux-desktop] a visitor's input:", error);
+          running.visitor.end();
+        }
       }
       const before = performance.now();
       // With the screens another session's, or off, it waits for them.

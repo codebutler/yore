@@ -125,6 +125,9 @@ import {
   createCapture,
   type CaptureWindow,
 } from "../../../shell/platforms/linux-desktop/capture.ts";
+import { createRemoteInput } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -557,12 +560,36 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               dumpsHeld = locked ? keepOutOfDumps() : null;
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              gate.changed();
             },
           });
           releases.push(() => {
             lock.dispose();
           });
           releases.push(bindScreenLockHost(lock));
+          /** Another session has the screens. */
+          let elsewhere = false;
+          const gate = createVisitorGate({
+            away: () => elsewhere || lock.locked() || screensaverActive.get(),
+          });
+          const unfollowSaver = screensaverActive.on(() => {
+            gate.changed();
+          });
+          releases.push(() => {
+            unfollowSaver();
+          });
+          // Nobody visits yet: YoreNet's process is not connected to it.
+          const visitor = createRemoteInput({
+            gate,
+            area: primaryScreen,
+            wake: () => {
+              surface.wake();
+            },
+            ended() {},
+          });
+          releases.push(() => {
+            visitor.dispose();
+          });
           const icons = createIconTheme({
             dataFolders: [folders.data, ...folders.dataDirs],
             home: folders.home,
@@ -884,6 +911,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
+            keepPrivate: () => gate.keepPrivate(),
             dataFolder: folders.data,
             keyring: {
               runtime,
@@ -931,7 +959,21 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             pump: () => {
               made.pump();
             },
-            take: (event) => watched.take(event),
+            take(event) {
+              const [kind] = event.values;
+              // In a window of another desktop's these say that one is in front.
+              if (options.display && (kind === 10 || kind === 11)) {
+                elsewhere = kind === 10;
+                gate.changed();
+              }
+              return watched.take(event);
+            },
+            visitor,
+            letGo() {
+              made.letGo();
+              // What only watches the input forgets the press too.
+              observed.event({ values: Float64Array.of(10) });
+            },
             typing: () => lock.locked(),
             key: (evdev, down, repeat, route) => {
               if (services.key(evdev, down)) return;

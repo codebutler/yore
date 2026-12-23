@@ -937,6 +937,23 @@ test("a drop nothing came of does not keep the next drag from ending", async () 
   expect(calls).toEqual(["over 1 10,10", "button 0 up"]);
 });
 
+test("a drag that is taken back is dropped nowhere, and the next one is as ever", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  clients.letGo();
+  expect(calls.filter((call) => /over|button/.test(call))).toEqual([]);
+  say({ type: "drag-started", files: true });
+  clients.moved({ x: 10, y: 10 });
+  calls.length = 0;
+  clients.letGo();
+  expect(calls).toEqual(["over nothing", "button 0 up"]);
+  say({ type: "drag-ended", taken: false });
+  calls.length = 0;
+  clients.letGo();
+  expect(calls).toEqual([]);
+});
+
 test("files of the desktop's own go to the program under the pointer, or back to the desktop", async () => {
   const { calls, appear, make, clients, say } = rig();
   appear(1);

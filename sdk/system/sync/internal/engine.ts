@@ -78,6 +78,7 @@ import {
   isOwnName,
   isUnderRoot,
   joinRoot,
+  plainPath,
   relFromRoot,
   sanitizeRelPath,
 } from "./paths.ts";

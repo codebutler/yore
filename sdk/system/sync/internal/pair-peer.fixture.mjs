@@ -1,12 +1,13 @@
 // One desktop of pair.test.ts: the real engine and store over a real folder,
 // in a process of its own. The test carries what it sends to the other one,
 // and says which paths the disk's watcher reports.
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { mock } from "bun:test";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { plainPath } from "./paths.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 
 /** @import { PeerInfo, ShareRoomHooks } from "./lobby.ts" */
@@ -15,7 +16,7 @@ import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 /** @import { RealFileOperations } from "../../../platform/real-files.ts" */
 /** @import { FileChange } from "../../files.ts" */
 
-const [home = "", name = "", pubkey = ""] = process.argv.slice(2);
+const [home = "", name = "", pubkey = "", folds = ""] = process.argv.slice(2);
 
 /** What the disk refuses, by the end of the path: "read", "list" or "trash". @type {Map<string, string>} */
 const refused = new Map();
@@ -27,6 +28,21 @@ function mayFail(what, path) {
   }
 }
 
+/** `path` as the disk has it, on a disk that takes two spellings of a name for
+ *  one: a Mac's does so itself, Linux's is made to. @param {string} path */
+async function asWritten(path) {
+  if (!folds || !path.startsWith(`${home}/`)) return path;
+  let at = home;
+  for (const part of path.slice(home.length + 1).split("/")) {
+    const names = await readdir(at).catch(() => /** @type {string[]} */ ([]));
+    const own = names.includes(part)
+      ? part
+      : names.find((name) => plainPath(name) === plainPath(part));
+    at = `${at}/${own ?? part}`;
+  }
+  return at;
+}
+
 const disk = bunRealFileOperations(() => Promise.resolve(null));
 /** @type {RealFileOperations} */
 const ops = {
@@ -34,12 +50,15 @@ const ops = {
   homeDirectory: () => home,
   list: async (path) => {
     mayFail("list", path);
-    return disk.list(path);
+    return disk.list(await asWritten(path));
   },
   read: async (path) => {
     mayFail("read", path);
-    return disk.read(path);
+    return disk.read(await asWritten(path));
   },
+  stat: async (path) => disk.stat(await asWritten(path)),
+  readAt: async (path, offset, length) => disk.readAt(await asWritten(path), offset, length),
+  write: async (path, bytes) => disk.write(await asWritten(path), bytes),
 };
 const files = createRealFileSystem({ ops, appDataRoot: join(home, "data") });
 

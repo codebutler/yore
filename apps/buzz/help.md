@@ -109,5 +109,10 @@ until you quit Buzz, or **Never**). The answer is for the script as it is
 now: renamed it stays allowed, changed by somebody else it waits again.
 **Settings ▸ Security** lists the answers.
 
+A script that does not come to an end holds up nothing but itself. The Console
+opens, names it and offers **End**, which stops what it is doing; untick it in the
+**Scripts** menu to stop it for good. Up to a hundred events wait for a busy
+script. It misses the ones after that, and the Console says how many.
+
 Buzz can be driven from scripts — see the
 [Scripting Reference](help://scripting-ref) for its `openIm` verb.

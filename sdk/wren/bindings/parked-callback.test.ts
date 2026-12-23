@@ -195,3 +195,35 @@ ParkedProbe.keep { ParkedProbe.see("after") }`),
 
 const resumeSchema = z.looseObject({ __wren_resume: z.number() });
 const queuedSchema = z.looseObject({ run: z.array(z.array(z.unknown())) });
+
+test("the calls that wait for a busy script are limited, and the next ones are run again after it", async () => {
+  const queued: string[] = [];
+  const ran: Array<() => void> = [];
+  let dropped = 0;
+  const binding = bindHost([], {
+    interpretLibrary: (source) => {
+      queued.push(source);
+      return new Promise<number>((resolve) => {
+        ran.push(() => {
+          resolve(0);
+        });
+      });
+    },
+    waitingBlocks: { limit: 3, onDropped: () => dropped++ },
+  });
+  try {
+    for (let id = 1; id <= 5; id++) await binding.fire(id, []);
+    expect([queued.length, dropped]).toEqual([3, 2]);
+    // One the host waits for is not dropped.
+    const awaited = binding.fire(6, [], true).catch(() => {});
+    expect([queued.length, dropped]).toEqual([4, 2]);
+    for (const done of ran.splice(0)) done();
+    await Bun.sleep(0);
+    await binding.fire(7, []);
+    expect([queued.length, dropped]).toEqual([5, 2]);
+    binding.dispose();
+    await awaited;
+  } finally {
+    binding.dispose();
+  }
+});

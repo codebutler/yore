@@ -112,6 +112,12 @@ export interface BindContext {
     readonly idle: boolean;
     readonly early?: boolean;
   }) => void;
+  /** The most block calls that may wait while the script is busy, for a
+   *  program whose events do not stop coming (a chat room's). One more is not
+   *  run, and `onDropped` is told. A call that merges into a waiting one is
+   *  never dropped, nor is one the host waits for (an awaited event's).
+   *  Absent: no limit. */
+  readonly waitingBlocks?: { readonly limit: number; readonly onDropped: () => void };
   /** Test harnesses: a waited host call (`wire`, `<module>.<Class>.<member>`)
    *  starts waiting, each time it does — as `park`'s `onWait` for an
    *  embedder's own call. `answered` reports whether that wait was answered
@@ -808,6 +814,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       runDropped(run);
       return settled;
     }
+    const most = ctx.waitingBlocks;
+    if (most && awaited === undefined && !merge?.match && waitingCalls() >= most.limit) {
+      if (answer !== undefined) resolveAnswer(answer, "default", "dropped");
+      runDropped(run);
+      most.onDropped();
+      return settled;
+    }
     lastFired = { block: id, serial: ++fireSerial, run };
     const call: Call = [id, JSON.stringify(list), run, answer, borrowed, awaited !== undefined];
     deliver(call, awaited === undefined ? merge : undefined);
@@ -817,6 +830,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let lastFired: { readonly block: number; readonly serial: number; readonly run: number } | null =
     null;
   let fireSerial = 0;
+
+  /** The calls that have not reached the script yet. */
+  function waitingCalls(): number {
+    let count = firesInflight + nextWait.length;
+    for (const lists of [due, held, backlogs]) {
+      for (const list of lists.values()) count += list.length;
+    }
+    return count;
+  }
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
     const [id, , run, token] = call;

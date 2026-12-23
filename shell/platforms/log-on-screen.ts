@@ -5,7 +5,7 @@
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { onScreensChange, screens } from "../../sdk/platform/screens.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-import { makeWindowFramePreview } from "../../sdk/gui/internal/widgets/window-frame-preview.ts";
+import { makeWindowFramePreview } from "../../sdk/gui/desktop.ts";
 import {
   accentColor as accent,
   Box,

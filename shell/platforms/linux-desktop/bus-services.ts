@@ -33,18 +33,9 @@ import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { bindSeam } from "../seams.ts";
-import {
-  asksForFirstPassword,
-  identifyAsker,
-  startKeyring,
-} from "../../../sdk/platform/native/linux/keyring.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
-import {
-  serveSecretPrompter,
-  type SecretQuestion,
-} from "../../../sdk/platform/native/linux/secret-prompter.ts";
 import { createTurns } from "../../../sdk/platform/native/linux/turns.ts";
-import { askSecret, firstPassword } from "./keyring-dialog.ts";
+import { serveKeyring, type KeyringSession } from "./keyring-session.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
@@ -61,41 +52,6 @@ const userName = (uid: number) =>
       resolve(line.split(":")[0] || null);
     });
   });
-
-/** Has programs' passwords kept, and asks the user for the one that locks them. */
-async function serveKeyring(
-  bus: DBusConnection,
-  data: string,
-  turns: ReturnType<typeof createTurns>,
-): Promise<() => void> {
-  const isFirst = async ({ asker, kind, choosing }: SecretQuestion) =>
-    kind === "password" &&
-    !choosing &&
-    (await asksForFirstPassword(bus, data, asker).catch(() => false));
-  // Before the keyring starts, which may have to ask at once.
-  const stop = await serveSecretPrompter(bus, {
-    turns,
-    identify: (sender) => identifyAsker(bus, sender),
-    ask: async (question, signal) =>
-      askSecret((await isFirst(question)) ? firstPassword(question) : question, signal),
-  }).catch((error: unknown) => {
-    // Another desktop's is as good to a program that wants its password.
-    console.warn("[linux-desktop] keyring:", String(error));
-    return () => {};
-  });
-  startKeyring(bus, data).then(
-    (became) => {
-      if (typeof became === "object")
-        console.warn(
-          `[linux-desktop] keyring: not started, or it would copy ${became.others.join(", ")}`,
-        );
-    },
-    (error: unknown) => {
-      console.warn("[linux-desktop] keyring:", String(error));
-    },
-  );
-  return stop;
-}
 
 /** Says when a drive is plugged in, and offers to open it. */
 function tellDrives(drives: DriveHost): () => void {
@@ -138,6 +94,7 @@ export interface BusServicesOptions {
   readonly screen: DesktopScreen & StayAwake;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
+  readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -212,7 +169,15 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     }),
   );
   const turns = createTurns();
-  start("keyring", session, (bus) => serveKeyring(bus, options.dataFolder, turns));
+  start("keyring", session, (bus) =>
+    serveKeyring(bus, {
+      ...options.keyring,
+      data: options.dataFolder,
+      turns,
+      locked: () => options.lock.locked(),
+      signal: ended.signal,
+    }),
+  );
   start("permission", system, (bus) =>
     servePolkitAgent(bus, {
       turns,

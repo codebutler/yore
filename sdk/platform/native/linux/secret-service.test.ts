@@ -26,6 +26,7 @@ function keeper() {
   const items = new Map<string, Held>();
   const subscriptions = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   let locked = false;
+  let password = "old";
   let made = 0;
   let opened = 0;
   const prompts = new Map<string, () => DBusValue>();
@@ -127,6 +128,14 @@ function keeper() {
             return first ?? [];
           }),
         ];
+      case "UnlockWithMasterPassword":
+        if (string(open(list(second))) !== password)
+          throw new DBusError("org.freedesktop.zbus.Error", "Incorrect secret");
+        locked = false;
+        return [];
+      case "ChangeWithMasterPassword":
+        password = string(open(list(body[2])));
+        return [];
       case "ChangeWithPrompt":
         return [ask(() => "/")];
       case "Prompt":
@@ -182,7 +191,7 @@ test("a password is kept, found, read, changed and removed", async () => {
   const it = keeper();
   const secrets = openSecretService(it.bus);
   expect(await secrets.collections()).toEqual([
-    { path: LOGIN, label: "Login", locked: false, isDefault: true },
+    { path: LOGIN, label: "Login", locked: false, isDefault: true, size: 1 },
   ]);
   const item = await secrets.create(LOGIN, MAIL);
   if (item === null) throw new Error("not made");
@@ -235,6 +244,23 @@ test("what is locked is the user's to unlock, or not", async () => {
   const changed = secrets.changePassword(LOGIN);
   await it.answer(true);
   expect(await changed).toBe(true);
+  secrets.dispose();
+});
+
+test("a password unlocks a collection, and another does after it", async () => {
+  const it = keeper();
+  const secrets = openSecretService(it.bus);
+  await secrets.create(LOGIN, MAIL);
+  await secrets.lock([LOGIN]);
+  expect(await secrets.unlockWith(LOGIN, "bad")).toBe(false);
+  // Its session ended, which is not a wrong password.
+  it.sessions.clear();
+  expect(await secrets.unlockWith(LOGIN, "old")).toBe(true);
+  await secrets.changeWith(LOGIN, "old", "pässword");
+  await secrets.lock([LOGIN]);
+  expect((await secrets.collections())[0]).toMatchObject({ locked: true, size: 2 });
+  expect(await secrets.unlockWith(LOGIN, "old")).toBe(false);
+  expect(await secrets.unlockWith(LOGIN, "pässword")).toBe(true);
   secrets.dispose();
 });
 

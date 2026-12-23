@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DBusCall, DBusConnection } from "./dbus/connection.ts";
 import { Variant } from "./dbus/wire.ts";
-import { asksForFirstPassword, identifyAsker, startKeyring } from "./keyring.ts";
+import {
+  asksForFirstPassword,
+  identifyAsker,
+  lockedAfterLogin,
+  lockedLogin,
+  loginGavePassword,
+  startKeyring,
+} from "./keyring.ts";
 import { SECRETS } from "./secret-service.ts";
 
 const OO7 = { keyring: true, program: "/usr/lib/oo7-daemon", process: "7@1" };
@@ -110,4 +117,42 @@ test("a program that has the keyring's names is not the keyring", async () => {
     program: join(data, "oo7-daemon"),
     process: "7@42",
   });
+});
+
+test("a login keyring is asked about when it is locked and holds something", async () => {
+  let looks = 0;
+  const bus = {
+    call: () => Promise.reject(new Error("no owner")),
+  } as unknown as DBusConnection;
+  const waits: number[] = [];
+  const wait = (ms: number) => {
+    waits.push(ms);
+    return Promise.resolve();
+  };
+  const collections = () => {
+    looks++;
+    return Promise.resolve([]);
+  };
+  expect(await lockedAfterLogin(bus, { collections }, { wait })).toBeNull();
+  expect([looks, waits.length > 10]).toEqual([0, true]);
+  const login = {
+    path: "/org/freedesktop/secrets/collection/login",
+    label: "Login",
+    locked: true,
+    isDefault: true,
+    size: 1,
+  };
+  const of = (...all: object[]) => ({
+    collections: () => Promise.resolve(all as (typeof login)[]),
+  });
+  expect(await lockedLogin(of(login))).toEqual(login);
+  expect(await lockedLogin(of({ ...login, size: 0 }))).toBeNull();
+  expect(await lockedLogin(of({ ...login, locked: false }))).toBeNull();
+  expect(await lockedLogin(of({ ...login, path: "/other" }))).toBeNull();
+});
+
+test("a login says whether it gave a password", () => {
+  expect(loginGavePassword(data)).toBe(false);
+  put("oo7-daemon-login.sock");
+  expect(loginGavePassword(data)).toBe(true);
 });

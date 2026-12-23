@@ -12,7 +12,12 @@ import type { DBusConnection } from "./dbus/connection.ts";
 import { busPeer } from "./bus-peer.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
-import { SECRETS, SECRETS_PATH } from "./secret-service.ts";
+import {
+  SECRETS,
+  SECRETS_PATH,
+  type SecretCollection,
+  type SecretService,
+} from "./secret-service.ts";
 
 const BUS = "org.freedesktop.DBus";
 const UNIT = "oo7-daemon.service";
@@ -20,6 +25,10 @@ const OO7 = "/usr/lib/oo7-daemon";
 /** The keyrings that ask through a prompter, by their whole paths: a program
  *  can have any name, and only root puts one there. */
 const KEEPERS: ReadonlySet<string> = new Set([OO7, "/usr/bin/gnome-keyring-daemon"]);
+/** How often, and after how long each time, to look whether it has come. */
+const COMES_TRIES = 40;
+const COMES_MS = 500;
+const UNLOCKS_MS = 1500;
 const LOGIN = `${SECRETS_PATH}/collection/login`;
 
 const named = (folder: string, ending: string) => {
@@ -57,6 +66,39 @@ export async function identifyAsker(
     process: peer?.process ?? "",
   };
 }
+
+/** Whether the login left its password for the keyring, which oo7 takes as it
+ *  starts (its PAM module): asked before that. `runtime` is the user's. */
+export const loginGavePassword = (runtime: string): boolean =>
+  existsSync(join(runtime, "oo7-daemon-login.sock"));
+
+/** The login keyring, when it holds something and the login left it locked.
+ *  Waits for the keyring to come; null for any other than those above, which
+ *  ask in their own ways. */
+export async function lockedAfterLogin(
+  bus: DBusConnection,
+  secrets: Pick<SecretService, "collections">,
+  { wait, proc }: { readonly wait: (ms: number) => Promise<void>; readonly proc?: string },
+): Promise<SecretCollection | null> {
+  let owner = "";
+  for (let tries = 0; !owner && tries < COMES_TRIES; tries++) {
+    if (tries) await wait(COMES_MS);
+    owner = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
+  }
+  if (!owner || !(await identifyAsker(bus, owner, proc)).keyring) return null;
+  if (!(await lockedLogin(secrets))) return null;
+  // It may still be unlocking it.
+  await wait(UNLOCKS_MS);
+  return await lockedLogin(secrets);
+}
+
+/** The login keyring, when it is locked and holds something. */
+export const lockedLogin = async (
+  secrets: Pick<SecretService, "collections">,
+): Promise<SecretCollection | null> =>
+  (await secrets.collections()).find(
+    ({ path, locked, size }) => path === LOGIN && locked && size > 0,
+  ) ?? null;
 
 const askBus = async (
   bus: DBusConnection,

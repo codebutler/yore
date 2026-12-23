@@ -540,15 +540,16 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const firstOfLogin = !existsSync(begun);
           mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
           writeFileSync(begun, "");
+          const checkLogin = (password: string, given: AbortSignal) =>
+            checkPassword(
+              join(dirname(process.execPath), "yore-pam-helper"),
+              password,
+              AbortSignal.any([end.signal, given]),
+            );
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName()),
-            check: (password, given) =>
-              checkPassword(
-                join(dirname(process.execPath), "yore-pam-helper"),
-                password,
-                AbortSignal.any([end.signal, given]),
-              ),
+            check: checkLogin,
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);
@@ -877,6 +878,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             lock,
             screen: watched,
             dataFolder: folders.data,
+            keyring: { runtime, atLogin: firstOfLogin, checkLogin },
             shown: () => surface.shown(),
           });
           tellLogin = (locked) => {

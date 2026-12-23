@@ -25,6 +25,11 @@ const API = "org.freedesktop.Secret";
 const INTERNAL = "org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface";
 const BUS = "org.freedesktop.DBus";
 const ALGORITHM = "dh-ietf1024-sha256-aes128-cbc-pkcs7";
+/** What a wrong password comes to: with oo7, and with GNOME Keyring. */
+const WRONG: ReadonlySet<string> = new Set([
+  "org.freedesktop.zbus.Error",
+  "org.gnome.keyring.Error.Denied",
+]);
 /** No object: nothing was made, or nobody has to be asked. */
 const NONE = "/";
 
@@ -34,6 +39,8 @@ export interface SecretCollection {
   readonly locked: boolean;
   /** Where a program's passwords go when it names no collection. */
   readonly isDefault: boolean;
+  /** How many items it holds: known of a locked one too. */
+  readonly size: number;
 }
 
 export interface SecretItem {
@@ -78,8 +85,14 @@ export interface SecretService {
   remove(path: string): Promise<boolean>;
   unlock(paths: readonly string[]): Promise<boolean>;
   lock(paths: readonly string[]): Promise<boolean>;
+  /** Unlocks one with its password, and asks nobody; false when that is not
+   *  its password. */
+  unlockWith(collection: string, password: string): Promise<boolean>;
   /** Has the user choose another password for a collection. */
   changePassword(collection: string): Promise<boolean>;
+  /** Gives one another password, and asks nobody. `from` is the one that has
+   *  just opened it: oo7 does not compare it when the collection is open. */
+  changeWith(collection: string, from: string, to: string): Promise<void>;
   dispose(): void;
 }
 
@@ -132,6 +145,13 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
   const sealedFor = (path: string, key: Uint8Array, { value, contentType }: Secret): DBusValue => {
     const { iv, data } = seal(key, value);
     return [path, iv, data, contentType];
+  };
+
+  const sealedPassword = (path: string, key: Uint8Array, password: string): DBusValue => {
+    const value = new TextEncoder().encode(password);
+    const sealed = sealedFor(path, key, { value, contentType: "text/plain" });
+    value.fill(0);
+    return sealed;
   };
 
   /** Waits for the user where a call wants that; whether it went on. */
@@ -228,6 +248,7 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
             label: text(held["Label"]),
             locked: held["Locked"] === true,
             isDefault: path === text(standard),
+            size: list(held["Items"]).length,
           };
         }),
       );
@@ -304,6 +325,34 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
     },
     unlock: (paths) => setLocked(paths, "Unlock"),
     lock: (paths) => setLocked(paths, "Lock"),
+    unlockWith: (collection, password) =>
+      inSession(async (path, key) => {
+        const sealed = sealedPassword(path, key, password);
+        try {
+          await call(
+            SECRETS_PATH,
+            "UnlockWithMasterPassword",
+            "o(oayays)",
+            [collection, sealed],
+            INTERNAL,
+          );
+          return true;
+        } catch (error) {
+          if (error instanceof DBusError && WRONG.has(error.code)) return false;
+          throw error;
+        }
+      }),
+    changeWith: (collection, from, to) =>
+      inSession(async (path, key) => {
+        const sealed = [from, to].map((password) => sealedPassword(path, key, password));
+        await call(
+          SECRETS_PATH,
+          "ChangeWithMasterPassword",
+          "o(oayays)(oayays)",
+          [collection, ...sealed],
+          INTERNAL,
+        );
+      }),
     async changePassword(collection) {
       const [prompt] = await call(SECRETS_PATH, "ChangeWithPrompt", "o", [collection], INTERNAL);
       return (await prompted(prompt)) !== null;

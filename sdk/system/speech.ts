@@ -29,6 +29,7 @@
  * @wren-service
  */
 
+import { systemPreference } from "../platform/system-preferences.ts";
 import {
   engineEntry,
   DEFAULT_ENGINE,
@@ -128,7 +129,7 @@ export function voices(): VoiceInfo[] {
 // System-wide default voice, shared by apps that don't keep their own
 // per-app voice preference (Butler does; Text uses this). localStorage —
 // same persistence class as other lightweight UI prefs.
-const PREF_KEY = "yore.tts.engine";
+const PREF_KEY = systemPreference("yore.tts.engine");
 
 /**
  * The voice Settings ▸ Speech chose for the desktop.
@@ -153,7 +154,7 @@ export function setPreferredVoice(id: string): void {
 // System-wide speaking rate (0.5–2, 1 = the engine's natural pace).
 // Applied as the buffer source's playbackRate — pitch shifts with it,
 // which suits the retro synths. Same persistence story as the voice.
-const RATE_KEY = "yore.tts.rate";
+const RATE_KEY = systemPreference("yore.tts.rate");
 
 /** The slowest speaking rate: half speed. */
 export const RATE_MIN = 0.5;

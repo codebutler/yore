@@ -1,4 +1,3 @@
-import { shownName } from "../../../std/shown-name.ts";
 import { Color } from "../../../std/color.ts";
 import { appDataFolder } from "../../../system/files.ts";
 
@@ -71,8 +70,8 @@ export function parseCalendarInfo(text: string): CalendarInfo | null {
     return {
       v: 1,
       id: info.id,
-      // Whoever shares the calendar can write it.
-      name: shownName(info.name, 200) || "Calendar",
+      // As it is in the file: a change of colour writes it back.
+      name: info.name,
       color: info.color,
       ...(isSubscription(info.subscription) ? { subscription: info.subscription } : {}),
     };

@@ -198,7 +198,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
   function nameFor(feedId: string): string {
     if (me.pubkey && feedId === me.pubkey) return me.screenName || "You";
     for (const peer of roster.values())
-      if (peer.pubkey === feedId && peer.screenName) return peer.screenName;
+      if (peer.pubkey === feedId && shownName(peer.screenName)) return shownName(peer.screenName);
     const feed = feeds.find((f) => f.id === feedId);
     const title = shownName(feed?.title, 120);
     if (title) return title;
@@ -286,7 +286,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const hi = asRecord(data);
       const pubkey = hi?.pubkey;
       if (typeof pubkey !== "string" || !HEX64.test(pubkey)) return;
-      const screenName = typeof hi?.screenName === "string" ? shownName(hi.screenName) : "";
+      // As it was sent: following the person stores it.
+      const screenName = typeof hi?.screenName === "string" ? hi.screenName.slice(0, 256) : "";
       roster.set(peerId, { peerId, pubkey, screenName });
       pubkeyToPeer.set(pubkey, peerId);
       changed({ feeds: true, posts: true });

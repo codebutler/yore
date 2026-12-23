@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import { bookFor } from "./book.ts";
 import { memoryCalendar } from "./testing.ts";
+import { Color } from "../../../std/color.ts";
 import type { EventForm } from "../../calendar.ts";
 
 const me = { pubkey: "a".repeat(64), name: "Ada" };
@@ -28,6 +29,21 @@ async function draft(
   const form = (await book.draft(day)).form;
   return { ...form, title: "Review", startTime: "09:00", endTime: "10:00", people };
 }
+
+test("a calendar is shown by one line, and stored by the name it was given", async () => {
+  const { memory, book } = setup();
+  await memory.core.createCalendar("👨‍👩‍👧 Family\nand more", "share");
+  const stored = () => memory.core.folders().at(-1);
+  const id = stored()?.id ?? "";
+  const shown = book.calendars().at(-1)?.name ?? "";
+  expect(shown).toBe("👨👩👧 Family and more");
+  await book.recolorCalendar(id, Color.accent);
+  await book.renameCalendar(id, shown);
+  expect(stored()).toMatchObject({ name: "👨‍👩‍👧 Family\nand more", color: "accent" });
+  await book.renameCalendar(id, "Home");
+  expect(stored()?.name).toBe("Home");
+  book.close();
+});
 
 test("a new event with invitees sends each of them an invitation", async () => {
   const { memory, book } = setup();

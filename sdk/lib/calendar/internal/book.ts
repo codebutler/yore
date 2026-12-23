@@ -168,9 +168,17 @@ export class CalendarBook {
       );
   }
 
+  /** The calendars, named as they are shown: whoever shares one can write its
+   *  name. What is stored keeps the name as it was written. */
+  #folders(): CoreFolder[] {
+    return this.#core
+      .folders()
+      .map((folder) => ({ ...folder, name: shownName(folder.name, 200) || "Calendar" }));
+  }
+
   /** The calendars, My Calendar first. */
   calendars(): CalendarInfo[] {
-    return this.#core.folders().map((folder) => infoOf(folder, this.#core.published(folder.id)));
+    return this.#folders().map((folder) => infoOf(folder, this.#core.published(folder.id)));
   }
 
   /** The six weeks of the month `focus` is in, each day with its first events; `selected` is the day the views are on (0 for none). */
@@ -199,7 +207,7 @@ export class CalendarBook {
 
   async #editorFor(event: CalendarEventRecord | null, form: FormValue): Promise<EventEditor> {
     const me = await this.#core.me();
-    const folders = this.#core.folders();
+    const folders = this.#folders();
     const readOnly = !!event?.readOnly;
     const attendeeCopy = !!event?.organizer && event.organizer !== me.pubkey;
     const home = folders.find((f) => f.id === (event?.calendarId || "mine"));
@@ -288,7 +296,7 @@ export class CalendarBook {
           propose: false,
         };
       if (latest.calendarId !== "mine") {
-        const folders = this.#core.folders();
+        const folders = this.#folders();
         const source =
           folders.find((f) => f.id === latest.calendarId)?.name || "the shared calendar";
         const target = folders.find((f) => f.id === destination)?.name || "My Calendar";
@@ -511,7 +519,10 @@ export class CalendarBook {
 
   /** Renames calendar `id`. */
   async renameCalendar(id: string, name: string): Promise<void> {
-    if (name.trim()) await this.#core.setCalendarInfo(id, { name: name.trim() });
+    const clean = name.trim();
+    // The shown name given back unchanged is no new name.
+    if (!clean || this.#folders().find((f) => f.id === id)?.name === clean) return;
+    await this.#core.setCalendarInfo(id, { name: clean });
   }
 
   /** Changes calendar `id`'s colour. */
@@ -521,7 +532,7 @@ export class CalendarBook {
 
   /** What can be done with calendar `id`. */
   actions(id: string): CalendarActions {
-    const folder = this.#core.folders().find((f) => f.id === id);
+    const folder = this.#folders().find((f) => f.id === id);
     const none: CalendarActions = {
       refresh: false,
       unsubscribe: false,
@@ -587,7 +598,7 @@ export class CalendarBook {
   /** What publishing calendar `id` needs, and whether it holds other people's events. */
   publishState(id: string): PublishState {
     const state = this.#core.publishState();
-    const folder = this.#core.folders().find((f) => f.id === id);
+    const folder = this.#folders().find((f) => f.id === id);
     return { ...state, shared: !!folder?.share };
   }
 

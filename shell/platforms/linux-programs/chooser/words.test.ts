@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 import type { NearbyKind, NearbyThing } from "../../../../sdk/system/nearby.ts";
-import { detailOf, isKind, markOf, nothingOf, offersOf, statusOf, verbsOf } from "./words.ts";
+import {
+  detailOf,
+  firstOf,
+  isKind,
+  labelOf,
+  markOf,
+  nothingOf,
+  offersOf,
+  statusOf,
+  verbsOf,
+} from "./words.ts";
 
 const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   id: "a",
@@ -110,9 +120,19 @@ test("a printer says what it needs, and what it is to the user", () => {
 });
 
 test("a computer's row says what it is, or why it cannot be used", () => {
-  const ada = { what: "computer", about: "Yore", signal: null } as const;
-  expect(detailOf("computer", thing(ada))).toBe("Yore");
-  expect(detailOf("computer", thing({ ...ada, trouble: "Unverified" }))).toBe("Unverified");
+  const ada = { id: "a".repeat(64), what: "computer", about: "Yore", signal: null } as const;
+  expect(detailOf("computer", thing(ada))).toBe("aaaaaaaaaaaa… · Yore");
+  expect(detailOf("computer", thing({ ...ada, trouble: "Unverified" }))).toBe(
+    "aaaaaaaaaaaa… · Unverified",
+  );
+  // No name pushes the key out of the row.
+  expect(labelOf(thing({ ...ada, label: "a".repeat(64) }))).toBe(`${"a".repeat(23)}…`);
+  const server = thing({ ...ada, what: "server", about: "SSH", offers: { files: "sftp://nas" } });
+  expect(detailOf("computer", server)).toBe("SSH");
+  expect(firstOf(server)).toEqual(["files", "sftp://nas"]);
+  // A shell is typed into: never opened in passing.
+  expect(firstOf(thing({ ...ada, offers: { shell: "k" } }))).toBeNull();
+  expect(firstOf(thing({ ...ada, trouble: "Not Ada", offers: { files: "/f" } }))).toBeNull();
   expect(offersOf(thing({ ...ada, offers: { shell: "k", files: "/f" } }))).toEqual([
     ["files", "/f"],
     ["shell", "k"],

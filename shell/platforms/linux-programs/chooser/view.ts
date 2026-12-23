@@ -36,9 +36,11 @@ import { openOffer } from "./open.ts";
 import {
   batteryIcon,
   detailOf,
+  firstOf,
   iconOf,
   isKind,
   KINDS,
+  labelOf,
   markOf,
   nothingOf,
   OFFERS,
@@ -212,7 +214,12 @@ function chooserView(cx: ViewCx) {
       used.add(key);
       const leading = marks.get(key) ?? untrack(() => new Icon(name));
       marks.set(key, leading);
-      return { id: thing.id, label: thing.label, leading, detail: detailOf(kindOf(kind), thing) };
+      return {
+        id: thing.id,
+        label: labelOf(thing),
+        leading,
+        detail: detailOf(kindOf(kind), thing),
+      };
     });
     for (const key of marks.keys()) if (!used.has(key)) marks.delete(key);
     list.rows(rows).value(picked.get()?.id ?? null);
@@ -233,9 +240,9 @@ function chooserView(cx: ViewCx) {
   const connect = () => {
     const [kind, thing] = [kindId.get(), picked.get()];
     if (!kind || !thing) return;
-    const [offer] = offersOf(thing);
+    const first = firstOf(thing);
     if (thing.question) focusField();
-    else if (offer) openOffer(...offer, cx.window);
+    else if (first) openOffer(...first, cx.window);
     else if (thing.can.includes("connect")) {
       // It stays the one picked when it moves up as the one in use.
       pick(thing.id);
@@ -389,9 +396,20 @@ function chooserView(cx: ViewCx) {
     const row = line();
     if (why !== null || trouble !== null)
       row.child(
-        new Text(why ?? trouble ?? "").size(14).foreground(danger()).grow().minW(0).role("status"),
+        new Text(why ?? (kind === "computer" ? detailOf(kind, thing) : trouble) ?? "")
+          .size(14)
+          .foreground(danger())
+          .grow()
+          .minW(0)
+          .role("status"),
       );
-    else if (about) row.child(say(about).ellipsis().grow().minW(0));
+    else if (about)
+      row.child(
+        say(kind === "computer" ? detailOf(kind, thing) : about)
+          .ellipsis()
+          .grow()
+          .minW(0),
+      );
     else if (thing.wired)
       row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
     else if (kind === "wifi" && thing.state === "new")

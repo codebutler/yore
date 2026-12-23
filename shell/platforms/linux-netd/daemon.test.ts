@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keepIn } from "./daemon.ts";
+import { dutyOf, keepIn } from "./daemon.ts";
 
 test("a file handed back is kept beside one of the same name, never over it", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-kept-"));
@@ -16,4 +16,15 @@ test("a file handed back is kept beside one of the same name, never over it", ()
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("nothing of the user's is given to others unless logind has them logged in", () => {
+  const duty = (presence: "here" | "gone" | "unknown", goesOn = true) =>
+    dutyOf({ away: false, presence, goesOn });
+  expect(duty("here")).toBe("whole");
+  // The bus started it, or the desktop was killed, and only the services stay.
+  expect(duty("gone")).toBe("away");
+  expect(duty("gone", false)).toBe("nothing");
+  expect(duty("unknown")).toBe("unshared");
+  expect(dutyOf({ away: true, presence: "here", goesOn: true })).toBe("away");
 });

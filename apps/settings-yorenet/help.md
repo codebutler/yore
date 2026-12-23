@@ -22,7 +22,10 @@ connect to YoreNet when needed.
 On a Linux desktop, **Go on with sync and the web site after I log out** keeps
 those two going while nobody is logged in, also from when the computer starts.
 It is off until you switch it on. Shared folders, the remote shell and the
-remote desktop stay out of reach until you log in. If your home folder is
+remote desktop stay out of reach until you log in. The system can keep only all
+of your background services going or none, so any others you have set up (with
+`systemctl --user`) keep running after you log out, too. Saved passwords are
+locked when you log out. If your home folder is
 locked until then, nothing can go on before your first login.
 
 ### TURN relay

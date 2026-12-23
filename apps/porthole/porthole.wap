@@ -80,13 +80,28 @@ windows:
         x: 0
         y: 0
         width: 200
-        height: 22
+        height: 20
         tabIndex: 3
         parent: c_hosts
         binds:
           text: item.name
-          tooltip: item.detail
         props:
+          padding: "0 8"
+          verticalAlignment: middle
+          widthSizing: fill
+      - id: c_hostKey
+        type: Text
+        name: hostKey
+        x: 0
+        y: 18
+        width: 200
+        height: 18
+        tabIndex: 10
+        parent: c_hosts
+        binds:
+          text: item.detail
+        props:
+          opacity: 0.6
           padding: "0 8"
           verticalAlignment: middle
           widthSizing: fill

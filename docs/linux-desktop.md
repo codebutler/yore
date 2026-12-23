@@ -501,7 +501,9 @@ share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key
 whose folders, site, screen and shell there are, and says so on the bus
 (`sdk/platform/computers.ts`); only what a computer that proved its key offers is
 offered. Whose screen can be seen is asked only while the window shows them. The
-others come from Avahi, as in Filer's Connect to File Server…. The Chooser opens
+others come from Avahi, as in Filer's Connect to File Server…. A computer's
+name is its own choice, so each shows the start of its key, and one with the name of a
+computer the user always lets in, and another key, says so in red. The Chooser opens
 nothing itself: a folder opens in Filer, a site in Surf, a screen in Porthole, a
 shell in Terminal.
 
@@ -523,7 +525,14 @@ on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user'
 (`loginctl enable-linger`) and runs it as `yore-netd-away.service`, also from when the
 computer starts: with `--away` it is known by its name, but has no neighbors' folders,
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
-it. A home folder that is locked until the user logs in has nothing to serve before.
+it. All other services of the user stay as well, which is systemd's way (Settings says
+so); `yore-session` ends the keyring, which would stay open in memory, however the
+login ends. A home folder that is locked until the user logs in has nothing to serve
+before. `yore-netd` itself asks logind whether the user is there, at its start and from
+then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
+for whoever asks, and a login that was killed ends no service where the services stay.
+With nobody logged in it is what `--away` is, or ends where nothing is to go on; when
+logind does not say, it gives nobody folders, the desktop or a shell.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its

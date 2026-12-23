@@ -57,6 +57,13 @@ exit "$1"
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst`), "");
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst.sig`), "");
   }
+  // The user's systemd, which writes down what it is asked.
+  mkdirSync(join(home, "systemd"));
+  program("systemctl", `echo "$*" >> "${home}/systemd/asked"`);
+  const manager = Bun.listen({
+    unix: join(home, "systemd/private"),
+    socket: { data() {} },
+  });
   const { status, stdout } = spawnSync("sh", [join(import.meta.dir, "session/yore-session")], {
     timeout: 20_000,
     env: {
@@ -70,7 +77,9 @@ exit "$1"
     },
     encoding: "utf8",
   });
+  manager.stop(true);
   return {
+    asked: readFileSync(join(home, "systemd/asked"), "utf8").trim().split("\n"),
     desktops: readFileSync(runs, "utf8").length,
     status,
     stdout,
@@ -223,4 +232,15 @@ test("a locked desktop is locked again after a crash, and no way back opens it",
     expect(desktops).toEqual(["2-1 open", "2-1 locked", "2-1 locked"]);
     expect(status).toBe(0);
   }
+}, 90_000);
+
+test("a login that ends with a fault ends what it began too, and the keyring", () => {
+  for (const status of [END_STATUS.fault, END_STATUS.logoff])
+    expect(session([status]).asked).toEqual([
+      "--user stop yore-session.target",
+      "--user -q is-enabled yore-netd-away.service",
+      "--user stop oo7-daemon.service gnome-keyring-daemon.service",
+      "--user --no-block start yore-netd-away.service",
+      expect.stringContaining("--user unset-environment WAYLAND_DISPLAY"),
+    ]);
 }, 90_000);

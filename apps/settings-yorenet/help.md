@@ -73,7 +73,24 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+### Other computers and machines (Yore on Linux)
+
+Under the list are two switches that give the same folders to more than
+neighbors:
+
+- **Computers on this network** (Windows, macOS, Linux), who need the name and
+  the password you choose there.
+- **Machines on this computer**, without a password. Old Windows finds this
+  computer in its network. Old Macs see it in **Chooser ▸ AppleShare**, only
+  while one of them runs in Machines.
+
+They look only, unless you tick the box beside a folder that lets others change
+it; then they may also change, move and delete what is in it.
+
 ### Macs on the Yore LAN
+
+(Not Yore on Linux, whose Macs are under "Other computers and machines".)
+
 
 The same shared folders are offered to classic Macs running in Machines: this
 computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer

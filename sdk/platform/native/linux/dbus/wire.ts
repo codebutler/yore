@@ -372,6 +372,29 @@ export function messageSize(bytes: Uint8Array): number | null {
   return size;
 }
 
+/** Cuts a stream into messages. Throws at what is none: nothing after it can be
+ *  read either. */
+export function messageStream(heard: (message: DBusMessage) => void): (bytes: Uint8Array) => void {
+  let pending: Uint8Array[] = [];
+  let held = 0;
+  let need = 16;
+  return (bytes) => {
+    pending.push(bytes);
+    held += bytes.length;
+    if (held < need) return;
+    let all = pending.length === 1 ? bytes : new Uint8Array(Buffer.concat(pending, held));
+    for (;;) {
+      const size = messageSize(all);
+      need = size ?? 16;
+      if (size === null || all.length < size) break;
+      heard(decodeMessage(all.subarray(0, size)));
+      all = all.subarray(size);
+    }
+    pending = all.length ? [all] : [];
+    held = all.length;
+  };
+}
+
 export function decodeMessage(bytes: Uint8Array): DBusMessage {
   const reader = new Reader(bytes, bytes[0] === 0x6c, 8);
   const serial = reader.read("u") as number;

@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { decodeMessage, encodeMessage, messageSize, splitSignature, Variant } from "./wire.ts";
+import {
+  decodeMessage,
+  encodeMessage,
+  messageSize,
+  messageStream,
+  splitSignature,
+  Variant,
+} from "./wire.ts";
 
 test("a signature splits into its complete types", () => {
   expect(splitSignature("susssasa{sv}i")).toEqual(["s", "u", "s", "s", "s", "as", "a{sv}", "i"]);
@@ -61,4 +68,24 @@ test("a value of the wrong kind, or too few of them, is refused", () => {
   const call = { type: 1, serial: 1, path: "/a", member: "M" };
   expect(() => encodeMessage({ ...call, signature: "s", body: [1] })).toThrow(/"s"/);
   expect(() => encodeMessage({ ...call, signature: "ss", body: ["a"] })).toThrow(/1 values/);
+});
+
+test("messages come out of a stream whole, however it was cut", () => {
+  const call = (serial: number, text: string) =>
+    encodeMessage({ type: 1, serial, path: "/a", member: "Hi", signature: "s", body: [text] });
+  const both = Buffer.concat([call(1, "one"), call(2, "x".repeat(5000)), call(3, "three")]);
+  for (const cut of [1, 7, 16, 100, both.length]) {
+    const heard: number[] = [];
+    const hear = messageStream(({ serial }) => heard.push(serial));
+    for (let at = 0; at < both.length; at += cut) hear(new Uint8Array(both.subarray(at, at + cut)));
+    expect(heard).toEqual([1, 2, 3]);
+  }
+});
+
+test("a call says how many open files come with it", () => {
+  const bytes = encodeMessage({
+    ...{ type: 1, serial: 1, path: "/a", member: "Take", signature: "h", body: [0] },
+    fileCount: 1,
+  });
+  expect(decodeMessage(bytes)).toMatchObject({ fileCount: 1, body: [0] });
 });

@@ -51,6 +51,7 @@ import { busNotices } from "../linux-app/notices.ts";
 import { openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
+import { publishSharing } from "./sharing.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -187,6 +188,14 @@ export async function runYoreNetDaemon(options: {
     await neighbors.startNeighbors();
     push(neighbors.stop);
     push(() => disconnect());
+    if (folders.runtime)
+      push(
+        publishSharing({
+          home: folders.home,
+          settings: own.settings,
+          runtime: folders.runtime,
+        }),
+      );
     const connection = stayConnected();
     push(() => {
       connection.stop();

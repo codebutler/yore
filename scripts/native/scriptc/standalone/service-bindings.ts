@@ -250,6 +250,18 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/remote-desktop.ts",
     linuxOnly: true,
   },
+  // Yore's file server gives the shared folders to other computers.
+  {
+    service: "sdk/platform/folder-sharing.ts",
+    binding: "shell/platforms/linux-app/services/folder-sharing.ts",
+    linuxOnly: true,
+  },
+  // The system's QEMU runs the machines.
+  {
+    service: "sdk/platform/machine-host.ts",
+    binding: "shell/platforms/linux-app/services/machines.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",

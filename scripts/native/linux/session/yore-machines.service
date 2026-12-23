@@ -1,0 +1,18 @@
+# Comes with the machines' network (70-yore-machines.rules). The rules stay when
+# it goes: they are about nothing else, and the next one is never without them.
+# Machines gives a machine no network while this does not run.
+[Unit]
+Description=Guard between this computer and its machines
+Documentation=https://yore.computer/
+BindsTo=sys-subsystem-net-devices-yore\x2dmachines.device
+After=sys-subsystem-net-devices-yore\x2dmachines.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f /usr/lib/yore/yore-machines.nft
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

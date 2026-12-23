@@ -358,6 +358,28 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindFolderSharingHost",
+    module: "sdk/platform/folder-sharing.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindMachineHost",
+    module: "sdk/platform/machine-host.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSecretsHost",
     module: "sdk/platform/secrets.ts",
     owner: {

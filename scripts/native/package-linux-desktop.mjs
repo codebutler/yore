@@ -2,7 +2,7 @@
 //   bun scripts/native/package-linux-desktop.mjs --out <root> [--jobs <n>] [--keep] [--jit]
 //
 //   usr/bin/               yore-session, yore-compositor, yore-netd,
-//                          yore-updates, yore-<app>
+//                          yore-share, yore-updates, yore-<app>
 //   usr/lib/yore/          Bun, the native libraries, the desktop and its apps:
 //                          one program, compiled ahead of time (build-program.ts)
 //   usr/share/, etc/       the session, the apps' .desktop files and icons, PAM
@@ -139,6 +139,7 @@ export function treeProblems(root) {
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
     "usr/bin/yore-updates",
+    "usr/bin/yore-share",
     "usr/lib/yore/bun",
     "usr/lib/yore/yore-launch",
     "usr/lib/yore/yore-pam-helper",
@@ -153,6 +154,13 @@ export function treeProblems(root) {
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",
     "usr/lib/systemd/system/yore-updates.service",
+    "usr/lib/systemd/system/yore-machines.service",
+    "usr/lib/yore/yore-machines.nft",
+    "usr/lib/udev/rules.d/70-yore-machines.rules",
+    "usr/lib/systemd/system/yore-share@.socket",
+    "usr/lib/systemd/system/yore-share@.service",
+    "usr/lib/systemd/system/yore-share-machines@.socket",
+    "usr/lib/systemd/system/yore-share-machines@.service",
     "usr/share/dbus-1/system-services/computer.yore.Updates.service",
     "usr/share/dbus-1/system.d/computer.yore.Updates.conf",
     "usr/share/polkit-1/actions/computer.yore.updates.policy",

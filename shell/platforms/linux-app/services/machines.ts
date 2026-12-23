@@ -1,0 +1,44 @@
+// Machines run in the system's QEMU, on a network NetworkManager makes; the
+// small Macs, which run in Yore, find the shared folders there (AppleShare).
+import { homedir } from "node:os";
+import { bindMachineHost } from "../../../../sdk/platform/machine-host.ts";
+import { createMachineHost } from "../../../../sdk/platform/native/linux/qemu/machine.ts";
+import { createMachineNetwork } from "../../../../sdk/platform/native/linux/qemu/network.ts";
+import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
+import { bunRenameNew } from "../../../../sdk/platform/native/real-file-rename.ts";
+import { workerHost } from "../../../../sdk/platform/worker-host.ts";
+import { notify } from "../../../../sdk/system/notify.ts";
+import { descriptionFile } from "../../linux-share/description.ts";
+import { withOldMacs } from "../../linux-share/old-macs.ts";
+import type { SingleAppBinding } from "../../macos-app/runtime.ts";
+import { bindSeam } from "../../seams.ts";
+
+const bindMachines: SingleAppBinding = () => {
+  const host = createMachineHost({
+    network: createMachineNetwork(),
+    worker: () =>
+      workerHost().createModuleWorker(
+        new URL("../../../../sdk/platform/native/linux/qemu/wire-worker.ts", import.meta.url),
+      ),
+    frames: () =>
+      workerHost().createModuleWorker(
+        new URL("../../../../sdk/platform/native/linux/qemu/frames-worker.ts", import.meta.url),
+      ),
+  });
+  const { runtime } = xdgFolders(process.env, homedir());
+  // Outside a session nothing is shared.
+  const macs =
+    runtime === null
+      ? null
+      : withOldMacs(host, {
+          file: descriptionFile(runtime),
+          renameNew: bunRenameNew(),
+          notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
+        });
+  const unbind = bindSeam("bindMachineHost", () => bindMachineHost(macs?.host ?? host));
+  return () => {
+    unbind();
+    void macs?.end();
+  };
+};
+export default bindMachines;

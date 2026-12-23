@@ -53,3 +53,12 @@ test("it keeps a timer only while a page loads in a window somebody can see", ()
     globalThis.clearTimeout = stop;
   }
 });
+
+test("it says in words whether a page is loading", () => {
+  const loading = signal(false);
+  const globe = createGlobe(loading, { isSuspended: () => false });
+  expect([globe.getRole(), globe.getAriaLabel()]).toEqual(["status", "Idle"]);
+  loading.set(true);
+  expect(globe.getAriaLabel()).toBe("Loading…");
+  globe.dispose();
+});

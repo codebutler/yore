@@ -426,6 +426,7 @@ function claimsChanged(app: object, now: object): boolean {
       r.scheme,
       r.opens,
       r.openExts,
+      r.fileActions,
       r.creates,
       r.packages,
       r.verbs,

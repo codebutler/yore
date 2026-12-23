@@ -72,6 +72,15 @@ pub(crate) mod bridge {
         pub fn yore_skia_host_detach_ctx(h: u32);
 
         #[cfg(target_vendor = "apple")]
+        /// Starts warming Metal's cache with the stored programs and the
+        /// package's seed, on threads of its own; once per process
+        /// (`WarmJob`, bindings.cc).
+        pub fn yore_skia_mtl_programs_warm(
+            mtl_device: *const c_void,
+            program_cache_path: *const c_char,
+            seed_path: *const c_char,
+        );
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_mtl_context_create(
             mtl_device: *const c_void,
             mtl_queue: *const c_void,

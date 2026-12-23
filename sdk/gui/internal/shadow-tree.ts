@@ -15,6 +15,7 @@
 // `change` / `input` it relays and posts the values before the event, and a
 // worker-sent control area older than what main accepted is refused.
 
+import { afterTask } from "./after-task.ts";
 import { requiredValue } from "./invariant.ts";
 import { effect, untrack, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
@@ -296,25 +297,6 @@ interface SentControl {
   checked?: boolean;
   value?: string;
 }
-
-/** Runs `fn` in a task of its own right after the current one: a message
- *  port's task, which (unlike a timer) is not clamped and (unlike a microtask)
- *  waits for every callback the current task still has to run. */
-const afterTask = (() => {
-  let channel: MessageChannel | null = null;
-  const queue: Array<() => void> = [];
-  return (fn: () => void): void => {
-    queue.push(fn);
-    if (queue.length > 1) return;
-    if (!channel) {
-      channel = new MessageChannel();
-      channel.port1.onmessage = () => {
-        for (const run of queue.splice(0)) run();
-      };
-    }
-    channel.port2.postMessage(null);
-  };
-})();
 
 const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>(["press", "key"]);
 /** Longer than a normal worker round (~6 ms), shorter than one display frame. */

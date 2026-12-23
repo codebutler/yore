@@ -23,7 +23,7 @@ VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
 DOOM_WASM_REPO="${DOOM_WASM_REPO:-https://github.com/cloudflare/doom-wasm.git}"
-DOOM_WASM_REF="${DOOM_WASM_REF:-main}"
+DOOM_WASM_REF="${DOOM_WASM_REF:-65e0d3ae2ffa604155eebd96ed40da6567bd08f4}"
 # Shareware DOOM1.WAD is freely redistributable. We default to the copy
 # vendored in diekmann/wasm-fizzbuzz (educational wasm-DOOM repo, stable
 # raw URL). If this 404s in the future, override DOOM1_WAD_URL or drop
@@ -90,6 +90,14 @@ BUILD_SHA=$(git -C "$BUILD_DIR" rev-parse HEAD 2>/dev/null || echo "local-uncomm
 log "building from $BUILD_SHA"
 
 cp "$WAD_SRC" "$BUILD_DIR/src/doom1.wad"
+# offthread-proxy.patch names the shell file as ../emshell.html, from whichever
+# directory make is compiling in.
+for dir in . src textscreen opl pcsound; do
+  cp "$VENDOR_DIR/emshell.html" "$BUILD_DIR/$dir/emshell.html"
+done
+# Autoconf 2.73 would compile this 1990s C as C23, and its builtin probe fails
+# because undefined symbols are allowed at link time.
+export ac_cv_prog_cc_c23=no ac_cv_c_undeclared_builtin_options="none needed"
 
 # ── Step 2b: configure.ac is owned by the source tree ──────────────────
 # When using DOOM_WASM_SRC (local clone), the source tree carries our
@@ -121,6 +129,12 @@ fi
 
 # ── Step 3: build ───────────────────────────────────────────────────────
 log "running upstream build (this can take a couple of minutes the first time)"
+# The binary carries debug info (-gsource-map) and SDL's __FILE__ strings: name
+# the source tree and the toolchain, not where they sat on this machine. The
+# emscripten cache must be a fresh one, or its libraries keep the old names.
+EMSCRIPTEN_ROOT="$(cd "$(dirname "$(command -v emcc)")" && pwd -P)"
+export EM_COMPILER_WRAPPER="$VENDOR_DIR/../prefix-map-clang.sh"
+export PREFIX_MAPS="$(dirname "$(dirname "$EMSCRIPTEN_ROOT")")=/emsdk $(em-config CACHE)=/emscripten/cache $BUILD_DIR=/doom-wasm"
 ( cd "$BUILD_DIR" && ./scripts/clean.sh 2>/dev/null || true )
 ( cd "$BUILD_DIR" && ./scripts/build.sh )
 
@@ -153,29 +167,6 @@ fi
 if [[ "$WAD_SRC" != "$VENDOR_DIR/doom1.wad" ]]; then
   cp "$WAD_SRC" "$VENDOR_DIR/doom1.wad"
 fi
-
-# Record provenance so re-syncs are reproducible. Anyone vendoring a new
-# binary should commit this file alongside.
-cat > "$VENDOR_DIR/SOURCE.md" <<EOF
-# Vendored binaries — provenance
-
-Built by \`vendor/doom/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
-
-- Upstream: $DOOM_WASM_REPO
-- Commit:   $BUILD_SHA
-- Ref:      $DOOM_WASM_REF
-- Builder:  $(emcc --version | head -n1)
-
-Artifacts:
-- doom.js      ($(wc -c <"$VENDOR_DIR/doom.js"   | tr -d ' ') bytes)
-- doom.wasm    ($(wc -c <"$VENDOR_DIR/doom.wasm" | tr -d ' ') bytes)
-- doom1.wad    ($(wc -c <"$VENDOR_DIR/doom1.wad" | tr -d ' ') bytes)
-
-Reproduce:
-\`\`\`
-DOOM_WASM_REF=$BUILD_SHA vendor/doom/build.sh
-\`\`\`
-EOF
 
 log "vendored to $VENDOR_DIR"
 log "done — reload the dev server and open DOOM"

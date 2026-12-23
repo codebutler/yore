@@ -10,6 +10,7 @@ import { createMailProof } from "./internal/protocol.ts";
 import type { LedgerEntry } from "./internal/ledger.ts";
 import type { StoredEnvelope } from "./internal/mail-model.ts";
 import { mountLetterPreview, registerPreviewRenderer } from "./previews.ts";
+import { registerPreviewSource } from "./internal/preview-sources.ts";
 
 const KIND = "test-preview-invite";
 const drawn: { from: string; fromName: string }[] = [];
@@ -124,4 +125,40 @@ test("a received letter not to the user, or a sent one not from them, draws no c
 
 test("an id not in the mailbox gets no card", async () => {
   expect(await cardFor({ letters: {}, filed: {} }, "nope")).toBe(false);
+});
+
+test("a kind with a registered source loads it with its first letter, once", async () => {
+  const kind = "test-preview-sourced";
+  let loads = 0;
+  registerPreviewSource([kind], () => {
+    loads++;
+    registerPreviewRenderer(kind, () => new Box());
+    return Promise.resolve();
+  });
+  for (const id of ["s1", "s2"]) {
+    const letter = await signed(alice, { kind });
+    expect(
+      await cardFor(
+        { letters: { [id]: letter }, filed: { [id]: filedAs("received", letter) } },
+        id,
+      ),
+    ).toBe(true);
+  }
+  expect(loads).toBe(1);
+});
+
+test("a source that fails is tried again with the next letter", async () => {
+  const kind = "test-preview-retried";
+  let loads = 0;
+  registerPreviewSource([kind], () => {
+    loads++;
+    if (loads === 1) return Promise.reject(new Error("offline"));
+    registerPreviewRenderer(kind, () => new Box());
+    return Promise.resolve();
+  });
+  const letter = await signed(alice, { kind });
+  const mailbox = { letters: { r: letter }, filed: { r: filedAs("received", letter) } };
+  expect(String(await cardFor(mailbox, "r").catch((e: unknown) => e))).toContain("offline");
+  expect(await cardFor(mailbox, "r")).toBe(true);
+  expect(loads).toBe(2);
 });

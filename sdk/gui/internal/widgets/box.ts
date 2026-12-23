@@ -42,7 +42,7 @@ export type BoxScrolling = "both" | "horizontal" | "vertical" | "none";
  * const keypad = new Box().flow("grid").gridColumns(4).gap(4);
  * ```
  *
- * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,bordered,borderColor:Border_Color,borderEdges:Border_Edges,scrolling:Scrolling,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
+ * @wren-control icon=square size=120x80 min=10x10 rows=flow:Flow,gridColumns:Columns,gridRowSizes:Row_Sizes,gap:Spacing,padding,padTSafeArea:Top_Safe_Area_Padding,padBSafeArea:Bottom_Safe_Area_Padding,rounded:Corner_Radius,justify,items:Align,wrapping:Wrap,bordered,borderColor:Border_Color,borderEdges:Border_Edges,scrolling:Scrolling,opacity:Opacity omit=font,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click order=170
  * @wren-category Layout
  * @wren-container flow=flow columns=gridColumns rowSizes=gridRowSizes
  * @wren-role container
@@ -58,6 +58,7 @@ export class Box extends Widget {
   #borderColor: Color | null = null;
   #borderEdges: BoxBorderEdges = "all";
   #scrolling: BoxScrolling = "none";
+  #wrapping = false;
   #borderDrawn = false;
 
   /** Makes an empty box. */
@@ -171,6 +172,24 @@ export class Box extends Widget {
   /** Which ways the box scrolls content that does not fit. */
   getScrolling(): BoxScrolling {
     return this.#scrolling;
+  }
+
+  /**
+   * Lets a row or column box move the children that do not fit onto another
+   * line (or, given false, keeps them on one). A form row that wraps keeps
+   * its fields on a narrow screen instead of running past the edge.
+   *
+   * @wren-design
+   * @wren-default false
+   */
+  wrapping(value = true): this {
+    this.#wrapping = value;
+    return this.flexWrap(value ? "wrap" : null);
+  }
+
+  /** Whether the box moves children that do not fit onto another line. */
+  isWrapping(): boolean {
+    return this.#wrapping;
   }
 
   /**

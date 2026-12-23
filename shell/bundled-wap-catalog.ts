@@ -44,6 +44,12 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     present: present("px-mail"),
   },
   {
+    path: "/Apps/Personal/Calendar.wap",
+    url: new URL("../apps/calendar/calendar.wap", import.meta.url).href,
+    icon: "px-calendar-2",
+    present: present("px-calendar-2"),
+  },
+  {
     path: "/Apps/Personal/Cards.wap",
     url: new URL("../apps/cards/cards.wap", import.meta.url).href,
     icon: "px-contact",

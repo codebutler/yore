@@ -247,12 +247,15 @@ TypeScript (`libs/common`, `libs/compositor-protocol`, `libs/xtsb`,
 
 ```sh
 GF=/path/to/greenfield
-bunx esbuild "$GF/packages/compositor/dist/index.js" \
+PC="$PWD"
+# From inside the checkout: esbuild names each module by its path from the
+# current directory, and those comments must not say where the checkout was.
+(cd "$GF" && bunx esbuild@0.28.2 packages/compositor/dist/index.js \
   --bundle --format=esm --loader:.png=dataurl \
-  --outfile=vendor/greenfield/greenfield.mjs
-bunx esbuild "$GF/packages/compositor/dist/remote/H264NALDecoder.worker.js" \
+  --outfile="$PC/vendor/greenfield/greenfield.mjs")
+(cd "$GF" && bunx esbuild@0.28.2 packages/compositor/dist/remote/H264NALDecoder.worker.js \
   --bundle --format=esm --loader:.png=dataurl \
-  --outfile=vendor/greenfield/H264NALDecoder.worker.js
+  --outfile="$PC/vendor/greenfield/H264NALDecoder.worker.js")
 mkdir -p vendor/greenfield/samples/wl-eyes
 cp "$GF/examples/webapps/wl-eyes/dist/"{eyes.html,eyes.js,eyes.wasm,eyes.worker.js} \
    vendor/greenfield/samples/wl-eyes/
@@ -290,6 +293,12 @@ name ("Wayland compositor failed to start: …"): add it to the stand-ins, or
 fix the fork.
 
 ## Rebuild, do not hand-edit
+
+**Rebuild (2026-12-22, #2883):** the same source (`1528d65` plus the five
+patches), so that the module comments no longer hold this Mac's paths. The
+output matched the previous bundle line for line apart from those comments and
+two redundant aliases of the wasm factories. The `libpixman.js` and
+`libxkbcommon.js` shortcut below was used again.
 
 Per pc's vendoring rule: regenerate from upstream with the command above; never
 hand-patch `greenfield.mjs` or the worker.

@@ -279,7 +279,7 @@ interactive designer terminals. The shared model now honors that preference,
 with a regression test. The final review run passes 121 targeted tests plus the
 separate cross-renderer adoption test. Native revalidation on this rebase is
 blocked: the previously tested dylib was pruned, the shared cache has unexpected
-source changes, and the alternate `/private/tmp/pc-skia-1470-cache/skia` is no
+source changes, and the alternate `pc-skia-1470-cache/skia` is no
 longer a Git repository (`git rev-parse HEAD` exits 128). The earlier native
 results above remain historical evidence, not a claim of a new native run.
 

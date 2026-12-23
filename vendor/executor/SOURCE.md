@@ -38,6 +38,10 @@ so the desktop boots from nothing.
   `EXPORTED_RUNTIME_METHODS` for Emscripten 4+/7 compatibility)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 7.0.0-git (Homebrew), boost 1.86.0, SDL2 source 2.32.10.
+  Rebuilt 2026-12-22 from the same commit through `vendor/prefix-map-clang.sh`,
+  so the assertion messages no longer hold the build machine's paths. SDL needs
+  `vendor/doom/sdl2-audio-pthread.patch`, which `build.sh` now applies itself
+  (it used to come from whatever SDL the emscripten cache already held).
   The build script uses Emscripten's local-port override to keep that SDL source
   pinned across Emscripten versions.
 - **No app-specific hacks.** An emulator must behave the same no matter which

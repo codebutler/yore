@@ -29,6 +29,7 @@ import {
   loadEntitlementsMetadata,
   resolveReleaseSigningConfig,
 } from "./release-signing.mjs";
+import { desktopContentFiles } from "./desktop-content.ts";
 import { nativeRtcLibrary, DEFAULT_RTC_LIBRARY } from "./rtc-library.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 
@@ -339,33 +340,11 @@ export async function packageCompiledDesktop(options) {
   try {
     await mkdir(join(contents, "MacOS"), { recursive: true });
     await mkdir(runtime, { recursive: true });
-    const roots = new Set([
-      "apps",
-      "sdk",
-      "shell",
-      "vendor",
-      "fonts",
-      "img",
-      "documents",
-      "docs",
-      "music",
-      "roms",
-      "data",
-      "soundfonts",
-      "templates",
-      "web",
-      "blog",
-    ]);
     // A tracked-file allowlist avoids copying profiles, node_modules, credentials,
     // screenshots and local caches. Worker modules retain their source layout.
-    const files = run(["git", "ls-files", "-z"])
-      .split("\0")
-      .filter(
-        (path) =>
-          roots.has(path.split("/")[0]) &&
-          !/(?:^|\/)(?:test-fixtures|fixtures)\//.test(path) &&
-          !/\.(?:test|spec)\.[^/]+$/.test(path),
-      );
+    const files = desktopContentFiles(run(["git", "ls-files", "-z"]).split("\0"), {
+      typescript: true,
+    });
     for (const path of files) {
       assert.ok(
         (await lstat(join(repository, path))).isFile(),

@@ -203,6 +203,9 @@ export class Repeater extends Widget {
   /** Rows on request laid out in flow, every one built (a short list a
    *  subclass keeps unwindowed, `inFlowRows`), instead of windowed. */
   #inFlow = false;
+  /** Rows on request share the list's length (`rowsFill`): every one is
+   *  built, in flow, and each fills an equal part. */
+  #rowsFill = false;
   /** The row kept under the top edge while rows above it are measured
    *  (`restoreTop`, a width change), until the reader scrolls. */
   #pinnedIndex: number | null = null;
@@ -565,11 +568,18 @@ export class Repeater extends Widget {
     this.#frames = [];
     this.#visibleRows = [];
     const fresh: WidgetNode[] = [];
+    const fill = this.#rowsFill && this.#onRequest;
+    const across = this.#direction.get() === "row";
     for (let index = 0; index < count; index++) {
       const key = this.#keyAt(index);
       const kept = retained.get(key);
       const row = kept?.row ?? this.#buildRow(index, key);
       if (!kept) fresh.push(row);
+      if (fill && row instanceof RepeaterRow) {
+        // An equal part of the list's length; the row's content may fill it.
+        if (across) row.flexRow().items("stretch").widthSizing("fill");
+        else row.flexCol().heightSizing("fill");
+      }
       this.#frames.push(kept ?? { frame: null, row, index, key });
       this.#visibleRows.push(row);
     }
@@ -1228,7 +1238,7 @@ export class Repeater extends Widget {
   /**
    * A row is coming into view (`rowCount`): put its content in `e.row`.
    *
-   * @wren-template across=direction:row picks=rowsSelectable
+   * @wren-template across=direction:row picks=rowsSelectable fills=rowsFill
    */
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
     this.#rowNeeded.add(handler);
@@ -1405,6 +1415,7 @@ export class Repeater extends Widget {
    *  built, instead of windowed (never, here: a subclass keeps a short list
    *  unwindowed). Asked whenever the rows change. */
   protected inFlowRows(count: number): boolean {
+    if (this.#rowsFill) return true;
     return this.#rowBehavior?.inFlow(count) ?? false;
   }
 
@@ -1628,6 +1639,32 @@ export class Repeater extends Widget {
       }
       return this;
     });
+  }
+
+  /**
+   * Whether the rows share the list's height equally (its width when they
+   * run across) instead of each taking its own size. Every row is built and
+   * laid out in flow, so keep it for short lists: a month's six weeks fill
+   * the month however tall the window is.
+   *
+   * @wren-design label=Rows_Fill
+   */
+  rowsFill(value = true): this {
+    return untrack(() => {
+      if (value === this.#rowsFill) return this;
+      this.#rowsFill = value;
+      if (this.#onRequest) {
+        const inFlow = this.inFlowRows(this.#rowCount());
+        if (inFlow !== this.#inFlow) this.#useLayout(inFlow);
+        this.#renderWindow(value ? undefined : new Set(this.#frames.map(({ key }) => key)));
+      }
+      return this;
+    });
+  }
+
+  /** Whether the rows share the list's length. */
+  isRowsFill(): boolean {
+    return this.#rowsFill;
   }
 
   /** Whether the user may pick a row. */

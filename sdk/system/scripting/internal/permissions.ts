@@ -225,6 +225,10 @@ export const PROGRAM_ACTIONS = {
   },
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
   news: { title: "Read and Post News as You", doing: "read your YoreNews feeds and post to yours" },
+  calendar: {
+    title: "Use Your Calendar",
+    doing: "read and change your calendar and send invitations as you",
+  },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
   "local-network": {
     title: "Reach Your Local Network",

@@ -24,15 +24,16 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
     import { trayIcons } from "./sdk/system/tray/internal/model.ts";
     import { add as addTray, remove as removeTray, update as updateTray, onClick as onTrayClick } from "./sdk/system/tray.ts";
     // A native app's tray producer, as one is written (Mail's was, before
-    // Mail became a Wrench app): one icon per instance, an unread label.
+    // Mail became a Wrench app): one icon per instance, an unread label. The
+    // id must be an app in APP_TABLE; Linux is one that stays native.
     const createTray = ({ onClick }) => {
       let installed = false;
       let count = 0;
-      const paint = () => updateTray("calendar", { attention: count > 0, label: count > 0 ? "Calendar — " + count + " unread" : "Calendar" });
+      const paint = () => updateTray("linux", { attention: count > 0, label: count > 0 ? "Linux — " + count + " unread" : "Linux" });
       return {
-        ensure() { if (installed) return; installed = true; addTray({ id: "calendar", label: "Calendar", icon: "px-calendar-2" }); onTrayClick("calendar", onClick); paint(); },
+        ensure() { if (installed) return; installed = true; addTray({ id: "linux", label: "Linux", icon: "px-linux" }); onTrayClick("linux", onClick); paint(); },
         updateUnread(n) { count = n; if (installed) paint(); },
-        dispose() { if (!installed) return; installed = false; removeTray("calendar"); },
+        dispose() { if (!installed) return; installed = false; removeTray("linux"); },
       };
     };
     import { APP_TABLE } from "./shell/app-table.ts";
@@ -70,10 +71,10 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
       const tray = find("yore-tray");
       assert.ok(tray);
       assert.equal(tray.childNodes.length, 1);
-      assert.equal(tray.childNodes[0].state.semantics.label, "Calendar");
-      assert.equal(listRunningProcesses().find((app) => app.id === "calendar").hasTray, true);
+      assert.equal(tray.childNodes[0].state.semantics.label, "Linux");
+      assert.equal(listRunningProcesses().find((app) => app.id === "linux").hasTray, true);
       producer.updateUnread(3);
-      assert.equal(tray.childNodes[0].state.semantics.label, "Calendar — 3 unread");
+      assert.equal(tray.childNodes[0].state.semantics.label, "Linux — 3 unread");
       assert.equal(trayIcons.get()[0].spec.get().attention, true);
       const icon = tray.childNodes[0];
       const tree = host.renderer.mounts.find((tree) => tree.root.id === roots.find((root) => nodes(root).includes(icon)).id);
@@ -81,10 +82,10 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
         clickCount: 1, bounds: { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 },
         modifiers: { shift: false, ctrl: false, alt: false, meta: false } }, tree);
       assert.equal(clicks, 1);
-      await runtime.maybeQuit("calendar");
-      assert.equal(has("calendar"), true); // Tray keeps the actual process alive.
-      await runtime.killApp("calendar");
-      assert.equal(has("calendar"), false); // Runtime sweep calls the same model's exact token.
+      await runtime.maybeQuit("linux");
+      assert.equal(has("linux"), true); // Tray keeps the actual process alive.
+      await runtime.killApp("linux");
+      assert.equal(has("linux"), false); // Runtime sweep calls the same model's exact token.
       host.scheduler.advance(180);
       assert.equal(tray.childNodes.length, 0);
       producer.dispose();
@@ -95,7 +96,7 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
       host.scheduler.advance(16);
       desktop.dispose(); // Pending second bootstrap frame is owned by this session.
       await runtime.dispose();
-      assert.equal(has("calendar"), false);
+      assert.equal(has("linux"), false);
       assert.deepEqual(trayIcons.get(), []);
       assert.deepEqual(listRunningProcesses(), []);
       unbind();

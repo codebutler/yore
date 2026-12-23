@@ -1,5 +1,5 @@
 // End-to-end real-Worker tests for Stage 4b desktop apps (`omnia`,
-// `mail`, `calendar`, and `settings-sync` Folder Sync v2) and their
+// `mail` and `settings-sync` Folder Sync v2) and their
 // host-service proxies (#2703).
 
 import { expect, test } from "bun:test";
@@ -13,25 +13,10 @@ import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
-import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
-import {
-  bindServiceStorageHost,
-  type ServiceStorageTransaction,
-} from "../../../../platform/service-storage-host.ts";
-import { property as busProperty } from "../../../bus.ts";
-import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
-import { iconById } from "../../../tray/internal/model.ts";
-import { remove as removeTray } from "../../../tray.ts";
-import { bindAppRuntime } from "../../../apps.ts";
-import type { AppRuntime } from "../app-runtime.ts";
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
-import type { WorkerAppMeta } from "../../../../gui/internal/app-worker-protocol.ts";
-import { spawnAppWorker, type AppWorkerOptions } from "./app-worker-client.ts";
-import {
-  registerDesktopWorkerServiceHandlers,
-  registerDesktopWorkerStateBridge,
-} from "./worker-service-handlers.ts";
+import { spawnAppWorker } from "./app-worker-client.ts";
+import { registerDesktopWorkerServiceHandlers } from "./worker-service-handlers.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
 import { required } from "../../../../std/testing/required.ts";
 import {
@@ -39,11 +24,9 @@ import {
   vfsAppDataRoot,
   vfsFolder,
 } from "../../../files/internal/vfs-folders.ts";
-import type { MailItem, MailPeer } from "../../../mail.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 
 const OMNIA_ENTRY = new URL("../../../../../apps/omnia/index.ts", import.meta.url).href;
-const CALENDAR_ENTRY = new URL("../../../../../apps/calendar/index.ts", import.meta.url).href;
 const SETTINGS_SYNC_ENTRY = new URL("../../../../../apps/settings-sync/index.ts", import.meta.url)
   .href;
 
@@ -431,51 +414,6 @@ function createTestDesktop(app: string, vfs: MemoryVfs): TestDesktop {
   };
 }
 
-function makeMemoryServiceStorage() {
-  const dbs = new Map<string, Map<string, Map<string, unknown>>>();
-  const storeMap = (db: string, store: string): Map<string, unknown> => {
-    let dbMap = dbs.get(db);
-    if (!dbMap) {
-      dbMap = new Map();
-      dbs.set(db, dbMap);
-    }
-    let map = dbMap.get(store);
-    if (!map) {
-      map = new Map();
-      dbMap.set(store, map);
-    }
-    return map;
-  };
-  return bindServiceStorageHost({
-    async transaction(database, _stores, _mode, operation) {
-      const tx: ServiceStorageTransaction = {
-        get: (store, key) => Promise.resolve(storeMap(database, store).get(key) ?? null),
-        put: (store, key, value) => {
-          storeMap(database, store).set(key, structuredClone(value));
-          return Promise.resolve();
-        },
-        delete: (store, key) => {
-          storeMap(database, store).delete(key);
-          return Promise.resolve();
-        },
-        clear: (store) => {
-          storeMap(database, store).clear();
-          return Promise.resolve();
-        },
-        entries: (store, prefix) => {
-          const out: [string, unknown][] = [];
-          for (const [k, v] of storeMap(database, store)) {
-            if (prefix === undefined || k.startsWith(prefix)) out.push([k, structuredClone(v)]);
-          }
-          out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-          return Promise.resolve(out);
-        },
-      };
-      return operation(tx);
-    },
-  });
-}
-
 test("apps/omnia preserves CancelError, loads a VFS corpus disc, and handles openUrl in a real worker", async () => {
   const unbindStorage = bindTestStorage(new Map());
   const vfs = new MemoryVfs();
@@ -560,268 +498,6 @@ test("apps/omnia preserves CancelError, loads a VFS corpus disc, and handles ope
     await handle.terminate();
     unregisterDesktop();
     desktop.dispose();
-    unbindStorage();
-  }
-}, 60_000);
-
-test("apps/calendar runs in a worker with its scripting verbs, tray, and sync watch", async () => {
-  const unbindStorage = bindTestStorage(new Map());
-  const unbindServiceStorage = makeMemoryServiceStorage();
-  const copied: string[] = [];
-  const unbindClipboard = bindClipboardHost({
-    readText: () => Promise.resolve(null),
-    readRich: () => Promise.resolve(null),
-    writeText: (text) => {
-      copied.push(text);
-      return Promise.resolve(true);
-    },
-    writeTextOrThrow: (text) => {
-      copied.push(text);
-      return Promise.resolve();
-    },
-    writeRich: () => Promise.resolve(true),
-    readImage: () => Promise.resolve(null),
-    writeImage: () => Promise.resolve(true),
-    readData: () => Promise.resolve(null),
-    writeData: () => Promise.resolve(true),
-  });
-  const unbindDialog = setDialogWorkerTransport({
-    alert: () => Promise.resolve(),
-    confirm: () => Promise.resolve(true),
-    message: () => Promise.resolve("OK"),
-    prompt: () => Promise.resolve(null),
-    openFile: () => Promise.resolve(null),
-    openFiles: () => Promise.resolve(null),
-    openFolder: () => Promise.resolve(null),
-    saveFile: () => Promise.resolve(null),
-  });
-  let pageHideCb: (() => void) | null = null;
-  const unbindLifecycle = bindLifecycleHost({
-    onUnhandledRejection: () => () => {},
-    isPageHidden: () => false,
-    onPageHide: (cb) => {
-      pageHideCb = cb;
-      return () => {
-        if (pageHideCb === cb) pageHideCb = null;
-      };
-    },
-    onVisibilityChange: () => () => {},
-  });
-
-  const sharedVfs = new MemoryVfs();
-  const calendarDesktop = createTestDesktop("calendar", sharedVfs);
-
-  const mePubkey = "1".repeat(64);
-  const alicePubkey = "2".repeat(64);
-  const startMs = Date.UTC(2026, 11, 15, 16, 0, 0);
-  const endMs = Date.UTC(2026, 11, 15, 17, 0, 0);
-  const inviteBody = JSON.stringify({
-    v: 1,
-    eventId: "evt-stage4b-1",
-    sequence: 1,
-    title: "Stage 4b Sync",
-    location: "Room 4B",
-    notes: "Review worker migration",
-    category: "work",
-    allDay: false,
-    dtStart: startMs,
-    dtEnd: endMs,
-    organizer: { pubkey: alicePubkey, name: "Alice" },
-    attendees: [{ pubkey: mePubkey, name: "Me", status: "pending" }],
-  });
-  const inboxItems: MailItem[] = [
-    {
-      id: "mail-invite-1",
-      envelope: {
-        v: 2,
-        msgId: "msg-invite-1",
-        from: alicePubkey,
-        fromName: "Alice",
-        to: mePubkey,
-        toName: "Me",
-        subject: "Invitation: Stage 4b Sync",
-        body: inviteBody,
-        sentAt: startMs - 3_600_000,
-        kind: "calendar-invite",
-      },
-    },
-  ];
-  const sentMails: Array<{ to?: string; kind?: string; subject?: string }> = [];
-  const savedDrafts: Array<{ subject?: string; body?: string }> = [];
-  const knownPeers: MailPeer[] = [{ pubkey: alicePubkey, screenName: "Alice", lastSeen: 100 }];
-
-  const syncStatusProp = busProperty("yore.folder-sync.status", {
-    enabled: true,
-    transfers: [],
-    shares: [],
-    conflicts: [],
-    devices: [],
-    pathStates: {} as Record<string, string>,
-  });
-
-  const appsCatalog: readonly WorkerAppMeta[] = [
-    { id: "mail", label: "Mail", kind: "app", dynamic: false },
-    {
-      id: "calendar",
-      label: "Calendar",
-      kind: "app",
-      mailKinds: [
-        "calendar-invite",
-        "calendar-share",
-        "calendar-update",
-        "calendar-cancel",
-        "calendar-counter",
-        "calendar-rsvp",
-      ],
-      dynamic: false,
-    },
-  ];
-
-  const unregisterDesktop = registerDesktopWorkerServiceHandlers({
-    "identity.me": () => ({ pubkey: mePubkey, screenName: "Me", profile: "" }),
-    "identity.sign": () => "c".repeat(128),
-    "mail.list": (folder) => (folder === "Inbox" ? inboxItems : []),
-    "mail.read": (id) => inboxItems.find((m) => m.id === id) ?? null,
-    "mail.proofFor": () => null,
-    "mail.markRead": (id) => {
-      const target = inboxItems.find((m) => m.id === id);
-      if (target) target.envelope = { ...target.envelope, readAt: Date.now() };
-    },
-    "mail.saveDraft": (draft) => {
-      savedDrafts.push(draft as { subject?: string; body?: string });
-      return "draft-1";
-    },
-    "mail.send": (letter) => {
-      sentMails.push(letter as { to?: string; kind?: string; subject?: string });
-      return { id: "sent-1", msgId: "msg-rsvp-1" };
-    },
-    "mail.connect": () => {},
-    "mail.addPeer": (pubkey, screenName) => ({
-      pubkey: typeof pubkey === "string" ? pubkey : "",
-      screenName: typeof screenName === "string" ? screenName : "",
-      lastSeen: 0,
-    }),
-    "sync.shares": () => [],
-    "contacts.load": () => [],
-    "neighbors.mountVolume": () => ({ ok: true }),
-    "neighbors.unmountVolume": () => {},
-  });
-  const unregisterBridge = registerDesktopWorkerStateBridge({
-    readInitState: () => ({
-      yorenetRelayCount: 0,
-      remoteDesktop: { availability: "offline", remoteControlActive: false, sessions: [] },
-      identity: { pubkey: mePubkey, screenName: "Me", profile: "" },
-      mailPeers: knownPeers,
-    }),
-    attachWorker() {
-      return {
-        refreshBeforeShow() {},
-        refreshYorenetRelayCount() {},
-        setWebRequestLogSubscribed() {},
-        dispose() {},
-      };
-    },
-  });
-
-  const makeWorkerOpts = (app: string, entry: string, desktop: TestDesktop): AppWorkerOptions => ({
-    app,
-    entry,
-    context: desktop.context,
-    current: () => true,
-    appsCatalog,
-    apps: {
-      quitApp: () => fixturePromise(),
-      killApp: () => {},
-      openApp: () => fixturePromise(),
-      toggleAppVisibility: () => fixturePromise(),
-      isAppWindowVisible: () => true,
-    },
-    onDeath: (error) => {
-      throw error;
-    },
-  });
-
-  const calendarHandle = spawnAppWorker(
-    makeWorkerOpts("calendar", CALENDAR_ENTRY, calendarDesktop),
-  );
-
-  // Bind app runtime so main's `ensureMailPreviewOwner("calendar")` calls into
-  // Calendar's worker proxy instance.
-  let calendarInstance: ReturnType<NonNullable<typeof calendarHandle.module.create>> | null = null;
-  const unbindAppRuntime = bindAppRuntime({
-    loadAppModule: async (id: string) => {
-      if (id === "calendar") {
-        await calendarHandle.ready;
-        if (!calendarInstance) {
-          calendarInstance = required(
-            calendarHandle.module.create?.(calendarDesktop.context),
-            "calendar instance",
-          );
-        }
-        return calendarInstance;
-      }
-      throw new Error(`Unexpected loadAppModule(${id})`);
-    },
-    registerTrayIcon: () => () => {},
-    unregisterTrayIcon: () => {},
-  } as unknown as AppRuntime);
-
-  try {
-    await calendarHandle.ready;
-    calendarInstance = required(
-      calendarHandle.module.create?.(calendarDesktop.context),
-      "calendar instance",
-    ) as unknown as typeof calendarInstance & {
-      addEvent(args: Record<string, unknown>): Promise<string>;
-      eventsBetween(args: {
-        from: string;
-        to: string;
-      }): Promise<Array<{ id: string; title: string }>>;
-    };
-    const calApp = calendarInstance as unknown as {
-      show(): Promise<void>;
-      onQuit(): Promise<void>;
-      addEvent(args: Record<string, unknown>): Promise<string>;
-      eventsBetween(args: {
-        from: string;
-        to: string;
-      }): Promise<Array<{ id: string; title: string }>>;
-    };
-    // 1. Show Calendar worker and exercise scripting verbs + tray + sync watch.
-    await calApp.show();
-    await until(() => calendarDesktop.windows.length === 1, 10_000, "calendar window mounted");
-    const createdId = await calApp.addEvent({
-      title: "Launch Review",
-      start: "2026-12-16T10:00",
-      end: "2026-12-16T11:00",
-      category: "work",
-    });
-    expect(createdId).toBeTruthy();
-    const listed = await calApp.eventsBetween({
-      from: "2026-12-16T00:00",
-      to: "2026-12-17T00:00",
-    });
-    expect(listed.some((ev) => ev.id === createdId && ev.title === "Launch Review")).toBe(true);
-    await until(() => iconById("calendar") !== null, 10_000, "calendar tray icon");
-    // Exercise bridged sync status bus property update into Calendar worker.
-    syncStatusProp.set({
-      ...syncStatusProp.get(),
-      pathStates: { [`${vfsAppDataFolder("calendar")}/events.json`]: "synced" },
-    });
-
-    await calApp.onQuit();
-    await until(() => iconById("calendar") === null, 10_000, "calendar tray icon cleaned up");
-  } finally {
-    removeTray("calendar");
-    unbindAppRuntime();
-    await calendarHandle.terminate();
-    unregisterBridge();
-    unregisterDesktop();
-    calendarDesktop.dispose();
-    unbindLifecycle();
-    unbindDialog();
-    unbindClipboard();
-    unbindServiceStorage();
     unbindStorage();
   }
 }, 60_000);

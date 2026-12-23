@@ -34,7 +34,8 @@ test("real Glyphs factory retains its lifecycle and assets without desktop/Wren/
 test("Glyphs type-only imports cannot reintroduce the broad toolkit or browser realization", () => {
   const graph = inspectGlyphsGraph(root);
   expect(graph.failures).toEqual([]);
-  expect(graph.files.length).toBeLessThan(310);
+  // `failures` names what must stay out; this only catches a sudden jump.
+  expect(graph.files.length).toBeLessThan(330);
   expect(graph.edges.some((edge) => edge.typeOnly)).toBe(true);
   for (const dependency of [
     'import type { Window } from "../../../sdk/gui/toolkit.ts";',

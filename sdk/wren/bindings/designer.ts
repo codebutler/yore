@@ -140,13 +140,16 @@ export interface DesignFlowRows {
  *  it) that lays the rows out across — each row one template wide, the
  *  list's height tall — instead of down; `picks` the boolean row saying
  *  the user may pick a row (absent from a control's rows: its widget's own
- *  answer). A subclass inherits each field it does not give itself. */
+ *  answer); `fills` the boolean row saying the rows share the list's
+ *  length, each row filling an equal part of it. A subclass inherits each
+ *  field it does not give itself. */
 export interface DesignTemplate {
   readonly items: string;
   readonly selected: string;
   readonly default?: string;
   readonly across?: { readonly key: string; readonly value: string };
   readonly picks?: string;
+  readonly fills?: string;
 }
 
 /** `@wren-rows`: the control's rows are values a list's items give, each

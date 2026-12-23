@@ -446,11 +446,15 @@ export function spawnAppWorker(
   };
   const syncViewportFrom = (env: UiEnvironment | null): void => {
     if (!env) return;
-    post({
-      kind: "viewport",
-      viewport: env.services.geometry.read(),
-      workArea: resolvedWorkArea(),
-    });
+    const postViewport = (): void => {
+      post({
+        kind: "viewport",
+        viewport: env.services.geometry.read(),
+        workArea: resolvedWorkArea(),
+        selfPacedCanvases: env.services.selfPacedCanvases?.() ?? false,
+      });
+    };
+    postViewport();
     const currentPrefs = env.services.preferences.read();
     post({
       kind: "preferences",
@@ -461,13 +465,7 @@ export function spawnAppWorker(
     viewportUnsub?.();
     preferencesUnsub?.();
     trackedViewportEnv = env;
-    viewportUnsub = env.services.geometry.subscribe(() => {
-      post({
-        kind: "viewport",
-        viewport: env.services.geometry.read(),
-        workArea: resolvedWorkArea(),
-      });
-    });
+    viewportUnsub = env.services.geometry.subscribe(postViewport);
     preferencesUnsub = env.services.preferences.subscribe(() => {
       const nextPrefs = env.services.preferences.read();
       post({

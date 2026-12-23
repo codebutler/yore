@@ -64,22 +64,31 @@ log "building libtermstub"
 log "configuring vim for wasm32-wasi"
 # osdef.sh invokes $CC -E without CFLAGS, so wrap clang to always pass the
 # WASI flags + our include path (otherwise it invents wrong poll/fchown
-# prototypes from a failed preprocess).
+# prototypes from a failed preprocess). Every path is in the wrapper too, and
+# CC is its bare name: vim bakes $CC, $CFLAGS and $LDFLAGS into the text
+# `:version` prints, which must not name the machine that built it.
 EMUL="-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID -D_WASI_EMULATED_MMAN"
-cat > "$WORK/wasi-cc" <<EOF
+mkdir "$WORK/bin"
+cat > "$WORK/bin/wasi-cc" <<EOF
 #!/usr/bin/env bash
 exec "$WASI/bin/clang" --target=wasm32-wasi --sysroot="$SYSROOT" $EMUL \\
   -mllvm -wasm-enable-sjlj -isystem "$COMPAT/include" -include "$COMPAT/wasi_extra.h" \\
-  -Wno-implicit-function-declaration -Wno-int-conversion "\$@"
+  -Wno-implicit-function-declaration -Wno-int-conversion \\
+  -Wno-unused-command-line-argument -L"$WORK" "\$@"
 EOF
-chmod +x "$WORK/wasi-cc"
-export CC="$WORK/wasi-cc"
+chmod +x "$WORK/bin/wasi-cc"
+export PATH="$WORK/bin:$PATH"
+export CC=wasi-cc
 export AR="$WASI/bin/llvm-ar"
 export RANLIB="$WASI/bin/llvm-ranlib"
 export STRIP="$WASI/bin/llvm-strip"
 export CFLAGS="-O2"
-export LDFLAGS="--target=wasm32-wasi --sysroot=$SYSROOT -L$WORK -ltermstub -lsetjmp -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid -lwasi-emulated-mman"
+export LDFLAGS="-ltermstub -lsetjmp -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid -lwasi-emulated-mman"
 
+# configure declares each function it looks for as `char name()`, which clashes
+# with the prototype wasi_extra.h brings in: without this, gettimeofday reads as
+# missing and vim loses +reltime, +timers and +startuptime.
+export ac_cv_func_gettimeofday=yes
 export vim_cv_getcwd_broken=no
 export vim_cv_memmove_handles_overlap=yes
 export vim_cv_stat_ignores_slash=no

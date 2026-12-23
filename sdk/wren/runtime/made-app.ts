@@ -23,6 +23,9 @@
 //                 new copy of its startup form — then Program.onLaunch.
 //   callVerb()    a verb another program told it (Apps.tell): starts it if
 //                 needed, then the program's Verbs.<verb>(args), in its queue.
+//   runFileAction()  a file action it declares (`fileActions`), chosen in a
+//                 file's right-click menu: starts it if needed, then the
+//                 program's Program.onFileAction.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -84,6 +87,9 @@ export interface MadeAppInstance {
   /** `Apps.tell(app, verb, args)`: starts the app if it is not running,
    *  then runs its `Verbs.<verb>(args)` and answers what it returned. */
   callVerb(verb: string, args: unknown): Promise<unknown>;
+  /** A file action it declares (`fileActions`) chosen on a file: starts the
+   *  app if needed, then the program's Program.onFileAction. */
+  runFileAction(action: string, ctx: { entry?: unknown }): Promise<void>;
   onQuit(): Promise<void>;
 }
 
@@ -229,6 +235,13 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     (await ensureStarted())?.deliver({ kind: "url", url: raw, scheme: scheme.toLowerCase(), rest });
   }
 
+  async function runFileAction(action: string, ctx: { entry?: unknown }): Promise<void> {
+    const entry = (ctx.entry ?? {}) as { path?: unknown };
+    if (typeof entry.path !== "string" || !entry.path) return;
+    const path = entry.path;
+    (await ensureStarted())?.deliver({ kind: "action", action, path });
+  }
+
   async function callVerb(verb: string, args: unknown): Promise<unknown> {
     const run = await ensureStarted();
     if (!run) throw new Error("The app could not start.");
@@ -238,6 +251,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
   return {
     show,
     callVerb,
+    runFileAction,
     hide() {
       for (const win of handle?.windows() ?? []) deps.hideWindow(win);
     },

@@ -1451,6 +1451,18 @@ class Repeater is Widget {
   // Tab stop, the arrow keys move the pick and Enter activates it.
   rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Whether the rows share the list's height equally (its width when they run
+  // across) instead of each taking its own size. Every row is built and laid
+  // out in flow, so keep it for short lists: a month's six weeks fill the
+  // month however tall the window is.
+  rowsFill as Bool
+
+  // Whether the rows share the list's height equally (its width when they run
+  // across) instead of each taking its own size. Every row is built and laid
+  // out in flow, so keep it for short lists: a month's six weeks fill the
+  // month however tall the window is.
+  rowsFill=(value as Bool)
+
   // Picks the row at that index (null: none). The pick stays on the row when
   // the rows reorder, and clears when the row leaves. With keyed rows
   // (`rowKeys`) the pick is the key at that index and follows it; with only a
@@ -1583,6 +1595,21 @@ class Repeater is Widget {
   // Whether the user may pick a row: a click picks it, the list becomes one
   // Tab stop, the arrow keys move the pick and Enter activates it.
   rowsSelectable(value as Bool) as Repeater
+
+  // Whether the rows share the list's height equally (its width when they run
+  // across) instead of each taking its own size. Every row is built and laid
+  // out in flow, so keep it for short lists: a month's six weeks fill the
+  // month however tall the window is.
+  rowsFill() as Repeater
+
+  // Whether the rows share the list's height equally (its width when they run
+  // across) instead of each taking its own size. Every row is built and laid
+  // out in flow, so keep it for short lists: a month's six weeks fill the
+  // month however tall the window is.
+  rowsFill(value as Bool) as Repeater
+
+  // Whether the rows share the list's length.
+  isRowsFill() as Bool
 
   // Whether the user may pick a row.
   isRowsSelectable() as Bool

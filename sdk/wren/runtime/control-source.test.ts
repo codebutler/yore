@@ -183,6 +183,38 @@ describe("the emitted source", () => {
     expect(rowSource("Repeater", true)).toContain(wash);
   });
 
+  test("a Repeater whose rows fill shares its length: its row box is Fill, not the template's size", () => {
+    const rowRoot = (fill: boolean): string => {
+      let doc = blankForm();
+      doc = addControl(doc, "Repeater", {
+        rect: { x: 0, y: 0, width: 200, height: 300 },
+        id: "c_weeks",
+      }).doc;
+      doc = addControl(doc, "Text", {
+        rect: { x: 0, y: 0, width: 200, height: 40 },
+        id: "c_week",
+        parent: "c_weeks",
+      }).doc;
+      if (fill) doc = setProp(doc, "c_weeks", "rowsFill", true);
+      const source = buildClassSource({
+        name: "Window1",
+        kind: "form",
+        controls: doc.controls,
+        frame: { width: 400, height: 300 },
+        backColor: null,
+      });
+      return (
+        source
+          .split("\n")
+          .find((l) => l.includes("var root = ") && l.includes(".minW(0).minH(0).clip()")) ?? ""
+      );
+    };
+    expect(rowRoot(false)).toContain(".flexNone()");
+    expect(rowRoot(false)).toContain(".height(40)");
+    expect(rowRoot(true)).toContain('.widthSizing("fill").heightSizing("fill")');
+    expect(rowRoot(true)).not.toContain(".flexNone()");
+  });
+
   test("goes in Tab order; the z-index carries the document's order", () => {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_a" }).doc;

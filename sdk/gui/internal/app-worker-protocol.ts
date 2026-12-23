@@ -846,12 +846,15 @@ export type MainMessage =
       readonly method: string;
       readonly args: readonly unknown[];
     }
-  /** Desktop viewport dimensions changed. */
+  /** Desktop viewport dimensions changed, or the app's first window mounted
+   *  (sent before its mount is answered: until then no environment is known). */
   | {
       readonly seq: number;
       readonly kind: "viewport";
       readonly viewport: WorkerViewport;
       readonly workArea: WorkerWorkArea | null;
+      /** Main's `UiEnvironmentServices.selfPacedCanvases`. */
+      readonly selfPacedCanvases: boolean;
     }
   /** Desktop appearance preferences (color scheme / reduced motion) changed. */
   | {

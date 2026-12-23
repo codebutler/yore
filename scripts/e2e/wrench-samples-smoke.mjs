@@ -946,30 +946,32 @@ await check("analog-clock", async () => {
 
 // A Canvas paints in the program's worker (G4): the frame trace
 // (yore.wrench.frameDebug) counts the Paints the page asked for and the
-// frames the worker drew; the program's Output stays clean.
-await check("animated canvases", async () => {
-  evaluate(() => {
-    localStorage.setItem("yore.wrench.frameDebug", "1");
-    window.__smokeFrames = { paints: 0, done: 0 };
-    const log = console.log.bind(console);
-    /** @param {unknown[]} a */
-    console.log = (...a) => {
-      const line = a.join(" ");
-      if (/\[wrench-frame\].* paint frame=/.test(line)) window.__smokeFrames.paints++;
-      if (/\[wrench-frame\].* done frame=/.test(line)) window.__smokeFrames.done++;
-      log(...a);
-    };
+// frames the worker drew; the program's Output stays clean. Each check that
+// counts turns it on itself: a failed check's cleanup turns it off.
+function countFrames() {
+  localStorage.setItem("yore.wrench.frameDebug", "1");
+  if (window.__smokeFrames) {
+    window.__smokeFrames.paints = 0;
+    window.__smokeFrames.done = 0;
     return true;
-  });
+  }
+  window.__smokeFrames = { paints: 0, done: 0 };
+  const log = console.log.bind(console);
+  /** @param {unknown[]} a */
+  console.log = (...a) => {
+    const line = a.join(" ");
+    if (/\[wrench-frame\].* paint frame=/.test(line)) window.__smokeFrames.paints++;
+    if (/\[wrench-frame\].* done frame=/.test(line)) window.__smokeFrames.done++;
+    log(...a);
+  };
+  return true;
+}
+await check("animated canvases", async () => {
   for (const [file, what] of [
     ["bouncing-shapes.wrench", "Update then Paint every frame in the worker"],
     ["oscilloscope.wrench", "a path, a sweep gradient, a blur, dashes and a quad every frame"],
   ]) {
-    evaluate(() => {
-      window.__smokeFrames.paints = 0;
-      window.__smokeFrames.done = 0;
-      return true;
-    });
+    evaluate(countFrames);
     await start(file);
     const painted = await until("30 animated frames", () =>
       window.__smokeFrames.done >= 30 ? { ...window.__smokeFrames } : null,
@@ -982,11 +984,7 @@ await check("animated canvases", async () => {
 });
 // Sketchbook: a real mouse drag is a stroke; each move repaints the pad.
 await check("sketchbook", async () => {
-  evaluate(() => {
-    window.__smokeFrames.paints = 0;
-    window.__smokeFrames.done = 0;
-    return true;
-  });
+  evaluate(countFrames);
   await start("sketchbook.wrench");
   await until("the pad's first Paint", () => window.__smokeFrames.paints > 0);
   const pad = z.object({ x: z.number(), y: z.number() }).parse(

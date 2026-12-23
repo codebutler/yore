@@ -58,6 +58,9 @@ if ! command -v emcc >/dev/null; then
 fi
 EMSDK_ROOT="$(dirname "$(dirname "$(command -v emcc)")")"
 SYSROOT="$(em-config CACHE)/sysroot"
+# __FILE__ is in every assertion message: name the source tree, not this machine.
+export EM_COMPILER_WRAPPER="$VENDOR_DIR/../prefix-map-clang.sh"
+export PREFIX_MAPS="$(em-config CACHE)=/emscripten/cache $WORK=/build"
 
 # --- 1. boost (wasm build via b2) ---
 BOOST_PREFIX="$WORK/boost-wasm"
@@ -94,6 +97,11 @@ if [ ! -f "$SYSROOT/lib/wasm32-emscripten/libSDL2-mt.a" ]; then
     echo "== building emscripten sdl2-mt port =="
     SDL_SRC="$WORK/sdl2-$SDL2_TAG-src"
     [ -d "$SDL_SRC" ] || git clone --depth 1 --branch "$SDL2_TAG" https://github.com/libsdl-org/SDL.git "$SDL_SRC"
+    # Under PROXY_TO_PTHREAD the audio device opens on a worker, which has no
+    # AudioContext to read the sample rate from: ask the page's thread.
+    if grep -q "this->spec.freq = EM_ASM_INT" "$SDL_SRC/src/audio/emscripten/SDL_emscriptenaudio.c"; then
+        git -C "$SDL_SRC" apply "$VENDOR_DIR/../doom/sdl2-audio-pthread.patch"
+    fi
     # Emscripten's SDL port TAG changed after 3.1.74. Its local-port override
     # builds our pinned SDL source without editing the installed toolchain or
     # relying on the port's own archive download.

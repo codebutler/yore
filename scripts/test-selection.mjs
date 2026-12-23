@@ -333,6 +333,10 @@ const PATH_EXTENSION_RE =
 // rather than arbitrary prose/error strings.
 const PATH_CALL_RE =
   /\b(?:new\s+URL|readFileSync|readFile|existsSync|readdirSync|statSync|copyFileSync|Bun\.file|Bun\.spawn|spawnSync|execFileSync|spawn|join|resolve)\s*\(([^()]{1,320})\)/g;
+// Imports inside a program a test runs with `bun --eval "…"`. The transpiler
+// sees that program as one string, so its imports are read from the text.
+const EVAL_FLAG_RE = /["'](?:--eval|-e)["']/;
+const EVAL_IMPORT_RE = /\b(?:from|import)\s*\(?\s*(["'])(\.{1,2}\/[^"'\r\n]{1,240})\1/g;
 const WORKER_URL_RE = /\bnew\s+URL\s*\(\s*(["'])([^"'\r\n]{1,240})\1\s*,\s*import\.meta\.url\s*\)/g;
 
 /** Strip JS/TS comments while preserving quoted strings so prose in comments
@@ -430,6 +434,16 @@ function extractLiteralReferences(fromFile, code, repoFiles, repoDirs) {
       // combining consecutive string-literal segments too.
       if (parts.length >= 2) {
         collectResolvedLiteral(fromFile, parts.join("/"), repoFiles, repoDirs, true, files, dirs);
+      }
+    }
+    // An eval'd program resolves its imports from the directory it runs in
+    // (the repo root for most, the test's own for some): follow either.
+    if (EVAL_FLAG_RE.test(stripped)) {
+      for (const match of stripped.matchAll(EVAL_IMPORT_RE)) {
+        const target =
+          resolveModuleSpecifier("package.json", match[2], repoFiles) ??
+          resolveModuleSpecifier(fromFile, match[2], repoFiles);
+        if (target && target !== fromFile) files.add(target);
       }
     }
     // Also capture standalone path constants referencing test-fixtures/, vendor/,

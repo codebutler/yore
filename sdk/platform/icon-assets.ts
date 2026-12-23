@@ -57,6 +57,7 @@ export const ICON_ASSETS = {
   "calendar-2": "img/icons/pixelarticons/calendar-2.svg",
   calendar: "img/icons/pixelarticons/calendar.svg",
   "calendar-weeks": "img/icons/pixelarticons/calendar-weeks.svg",
+  "calendar-text": "img/icons/pixelarticons/calendar-text.svg",
   "more-h": "img/icons/pixelarticons/more-horizontal.svg",
   "more-horizontal": "img/icons/pixelarticons/more-horizontal.svg",
   crown: "img/icons/pixelarticons/crown.svg",

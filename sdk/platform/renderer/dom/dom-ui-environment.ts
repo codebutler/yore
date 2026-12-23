@@ -2,6 +2,7 @@ import { UiEnvironment } from "../../ui-environment.ts";
 import { keyContextFromPath } from "../../browser-key-input.ts";
 import type { BrowserKeyboardComposition } from "../browser-keyboard-composition.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
+import { hostsEnabled } from "./compositor.ts";
 import { DomWidgetRenderer } from "./dom-renderer.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { CORE_FONT_ASSETS } from "../../font-assets.ts";
@@ -69,7 +70,7 @@ export function createDomUiEnvironment(
       });
     });
     return new UiEnvironment(
-      browser.services,
+      { ...browser.services, selfPacedCanvases: () => !hostsEnabled() },
       (root, environment, options) => root._mountAsRoot(renderer, target, environment, options),
       () => {
         unbindBudgetFrames();

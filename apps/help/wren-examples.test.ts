@@ -82,6 +82,7 @@ import { Apps } from "../../sdk/wren/generated/system/scripting/apps/Apps.ts";
 import { AppWindow } from "../../sdk/wren/generated/system/scripting/apps/AppWindow.ts";
 import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
 import { createTestContacts } from "../../sdk/wren/runtime/test-contacts.ts";
+import { createTestCalendar } from "../../sdk/wren/runtime/test-calendar.ts";
 import { EMPTY_CONTACT_CARD } from "../../sdk/system/identity/internal/contact-card.ts";
 import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
 import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
@@ -953,6 +954,11 @@ function fakeDesktop() {
         packages,
         // An empty address book (the real one is a file in the Library).
         createTestContacts().binding,
+        // A calendar in memory (the real one is files in the Library).
+        createTestCalendar(() => Date.UTC(2003, 5, 9, 16), {
+          pubkey: card.pubkey,
+          name: card.screenName,
+        }).binding,
         // One synced folder (the real list reads IndexedDB).
         createTestShelf().bindings[1],
         // A YoreNet with this desktop alone on it.

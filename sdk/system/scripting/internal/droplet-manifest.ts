@@ -9,6 +9,7 @@
 // `bun test`. The runtime side (registration, VM, console window) lives
 // in sdk/wren/droplets.js.
 
+import type { FileActionSpec, OpenerMatcher } from "../../files/internal/file-handlers.ts";
 import { pascalCaseLabel } from "../dictionary.ts";
 
 export const DROPLET_ID_PREFIX = "droplet:";
@@ -115,6 +116,14 @@ export interface MadeAppDecl {
   readonly scheme?: string;
   readonly opens?: readonly string[];
   readonly openExts?: readonly string[];
+  /** Rows it adds to matching files' right-click menus (FileActionSpec's
+   *  shape; the icon may be a bare name). */
+  readonly fileActions?: readonly {
+    id: string;
+    label: string;
+    icon?: string;
+    match: OpenerMatcher | OpenerMatcher[];
+  }[];
   readonly creates?: readonly { label: string; type: string; defaultName: string }[];
   readonly packages?: readonly string[];
   readonly launch?: "raise" | "new-window";
@@ -153,6 +162,47 @@ function paramRecord(v: unknown): Record<string, string | { type: string; option
   return out;
 }
 
+/** A matcher as the registry reads it (file-handlers.ts's grammar). */
+function openerMatcher(v: unknown): OpenerMatcher | null {
+  if (typeof v === "string") return v;
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const list = (x: unknown) =>
+    typeof x === "string" ? x : Array.isArray(x) ? stringList(x) : undefined;
+  const type = typeof r.type === "string" ? r.type : undefined;
+  const ext = list(r.ext);
+  const under = list(r.under);
+  if (type === undefined && ext === undefined && under === undefined) return null;
+  return {
+    ...(type !== undefined ? { type } : {}),
+    ...(ext !== undefined ? { ext } : {}),
+    ...(under !== undefined ? { under } : {}),
+  };
+}
+
+/** A made app's file actions as registry FileActionSpecs: a bare icon name
+ *  becomes its `px-` class, and an action with no matcher is left out (it
+ *  would be offered on every file). */
+function fileActionList(v: unknown): FileActionSpec[] {
+  return (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+    const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    if (typeof r.id !== "string" || !r.id || typeof r.label !== "string" || !r.label) return [];
+    const raw = Array.isArray(r.match) ? r.match : [r.match];
+    const match = raw.flatMap((m: unknown) => {
+      const one = openerMatcher(m);
+      return one === null ? [] : [one];
+    });
+    if (!match.length) return [];
+    const icon =
+      typeof r.icon === "string" && r.icon
+        ? r.icon.startsWith("px-")
+          ? r.icon
+          : `px-${r.icon}`
+        : undefined;
+    return [{ id: r.id, label: r.label, ...(icon ? { icon } : {}), match }];
+  });
+}
+
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
 
@@ -189,6 +239,7 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
     ]),
   ];
   const openExts = stringList(d.openExts);
+  const fileActions = fileActionList(d.fileActions);
   const packages = stringList(d.packages);
   const named = (v: unknown) =>
     (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
@@ -223,6 +274,7 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
     ...(scheme ? { scheme } : {}),
     ...(opens.length ? { opens } : {}),
     ...(openExts.length ? { openExts } : {}),
+    ...(fileActions.length ? { fileActions } : {}),
     ...(creates.length ? { creates } : {}),
     ...(packages.length ? { packages } : {}),
     ...(Object.keys(verbs).length ? { verbs } : {}),

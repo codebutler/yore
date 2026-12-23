@@ -279,7 +279,8 @@ the subset of the suite transitively affected by the changed files:
 
 - **Reverse dependency graph**: scans JS/TS static and dynamic imports (via
   `Bun.Transpiler.scanImports`), `new URL(..., import.meta.url)` worker/asset
-  edges, explicit file-I/O/spawn literal references in tests and scripts, and
+  edges, explicit file-I/O/spawn literal references in tests and scripts, the
+  imports inside a program a test runs with `bun --eval`, and
   `scripts/test-preload.js` host-to-seam bindings.
 - **Repo-walking contract rules & non-JS fallbacks**: maps directory-scanning
   tests (`apps/toolbar-rule.test.ts`, `apps/wap-apps.test.ts`,

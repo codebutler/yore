@@ -69,8 +69,8 @@ source verification. The offline builder does not reset or rewrite that patched
 checkout. For a patch revision change, use a new explicit cache with `--fetch`
 and `--build`, or an isolated source checkout prepared from the pinned commit
 with the new patch, then run the verifier. Keep unrelated user caches intact.
-The line-height update was validated in `/private/tmp/yore-rich-line-metrics-cache`;
-its verified FFI output is `/private/tmp/yore-native-rich-direction` for the
+The line-height update was validated in a scratch cache (`yore-rich-line-metrics-cache`);
+its verified FFI output is `yore-native-rich-direction` for the
 subsequent base-direction bridge. These paths are local validation artifacts,
 not runtime downloads or shipped binaries.
 

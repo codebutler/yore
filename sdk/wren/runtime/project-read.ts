@@ -5,6 +5,8 @@ import type { AppParam, ParamType } from "./params.ts";
 import { PARAM_TYPES } from "./params.ts";
 import type {
   AppCreate,
+  AppFileAction,
+  AppFileMatch,
   AppEntry,
   AppEvent,
   AppKind,
@@ -66,6 +68,7 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   scheme: "",
   opens: [],
   openExts: [],
+  fileActions: [],
   creates: [],
   packages: [],
   launch: "raise",
@@ -94,6 +97,24 @@ export function appSpecProblem(spec: AppSpec): string | null {
   for (const t of spec.opens) if (!TYPE_RE.test(t)) return `"${t}" is not a file type.`;
   for (const e of spec.openExts)
     if (!TYPE_RE.test(e) || e.startsWith(".")) return `"${e}" is not a file extension.`;
+  const actionIds = new Set<string>();
+  for (const a of spec.fileActions) {
+    if (!APP_ID_RE.test(a.id))
+      return `"${a.id}" is not a file action id (lowercase letters, digits and -).`;
+    if (actionIds.has(a.id)) return `Two file actions are named "${a.id}".`;
+    actionIds.add(a.id);
+    if (!a.label.trim()) return `The file action "${a.id}" needs a label.`;
+    if (!a.match.length) return `The file action "${a.id}" needs the files it is offered on.`;
+    for (const m of a.match) {
+      if (m.type === undefined && m.ext === undefined && m.under === undefined)
+        return `The file action "${a.id}" matches every file: give a type, ext or under.`;
+      if (m.type !== undefined && !TYPE_RE.test(m.type)) return `"${m.type}" is not a file type.`;
+      for (const e of m.ext ?? [])
+        if (!TYPE_RE.test(e) || e.startsWith(".")) return `"${e}" is not a file extension.`;
+      for (const u of m.under ?? [])
+        if (!u.startsWith("/")) return `"${u}" is not a folder (an absolute path).`;
+    }
+  }
   for (const c of spec.creates) {
     if (!c.label.trim()) return "A New ▸ row needs a label.";
     if (!TYPE_RE.test(c.type)) return `"${c.type}" is not a file type.`;
@@ -157,6 +178,38 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       label: str(c.label, `${where}.label`),
       type: str(c.type, `${where}.type`),
       defaultName: str(c.defaultName, `${where}.defaultName`),
+    };
+  });
+  const oneOrMore = (v: unknown, where: string): string[] | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v === "string") return [v];
+    if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+      throw new FormParseError(`${where} must be a string or a list of strings.`);
+    return v as string[];
+  };
+  const matcher = (m: unknown, where: string): AppFileMatch => {
+    if (!isRecord(m)) throw new FormParseError(`${where} must be a mapping.`);
+    const ext = oneOrMore(m.ext, `${where}.ext`);
+    const under = oneOrMore(m.under, `${where}.under`);
+    return {
+      ...(m.type !== undefined ? { type: str(m.type, `${where}.type`) } : {}),
+      ...(ext ? { ext } : {}),
+      ...(under ? { under } : {}),
+    };
+  };
+  const rawActions = raw.fileActions ?? [];
+  if (!Array.isArray(rawActions)) throw new FormParseError(`${at}.fileActions must be a list.`);
+  const fileActions = rawActions.map((a: unknown, i): AppFileAction => {
+    const where = `${at}.fileActions[${String(i)}]`;
+    if (!isRecord(a)) throw new FormParseError(`${where} must be a mapping.`);
+    const match = Array.isArray(a.match)
+      ? a.match.map((m: unknown, j) => matcher(m, `${where}.match[${String(j)}]`))
+      : [matcher(a.match, `${where}.match`)];
+    return {
+      id: str(a.id, `${where}.id`),
+      label: str(a.label, `${where}.label`),
+      icon: a.icon === undefined ? "" : str(a.icon, `${where}.icon`),
+      match,
     };
   });
   const paramList = (v: unknown, where: string): AppParam[] => {
@@ -258,6 +311,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     scheme: raw.scheme === undefined ? "" : str(raw.scheme, `${at}.scheme`),
     opens: strings("opens"),
     openExts: strings("openExts"),
+    fileActions,
     creates,
     packages: strings("packages"),
     launch,

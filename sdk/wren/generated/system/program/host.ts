@@ -93,6 +93,15 @@ export const bindings: readonly ServiceBinding[] = [
           { signal: c.signal },
         );
       },
+      onFileAction: (a, c) => {
+        M.onFileAction(
+          c.program,
+          (p0) => {
+            a.handler({ e: p0 });
+          },
+          { signal: c.signal },
+        );
+      },
       onVerb: (a, c) => {
         M.onVerb(
           c.program,

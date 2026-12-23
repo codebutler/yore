@@ -2928,7 +2928,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         continue;
       }
       // `across=` names an enum setter one of whose values lays the rows out
-      // across; `picks=` a boolean setter saying a row may be picked.
+      // across; `picks=` a boolean setter saying a row may be picked;
+      // `fills=` a boolean setter saying the rows share the list's length.
       const setterOf = (name: string) =>
         chain
           .flatMap((k) => k.methods)
@@ -2941,11 +2942,14 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
             `${c.file}: ${c.name}: @wren-template across=${across.key}:${across.value} names no fluent setter of one enum that takes "${across.value}".`,
           );
       }
-      const picks = c.template.picks;
-      if (picks !== undefined && setterOf(picks)?.params[0]?.type.k !== "bool")
-        problems.push(
-          `${c.file}: ${c.name}: @wren-template picks=${picks} names no fluent setter of one Bool.`,
-        );
+      for (const [key, member] of [
+        ["picks", c.template.picks],
+        ["fills", c.template.fills],
+      ] as const)
+        if (member !== undefined && setterOf(member)?.params[0]?.type.k !== "bool")
+          problems.push(
+            `${c.file}: ${c.name}: @wren-template ${key}=${member} names no fluent setter of one Bool.`,
+          );
       const render = c.template.default;
       if (render === undefined) continue;
       const maker = chain

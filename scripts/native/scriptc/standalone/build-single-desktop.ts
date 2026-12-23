@@ -11,9 +11,8 @@
 // It is packaged the way the iOS desktop is (build-ios-desktop.ts): the
 // painter programs, audio tasks and module workers its code starts are read
 // from its import graph and compiled in, the app entries its manifests name
-// are compiled into the app worker's bundle, and the tracked files under the
-// content roots the packaged desktop reads at run time are staged whole, less
-// TypeScript. Its launch is the packaged macOS desktop's: a session
+// are compiled into the app worker's bundle, and the files the desktop
+// reads by path are staged (scripts/native/desktop-content.ts). Its launch is the packaged macOS desktop's: a session
 // supervisor over sessions in fresh processes (bun-single-desktop.ts).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -34,7 +33,7 @@ import {
   sharedUiAssets,
   stageBundleAssets,
 } from "./build-app.ts";
-import { contentFiles } from "./build-ios-desktop.ts";
+import { desktopContentFiles } from "../../desktop-content.ts";
 import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
@@ -100,7 +99,7 @@ export async function buildSingleDesktop(args: readonly string[]) {
     .filter(Boolean);
   stageBundleAssets(repository, resources, [
     ...sharedUiAssets(),
-    ...contentFiles(tracked),
+    ...desktopContentFiles(tracked),
     ...packaged.files,
     ...packaged.folders.flatMap((folder) => folder.files),
   ]);

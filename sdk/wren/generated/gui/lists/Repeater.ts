@@ -77,6 +77,11 @@ export const Repeater = defineClass("Repeater", {
         reads: t.bool,
       },
     ),
+    rowsFill: prop(
+      t.bool,
+      "Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.",
+      { wren: { get: "return this.isRowsFill()", set: "this.rowsFill(value)" }, reads: t.bool },
+    ),
     selectedIndex: prop(
       t.optional(t.num),
       "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves. With keyed rows (`rowKeys`) the pick is the key at that index and follows it; with only a count (`rowCount`) the pick is a place: it clears only past a new count, and a program whose items move sets it again. A place the list does not have (past its rows, or any place before it has rows) is refused with an error; a pick made before its row arrives is `selectedKey`'s.",
@@ -222,6 +227,13 @@ export const Repeater = defineClass("Repeater", {
       "Whether the user may pick a row: a click picks it, the list becomes one Tab stop, the arrow keys move the pick and Enter activates it.",
       { fluent: true, nowait: true },
     ),
+    rowsFill: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Whether the rows share the list's height equally (its width when they run across) instead of each taking its own size. Every row is built and laid out in flow, so keep it for short lists: a month's six weeks fill the month however tall the window is.",
+      { fluent: true, nowait: true },
+    ),
+    isRowsFill: method({}, t.bool, "Whether the rows share the list's length."),
     isRowsSelectable: method({}, t.bool, "Whether the user may pick a row."),
     bindRowsSelectable: method(
       { signal: t.follows(t.bool) },

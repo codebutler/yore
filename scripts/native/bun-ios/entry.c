@@ -5,4 +5,10 @@
 typedef int (*main_fn)(int argc, char **argv);
 extern int SDL_RunApp(int argc, char **argv, main_fn main_function, void *reserved);
 extern int main(int argc, char **argv);
-int ios_entry(int argc, char **argv) { return SDL_RunApp(argc, argv, main, 0); }
+// Starts compiling the GPU programs the first frames need, on threads of its
+// own (metal.rs): the earlier it starts, the fewer of them a frame waits for.
+extern void yore_ios_warm_programs(void);
+int ios_entry(int argc, char **argv) {
+  yore_ios_warm_programs();
+  return SDL_RunApp(argc, argv, main, 0);
+}

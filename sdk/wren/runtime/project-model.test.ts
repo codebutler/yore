@@ -243,6 +243,45 @@ describe("blank project / parse / serialize", () => {
     expect(shareProject(withApp, parseProject(text)).project).toBe(withApp.project);
   });
 
+  test("file actions round-trip in the registry's matcher shape", () => {
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      fileActions: [
+        {
+          id: "subscribe",
+          label: "Subscribe in Calendar",
+          icon: "calendar-2",
+          match: [{ ext: ["ics"], under: ["/Neighbors"] }],
+        },
+      ],
+    };
+    const text = serializeProject(setProjectInfo(twoForms(), { app }));
+    expect(readFile(text).project.app).toEqual({
+      fileActions: [
+        {
+          id: "subscribe",
+          label: "Subscribe in Calendar",
+          icon: "calendar-2",
+          match: { ext: "ics", under: "/Neighbors" },
+        },
+      ],
+    });
+    expect(parseProject(text).project.app).toEqual(app);
+    const action = { id: "go", label: "Go", icon: "", match: [{ ext: ["txt"] }] };
+    expect(appSpecProblem({ ...DEFAULT_APP_SPEC, fileActions: [action, action] })).toContain(
+      "Two file actions",
+    );
+    expect(
+      appSpecProblem({ ...DEFAULT_APP_SPEC, fileActions: [{ ...action, match: [{}] }] }),
+    ).toContain("every file");
+    expect(
+      appSpecProblem({
+        ...DEFAULT_APP_SPEC,
+        fileActions: [{ ...action, match: [{ under: ["x"] }] }],
+      }),
+    ).toContain("absolute");
+  });
+
   test("verbs and events round-trip; their parameters read as name: type", () => {
     const app = {
       ...DEFAULT_APP_SPEC,

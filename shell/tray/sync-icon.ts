@@ -24,9 +24,9 @@ const TRAY_ID = "folder-sync";
 
 export interface SyncIconOptions {
   /** Opens what a click on the icon, or on a notice, shows. */
-  open(): void;
+  readonly open: () => void;
   /** Opens the settings, where that is something else. */
-  settings?(): void;
+  readonly settings?: () => void;
 }
 
 export function syncTrayState(

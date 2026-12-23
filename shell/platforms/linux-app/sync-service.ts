@@ -36,7 +36,9 @@ export function followSync(connection: () => Promise<DBusConnection>): () => voi
     const state = service.read();
     statusProp.set({
       ...(state ?? { enabled: false, transfers: [], shares: [], conflicts: [], devices: [] }),
-      pathStates: state ? Object.assign({}, ...kept.values()) : {},
+      pathStates: Object.fromEntries(
+        (state ? [...kept.values()] : []).flatMap((states) => Object.entries(states)),
+      ),
     });
   };
   const look = (folder: string) => {

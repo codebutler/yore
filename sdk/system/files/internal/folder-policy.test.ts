@@ -85,10 +85,12 @@ describe("folder-wide policy for /Home/Library/linux", () => {
       "/Pictures",
       "Pictures",
       "//Pictures/",
-      " /Home//Pictures ",
+      "/Home//Pictures",
     ])
       expect(sharedPathIn(path, folders), path).toBe("/Pictures");
     expect(sharedPathIn("/Home/Pictures/2026", folders)).toBe("/Pictures/2026");
+    // A name's own spaces are part of it.
+    expect(sharedPathIn("/Home/Library ", folders)).toBe("/Library ");
     for (const path of [
       "",
       "/",
@@ -97,13 +99,15 @@ describe("folder-wide policy for /Home/Library/linux", () => {
       "/Library",
       "Library",
       "//Library",
-      "/Library ",
       "/Library/cards",
       "/Home//Library",
       "/./Library",
       "/Pictures/../Library",
       "/Trash",
       "/Desktop",
+      // Stored as "/Home/Pictures", it would load as the other one.
+      "/Home/Home/Pictures",
+      "/Home/Home",
     ]) {
       expect(sharedPathIn(path, folders), path).toBeNull();
       expect(isReservedIn(path, folders), path).toBe(true);

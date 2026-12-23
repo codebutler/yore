@@ -22,6 +22,11 @@ test("a folder that holds every program's data is never synced, however it is sp
     expect(() => syncRoot(path), path).toThrow("holds every program's data and can't be synced");
 });
 
+test("the folder with every share's keys is never synced", () => {
+  expect(() => syncRoot("/Home/Library/sync")).toThrow("holds the keys");
+  expect(() => syncRoot("/Home/Library/sync/shares")).toThrow("holds the keys");
+});
+
 test("an invite's name cannot lead out of the sync folder", () => {
   expect(() => syncRoot(`${defaultSyncRoot()}/../Library`)).toThrow("not a folder's path");
 });

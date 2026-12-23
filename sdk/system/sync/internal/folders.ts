@@ -24,5 +24,7 @@ export function syncRoot(path: string): string {
     throw new YoreError(`Folder policy disables sync for ${root}`, "EACCES");
   if (holdsProgramData(root, { appDataFolder }))
     throw new YoreError(`${root} holds every program's data and can't be synced.`, "EACCES");
+  if (`${root}/`.startsWith(`${libraryRoot()}/`))
+    throw new YoreError(`${root} holds the keys of every synced folder.`, "EACCES");
   return root;
 }

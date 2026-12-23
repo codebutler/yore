@@ -484,6 +484,10 @@ const EVALUATED = 15;
 const REQUEST = 16;
 const VALUES = 10;
 const FORMATS = 1024;
+/** How long events are read before the app has its turn again. */
+const TURN_MS = 8;
+/** What an event's fields have room for; one with more has it for that turn. */
+const ROOM = 64 * 1024;
 
 /** `Name: value` lines as an object, names in lower case. */
 function headersOf(lines: string): Record<string, string> {
@@ -531,7 +535,7 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
   };
 
   const values = new Float64Array(VALUES);
-  let room = new Uint8Array(64 * 1024);
+  let room = new Uint8Array(ROOM);
   const n = (at: number) => values[2 + at] ?? 0;
 
   function respond(number: number, answer: WebAnswer): void {
@@ -602,24 +606,30 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
     else page.early.push(event);
   }
 
-  const wake = new ffi.JSCallback(
-    () => {
-      for (;;) {
-        const length = calls.yore_web_next(values, room, room.length);
-        if (length < 0) return;
-        if (length > room.length) {
-          room = new Uint8Array(length * 2);
-          continue;
-        }
-        try {
-          read(length);
-        } catch (error) {
-          console.error("[web] an event was not handled:", error);
-        }
+  /** Reads what there is. `wake` is not called again before it is all read, so
+   *  the rest of a long list is read in a turn of its own. */
+  function readAll(): void {
+    const end = performance.now() + TURN_MS;
+    for (;;) {
+      const length = calls.yore_web_next(values, room, room.length);
+      if (length < 0) break;
+      if (length > room.length) {
+        room = new Uint8Array(length);
+        continue;
       }
-    },
-    { args: [], returns: "void", threadsafe: true },
-  );
+      try {
+        read(length);
+      } catch (error) {
+        console.error("[web] an event was not handled:", error);
+      }
+      if (performance.now() > end) {
+        setTimeout(readAll);
+        break;
+      }
+    }
+    if (room.length > ROOM) room = new Uint8Array(ROOM);
+  }
+  const wake = new ffi.JSCallback(readAll, { args: [], returns: "void", threadsafe: true });
 
   const formats = new Uint32Array(FORMATS * 3);
   const device = new Uint8Array(256);

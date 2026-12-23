@@ -139,6 +139,10 @@ typedef struct {
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t started = PTHREAD_COND_INITIALIZER;
 static GQueue events = G_QUEUE_INIT;
+/// Events of which only the newest of a page counts, by `once`; and how many
+/// lines for a console wait. Under `lock`.
+static GHashTable *newest;
+static guint lines;
 static bool woken;
 static void (*wake)(void);
 static int state;  // 0 starting, 1 running, -1 failed
@@ -185,9 +189,39 @@ static void field(Message *m, const char *text) {
   g_byte_array_append(m->text, (const guint8 *)value, strlen(value) + 1);
 }
 
+/// A page may talk faster than the app listens: what waits has an end.
+#define LINES 1000
+#define LINE_BYTES 4096
+
+/// The key of an event that takes the place of the one before it; NULL for one
+/// that does not.
+static gpointer once(const Message *m) {
+  switch (m->kind) {
+    case EV_TITLE:
+    case EV_LOCATION:
+    case EV_PROGRESS:
+    case EV_CURSOR:
+    case EV_TEXT_INPUT: return (gpointer)((uintptr_t)m->view << 5 | m->kind);
+    default: return NULL;
+  }
+}
+
 static void emit(Message *m) {
+  gpointer key = once(m);
   pthread_mutex_lock(&lock);
+  if (m->kind == EV_CONSOLE && lines++ >= LINES) {
+    lines--;
+    pthread_mutex_unlock(&lock);
+    message_free(m);
+    return;
+  }
+  GList *before = key ? g_hash_table_lookup(newest, key) : NULL;
+  if (before) {
+    message_free(before->data);
+    g_queue_delete_link(&events, before);
+  }
   g_queue_push_tail(&events, m);
+  if (key) g_hash_table_insert(newest, key, events.tail);
   bool call = !woken;
   woken = true;
   pthread_mutex_unlock(&lock);
@@ -879,7 +913,11 @@ static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, 
   if (!strcmp(what, "console")) {
     Message *m = message_new(EV_CONSOLE, page->id);
     m->n[0] = yes;
-    field(m, text);
+    size_t length = strnlen(text, LINE_BYTES);
+    while (length && ((unsigned char)text[length] & 0xC0) == 0x80) length--;
+    char *line = g_strndup(text, length);
+    field(m, line);
+    g_free(line);
     emit(m);
   } else if (!strcmp(what, "document")) {
     g_free(page->origin);
@@ -1454,6 +1492,7 @@ static void *run(void *data) {
   requests = g_hash_table_new_full(NULL, NULL, NULL, g_object_unref);
   waiting = g_hash_table_new(NULL, NULL);
   taken = g_hash_table_new(NULL, NULL);
+  newest = g_hash_table_new(NULL, NULL);
   begin(options);
   if (state == 1) g_main_loop_run(g_main_loop_new(NULL, FALSE));
   return NULL;
@@ -1522,7 +1561,12 @@ API int32_t yore_web_next(double *values, uint8_t *text, uint32_t capacity) {
   pthread_mutex_lock(&lock);
   Message *m = g_queue_peek_head(&events);
   if (!m) woken = false;
-  if (m && m->text->len <= capacity) g_queue_pop_head(&events);
+  if (m && m->text->len <= capacity) {
+    g_queue_pop_head(&events);
+    gpointer key = once(m);
+    if (key) g_hash_table_remove(newest, key);
+    if (m->kind == EV_CONSOLE) lines--;
+  }
   pthread_mutex_unlock(&lock);
   if (!m) return -1;
   int32_t length = (int32_t)m->text->len;

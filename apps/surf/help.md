@@ -37,6 +37,8 @@ open in Surf.
 Each page is a tab. The address bar, the arrows and the window title follow
 the tab in front.
 
+- A page that wants to open an app, or to send a form to another site as you, asks
+  first. After **Cancel** that site cannot ask again for five minutes.
 - `+` at the end of the tab strip opens a new tab. A link that asks for a new
   window opens a tab right after the current one, in the background.
 - Links from other apps, files you open and `yore://` addresses open as a new

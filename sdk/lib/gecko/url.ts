@@ -120,6 +120,16 @@ export type ReverseUrl =
   | { kind: "unknown"; url: string };
 
 /**
+ * Whether the engine's connection to `host`:`port` is a visit to a YoreNet
+ * site. This computer's own gateway answers those: it fetches the page, takes
+ * its links, and signs its forms as the visitor.
+ */
+export function isYoreSite(host: string, port: number, zones: string[]): boolean {
+  if (port !== 80 && port !== 443) return false;
+  return fromEngineUrl(`http://${host}/`, zones).kind === "yore";
+}
+
+/**
  * Reverse an engine (or any) URL back to a display URL.
  * `zones` is the list of proxy DNS zones (e.g. from listProxyDnsZones()).
  */

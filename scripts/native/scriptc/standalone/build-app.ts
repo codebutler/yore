@@ -276,10 +276,16 @@ export function declaredContent(content: readonly string[], root = repository): 
   return files;
 }
 
+/** The GPU programs a packaged app compiles while it launches, so a fresh
+ *  install's first frames do not (scripts/native/program-seed.ts records it;
+ *  the native side reads it at this path under the bundle's `app`). */
+export const PROGRAM_SEED = "sdk/platform/native/skia/programs.bin";
+
 /** Shared UI assets every standalone app carries: core font faces, icons
- *  (SVGs, manifests, and packed `.picon` icons), and cursors. */
+ *  (SVGs, manifests, and packed `.picon` icons), cursors and the GPU program
+ *  seed. */
 export function sharedUiAssets(): string[] {
-  const assets = new Set(coreFontFilePaths());
+  const assets = new Set([...coreFontFilePaths(), PROGRAM_SEED]);
   for (const folder of ["img/icons", "img/cursors"]) {
     for (const entry of readdirSync(join(repository, folder), {
       withFileTypes: true,

@@ -4,19 +4,14 @@
 
 const MAX_PROXY_BYTES = 12 * 1024 * 1024; // keep in sync with sw.js
 
-/** Build the SW media-proxy URL for an https remote. Relative to page base. */
+/** Build the SW media-proxy URL for an https remote: the one path beside sw.js. */
 export function mediaProxyUrl(remoteUrl: string): string {
   const u = new URL(remoteUrl);
   if (u.protocol !== "https:" && u.protocol !== "http:") {
     throw new Error("mediaProxyUrl: only http(s) allowed");
   }
-  // Resolve against document base so PR previews under /yore/pr-preview/… work.
-  const base = typeof location !== "undefined" ? location.href : "http://localhost/";
-  // Prefer root-absolute under the SW scope: path ends with /media-proxy
-  const pathBase =
-    typeof location !== "undefined" ? location.pathname.replace(/\/[^/]*$/, "/") : "/";
-  const abs = pathBase.endsWith("/") ? pathBase + "media-proxy" : pathBase + "/media-proxy";
-  const out = new URL(abs, base);
+  // From this file's place, so previews under a folder and app workers have it.
+  const out = new URL("../../../../media-proxy", import.meta.url);
   out.searchParams.set("url", remoteUrl);
   return out.pathname + out.search;
 }

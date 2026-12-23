@@ -57,6 +57,10 @@ function withIsolationHeaders(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+// The one path that fetches what is elsewhere. What decides whether an address
+// is on the web knows it (sdk/platform/web-address.ts), so no other does.
+const MEDIA_PROXY = new URL("./media-proxy", self.location.href).pathname;
+
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
 // Bound concurrent upstream fetches so cold/cached loads stay within HTTP/3
 // QUIC stream windows and retry transient connection drops (e.g. Cloudflare
@@ -145,7 +149,7 @@ self.addEventListener("fetch", (event) => {
   // allowed under require-corp. Keep stamping documents and worker scripts.
   if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
 
-  if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
+  if (url.pathname === MEDIA_PROXY) {
     event.respondWith(mediaProxy(url).then(asMedia));
     return;
   }

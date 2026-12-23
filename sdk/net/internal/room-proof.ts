@@ -76,7 +76,7 @@ export function onlyProven(
     if (changed !== peer) return;
     if (isIn()) {
       wasIn = true;
-      for (const fn of [...joined]) fn(peer);
+      for (const fn of joined) fn(peer);
     } else if (wasIn && room.peers().includes(peer)) refuse();
   });
   room.onJoin((id) => {

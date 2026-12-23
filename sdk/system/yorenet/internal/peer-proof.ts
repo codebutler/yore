@@ -180,7 +180,7 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
     !printsChanged(peer.connection);
 
   const changed = (peerId: string) => {
-    for (const fn of [...listeners])
+    for (const fn of listeners)
       try {
         fn(peerId);
       } catch (error) {
@@ -192,7 +192,7 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
     peer.round = null;
   };
   const answerWaiting = (peer: Peer) => {
-    for (const fn of [...peer.waiting]) fn();
+    for (const fn of peer.waiting) fn();
     peer.waiting.clear();
   };
   const settle = (peer: Peer, standing: Standing, key: string | null = null) => {
@@ -396,7 +396,7 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
     },
     stop() {
       if (stopped) return;
-      for (const peer of [...peers.values()]) drop(peer);
+      for (const peer of peers.values()) drop(peer);
       stopped = true;
       listeners.clear();
     },

@@ -88,8 +88,8 @@ function fromBoundPeer(
 
 /** Ends every session with `peerId`: it is not proven any more whose it is. */
 export function hangUpPeer(peerId: string): void {
-  for (const row of [...hostLive.values()]) if (row.peerId === peerId) row.hangup();
-  for (const row of [...clientLive.values()])
+  for (const row of hostLive.values()) if (row.peerId === peerId) row.hangup();
+  for (const row of clientLive.values())
     if (row.peerId === peerId) row.hangup("The connection to this computer has ended.");
 }
 

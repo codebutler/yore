@@ -43,7 +43,7 @@ function note(connection: object, end: End, sdp: string | null | undefined): voi
   if (seen[end] === null) seen[end] = prints;
   else if (seen[end] !== prints && !seen.changed) {
     seen.changed = true;
-    for (const fn of [...seen.onChanged]) fn();
+    for (const fn of seen.onChanged) fn();
   }
 }
 

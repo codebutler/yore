@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,4 +107,30 @@ test("a second instance started at once leaves the first its socket", async () =
   await launch(runtime, "calc", "/", []);
   expect(calls).toEqual(["activate"]);
   first.close();
+});
+
+test("of several first launches at once, one has the socket and keeps it", async () => {
+  const runtime = await runtimeFolder();
+  // What a killed app and a killed launch left.
+  await mkdir(join(runtime, "yore/apps"), { recursive: true });
+  await writeFile(join(runtime, "yore/apps/calc.sock"), "");
+  await writeFile(join(runtime, "yore/apps/calc.sock.lock"), "2147483646");
+  const heard: number[] = [];
+  const instances = await Promise.all(
+    [0, 1, 2, 3].map(async (n) => {
+      const instance = await openAppInstance(runtime, "calc", []);
+      instance.attach({ ...recorder().app, activate: () => void heard.push(n) });
+      return instance;
+    }),
+  );
+  await launch(runtime, "calc", "/", []);
+  const [winner] = heard;
+  // The others end without taking it along.
+  instances.forEach((instance, n) => {
+    if (n !== winner) instance.close();
+  });
+  await launch(runtime, "calc", "/", []);
+  expect(heard).toEqual([winner, winner] as number[]);
+  expect(await readdir(join(runtime, "yore/apps"))).toEqual(["calc.sock"]);
+  instances[winner ?? 0]?.close();
 });

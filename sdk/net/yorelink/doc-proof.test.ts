@@ -1,7 +1,7 @@
 // Who a session takes for its host, and under whose key it lists people. The
 // room is a stand-in; the proofs in it are the real ones.
 
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { awarenessProtocol, Y } from "../../../vendor/yjs/yjs.mjs";
 import { installPeerProof } from "../../system/yorenet/internal/peer-proof.ts";
 import { FakeRoom, joinRooms } from "../../system/yorenet/internal/testing/fake-connections.ts";
@@ -172,4 +172,42 @@ test("a host lists nobody under a key of somebody else", async () => {
     { name: "Bob", pubkey: OTHER },
     { name: "Bob", unproven: "Unverified" },
   ]);
+});
+
+test("a guest does not wait for a host that left before it was proven", async () => {
+  // The guest's own time, which this test says when it is up.
+  let timeIsUp = () => {};
+  const later = globalThis.setTimeout;
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+    fn: () => void,
+    ms?: number,
+  ) => {
+    if (ms !== 8000) return later(fn, ms);
+    timeIsUp = fn;
+    return later(() => {}, 0);
+  }) as typeof setTimeout);
+  try {
+    const guest = await session("peer");
+    // Two that answer nothing: their proofs stay undecided.
+    const [first, second] = [new FakeRoom(), new FakeRoom()];
+    joinRooms(guest.room, "me", first, "first");
+    void says(first, HOST, "host", "Ada");
+    joinRooms(guest.room, "me", second, "second");
+    void says(second, HOST, "host", "Ada");
+    await settled();
+    timeIsUp();
+    expect(guest.status()).toMatchObject({ state: "connecting", hostProblem: "" });
+    guest.room.leave("first");
+    expect(guest.status().state).toBe("connecting");
+    guest.room.leave("second");
+    expect(guest.status()).toMatchObject({ state: "disconnected", hostProblem: "" });
+    // The host itself may still come.
+    const host = computer(HOST);
+    joinRooms(guest.room, "me", host, "host");
+    void says(host, HOST, "host", "Ada");
+    await settled();
+    expect(guest.status()).toMatchObject({ state: "connected", hostName: "Ada" });
+  } finally {
+    timers.mockRestore();
+  }
 });

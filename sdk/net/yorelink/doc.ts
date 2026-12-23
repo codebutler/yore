@@ -325,12 +325,19 @@ export async function joinSession(opts: {
   // 'connected'. Peer: host present (and proven, if an invite link was
   // used) → 'connected'; host gone after we'd connected, or there and not
   // proven → 'disconnected'; a host reappearing flips back to 'connected'
-  // (auto-recover). 'connecting' holds until host appears or the connect
-  // timer gives up.
+  // (auto-recover). 'connecting' holds until host appears, or until there has
+  // been time enough and nobody (or nobody any more) says to be the host.
+  let timeIsUp = false;
   const recomputeAndFire = () => {
     if (role === "peer") {
       if (foundHost()) setStatus("connected");
-      else if (status === "connected" || hostProblem()) setStatus("disconnected");
+      else if (
+        status === "connected" ||
+        hostProblem() ||
+        // Whoever says to be the host has their own time to prove it.
+        (timeIsUp && !saidHosts().length)
+      )
+        setStatus("disconnected");
     }
     fireStatus();
   };
@@ -580,11 +587,8 @@ export async function joinSession(opts: {
     connectTimer = setTimeout(() => {
       connectTimer = null;
       trace("connect-timer-fired", { status });
-      // A host that is there has its own time to prove itself, and ends this.
-      if (!stopped && status === "connecting" && !saidHosts().length) {
-        setStatus("disconnected");
-        fireStatus();
-      }
+      timeIsUp = true;
+      if (!stopped && status === "connecting") recomputeAndFire();
     }, CONNECT_TIMEOUT_MS);
   }
 

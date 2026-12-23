@@ -77,6 +77,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
     tools: true,
     engine: "piper",
     voice: false,
+    tips: true,
     proactive: "tray",
     proactiveVoice: true,
   });

@@ -27,12 +27,11 @@ import {
   quitApp,
   openApp,
   appsByKind,
-  listRunningProcesses,
 } from "../../sdk/system/apps.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
-import { getAwareness } from "../../sdk/system/awareness.ts";
+import { getAwareness, isAwarenessReported } from "../../sdk/system/awareness.ts";
 import {
   languageModelsUnavailable,
   listLanguageModels,
@@ -42,7 +41,7 @@ import {
   type LanguageModelInfo,
   type OpenLanguageModel,
 } from "../../sdk/system/language-models.ts";
-import { TOOLS } from "./tools.ts";
+import { TOOLS, openApps } from "./tools.ts";
 import { conversation, runToolTurn } from "./tool-loop.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
 import { DEFAULT_VOICE, voiceGroups } from "../../sdk/system/speech.ts";
@@ -509,6 +508,8 @@ export function create(context: AppFactoryContext) {
       tools: store.toolsOn(),
       engine: driver?.currentEngineId() ?? DEFAULT_VOICE,
       voice: store.voiceOn(),
+      // Tips come of what the user does, which not every desktop tells.
+      tips: isAwarenessReported(),
       proactive: readProactiveMode(),
       proactiveVoice: prefs.proactiveVoice !== false,
     });
@@ -796,10 +797,7 @@ export function create(context: AppFactoryContext) {
     persona: string,
     signal: AbortSignal,
   ): Promise<{ text: string; lastToolResult: string | null }> {
-    const runningApps = (listRunningProcesses() as { id: string; windowCount: number }[])
-      .filter((p) => p.id !== "butler" && p.windowCount > 0)
-      .map((p) => p.id)
-      .join(", ");
+    const runningApps = (await openApps()).map(({ app: id }) => id).join(", ");
     return runToolTurn(
       persona,
       store.messagesForModel(),

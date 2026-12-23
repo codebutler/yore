@@ -22,6 +22,8 @@ export interface ButlerSettingsState {
   tools: boolean;
   engine: string;
   voice: boolean;
+  /** Whether there can be proactive tips on this desktop. */
+  tips: boolean;
   proactive: "off" | "tray" | "tips";
   proactiveVoice: boolean;
 }
@@ -104,6 +106,8 @@ function settingsView(window: Window, opts: ButlerSettingsOpts): ButlerSettingsV
       toolsBox.checked(state.tools);
       engineSel.value(state.engine);
       voiceBox.checked(state.voice);
+      for (const row of [proactiveRow, proactiveVoiceBox, resetDismissedBtn])
+        row.hidden(!state.tips);
       proactiveSel.value(state.proactive);
       proactiveVoiceBox.checked(state.proactiveVoice);
     },

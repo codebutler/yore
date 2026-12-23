@@ -72,7 +72,7 @@ import {
   registerProvidedApp,
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
-import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
@@ -94,7 +94,7 @@ import { openRunDialog } from "../../../shell/run-dialog.ts";
 import { runStartupItems } from "../../../shell/startup.ts";
 import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
 import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
-import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
@@ -327,12 +327,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
     if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
 
-    const volume = openLinuxVolume({ follow: true });
+    const sound = openLinuxSound({ follow: true });
     push(() => {
-      volume.dispose();
+      sound.dispose();
     });
-    push(bindSystemVolumeHost(volume));
-    push(volume.subscribe(restoreAudioPreferences));
+    push(bindSystemSoundHost(sound));
+    push(sound.subscribe(restoreAudioPreferences));
     if (platform.audio) {
       const audio = platform.audio();
       push(() => {
@@ -576,12 +576,23 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName()),
-            check: (password, given) =>
-              checkPassword(
-                join(dirname(process.execPath), "yore-pam-helper"),
-                password,
-                AbortSignal.any([end.signal, given]),
-              ),
+            check: (password, help) =>
+              checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, {
+                signal: AbortSignal.any([end.signal, help.signal]),
+                ask: (question, secret) => help.ask(question, secret),
+                say(message) {
+                  help.say(message);
+                },
+              }),
+            // In another desktop's window the computer is that one's.
+            ...(options.display
+              ? {
+                  sleep: {
+                    offered: () => computer.offered().includes("sleep"),
+                    act: () => computer.sleepNow(),
+                  },
+                }
+              : {}),
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);

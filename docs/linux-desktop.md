@@ -11,6 +11,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | Process | What it is | Code |
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
+| `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
@@ -154,7 +155,10 @@ letter again; `wl_keyboard` 10, where the desktop repeats, would end that
 (Smithay 0.7 has 9).
 
 **The lock screen** takes every key and press before anything else hears them
-(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`lock.ts`), and what lights a dark screen or ends a saver is not typed into it.
+It asks what PAM asks: a finger may do in place of the password, and a second
+question comes after the first. Its window is the login screen's
+(`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
@@ -195,6 +199,30 @@ user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
 a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.
+
+**What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
+keyboards and mice are one model: kinds, the things found of each, and what can be
+done with one (connect, answer, cancel, disconnect, forget). It stands on
+NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+computer cannot have is not listed. Pairing questions come to an agent of our own
+(`org.bluez.Agent1`), which answers only for a device the user is connecting. A
+device that offers to type and calls itself something else (headphones) is
+trusted only once the user has said so. The **Chooser**
+(`linux-programs/chooser/`) shows the model and does none of the work;
+`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+tray's menus do.
+
+**The login screen** (`yore-greeter`, a shell script) must never be what keeps
+someone out, so it trusts nothing the compositor says but files that change. The
+compositor changes its file (`beat`) only while somebody could log in: a new
+frame reached the screens, and there is something to type or point with
+(`login-health.ts`). One that crashes, shows no first picture in 30 seconds or
+does not beat for 15 is ended, and what greetd had begun with it is called off
+(`yore-compositor --cancel-login`). A second fault with no login between gives
+the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
+login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+text at once. PAM's questions are asked one after another, as greetd passes them
+on. Only who was let in is remembered. It is installed and not switched on.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -292,6 +320,22 @@ processor).
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.
 
+### The login screen
+
+Keep a root shell open on another console the first time (Ctrl+Alt+F3), and
+`greetd-tuigreet` installed. Then, in `/etc/greetd/config.toml`:
+
+```toml
+[default_session]
+command = "yore-greeter"
+user = "greeter"
+```
+
+`systemctl restart greetd` ends the session that is on it. Its log is
+`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
+ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
+deleted.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -371,9 +415,15 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   neighbor.
 
 **The computer**
-- Bluetooth. VPNs, company Wi-Fi, hidden networks and fixed addresses. The
-  choice of speaker and microphone. The choice of printer, copies and
+- VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
+  addresses. The choice of microphone. The choice of printer, copies and
   orientation.
+- Printers and shared folders in the Chooser. A device that offers to type only
+  after it was trusted is not asked about.
+- Bluetooth that was switched off is on again after a restart of the computer:
+  that is BlueZ's `AutoEnable`.
+- The login screen does not turn idle screens off, offers no X11 session, and
+  starts again to change the keyboard's layout.
 - Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
   pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

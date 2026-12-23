@@ -10,7 +10,7 @@ import { isInternetAddress } from "../internet-address.ts";
 import { readNetwork } from "./network-manager.ts";
 import { readBattery } from "./power.ts";
 import { parseMemory, parseStat } from "./processes.ts";
-import { openLinuxVolume, parseVolume } from "./volume.ts";
+import { openLinuxSound, parseVolume } from "./sound.ts";
 
 test("a process's name may hold spaces and parentheses", () => {
   const line = `42 (tmux: (server) x) S 1 42 42 0 -1 4194304 900 0 0 0 250 50 0 0 20 0 1 0 77 1 2 3`;
@@ -33,7 +33,7 @@ test("the volume is asked for until there is one, and a late answer is not silen
   const answers = ["", null, "Volume: 0.40\n", null, "Volume: 0.60\n"];
   let asked = 0;
   const heard: unknown[] = [];
-  const volume = openLinuxVolume({
+  const volume = openLinuxSound({
     follow: false,
     retryMs: 1,
     run: () => Promise.resolve(answers[asked++] ?? null),
@@ -48,7 +48,7 @@ test("the volume is asked for until there is one, and a late answer is not silen
 
 test("a computer without sound is not asked for ever", async () => {
   let asked = 0;
-  const volume = openLinuxVolume({
+  const volume = openLinuxSound({
     follow: false,
     retryMs: 0,
     run: () => Promise.resolve(String(asked++)),
@@ -156,6 +156,7 @@ test("the network is read from NetworkManager's objects", () => {
       { name: "Café", strength: 80, secure: false, active: false, known: false },
       { name: "Home", strength: 71, secure: true, active: false, known: true },
     ],
+    remembered: ["Home"],
   });
   expect(readNetwork(new Map(), [])).toBeNull();
 });

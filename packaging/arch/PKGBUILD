@@ -59,12 +59,15 @@ optdepends=(
   'xwayland-satellite: X11 programs'
   'xorg-xwayland: X11 programs'
   'pipewire-pulse: sound'
+  'libpulse: choosing what the sound plays through'
   'wireplumber: sound and screen sharing'
   'networkmanager: Wi-Fi in the taskbar'
+  'bluez: Bluetooth in the taskbar'
   'upower: the battery in the taskbar'
   'fcitx5: input methods'
   'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
   'greetd: a login screen'
+  'greetd-tuigreet: the login in text that takes over when the login screen fails'
 )
 # Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
 options=(!strip !debug)

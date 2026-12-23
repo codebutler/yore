@@ -47,7 +47,7 @@ export async function joinWithPassword(
       password = given;
     }
     try {
-      await joinWifi(network.name, password);
+      await joinWifi(network.name, { password });
       return;
     } catch (error) {
       if (!(error instanceof WifiPasswordError)) throw error;

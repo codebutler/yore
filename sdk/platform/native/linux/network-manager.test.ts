@@ -29,10 +29,35 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       ]),
     ],
   ]);
+  const down: (DBusValue | undefined)[] = [];
   const listeners = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
-  const state = (...body: number[]) => {
+  const says = (path: string, iface: string, ...body: number[]) => {
     for (const { match, listener } of listeners)
-      if (match.member === "StateChanged") listener({ body } as unknown as DBusMessage);
+      if (match.member === "StateChanged" && match.interface === `${NM}.${iface}`)
+        listener({ path, body } as unknown as DBusMessage);
+  };
+  /** The radio does one after the other: starting a second connection ends the
+   *  one that is on its way. */
+  let going = 0;
+  let onItsWay: string | null = null;
+  const start = (password: unknown) => {
+    const active = `/active/${String(++going)}`;
+    if (onItsWay) says(onItsWay, "Connection.Active", 4, 3);
+    onItsWay = active;
+    says(RADIO, "Device", 40, 30, 0);
+    // One nobody answers for goes on until it is called off.
+    if (password === "waits") return active;
+    setTimeout(() => {
+      onItsWay = null;
+      if (password === right) {
+        says(RADIO, "Device", 100, 90, 0);
+        says(active, "Connection.Active", 2, 1);
+      } else {
+        says(active, "Connection.Active", 4, 3);
+        says(RADIO, "Device", 120, 60, 7);
+      }
+    });
+    return active;
   };
   const objects = () =>
     new Map<string, DBusValue>([
@@ -60,6 +85,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       if (member === "GetManagedObjects") return Promise.resolve([objects()]);
       if (member === "GetSettings") return Promise.resolve([saved.get(path)]);
       if (member === "Delete") saved.delete(path);
+      if (member === "DeactivateConnection") down.push(body[0]);
       if (member === "AddAndActivateConnection") {
         if (!adds) return Promise.reject(new Error("not authorized"));
         const settings = body[0] as Groups;
@@ -67,31 +93,28 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
           return Promise.reject(new Error("ipv4.method: invalid"));
         saved.set("/saved/2", settings);
         const given = settings.get("802-11-wireless-security")?.get("psk")?.value;
-        setTimeout(() => {
-          if (given === right) state(100, 90, 0);
-          else state(120, 60, 7);
-        });
-        return Promise.resolve(["/saved/2", "/active"]);
+        return Promise.resolve(["/saved/2", start(given)]);
       }
+      if (member === "ActivateConnection") return Promise.resolve([start(right)]);
       return Promise.resolve([]);
     },
   } as unknown as DBusConnection;
-  return { bus, saved };
+  return { bus, saved, down, start };
 }
 
 async function opened(right: string, adds: boolean | "plain" = true) {
-  const { bus, saved } = networkManager(right, adds);
+  const { bus, saved, down, start } = networkManager(right, adds);
   const network = openNetworkManager(bus);
   for (let i = 0; i < 200 && !network.read(); i++) await Bun.sleep(5);
   expect(network.read()?.wifi?.networks[0]).toMatchObject({ name: "Home", known: true });
-  return { network, saved };
+  return { network, saved, down, start };
 }
 
 test("a password that is refused leaves the saved network as it was", async () => {
   const { network, saved } = await opened("right");
   const before = saved.get("/saved/1");
   // It fails while it is waited for.
-  const tried = network.join("Home", "wrong").catch((error: unknown) => error);
+  const tried = network.join("Home", { password: "wrong" }).catch((error: unknown) => error);
   expect(await tried).toBeInstanceOf(WifiPasswordError);
   expect([...saved]).toEqual([["/saved/1", before as Groups]]);
   network.dispose();
@@ -99,14 +122,16 @@ test("a password that is refused leaves the saved network as it was", async () =
 
 test("one that cannot be added leaves it too", async () => {
   const { network, saved } = await opened("right", false);
-  expect(await network.join("Home", "right").catch(String)).toContain("not authorized");
+  expect(await network.join("Home", { password: "right" }).catch(String)).toContain(
+    "not authorized",
+  );
   expect([...saved.keys()]).toEqual(["/saved/1"]);
   network.dispose();
 });
 
 test("a password that is right takes the old one's place, with the user's settings", async () => {
   const { network, saved } = await opened("right");
-  await network.join("Home", "right");
+  await network.join("Home", { password: "right" });
   expect([...saved.keys()]).toEqual(["/saved/2"]);
   const now = saved.get("/saved/2");
   expect(now?.get("ipv4")?.get("method")?.value).toBe("manual");
@@ -115,10 +140,46 @@ test("a password that is right takes the old one's place, with the user's settin
   network.dispose();
 });
 
+test("one the user does not want joined by itself is saved so", async () => {
+  const { network, saved } = await opened("right");
+  await network.join("Home", { password: "right", byItself: false });
+  const about = saved.get("/saved/2")?.get("connection");
+  expect([about?.get("id")?.value, about?.get("autoconnect")?.value]).toEqual(["Home", false]);
+  network.dispose();
+});
+
 test("settings that are not taken back do not keep the user off the network", async () => {
   const { network, saved } = await opened("right", "plain");
-  await network.join("Home", "right");
+  await network.join("Home", { password: "right" });
   expect([...saved.keys()]).toEqual(["/saved/2"]);
   expect([...(saved.get("/saved/2")?.keys() ?? [])]).toEqual(["802-11-wireless-security"]);
   network.dispose();
+});
+
+test("one that is called off is taken down, and the saved network stays", async () => {
+  const { network, saved, down } = await opened("right");
+  const calledOff = new AbortController();
+  const tried = network
+    .join("Home", { password: "waits", calledOff: calledOff.signal })
+    .catch((error: unknown) => (error as Error).name);
+  await Bun.sleep(5);
+  calledOff.abort();
+  expect(await tried).toBe("AbortError");
+  expect(down).toEqual(["/active/1"]);
+  expect([...saved.keys()]).toEqual(["/saved/1"]);
+  expect(network.read()?.wifi?.remembered).toEqual(["Home"]);
+  network.dispose();
+});
+
+test("another connection started meanwhile does not answer for this one", async () => {
+  for (const other of ["right", "wrong"]) {
+    const { network, saved, start } = await opened("right");
+    const tried = network.join("Home", { password: "waits" }).catch(String);
+    await Bun.sleep(5);
+    // Another program's.
+    start(other);
+    expect(await tried).toBe("Error: It could not be connected to.");
+    expect([...saved.keys()]).toEqual(["/saved/1"]);
+    network.dispose();
+  }
 });

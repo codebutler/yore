@@ -133,6 +133,7 @@ export function treeProblems(root) {
           problems.push(`${name} has no main.mjs, and there is no yore.aot`);
   for (const part of [
     "usr/bin/yore-session",
+    "usr/bin/yore-greeter",
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
     "usr/lib/yore/bun",
@@ -146,6 +147,7 @@ export function treeProblems(root) {
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",
+    "usr/lib/systemd/system/greetd.service.d/yore.conf",
     "etc/pam.d/yore",
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);

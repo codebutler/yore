@@ -1,6 +1,6 @@
 // What the desktop is to the rest of the system, over D-Bus: it shows other
-// programs' notifications and tray icons, and shows the network and battery
-// in its own tray. Each stands alone: one that cannot start says why in the
+// programs' notifications and tray icons, and shows the network, Bluetooth and
+// battery in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
 import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
@@ -27,6 +27,8 @@ import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
+import { bindBluetoothHost } from "../../../sdk/platform/bluetooth.ts";
+import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
@@ -34,13 +36,14 @@ import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
+import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
-import { showBattery, showNetwork } from "./status-tray.ts";
+import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -250,12 +253,22 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("network", system, (bus) => {
     const network = openNetworkManager(bus);
     const unbind = bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network));
-    showNetwork(ended.signal, () => {
-      void openApp("settings-network");
+    showNetwork(ended.signal, {
+      choose: () => void dispatchUrl("chooser:wifi"),
+      settings: () => void openApp("settings-network"),
     });
     return () => {
       unbind();
       network.dispose();
+    };
+  });
+  start("bluetooth", system, (bus) => {
+    const bluetooth = openBluez(bus);
+    const unbind = bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth));
+    showBluetooth(ended.signal, () => void dispatchUrl("chooser:sound"));
+    return () => {
+      unbind();
+      bluetooth.dispose();
     };
   });
   let mountWaiting = () => {};

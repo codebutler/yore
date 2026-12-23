@@ -1,0 +1,50 @@
+# Chooser
+
+The Chooser is where this computer finds what it can use without a cable: a
+Wi-Fi network, headphones and speakers, a keyboard or a mouse. Pick a kind at
+the left, then a name at the right.
+
+An icon is there only when the computer has the part for it. A computer with
+no Bluetooth shows no **Keyboards & Mice**.
+
+## Wi-Fi
+
+A lock means that the network has a password. Pick the network and press
+**Join**. **Show** lets you read what you type.
+
+**Join by itself next time** keeps the network for later: the computer joins
+it whenever it is in reach. **Forget** takes the network and its password
+away again.
+
+The one with the tick is the one you are on. **Leave** disconnects it.
+
+## Headphones & Speakers
+
+Everything that sound can come out of is here, also what is built in or
+plugged in. The tick is at the one in use. Pick another and press **Play
+Through It**, or **Connect** when it is not connected yet.
+
+To use new headphones, hold their button until the light blinks. They then
+turn up in the list. Sound moves to them as soon as they are connected.
+
+## Keyboards & Mice
+
+A new keyboard shows you a code. Type it on that keyboard and press Return.
+The digits fill in as you type them.
+
+Some devices show a number too, and you are asked whether it is the same.
+Press **No** if it is not: something else is answering in its place.
+
+Headphones that can also type like a keyboard are used only when you say so.
+Anything in the room can call itself headphones.
+
+## Switches
+
+**Use Wi-Fi** and **Use Bluetooth** turn the radios off, on an aeroplane for
+example. What is connected through them goes.
+
+## Keys
+
+The arrows go through the icons, and Tab goes on to the list. In the list,
+Enter joins or connects the one you picked, and Escape calls off what it is
+doing.

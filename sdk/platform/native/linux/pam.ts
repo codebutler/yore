@@ -76,19 +76,23 @@ export function converse(
   });
 }
 
-/** Whether `password` is that of the user this runs as. `message` is what the
- *  system says about it (an account locked after too many tries). */
+/** Whether `password` is that of the user this runs as. The first secret asked
+ *  for is it, unless it is empty; the rest goes to `help`. `message` is what
+ *  the system says about it (an account locked after too many tries). */
 export async function checkPassword(
   helper: string,
   password: string,
-  signal: AbortSignal,
+  help: Pick<PamAnswers, "signal"> & {
+    readonly ask?: PamAnswers["answer"];
+    readonly say?: PamAnswers["say"];
+  },
 ): Promise<{ right: boolean; message?: string }> {
   const child = spawn(helper, [], { stdio: ["pipe", "pipe", "ignore"] });
   const missing = new Promise<never>((_, reject) => {
     child.on("error", reject);
   });
   let message = "";
-  let asked = false;
+  let given = password;
   const right = await Promise.race([
     missing,
     converse(
@@ -100,15 +104,16 @@ export async function checkPassword(
         },
       },
       {
-        signal,
-        // A second question is one a password does not answer.
-        answer: (_question, secret) => {
-          const first = secret && !asked;
-          asked = true;
-          return Promise.resolve(first ? password : null);
+        signal: help.signal,
+        answer(question, secret) {
+          if (!secret || !given) return help.ask?.(question, secret) ?? Promise.resolve(null);
+          const first = given;
+          given = "";
+          return Promise.resolve(first);
         },
         say: (said) => {
           message = said;
+          help.say?.(said);
         },
       },
     ),

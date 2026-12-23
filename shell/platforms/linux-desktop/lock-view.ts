@@ -1,115 +1,135 @@
-// What a locked screen shows: the time, whose computer it is, and a dot for
-// each character typed. It hears no input itself: lock.ts has every key.
+// What a locked screen shows: the login's own dialog, with the user's name
+// and the password. It hears no input itself and is never focused: lock.ts has
+// every key and press, and asks here what is under the pointer. So the field
+// and the ring round what has the keys are drawn from the lock's state.
 import {
+  accentColor as accent,
   Box,
+  type Button,
   Color,
   computed,
+  effect,
   foregroundColor as fg,
-  accentColor as accent,
-  Icon,
   signal,
-  Surface,
   Text,
+  type ReadSignal,
+  windowColor,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { widgetKernel } from "../../../sdk/gui/internal/widget-kernel-access.ts";
+import { focusRingOutline } from "../../../sdk/platform/renderer/focus-ring.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
-import { onScreensChange, screens } from "../../../sdk/platform/screens.ts";
-import { now } from "../../../sdk/std/time.ts";
-import type { LockScreen, LockState } from "./lock.ts";
+import {
+  logOnButton,
+  logOnNote,
+  logOnOk,
+  logOnQuestion,
+  logOnRow,
+  openLogOnScreen,
+} from "../log-on-screen.ts";
+import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 /** More are typed than are drawn: the field has an end. */
-const DOTS = 24;
+const DOTS = 32;
 
 export function openLockScreen(environment: UiEnvironment, user: string): LockScreen {
-  const state = signal<LockState>({ mode: "waiting", typed: 0, message: "", capsLock: false });
-  const time = signal(new Date(now()));
-  const clock = setInterval(() => {
-    time.set(new Date(now()));
-  }, 1000);
-  const field = new Box()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .h(26)
-    .w(300)
-    .padX(8)
-    .border(accent(0.5))
-    .background(Color.input)
-    .children([
-      ...Array.from({ length: DOTS }, (_, at) =>
-        new Box()
-          .w(6)
-          .h(6)
-          .flexNone()
-          .background(accent())
-          .bindVisible(computed(() => at < state.get().typed)),
-      ),
-      new Box().w(8).h(16).flexNone().background(accent(0.7)),
-    ]);
-  const said = computed(() => {
-    const { mode, message, capsLock } = state.get();
-    if (mode === "checking") return message || "Checking…";
-    return message || (capsLock ? "Caps Lock is on." : "Type your password, then press Enter.");
-  });
-  const panel = new Box()
-    .absolute()
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .gap(10)
-    .children([
-      new Text()
-        .size(72)
-        .lineHeight(1)
-        .foreground(accent())
-        .bindText(
-          computed(() => time.get().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })),
-        ),
-      new Text()
-        .size(18)
-        .foreground(fg(0.6))
-        .mB(28)
-        .bindText(
-          computed(() =>
-            time.get().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }),
-          ),
-        ),
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(8)
-        .children([new Icon("lock"), new Text(user).size(18)]),
-      field,
-      new Text()
-        .foreground(fg(0.7))
-        .bindText(said)
-        .bindOpacity(computed(() => (state.get().mode === "checking" ? 0.6 : 1))),
-    ]);
-  const screen = new Surface({ shadow: false })
-    .fixed()
-    .left(0)
-    .top(0)
-    .right(0)
-    .bottom(0)
-    .z(Z_LAYERS.lock)
-    .background(Color.background)
-    .foreground(fg())
-    .uiFont()
-    .child(panel);
-  const place = () => {
-    const [main] = screens();
-    if (main) panel.left(main.left).top(main.top).w(main.width).h(main.height);
+  const state = signal<LockState>(LOCK_STATE);
+  const ringed = <T extends Widget>(widget: T, control: LockControl): T => {
+    const has = computed(() => state.get().focus === control);
+    widget.own(
+      effect(() => {
+        const kernel = widgetKernel(widget);
+        kernel.paint({
+          outline: has.get() ? focusRingOutline("inside", kernel.state.paint) : "none",
+        });
+      }),
+    );
+    return widget;
   };
-  place();
-  const unplace = onScreensChange(place);
-  screen.open(environment);
+  const written = computed(() => {
+    const { question, answer, typed } = state.get();
+    return question?.secret === false ? answer : "•".repeat(Math.min(typed, DOTS));
+  });
+  const isBusy = computed(() => state.get().mode === "checking");
+  const field = ringed(
+    new Box()
+      .flexRow()
+      .items("center")
+      .h(24)
+      .grow()
+      .minW(0)
+      .padX(6)
+      .clip()
+      .border(accent(0.4))
+      .bindBackground(
+        computed(() => (state.get().focus === "answer" ? windowColor() : Color.input)),
+      ),
+    "answer",
+  )
+    .role("group")
+    .bindAriaLabel(computed(() => state.get().question?.text ?? "Password"))
+    .bindOpacity(computed(() => (isBusy.get() ? 0.6 : 1)))
+    .children([
+      new Text().size(14).letterSpacing(0.03).nowrap().bindText(written),
+      new Box()
+        .w(6)
+        .h(14)
+        .flexNone()
+        .background(fg(0.5))
+        .bindVisible(computed(() => state.get().focus === "answer" && !isBusy.get())),
+    ]);
+  const press = (button: Button, control: LockControl): Button => {
+    ringed(button, control);
+    const held = computed(() => state.get().pressed === control);
+    return button.own(
+      effect(() => {
+        button.background(held.get() ? accent(0.3) : null);
+      }),
+    );
+  };
+  const sleep = press(logOnButton("Sleep"), "sleep").bindVisible(
+    computed(() => state.get().canSleep),
+  );
+  const ok = press(logOnOk(), "ok");
+  const note = computed(() => {
+    const { mode, message, capsLock } = state.get();
+    if (mode === "checking") return { text: message || "Checking…", error: false };
+    if (message) return { text: message, error: mode !== "waiting" };
+    return { text: capsLock ? "Caps Lock is on." : "", error: false };
+  });
+  const controls: readonly (readonly [LockControl, ReadSignal<boolean>, Widget])[] = [
+    ["answer", signal(true), field],
+    ["sleep", computed(() => state.get().canSleep), sleep],
+    ["ok", signal(true), ok],
+  ];
+  const screen = openLogOnScreen(environment, {
+    title: "Yore Is Locked",
+    z: Z_LAYERS.lock,
+    rows: [
+      logOnRow("User name:", new Text(user).size(16)),
+      ...logOnQuestion(
+        computed(() => state.get().question),
+        field,
+      ),
+      logOnNote(note),
+    ],
+    actions: [sleep],
+    ok,
+  });
   return {
-    show: (next) => {
+    show(next) {
       state.set(next);
     },
+    at(x, y) {
+      for (const [control, shown, widget] of controls) {
+        if (!shown.get()) continue;
+        const { left, top, width, height } = widget.measure();
+        if (x >= left && x < left + width && y >= top && y < top + height) return control;
+      }
+      return null;
+    },
     close() {
-      clearInterval(clock);
-      unplace();
       screen.close();
     },
   };

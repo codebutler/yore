@@ -34,6 +34,9 @@ export interface Computer {
   /** Keeps it from falling asleep until released, for a program that says so
    *  another way than to logind. */
   keepFromSleep(blocker: Blocker): () => void;
+  /** Goes to sleep at once and asks nobody anything: the screen is locked.
+   *  Rejects with what stands against it. */
+  sleepNow(): Promise<void>;
   /** Goes to sleep by itself, unless a program stands against it. */
   doze(): Promise<void>;
 }
@@ -78,6 +81,11 @@ export function createComputer(options: ComputerOptions): Computer {
       return () => {
         kept.delete(own);
       };
+    },
+    async sleepNow() {
+      const [against] = await blockers("sleep");
+      if (against) throw new Error([against.who, against.why].filter(Boolean).join(": "));
+      await actOnComputer(await options.bus(), "sleep", { alone: true });
     },
     async doze() {
       const bus = await options.bus();

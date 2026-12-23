@@ -3,11 +3,16 @@
 // Whether one was missed there (another user's, one that hides) is said by the
 // driver, whose module is held once for each opening. Where that is not to be
 // read, by the openings that had no closing: in doubt, somebody watches.
+//
+// Most programs read a camera from PipeWire, which has it open for them:
+// PipeWire says who they are (camera-graph.ts), and is asked for as long as it
+// has one, for no opening tells of a second reader.
 // @ts-expect-error -- bun:ffi is provided only by the native runtime.
 import * as runtimeFFI from "bun:ffi";
 import { closeSync, readSync, watch } from "node:fs";
 import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { dirname } from "node:path";
+import { pipeWireReaders, type CameraReader } from "./camera-graph.ts";
 
 const symbols = {
   inotify_init1: { args: ["i32"], returns: "i32" },
@@ -42,7 +47,8 @@ const IN_Q_OVERFLOW = 0x4000;
 /** `struct inotify_event` without its name. */
 const EVENT_BYTES = 16;
 const LOOK_MS = 1000;
-/** How often it is looked again while somebody who watches is not found. */
+/** How often it is looked again while somebody who watches is not found, or
+ *  PipeWire has a camera open. */
 const AGAIN_MS = 3000;
 /** How long a use is shown at least: a single picture takes no time. */
 const SHOWN_MS = 5000;
@@ -327,12 +333,17 @@ interface Roots {
 }
 
 /** Tells `changed` which programs use a camera, by name, each time that may
- *  have changed. `known` names a process, if the caller can. */
+ *  have changed. `known` names a process, if the caller can, and `nameOf` an
+ *  app by its id. */
 export function followCameraUse(
   changed: (programs: readonly string[]) => void,
   known: (pid: number) => string | null,
   options: {
+    readonly nameOf?: (app: string) => string;
     readonly opens?: () => OpenWatch;
+    /** Whom process `pid` reads a camera for; null where that is itself, or
+     *  not known. */
+    readonly readers?: (pid: number) => Promise<readonly CameraReader[] | null>;
     readonly roots?: Roots;
     readonly same?: SameOpening;
     readonly nodeOf?: (path: string) => Promise<FileNode>;
@@ -356,6 +367,8 @@ export function followCameraUse(
   };
   const opens = (options.opens ?? inotify)();
   const same = options.same ?? kernelCompares();
+  const readersOf = options.readers ?? pipeWireReaders;
+  const nameOf = options.nameOf ?? ((app: string) => app);
   /** The cameras, and which node each is. */
   const cameras = new Map<string, string>();
   const ended = new AbortController();
@@ -419,16 +432,27 @@ export function followCameraUse(
     // What changed while it was looked is looked at again.
     if (take()) asked++;
     const pids = new Set(uses.filter(({ file }) => cameras.has(file)).map(({ pid }) => pid));
-    const now = new Set(
-      await Promise.all([...pids].map((pid) => processLabel(pid, known, roots.proc))),
+    let isServed = false;
+    const labels = await Promise.all(
+      [...pids].map(async (pid) => {
+        const readers = await readersOf(pid);
+        if (!readers) return [await processLabel(pid, known, roots.proc)];
+        isServed = true;
+        return Promise.all(
+          readers.map((reader) =>
+            "app" in reader ? nameOf(reader.app) : processLabel(reader.pid, known, roots.proc),
+          ),
+        );
+      }),
     );
+    const now = new Set(labels.flat());
     if (Date.now() < shownUntil) {
       for (const name of now) shown.add(name);
       for (const name of shown) now.add(name);
       if (!now.size) now.add(UNNAMED);
     } else shown = new Set();
     if (isHidden) now.add(UNNAMED);
-    againAt = isHidden ? Date.now() + againMs : Infinity;
+    againAt = isHidden || isServed ? Date.now() + againMs : Infinity;
     return [...now];
   };
   let looking = false;

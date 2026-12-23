@@ -384,6 +384,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
           watchers.set(programs);
         },
         (pid) => options.programOf(pid),
+        { nameOf: (app) => options.nameOf(app) },
       ),
     );
   } catch (error) {

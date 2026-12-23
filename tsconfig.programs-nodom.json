@@ -43,6 +43,8 @@
     "shell/platforms/linux-programs/shelf/**",
     "shell/platforms/linux-programs/dosbox/**",
     "shell/platforms/linux-programs/scummvm/**",
+    "shell/platforms/linux-programs/executor/**",
+    "shell/platforms/linux-programs/pumpkin/**",
     "shell/platforms/linux-programs/wallpaper/**",
     "shell/platforms/surface-input.ts",
     "apps/**/*.test.ts",

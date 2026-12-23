@@ -363,7 +363,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     void externalDrop.dispose();
   });
   /** `visitor`: somebody at another computer moved it last. */
-    const pointer = { x: 0, y: 0, known: false, stale: false, visitor: false };
+  const pointer = { x: 0, y: 0, known: false, stale: false, visitor: false };
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {

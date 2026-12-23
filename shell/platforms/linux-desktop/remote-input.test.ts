@@ -6,7 +6,13 @@ import {
   sdlKeyOf,
 } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { EVDEV_CODES } from "./evdev-codes.ts";
-import { bothInputs, createRemoteInput, isComposed, toldSize, type RemoteInput } from "./remote-input.ts";
+import {
+  bothInputs,
+  createRemoteInput,
+  isComposed,
+  toldSize,
+  type RemoteInput,
+} from "./remote-input.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
@@ -204,7 +210,9 @@ test("a desktop larger than the protocol takes is told smaller, and a place on i
 
 test("text no key made is known from what a key typed", () => {
   const composed = () =>
-    Array.from(remote.events()).flatMap((event) => (event?.values[0] === 8 ? [isComposed(event)] : []));
+    Array.from(remote.events()).flatMap((event) =>
+      event?.values[0] === 8 ? [isComposed(event)] : [],
+    );
   key("down", "KeyA", "a");
   remote.input.text("a");
   remote.input.text("\u{1f642}");

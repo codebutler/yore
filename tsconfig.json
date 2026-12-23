@@ -37,7 +37,6 @@
     "shell/platforms/linux-netd/**",
     "shell/platforms/linux-share/**",
     "shell/platforms/linux-updates/**",
-    "shell/platforms/linux-share/**",
     "shell/platforms/linux-programs/table.ts",
     "shell/platforms/linux-programs/berrrywine/**",
     "shell/platforms/linux-programs/shelf/**",

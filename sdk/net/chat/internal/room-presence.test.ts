@@ -56,8 +56,8 @@ test("room handler rejects a replay delivered by another peer without adding a m
 });
 
 test("a member is marked whose computer has proven to be neither theirs nor their host's", () => {
-  const hosts = spyOn(roster, "computerOf").mockImplementation((pubkey) =>
-    pubkey === "guest" ? "host" : null,
+  const hosts = spyOn(roster, "isAtComputer").mockImplementation(
+    (pubkey, computer) => pubkey === "guest" && computer === "host",
   );
   try {
     const keys = new Map([

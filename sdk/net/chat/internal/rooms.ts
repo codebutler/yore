@@ -27,7 +27,7 @@ import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../../system/presence.ts";
-import { computerOf, markPrivateRoom } from "../../../system/presence/internal/roster.ts";
+import { isAtComputer, markPrivateRoom } from "../../../system/presence/internal/roster.ts";
 import { UNPROVEN } from "../../../system/yorenet/internal/peer-proof.ts";
 import { messageDing } from "./sounds.ts";
 import { installPresenceProtocol } from "../../../system/presence/internal/protocol.ts";
@@ -424,7 +424,7 @@ export function unprovenMember(
   const standing = proof.standing(peerId);
   if (standing === "waiting") return "";
   const key = proof.keyOf(peerId);
-  if (key !== null && (key === pubkey || computerOf(pubkey) === key)) return "";
+  if (key !== null && (key === pubkey || isAtComputer(pubkey, key))) return "";
   return UNPROVEN[standing === "old" ? "old" : "failed"].label;
 }
 

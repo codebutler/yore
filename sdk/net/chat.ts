@@ -105,7 +105,7 @@ export interface ChatMember {
   readonly pubkey: string;
   /** Their screen name. */
   readonly screenName: string;
-  /** Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. */
+  /** Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat. */
   readonly unproven: string;
 }
 

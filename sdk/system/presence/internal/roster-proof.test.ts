@@ -45,7 +45,9 @@ await mock.module("../../identity/internal/keys.ts", () => ({
 }));
 const { joinLobby, signOff } = await import("../../chat/internal/lobby.ts");
 const { checkLobbyPresence, sign } = await import("../../chat/internal/protocol.ts");
-const { getByPubkey, getRoster, whenProven, proxyPeerIdFor } = await import("./roster.ts");
+const { getByPubkey, getRoster, isAtComputer, whenProven, proxyPeerIdFor } =
+  await import("./roster.ts");
+const { setPresenceWorkerTransport } = await import("./transport.ts");
 
 let actions: Awaited<ReturnType<typeof joinLobby>>["actions"];
 beforeAll(async () => {
@@ -133,6 +135,30 @@ test("a hosted guest is at the computer of the host it names", async () => {
   await announce("host-1", me);
   expect(getByPubkey(alice.nostrPubkey)?.proven).toBe(false);
   expect(getByPubkey(me.nostrPubkey)?.proven).toBe(false);
+
+  const held = () => [
+    isAtComputer(guest.nostrPubkey, host.nostrPubkey),
+    isAtComputer(host.nostrPubkey, host.nostrPubkey),
+    isAtComputer(guest.nostrPubkey, me.nostrPubkey),
+    isAtComputer(alice.nostrPubkey, me.nostrPubkey),
+    isAtComputer("nobody", host.nostrPubkey),
+  ];
+  const here = [true, true, false, false, false];
+  expect(held()).toEqual(here);
+  // An app's worker has the list alone.
+  const entries = getRoster();
+  const release = setPresenceWorkerTransport({
+    getRoster: () => entries,
+    getByPubkey: (pubkey) => entries.find((each) => each.pubkey === pubkey) ?? null,
+    findPeerByPubkey: (pubkey) => entries.find((each) => each.pubkey === pubkey)?.peerId ?? null,
+    getRecord: (peerId) => entries.find((each) => each.peerId === peerId) ?? null,
+    recordsForPeer: (peerId) => entries.filter((each) => each.peerId === peerId),
+  });
+  try {
+    expect(held()).toEqual(here);
+  } finally {
+    release();
+  }
 });
 
 test("a peer cannot go by the name of a guest hosted here", async () => {

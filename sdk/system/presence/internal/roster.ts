@@ -200,14 +200,24 @@ export function lobbyLinkOf(peerId: string): number | null {
   return proof?.linkOf(peerId) ?? null;
 }
 
-/** The key of the computer `pubkey` is proven to be at: their own, or that of
- *  the desktop that hosts them as a guest. Null when nothing is proven. */
-export function computerOf(pubkey: string): string | null {
+/** Whether `pubkey` is proven in the lobby to be at the computer that has proven
+ *  `computer`: their own, or that of the desktop that hosts them as a guest. */
+export function isAtComputer(pubkey: string, computer: string): boolean {
+  const transport = presenceWorkerTransport();
+  if (transport) {
+    // The list has no word on who hosts whom, but where each is: a host is
+    // listed at the peer its guests are at.
+    const entry = transport.getByPubkey(pubkey);
+    return (
+      !!entry?.proven &&
+      transport.recordsForPeer(entry.peerId).some((each) => each.proven && each.pubkey === computer)
+    );
+  }
   for (const [peerId, said] of heard) {
     const at = said.get(pubkey);
-    if (at && isProven(peerId, at)) return at.computer;
+    if (at?.computer === computer && isProven(peerId, at)) return true;
   }
-  return null;
+  return false;
 }
 
 /** Whether the computer at `peerId` is proven to be that of whoever goes by

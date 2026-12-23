@@ -35,7 +35,6 @@ import {
   setRemoteDesktopControlActive,
   setRemoteDesktopPointerLockDelegate,
 } from "../../../platform/desktop-remote-input.ts";
-import { notifyServicesChanged, registerService } from "../../../system/apps.ts";
 import {
   access,
   allowPointerLock,
@@ -45,7 +44,7 @@ import {
   enabled,
   maxViewers,
 } from "../../../system/remote-desktop/internal/config.ts";
-import { askPeer } from "../../../system/yorenet/internal/peer-request.ts";
+import type { PeerAnswer, PeerRequest } from "../../../system/yorenet/internal/peer-request.ts";
 import { RemoteDesktopInvites } from "../../../system/remote-desktop/internal/invites.ts";
 import {
   framePacingDelay,
@@ -70,6 +69,7 @@ import {
   parseClientCaps,
   parseClipboardMessage,
   parseDisplayResizeRequest,
+  parseDismiss,
   parsePointerLockMessage,
   parseRequest,
   parseRequestCancel,
@@ -79,9 +79,35 @@ import {
   bindingFields,
   type HostCaps,
   type HostHello,
+  type RemoteFeature,
   type Request,
   type Decision,
 } from "./protocol.ts";
+
+/** What a desktop asks its user meanwhile, which is not a viewer's to see: no
+ *  picture is sent until it is answered. */
+export interface PrivateQuestion {
+  /** The number a controller has it taken away by; null when only the user
+   *  may. */
+  readonly question: number | null;
+}
+
+/** The desktop that is served, where it is more than its picture and its
+ *  input: its user is asked there. */
+export interface RemoteDesktopHostParts {
+  ask(request: PeerRequest): Promise<PeerAnswer>;
+  /** Who is here, or who has control, is another. */
+  changed(): void;
+  /** The protocol's extras this desktop has; every one when it is not said. */
+  readonly features?: ReadonlySet<RemoteFeature>;
+  /** Where a question can hold the picture back. */
+  readonly waiting?: {
+    get(): PrivateQuestion | null;
+    onChanged(listener: () => void): () => void;
+    /** Takes it away unanswered; whether it did. */
+    dismiss(question: number): Promise<boolean>;
+  };
+}
 
 export interface ActiveRemoteDesktopSession {
   readonly sid: string;
@@ -155,12 +181,14 @@ interface HostedSession {
   clipboardCount: number;
   lastResizeSeq: number;
   lastResizeAt: number;
+  lastDismissAt: number;
   pointerLocked: boolean;
   pointerLockCallback: ((locked: boolean) => void) | null;
   audioSeq: number;
   audioSending: boolean;
 }
 
+let host: RemoteDesktopHostParts | null = null;
 let lobby: Room | null = null;
 let lobbyProof: PeerProof | null = null;
 let releaseLobby: (() => void) | null = null;
@@ -236,6 +264,30 @@ export function activeRemoteDesktopSession(): {
   return chosen && !chosen.closed
     ? { peer: chosen.peer, name: chosen.name, pubkey: chosen.pubkey, control: chosen.control }
     : null;
+}
+
+/** Of what a viewer asked for, what this desktop has. */
+function admittedFeatures(asked: Iterable<string>): Set<string> {
+  const has: ReadonlySet<string> | undefined = host?.features;
+  const admitted = new Set(asked);
+  if (has) for (const feature of admitted) if (!has.has(feature)) admitted.delete(feature);
+  return admitted;
+}
+
+/** Says why no picture comes, and once it does again. */
+function sendWaiting(current: HostedSession, refused = false): void {
+  if (current.closed || !current.peerBound || !current.features.has("private")) return;
+  const waits = host?.waiting?.get() ?? null;
+  current.room.channel("private").send(
+    {
+      v: VERSION,
+      sid: current.sid,
+      waits: waits !== null,
+      question: waits?.question ?? null,
+      refused,
+    },
+    current.peer,
+  );
 }
 
 function hostCapsFor(current: HostedSession): HostCaps {
@@ -464,7 +516,7 @@ function revokeSessionControl(
   setRemoteDesktopControlActive(controllingSession() !== null);
   if (!target.closed)
     target.room.channel("grant").send({ sid: target.sid, control: false, lease: 0 }, target.peer);
-  notifyServicesChanged();
+  host?.changed();
 }
 
 function grantSessionControl(target: HostedSession): boolean {
@@ -489,7 +541,7 @@ function grantSessionControl(target: HostedSession): boolean {
   target.room
     .channel("grant")
     .send({ sid: target.sid, control: true, lease: target.controlLease }, target.peer);
-  notifyServicesChanged();
+  host?.changed();
   return true;
 }
 
@@ -526,7 +578,7 @@ function closeSession(expected: HostedSession | null): void {
   expected.room.leave();
   releaseSharedSubscriptionsIfEmpty();
   if (sessions.size > 0) broadcastHostCaps();
-  notifyServicesChanged();
+  host?.changed();
 }
 
 function closeAllSessions(): void {
@@ -917,6 +969,9 @@ function hasActivePeer(peerId: string): boolean {
   return false;
 }
 
+const ask = (request: PeerRequest): Promise<PeerAnswer> =>
+  host ? host.ask(request) : Promise.resolve("deny");
+
 async function accept(value: unknown, from: string, room: Room, started: number): Promise<void> {
   const request = parseRequest(value, from, room.peerId);
   if (!request || !enabled.get() || generation !== started) return;
@@ -995,7 +1050,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     try {
       approved =
         (await Promise.race([
-          askPeer(access, {
+          ask({
             pubkey: request.pubkey,
             name: request.name,
             grant: "view",
@@ -1102,6 +1157,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       clipboardCount: 0,
       lastResizeSeq: 0,
       lastResizeAt: 0,
+      lastDismissAt: 0,
       pointerLocked: false,
       pointerLockCallback: null,
       audioSeq: 0,
@@ -1178,7 +1234,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.controlPending = true;
       const approval = new AbortController();
       current.controlApproval = approval;
-      void askPeer(access, {
+      void ask({
         pubkey: request.pubkey,
         name: request.name,
         grant: "control",
@@ -1398,6 +1454,23 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         }
       }
     });
+    privateRoom.channel("private").onMessage(({ from: sender, data }) => {
+      if (sender !== from || current.closed || !current.control) return;
+      const dismiss = parseDismiss(data, sid);
+      if (!dismiss || dismiss.lease !== current.controlLease || !host?.waiting) return;
+      const now = Date.now();
+      if (now - current.lastDismissAt < 500) return;
+      current.lastDismissAt = now;
+      current.lastHeartbeat = now;
+      void host.waiting
+        .dismiss(dismiss.question)
+        .then((done) => {
+          if (!done) sendWaiting(current, true);
+        })
+        .catch((error: unknown) => {
+          console.warn("[remote-desktop] a question was not taken away", error);
+        });
+    });
     privateRoom.channel("ping").onMessage(({ from: sender, data }) => {
       if (sender !== from || data !== sid || current.closed) return;
       remoteDesktopTransportDebug("host-ping", {
@@ -1422,6 +1495,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       if (current.joinTimer) clearTimeout(current.joinTimer);
       current.joinTimer = null;
       sendHostCaps(current);
+      if (host?.waiting?.get()) sendWaiting(current);
       scheduleFrame(current);
     });
     privateRoom.channel("caps").onMessage(({ from: sender, data }) => {
@@ -1431,14 +1505,14 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       const wantsDeflate = parsed.formats.includes("tiles-deflate");
       if (current.peerBound) {
         current.deflateTiles = wantsDeflate;
-        current.features = new Set(parsed.features);
+        current.features = admittedFeatures(parsed.features);
         current.requestedCodecs = [...parsed.codecs];
         applyNegotiatedCodec(current);
         if (current.control) syncPointerLockDelegate();
         sendHostCaps(current);
       } else {
         current.deflateRequested = wantsDeflate;
-        current.requestedFeatures = new Set(parsed.features);
+        current.requestedFeatures = admittedFeatures(parsed.features);
         current.requestedCodecs = [...parsed.codecs];
       }
     });
@@ -1469,7 +1543,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     sessions.set(sid, current);
     ensureSharedSubscriptions();
     broadcastHostCaps();
-    notifyServicesChanged();
+    host?.changed();
     current.healthTimer = setInterval(() => {
       if (current.acceptedInputs || current.rejectedInputs) {
         remoteDesktopFramesDebug("host-input-counts", {
@@ -1626,16 +1700,10 @@ function stopLobby(): void {
   closeAllSessions();
 }
 
-export async function start(): Promise<void> {
+export async function start(parts: RemoteDesktopHostParts): Promise<void> {
   if (booted) return;
   booted = true;
-  registerService("remote-desktop", {
-    label: "Remote Desktop",
-    isActive: () => enabled.get() && sessions.size > 0,
-    quit: () => {
-      stopRemoteDesktopSession();
-    },
-  });
+  host = parts;
   unsubs = [
     enabled.on(() => {
       if (enabled.get()) tryStartLobby();
@@ -1674,6 +1742,12 @@ export async function start(): Promise<void> {
     }),
     onPageHide(stopLobby),
   ];
+  if (parts.waiting)
+    unsubs.push(
+      parts.waiting.onChanged(() => {
+        for (const current of sessions.values()) sendWaiting(current);
+      }),
+    );
   const capture = desktopCapture();
   if (capture)
     unsubs.push(
@@ -1712,4 +1786,5 @@ export function stop(): void {
   booted = false;
   for (const off of unsubs.splice(0)) off();
   stopLobby();
+  host = null;
 }

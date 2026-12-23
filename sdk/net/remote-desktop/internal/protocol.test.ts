@@ -20,11 +20,13 @@ import {
   parseClientCaps,
   parseClipboardMessage,
   parseDecision,
+  parseDismiss,
   parseDisplayResizeRequest,
   parseDisplayResizeResult,
   parseFrameMeta,
   parseHello,
   parseHostCaps,
+  parseHostWaits,
   parsePointerLockMessage,
   parseRequest,
   parseRequestCancel,
@@ -552,4 +554,18 @@ test("Phase 7 capability, clipboard, resize, pointer-lock, audio, and video fram
   expect(parseAudioFrameMeta({ ...audio, sampleRate: 4000 }, sid)).toBeNull();
   expect(parseAudioFrameMeta({ ...audio, frames: MAX_AUDIO_FRAMES + 1 }, sid)).toBeNull();
   expect(parseAudioFrameMeta({ ...audio, format: "opus" }, sid)).toBeNull();
+});
+
+test("what a host waits for, and the viewer's cancel, are read or refused whole", () => {
+  const waits = { v: VERSION, sid: "s", waits: true, question: 3, refused: false };
+  expect(parseHostWaits(waits, "s")).toEqual({ waits: true, question: 3, refused: false });
+  expect(parseHostWaits({ ...waits, question: null }, "s")?.question).toBeNull();
+  expect(parseHostWaits(waits, "other")).toBeNull();
+  expect(parseHostWaits({ ...waits, question: 0 }, "s")).toBeNull();
+  expect(parseHostWaits({ ...waits, waits: "yes" }, "s")).toBeNull();
+  expect(parseDismiss({ v: VERSION, sid: "s", lease: 1, question: 3 }, "s")).toEqual({
+    lease: 1,
+    question: 3,
+  });
+  expect(parseDismiss({ v: VERSION, sid: "s", lease: 0, question: 3 }, "s")).toBeNull();
 });

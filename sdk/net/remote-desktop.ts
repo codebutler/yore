@@ -57,6 +57,7 @@ import {
   parseDisplayResizeResult,
   parseHello,
   parseHostCaps,
+  parseHostWaits,
   parseDecision,
   parseFrameMeta,
   parsePointerLockMessage,
@@ -65,10 +66,11 @@ import {
   type DisplayResizeResult,
   type FrameMeta,
   type HostCaps,
+  type HostWaits,
   type Request,
   type SessionBinding,
 } from "./remote-desktop/internal/protocol.ts";
-export type { DisplayResizeResult, HostCaps } from "./remote-desktop/internal/protocol.ts";
+export type { DisplayResizeResult, HostCaps, HostWaits } from "./remote-desktop/internal/protocol.ts";
 
 export interface RemoteAudioFrame {
   readonly sampleRate: number;
@@ -83,6 +85,8 @@ export interface RemoteDesktopConnectionExtensions {
   readonly onResizeResult?: (result: DisplayResizeResult) => void;
   readonly onPointerLockRequest?: (locked: boolean) => void;
   readonly onAudio?: (frame: RemoteAudioFrame) => void;
+  /** The host asks its user something that is not shown, or no longer does. */
+  readonly onWaits?: (waits: HostWaits) => void;
 }
 
 export interface RemoteHost {
@@ -233,6 +237,11 @@ export class RemoteDesktopConnection {
       if (!result) return;
       this.#extensions?.onResizeResult?.(result);
     });
+    room.channel("private").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const waits = parseHostWaits(data, this.#sid);
+      if (waits) this.#extensions?.onWaits?.(waits);
+    });
     room.channel("ptrlock").onMessage(({ from, data }) => {
       if (from !== this.#peer || this.#isClosed()) return;
       const msg = parsePointerLockMessage(data, this.#sid);
@@ -293,6 +302,7 @@ export class RemoteDesktopConnection {
           "resize",
           "pointer-lock",
           ...(this.#extensions?.onAudio ? ["audio"] : []),
+          ...(this.#extensions?.onWaits ? ["private"] : []),
           ...(codecs.length > 0 ? ["video"] : []),
         ];
         room.channel("caps").send(
@@ -395,6 +405,15 @@ export class RemoteDesktopConnection {
       },
       this.#peer,
     );
+    return true;
+  }
+
+  /** Has the host's question taken away, unanswered (`onWaits`). */
+  dismiss(question: number): boolean {
+    if (this.#isClosed() || !this.#control || !this.#controlLease) return false;
+    this.#room
+      .channel("private")
+      .send({ v: VERSION, sid: this.#sid, lease: this.#controlLease, question }, this.#peer);
     return true;
   }
 

@@ -98,7 +98,15 @@ export interface FrameMeta {
   readonly keyframe?: boolean;
 }
 
-export type RemoteFeature = "clipboard" | "resize" | "pointer-lock" | "audio" | "video";
+/** `private`: hears why no picture comes while the host asks its user
+ *  something that is not a viewer's to see. */
+export type RemoteFeature =
+  | "clipboard"
+  | "resize"
+  | "pointer-lock"
+  | "audio"
+  | "video"
+  | "private";
 
 export interface ClientCaps {
   readonly sid: string;
@@ -117,6 +125,22 @@ export interface HostCaps {
   readonly videoCodec: string | null;
   readonly viewers: number;
   readonly maxViewers: number;
+}
+
+/** The host's side of `private`. */
+export interface HostWaits {
+  readonly waits: boolean;
+  /** The number a controller has the question taken away by; null when only
+   *  the user there may. */
+  readonly question: number | null;
+  /** It was not taken away just now. */
+  readonly refused: boolean;
+}
+
+/** The controller's: it wants the question taken away, unanswered. */
+export interface Dismiss {
+  readonly lease: number;
+  readonly question: number;
 }
 
 export interface ClipboardMessage {
@@ -652,6 +676,23 @@ export function parseHostCaps(value: unknown, sid: string): HostCaps | null {
     viewers: value.viewers as number,
     maxViewers: value.maxViewers as number,
   };
+}
+
+const counted = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 1;
+
+export function parseHostWaits(value: unknown, sid: string): HostWaits | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  const { waits, question, refused } = value;
+  if (typeof waits !== "boolean" || typeof refused !== "boolean") return null;
+  if (question !== null && !counted(question)) return null;
+  return { waits, question, refused };
+}
+
+export function parseDismiss(value: unknown, sid: string): Dismiss | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  const { lease, question } = value;
+  return counted(lease) && counted(question) ? { lease, question } : null;
 }
 
 export function parseClipboardMessage(value: unknown, sid: string): ClipboardMessage | null {

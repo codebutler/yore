@@ -542,7 +542,8 @@ async function runPhase7HostIntegration(): Promise<void> {
     config.setAllowPointerLock(true);
     config.setEnabled(true);
 
-    await server.start();
+    const { startOwnDesktop } = await import("./own-desktop.ts");
+    await startOwnDesktop();
 
     const v1 = createFakeViewer("viewer-1", "Alice");
     const v2 = createFakeViewer("viewer-2", "Bob");

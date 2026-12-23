@@ -7,10 +7,11 @@ import { openNetworkManager } from "./network-manager.ts";
 const NM = "org.freedesktop.NetworkManager";
 const RADIO = "/radio";
 const HOME = new TextEncoder().encode("Home");
+const CAFE = new TextEncoder().encode("Cafe");
 type Groups = Map<string, Map<string, Variant>>;
 
 /** NetworkManager with the network "Home" saved; `right` is its password. */
-function networkManager(right: string, adds: boolean | "plain" = true) {
+function networkManager(right: string | undefined, adds: boolean | "plain" = true) {
   const saved = new Map<string, Groups>([
     [
       "/saved/1",
@@ -30,6 +31,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
     ],
   ]);
   const down: (DBusValue | undefined)[] = [];
+  const points: (DBusValue | undefined)[] = [];
   const listeners = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   const says = (path: string, iface: string, ...body: number[]) => {
     for (const { match, listener } of listeners)
@@ -65,10 +67,27 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
         RADIO,
         new Map<string, DBusValue>([
           [`${NM}.Device`, new Map([["DeviceType", 2]])],
-          [`${NM}.Device.Wireless`, new Map<string, DBusValue>([["AccessPoints", ["/point"]]])],
+          [
+            `${NM}.Device.Wireless`,
+            new Map<string, DBusValue>([["AccessPoints", ["/twin", "/point", "/open"]]]),
+          ],
         ]),
       ],
-      ["/point", new Map([[`${NM}.AccessPoint`, new Map([["Ssid", HOME]])]])],
+      // An open one that calls itself the same is heard first.
+      ["/twin", new Map([[`${NM}.AccessPoint`, new Map([["Ssid", HOME]])]])],
+      [
+        "/point",
+        new Map([
+          [
+            `${NM}.AccessPoint`,
+            new Map<string, DBusValue>([
+              ["Ssid", HOME],
+              ["RsnFlags", 256],
+            ]),
+          ],
+        ]),
+      ],
+      ["/open", new Map([[`${NM}.AccessPoint`, new Map([["Ssid", CAFE]])]])],
       ...[...saved.keys()].map((path): [string, DBusValue] => [
         path,
         new Map([[`${NM}.Settings.Connection`, new Map()]]),
@@ -89,6 +108,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       if (member === "AddAndActivateConnection") {
         if (!adds) return Promise.reject(new Error("not authorized"));
         const settings = body[0] as Groups;
+        points.push(body[2]);
         if (adds === "plain" && settings.size > 1)
           return Promise.reject(new Error("ipv4.method: invalid"));
         saved.set("/saved/2", settings);
@@ -99,15 +119,18 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       return Promise.resolve([]);
     },
   } as unknown as DBusConnection;
-  return { bus, saved, down, start };
+  return { bus, saved, down, points, start };
 }
 
-async function opened(right: string, adds: boolean | "plain" = true) {
-  const { bus, saved, down, start } = networkManager(right, adds);
+async function opened(right: string | undefined, adds: boolean | "plain" = true) {
+  const { bus, saved, down, points, start } = networkManager(right, adds);
   const network = openNetworkManager(bus);
   for (let i = 0; i < 200 && !network.read(); i++) await Bun.sleep(5);
-  expect(network.read()?.wifi?.networks[0]).toMatchObject({ name: "Home", known: true });
-  return { network, saved, down, start };
+  expect(network.read()?.wifi?.networks.find((each) => each.name === "Home")).toMatchObject({
+    known: true,
+    secure: true,
+  });
+  return { network, saved, down, points, start };
 }
 
 test("a password that is refused leaves the saved network as it was", async () => {
@@ -145,6 +168,17 @@ test("one the user does not want joined by itself is saved so", async () => {
   await network.join("Home", { password: "right", byItself: false });
   const about = saved.get("/saved/2")?.get("connection");
   expect([about?.get("id")?.value, about?.get("autoconnect")?.value]).toEqual(["Home", false]);
+  network.dispose();
+});
+
+test("an open network is not joined again by itself, and an open twin not instead", async () => {
+  const open = await opened(undefined);
+  await open.network.join("Cafe");
+  expect(open.saved.get("/saved/2")?.get("connection")?.get("autoconnect")?.value).toBe(false);
+  open.network.dispose();
+  const { network, points } = await opened("right");
+  await network.join("Home", { password: "right" });
+  expect(points).toEqual(["/point"]);
   network.dispose();
 });
 

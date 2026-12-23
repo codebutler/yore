@@ -126,6 +126,7 @@ test("a login that fails with nothing asked is not tried for ever", async () => 
   await settle();
   expect(now()).toMatchObject({ stage: "nobody", user: null });
   expect(now().messages).toHaveLength(1);
+  expect(now().messages[0]?.text).toContain("Ctrl+Alt+Backspace");
   expect(said).toEqual(["create locked", "cancel"]);
 });
 

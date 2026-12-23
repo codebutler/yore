@@ -27,6 +27,7 @@ use crate::skia::sdl::{SDL_GetKeyFromScancode, SDL_GetKeyName, SDL_Keymod};
 use super::devices::Devices;
 use super::layout::{Place, clamp};
 use super::scancodes::scancode;
+use super::strangers::{LetIn, News, Strangers};
 
 /// `struct xkb_keycode` counts from 8.
 const XKB_OFFSET: u32 = 8;
@@ -81,6 +82,7 @@ pub struct Input {
     tablet: Option<(f64, f64)>,
     pinch: f64,
     pub devices: Devices,
+    strangers: Strangers,
 }
 
 fn event(kind: f64, time: f64) -> Event {
@@ -88,6 +90,18 @@ fn event(kind: f64, time: f64) -> Event {
     event.values[0] = kind;
     event.values[1] = time;
     event
+}
+
+/// Something about a device of Bluetooth that nobody has said yes to: what in
+/// the fifth value, a digit it typed in the sixth, and whether it has digits
+/// at all in the seventh.
+fn stranger(news: News, digit: u32, time: f64) -> Event {
+    let mut out = event(41.0, time);
+    out.values[4] = f64::from(news.what as u8);
+    out.values[5] = f64::from(digit);
+    out.values[6] = f64::from(u8::from(news.has_digits));
+    out.text = news.about.into_bytes();
+    out
 }
 
 /// SDL's number of an evdev button.
@@ -135,6 +149,7 @@ impl Input {
             tablet: None,
             pinch: 1.0,
             devices: Devices::default(),
+            strangers: Strangers::default(),
         })
     }
 
@@ -335,6 +350,17 @@ impl Input {
         }
     }
 
+    /// Hears only these devices of Bluetooth from now on. Whether one that was
+    /// heard is not any more: what is held was let go.
+    pub fn let_in(&mut self, list: LetIn, time: f64, out: &mut Vec<Event>) -> bool {
+        let (news, lost) = self.strangers.set(list);
+        if lost {
+            self.release(time, out);
+        }
+        out.extend(news.into_iter().map(|news| stranger(news, 0, time)));
+        lost
+    }
+
     /// The seat went to another session: what is held is let go.
     pub fn release(&mut self, time: f64, out: &mut Vec<Event>) {
         self.repeating = None;
@@ -404,6 +430,13 @@ impl Input {
         time: f64,
         out: &mut Vec<Event>,
     ) -> Option<Asked> {
+        let (heard, typed) = self.strangers.hears(&device);
+        if let Some((news, digit)) = typed {
+            out.push(stranger(news, digit, time));
+        }
+        if !heard {
+            return None;
+        }
         // With no screen the pointer is nowhere; keys, what is let go and a
         // device that is added are heard all the same.
         if places.is_empty() && says_where(&device) {
@@ -421,9 +454,15 @@ impl Input {
             })
         };
         match device {
-            Device::Device(DeviceEvent::Added(added)) => self.devices.added(added.device()),
+            Device::Device(DeviceEvent::Added(added)) => {
+                self.devices.added(added.device());
+                let news = self.strangers.added(added.device());
+                out.extend(news.map(|news| stranger(news, 0, time)));
+            }
             Device::Device(DeviceEvent::Removed(removed)) => {
                 self.devices.removed(&removed.device());
+                let news = self.strangers.removed(&removed.device());
+                out.extend(news.map(|news| stranger(news, 0, time)));
             }
             Device::Keyboard(KeyboardEvent::Key(key)) => {
                 return self.key(key.key(), key.key_state() == KeyState::Pressed, time, out);

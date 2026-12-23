@@ -7,8 +7,8 @@ import {
   Input,
   Select,
   signal,
-  Text,
   untrack,
+  type ReadSignal,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { root } from "../../../sdk/std/signal.ts";
@@ -17,12 +17,15 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
+  logOnName,
   logOnNote,
   logOnOk,
   logOnQuestion,
   logOnRow,
   openLogOnScreen,
 } from "../log-on-screen.ts";
+import { strangerRow } from "../linux-desktop/stranger-view.ts";
+import type { Stranger } from "../linux-desktop/strangers.ts";
 import type { Greeter, KeyboardChoice } from "./greeter.ts";
 
 const ACTIONS: readonly (readonly [ComputerAction, string])[] = [
@@ -35,7 +38,12 @@ const keyOf = ({ layout, variant }: KeyboardChoice) => `${layout} ${variant}`;
 const chooser = (label: string) => new Select().ariaLabel(label).grow().minW(0);
 
 /** Shows it until the returned function runs. */
-export function openLoginView(environment: UiEnvironment, greeter: Greeter): () => void {
+export function openLoginView(
+  environment: UiEnvironment,
+  greeter: Greeter,
+  /** A keyboard that is not let in yet. */
+  stranger: ReadSignal<Stranger | null> = signal(null),
+): () => void {
   return root((dispose) => {
     const { login, choices, keyboard, capsLock } = greeter;
     const { state } = login;
@@ -61,7 +69,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       .minW(0)
       .bindVisible(nobody);
     const names: readonly Widget[] = [
-      logOnRow("User name:", new Text().size(16).bindText(computed(() => only.get() ?? ""))),
+      logOnRow("User name:", logOnName().bindText(computed(() => only.get() ?? ""))),
       logOnRow(
         "User name:",
         chooser("User name")
@@ -86,7 +94,8 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
     const submit = () => {
       failed.set("");
       const { stage, user: chosen } = state.get();
-      const name = nobody.get() ? typedName.getValue().trim() : chosen;
+      // After a refusal nobody is chosen, and one user is in no list.
+      const name = nobody.get() ? typedName.getValue().trim() : (chosen ?? only.get());
       if (name && (name !== chosen || stage === "nobody")) login.choose(name);
       else if (stage === "question") {
         const text = answer.getValue();
@@ -125,27 +134,34 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       });
     const layouts = computed(() => {
       const all = choices.get().layouts;
-      const now = keyOf(keyboard);
+      const now = keyboard.get();
       // One the list does not name, as two layouts at once, is still in use.
-      return all.some((each) => keyOf(each) === now) || !keyboard.layout
+      return all.some((each) => keyOf(each) === keyOf(now)) || !now.layout
         ? all
-        : [
-            { ...keyboard, name: [keyboard.layout, keyboard.variant].filter(Boolean).join(" ") },
-            ...all,
-          ];
+        : [{ ...now, name: [now.layout, now.variant].filter(Boolean).join(" ") }, ...all];
     });
+    /** Told anew when a choice was turned down. */
+    const turnedDown = signal(0);
     const keyboards = chooser("Keyboard")
       .bindEntries(
         computed(() => layouts.get().map((each) => ({ value: keyOf(each), label: each.name }))),
       )
-      // With none set, it is xkb's own.
-      .value(keyOf(keyboard.layout ? keyboard : { layout: "us", variant: "" }))
+      .bindValue(
+        computed(() => {
+          turnedDown.get();
+          const now = keyboard.get();
+          // With none set, it is xkb's own.
+          return keyOf(now.layout ? now : { layout: "us", variant: "" });
+        }),
+      )
       .onChange((key) => {
         const chosen = layouts.get().find((each) => keyOf(each) === key);
         if (!chosen) return;
+        failed.set("");
         try {
           greeter.setKeyboard(chosen);
         } catch (error) {
+          turnedDown.set(turnedDown.get() + 1);
           tell(error);
         }
       });
@@ -169,6 +185,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
           answer,
         ),
         logOnNote(note),
+        strangerRow(stranger),
         logOnRow("Desktop:", desktops),
         logOnRow("Keyboard:", keyboards).bindVisible(computed(() => layouts.get().length > 0)),
       ],
@@ -201,7 +218,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       if (!question || question === asked) return;
       asked = question;
       // What was typed was for another question.
-      answer.type(question.secret ? "password" : "text").value("");
+      answer.value("").type(question.secret ? "password" : "text");
       answer.ariaLabel(question.text.trim() || "Password").focus();
     });
     return () => {

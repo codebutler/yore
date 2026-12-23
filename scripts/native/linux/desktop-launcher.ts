@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { cancelGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import { openLinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
+import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { withBunPackagedPlatform } from "../scriptc/standalone/bun-launcher.ts";
 import { nativeSystemWorkerFactories } from "../system-worker-factories.ts";
@@ -58,8 +59,11 @@ export async function runLinuxDesktopProcess() {
       const folders = xdgFolders(process.env, homedir());
       const size = windowSize(args);
       if (login !== null) {
+        const keyboard = display && openLinuxKeyboard(library);
         status =
-          LOGIN_STATUS[await runLinuxLogin({ platform, folders, run: login, size, display })];
+          LOGIN_STATUS[
+            await runLinuxLogin({ platform, folders, run: login, size, display, keyboard })
+          ];
         return;
       }
       const ended: DesktopEnd = await runLinuxDesktop({

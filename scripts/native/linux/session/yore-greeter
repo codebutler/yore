@@ -1,8 +1,5 @@
 #!/bin/sh
-# Yore's login screen, as greetd's greeter:
-#   [default_session]
-#   command = "yore-greeter"
-#   user = "greeter"
+# Yore's login screen, as greetd's greeter (yore-login-screen on).
 #
 # Whatever goes wrong here, somebody must still be able to log in. A greeter
 # that ends with no session to start ends greetd with it, so this ends by itself
@@ -19,8 +16,8 @@
 
 # How long the first picture may take, and a later beat, in seconds.
 SLOW=30 HUNG=15
-# Its ways to end (scripts/native/linux/ending.ts).
-AGAIN=75 TEXT=76
+# How it ends for the login in text (scripts/native/linux/ending.ts).
+TEXT=76
 
 unset WAYLAND_DISPLAY DISPLAY
 
@@ -140,12 +137,7 @@ while :; do
   if [ -e "$run/started" ]; then rm -f "$run/faults"; exit 0; fi
   # greetd itself is being stopped.
   [ -z "$stopping" ] || exit 0
-  if [ -s "$run/beat" ]; then
-    case $status in
-      "$AGAIN") continue ;;
-      "$TEXT") text_login ;;
-    esac
-  fi
+  if [ -s "$run/beat" ] && [ "$status" = "$TEXT" ]; then text_login; fi
   # The keyboard chosen here may be what it cannot do.
   rm -f "$run/keyboard"
   faults=$((faults + 1))

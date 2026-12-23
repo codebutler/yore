@@ -19,8 +19,10 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
@@ -40,6 +42,7 @@ import {
   presentLinuxSurface,
   type LinuxSurfaceSession,
 } from "../../../shell/platforms/linux-desktop/surface.ts";
+import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
 import type { PackagedAppPlatform } from "../../../shell/platforms/macos-app/run.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -53,8 +56,9 @@ export interface LinuxLoginOptions {
   /** The script's folder. */
   readonly run: string;
   readonly size: { readonly width: number; readonly height: number };
-  /** Null in a window of another session. */
+  /** Null in a window of another session, as is its keyboard. */
   readonly display: LinuxDisplay | null;
+  readonly keyboard: LinuxKeyboard | null;
 }
 
 const BEAT_MS = 2000;
@@ -71,12 +75,22 @@ const CAPS_LOCK = 0x2000;
 
 /** Runs the login screen; how it ended. */
 export async function runLinuxLogin(options: LinuxLoginOptions): Promise<GreeterEnd> {
-  const { platform, folders, run } = options;
+  const { platform, folders, run, keyboard } = options;
   const socket = process.env["GREETD_SOCK"];
   if (!socket) throw new Error("There is no greetd to log in with ($GREETD_SOCK)");
   // Before the display is taken: with none there is nothing to show.
   const greetd = await connectGreetd(socket);
   const result: { how: GreeterEnd } = { how: "fault" };
+  /** Before the devices are first heard. Whoever is let in here is so for this
+   *  screen only: nobody is known to be the user yet. */
+  const strangers =
+    options.display &&
+    createStrangers({
+      letIn: options.display.letIn.bind(options.display),
+      list: openKeyboardList({ everybodys: true }),
+      lasting: () => false,
+    });
+  strangers?.start();
   const releases: Array<() => void> = [
     () => {
       greetd.close();
@@ -182,6 +196,17 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             model: key("XKB_DEFAULT_MODEL"),
             options: key("XKB_DEFAULT_OPTIONS"),
           },
+          typeBy({ layout, variant }) {
+            // In another desktop's window the keyboard is that desktop's.
+            keyboard?.configure({
+              layouts: [{ layout, variant }],
+              active: 0,
+              model: key("XKB_DEFAULT_MODEL"),
+              options: key("XKB_DEFAULT_OPTIONS"),
+              delay: 400,
+              rate: 30,
+            });
+          },
           capsLock,
           act: async (action) => {
             await actOnComputer(await system, action);
@@ -207,7 +232,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           windows,
           signal: ended.signal,
           async start() {
-            stops.push(openLoginView(surface.environment, greeter));
+            stops.push(openLoginView(surface.environment, greeter, strangers?.typing));
             add(
               "users",
               listUsers().then(
@@ -243,7 +268,9 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             }
           },
           pump() {},
-          take({ values }) {
+          take(event) {
+            if (strangers?.take(event)) return true;
+            const { values } = event;
             const kind = values[0];
             if (kind === KEY_DOWN || kind === KEY_UP)
               capsLock.set(((values[8] ?? 0) & CAPS_LOCK) !== 0);
@@ -275,6 +302,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
     console.error("[login] it did not end cleanly:", error);
   } finally {
     release();
+    strangers?.dispose();
     // A login that is begun outlives this, and the next program's first would
     // be refused. The next screen of this kind ends it itself.
     if (result.how === "text" || result.how === "fault")

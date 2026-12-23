@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { BluetoothReachError, type PairingQuestion } from "../../bluetooth.ts";
-import { openBluez } from "./bluez.ts";
+import { openBluez, pairedInputs } from "./bluez.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { createMemoryBus, serveManaged } from "./dbus/memory-bus.ts";
 import type { DBusValue } from "./dbus/wire.ts";
@@ -101,6 +101,7 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
       Paired: ["b", false],
       Connected: ["b", false],
       Trusted: ["b", false],
+      Blocked: ["b", false],
       ...values,
     } as const;
     objects.add(
@@ -145,10 +146,18 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
     return path;
   };
   let unblocked = 0;
+  /** What the display is told to hear. */
+  const heard = new Set<string>();
   const bluetooth = openBluez(memory.connect(), {
     settleMs: 1,
     againMs: 1,
     unblock: () => unblocked++,
+    keyboards: {
+      add(addresses) {
+        for (const each of addresses) heard.add(each);
+      },
+      remove: (address) => void heard.delete(address),
+    },
   });
   closes.push(() => {
     bluetooth.dispose();
@@ -165,6 +174,7 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
     bluetooth,
     settle,
     known,
+    heard,
     unblocked: () => unblocked,
   };
 }
@@ -251,7 +261,7 @@ test("a new device is paired, trusted and connected, and not looked for meanwhil
 });
 
 test("a keyboard's code is shown, with how much of it is typed", async () => {
-  const { device, settle, bluetooth, askAgent } = await bluetoothd();
+  const { device, settle, bluetooth, askAgent, heard } = await bluetoothd();
   const id = "11:22:33:44:55:66";
   const path = device(id, KEYS, {
     pair: async () => {
@@ -275,6 +285,10 @@ test("a keyboard's code is shown, with how much of it is typed", async () => {
     { kind: "type-there", code: "008206", typed: 2 },
   ]);
   expect(overs.map((over) => over.aborted)).toEqual([true, true]);
+  // It was picked as a keyboard, so the display hears it.
+  expect([...heard]).toEqual([id]);
+  await bluetooth.forget(id);
+  expect([...heard]).toEqual([]);
 });
 
 test("the user says whether the codes are the same, and types one a device came with", async () => {
@@ -365,6 +379,22 @@ test("one that does not answer is out of reach, and one already on its way is wa
   expect(said).toEqual(["Connect", "Connect", "Connect"]);
 });
 
+test("one from before is heard once it is picked, and what only offers to type is not listed", async () => {
+  const { device, settle, bluetooth, heard } = await bluetoothd();
+  const id = "11:22:33:44:55:66";
+  device(id, { ...KEYS, Paired: ["b", true] });
+  device(BUDS, {
+    ...HEADSET,
+    Paired: ["b", true],
+    UUIDs: ["as", ["00001124-0000-1000-8000-00805f9b34fb"]],
+  });
+  await settle();
+  const state = bluetooth.read();
+  expect(state && pairedInputs(state)).toEqual([id]);
+  await bluetooth.connect(id, quietly());
+  expect([...heard]).toEqual([id]);
+});
+
 test("a device is disconnected, and forgotten", async () => {
   const { device, settle, bluetooth, known } = await bluetoothd();
   device(BUDS, { ...HEADSET, Paired: ["b", true], Connected: ["b", true] });
@@ -409,7 +439,7 @@ test("one called off once it is paired is forgotten again", async () => {
 });
 
 test("headphones that can also type are used only when the user says so", async () => {
-  const { objects, device, settle, bluetooth, said, known } = await bluetoothd();
+  const { objects, device, settle, bluetooth, said, known, heard } = await bluetoothd();
   const add = () =>
     device(
       BUDS,
@@ -452,10 +482,94 @@ test("headphones that can also type are used only when the user says so", async 
   expect(said.slice(-3)).toEqual(["Pair", "CancelPairing", "RemoveDevice"]);
   add();
   await settle();
+  expect([...heard]).toEqual([]);
   await connect("");
   await settle();
   expect(asked).toEqual([{ kind: "also-types" }, { kind: "also-types" }]);
   expect(known(BUDS)).toMatchObject({ kind: "headphones", alsoTypes: true, connected: true });
+  expect([...heard]).toEqual([BUDS]);
+});
+
+const TYPES = "00001124-0000-1000-8000-00805f9b34fb";
+const TYPES_LE = "00001812-0000-1000-8000-00805f9b34fb";
+const SOUNDS = "0000110b-0000-1000-8000-00805f9b34fb";
+
+test("nothing can type before the user has said that it may", async () => {
+  const { objects, device, settle, bluetooth, said, askAgent } = await bluetoothd();
+  const uses = (service: string) =>
+    askAgent("AuthorizeService", "os", [pathOf(BUDS), service]).then(
+      () => "used",
+      () => "refused",
+    );
+  const isBlocked = () => objects.get(pathOf(BUDS), DEVICE, "Blocked");
+  const services = ["as", [SOUNDS, TYPES_LE]] as const;
+  const seen: unknown[] = [];
+  const look = async () => {
+    seen.push([await uses(TYPES), await uses(TYPES_LE), await uses(SOUNDS), isBlocked()]);
+  };
+  const help = (given: string | null) => ({
+    signal: new AbortController().signal,
+    async ask() {
+      await look();
+      return given;
+    },
+  });
+  // What it offers is known only once it is paired: it is kept out meanwhile.
+  device(
+    BUDS,
+    { ...HEADSET, UUIDs: ["as", []] },
+    {
+      pair: async () => {
+        await look();
+        objects.set(pathOf(BUDS), DEVICE, "UUIDs", services);
+      },
+      connect: look,
+    },
+  );
+  await settle();
+  await bluetooth.connect(BUDS, help(""));
+  const before = ["refused", "refused", "used"];
+  expect(seen).toEqual([
+    [...before, false],
+    [...before, true],
+    // Its connection is made after the pairing, and BlueZ asks no more.
+    ["refused", "refused", "refused", false],
+  ]);
+  // One that says so at once is asked about before anything is done.
+  await bluetooth.forget(BUDS);
+  said.length = 0;
+  device(BUDS, { ...HEADSET, UUIDs: services }, { pair: look });
+  await settle();
+  seen.length = 0;
+  expect(await bluetooth.connect(BUDS, help(null)).catch(String)).toContain("can type");
+  expect([seen, said]).toEqual([[[...before, false]], []]);
+  seen.length = 0;
+  await bluetooth.connect(BUDS, help(""));
+  expect(seen).toEqual([
+    [...before, false],
+    ["used", "used", "used", false],
+  ]);
+});
+
+test("one that was paired and never said yes to is kept out until it is", async () => {
+  const { objects, device, settle, bluetooth, known } = await bluetoothd();
+  const isBlocked = () => objects.get(pathOf(BUDS), DEVICE, "Blocked");
+  device(BUDS, { ...HEADSET, Paired: ["b", true], UUIDs: ["as", [TYPES_LE]] });
+  await settle();
+  const connect = (given: string | null) =>
+    bluetooth.connect(BUDS, {
+      signal: new AbortController().signal,
+      ask() {
+        expect(isBlocked()).toBe(true);
+        return Promise.resolve(given);
+      },
+    });
+  expect(await connect(null).catch(String)).toContain("can type");
+  expect(isBlocked()).toBe(true);
+  await connect("");
+  await settle();
+  expect(isBlocked()).toBe(false);
+  expect(known(BUDS)?.connected).toBe(true);
 });
 
 test("one called off gives way to the next at once", async () => {

@@ -240,7 +240,8 @@ does not beat for 15 is ended, and what greetd had begun with it is called off
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
 login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
-on. Only who was let in is remembered. It is installed and not switched on.
+on. Only who was let in is remembered. It is installed and
+not switched on (`yore-login-screen`, below).
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -340,19 +341,54 @@ screen.
 
 ### The login screen
 
-Keep a root shell open on another console the first time (Ctrl+Alt+F3), and
-`greetd-tuigreet` installed. Then, in `/etc/greetd/config.toml`:
+`yore-login-screen on`, as root, makes it greetd's; `off` gives the login back
+that `/etc/greetd/config.toml` names, and `status` says which it is and why. Keep
+a root shell open on another console the first time (Ctrl+Alt+F3).
 
-```toml
-[default_session]
-command = "yore-greeter"
-user = "greeter"
-```
+Nothing in `/etc/greetd` is changed. On is one file,
+`/etc/systemd/system/greetd.service.d/yore.conf`, which asks
+`/usr/lib/yore/greetd/greetd-options` before each start of greetd. That script
+looks at every part (the PAM service `yore-login` and what it includes, the login
+screen, its user) and writes a configuration to `/run`: greetd's own, an
+automatic login (`[initial_session]`) and another PAM service named there kept,
+with Yore's login screen in it. When a part is missing or damaged, when the
+script itself is, hangs or is gone with the package, or when greetd was started
+three times in 40 seconds, greetd gets its own configuration (`journalctl -u
+greetd` says why).
 
 `systemctl restart greetd` ends the session that is on it. Its log is
 `/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
 ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
 deleted.
+
+### Bluetooth keyboards
+
+Anything in the room can call itself headphones and then type. So of what comes
+over Bluetooth, whoever paired it, the desktop hears only the devices the user
+has said yes to: the kernel's node says that it is Bluetooth's and whose
+(`display/strangers.rs`), and no key, media key, press or move of another one
+goes anywhere. The buttons of headphones, which BlueZ passes on, are heard, but
+as media keys only.
+
+A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
+the answer to its question about headphones that can type. The yes is an address
+in the user's file in `/var/lib/yore-keyboards`. A desktop goes by its user's
+own file and root's (`0`), the login screen by everybody's. While the folder is
+empty nobody was ever asked, and everything is heard, as before; the first
+desktop that finds it so lists the paired devices that are shown as something to
+type or point with. A file or a folder that cannot be read is another matter:
+what was last read from it holds, and with nothing read nobody is on the list.
+
+Nobody is locked out by it. The login screen, the lock and the desktop show a
+six-digit number for a keyboard that is not listed, and it is let in once the
+number is typed on it: whoever types it can read the screen. The number is
+another after each wrong one, and after ten the keyboard is not listened to
+until the login screen or the desktop starts again. Digits are no sign that
+somebody is there until the whole number is right: they neither keep the screen
+from locking nor light it, which the power key or another key does. At the login and the lock
+it is let in only until the user is inside, where the desktop asks again and
+remembers the answer. A mouse is let in on the desktop only. The login in text
+and other desktops hear every device.
 
 ## Build
 
@@ -435,12 +471,10 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
   addresses. The choice of printer, copies and orientation.
-- Printers and shared folders in the Chooser. A device that offers to type only
-  after it was trusted is not asked about.
+- Printers and shared folders in the Chooser.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- The login screen does not turn idle screens off, offers no X11 session, and
-  starts again to change the keyboard's layout.
+- The login screen does not turn idle screens off and offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.

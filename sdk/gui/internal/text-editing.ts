@@ -60,6 +60,9 @@ import { EditorSearch } from "./editor-search.ts";
 import { expressionAt } from "../../platform/renderer/code-editor-expression.ts";
 
 type EditingConstraints = {
+  /** Text not to be read, as a password: none of it can be copied, and nothing
+   *  brings back what was there before. */
+  secret?: boolean;
   singleLine?: boolean;
   maxLength?: number;
   code?: boolean;
@@ -804,6 +807,8 @@ export class TextEditingSession {
     }
     const executionChanged =
       this.#constraints.codeState?.executionLine !== constraints.codeState?.executionLine;
+    // Also of one that is shown from now on: what it was is no less secret.
+    if (constraints.secret || this.#constraints.secret) this.#buffer.clearHistory();
     this.#constraints = constraints;
     this.#annotations.update(this.#document, constraints.codeState);
     this.#folds.update(this.#document, constraints.codeState?.foldRanges);
@@ -1178,10 +1183,10 @@ export class TextEditingSession {
         userEdit = false;
         break;
       case "copy":
-        result = { type: "string", value: this.#selectedText() };
+        result = { type: "string", value: constraints.secret ? "" : this.#selectedText() };
         break;
       case "cut":
-        if (!readOnly && !this.#preedit) this.#replace("", "Cut");
+        if (!readOnly && !this.#preedit && !constraints.secret) this.#replace("", "Cut");
         break;
       case "text":
         if (!readOnly) {
@@ -1331,7 +1336,7 @@ export class TextEditingSession {
         if (chord) {
           if (chord === "paste") clipboard = readOnly ? null : { action: "paste" };
           else if (chord === "copy" || !readOnly) {
-            const text = this.#selectedText();
+            const text = constraints.secret ? "" : this.#selectedText();
             clipboard = text ? { action: chord, text } : null;
           }
           break;

@@ -61,6 +61,8 @@ export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
   take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
   lockChanged(locked: boolean): void;
+  /** Somebody is there, though the window heard no key or press of theirs. */
+  here(): void;
   /** The computer is about to sleep. */
   sleeping(): void;
   /** The computer slept and is awake again: as if somebody touched it. */
@@ -92,6 +94,11 @@ export function createScreen(options: ScreenOptions): Screen {
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const here = () => {
+    clients.activeNow();
+    rest?.touched();
+    observed.touched();
+  };
   const hold = (by: ScreenHolder) => {
     const mine = { ...by };
     holds.add(mine);
@@ -248,14 +255,14 @@ export function createScreen(options: ScreenOptions): Screen {
       if (locked) clients.freePointer();
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
+    here,
     sleeping() {
       // Whoever says "awake" may be gone by then, and the key with it.
       wokenUntil = now() + FALLING_ASLEEP_MS;
     },
     awake() {
       wokenUntil = now() + WOKEN_MS;
-      rest?.touched();
-      observed.touched();
+      here();
     },
     dispose() {
       clearInterval(look);

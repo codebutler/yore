@@ -147,7 +147,10 @@ export function treeProblems(root) {
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",
-    "usr/lib/systemd/system/greetd.service.d/yore.conf",
+    "usr/bin/yore-login-screen",
+    "usr/lib/yore/greetd/greetd-options",
+    "usr/lib/yore/greetd/greetd.conf",
+    "usr/lib/tmpfiles.d/yore-keyboards.conf",
     "etc/pam.d/yore",
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);

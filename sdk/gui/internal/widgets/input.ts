@@ -2,6 +2,7 @@
 
 import { Style } from "../style.ts";
 import { committedDateInputValue } from "../../../std/date-value.ts";
+import { textEditsChanged } from "../edit-operations.ts";
 import { TextControl } from "./text-control.ts";
 import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
@@ -78,7 +79,9 @@ export class Input extends TextControl {
    * @wren-design
    */
   password(value = true): this {
-    return this.control({ inputType: value ? "password" : "text" });
+    this.control({ inputType: value ? "password" : "text" });
+    textEditsChanged(this);
+    return this;
   }
 
   /** Whether what is typed is hidden. */
@@ -117,6 +120,7 @@ export class Input extends TextControl {
       ...(current === this.#typePlaceholder ? { placeholder } : {}),
     });
     this.#typePlaceholder = placeholder;
+    textEditsChanged(this);
     // Re-commit the text as the new type reads it; a field never given text
     // has nothing to re-commit.
     if (this.state.control.value === undefined) return this;

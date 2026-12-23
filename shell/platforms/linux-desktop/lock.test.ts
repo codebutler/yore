@@ -221,6 +221,35 @@ test("Enter alone lets a finger do, and sends no empty password", async () => {
   expect(given).toEqual(["", "sesame"]);
 });
 
+test("what is typed before the password is asked for is not lost, nor shown to others", async () => {
+  let ask = (_secret: boolean) => {};
+  const given: (string | null)[] = [];
+  const it = open((_password, help) => {
+    ask = (secret) => {
+      void help.ask("It: ", secret).then((answer) => given.push(answer));
+    };
+    return new Promise(() => {});
+  });
+  it.lock.lock();
+  it.press(13);
+  it.event(8, {}, "sesamex");
+  it.press(8);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "checking", typed: 6, answer: "" });
+  ask(true);
+  it.press(13);
+  await settle();
+  expect(given).toEqual(["sesame"]);
+  // Nothing is taken while a password is being looked at.
+  it.event(8, {}, "x");
+  expect(it.shown.at(-1)).toMatchObject({ mode: "checking", typed: 0 });
+  it.lock.unlock();
+  it.lock.lock();
+  it.press(13);
+  it.event(8, {}, "sesame");
+  ask(false);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "waiting", typed: 0, answer: "" });
+});
+
 test("a question takes no time from a check, and the wait after it does", () => {
   jest.useFakeTimers();
   const it = open(async (_password, help) => {

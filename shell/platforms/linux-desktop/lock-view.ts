@@ -22,18 +22,26 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
+  logOnName,
   logOnNote,
   logOnOk,
   logOnQuestion,
   logOnRow,
   openLogOnScreen,
 } from "../log-on-screen.ts";
+import { strangerRow } from "./stranger-view.ts";
+import type { Stranger } from "./strangers.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 /** More are typed than are drawn: the field has an end. */
 const DOTS = 32;
 
-export function openLockScreen(environment: UiEnvironment, user: string): LockScreen {
+export function openLockScreen(
+  environment: UiEnvironment,
+  user: string,
+  /** A keyboard that is not let in yet. */
+  stranger: ReadSignal<Stranger | null> = signal(null),
+): LockScreen {
   const state = signal<LockState>(LOCK_STATE);
   const ringed = <T extends Widget>(widget: T, control: LockControl): T => {
     const has = computed(() => state.get().focus === control);
@@ -107,12 +115,13 @@ export function openLockScreen(environment: UiEnvironment, user: string): LockSc
     title: "Yore Is Locked",
     z: Z_LAYERS.lock,
     rows: [
-      logOnRow("User name:", new Text(user).size(16)),
+      logOnRow("User name:", logOnName().text(user)),
       ...logOnQuestion(
         computed(() => state.get().question),
         field,
       ),
       logOnNote(note),
+      strangerRow(stranger),
     ],
     actions: [sleep],
     ok,

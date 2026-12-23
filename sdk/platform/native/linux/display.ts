@@ -12,6 +12,7 @@ const symbols = {
   ys_display_screens: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_devices: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_display_let_in: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
   ys_display_pointer: { args: [], returns: "i32" },
   ys_display_hears: { args: [], returns: "i32" },
@@ -25,6 +26,7 @@ interface Calls {
   ys_display_screens(out: Uint8Array, bytes: Uint8Array): number;
   ys_display_configure(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_devices(json: Uint8Array, bytes: Uint8Array): number;
+  ys_display_let_in(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
   ys_display_pointer(): number;
   ys_display_hears(): number;
@@ -105,6 +107,10 @@ export interface LinuxDisplay {
   configure(choices: ScreenChoices): void;
   /** For the mice and touchpads there are, and each that comes. */
   setPointers(setup: PointerSetup): void;
+  /** Hears, of what comes over Bluetooth, only the devices with these
+   *  addresses; null: all of it. The window hears of the others that they come
+   *  and go, and the digits they type (event 41). */
+  letIn(addresses: readonly string[] | null): void;
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
   /** Shows the pointer where it is now, on screens that have no plane for it:
@@ -153,6 +159,10 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     setPointers(setup) {
       const json = new TextEncoder().encode(JSON.stringify(setup));
       checked(calls.ys_display_devices(json, json));
+    },
+    letIn(addresses) {
+      const json = new TextEncoder().encode(JSON.stringify({ addresses }));
+      checked(calls.ys_display_let_in(json, json));
     },
     sleep(asleep) {
       checked(calls.ys_display_sleep(asleep ? 1 : 0));

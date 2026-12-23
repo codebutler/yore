@@ -48,6 +48,11 @@ const stateOf = (state: number): NetworkDevice["state"] =>
 
 const ssid = (value: DBusValue | undefined) =>
   value instanceof Uint8Array ? new TextDecoder().decode(value) : "";
+/** Whether an access point lets in only who has a key. */
+const isSecure = (point: Readonly<Record<string, DBusValue | undefined>> | undefined) =>
+  (number(point?.["Flags"]) & 1) !== 0 ||
+  number(point?.["WpaFlags"]) !== 0 ||
+  number(point?.["RsnFlags"]) !== 0;
 const addressesOf = (value: DBusValue | undefined) => list(value).map(properties);
 
 /** A saved connection: its object, and the Wi-Fi network it is for. */
@@ -96,10 +101,8 @@ export function readNetwork(
       networks.set(name, {
         name,
         strength: Math.max(before?.strength ?? 0, number(point["Strength"])),
-        secure:
-          (number(point["Flags"]) & 1) !== 0 ||
-          number(point["WpaFlags"]) !== 0 ||
-          number(point["RsnFlags"]) !== 0,
+        // Anybody can offer an open one of the same name.
+        secure: before?.secure === true || isSecure(point),
         active: before?.active === true || radio["ActiveAccessPoint"] === path,
         known: saved.some((each) => each.wifi === name),
       });
@@ -306,11 +309,11 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
     async join(network, { password, byItself, calledOff } = {}) {
       calledOff?.throwIfAborted();
       const device = radio();
-      const point =
-        list(objects.get(device)?.[`${NM}.Device.Wireless`]?.["AccessPoints"])
-          .map(text)
-          .find((path) => ssid(objects.get(path)?.[`${NM}.AccessPoint`]?.["Ssid"]) === network) ??
-        "/";
+      const pointAt = (path: string) => objects.get(path)?.[`${NM}.AccessPoint`];
+      const points = list(objects.get(device)?.[`${NM}.Device.Wireless`]?.["AccessPoints"])
+        .map(text)
+        .filter((path) => ssid(pointAt(path)?.["Ssid"]) === network);
+      const point = points.find((path) => isSecure(pointAt(path))) ?? points[0] ?? "/";
       const known = [...saved.values()].find((each) => each.wifi === network);
       const started = follow(device, calledOff);
       try {
@@ -330,13 +333,16 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
         const own = (saved: DBusValue | undefined) => {
           const settings: Settings =
             password === undefined ? new Map() : withPassword(saved, password);
-          if (byItself === undefined) return settings;
+          // A new open one is not joined again without being asked for: anybody
+          // can offer one of its name.
+          const again = byItself ?? (known || password !== undefined ? undefined : false);
+          if (again === undefined) return settings;
           const about = settings.get("connection");
           return settings.set(
             "connection",
             new Map<DBusValue, DBusValue>(about instanceof Map ? about : []).set(
               "autoconnect",
-              new Variant("b", byItself),
+              new Variant("b", again),
             ),
           );
         };
@@ -356,7 +362,10 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
         // Only now: a wrong password would have lost it.
         if (known)
           await call(known.path, SETTING, "Delete").catch((error: unknown) => {
-            console.warn(`[network] the old connection to ${network} stays:`, String(error));
+            console.warn(
+              `[network] the old connection to ${JSON.stringify(network)} stays:`,
+              String(error),
+            );
           });
       } finally {
         started.stop();

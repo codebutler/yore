@@ -43,6 +43,16 @@ test("Viewer is given the PDF engine and the workers it runs in, and Glyphs is n
   );
 });
 
+test("an app that exports to PDF is given the exporter", async () => {
+  for (const app of ["text", "brush"])
+    expect(named(await reachedBindings(`apps/${app}/manifest.ts`, SERVICE_BINDINGS))).toContain(
+      "pdf-export.ts",
+    );
+  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
+    "pdf-export.ts",
+  );
+});
+
 test("Filer is given the thumbnail engine and the workers it draws in", async () => {
   const filer = named(await reachedBindings("apps/filer/manifest.ts", SERVICE_BINDINGS));
   expect(filer).toContain("thumbnails.ts");

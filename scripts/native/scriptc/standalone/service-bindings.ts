@@ -30,6 +30,8 @@
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
 // |                                 |   only)                               |
+// | bindPdfExportHost (jsPDF)       | pdf-export (text and pictures; Bun    |
+// |                                 |   builds only)                        |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | bindEditorWorkerFactories       | editor-workers (its run directions    |
@@ -179,6 +181,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // app that reaches the seam needs the workers binding too.
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
+  // Export to PDF.
+  {
+    service: "sdk/platform/pdf-export.ts",
+    binding: `${SERVICES}/pdf-export.ts`,
+    bunOnly: true,
+  },
   // Files' icons show their content, drawn by the native library in a worker.
   { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
   { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/thumbnails.ts`, bunOnly: true },

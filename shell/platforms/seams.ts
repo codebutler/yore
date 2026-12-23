@@ -963,14 +963,15 @@ export const SEAMS = [
   {
     seam: "bindPdfExportHost",
     module: "sdk/platform/pdf-export.ts",
+    // A packaged app exports text and pictures (macos-app/services/pdf-export.ts,
+    // chosen by the build), not a sheet.
     owner: {
       yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindPeerConnectionProvider",

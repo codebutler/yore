@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { YoreError } from "../../../../std/errors.ts";
 import { createFileServer, linkInside, type FileFacts, type FileVolume } from "./files.ts";
+import { connectionOf } from "./mount.ts";
 import { OP } from "./wire.ts";
 
 const utf8 = new TextEncoder();
@@ -439,4 +440,14 @@ test("a file that is opened too late is closed again", async () => {
   expect(said.slice(-2)).toEqual(["open /a", "close /a"]);
   before.hook = () => Promise.resolve();
   expect(await errorOf(OP.OPEN, node, 0, 0)).toBe(0);
+});
+
+test("a mount's connection is found by its folder", () => {
+  const mounts = [
+    "22 1 0:20 / /run rw - tmpfs run rw",
+    "90 22 0:48 / /run/user/1/My\\040files rw,nosuid - fuse.yore-mount yore-mount rw",
+    "91 90 0:51 / /run/user/1/My\\040files rw,nosuid - fuse.yore-mount yore-mount rw",
+  ].join("\n");
+  expect(connectionOf(mounts, "/run/user/1/My files")).toBe("51");
+  expect(connectionOf(mounts, "/run/user/1")).toBeNull();
 });

@@ -229,9 +229,7 @@ export async function runYoreNetDaemon(options: {
     const mount = await mountFuse(folder, "yore-neighbors", (host) =>
       createFuseServer(neighborsVolume(files), { ...host, unsent }),
     );
-    push(() => {
-      mount.unmount();
-    });
+    push(() => mount.unmount(true));
     push(() => mount.finish(LAST_FILES_MS));
     console.log(`[yore-netd] neighbors are in ${folder}`);
     await Promise.race([

@@ -1,9 +1,9 @@
 // Mounting a file system of our own without being root: `fusermount3` (fuse3)
 // opens `/dev/fuse`, mounts it at the folder, and passes the open file back
 // over a socket. It stays, and unmounts when this process is gone.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { closeSync, read, writeSync } from "node:fs";
-import { readdir, readlink } from "node:fs/promises";
+import { readdir, readFile, readlink, writeFile } from "node:fs/promises";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
 import { REQUEST_BYTES, type FuseServer } from "./wire.ts";
@@ -75,8 +75,38 @@ export interface FuseMount {
   readonly ended: Promise<void>;
   /** Saves what is owed (`FuseServer.finish`). */
   finish(within: number): Promise<void>;
-  unmount(): void;
+  /** Takes it away; refuses (EBUSY) while a program is in it. With `force` it
+   *  goes all the same, and what is open in it fails from then on. */
+  unmount(force?: boolean): Promise<void>;
 }
+
+/** The kernel's number for the file system mounted at `path`, which is what
+ *  its connection to us is called; null when nothing is. */
+export function connectionOf(mountinfo: string, path: string): string | null {
+  const written = path.replace(
+    /[ \t\n\\]/g,
+    (letter) => `\\${letter.charCodeAt(0).toString(8).padStart(3, "0")}`,
+  );
+  // The last one that is mounted at a folder covers the others.
+  const line = mountinfo
+    .split("\n")
+    .map((each) => each.split(" "))
+    .findLast((each) => each[4] === written);
+  return line?.[2]?.split(":")[1] ?? null;
+}
+
+const fusermount = (...args: string[]) =>
+  new Promise<void>((done, reject) => {
+    execFile("fusermount3", args, (error, _out, said) => {
+      if (!error) done();
+      else
+        reject(
+          Object.assign(new Error(said.trim() || error.message), {
+            code: /busy/i.test(said) ? "EBUSY" : "EIO",
+          }),
+        );
+    });
+  });
 
 /** What a server is given to answer with. */
 export interface FuseHost {
@@ -163,6 +193,7 @@ export async function mountFuse(
           if (code !== "ENODEV") console.warn("[fuse] reading requests:", error);
           mounted = false;
           closeSync(device);
+          closeSync(ours);
           done();
           return;
         }
@@ -178,11 +209,17 @@ export async function mountFuse(
   return {
     ended,
     finish: (within) => server.finish(within),
-    unmount() {
+    async unmount(force = false) {
       if (!mounted) return;
-      mounted = false;
-      // The one that mounted it unmounts it when our end closes.
-      closeSync(ours);
+      if (force) {
+        const mounts = await readFile("/proc/self/mountinfo", "utf8").catch(() => "");
+        const connection = connectionOf(mounts, path);
+        await fusermount("-u", "-z", "-q", "--", path).catch(() => {});
+        // Whoever is in it still would keep it, and us, for good.
+        if (connection)
+          await writeFile(`/sys/fs/fuse/connections/${connection}/abort`, "1").catch(() => {});
+      } else await fusermount("-u", "--", path);
+      await ended;
     },
   };
 }

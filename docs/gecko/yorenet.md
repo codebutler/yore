@@ -26,6 +26,25 @@ Published pages can run client JavaScript inside Gecko. The gateway applies
 `allow-same-origin allow-forms allow-scripts` sandbox permissions and CSP that
 disallows objects and base URL changes. Wren runs only on the publisher.
 
+## Files opened as pages
+
+`file://` addresses are served by the gateway at `local.<zone>`. A page in the
+user's own site (the folder Spin edits and its published copy) has that address
+as its origin. Every other file has an origin of its own: it is answered with
+`LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
+downloads but not `allow-same-origin`. A PDF is the exception, as the engine's
+viewer shows it.
+
+- Its pictures, styles and scripts load, and its links open other local pages.
+  A page it opens in a new window has its own rights, not this one's.
+- What its scripts and forms send to the gateway has the Origin `null` and is
+  refused (`answersLocalRequest`). Yore's bundled fonts are the exception.
+- As in a page opened from disk in other browsers, module scripts, workers from
+  a file, `fetch` of a file, web fonts beside the page and `localStorage` do not
+  work, and a frame does not steer the one next to it. A page that needs them
+  belongs in the site folder.
+- A POST without an Origin is refused: a browser always sends one.
+
 ## Navigation and forms
 
 Gecko follows relative HTTP links natively. Explicit `yore://` links and form

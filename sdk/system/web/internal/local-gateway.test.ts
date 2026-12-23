@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   LOCAL_FILE_LABEL,
+  answersLocalRequest,
   isSameLocalOrigin,
   matchLocalFileHost,
   renderNoFolderPage,
@@ -14,7 +15,10 @@ import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { serveLocalFileRequest } from "./local-gateway.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { registerPageVmFactory } from "../render.ts";
+import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 import { getLog } from "../request-log.ts";
+import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import { handleConnection } from "./proxy.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
@@ -75,6 +79,44 @@ describe("isSameLocalOrigin", () => {
   });
 });
 
+describe("answersLocalRequest", () => {
+  const HOST = "local.yore.internal";
+  const SELF = "http://local.yore.internal";
+  const asks = (method: string, origin?: string, path = "/home/diary.txt", referer?: string) =>
+    answersLocalRequest(HOST, { method, path, origin, referer });
+
+  test("what a page of an origin of its own asks for as itself is refused", () => {
+    for (const method of ["GET", "HEAD", "POST"]) expect(asks(method, "null")).toBe(false);
+  });
+
+  test("what such a page shows, and links to, is answered", () => {
+    expect(asks("GET")).toBe(true);
+    expect(asks("GET", undefined, "/home/cat.png", `${SELF}/home/page.html`)).toBe(true);
+  });
+
+  test("a form is answered only from the gateway's own origin", () => {
+    expect(asks("POST", SELF)).toBe(true);
+    expect(asks("POST")).toBe(false);
+    expect(asks("POST", undefined, "/home/Site/book.md", `${SELF}/home/Site/book.md`)).toBe(false);
+  });
+
+  test("any page may have Yore's own fonts, and nothing else there", () => {
+    for (const path of ["/.yore/fonts.css", "/.yore/fonts/VT323.woff2"]) {
+      expect(asks("GET", "null", path)).toBe(true);
+      expect(asks("POST", "null", path)).toBe(false);
+      expect(asks("GET", "https://example.com", path)).toBe(false);
+      expect(asks("GET", "null", path, "https://example.com/")).toBe(false);
+    }
+    for (const path of [
+      "/.yore/open/mail%3Acompose",
+      "/.yore/submit/yore%3A%2F%2Fa%2F",
+      "/.yore/fonts/../open/mail%3Acompose",
+      "/home/.yore/fonts.css",
+    ])
+      expect(asks("GET", "null", path)).toBe(false);
+  });
+});
+
 describe("renderNoFolderPage", () => {
   test("names the folder, escaped, and lists nothing", () => {
     const html = renderNoFolderPage("/System/<x>/");
@@ -128,6 +170,7 @@ function bindPages(disk: Record<string, string>, type = "webpage") {
       Promise.resolve(path === "/home/Site/alias.md" ? entry("/home/Downloads/README.md") : null),
     stat: (path: string) =>
       Promise.resolve(disk[path] ? entry(path) : isFolder(path) ? { type: "folder", path } : null),
+    readBlob: (path: string) => Promise.resolve(new Blob([disk[path] ?? ""])),
     list: (path: string) =>
       Promise.resolve(
         Object.keys(disk)
@@ -187,5 +230,182 @@ test("a script runs in a page of the user's own site, and in no other file", asy
     } finally {
       release();
     }
+  }
+});
+
+/** The rights a page has, null for a page of the gateway's own origin. */
+async function sandboxOf(path: string, method = "GET"): Promise<string[] | null> {
+  const answer = await serveLocalFileRequest({ path, method });
+  expect([path, answer.status]).toEqual([path, 200]);
+  const policy = answer.headers?.["content-security-policy"];
+  if (policy === undefined) return null;
+  const [name, ...rights] = policy.split(" ");
+  expect(name).toBe("sandbox");
+  return rights;
+}
+
+test("a page outside the user's own site has an origin of its own", async () => {
+  const disk = {
+    "/home/Downloads/page.html": "<!doctype html><script src=page.js></script>",
+    "/home/Downloads/README.md": "# Read me",
+    "/home/Site2/index.html": "<!doctype html>",
+    "/home/Site/index.html": "<!doctype html>",
+    "/home/data/web/Public/page.md": "# Mine",
+  };
+  for (const type of ["webpage", "note"]) {
+    const release = bindPages(disk, type);
+    try {
+      for (const path of [
+        "/home/Downloads/page.html",
+        "/home/Downloads/README.md",
+        "/home/Site/../Downloads/page.html",
+        "/home/Site2",
+        // An alias in the site is still to a page that is not in it.
+        "/home/Site/alias.md",
+      ])
+        for (const method of ["GET", "HEAD"]) {
+          const rights = await sandboxOf(path, method);
+          expect(rights).toContain("allow-scripts");
+          expect(rights).toContain("allow-forms");
+          expect(rights).toContain("allow-popups");
+          expect(rights).toContain("allow-downloads");
+          expect(rights).not.toContain("allow-same-origin");
+        }
+      for (const path of ["/home/Site", "/home/Site/index.html", "/home/data/web/Public/page.md"])
+        expect(await sandboxOf(path)).toBeNull();
+    } finally {
+      release();
+    }
+  }
+});
+
+test("so has any other file that can be opened as a page", async () => {
+  const release = bindPages(
+    {
+      "/home/Downloads/drawing.svg": "<svg/>",
+      "/home/Downloads/page.html": "<!doctype html>",
+      "/home/Downloads/page.xhtml": "<html/>",
+      "/home/Downloads/feed.xml": "<feed/>",
+      "/home/Downloads/page.js": "go()",
+      "/home/Downloads/unknown": "?",
+      "/home/Downloads/paper.pdf": "%PDF",
+      "/home/Site/drawing.svg": "<svg/>",
+    },
+    "file",
+  );
+  try {
+    for (const name of ["drawing.svg", "page.html", "page.xhtml", "feed.xml", "page.js", "unknown"])
+      expect(await sandboxOf(`/home/Downloads/${name}`)).not.toContain("allow-same-origin");
+    // The engine's own viewer shows it.
+    expect(await sandboxOf("/home/Downloads/paper.pdf")).toBeNull();
+    expect(await sandboxOf("/home/Site/drawing.svg")).toBeNull();
+
+    // A page's scripts beside it run; a file that is none does not.
+    const script = await get("/home/Downloads/page.js");
+    expect(script.headers).toMatchObject({
+      "content-type": "text/javascript",
+      "x-content-type-options": "nosniff",
+    });
+    expect((await get("/home/Site/drawing.svg")).headers).toMatchObject({
+      "x-content-type-options": "nosniff",
+    });
+  } finally {
+    release();
+  }
+});
+
+test("Yore's own fonts are for a page of any local origin", async () => {
+  const release = bindWebDocumentHost({
+    prepare: (html) => html,
+    rewriteLinks: (html) => html,
+    serveAsset: () =>
+      Promise.resolve({ status: 200, headers: { "content-type": "font/woff2" }, body: "font" }),
+  });
+  try {
+    const ask = (origin?: string) =>
+      serveLocalFileRequest({
+        path: "/.yore/fonts/VT323.woff2",
+        method: "GET",
+        host: "local.yore.internal",
+        origin,
+      });
+    expect((await ask("null")).headers).toEqual({
+      "content-type": "font/woff2",
+      "access-control-allow-origin": "null",
+    });
+    expect((await ask()).headers).toEqual({ "content-type": "font/woff2" });
+    expect((await ask("https://example.com")).status).toBe(403);
+  } finally {
+    release();
+  }
+});
+
+test("the gateway holds a page to its own origin", async () => {
+  const releaseHost = bindWebDocumentHost({
+    prepare: (html) => html,
+    rewriteLinks: (html) => html.replace("yore://", "/.yore/open/yore%3A%2F%2F"),
+    serveAsset: () => Promise.resolve({ status: 200, body: "font" }),
+  });
+  const releaseFiles = bindPages({
+    "/home/Downloads/page.html": '<!doctype html><a href="yore://a">a</a>',
+    "/home/diary.txt": "<!doctype html>my diary",
+  });
+  const table = getProxyTable();
+  const previous = table.get(80);
+  table.set(80, {
+    appId: "surf",
+    identity: "yore",
+    port: 80,
+    protocol: "tcp",
+    dnsZone: "yore.internal",
+    thunk: () => Promise.reject(new Error("unused in this test")),
+  });
+  const ask = async (line: string, ...headers: string[]) => {
+    let out = "";
+    const request = [`${line} HTTP/1.1`, "Host: local.yore.internal", ...headers, "", ""];
+    await handleConnection({
+      peerKey: "",
+      port: 80,
+      protocol: "http",
+      destAddr: "10.0.2.1",
+      socket: {
+        readable: new Response(request.join("\r\n")).body as ReadableStream<Uint8Array>,
+        writable: new WritableStream<Uint8Array>({
+          write: (chunk) => void (out += new TextDecoder().decode(chunk)),
+        }),
+      },
+    });
+    return out;
+  };
+  try {
+    const page = await ask("GET /home/Downloads/page.html");
+    expect(page).toContain("200 OK");
+    expect(page).toContain("content-security-policy: sandbox allow-scripts");
+    expect(page).toContain("/.yore/open/yore%3A%2F%2Fa");
+
+    // Its scripts: fetch and XHR, a form, a WebSocket, an app link.
+    for (const [line, ...headers] of [
+      ["GET /home/diary.txt"],
+      ["HEAD /home/diary.txt"],
+      ["GET /home/diary.txt", "Referer: http://local.yore.internal/home/Downloads/page.html"],
+      ["POST /home/Site/book.md", "Content-Length: 0"],
+      ["GET /home/diary.txt", "Connection: Upgrade", "Upgrade: websocket"],
+      ["GET /.yore/open/mail%3Acompose"],
+    ] as const) {
+      const answer = await ask(line, "Origin: null", ...headers);
+      expect(answer).toStartWith("HTTP/1.1 403 ");
+      expect(answer).not.toContain("diary");
+    }
+    expect(await ask("POST /home/Site/book.md", "Content-Length: 0")).toStartWith("HTTP/1.1 403 ");
+
+    // Its fonts, and its links to other files.
+    const font = await ask("GET /.yore/fonts/VT323.woff2", "Origin: null");
+    expect(font).toContain("access-control-allow-origin: null");
+    expect(await ask("GET /home/diary.txt")).toContain("my diary");
+  } finally {
+    if (previous) table.set(80, previous);
+    else table.delete(80);
+    releaseFiles();
+    releaseHost();
   }
 });

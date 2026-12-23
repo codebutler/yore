@@ -1,17 +1,15 @@
 // What a program of Berrrywine's catalog finds on its drive C: when it first
 // starts, as Wine is told it.
-import type { WindowsSetup } from "../../../../sdk/platform/native/linux/wine/drive.ts";
+import type { RegistryValue, WindowsSetup } from "../../../../sdk/platform/native/linux/wine/drive.ts";
 import type { WineDemo } from "../../../../apps/berrrywine/catalog.ts";
 import { planFiles } from "../../../../apps/berrrywine/demos-store.ts";
 
 /** The catalog's number for Windows NT 4, as programs ask for it. */
 const NT4 = 90505220;
 
-type RegistryValues = NonNullable<WindowsSetup["registry"]>;
-
 /** The values of a registry that Berrrywine's engine wrote down: a key's
  *  values by the key's name. */
-function storedValues(store: Readonly<Record<string, string>>): RegistryValues {
+function storedValues(store: Readonly<Record<string, string>>): RegistryValue[] {
   return Object.entries(store).flatMap(([name, text]) => {
     const key = /^reg:(.+)$/.exec(name)?.[1];
     if (!key) return [];

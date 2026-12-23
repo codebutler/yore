@@ -37,10 +37,10 @@ export function holdsProgramData(
 }
 
 /** The full path neighbors are served for `path`, which names a folder in the
- *  home folder either way: from the root ("/Home/Pictures") or from the home
- *  folder ("/Pictures", as sharing stores it). Null when it names none, or
+ *  home folder either way: from the root (the home folder's path, then
+ *  "/Pictures") or from the home folder ("/Pictures", as sharing stores it). Null when it names none, or
  *  when the stored form would itself read as a full path: a folder inside the
- *  home folder that repeats the home folder's own path ("/Home/Home/Pictures")
+ *  home folder that repeats the home folder's own path (a folder "Home" in it)
  *  would be read back as another folder, so it cannot be shared. */
 function servedPath(path: string, folders: Pick<ReservedFolders, "folder">): string | null {
   const plain = plainPath(path);

@@ -129,7 +129,7 @@ export async function setFileSharing(on: boolean, options: SharingOptions = {}):
 /**
  * Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
  *
- * `path` names a folder in the home folder, from the root (`/Home/Pictures`)
+ * `path` names a folder in the home folder, from the root (`Files.folder("pictures")`)
  * or from the home folder (`/Pictures`, as `sharedFolders` lists it).
  * A program is asked once whether it may change what this desktop shares.
  */

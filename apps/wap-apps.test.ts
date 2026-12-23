@@ -211,7 +211,8 @@ describe("shipped .wap apps are typed", () => {
   for (const path of WAPS) {
     test(`${path.split("/").slice(-2).join("/")}: no Strict findings`, () => {
       expect(check(path)).toEqual([]);
-    });
+      // The largest (Calendar) takes over 15 s while CI shares its CPUs.
+    }, 60_000);
   }
 });
 
@@ -226,6 +227,9 @@ describe("shipped .wap apps pass their own tests", () => {
       const summary = await runTests({
         project,
         files: project.tests,
+        // Four times the default: CI's shared CPUs run a form several times
+        // slower than a desk does.
+        timeoutMs: 20_000,
         onResult: (r) => results.push(r),
         onProblem: (p) => problems.push(JSON.stringify(p)),
         snapshots: {
@@ -242,6 +246,6 @@ describe("shipped .wap apps pass their own tests", () => {
           .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
       ).toEqual([]);
       expect(summary.passed).toBeGreaterThan(0);
-    }, 60_000);
+    }, 120_000);
   }
 });

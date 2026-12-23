@@ -251,7 +251,7 @@ test("a real disk's files are pages: a folder's index, Markdown, a document as i
   );
   registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
   try {
-    expect((await get("/home/Site", SITE)).body).toEqual(LATIN);
+    expect(await sentTo("/home/Site", SITE)).toBe(`//${SITE}/home/Site/`);
     expect((await get("/home/Site/", SITE)).body).toEqual(LATIN);
     expect((await get("/home/Downloads/page.html")).body).toEqual(LATIN);
     expect(await sandboxOf("/home/Downloads/page.html")).not.toContain("allow-same-origin");
@@ -287,14 +287,14 @@ test("a script runs in a page of the user's own site, and in no other file", asy
     const release = bindPages(disk, type);
     try {
       ran = 0;
-      for (const path of ["/home/Downloads/page.html", "/home/Site2", "/home/Site2/page.html"])
+      for (const path of ["/home/Downloads/page.html", "/home/Site2/", "/home/Site2/page.html"])
         expect([path, (await get(path)).body]).toEqual([path, PHP]);
       // An alias in the site is still to a page that is not in it.
       expect(await sentTo("/home/Site/alias.md", SITE)).toBe(`//${LOCAL}/home/Downloads/README.md`);
       const readme = await get("/home/Downloads/README.md");
       expect(readme.status).toBe(200);
       expect(readme.body).toContain("&lt;?= $name ?&gt;");
-      const own = ["/home/Site", "/home/Site/index.html", "/home/data/web/Public/page.md"];
+      const own = ["/home/Site/", "/home/Site/index.html", "/home/data/web/Public/page.md"];
       for (const path of own) await sentTo(path);
       expect(ran).toBe(0);
       for (const path of own) expect([path, (await get(path, SITE)).status]).toEqual([path, 500]);
@@ -368,7 +368,7 @@ test("a page outside the user's own site has an origin of its own", async () => 
         "/home/Downloads/page.html",
         "/home/Downloads/README.md",
         "/home/Site/../Downloads/page.html",
-        "/home/Site2",
+        "/home/Site2/",
       ])
         for (const method of ["GET", "HEAD"]) {
           const rights = await sandboxOf(path, method);
@@ -378,7 +378,7 @@ test("a page outside the user's own site has an origin of its own", async () => 
           expect(rights).toContain("allow-downloads");
           expect(rights).not.toContain("allow-same-origin");
         }
-      for (const path of ["/home/Site", "/home/Site/index.html", "/home/data/web/Public/page.md"])
+      for (const path of ["/home/Site/", "/home/Site/index.html", "/home/data/web/Public/page.md"])
         expect(await sandboxOf(path, "GET", SITE)).toBeNull();
     } finally {
       release();
@@ -411,7 +411,10 @@ test("each host has its own files and sends the rest to the other", async () => 
     expect(asked.headers?.["location"]).toBe(
       `//${SITE}:80/home/Site/a%20%26%20b.html?flag&q=1&q=%22`,
     );
-    expect((await get("/home/Site", SITE)).body).toContain("home");
+    expect((await get("/home/Site/", SITE)).body).toContain("home");
+    // What a folder's page names is in the folder.
+    expect(await sentTo("/home/Site", SITE)).toBe(`//${SITE}/home/Site/`);
+    expect(await sentTo("/home/Site2")).toBe(`//${LOCAL}/home/Site2/`);
 
     // The site's host has no other file, says nothing of one, and does not look.
     stat.mockClear();

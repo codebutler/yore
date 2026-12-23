@@ -512,8 +512,9 @@ links to Yore's own pages that the user presses, and the page's console.
   rule, so the policy the gateway gives such a page for Gecko is left out here.
   The user's own site has a host to itself (`yore-file://site/`, every other file
   is at `yore-file://local/`), as in the gateway: what its pages keep
-  (`localStorage`) no other file's page has, and only they post to it. All other
-  files' pages share what they keep.
+  (`localStorage`) no other file's page has, and only they post to it. Their
+  scripts read what is in the site and nothing else here (`answerFile`). All
+  other files' pages share what they keep.
 - *Downloads.* One goes where the user says, over no file they did not agree to
   replace. One that replaces is made beside the file, as `name.part`, and takes
   its place when it is complete; the old file goes to the Trash.

@@ -94,13 +94,16 @@ export async function serveLocalFileRequest(opts: {
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
   const atSite = isOwnSiteHost(opts.host);
-  /** The other host, where `path` is. */
-  const elsewhere = (path: string): LocalFileResponse => {
-    if (method === "POST") return { status: 403, body: "Forbidden" };
+  const sendTo = (host: string, path: string): LocalFileResponse => {
     const address = path.split("/").map(encodeURIComponent).join("/");
-    const location = `//${otherLocalHost(opts.host)}${address}${opts.search ? `?${opts.search}` : ""}`;
+    const location = `//${host}${address}${opts.search ? `?${opts.search}` : ""}`;
     return { status: 307, headers: { location }, body: "" };
   };
+  /** The other host, where `path` is. */
+  const elsewhere = (path: string): LocalFileResponse =>
+    method === "POST"
+      ? { status: 403, body: "Forbidden" }
+      : sendTo(otherLocalHost(opts.host), path);
   // Not looked up, and nothing is said of it here. What a page can show, the
   // other host answers, so it can still tell that such a file is there.
   if (atSite && !isOfOwnSite(`${vfsPath}/`)) return elsewhere(vfsPath);
@@ -127,6 +130,9 @@ export async function serveLocalFileRequest(opts: {
   // An alias leads to where its file is.
   const filePath = entry.path || vfsPath;
   if (isOfOwnSite(filePath) !== atSite) return elsewhere(filePath);
+  // What a folder's page names is in the folder: its address ends with a slash.
+  if (folder && entry.type !== "folder" && method !== "POST" && !opts.path.endsWith("/"))
+    return sendTo(opts.host, `${vfsPath}/`);
 
   // A folder with no home page. Not its bytes (Surf offered to save the
   // folder record), and not a listing: nothing the gateway sees tells a

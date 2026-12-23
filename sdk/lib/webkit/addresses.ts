@@ -102,6 +102,12 @@ function fileAt(address: string): string | null {
   return isFile(at) ? at.pathname : null;
 }
 
+/** Whether the page at `address` is of the user's own site. */
+function isPageOfOwnSite(address: string): boolean {
+  const page = fileAt(address);
+  return page !== null && isOfOwnSite(vfsPathFromRequestPath(page));
+}
+
 /** A host as it is written; whoever makes an address may write it wrong. */
 function decoded(host: string): string {
   try {
@@ -145,13 +151,8 @@ function fromItsOwnSite(request: WebRequest, to: URL): boolean {
     return false;
   }
   if (from.protocol !== to.protocol) return false;
-  if (from.protocol !== "yore:") {
-    const page = fileAt(request.page);
-    return (
-      from.host === to.host &&
-      (to.host !== OWN_SITE_LABEL || (page !== null && isOfOwnSite(vfsPathFromRequestPath(page))))
-    );
-  }
+  if (from.protocol !== "yore:")
+    return from.host === to.host && (to.host !== OWN_SITE_LABEL || isPageOfOwnSite(request.page));
   const site = siteOf(from);
   return site !== null && site === siteOf(to) && site === siteAt(request.page);
 }
@@ -198,10 +199,14 @@ export function refused(request: WebRequest): number | null {
   return method === "POST" && !fromItsOwnSite(request, at) ? 403 : null;
 }
 
-/** A file, from the host it is at. The other one sends it there; WebKit follows
- *  that for no answer of the app's, so a page is sent on in its own words and
- *  what is in one is answered as it is. */
-async function answerFile(at: URL, asked: PageRequest, next: boolean): Promise<WebAssetResponse> {
+/** A file, from the host it is at. The other one sends it there, and a folder
+ *  to its address with a slash; WebKit follows that for no answer of the app's,
+ *  so a page is sent on in its own words and what is in one is answered as it is. */
+async function answerFile(
+  at: URL,
+  asked: PageRequest,
+  { next, page }: WebRequest,
+): Promise<WebAssetResponse> {
   const ask = (host: string, more: Partial<PageRequest> = {}) => {
     const name = `${host}.${ZONE}`;
     // Who may post is known by here (refused).
@@ -210,9 +215,21 @@ async function answerFile(at: URL, asked: PageRequest, next: boolean): Promise<W
   };
   const answer = await ask(at.host);
   const location = answer.headers?.["location"];
-  if (location === undefined) return withoutPolicy(answer);
-  const other = at.host === OWN_SITE_LABEL ? LOCAL_FILE_LABEL : OWN_SITE_LABEL;
-  let path = new URL(location, "http://local").pathname;
+  if (location === undefined) {
+    const { headers, ...rest } = withoutPolicy(answer);
+    // To WebKit each file is a site of its own; the pages of the user's site are
+    // one, and what is in it is theirs to read.
+    const own = at.host === OWN_SITE_LABEL && isPageOfOwnSite(page);
+    return {
+      ...rest,
+      headers: own
+        ? { ...headers, "access-control-allow-origin": `${FILE_SCHEME}://${OWN_SITE_LABEL}` }
+        : { ...headers },
+    };
+  }
+  const to = new URL(location, "http://local");
+  const other = to.host.startsWith(`${OWN_SITE_LABEL}.`) ? OWN_SITE_LABEL : LOCAL_FILE_LABEL;
+  let path = to.pathname;
   // A folder is asked for as one (mayReadFile).
   const same = vfsPathFromRequestPath(path) === vfsPathFromRequestPath(asked.path);
   if (same && asked.path.endsWith("/") && !path.endsWith("/")) path += "/";
@@ -254,7 +271,7 @@ export async function answerAddress(
     // The system's own pages, which are no files of the disk's.
     const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
     const file = own?.file;
-    if (!file) return answerFile(at, asked, request.next);
+    if (!file) return answerFile(at, asked, request);
     if (method === "POST") return text(405, "Method Not Allowed");
     return {
       status: 200,

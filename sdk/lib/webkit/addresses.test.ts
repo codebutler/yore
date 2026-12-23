@@ -140,6 +140,9 @@ test("a page at the other host is sent to its own", async () => {
     ["site/home/u/page.html", "local/home/u/page.html"],
     ["site/home/u/Site/alias", "local/home/u/page.html"],
     ["site/home/u/more/", "local/home/u/more/"],
+    // A folder to its address with a slash: what its page names is in it.
+    ["site/home/u/Site", "site/home/u/Site/"],
+    ["local/home/u/more?q=1", "local/home/u/more/?q=1"],
   ] as const) {
     const { status, body } = await ask(`yore-file://${address}`, "GET", {}, { next: true });
     expect([address, status, body]).toEqual([address, 200, goes(to)]);
@@ -158,6 +161,15 @@ test("a page at the other host is sent to its own", async () => {
   expect(policy).not.toContain("allow-same-origin");
   const mine = await ask("yore-file://local/home/u/Site/drawing.svg", "GET", {}, { page });
   expect(mine.status).toBe(200);
+
+  // Its pages read what is in the site, and no other page does.
+  const readable = async (address: string, from: string) =>
+    (await ask(address, "GET", {}, { page: from })).headers?.["access-control-allow-origin"];
+  const near = "yore-file://site/home/u/Site/drawing.svg";
+  expect(await readable(near, site)).toBe("yore-file://site");
+  expect(await readable(near, page)).toBeUndefined();
+  expect(await readable("yore-file://site/home/u/near.js", site)).toBeUndefined();
+  expect(await readable("yore-file://local/home/u/near.js", page)).toBeUndefined();
 
   // There are no more hosts.
   expect((await ask("yore-file://x/home/u/page.html", "GET", {}, { next: true })).status).toBe(403);

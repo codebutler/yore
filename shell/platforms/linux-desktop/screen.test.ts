@@ -399,8 +399,8 @@ test("Super+Alt+S switches the screen reader, at the lock too", () => {
     const { values, text } = event(kind);
     values[6] = "s".charCodeAt(0);
     values[7] = 22;
-    // SDL's left Alt and left Super.
-    values[8] = 0x100 | 0x400;
+    // Alt and Super.
+    values[8] = 2 | 8;
     values[13] = 31;
     return screen.take({ values, text });
   };

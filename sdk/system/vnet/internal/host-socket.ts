@@ -16,7 +16,10 @@ export interface ByteDuplex {
   close?(): void | Promise<void>;
 }
 
-export function adaptByteStream(duplex: ByteDuplex): HostSocket {
+/** How long what is on its way may take once the other end has closed. */
+const LAST_SEND_MS = 30_000;
+
+export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): HostSocket {
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();
   let closed = false;
@@ -61,11 +64,18 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
       }
       if (closed) return;
       // To its user the socket is over now. The stack holds the connection until
-      // this end is closed too, and has room for 128. What was sent goes first.
+      // this end is closed too, and has room for 128. The send on its way goes
+      // first, unless the other end does not read it.
       try {
         sock.onClose?.(error);
       } finally {
-        if (!error) await sent;
+        if (!error) {
+          const limit = setTimeout(() => {
+            sock.close();
+          }, lastSendMs);
+          await sent;
+          clearTimeout(limit);
+        }
         sock.close();
       }
     })();

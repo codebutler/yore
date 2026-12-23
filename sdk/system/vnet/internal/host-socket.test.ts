@@ -99,6 +99,25 @@ describe("adaptByteStream", () => {
     }
   });
 
+  test("an end that closes and does not read what is sent is not waited for forever", async () => {
+    const duplex = makeDuplex();
+    let released = 0;
+    const socket = adaptByteStream(
+      {
+        readable: duplex.readable,
+        writable: new WritableStream<Uint8Array>({ write: () => new Promise<void>(() => {}) }),
+        close: () => void released++,
+      },
+      20,
+    );
+    socket.send(new Uint8Array([1]));
+    duplex.end();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(released).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(released).toBe(1);
+  });
+
   test("closing a TCP duplex uses its full close operation once", async () => {
     const duplex = makeDuplex();
     let closes = 0;

@@ -364,6 +364,32 @@ try {
     [brought, there],
   );
 
+  // A large file is taken only from somebody on the Buddy List, whose key is
+  // proven on this connection.
+  const stranger = await bob.evaluate(async (folder) => {
+    const { copy, stat, write } = await import("/sdk/system/files.ts");
+    await write("/Home/over.bin", { type: "file", blob: new Blob([new Uint8Array(1_100_000)]) });
+    const why = await copy("/Home/over.bin", `${folder}/over.bin`).then(
+      () => "",
+      (/** @type {unknown} */ error) => /** @type {{ code?: string }} */ (error).code,
+    );
+    return { why, there: await stat(`${folder}/over.bin`) };
+  }, folder);
+  check(
+    "a large file from somebody who is not known is refused",
+    stranger.why === "EFBIG" && stranger.there === null,
+    stranger,
+  );
+  const bobsKey = await bob.evaluate(async () => {
+    const { getIdentity } = await import("/sdk/system/neighbors/identity.ts");
+    return (await getIdentity()).pubkey;
+  });
+  await ann.evaluate(async (key) => {
+    const { programDatabase } = await import("/sdk/system/database.ts");
+    const buddy = { screenName: "Bob", addedTs: Date.now(), notes: "", blocked: false };
+    await programDatabase("chat").put("buddies", key, buddy);
+  }, bobsKey);
+
   // A large file goes there and comes back in pieces, a picture too.
   const pieces = await bob.evaluate(async (folder) => {
     const { copy, openWrite, readBlob, write } = await import("/sdk/system/files.ts");

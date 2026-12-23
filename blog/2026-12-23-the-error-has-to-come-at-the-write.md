@@ -47,8 +47,18 @@ That leaves one bad moment. If the laptop's lid closes between the two renames,
 there is no file at the place at all, only the old one under another name. The
 first name was `~yore-1a2b3c4d.tmp`, which tells nobody anything, and looks like
 something to delete. It is "Letter (old copy).txt" now. Yore also notes what it
-is about to do, and at the next visit to that disk it puts the old file back if
-its place is still empty.
+is about to do, and at the next visit to that disk it finishes the job.
+
+The first version of that visit had it backwards. It put the old file back and
+removed the new one. But the new one is checked before the swap begins, so by
+then it was whole, and if somebody had tidied away the old copy in the meantime
+it was the only one. Now the note says that the new file is whole. It gets its
+place, the old copy stays under its name, and if there is only one of the two
+left, that one gets the name. Clean-up only ever removes a part of a file.
+
+New files go the same way. A writer that gave up used to remove whatever had
+the name by then, which could be somebody else's file. It now removes only the
+one it made, under the name it made it with.
 
 The Mac had more to lose than bytes. A classic file has a resource fork, a type
 and creator, and a date, and other programs point to it by number. The old
@@ -65,6 +75,13 @@ the end. The empty file is there from the start, because Linux makes a file
 first and fills it afterwards. Only that very file is taken away, and only
 while it is still empty: somebody at that computer may have opened it in the
 meantime.
+
+Taking files of up to 1 GB is an offer to everybody who can see the computer,
+and that is more than anyone meant to offer. So somebody this computer does not
+know keeps the old limit of 1 MB, and all of them together get 100 MB. There is
+one room for all, because a name costs nothing and neither does a new key: a
+limit for each would be no limit. What counts is the files that are still there.
+To be known takes a proven key, either the owner's own or one on the Buddy List.
 
 An older Yore does not know any of this. It gets text and pictures as before,
 and for the rest a sentence that says why not.
@@ -101,5 +118,7 @@ at the write.
 - An error is worth as much as the moment it comes. One that arrives after the
   program stopped listening is a log line.
 - Never empty the old before the new is there.
+- Clean-up may remove what is broken. What is whole gets a name, even an
+  awkward one.
 - Before replacing "change it in place" with "make a new one and swap", list
   what the old one had besides its content.

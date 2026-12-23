@@ -619,8 +619,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // =========================================================================
   function transferColumns(peerHeader: string): DataTableColumn[] {
     return [
-      { id: "name", header: "File", sortable: true, width: 200 },
-      { id: "peer", header: peerHeader, sortable: true, width: 110 },
+      { id: "name", header: "File", sortable: true, width: 190 },
+      { id: "peer", header: peerHeader, sortable: true, width: 170 },
       { id: "prog", header: "Progress", sortable: false, width: 100 },
       { id: "speed", header: "Speed", sortable: true, width: 80, align: "right" },
       { id: "status", header: "Status", sortable: true, width: 90 },

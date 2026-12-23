@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as dialogs from "../system/dialog.ts";
 import type { RoomProof, Standing } from "../system/yorenet/internal/peer-proof.ts";
 import { noteNativeRoom } from "./internal/room-proof.ts";
-import { consent, peerKeys } from "./peer-keys.ts";
+import { askUnproven, consent, peerKeys } from "./peer-keys.ts";
 import type { Room } from "./rooms.ts";
 
 function setup() {
@@ -98,4 +99,24 @@ test("a yes is for one key at one computer, and one question is open at a time",
   Reflect.deleteProperty(links, "peer");
   expect(await agreed.ask("peer", "bob")).toBe(false);
   expect(answers).toHaveLength(3);
+});
+
+test("the question whether to go on is not answered yes by a stray key", async () => {
+  const shown = spyOn(dialogs, "messageDialog").mockResolvedValue("Send Now");
+  const ask = () =>
+    askUnproven({ name: "Bob", unproven: "Needs a newer Yore", risk: "A risk.", yes: "Send Now" });
+  try {
+    expect(await ask()).toBe(true);
+    const [message, options] = shown.mock.calls[0] ?? [];
+    expect(message).toStartWith("Bob: Needs a newer Yore.\n\n");
+    // Enter presses the first; the other can be pressed only once it is seen.
+    expect(options?.buttons).toEqual(["Cancel", "Send Now"]);
+    expect(options?.agree).toEqual(["Send Now"]);
+    for (const other of ["Cancel", null]) {
+      shown.mockResolvedValue(other);
+      expect(await ask()).toBe(false);
+    }
+  } finally {
+    shown.mockRestore();
+  }
 });

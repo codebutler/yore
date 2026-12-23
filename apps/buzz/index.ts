@@ -28,6 +28,7 @@ import { onBrowserOffline, onVisibilityChange } from "../../sdk/system/lifecycle
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { askUnproven } from "../../sdk/net/peer-keys.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -198,16 +199,13 @@ async function settleBuzzCleanup(
 export function create() {
   const store = createBuzzStore({
     sendUnproven: (buddy) =>
-      confirmDialog(
-        `${buddy.screenName || "This user"}: ${buddy.unproven || "Unverified"}. ` +
-          "The computer that goes by this name has not proven that it is theirs, so somebody else could read your message. " +
-          "It waits until the computer has, unless you send it now.",
-        {
-          parent: imWins.get(buddy.pubkey) ?? null,
-          title: "Unverified Computer",
-          okLabel: "Send Now",
-        },
-      ),
+      askUnproven({
+        name: buddy.screenName || "This user",
+        unproven: buddy.unproven,
+        risk: "Somebody else could read your message. It waits until the computer has proven it, unless you send it now.",
+        yes: "Send Now",
+        parent: imWins.get(buddy.pubkey) ?? null,
+      }),
   });
   let signedOn = false;
   let signingOff = false;

@@ -14,6 +14,7 @@
 
 import { PROOF_TIME_MS, UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { roomProof } from "./internal/room-proof.ts";
+import type { MessageBoxOptions } from "../system/dialog.ts";
 import type { Room } from "./rooms.ts";
 
 export interface PeerKeys {
@@ -68,6 +69,37 @@ export function peerKeys(room: Room): PeerKeys {
     },
     onChange: (fn) => proof.onChange(fn),
   };
+}
+
+/** Asks the user whether to go on with a computer that proved nothing. It comes
+ *  up when the proof is due, not when the user acts, so Enter says no. */
+export async function askUnproven(question: {
+  /** Who the computer says it is. */
+  name: string;
+  /** What is said of it (PeerKeys.unproven). */
+  unproven?: string;
+  /** What going on could mean. */
+  risk: string;
+  /** The button that goes on. */
+  yes: string;
+  parent?: MessageBoxOptions["parent"];
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  const { name, unproven, risk, yes, parent, signal } = question;
+  const { messageDialog } = await import("../system/dialog.ts");
+  const answer = await messageDialog(
+    `${name}: ${unproven || UNPROVEN.failed.label}.\n\n` +
+      `The computer that goes by this name has not proven that it is theirs. ${risk}`,
+    {
+      title: "Unverified Computer",
+      icon: "warning",
+      buttons: ["Cancel", yes],
+      agree: [yes],
+      parent: parent ?? null,
+      ...(signal ? { signal } : {}),
+    },
+  );
+  return answer === yes;
 }
 
 /** The computers the user has said to go on with although they proved nothing.

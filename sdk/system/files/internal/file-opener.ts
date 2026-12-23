@@ -36,6 +36,8 @@ import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import { dropletOfFile } from "../../scripting/internal/droplet-files.ts";
+import { hasDropletStamp } from "../../scripting/internal/droplet-manifest.ts";
 import { entryName, openWithApp, showOpenError, type OpenableEntry } from "./open-with-app.ts";
 import { loadOpenWithChooser } from "./open-with-chooser.ts";
 import {
@@ -122,13 +124,23 @@ function debugResolution(entry: OpenableEntry, app: string | null, detected: unk
 // The ordinary metadata route stays synchronous until it needs a sniff.
 async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | null> {
   const metadataApp = defaultAppFor(entry);
-  if (entry.type !== "file" || (metadataApp && !needsContentDetection(entry, APPS))) {
+  // The policy reads `creator` too.
+  const file = { ...entry, creator: creatorOf(entry) };
+  if (entry.type !== "file" || (metadataApp && !needsContentDetection(file, APPS))) {
     return metadataApp;
   }
   const detection = await sniffEntry(entry);
-  const app = resolveFileHandler(entry, APPS, detection);
+  const app = resolveFileHandler(file, APPS, detection);
   debugResolution(entry, app, detection);
   return app;
+}
+
+/** The app a record names as its creator, or null. A script or project names a
+ *  droplet only when it is that droplet's own file: the stamp travels with a
+ *  copy, and a neighbor may send one. */
+function creatorOf(entry: OpenableEntry): string | null {
+  const creator = hasDropletStamp(entry) ? dropletOfFile(entry) : entry.creator;
+  return typeof creator === "string" && propertyAt(APPS, creator) ? creator : null;
 }
 
 // The DEFAULT opener for a file-like entry — the same resolution
@@ -139,16 +151,16 @@ async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | nul
 function defaultAppFor(entry: OpenableEntry | null | undefined): string | null {
   if (!entry) return null;
   if (entry.launchable) return null;
-  const creator = typeof entry.creator === "string" ? entry.creator : null;
+  const creator = creatorOf(entry);
   if (entry.type === "file") {
-    if (creator && propertyAt(APPS, creator)) return creator;
+    if (creator) return creator;
     const fileName = entry.origName || entry.name || "";
     // No app claims .iso as default — disc images mount as removable
     // volumes (the isIsoEntry branch in openEntry); Archiver lists it
     // in secondaryOpens only.
     return appForMime(entry.mime || "") || appForExt(fileName);
   }
-  if (creator && propertyAt(APPS, creator)) return creator;
+  if (creator) return creator;
   return appForType(entry.type);
 }
 

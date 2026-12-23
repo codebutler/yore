@@ -12,6 +12,9 @@ docker run --rm --cpus "${CPUS:-6}" -v yore-linux-build:/b -v "$here":/src:ro -e
   if [ "$1" = 1 ]; then
     scripts/native/linux/build-natives.sh ffi 2>&1 | grep -E "^(error|warning: unused)|-->|^\s+\||undefined" || true
     [ "${PIPESTATUS[0]}" = 0 ]
+    # What is compiled runs only on the Bun that compiled it.
+    [ ! -e /b/stage/usr/lib/yore/yore.aot ] || YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"
+    export YORE_LINUX_BUN
     scripts/native/linux/stage-natives.sh /b/stage > /dev/null
   fi
   [ "$2" = 0 ] || /b/bun/bun scripts/native/linux/build-desktop.ts --out /b/stage

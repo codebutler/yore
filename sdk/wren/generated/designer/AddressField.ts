@@ -54,6 +54,25 @@ export const AddressFieldDesign: DesignerControl = {
       default: "accent@0.06",
     },
     {
+      key: "browseLabel",
+      label: "Browse Label",
+      description: "The tooltip of the button that goes back to the crumbs.",
+      kind: "text",
+      setter: "browseLabel",
+      reader: "getBrowseLabel",
+      default: "Show the address",
+    },
+    {
+      key: "crumbs",
+      label: "Crumbs",
+      description:
+        "Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.",
+      kind: "formula",
+      setter: "crumbs",
+      reader: "getCrumbs",
+      default: null,
+    },
+    {
       key: "cursor",
       label: "Cursor",
       description: "The pointer's look over the widget (null: its parent's).",
@@ -185,6 +204,15 @@ export const AddressFieldDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "fieldLabel",
+      label: "Field Label",
+      description: "Names the field for a screen reader while an address is typed.",
+      kind: "text",
+      setter: "fieldLabel",
+      reader: "getFieldLabel",
+      default: "Address",
+    },
+    {
       key: "font",
       label: "Font",
       description:
@@ -240,6 +268,15 @@ export const AddressFieldDesign: DesignerControl = {
       setter: "tooltip",
       reader: "getTooltip",
       default: "",
+    },
+    {
+      key: "typeLabel",
+      label: "Type Label",
+      description: "The tooltip of the button that starts typing.",
+      kind: "text",
+      setter: "typeLabel",
+      reader: "getTypeLabel",
+      default: "Type an address",
     },
     {
       key: "value",

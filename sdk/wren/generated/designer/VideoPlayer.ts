@@ -215,6 +215,15 @@ export const VideoPlayerDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "source",
+      label: "Source",
+      description: "Plays from this address (null: nothing loaded).",
+      kind: "formula",
+      setter: "source",
+      reader: "getSource",
+      default: null,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

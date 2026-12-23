@@ -117,6 +117,7 @@ function makeTextClient(opts: { port: number; protocol: string; destAddr: string
     port: opts.port,
     protocol: opts.protocol,
     destAddr: opts.destAddr,
+    ownSide: true,
     socket: {
       readable: c2s,
       writable: s2c,

@@ -2,7 +2,7 @@
 import { fromIpv6, isYore6Address } from "../yore6-addr.ts";
 import { loadProxy } from "./registry.ts";
 import type { ProxyConn } from "./types.ts";
-import type { TcpConn } from "../services.ts";
+import { fromOwnSide, type TcpConn } from "../services.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 import { DEFAULT_TLS_ZONES, isAllowedTlsHostname } from "./tls-x509.ts";
 import { getLeafCertForHostname } from "./local-ca.ts";
@@ -66,6 +66,7 @@ export function dispatchProxyConnection(
         port: binding.port,
         protocol: binding.protocol,
         destAddr,
+        ownSide: fromOwnSide(socket),
         ...(tlsSni ? { tlsSni } : {}),
         socket: appSocket,
       };

@@ -9,10 +9,18 @@
 // Registration is independent of stack lifetime, mirroring how tap ports work
 // in index.js: register any time; index.js calls attachAll(stack) on enable
 // and detachAll() on disable, and a registration made while the stack is up
-// attaches immediately. Loads headless under `bun test`; the optional TCP
+// attaches immediately.
+//
+// WHO MAY REACH IT. The stack also answers on this computer's YoreNet address,
+// so a service says whether other computers may use it (`neighbors: true`).
+// Otherwise only this computer and its guests can: YoreNet's packet gate
+// (overlay/transport.ts) asks neighborsMayReach() for the port, and each
+// connection and datagram is checked by its sender here as well.
+// Loads headless under `bun test`; the optional TCP
 // trace reads the safe platform storage seam, never the DOM directly.
 
 import { readLocalStorage } from "../../../platform/storage.ts";
+import type { OwnSide } from "./own-side.ts";
 
 /** A guest-facing TCP connection as tcpip.js yields it from a listener. */
 export interface TcpConn {
@@ -24,9 +32,15 @@ export interface TcpConn {
   readonly remote?: { address: string; port: number };
 }
 
+/** What the stack's listener yields: closing it ends the connection at once. */
+interface AcceptedConn extends TcpConn {
+  close(): Promise<void>;
+}
+
 interface ServiceEntry {
   port: number;
   label: string;
+  neighbors: boolean;
   onConnection: (conn: TcpConn) => void;
   listening: boolean;
   /** True while `tcp.listen()` is in flight — blocks a second startListener. */
@@ -60,6 +74,7 @@ interface UdpSocket {
 interface UdpServiceEntry {
   port: number;
   label: string;
+  neighbors: boolean;
   onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
   listening: boolean;
   listenStarting: boolean;
@@ -78,7 +93,7 @@ interface UdpServiceEntry {
  */
 interface ServiceStack {
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConn>>;
+    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<AcceptedConn>>;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
@@ -92,6 +107,8 @@ const udpServices: Map<number, UdpServiceEntry> = new Map();
 
 /** The live tcpip.js stack while attached, else null. */
 let liveStack: ServiceStack | null = null;
+/** Places a sender while attached; null: nobody can be placed. */
+let ownSide: OwnSide | null = null;
 // Bumped on every attach/detach so a stale accept loop from a torn-down stack
 // can notice and stop dispatching (the old stack object is discarded wholesale
 // on disable; its listeners die with it, but the for-await may still be
@@ -101,16 +118,19 @@ let generation = 0;
 /**
  * Register a host service on the virtual LAN. If the stack is currently up,
  * the listener starts immediately; otherwise it starts on the next attachAll.
- * @param {{ port: number, label: string, onConnection: (conn: TcpConn) => void }} opts
- * @returns {{ port: number, unregister: () => void }}
+ *
+ * `neighbors: true` lets other computers on YoreNet connect too. Then
+ * `fromOwnSide(conn)` tells the handler who it is serving.
  */
 export function registerService({
   port,
   label,
+  neighbors = false,
   onConnection,
 }: {
   port: number;
   label: string;
+  neighbors?: boolean;
   onConnection: (conn: TcpConn) => void;
 }): { port: number; unregister: () => void } {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -124,6 +144,7 @@ export function registerService({
   const entry: ServiceEntry = {
     port,
     label: label || `port ${String(port)}`,
+    neighbors,
     onConnection,
     listening: false,
     listenStarting: false,
@@ -156,10 +177,12 @@ export function registerService({
 export function registerUdpService({
   port,
   label,
+  neighbors = false,
   onDatagram,
 }: {
   port: number;
   label: string;
+  neighbors?: boolean;
   onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
 }): {
   port: number;
@@ -178,6 +201,7 @@ export function registerUdpService({
   const entry: UdpServiceEntry = {
     port,
     label: label || `UDP port ${String(port)}`,
+    neighbors,
     onDatagram,
     listening: false,
     listenStarting: false,
@@ -243,6 +267,10 @@ async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: numb
         const current = services.get(entry.port);
         if (current !== entry) continue;
         if (current.listenEpoch !== epoch) continue;
+        if (!current.neighbors && !fromOwnSide(conn)) {
+          conn.close().catch(() => {});
+          continue;
+        }
         try {
           current.onConnection(conn);
         } catch (err) {
@@ -283,6 +311,7 @@ async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen
         if (gen !== generation) return;
         const current = udpServices.get(entry.port);
         if (current !== entry || current.listenEpoch !== epoch) continue;
+        if (!current.neighbors && !ownSide?.(datagram.host)) continue;
         const delivered: UdpServiceDatagram = {
           ...datagram,
           reply(data) {
@@ -310,6 +339,17 @@ async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen
       }
     }
   })();
+}
+
+/** Whether this computer or a guest of its own is at the other end. False when
+ *  that cannot be told. */
+export function fromOwnSide(conn: Pick<TcpConn, "remote">): boolean {
+  return conn.remote !== undefined && ownSide?.(conn.remote.address) === true;
+}
+
+/** Whether other computers on YoreNet may reach this port. */
+export function neighborsMayReach(protocol: "tcp" | "udp", port: number): boolean {
+  return (protocol === "tcp" ? services : udpServices).get(port)?.neighbors === true;
 }
 
 /** Iterate a ReadableStream without depending on browser async-iterator support. */
@@ -348,10 +388,12 @@ export function setServiceHandler(
  * Start listeners for every registered service on a freshly-enabled stack.
  * Called by index.js enable(); failures are per-service (a bad service must
  * not take the LAN down).
- * @param {ServiceStack} stack the live tcpip.js stack
+ * @param stack the live tcpip.js stack
+ * @param isOwnSide tells this computer's and its guests' addresses from others
  */
-export async function attachAll(stack: ServiceStack) {
+export async function attachAll(stack: ServiceStack, isOwnSide: OwnSide) {
   liveStack = stack;
+  ownSide = isOwnSide;
   const gen = ++generation;
   for (const entry of services.values()) {
     // registerService-while-up may already have an accept loop; starting
@@ -380,6 +422,7 @@ export async function attachAll(stack: ServiceStack) {
 /** Drop the stack reference; listeners die with the stack. Called by disable(). */
 export function detachAll() {
   liveStack = null;
+  ownSide = null;
   generation++;
   for (const entry of services.values()) entry.listening = false;
   for (const entry of udpServices.values()) {
@@ -470,12 +513,14 @@ export function listServices() {
       protocol: "tcp" as const,
       port: s.port,
       label: s.label,
+      neighbors: s.neighbors,
       listening: s.listening,
     })),
     ...[...udpServices.values()].map((s) => ({
       protocol: "udp" as const,
       port: s.port,
       label: s.label,
+      neighbors: s.neighbors,
       listening: s.listening,
     })),
   ];
@@ -497,5 +542,6 @@ export function resetServicesForTests(): void {
   for (const entry of udpServices.values()) void entry.socket?.close().catch(() => {});
   udpServices.clear();
   liveStack = null;
+  ownSide = null;
   generation++;
 }

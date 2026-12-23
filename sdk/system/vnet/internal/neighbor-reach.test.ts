@@ -1,0 +1,406 @@
+// What another computer on YoreNet can reach on this one. The real network is
+// up with everything that listens on it; the neighbor is a second TCP/IP stack
+// of its own, joined to it by the overlay transport as two desktops are.
+
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import { hostnameProp, sharedPathsProp } from "../../neighbors/identity.ts";
+import * as vnet from "../../vnet.ts";
+import * as Socket from "../../../net/socket.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { startSshTcp, stopSshTcp } from "../../shell-server/internal/ssh.ts";
+import { startTelnetTcp } from "../../shell-server/internal/tcp.ts";
+import { wireSmb } from "../../smb/internal/wiring.ts";
+import {
+  setAppLinkHandlerForTests,
+  setDocumentRendererForTests,
+  setNetWebForTests,
+  setSelfKeyForTests,
+} from "../../web/internal/proxy.ts";
+import { resetGuestServicesForTests } from "./guest-services.ts";
+import { createOverlayTransport } from "./overlay/transport.ts";
+import * as services from "./services.ts";
+import { loadTcpipTestModule, type NetworkStack } from "./tcpip-test.ts";
+import { formatIp } from "./wan/codecs.ts";
+import { injectYoreNetPacket, setYoreNetOutbound } from "./yorenet-tun.ts";
+import { hostLanAddress, IDENTITY_YORE, splitPubkeyDnsLabels, toIpv6 } from "./yore6-addr.ts";
+
+const ME = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const NEIGHBOR = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+const NEIGHBOR_NODE = toIpv6(IDENTITY_YORE, NEIGHBOR);
+const NEIGHBOR_GATEWAY = hostLanAddress(IDENTITY_YORE, NEIGHBOR);
+const MY_NODE = toIpv6(IDENTITY_YORE, ME);
+const MY_GATEWAY = hostLanAddress(IDENTITY_YORE, ME);
+const labels = splitPubkeyDnsLabels(ME);
+const MY_SITE = `mypc-${labels.a}.${labels.b}.yore.internal`;
+
+/** The published site. */
+const OPEN = new Set([80, 443]);
+
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const bytes = (s: string) => new TextEncoder().encode(s);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type Duplex = Awaited<ReturnType<NetworkStack["tcp"]["connect"]>>;
+
+let neighbor: NetworkStack;
+let guest: NetworkStack;
+let createStack: Awaited<ReturnType<typeof loadTcpipTestModule>>["createStack"];
+let guestPort: ReturnType<typeof vnet.addPort>;
+let smb: Awaited<ReturnType<typeof wireSmb>>;
+let releaseApps = () => {};
+/** Whether the overlay's packet gate stands before the listeners. */
+let gate = true;
+const asked: string[] = [];
+const programHeard: string[] = [];
+
+/** Connects, sends, and answers with what came back; null when nothing let it in. */
+async function ask(
+  from: NetworkStack,
+  host: string,
+  port: number,
+  send: Uint8Array,
+): Promise<string | null> {
+  const dial = from.tcp.connect({ host, port });
+  dial.catch(() => {});
+  const conn = await Promise.race<Duplex | null>([dial, sleep(300).then(() => null)]);
+  if (!conn) return null;
+  const writer = conn.writable.getWriter();
+  writer.write(send).catch(() => {});
+  let out = "";
+  const reader = conn.readable.getReader();
+  const read = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      out += text(value);
+    }
+  })().catch(() => {});
+  await Promise.race([read, sleep(400)]);
+  reader.cancel().catch(() => {});
+  writer.close().catch(() => {});
+  return out;
+}
+
+const http = (method: string, host: string, path: string, more = "", body = "") =>
+  bytes(
+    `${method} ${path} HTTP/1.1\r\nHost: ${host}\r\n${more}${
+      body ? `Content-Length: ${String(body.length)}\r\n` : ""
+    }\r\n${body}`,
+  );
+
+beforeAll(async () => {
+  ({ createStack } = await loadTcpipTestModule());
+  // The shipped manifests: their ports are what a desktop listens on.
+  releaseApps = bindAppRuntime({ APPS: APP_TABLE } as never);
+  vnet.setVnetTestIdentity(ME);
+  setSelfKeyForTests(ME);
+  setDocumentRendererForTests((html) => html);
+  setAppLinkHandlerForTests((url) => Promise.resolve(void asked.push(`app link ${url}`)));
+  setNetWebForTests({
+    ensureNetworkForBrowse() {},
+    fetchPage: (key, path) => {
+      asked.push(`page ${key} ${path}`);
+      return Promise.resolve({ body: "<h1>published</h1>" });
+    },
+    fetchPost: (key, path) => {
+      asked.push(`signed post ${key} ${path}`);
+      return Promise.resolve({ body: "posted" });
+    },
+    fetchHead: () => Promise.resolve({ body: "" }),
+    getServers: () => [{ hostname: "third", pubkey: "3".repeat(64) }],
+  });
+  bindFileSystem({
+    folder: (name: string) => `/Home/${name}`,
+    appDataFolder: (id: string) => `/Home/Library/${id}`,
+    isWritablePath: () => true,
+    resolveAlias: () => Promise.resolve(null),
+    stat: (path: string) => Promise.resolve({ type: "file", path, name: "diary.txt" }),
+    readBlob: () => Promise.resolve(new Blob(["my diary"])),
+  } as never);
+
+  startTelnetTcp();
+  startSshTcp();
+  Socket.listen(17001, { label: "a program's" }).onConnection(({ connection }) => {
+    programHeard.push("tcp");
+    connection.send(bytes("hello from a program"));
+  });
+  const udp = Socket.listenUdp(17002);
+  udp.onDatagram((d) => {
+    programHeard.push("udp");
+    void udp.send(d.host, d.port, bytes("pong"));
+  });
+  await vnet.enable({ persist: false });
+
+  // A guest of this computer on the LAN.
+  guest = await createStack();
+  const tap = await guest.interfaces.createTap({ mac: "52:54:00:cb:77:01", ip: "10.0.2.50/24" });
+  await tap.setMtu(1500);
+  await tap.addAddress(`${MY_GATEWAY.replace(/::1$/, "::50")}/64`);
+  guest.routes.add({ destination: "::/0", via: tap, gateway: "fe80::5054:ff:fecb:1" });
+  guestPort = vnet.addPort(tap, { mac: "52:54:00:cb:77:01" });
+
+  // The SMB server listens once a guest is there and a folder is shared.
+  hostnameProp.set("MyPC");
+  sharedPathsProp.set(["/Shared"]);
+  smb = await wireSmb(() => {});
+  for (let i = 0; i < 100 && services.listServices().length < 19; i++) await sleep(20);
+});
+
+/** The neighbor: its own stack, with the two YoreNet routes. */
+beforeEach(async () => {
+  gate = true;
+  asked.length = 0;
+  programHeard.length = 0;
+  neighbor = await createStack();
+  const tun = await neighbor.interfaces.createTun({});
+  await tun.addAddress(`${NEIGHBOR_NODE}/128`);
+  // Its own network, with its other address.
+  const lan = await neighbor.interfaces.createTap({ mac: "52:54:00:cb:88:01" });
+  await lan.setMtu(1500);
+  await lan.addAddress(`${NEIGHBOR_GATEWAY}/64`);
+  neighbor.routes.add({ destination: "fdcb:0:9::/48", via: tun });
+  neighbor.routes.add({ destination: "fdcb:a000::/20", via: tun });
+  const toNeighbor = tun.writable.getWriter();
+  const transport = createOverlayTransport({
+    ownPubkey: () => ME,
+    peers: () => [{ peerId: "n", pubkey: NEIGHBOR }],
+    send: (packet) => toNeighbor.write(packet),
+    inject: injectYoreNetPacket,
+    findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
+    policy: () => null,
+    openPort: (protocol, port) => services.neighborsMayReach(protocol, port),
+  });
+  setYoreNetOutbound((packet) => (gate ? transport.outbound(packet) : toNeighbor.write(packet)));
+  void tun.readable.pipeTo(
+    new WritableStream({
+      write(packet) {
+        if (gate) transport.inbound(packet, "n");
+        else void injectYoreNetPacket(packet);
+      },
+    }),
+  );
+});
+
+afterEach(async () => {
+  setYoreNetOutbound(null);
+  await neighbor.dispose();
+});
+
+afterAll(async () => {
+  await smb.dispose();
+  guestPort.detach();
+  await vnet.disable({ persist: false });
+  stopSshTcp();
+  setNetWebForTests(null);
+  setAppLinkHandlerForTests(null);
+  setDocumentRendererForTests(null);
+  setSelfKeyForTests(null);
+  await resetGuestServicesForTests();
+  services.resetServicesForTests();
+  await guest.dispose();
+  releaseApps();
+});
+
+test("only the published site's ports are open to neighbors", () => {
+  const listening = services.listServices();
+  const ports = (protocol: string) =>
+    listening.filter((s) => s.protocol === protocol).map((s) => s.port);
+  // Everything that registers a listener is here, so the rest means something.
+  expect(ports("tcp").sort((a, b) => a - b)).toEqual([
+    22, 23, 25, 80, 139, 143, 443, 445, 564, 587, 1024, 1080, 5190, 5640, 6667, 17001,
+  ]);
+  expect(ports("udp").sort((a, b) => a - b)).toEqual([137, 138, 17002]);
+  expect(listening.every((s) => s.listening)).toBe(true);
+  expect(
+    listening.filter((s) => s.neighbors).map((s) => `${s.protocol} ${String(s.port)}`),
+  ).toEqual(["tcp 80", "tcp 443"]);
+});
+
+/** What each port that is not open to neighbors answers one, by port. */
+async function askClosedPorts(address: string): Promise<(string | null)[]> {
+  const closed = services.listServices().filter((s) => s.protocol === "tcp" && !OPEN.has(s.port));
+  expect(closed.length).toBe(14);
+  return Promise.all(closed.map(({ port }) => ask(neighbor, address, port, bytes("OPEN 0\n"))));
+}
+
+for (const [name, address] of [
+  ["identity", MY_NODE],
+  ["gateway", MY_GATEWAY],
+] as const) {
+  test(`a neighbor's connection to any other port of the ${name} address is not answered`, async () => {
+    expect(new Set(await askClosedPorts(address))).toEqual(new Set([null]));
+    expect(programHeard).toEqual([]);
+  });
+}
+
+test("a listener that is not for neighbors refuses one by itself", async () => {
+  gate = false;
+  expect(new Set(await askClosedPorts(MY_NODE))).toEqual(new Set([""]));
+  expect(programHeard).toEqual([]);
+
+  // It ends the connection too, though the neighbor sends nothing.
+  const conn = await neighbor.tcp.connect({ host: MY_NODE, port: 17001 });
+  const ended = conn.readable
+    .getReader()
+    .read()
+    .then(
+      ({ done }) => done,
+      () => true,
+    );
+  expect(await Promise.race([ended, sleep(500).then(() => "still open")])).toBe(true);
+});
+
+test("a neighbor's datagram reaches no service", async () => {
+  const socket = await neighbor.udp.open();
+  const heard: string[] = [];
+  void (async () => {
+    const reader = socket.readable.getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      heard.push(text(value.data));
+    }
+  })().catch(() => {});
+  const writer = socket.writable.getWriter();
+  for (const on of [true, false]) {
+    gate = on;
+    for (const host of [MY_NODE, MY_GATEWAY])
+      for (const port of [137, 138, 17002]) await writer.write({ host, port, data: bytes("ping") });
+    await sleep(150);
+  }
+  expect(programHeard).toEqual([]);
+  expect(heard).toEqual([]);
+  await socket.close();
+});
+
+test("a neighbor reads the published site, and only that", async () => {
+  for (const host of [MY_SITE, `[${MY_NODE}]`]) {
+    const page = await ask(neighbor, MY_NODE, 80, http("GET", host, "/notes"));
+    expect(page).toContain("200 OK");
+    expect(page).toContain("published");
+  }
+  expect(asked).toEqual([`page ${ME} /notes`, `page ${ME} /notes`]);
+  asked.length = 0;
+
+  const forged = "Origin: http://local.yore.internal\r\nReferer: http://local.yore.internal/\r\n";
+  for (const address of [MY_NODE, MY_GATEWAY]) {
+    for (const [method, host, path, more, body] of [
+      ["GET", "local.yore.internal", "/Home/Documents/diary.txt", "", ""],
+      ["GET", "local.yore.internal", "/Home/Documents/diary.txt", forged, ""],
+      ["POST", "local.yore.internal", "/Home/Site/book.md", forged, "name=me"],
+      ["GET", "local.yore.internal", "/.yore/open/mail%3Acompose", forged, ""],
+      ["GET", MY_SITE, "/.yore/open/mail%3Acompose", "", ""],
+      ["GET", "yore.internal", "/.yore/ca.pem", "", ""],
+      ["GET", MY_SITE, "/.yore/open/yore%3A%2F%2Fthird%2F", "", ""],
+      ["POST", MY_SITE, "/book", "", "name=me"],
+      ["GET", "third", "/", "", ""],
+      ["GET", "yore.internal", "/", "", ""],
+    ] as const) {
+      const answer = await ask(neighbor, address, 80, http(method, host, path, more, body));
+      expect(answer).toMatch(/^HTTP\/1\.1 4\d\d /);
+      expect(answer).not.toContain("diary");
+    }
+  }
+  expect(asked).toEqual([]);
+}, 30_000);
+
+/** The neighbor sends back what it hears, on TCP 7 and UDP 9. */
+async function neighborEchoes(): Promise<void> {
+  const listener = await neighbor.tcp.listen({ port: 7 });
+  void (async () => {
+    for await (const conn of listener) void conn.readable.pipeTo(conn.writable).catch(() => {});
+  })();
+  const udp = await neighbor.udp.open({ port: 9 });
+  void udp.readable.pipeTo(udp.writable).catch(() => {});
+}
+
+test("answers to this computer's own connections arrive", async () => {
+  await neighborEchoes();
+  for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
+    const conn = await vnet.hostConnect(at, 7);
+    const echoed = new Promise<string>((resolve) => {
+      conn.onData = (data) => {
+        resolve(text(data));
+      };
+    });
+    conn.send(bytes("over and back"));
+    expect(await echoed).toBe("over and back");
+    conn.close();
+
+    const datagrams = await vnet.hostUdpConnect(at, 9);
+    const back = new Promise<string>((resolve) => {
+      datagrams.onData = (data) => {
+        resolve(text(data));
+      };
+    });
+    datagrams.send(bytes("a datagram"));
+    expect(await Promise.race([back, sleep(1000)])).toBe("a datagram");
+    datagrams.close();
+
+    expect(await vnet.pingEcho(at, { timeoutMs: 1000 })).not.toBeNull();
+  }
+});
+
+test("answers to a guest's own connections arrive", async () => {
+  await neighborEchoes();
+  for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
+    expect(await ask(guest, at, 7, bytes("over and back"))).toBe("over and back");
+
+    const socket = await guest.udp.open();
+    const writer = socket.writable.getWriter();
+    await writer.write({ host: at, port: 9, data: bytes("a datagram") });
+    const answer = await Promise.race([
+      socket.readable
+        .getReader()
+        .read()
+        .then(({ value }) => value && `${value.host} ${text(value.data)}`),
+      sleep(1000),
+    ]);
+    // Whichever address it asks, the neighbor's stack answers from this one.
+    expect(answer).toBe(`${NEIGHBOR_NODE} a datagram`);
+    await socket.close();
+  }
+});
+
+// Over IPv6 a guest takes the way through the gateway to the identity address.
+// The gateway's own IPv6 address does not answer a guest: lwIP has room for
+// four multicast groups, which the LAN's ports take before that address joins
+// the one a guest looks it up through.
+for (const address of ["10.0.2.1", MY_NODE])
+  test(`a guest still reaches everything at ${address}`, async () => {
+    const header = [21, 0, 0, 0, 100, 255, 255, 0, 0, 1, 0, 8, 0];
+    const version = Uint8Array.of(...header, ...bytes("9P2000.L"));
+    expect(await ask(guest, address, 564, version)).toContain("9P2000.L");
+    expect(await ask(guest, address, 1024, bytes("OPEN 0\n"))).toBe("OK 0\n");
+    expect(await ask(guest, address, 1080, Uint8Array.of(5, 1, 0))).toBe("\x05\x00");
+    expect(await ask(guest, address, 17001, bytes("x"))).toBe("hello from a program");
+    const file = await ask(
+      guest,
+      address,
+      80,
+      http("GET", "local.yore.internal", "/Home/Documents/diary.txt"),
+    );
+    expect(file).toContain("my diary");
+    expect(await ask(guest, address, 80, http("POST", MY_SITE, "/book", "", "name=me"))).toContain(
+      "posted",
+    );
+    expect(asked).toEqual([`signed post ${ME} /book`]);
+  }, 30_000);
+
+test("this computer reaches its own services", async () => {
+  for (const host of ["127.0.0.1", "10.0.2.1", MY_NODE, MY_GATEWAY]) {
+    const conn = await vnet.hostConnect(host, 17001);
+    const hello = await new Promise<string>((resolve) => {
+      conn.onData = (data) => {
+        resolve(text(data));
+      };
+      conn.onClose = () => {
+        resolve("closed");
+      };
+    });
+    expect([host, hello]).toEqual([host, "hello from a program"]);
+    conn.close();
+  }
+});

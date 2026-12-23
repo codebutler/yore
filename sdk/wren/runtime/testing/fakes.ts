@@ -25,6 +25,7 @@ import { createTestNetwork } from "../test-sockets.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../generated/system/dialog/Dialog.ts";
+import { ProgressDialog } from "../../generated/system/dialog/ProgressDialog.ts";
 import { Date as DateDesc } from "../../generated/std/time/Date.ts";
 import { Timers } from "../../generated/std/timers/Timers.ts";
 import { Timer } from "../../generated/std/timers/Timer.ts";
@@ -44,6 +45,7 @@ import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
 import { createTestShelf, type TestShelf } from "../test-shelf.ts";
 import { createTestSharing, type TestSharing } from "../test-sharing.ts";
 import { createTestContacts } from "../test-contacts.ts";
+import { createTestArchives, type TestArchives } from "../test-archives.ts";
 import { createTestCalendar } from "../test-calendar.ts";
 import { createTestNews, type TestNews } from "../test-news.ts";
 import {
@@ -56,7 +58,11 @@ import { provideNetFakes, type NetFakeSet } from "../../../net/testing/internal/
 import { fakePubkey } from "../test-delivery.ts";
 import { createStandIns } from "./stand-ins.ts";
 import { createDocumentHost } from "./document-host.ts";
-import { vfsAppDataFolder, vfsFolder } from "../../../system/files/internal/vfs-folders.ts";
+import {
+  vfsAppDataFolder,
+  vfsFolder,
+  vfsFolders,
+} from "../../../system/files/internal/vfs-folders.ts";
 
 /** A document Printer.print sent: its pages and the options it gave. */
 export interface PrintedDocument {
@@ -102,9 +108,9 @@ export interface FakeClock {
 
 export interface FakeDialogs {
   /** Queue an answer. Answers are taken IN ORDER: the next dialog that returns a
-   *  choice (confirm, prompt, show, pickColor, pickFont, openFile, saveFile)
-   *  takes the head of the queue when its message contains the head's `match`
-   *  ("" matches any); a head whose `match` does not fit the dialog shown is a
+   *  choice (confirm, prompt, show, pickColor, pickFont, openFile, openFolder,
+   *  saveFile) takes the head of the queue when its message contains the
+   *  head's `match` ("" matches any); a head whose `match` does not fit the dialog shown is a
    *  test bug and fails the test: `expected a dialog matching "<match>" but
    *  "<message>" was shown`. `alert` returns nothing, so it only records its
    *  message in `shown` and never takes an answer. */
@@ -148,6 +154,8 @@ export interface FakeFilesApi {
   read(path: string): string | null;
   /** Put a file there (its type is its extension); no watch hears it. */
   write(path: string, text: string, type?: string): void;
+  /** Make a folder there. */
+  mkdir(path: string): void;
   /** Remove a private file and its listing metadata. */
   remove(path: string): void;
   exists(path: string): boolean;
@@ -188,6 +196,9 @@ export interface FakeTimerHost {
   /** Settle what a fake started in the program (a Mail.watch block, a
    *  Sharing change's): how it went, as `fire` reports a timer's. */
   settled(): Promise<FakeTimerFiring>;
+  /** Whether the program waits in a host call: not while it runs a block
+   *  that came due during the wait. */
+  parked?(): boolean;
 }
 
 /** How one firing of a timer went. */
@@ -286,7 +297,7 @@ export interface FakeOptions {
 }
 
 /** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
- *  and Sync, and Sharing. */
+ *  and Sync, Sharing, YoreNews and Archive. */
 export interface FakeHubs {
   readonly network: TestRoomHub;
   readonly mailbox: TestMailbox;
@@ -297,6 +308,7 @@ export interface FakeHubs {
   readonly sharing: TestSharing;
   /** YoreNews: the program's reader and the desktops FakeNet.news brings in. */
   readonly news: TestNews;
+  readonly archives: TestArchives;
 }
 
 /** What `Fake.*` in a Wren test reads (FakeSet), and what the runner and
@@ -341,6 +353,9 @@ const STATUS_TEXT: Record<number, string> = { 200: "OK", 404: "Not Found" };
 /** How many rounds of network delivery a settle waits for before it gives
  *  up: a program that keeps talking to itself through a hub never settles. */
 export const SETTLE_ROUNDS = 16;
+
+/** How long a fake waits for the program to run a block it was sent. */
+const HEARD_LIMIT_MS = 1000;
 
 /** A settle that gave up after SETTLE_ROUNDS rounds; the caller names itself. */
 export class NotSettledError extends Error {}
@@ -633,6 +648,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       files.set(path, text);
       fileTypes.set(path, type ?? typeOfPath(path));
     },
+    mkdir: (path) => void fileTypes.set(path, "folder"),
     remove(path) {
       files.delete(path);
       fileTypes.delete(path);
@@ -675,6 +691,48 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     next.run();
     await macrotask();
   };
+  /** What is at `path`, as the desktop would say: the named folders, and one
+   *  above any file, are there without anyone having made them. */
+  const typeAt = (path: string): string | null =>
+    filesApi.type(path) ??
+    (path === "/" ||
+    vfsFolders().includes(path) ||
+    [...fileTypes.keys()].some((p) => p.startsWith(`${path}/`))
+      ? "folder"
+      : null);
+  /** base, or base with " (2)", " (3)"… before its extension. */
+  const uniqueName = (parent: string, base: string): string => {
+    const dot = base.lastIndexOf(".");
+    const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+    let name = base;
+    for (let n = 2; typeAt(`${parent}/${name}`) !== null; n++)
+      name = `${stem} (${String(n)})${ext}`;
+    return name;
+  };
+  /** Run `tell`, which sends a block into the program, and wait until the
+   *  program that was waiting in a host call has run it and waits again. */
+  const heard = async (tell: () => void) => {
+    const waiting = timerHosts.filter((host) => host.parked?.());
+    tell();
+    await macrotask();
+    // One that computes on is not waited for longer than this.
+    const until = performance.now() + HEARD_LIMIT_MS;
+    while (
+      waiting.some((host) => timerHosts.includes(host) && !host.parked?.()) &&
+      performance.now() < until
+    )
+      await new Promise((resolve) => setTimeout(resolve, 1));
+  };
+  const archives = own(undefined, () =>
+    createTestArchives({
+      files: filesApi,
+      typeAt,
+      uniqueName,
+      gate: fileGate,
+      report: heard,
+      now: () => nowMs,
+    }),
+  );
   const bindings: ServiceBinding[] = [
     documents.binding,
     // The Files members samples use, typed against the descriptor.
@@ -702,15 +760,9 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         const path = documents.files.pathFor(id);
         if (path !== null) documents.files.remove(path);
       },
-      // base, or base with " (2)", " (3)"… before its extension.
       uniqueName: async ({ parent, base }) => {
         await fileGate("uniqueName");
-        const dot = base.lastIndexOf(".");
-        const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
-        let name = base;
-        for (let n = 2; filesApi.exists(`${parent}/${name}`); n++)
-          name = `${stem} (${String(n)})${ext}`;
-        return name;
+        return uniqueName(parent, base);
       },
       moveToTrash: ({ path }) => documents.files.trash(path),
       exists: ({ path }) => filesApi.exists(path),
@@ -762,7 +814,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         return defined(documents.files.stat(path), "written file stat");
       },
       mkdir: ({ path }) => {
-        fileTypes.set(path, "folder");
+        filesApi.mkdir(path);
         return { path, id: `v_${path}`, type: "folder", name: nameOf(path) };
       },
       list: async ({ path }) =>
@@ -793,7 +845,15 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       pickColor: () => ask("the colour picker", null, null),
       pickFont: () => ask("the font picker", null, null),
       openFile: () => ask<string | null>("the open-file dialog", null, null),
+      openFolder: () => ask<string | null>("the open-folder dialog", null, null),
       saveFile: () => ask<string | null>("the save-file dialog", null, null),
+      // Nobody presses its Cancel: it shows, and closes when the work is done.
+      progress: ({ options }) => {
+        if (options?.message) dialogs.record(options.message);
+        return instanceOf(ProgressDialog, {
+          methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
+        });
+      },
     }),
     stub(Timers, {
       every: ({ ms, fn }) => timers.make("every", ms, fn),
@@ -846,6 +906,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     ...shelf.bindings,
     sharing.binding,
     contacts.binding,
+    archives.binding,
     calendar.binding,
     news.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
@@ -1110,7 +1171,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     timers,
-    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing, news },
+    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing, news, archives },
     drainNetwork,
     networkDeliveries,
     mail: {
@@ -1171,6 +1232,17 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         if (!contacts.publish(pubkey, published, screenName)) return false;
         await settle("Fake.contacts.publish");
         return true;
+      },
+    },
+    archives: {
+      add: (path, inside) => {
+        archives.add(path, inside);
+      },
+      lock: (path, password) => {
+        archives.lock(path, password);
+      },
+      icon: (path, inside, url) => {
+        archives.icon(path, inside, url);
       },
     },
     reset() {

@@ -42,23 +42,38 @@ export const AddressField = defineClass("AddressField", {
       reads: t.string,
     }),
     crumbs: prop(
-      t.list(
-        t.record(
-          {
-            label: t.string,
-            address: t.optional(t.string),
-            joined: t.optional(t.bool),
-            pinned: t.optional(t.bool),
-          },
-          "AddressCrumb",
+      t.optional(
+        t.list(
+          t.record(
+            {
+              label: t.string,
+              address: t.optional(t.string),
+              joined: t.optional(t.bool),
+              pinned: t.optional(t.bool),
+            },
+            "AddressCrumb",
+          ),
         ),
       ),
-      "Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.",
+      "Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.",
       {
         wren: { get: "return this.getCrumbs()", set: "this.crumbs(value)" },
+        bind: "bindCrumbs",
         reads: t.list(t.value(AddressCrumb)),
       },
     ),
+    fieldLabel: prop(t.string, "Names the field for a screen reader while an address is typed.", {
+      wren: { get: "return this.getFieldLabel()", set: "this.fieldLabel(value)" },
+      reads: t.string,
+    }),
+    typeLabel: prop(t.string, "The tooltip of the button that starts typing.", {
+      wren: { get: "return this.getTypeLabel()", set: "this.typeLabel(value)" },
+      reads: t.string,
+    }),
+    browseLabel: prop(t.string, "The tooltip of the button that goes back to the crumbs.", {
+      wren: { get: "return this.getBrowseLabel()", set: "this.browseLabel(value)" },
+      reads: t.string,
+    }),
     editText: prop(
       t.string,
       "Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.",
@@ -106,23 +121,79 @@ export const AddressField = defineClass("AddressField", {
     ),
     crumbs: method(
       {
-        list: t.list(
-          t.record(
-            {
-              label: t.string,
-              address: t.optional(t.string),
-              joined: t.optional(t.bool),
-              pinned: t.optional(t.bool),
-            },
-            "AddressCrumb",
+        list: t.optional(
+          t.list(
+            t.record(
+              {
+                label: t.string,
+                address: t.optional(t.string),
+                joined: t.optional(t.bool),
+                pinned: t.optional(t.bool),
+              },
+              "AddressCrumb",
+            ),
           ),
         ),
       },
       t.void,
-      "Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.",
+      "Sets the crumbs the address reads as, first to last. An empty list (or null) goes back to the default, the parts of a slash path.",
       { fluent: true, nowait: true },
     ),
     getCrumbs: method({}, t.list(t.value(AddressCrumb)), "The crumbs shown, first to last."),
+    bindCrumbs: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                label: t.string,
+                address: t.optional(t.string),
+                joined: t.optional(t.bool),
+                pinned: t.optional(t.bool),
+              },
+              "AddressCrumb",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal of the crumbs (see `crumbs`).",
+      {
+        wren: 'Signal.bind_(this, "crumbs", signal) {|v| this.crumbs(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    fieldLabel: method(
+      { text: t.string },
+      t.void,
+      "Names the field for a screen reader while an address is typed.",
+      { fluent: true, nowait: true },
+    ),
+    getFieldLabel: method(
+      {},
+      t.string,
+      "The field's name while an address is typed (`fieldLabel`).",
+    ),
+    typeLabel: method({ text: t.string }, t.void, "The tooltip of the button that starts typing.", {
+      fluent: true,
+      nowait: true,
+    }),
+    getTypeLabel: method(
+      {},
+      t.string,
+      "The tooltip of the button that starts typing (`typeLabel`).",
+    ),
+    browseLabel: method(
+      { text: t.string },
+      t.void,
+      "The tooltip of the button that goes back to the crumbs.",
+      { fluent: true, nowait: true },
+    ),
+    getBrowseLabel: method(
+      {},
+      t.string,
+      "The tooltip of the button that goes back to the crumbs (`browseLabel`).",
+    ),
     editText: method(
       { text: t.string },
       t.void,

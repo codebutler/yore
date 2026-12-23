@@ -9,7 +9,7 @@
 
 import { requiredValue } from "../invariant.ts";
 import { initializeMobileShell } from "../../../platform/mobile.ts";
-import { computed, signal } from "../../../std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { ListTypeAhead } from "../list-typeahead.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
@@ -17,7 +17,8 @@ import type { IconGridKeyInput } from "./icon-grid.ts";
 import { ListView } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
-import { Widget, accentColor, dangerColor } from "./widget.ts";
+import { type KeyStrokeSample, Widget, accentColor, dangerColor } from "./widget.ts";
+import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
 import { HandlerSlot, Listeners, uncaptured } from "../listeners.ts";
@@ -34,6 +35,11 @@ export interface ColumnBrowserItem {
   readonly landable?: boolean;
   /** Dims the row (an entry that cannot be chosen). */
   readonly muted?: boolean;
+  /** The name of the icon before its text. A program that fills its own rows
+   *  (`onRowNeeded`) draws its own. */
+  readonly icon?: string;
+  /** The address of a picture of its own, shown instead of the icon. */
+  readonly picture?: string | null;
 }
 
 /** One column: the contents of a branch. */
@@ -117,6 +123,47 @@ export function columnArrowIndex(
  *  widths for single-column / peek drill-down instead of fixed 200px columns. */
 const NARROW_WIDTH_PX = 480;
 
+/** The keys the browser works itself (`arrowKeys`). */
+const BROWSER_KEYS = [
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Enter",
+] as const;
+
+/** A default row's glyph, in pixels. */
+const ITEM_ICON = 18;
+
+function itemIcon(item: ColumnBrowserItem): Icon | null {
+  if (item.picture)
+    return new Icon({ fileImg: item.picture }, { box: ITEM_ICON, icon: ITEM_ICON }).flexNone();
+  return item.icon ? new Icon(item.icon).w(ITEM_ICON).h(ITEM_ICON).flexNone() : null;
+}
+
+const sameIcon = (a: ColumnBrowserItem, b: ColumnBrowserItem): boolean =>
+  a.icon === b.icon && (a.picture ?? null) === (b.picture ?? null);
+
+/** Whether rows showing `a` show `b` but for their glyphs. */
+function sameRows(a: readonly ColumnBrowserItem[], b: readonly ColumnBrowserItem[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((item, index) => {
+      const next = requiredItem(b, index);
+      return (
+        item.id === next.id &&
+        item.label === next.label &&
+        (item.branch ?? false) === (next.branch ?? false) &&
+        (item.muted ?? false) === (next.muted ?? false)
+      );
+    })
+  );
+}
+
 /**
  * Miller columns: a row of lists, each the contents of the branch picked in
  * the list before it. The program sets the stack with `columns`, marks what
@@ -144,6 +191,8 @@ export class ColumnBrowser extends Widget {
   readonly #specs = signal<readonly ColumnBrowserColumn[]>([]);
   readonly #selected = signal<ReadonlySet<string>>(new Set());
   #focused: string | null = null;
+  #arrowKeys = false;
+  #keysWired = false;
   readonly #typeAhead = new ListTypeAhead();
   readonly #rowNeeded = new HandlerSlot<(request: ColumnBrowserRowRequest) => void>();
   readonly #pressCallbacks = new Listeners<(press: ColumnBrowserItemPress) => void>();
@@ -230,20 +279,38 @@ export class ColumnBrowser extends Widget {
   }
 
   /**
-   * Sets the stack of columns, left to right. A column whose id stays where
+   * Sets the stack of columns, left to right (null: none). A column whose id stays where
    * it was keeps its rows and scroll; it is filled again only when its items
-   * or error change. A new last column scrolls into view.
+   * or error change (new icons alone are drawn in place). A new last column
+   * scrolls into view.
+   *
+   * @wren-design label=Columns row=formula
    */
-  columns(value: readonly ColumnBrowserColumn[]): this {
+  columns(value: readonly ColumnBrowserColumn[] | null): this {
+    // A change, not a read: a binding's effect must follow only its columns.
+    untrack(() => {
+      this.#setColumns(value ?? []);
+    });
+    return this;
+  }
+
+  /** Follows a signal of the stack of columns (see `columns`). */
+  bindColumns(value: ReadSignal<readonly ColumnBrowserColumn[]>): this {
+    return this.own(effect(() => this.columns(value.get())));
+  }
+
+  #setColumns(value: readonly ColumnBrowserColumn[]): void {
     const previous = this.#built;
     const next = value.map((spec, i) => {
       const existing = itemAt(previous, i);
       if (existing && existing.spec.id === spec.id) {
-        const refill =
-          existing.spec.items !== spec.items ||
-          (existing.spec.error ?? null) !== (spec.error ?? null);
+        const before = existing.spec;
+        const sameError = (before.error ?? null) === (spec.error ?? null);
         existing.spec = spec;
-        if (refill) this.#fill(existing);
+        if (before.items === spec.items && sameError) return existing;
+        if (sameError && !this.#rowNeeded.get() && sameRows(before.items, spec.items))
+          this.#redrawIcons(existing, before.items);
+        else this.#fill(existing);
         return existing;
       }
       const column = this.#create(spec);
@@ -257,7 +324,14 @@ export class ColumnBrowser extends Widget {
     this.replaceChildren(next.map((column) => column.box));
     for (const column of previous) if (!next.includes(column)) column.box.dispose();
     if (added) this.#reveal(requiredItem(next, next.length - 1).box);
-    return this;
+  }
+
+  /** New glyphs for rows that are otherwise as they were. */
+  #redrawIcons(column: BuiltColumn, before: readonly ColumnBrowserItem[]): void {
+    column.spec.items.forEach((item, index) => {
+      if (!sameIcon(item, requiredItem(before, index)))
+        column.rows.get(item.id)?.leading(itemIcon(item));
+    });
   }
 
   /** The stack of columns. */
@@ -265,10 +339,19 @@ export class ColumnBrowser extends Widget {
     return this.#specs.get();
   }
 
-  /** Marks the chosen entries (highlighted, like the open branches). */
-  selectedItems(ids: readonly string[]): this {
-    this.#selected.set(new Set(ids));
+  /**
+   * Marks the chosen entries (highlighted, like the open branches).
+   *
+   * @wren-design label=Selected_Items row=formula
+   */
+  selectedItems(ids: readonly string[] | null): this {
+    this.#selected.set(new Set(ids ?? []));
     return this;
+  }
+
+  /** Follows a signal of the chosen entries (see `selectedItems`). */
+  bindSelectedItems(ids: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.selectedItems(ids.get())));
   }
 
   /** The chosen entries (`selectedItems`). */
@@ -276,10 +359,19 @@ export class ColumnBrowser extends Widget {
     return [...this.#selected.get()];
   }
 
-  /** The entry the arrow keys move from (null: none yet). */
+  /**
+   * The entry the arrow keys move from (null: none yet).
+   *
+   * @wren-design label=Focused_Item row=formula
+   */
   focusedItem(id: string | null): this {
     this.#focused = id;
     return this;
+  }
+
+  /** Follows a signal of the entry the arrow keys move from (see `focusedItem`). */
+  bindFocusedItem(id: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.focusedItem(id.get())));
   }
 
   /** The entry the arrow keys move from. */
@@ -338,6 +430,54 @@ export class ColumnBrowser extends Widget {
   onFocusRequest(handler: (id: string) => void): this {
     this.#focusCallbacks.add(handler);
     return this;
+  }
+
+  /**
+   * Lets the browser work its own keys while it has the focus: the arrows,
+   * Home, End, Page Up, Page Down and typing a name move from the focused
+   * entry (`onFocusRequest`), and Enter opens it, as a double-click does
+   * (`onItemPress` with a `clickCount` of 2). The browser is then one stop of
+   * the Tab key. Off by default, for a program that passes the keys on itself
+   * (`handleKey`).
+   *
+   * @wren-design label=Arrow_Keys
+   */
+  arrowKeys(on = true): this {
+    // The handler comes with the first use: a widget with one takes plain keys
+    // from its window's commands.
+    if (on && !this.#keysWired) {
+      this.#keysWired = true;
+      this.focusStop().onKeyStroke((sample) => this.#ownKey(sample));
+    }
+    this.#arrowKeys = on;
+    return this.localKeys(on ? BROWSER_KEYS : []);
+  }
+
+  /** Whether the browser works its own keys (`arrowKeys`). */
+  isArrowKeys(): boolean {
+    return this.#arrowKeys;
+  }
+
+  #ownKey(sample: KeyStrokeSample): WidgetEventResponse {
+    if (!this.#arrowKeys || sample.kind !== "down" || sample.inText || sample.composing)
+      return { type: "ignored" };
+    const { key, alt, ctrl, meta, shift } = sample;
+    const id = this.#focused;
+    if (key === "Enter" && !alt && !ctrl && !meta && !shift && id !== null) {
+      const column = this.#built.find((c) => c.spec.items.some((item) => item.id === id));
+      if (!column || !this.#pressCallbacks.size) return { type: "ignored" };
+      const press = { column: column.spec.id, id, clickCount: 2, shift, ctrl, meta };
+      for (const callback of this.#pressCallbacks.values()) callback(press);
+      return { type: "consume" };
+    }
+    const used = this.handleKey({
+      key,
+      altKey: alt,
+      ctrlKey: ctrl,
+      metaKey: meta,
+      shiftKey: shift,
+    });
+    return used ? { type: "consume" } : { type: "ignored" };
   }
 
   /**
@@ -546,7 +686,10 @@ export class ColumnBrowser extends Widget {
       return { type: "consume" };
     });
     if (this.#rowNeeded.get()) this.#rowNeeded.get()?.({ column: columnId, item, index, row });
-    else row.child(new Text(item.label).style("inline").grow().minW(0).nowrap().ellipsis());
+    else
+      row
+        .leading(itemIcon(item))
+        .child(new Text(item.label).style("inline").grow().minW(0).nowrap().ellipsis());
   }
 
   // Scroll a freshly added column into view once the renderer has it.

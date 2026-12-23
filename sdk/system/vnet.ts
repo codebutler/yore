@@ -78,6 +78,7 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
+import { ownSide } from "./vnet/internal/own-side.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
@@ -716,7 +717,14 @@ async function enableNow(generation: number) {
   }
   checkCurrent();
   try {
-    await services.attachAll(netStack);
+    await services.attachAll(
+      netStack,
+      ownSide({
+        pubkey: identityPubkeySync,
+        gatewayCidr: config.gatewayCidr,
+        gatewayCidr6: cidr6Text,
+      }),
+    );
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
   }

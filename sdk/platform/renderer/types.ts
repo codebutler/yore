@@ -540,7 +540,7 @@ export interface ContentState {
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
-  readonly imageFit?: "contain" | "cover" | "fill";
+  readonly imageFit?: "contain" | "scale-down" | "cover" | "fill";
   /** Load the picture only once it is near the view. */
   readonly imageDeferred?: boolean;
   readonly mediaType?: "audio" | "video";

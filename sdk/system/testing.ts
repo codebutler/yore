@@ -17,7 +17,7 @@
  * `TestRun.terminal()` starts it and answers its `FakeTerminal`, which types
  * lines into it and reads what it wrote. `Fake` is the desktop the program
  * talks to in a test: its files, dialogs, web, clock, clipboard, speakers,
- * printer, mailbox, packages and synced folders, what it shares, and the
+ * printer, mailbox, packages, synced folders and archives, what it shares, and the
  * terminal, which a test arranges before and reads after. Outside a running
  * test every member aborts with `NO_TEST`.
  *
@@ -1052,6 +1052,7 @@ let makeFakeMail: (mail: FakeSet["mail"]) => FakeMail;
 let makeFakeShelf: (shelf: FakeSet["shelf"]) => FakeShelf;
 let makeFakeSharing: (sharing: FakeSet["sharing"]) => FakeSharing;
 let makeFakeContacts: (contacts: FakeSet["contacts"]) => FakeContacts;
+let makeFakeArchives: (archives: FakeSet["archives"]) => FakeArchives;
 let makeFakeTerminal: (terminal: FakeSet["terminal"]) => FakeTerminal;
 let makeFakeRandom: (random: FakeSet["random"]) => FakeRandom;
 
@@ -1066,6 +1067,7 @@ const mailOf = new WeakMap<TestingContext, FakeMail>();
 const shelfOf = new WeakMap<TestingContext, FakeShelf>();
 const sharingOf = new WeakMap<TestingContext, FakeSharing>();
 const contactsOf = new WeakMap<TestingContext, FakeContacts>();
+const archivesOf = new WeakMap<TestingContext, FakeArchives>();
 const terminalOf = new WeakMap<TestingContext, FakeTerminal>();
 
 /** The test's one FakeTerminal (Fake.terminal, TestRun.terminal). */
@@ -1240,6 +1242,22 @@ export class Fake {
    */
   static get contacts(): FakeContacts {
     return oneEach(contactsOf, (fakes) => makeFakeContacts(fakes.contacts));
+  }
+
+  /**
+   * The test's archives: what the program's Archive opens.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * var path = Files.folder("home") + "/Downloads/notes.zip"
+   * Fake.archives.add(path, {"notes/a.txt": "first note"})
+   * System.print(Fake.files.exists(path)) //> true
+   * ```
+   */
+  static get archives(): FakeArchives {
+    return oneEach(archivesOf, (fakes) => makeFakeArchives(fakes.archives));
   }
 
   /**
@@ -2191,6 +2209,122 @@ export class FakeContacts {
    */
   publish(pubkey: string, card: ContactCard, screenName: string): Promise<boolean> {
     return this.contacts.publish(pubkey, card, screenName);
+  }
+}
+
+/**
+ * The archives of a test: put one at a path, and the program's Archive opens it.
+ *
+ * An archive is a file of the test too, so the program's Files and dialogs
+ * see it and it can be moved or renamed. Any other file opens, and then fails
+ * with `UNSUPPORTED` when its files are asked for, as one that is no archive
+ * does. What the program extracts is in `Fake.files`. A picture, sound or
+ * video in an archive has the URL "fake-archive:", the path given to `add`, "/"
+ * and its path inside, which shows nothing. Each test starts with no archives.
+ *
+ * `Fake.files.onNext` and `failNext` work here: "read" is the archive being
+ * opened, "write" each file extracted, and "uniqueName" the name
+ * `extractBeside` picks.
+ *
+ * @example
+ * ```wren
+ * import "system/testing" for Fake
+ * import "system/files" for Files
+ * import "lib/archive" for Archive
+ * var path = Files.folder("home") + "/Downloads/trip.zip"
+ * Fake.archives.add(path, {"map.txt": "north", "list.txt": "tent"})
+ * var zip = Archive.openFile(path)
+ * var done = zip.extractBeside(path)
+ * System.print(done.folder) //> /Home/Downloads/trip
+ * System.print(Fake.files.read(done.folder + "/map.txt")) //> north
+ * zip.close()
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeArchives {
+  static {
+    makeFakeArchives = (archives) => new FakeArchives(archives);
+  }
+
+  private readonly archives: FakeSet["archives"];
+
+  private constructor(archives: FakeSet["archives"]) {
+    this.archives = archives;
+  }
+
+  /**
+   * Puts an archive at `path` holding `files`: each one's path inside the archive, and its text.
+   *
+   * The program lists them in the order of their paths. An archive already
+   * at `path` is replaced.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * import "lib/archive" for Archive
+   * var path = Files.folder("home") + "/Downloads/trip.zip"
+   * Fake.archives.add(path, {"plans/map.txt": "north", "list.txt": "tent"})
+   * var zip = Archive.openFile(path)
+   * for (e in zip.entries()) System.print("%(e.path) %(e.size)")
+   * //> list.txt 4
+   * //> plans/map.txt 5
+   * zip.close()
+   * ```
+   */
+  add(path: string, files: Readonly<Record<string, string>>): void {
+    this.archives.add(path, files);
+  }
+
+  /**
+   * Encrypts every file in the archive at `path`; aborts with NOT_FOUND when there is none.
+   *
+   * Its files can be listed but not read or extracted until the program
+   * gives `unlock` this password.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * import "lib/archive" for Archive
+   * var path = Files.folder("home") + "/Downloads/diary.zip"
+   * Fake.archives.add(path, {"monday.txt": "rain"})
+   * Fake.archives.lock(path, "secret")
+   * var zip = Archive.openFile(path)
+   * System.print(Fiber.new { zip.read("monday.txt") }.try())
+   * //> ENCRYPTED: The archive needs its password.
+   * zip.unlock("secret")
+   * System.print(zip.read("monday.txt")) //> rain
+   * zip.close()
+   * ```
+   */
+  lock(path: string, password: string): void {
+    this.archives.lock(path, password);
+  }
+
+  /**
+   * Gives the file at `inside`, in the archive at `path`, an icon of its own.
+   *
+   * It is what the program's `icon` answers for that file; for one given no
+   * icon it is null. Aborts with NOT_FOUND when there is no such archive or file.
+   *
+   * @example
+   * ```wren
+   * import "system/testing" for Fake
+   * import "system/files" for Files
+   * import "lib/archive" for Archive
+   * var path = Files.folder("home") + "/Downloads/games.zip"
+   * Fake.archives.add(path, {"chess.exe": "", "readme.txt": "Play"})
+   * Fake.archives.icon(path, "chess.exe", "data:image/png;base64,AAAA")
+   * var zip = Archive.openFile(path)
+   * System.print(zip.icon("chess.exe")) //> data:image/png;base64,AAAA
+   * System.print(zip.icon("readme.txt")) //> null
+   * zip.close()
+   * ```
+   */
+  icon(path: string, inside: string, url: string): void {
+    this.archives.icon(path, inside, url);
   }
 }
 

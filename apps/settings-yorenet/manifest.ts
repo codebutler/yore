@@ -54,9 +54,10 @@ export const manifest = {
   // verbatim from the retired Server app's manifest.
   proxy: {
     identity: "yore",
+    // Neighbors read this computer's published site here.
     listen: [
-      { port: 80, protocol: "http" },
-      { port: 443, protocol: "https" },
+      { port: 80, protocol: "http", neighbors: true },
+      { port: 443, protocol: "https", neighbors: true },
     ],
     dns: { zone: "yore.internal" },
     module: () => import("../../sdk/system/web/proxy.ts"),

@@ -33,7 +33,7 @@ export const Socket = defineService("Socket", {
         options: t.optional(t.record({ label: t.optional(t.string) }, "ListenOptions")),
       },
       t.handle(Listener),
-      "Listens on TCP `port` of this desktop's address.",
+      "Listens on TCP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot connect.",
     ),
     listenUdp: method(
       {
@@ -41,7 +41,7 @@ export const Socket = defineService("Socket", {
         options: t.optional(t.record({ label: t.optional(t.string) }, "ListenOptions")),
       },
       t.handle(UdpListener),
-      "Listens on UDP `port` of this desktop's address.",
+      "Listens on UDP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot reach it.",
     ),
   },
 });

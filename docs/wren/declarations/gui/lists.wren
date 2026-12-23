@@ -159,27 +159,45 @@ class ColumnBrowser is Widget {
   // The width of every column (200 by default).
   columnWidth=(value as Num)
 
-  // Sets the stack of columns, left to right. A column whose id stays where
-  // it was keeps its rows and scroll; it is filled again only when its items
-  // or error change. A new last column scrolls into view.
+  // Sets the stack of columns, left to right (null: none). A column whose id
+  // stays where it was keeps its rows and scroll; it is filled again only
+  // when its items or error change (new icons alone are drawn in place). A
+  // new last column scrolls into view.
   columns as List(of ColumnBrowserColumn)
 
-  // Sets the stack of columns, left to right. A column whose id stays where
-  // it was keeps its rows and scroll; it is filled again only when its items
-  // or error change. A new last column scrolls into view.
-  columns=(value as List(of ColumnBrowserColumn))
+  // Sets the stack of columns, left to right (null: none). A column whose id
+  // stays where it was keeps its rows and scroll; it is filled again only
+  // when its items or error change (new icons alone are drawn in place). A
+  // new last column scrolls into view.
+  columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))
 
   // Marks the chosen entries (highlighted, like the open branches).
   selectedItems as List(of String)
 
   // Marks the chosen entries (highlighted, like the open branches).
-  selectedItems=(value as List(of String))
+  selectedItems=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))
 
   // The entry the arrow keys move from (null: none yet).
   focusedItem as String or Null
 
   // The entry the arrow keys move from (null: none yet).
-  focusedItem=(value as String or Null)
+  focusedItem=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // Lets the browser work its own keys while it has the focus: the arrows,
+  // Home, End, Page Up, Page Down and typing a name move from the focused
+  // entry (`onFocusRequest`), and Enter opens it, as a double-click does
+  // (`onItemPress` with a `clickCount` of 2). The browser is then one stop of
+  // the Tab key. Off by default, for a program that passes the keys on itself
+  // (`handleKey`).
+  arrowKeys as Bool
+
+  // Lets the browser work its own keys while it has the focus: the arrows,
+  // Home, End, Page Up, Page Down and typing a name move from the focused
+  // entry (`onFocusRequest`), and Enter opens it, as a double-click does
+  // (`onItemPress` with a `clickCount` of 2). The browser is then one stop of
+  // the Tab key. Off by default, for a program that passes the keys on itself
+  // (`handleKey`).
+  arrowKeys=(value as Bool)
 
   // The width of every column (200 by default).
   columnWidth(px as Num) as ColumnBrowser
@@ -187,16 +205,32 @@ class ColumnBrowser is Widget {
   // The width of every column, in pixels.
   getColumnWidth() as Num
 
-  // Sets the stack of columns, left to right. A column whose id stays where
-  // it was keeps its rows and scroll; it is filled again only when its items
-  // or error change. A new last column scrolls into view.
+  // Sets the stack of columns, left to right (null: none). A column whose id
+  // stays where it was keeps its rows and scroll; it is filled again only
+  // when its items or error change (new icons alone are drawn in place). A
+  // new last column scrolls into view.
+  columns() as ColumnBrowser
+
+  // Sets the stack of columns, left to right (null: none). A column whose id
+  // stays where it was keeps its rows and scroll; it is filled again only
+  // when its items or error change (new icons alone are drawn in place). A
+  // new last column scrolls into view.
   columns(value as List(of ColumnBrowserColumn)) as ColumnBrowser
+
+  // Follows a signal of the stack of columns (see `columns`).
+  bindColumns(signal as Signal(of List(of ColumnBrowserColumn)) or Computed(of List(of ColumnBrowserColumn)) or (Fn() as List(of ColumnBrowserColumn))) as ColumnBrowser
 
   // The stack of columns.
   getColumns() as List(of ColumnBrowserColumn)
 
   // Marks the chosen entries (highlighted, like the open branches).
+  selectedItems() as ColumnBrowser
+
+  // Marks the chosen entries (highlighted, like the open branches).
   selectedItems(ids as List(of String)) as ColumnBrowser
+
+  // Follows a signal of the chosen entries (see `selectedItems`).
+  bindSelectedItems(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as ColumnBrowser
 
   // The chosen entries (`selectedItems`).
   getSelectedItems() as List(of String)
@@ -207,8 +241,31 @@ class ColumnBrowser is Widget {
   // The entry the arrow keys move from (null: none yet).
   focusedItem(id as String) as ColumnBrowser
 
+  // Follows a signal of the entry the arrow keys move from (see
+  // `focusedItem`).
+  bindFocusedItem(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ColumnBrowser
+
   // The entry the arrow keys move from.
   getFocusedItem() as String or Null
+
+  // Lets the browser work its own keys while it has the focus: the arrows,
+  // Home, End, Page Up, Page Down and typing a name move from the focused
+  // entry (`onFocusRequest`), and Enter opens it, as a double-click does
+  // (`onItemPress` with a `clickCount` of 2). The browser is then one stop of
+  // the Tab key. Off by default, for a program that passes the keys on itself
+  // (`handleKey`).
+  arrowKeys() as ColumnBrowser
+
+  // Lets the browser work its own keys while it has the focus: the arrows,
+  // Home, End, Page Up, Page Down and typing a name move from the focused
+  // entry (`onFocusRequest`), and Enter opens it, as a double-click does
+  // (`onItemPress` with a `clickCount` of 2). The browser is then one stop of
+  // the Tab key. Off by default, for a program that passes the keys on itself
+  // (`handleKey`).
+  arrowKeys(on as Bool) as ColumnBrowser
+
+  // Whether the browser works its own keys (`arrowKeys`).
+  isArrowKeys() as Bool
 
   // Moves with an arrow key from the focused entry: Up and Down within its
   // column, Right into the column it opened, Left back to its branch. True
@@ -620,13 +677,35 @@ class IconGrid is Widget {
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth=(value as Num)
 
+  // Shows these files (null: none), one tile each (`fileTile`), in place of
+  // every tile the grid had: a whole list, for a program whose files are a
+  // value.
+  fileTiles as List(of IconGridFile)
+
+  // Shows these files (null: none), one tile each (`fileTile`), in place of
+  // every tile the grid had: a whole list, for a program whose files are a
+  // value.
+  fileTiles=(value as List(of IconGridFile) or Null or Signal(of List(of IconGridFile) or Null) or Computed(of List(of IconGridFile) or Null) or (Fn() as List(of IconGridFile) or Null))
+
   // Selects these tiles (and no others); ids that are not selectable tiles
   // are left out.
   value as List(of String)
 
   // Selects these tiles (and no others); ids that are not selectable tiles
   // are left out.
-  value=(value as List(of String))
+  value=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))
+
+  // Lets the grid work its own keys while it has the focus: the arrows, Home,
+  // End, Page Up, Page Down and typing a name move the selection, and Enter
+  // opens it (`onOpen`). Off by default, for a program that passes the keys
+  // on itself (`handleKey`).
+  arrowKeys as Bool
+
+  // Lets the grid work its own keys while it has the focus: the arrows, Home,
+  // End, Page Up, Page Down and typing a name move the selection, and Enter
+  // opens it (`onOpen`). Off by default, for a program that passes the keys
+  // on itself (`handleKey`).
+  arrowKeys=(value as Bool)
 
   // The note shown while it has no tiles ("" shows none).
   empty as String
@@ -659,6 +738,23 @@ class IconGrid is Widget {
   // update its badges, give it a better glyph, or rename it).
   fileTile(opts as IconGridFileTileOptions, glyph as String or GlyphComposite) as FileTile
 
+  // Shows these files (null: none), one tile each (`fileTile`), in place of
+  // every tile the grid had: a whole list, for a program whose files are a
+  // value.
+  fileTiles() as IconGrid
+
+  // Shows these files (null: none), one tile each (`fileTile`), in place of
+  // every tile the grid had: a whole list, for a program whose files are a
+  // value.
+  fileTiles(list as List(of IconGridFile)) as IconGrid
+
+  // The files shown (`fileTiles`); empty when the tiles were added one by
+  // one.
+  getFileTiles() as List(of IconGridFile)
+
+  // Follows a signal of the files shown (see `fileTiles`).
+  bindFileTiles(signal as Signal(of List(of IconGridFile)) or Computed(of List(of IconGridFile)) or (Fn() as List(of IconGridFile))) as IconGrid
+
   // The tile (the box around its content) with this id, if there is one.
   tileWidget(id as String) as Widget or Null
 
@@ -668,14 +764,36 @@ class IconGrid is Widget {
 
   // Selects these tiles (and no others); ids that are not selectable tiles
   // are left out.
-  value(ids as List(of String)) as IconGrid
+  value() as IconGrid
+
+  // Selects these tiles (and no others); ids that are not selectable tiles
+  // are left out.
+  value(list as List(of String)) as IconGrid
 
   // The selected tiles' ids, in the order they were added (`value`; the same
   // as `selectedIds`).
   getValue() as List(of String)
 
+  // Follows a signal of the selected tiles' ids (see `value`).
+  bindValue(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as IconGrid
+
   // The selected tiles' ids, in the order they were added.
   selectedIds() as List(of String)
+
+  // Lets the grid work its own keys while it has the focus: the arrows, Home,
+  // End, Page Up, Page Down and typing a name move the selection, and Enter
+  // opens it (`onOpen`). Off by default, for a program that passes the keys
+  // on itself (`handleKey`).
+  arrowKeys() as IconGrid
+
+  // Lets the grid work its own keys while it has the focus: the arrows, Home,
+  // End, Page Up, Page Down and typing a name move the selection, and Enter
+  // opens it (`onOpen`). Off by default, for a program that passes the keys
+  // on itself (`handleKey`).
+  arrowKeys(on as Bool) as IconGrid
+
+  // Whether the grid works its own keys (`arrowKeys`).
+  isArrowKeys() as Bool
 
   // Moves the selection with an arrow key to the nearest tile that way; true
   // when the key was one the grid uses.
@@ -2076,6 +2194,39 @@ class DataTableCellRequest(of T as DataTable) {
   source as T or Null
 }
 
+// One file of `IconGrid.fileTiles`: its tile, with its glyph.
+class IconGridFile {
+  // Its icon's name (a plain file's when left out).
+  icon as String or Null
+
+  // The address of a picture of its own, shown instead of the icon.
+  picture as String or Null
+
+  // The file's name.
+  title as String
+
+  // The tile's id (what selection and events report).
+  id as String
+
+  // Selected when it is added.
+  selected as Bool or Null
+
+  // Whether it can be selected (true by default).
+  selectable as Bool or Null
+
+  // Drawn faded; by default, a tile that cannot be selected is.
+  dimmed as Bool or Null
+
+  // An alias (shortcut) arrow.
+  isAlias as Bool or Null
+
+  // A shared-folder mark.
+  isShared as Bool or Null
+
+  // Mid-transfer in a synced folder: which way, or null when idle.
+  syncing as "up" or "down" or Null
+}
+
 // A right-click on a tile, and where.
 class IconGridTileContext(of T as IconGrid) {
   // The tile's id.
@@ -2270,6 +2421,13 @@ class ColumnBrowserItem {
 
   // Dims the row (an entry that cannot be chosen).
   muted as Bool or Null
+
+  // The name of the icon before its text. A program that fills its own rows
+  // (`onRowNeeded`) draws its own.
+  icon as String or Null
+
+  // The address of a picture of its own, shown instead of the icon.
+  picture as String or Null
 }
 
 // One row of a sidebar: the value it selects, its label, and what sits beside

@@ -17,16 +17,20 @@ class Socket {
   // each datagram back is one `onData`.
   static connectUdp(host as String, port as Int) as Connection
 
-  // Listens on TCP `port` of this desktop's address.
+  // Listens on TCP `port` of this desktop's address, for this computer and
+  // its guests; other computers on YoreNet cannot connect.
   static listen(port as Int) as Listener
 
-  // Listens on TCP `port` of this desktop's address.
+  // Listens on TCP `port` of this desktop's address, for this computer and
+  // its guests; other computers on YoreNet cannot connect.
   static listen(port as Int, options as ListenOptions) as Listener
 
-  // Listens on UDP `port` of this desktop's address.
+  // Listens on UDP `port` of this desktop's address, for this computer and
+  // its guests; other computers on YoreNet cannot reach it.
   static listenUdp(port as Int) as UdpListener
 
-  // Listens on UDP `port` of this desktop's address.
+  // Listens on UDP `port` of this desktop's address, for this computer and
+  // its guests; other computers on YoreNet cannot reach it.
   static listenUdp(port as Int, options as ListenOptions) as UdpListener
 }
 

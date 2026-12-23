@@ -215,6 +215,15 @@ export const MediaControlsDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "player",
+      label: "Player",
+      description: "Pair these controls with a player. Neither widget owns the other's lifetime.",
+      kind: "formula",
+      setter: "player",
+      reader: "getPlayer",
+      default: null,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -247,6 +256,11 @@ export const MediaControlsDesign: DesignerControl = {
       name: "Click",
       description: "The user clicked the widget (or pressed Enter or Space on it).",
       sample: "PressSample",
+    },
+    {
+      name: "Download",
+      description: "Offers a save action for the current media. The app supplies file policy.",
+      sample: "MediaControlsDownloadEvent",
     },
     {
       name: "DragStart",

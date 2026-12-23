@@ -40,9 +40,12 @@ with the two addresses it answers on:
   `irc://name-<key32>.<key32>.buzz.internal:6667`), addressed by _identity_.
   The 64-hex key is split across two labels because it cannot fit one 63-char
   DNS label. The name is display-only; the key identifies the machine — it is
-  the same key shown as this desktop's npub in YoreNet settings — so the same
-  address works from a peer's desktop. Bare hostnames without a key do not
-  resolve.
+  the same key shown as this desktop's npub in YoreNet settings. Bare hostnames
+  without a key do not resolve.
+
+These services are for this computer and the guests on its LAN. Other computers
+on YoreNet reach only the web addresses (ports 80 and 443), where they get your
+published site and nothing else.
 
 A dash in the YoreNet column means that service is gateway-only — 9P and /Ctl
 register a listener but declare no proxy, so they have no keyed address.

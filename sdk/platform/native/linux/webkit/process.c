@@ -24,9 +24,11 @@ static void on_console(WebKitWebPage *page, WebKitConsoleMessage *message, gpoin
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-/// A link to one of the app's pages, pressed in a page of another kind, by a
-/// press no script can make. `apart`: in a new page.
-static const char watch_links[] =
+/// A page that Back or Forward brings again begins no document: it says whose
+/// it is once more. And a link to one of the app's pages, pressed in a page of
+/// another kind, by a press no script can make. `apart`: in a new page.
+static const char watch[] =
+    "addEventListener('pageshow', (e) => { if (e.isTrusted && e.persisted) shown(origin); });"
     "for (const kind of ['click', 'auxclick']) addEventListener(kind, (e) => {"
     "  if (!e.isTrusted || e.defaultPrevented || e.button > 1) return;"
     "  const link = e.composedPath().find((n) => (n.localName === 'a' || n.localName === 'area') && n.href);"
@@ -35,6 +37,10 @@ static const char watch_links[] =
     "  e.preventDefault();"
     "  pressed(to.href, e.button === 1 || e.ctrlKey || link.target === '_blank');"
     "})";
+
+static void on_shown(const char *origin, WebKitWebPage *page) {
+  tell(page, "document", g_variant_new("(bs)", FALSE, origin));
+}
 
 static void on_pressed(const char *address, gboolean apart, WebKitWebPage *page) {
   tell(page, "pressed", g_variant_new("(bs)", apart, address));
@@ -47,14 +53,18 @@ static void on_document(WebKitScriptWorld *in, WebKitWebPage *page, WebKitFrame 
   JSCContext *context = webkit_frame_get_js_context_for_script_world(frame, in);
   JSCValue *origin = jsc_context_evaluate(context, "origin", -1);
   char *text = jsc_value_to_string(origin);
-  tell(page, "document", g_variant_new("(bs)", FALSE, text));
+  on_shown(text, page);
   g_free(text);
   g_object_unref(origin);
+  JSCValue *again = jsc_value_new_function(context, "shown", G_CALLBACK(on_shown), g_object_ref(page), g_object_unref,
+                                           G_TYPE_NONE, 1, G_TYPE_STRING);
+  jsc_context_set_value(context, "shown", again);
+  g_object_unref(again);
   JSCValue *report = jsc_value_new_function(context, "pressed", G_CALLBACK(on_pressed), g_object_ref(page),
                                             g_object_unref, G_TYPE_NONE, 2, G_TYPE_STRING, G_TYPE_BOOLEAN);
   jsc_context_set_value(context, "pressed", report);
   g_object_unref(report);
-  char *script = g_strdup_printf("{const own = %s; %s}", own_schemes, watch_links);
+  char *script = g_strdup_printf("{const own = %s; %s}", own_schemes, watch);
   g_object_unref(jsc_context_evaluate(context, script, -1));
   g_free(script);
   g_object_unref(context);

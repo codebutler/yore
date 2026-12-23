@@ -785,6 +785,23 @@ static void tell_new_window(Page *page, WebKitNavigationAction *action, uint32_t
   emit(m);
 }
 
+/// Whether an address is a page's, and not another program's (mailto:).
+static bool shows(const char *address) {
+  static const char *const pages[] = {"http", "https", "about", "data", "blob", "javascript", NULL};
+  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
+  bool found = !scheme || g_strv_contains(pages, scheme) || own(address);
+  g_free(scheme);
+  return found;
+}
+
+/// Whether an address is another program's. A press on it is told of, and no
+/// page goes there, a new one included.
+static bool outside(Page *page, WebKitNavigationAction *action, const char *address) {
+  if (shows(address)) return false;
+  if (webkit_navigation_action_is_user_gesture(action)) emit_text(EV_OUTSIDE, page->id, address);
+  return true;
+}
+
 /// The new page belongs to the one that opened it (window.opener), so WebKit
 /// makes it here and the app takes it over by its number.
 static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *action, Page *page) {
@@ -793,7 +810,7 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
     return NULL;
   }
   const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
-  if (own(address) && !alike(address, page->origin)) return NULL;
+  if (outside(page, action, address) || (own(address) && !alike(address, page->origin))) return NULL;
   int width, height;
   wpe_toplevel_get_size(page->toplevel, &width, &height);
   WebKitWebView *opened = g_object_ref_sink(
@@ -843,15 +860,6 @@ static void on_bridge(WebKitUserContentManager *content, JSCValue *value, Page *
   g_free(text);
 }
 
-/// Whether an address is a page's, and not another program's (mailto:).
-static bool shows(const char *address) {
-  static const char *const pages[] = {"http", "https", "about", "data", "blob", "javascript", NULL};
-  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
-  bool found = !scheme || g_strv_contains(pages, scheme) || own(address);
-  g_free(scheme);
-  return found;
-}
-
 static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type,
                           Page *page) {
   if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
@@ -859,16 +867,15 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(
         WEBKIT_NAVIGATION_POLICY_DECISION(decision));
     const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
-    if (!shows(address)) {
-      if (webkit_navigation_action_is_user_gesture(action)) emit_text(EV_OUTSIDE, page->id, address);
+    if (outside(page, action, address)) {
       webkit_policy_decision_ignore(decision);
       return TRUE;
     }
     WebKitNavigationType how = webkit_navigation_action_get_navigation_type(action);
     // Only the user leaves for one of the app's own pages from another kind of
-    // page, never the page by itself (process.c's "pressed"). Nor does a frame in it, and
-    // which frame this is about WebKit does not say. (None of the app's own
-    // redirects: a redirect is always the web's.)
+    // page, never the page by itself (process.c's "pressed"). Nor does a frame
+    // in it, and which frame this is about WebKit does not say. (None of the
+    // app's own redirects: a redirect is always the web's.)
     bool redirect = webkit_navigation_action_is_redirect(action);
     if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->origin))) {
       webkit_policy_decision_ignore(decision);

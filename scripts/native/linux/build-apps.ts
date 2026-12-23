@@ -118,7 +118,7 @@ export function declarationsOf(id: string): Record<string, unknown> | null {
 export function linuxManifest(id: string): LinuxManifest {
   const listed = APP_TABLE[id];
   const manifest = listed && manifestOnLinux(listed);
-  const { schemes, ...bundled } = bundleManifest(id);
+  const { schemes, ...bundled } = bundleManifest(id, true);
   const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
   const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
   if (manifest) {
@@ -132,6 +132,7 @@ export function linuxManifest(id: string): LinuxManifest {
       ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
       ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
       ...(manifest.packages ? { packages: manifest.packages } : {}),
+      ...(manifest.linux?.insteadOf ? { insteadOf: manifest.linux.insteadOf } : {}),
     };
   }
   const wap = shippedProjects().find(({ file }) =>
@@ -227,8 +228,9 @@ async function buildLinuxApp(id: string, lib: string, sources?: string): Promise
     }
     stageBundleAssets(repository, resources, runTimeModules([...workers.keys()]));
     // A vendored engine goes whole: its own files name each other (a game's
-    // data, a second module), which no reading of the app's code finds.
-    for (const name of existsSync(join(resources, "vendor"))
+    // data, a second module), which no reading of the app's code finds. A program
+    // of the desktop's own runs the system's engine, and names what else it needs.
+    for (const name of !(id in LINUX_PROGRAMS) && existsSync(join(resources, "vendor"))
       ? readdirSync(join(resources, "vendor"))
       : [])
       cpSync(join(repository, "vendor", name), join(resources, "vendor", name), {

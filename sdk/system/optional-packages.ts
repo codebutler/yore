@@ -33,7 +33,7 @@ function host() {
   return bound;
 }
 
-/** Those of `names` that are not installed. Looked up each time, and cheap. */
+/** Those of `names` that are not installed, or too old. Looked up each time, and cheap. */
 export function missingPackages(
   names: readonly OptionalPackageName[],
 ): readonly OptionalPackageName[] {
@@ -46,17 +46,22 @@ export function listed(names: readonly string[]): string {
   return names.length < 2 ? last : `${names.slice(0, -1).join(", ")} and ${last}`;
 }
 
+/** What is missing, in a sentence of its own. `labels`: "DOSBox", or "a newer
+ *  Bubblewrap" where one is there that will not do. */
+const notInstalled = (labels: readonly string[]) => {
+  const what = listed(labels);
+  const start = what.startsWith("a newer") ? `A${what.slice(1)}` : what;
+  return `${start} ${labels.length === 1 ? "is" : "are"} not installed`;
+};
+
 /** What the user is asked before `labels` are installed as `plan` says. */
 export function installQuestion(
   labels: readonly string[],
   purpose: string,
   plan: Extract<PackagePlan, { state: "ready" | "with-update" }>,
 ): string {
-  const [is, from] =
-    labels.length === 1
-      ? ["is", "It comes from the system's own software repositories"]
-      : ["are", "They come from the system's own software repositories"];
-  const text = `${listed(labels)} ${is} not installed on this computer. ${purpose}`;
+  const from = `${labels.length === 1 ? "It comes" : "They come"} from the system's own software repositories`;
+  const text = `${notInstalled(labels)} on this computer. ${purpose}`;
   if (plan.state === "with-update")
     return `${text}\n\n${from}, together with every update that waits for this computer: what is new there does not fit what is old here.`;
   const count = plan.packages.length;
@@ -96,7 +101,9 @@ export async function wantPackages(
   const packages = host();
   const missing = packages.missing(names);
   if (!missing.length) return true;
-  const labels = missing.map((name) => OPTIONAL_PACKAGES[name].label);
+  const labelOf = (name: OptionalPackageName) =>
+    (packages.isOld(name) ? "a newer " : "") + OPTIONAL_PACKAGES[name].label;
+  const labels = missing.map(labelOf);
   const what = listed(labels);
   const dialog = { title: `Install ${what}`, ...dialogs };
   let plan = await packages.plan(missing);
@@ -104,15 +111,14 @@ export async function wantPackages(
     if (dialogs.signal?.aborted) return false;
     if (plan.state === "by-hand") {
       await alertDialog(
-        `${what} ${labels.length === 1 ? "is" : "are"} not installed. ${purpose}\n\nUse this computer's own package manager to install what is missing.`,
+        `${notInstalled(labels)}. ${purpose}\n\nUse this computer's own package manager to install what is missing.`,
         dialog,
       );
       return false;
     }
     if (plan.state === "unavailable") {
-      const gone = plan.names.map((name) => OPTIONAL_PACKAGES[name].label);
       await alertDialog(
-        `${listed(gone)} ${gone.length === 1 ? "is" : "are"} not installed. ${purpose}\n\nThe software repositories of this computer have none for its kind of processor.`,
+        `${notInstalled(plan.names.map(labelOf))}. ${purpose}\n\nThe software repositories of this computer have none for its kind of processor.`,
         dialog,
       );
       return false;

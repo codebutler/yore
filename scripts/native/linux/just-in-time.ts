@@ -16,12 +16,7 @@ export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   champagne: "translates the guest's x86 to WebAssembly as it runs",
   machines: "engines not measured compiled: the small Macs' (PCs run in the system's QEMU)",
   surf: "not measured compiled since its engine became the system's WebKit",
-
-  berrrywine: "an engine not measured compiled: an x86 interpreter",
-  dosbox: "an engine not measured compiled, whose script is read from the disk",
-  executor: "an engine not measured compiled: a 68k interpreter",
-  pumpkin: "an engine not measured compiled: Palm OS",
-  scummvm: "an engine not measured compiled, whose script is read from the disk",
+  "berrrywine-classic": "an engine not measured compiled: an x86 and Windows interpreter",
 };
 
 /** Engines those apps run, which others' code only names. */

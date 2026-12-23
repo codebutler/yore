@@ -1,6 +1,6 @@
 // The system's FFmpeg decodes a film's pictures (ffmpeg/film.c, in
-// libyore-media.so), in a thread of the library's own. For an app: the desktop
-// decodes none in its own process (apart.ts).
+// libyore-media.so), in a thread of the library's own. In the process of who
+// calls it: what plays a stranger's film uses apart.ts instead.
 import { dirname, join } from "node:path";
 // @ts-expect-error -- bun:ffi is provided only by the native runtime.
 import * as runtimeFFI from "bun:ffi";

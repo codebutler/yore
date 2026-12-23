@@ -59,8 +59,13 @@ The pictures come through a pipe. Shared memory would save a copy, and would
 bring a file that the other side can make shorter while the desktop reads it. A
 panel in the middle of the screen does not need that.
 
-An app that plays a film still decodes it in its own process, on the graphics
-card where it can. If that falls, it takes one app with it.
+Apps were to go on decoding in their own process, on the graphics card where it
+can: if that falls, it takes one app with it. Then somebody listed which apps show
+films. Filer shows what was just downloaded, a reader of posts shows what a
+stranger posted, and Archiver shows what is in an archive. An app has the rights
+of whoever runs it, so "one app" was the wrong measure, and all of them use the
+small program now. The price is the graphics card, whose driver wants more of the
+kernel than the program is let have. A large film takes the processor.
 
 ## Numbers in a file are claims
 
@@ -80,8 +85,7 @@ changed or missing. About two thirds still gave pictures, the rest were refused
 with a sentence, and none took anything with it.
 
 That is the decoder. Nobody has watched a film on a real screen with this yet,
-listened for the sound drifting away from the picture, or tried the graphics
-card.
+or listened for the sound drifting away from the picture.
 
 ## What to keep
 

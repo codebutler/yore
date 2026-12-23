@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isOutdated, planOf } from "./optional-packages.ts";
+import { isBefore, isOutdated, planOf } from "./optional-packages.ts";
 import { hasOutdated } from "./pacman.ts";
 
 test("what an installation takes is all pacman would bring", () => {
@@ -37,4 +37,12 @@ test("a version the servers no longer have asks for an update", () => {
     true,
   );
   expect(isOutdated("not enough free disk space")).toBe(false);
+});
+
+test("a version is told from an earlier one", () => {
+  expect(isBefore("bubblewrap 0.10.0\n", "0.11.0")).toBe(true);
+  expect(isBefore("bubblewrap 0.11.0\n", "0.11.0")).toBe(false);
+  expect(isBefore("bubblewrap 0.13\n", "0.11.0")).toBe(false);
+  expect(isBefore("bubblewrap 1.0.0\n", "0.11.0")).toBe(false);
+  expect(isBefore("", "0.11.0")).toBe(true);
 });

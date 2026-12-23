@@ -27,8 +27,8 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) and `libyore-media.so` (FFmpeg, in apps only) are opened when first
-needed.
+(PipeWire) is opened when first needed. FFmpeg is in none of these processes, but
+in `yore-media`, started for each film and each sound.
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -364,17 +364,17 @@ picture of a film's icon, is the system's FFmpeg (`linux/ffmpeg/film.c`): it
 decodes in a thread of its own, four pictures ahead, and makes them as large as
 they are shown. The renderer has one at a time and is given the next once that
 was on the screen. The time is that of the film's sound, which plays as any other
-does; where the decoder is too slow for it, pictures are left out. In an app,
-films from 1280x720 on are decoded by the graphics card where it can (VA-API). The
-file itself is read; a film of the web is put into `/var/tmp` while it is played.
+does; where the decoder is too slow for it, pictures are left out. The file itself
+is read; a film of the web is put into `/var/tmp` while it is played.
 
-What is in a film or a sound may bring its decoder down, so the desktop decodes
-none itself: Quick Look's, and the pictures of icons in any program, come from
-`yore-media` (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process for each.
+What is in a film or a sound may bring its decoder down, so neither the desktop
+nor an app decodes the films and sounds of its players, or the film of an icon,
+itself. `yore-media` does (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process
+for each.
 The kernel lets it read the file it was given and answer, and open, start or
 reach nothing else; it has 2 GB of memory at most, and its pictures come through
-a pipe. It does without the graphics card. An app that plays a film, Filer's
-Quick Look among them, decodes it in its own process. The films of a neighbor have
+a pipe. It does without the graphics card: a driver needs more of the kernel than
+it is let have, so a large film takes the processor. The films of a neighbor have
 no picture for an icon in any case: nobody asked to see them yet.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.
@@ -585,6 +585,13 @@ first. A window of an X11 program is never asked this way: one that cannot be
 asked is closed by ending its program. A program that draws its own close button
 closes its own palettes; the desktop does not see that press.
 
+**Windows a program places.** A program may say where its windows are relative to
+one another, and hears where the user moves them, with `xx-zones`
+(wayland-protocols, `experimental/xx-zones`; `server/zones.rs`, and `zone` in
+`clients.ts`). An emulator needs it: the program in it goes by where its windows
+are. The zone is the room windows have, beside the taskbar; a program sees only
+its own windows in it, and none goes where the user could not get hold of it.
+
 **Which new window comes to the front.** One of the program that has the
 keyboard; the first one of a program the user just started, if they pressed
 nothing since; and the next one of a program whose active window just closed:
@@ -703,6 +710,51 @@ unless the user went on to something else.
 types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
+
+### Windows programs
+
+Berrrywine here is a program of its own, with the app's id
+(`shell/platforms/linux-programs/berrrywine/`): the system's Wine runs the
+programs. The catalog, the question before a program starts and what it is asked
+about are the app's (`apps/berrrywine/`).
+
+**Places.** Each program has a drive C: and a registry of its own, in
+`~/.local/share/yore/berrrywine/Windows/places/<id>`. Making one takes Wine the
+better part of a minute and 800 MB, so it is made once (`base-…`, by the version of
+Wine) and every place is an overlay of its changes over that. One wineserver may
+serve a prefix, and an overlay is one sandbox's: a second program of a running
+place is written to a named pipe, and the script beside the first starts it
+(`wine.ts`).
+
+**What it may have** is decided before it starts, and is one of two:
+
+- *Run*: bubblewrap, with its place and its folder and nothing else. No network, no
+  sound (the microphone cannot be shut off alone), no D-Bus, no X11, a list of
+  system calls, and a connection to the compositor that is kept apart (below). A
+  program that lies among other files is shown itself and its libraries, read
+  only; what it writes goes to a folder of the place.
+- *Run with My Files*: no sandbox. It can do what the user can. Bubblewrap only lays
+  its drive C: together.
+
+Programs that may do different things do not run from the same folder at the
+same time: one could change what the other loads.
+
+**What an installer leaves** in Wine's Start menu becomes `.desktop` files with the
+pictures of the programs, once everything in the place has ended (`menu.ts`).
+Wine's own `winemenubuilder` is off. Wine's own `.desktop` file, which would open
+a program with all of the user's files and no question, is offered for none of
+its types (`insteadOf` in the manifest, `yore-mimeapps.list`). Arch's `wine` also
+registers `.exe` with the kernel (`binfmt_misc`), so a terminal starts one like
+any other program, without the question. That stays: whoever types it there could
+type `wine` as well. Everything Yore opens itself (Filer, the Start menu, `xdg-open`,
+an attachment, a drop) goes through Berrrywine, and so the question.
+
+**Which Wine.** On Intel and AMD, Arch's `wine`. Arch Linux ARM has none:
+`packaging/arch/wine` and `wine-fex` build `yore-wine` and `yore-wine-fex`
+(`build-wine.sh`), which run Wine's side in ARM code and have FEX translate the
+program's. They are optional packages, asked for when the first program starts.
+16-bit programs need a processor mode ARM has not: there they open in
+`berrrywine-classic`, Yore's own engine as it is in the browser.
 
 ### File servers
 
@@ -832,7 +884,10 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
   app with a port on `yore-machines` of its own, and only while such a Mac runs. A
   file's resource fork, type and creator are in `._<name>` beside it, as macOS
-  writes them.
+  writes them. While a Mac's save writes over a file, the old one is beside it, in a
+  folder `.yore-write-macs-…`. If the power goes meanwhile, the server puts it back
+  when it starts next, where the file is missing or empty; otherwise it leaves both
+  and says in the app's log where the old one is.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot
@@ -1329,7 +1384,8 @@ the app `process.ts` and `sdk/lib/internal/engine-view.ts`:
 - Game controllers are read by the app (`sdk/platform/gamepads.ts`), for every app.
 
 A saved state is the console's own: one that the browser's build made of a NES
-game is not read here, as the core is another (its battery saves are).
+game is not read here, as the core is another (its battery saves are). What a
+Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
 ## Build
 
@@ -1380,6 +1436,61 @@ the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
 pointer, but neither a single window nor the pointer alone.
 
+**Programs kept apart.** A program in a sandbox of Yore's own
+(`programs/bubblewrap.ts`: a Windows program the user chose "Run" for) connects
+through a socket that says so (`wayland/apart-socket.ts`,
+`wp_security_context_v1`). Beyond what every sandboxed program is refused, it is
+told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
+Ctrl+V or Shift+Insert in its window hands it the text or picture that was
+copied last, once. What it copies is taken for three seconds after a key or a
+click in its window. Its windows have the name and the icon of the entry whose id
+the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
+desktop cannot see that it was chosen.
+
+**Emulators.** The engine is a program of the computer's, not WebAssembly, and
+the app in Yore keeps the library, the settings and the icons
+(`shell/platforms/linux-programs/`):
+
+| App | Engine | From |
+|---|---|---|
+| DOSBox | `dosbox` | Arch |
+| ScummVM | `scummvm` | Arch |
+| Executor | `yore-executor`, codebutler/executor with a front end whose windows are the desktop's | `packaging/arch/executor` |
+| Pumpkin | `yore-pumpkin`, PumpkinOS from its public sources | `packaging/arch/pumpkin` |
+
+None is installed with the desktop. The app asks once it needs one, and pacman
+installs it (`sdk/platform/optional-packages.ts`). Each game or program runs in a
+systemd scope of its own (`guest-program.ts`), so it goes on when the app is
+closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
+DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
+are built by `scripts/native/linux/build-emulators.sh`.
+
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+
+- A DOS program sees the folder that is its disk `C:`, and no other.
+- ScummVM reads the user's folders, since its own window looks for games there,
+  but nothing hidden; it writes its settings and saved games.
+- The Palm sees its own files. What is installed on it waits in a folder it can
+  only read, and is copied in from inside.
+- A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
+  "own", its folder and nothing else; or "with my files", asked once: the
+  home folder too, but no hidden files and nothing of Yore's.
+
+Two rules for whoever adds one. A guest can leave a link in any folder it writes
+to, so nothing in there is written, copied or thrown away by a path from outside:
+use `shelf/held.ts`. And a guest gets the variables that are named, never the
+session's environment. An engine that plays through ALSA writes into a pipe that
+`pacat` plays (`heard.ts`): the sound server's socket would give it the
+microphone too.
+
+A real file has no resource fork. A Mac file is two here, its data under its name
+and the rest in `%Name` beside it (AppleDouble). Files that come packed (`.bin`,
+`.hqx`, `.sit`, disk images) are unpacked that way by Executor, archives with
+`unar`.
+
+Windows of one Mac program keep their places to one another through the Wayland
+protocol `xx-zones` (`server/zones.rs`), which any program may use.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
@@ -1401,10 +1512,23 @@ they saved with what was typed.
 - In web pages: drag and drop, rich clipboard, notifications, and going on past
   a doubtful certificate. The desktop's own process has no web engine, so Quick
   Look from a desktop icon says so.
-- Mac programs in Executor: what makes a file one is in its resource fork, and a
-  real file keeps none (`readFork` in `real-file-system.ts`).
-- Windows of guest programs (Wine, Executor, Champagne) are placed by the
-  desktop, not relative to one another. Where a program draws its own frame, as
+- What DOSBox loses against the browser's: saved states, smooth scaling and the
+  network.
+- ScummVM's games outside the user's folders are found only under `/usr`, `/opt`,
+  `/srv`, `/mnt`, `/media` and `/run/media`. It can read a hidden folder deeper down,
+  such as `Documents/project/.git`, with the folder it is in. It has no network,
+  and nothing else reads what it writes.
+- The network for Mac programs that run by themselves, and for Palm programs.
+- A Mac program with the user's files sees a hidden file of the home folder that
+  another program makes, or saves anew under its name, while it runs. Showing it the entries by name, as ScummVM has them, would
+  close that, but it could then save, rename and delete nothing right in the home
+  folder.
+- Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- Windows programs: Windows draws their title bars, not Yore. One that was told
+  "Run" has no sound and no network. The 16-bit colours, the code page and the
+  pictures some programs of the catalog get in the browser are not set.
+- Windows of guest programs that do not say where they go (Wine, Champagne) are
+  placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Cam cannot take the background away: nothing here tells a person from it. It

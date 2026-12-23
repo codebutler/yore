@@ -39,7 +39,7 @@ test("each engine is started in one place", () => {
     "apps/executor/executor-window.ts: ./executor-worker.ts",
   ]);
   expect(found(/(?<!function )\b(createExecutorDriver|createWineWorkerDriver)\(/g)).toEqual([
-    "apps/berrrywine/index.ts: createWineWorkerDriver",
+    "apps/berrrywine/engine.ts: createWineWorkerDriver",
     "apps/executor/index.ts: createExecutorDriver",
     "apps/executor/index.ts: createExecutorDriver",
   ]);
@@ -54,6 +54,32 @@ test("the question is asked by the two gates", () => {
   expect(found(/\bgate\.(\w+)\(/g).filter((it) => it.startsWith("apps/executor/"))).toEqual([
     "apps/executor/index.ts: browser",
     "apps/executor/index.ts: mayStart",
+  ]);
+});
+
+test("on Linux too a Windows program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/berrrywine";
+  expect(found(/(?<!function )\b(allowed|openPlaces)\(/g)).toEqual([
+    "apps/berrrywine/may-start.ts: allowed",
+    `${linux}/index.ts: allowed`,
+    `${linux}/index.ts: openPlaces`,
+  ]);
+  // The help viewer, which gets nothing of the user's; a file; the catalog's.
+  expect(found(/\bplaces\.(start)\(/g)).toEqual(
+    Array.from({ length: 3 }, () => `${linux}/index.ts: start`),
+  );
+});
+
+test("on Linux too a Mac program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/executor";
+  expect(found(/(?<!function )\b(createMacGate|macCommand)\(/g)).toEqual([
+    "apps/executor/index.ts: createMacGate",
+    `${linux}/index.ts: createMacGate`,
+    `${linux}/index.ts: macCommand`,
+  ]);
+  expect(found(/\bgate\.(\w+)\(/g).filter((it) => it.startsWith(linux))).toEqual([
+    `${linux}/index.ts: browser`,
+    `${linux}/index.ts: mayStart`,
   ]);
 });
 

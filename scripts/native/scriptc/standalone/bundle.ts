@@ -41,10 +41,26 @@ export const manifestOnLinux = (manifest: AppManifest): AppManifest => ({
   ...manifest.onLinux,
 });
 
+/** The manifest of app `id`, and the folder it is in; null for a Wrench app.
+ *  An app may be another one on Linux (`linux-programs/table.ts`). */
+export function packagedApp(
+  id: string,
+  linux: boolean,
+): { readonly manifest: AppManifest; readonly folder: string } | null {
+  const app = APP_TABLE[id];
+  const program = LINUX_PROGRAMS[id];
+  if (program && (linux || !app))
+    return { manifest: program, folder: `shell/platforms/linux-programs/${id}` };
+  return app ? { manifest: app, folder: `apps/${id}` } : null;
+}
+
 /** What the bundle shows of app `id`: its label, icon and the files it
  *  opens, from the same catalog its package is built from. */
-export function bundleManifest(id: string): PlistManifest & { readonly icon: string } {
-  const manifest = LINUX_PROGRAMS[id] ?? APP_TABLE[id];
+export function bundleManifest(
+  id: string,
+  linux = false,
+): PlistManifest & { readonly icon: string } {
+  const manifest = packagedApp(id, linux)?.manifest;
   if (manifest)
     return {
       id,

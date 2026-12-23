@@ -104,6 +104,9 @@ export interface RealFileSystemOptions {
   ) => { readonly name: string; readonly text: string };
   /** The folder the neighbors' shared folders are mounted at, while it is. */
   readonly neighbors?: () => string | null;
+  /** Folders with Yore's own things, beside the app data: the settings, the
+   *  services' records. */
+  readonly yoreFolders?: readonly string[];
 }
 
 export type RealLauncher = {
@@ -2389,6 +2392,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
+    yoreFolders: options.yoreFolders ?? [],
     listVersions: async (path: string) => listVersionsById(await idOf(path)),
     listVersionsById,
     readVersionById,

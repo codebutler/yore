@@ -190,7 +190,12 @@ export interface AppManifest {
   formerLabels?: string[];
   /** What it is called, and says of itself, as a program of the Linux desktop,
    *  where it does something else there. */
-  linux?: Partial<Pick<AppManifest, "label" | "description" | "keywords">>;
+  linux?: Partial<Pick<AppManifest, "label" | "description" | "keywords">> & {
+    /** Programs it uses that offer to open the same files by themselves, by
+     *  their `.desktop` file's name, and the MIME types they are no longer
+     *  offered for: what this app asks or shuts off would be passed by. */
+    insteadOf?: Readonly<Record<string, readonly string[]>>;
+  };
   kind: string;
   category?: string;
   /** Omit this app from the Start menu while keeping its VFS entry and launch routes. */

@@ -10,12 +10,21 @@ export interface OptionalPackage {
   /** What an app needs of it. It is there when all of these are, whoever put
    *  them there. */
   readonly files: readonly string[];
+  /** The first version that will do, and the program that says which one is
+   *  there. */
+  readonly since?: { readonly version: string; readonly said: string };
 }
 
 /** All that can be asked for, by the packages' names. The service that
  *  installs, which runs as root, takes no other name: what is added here can
  *  be installed by any program of a user who has the password. */
 export const OPTIONAL_PACKAGES = {
+  // The sandbox. By 0.10 it takes open folders, by 0.11 it lays one over another.
+  bubblewrap: {
+    label: "Bubblewrap",
+    files: ["/usr/bin/bwrap"],
+    since: { version: "0.11.0", said: "/usr/bin/bwrap" },
+  },
   "libretro-gambatte": {
     label: "Gambatte",
     files: ["/usr/lib/libretro/gambatte_libretro.so"],
@@ -28,7 +37,20 @@ export const OPTIONAL_PACKAGES = {
   "libretro-nestopia": { label: "Nestopia", files: ["/usr/lib/libretro/nestopia_libretro.so"] },
   "libretro-snes9x": { label: "Snes9x", files: ["/usr/lib/libretro/snes9x_libretro.so"] },
   dosbox: { label: "DOSBox", files: ["/usr/bin/dosbox"] },
+  // Unpacks what old Macs packed.
+  unarchiver: { label: "The Unarchiver", files: ["/usr/bin/unar"] },
   scummvm: { label: "ScummVM", files: ["/usr/bin/scummvm"] },
+  // Intel and AMD have it in their distribution's repositories, ARM in Yore's.
+  wine: { label: "Wine", files: ["/usr/bin/wine"] },
+  "wine-gecko": { label: "Wine’s web pages", files: ["/usr/share/wine/gecko"] },
+  "wine-mono": { label: "Wine’s .NET", files: ["/usr/share/wine/mono"] },
+  "yore-executor": { label: "Executor", files: ["/usr/lib/yore/executor/executor"] },
+  "yore-pumpkin": { label: "PumpkinOS", files: ["/usr/lib/yore/pumpkin/pumpkin"] },
+  "yore-wine": { label: "Wine", files: ["/usr/bin/wine"] },
+  "yore-wine-fex": {
+    label: "Wine’s Intel translator",
+    files: ["/usr/lib/wine/aarch64-windows/libwow64fex.dll"],
+  },
 } as const satisfies Readonly<Record<string, OptionalPackage>>;
 
 export type OptionalPackageName = keyof typeof OPTIONAL_PACKAGES;
@@ -67,8 +89,10 @@ export interface PackageInstallOptions {
 }
 
 export interface OptionalPackagesHost {
-  /** Those of `names` that are not here. Looked up each time. */
+  /** Those of `names` that are not here, or too old. Looked up each time. */
   missing(names: readonly OptionalPackageName[]): OptionalPackageName[];
+  /** Whether it is here, and too old. */
+  isOld(name: OptionalPackageName): boolean;
   plan(names: readonly OptionalPackageName[]): Promise<PackagePlan>;
   /** Installs them as `plan` says: the user has agreed to that. Rejects with
    *  why it could not be done. */

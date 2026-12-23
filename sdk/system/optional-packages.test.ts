@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import {
   bindOptionalPackagesHost,
   isOptionalPackage,
+  OPTIONAL_PACKAGES,
   type OptionalPackagesHost,
 } from "../platform/optional-packages.ts";
 import {
@@ -21,6 +22,7 @@ afterEach(() => {
 const bind = (missing: OptionalPackagesHost["missing"]) => {
   unbind = bindOptionalPackagesHost({
     missing,
+    isOld: () => false,
     plan: () => Promise.reject(new Error("Nobody asked what it takes")),
     install: () => Promise.reject(new Error("Nobody asked for it")),
   });
@@ -51,5 +53,27 @@ test("the question says what is missing, what for, and what it takes", () => {
   expect(said).toStartWith("DOSBox is not installed on this computer. DOS programs run in it.");
   expect(said).toContain("2 packages");
   expect(installQuestion(["A", "B"], "", { state: "with-update" })).toContain("every update");
+  expect(installQuestion(["a newer Bubblewrap"], "", { state: "with-update" })).toStartWith(
+    "A newer Bubblewrap is not installed on this computer.",
+  );
   expect(listed(["A", "B", "C"])).toBe("A, B and C");
+});
+
+test("Yore's package names all that an app offers, each once", async () => {
+  const text = await Bun.file(new URL("../../packaging/arch/PKGBUILD", import.meta.url)).text();
+  const names = (list: string) =>
+    (text.split(`\n${list}=(\n`)[1]?.split("\n)")[0] ?? "")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .map(
+        (line) =>
+          line
+            .trim()
+            .replace(/^'/, "")
+            .split(/[:'<>=]/)[0],
+      );
+  const named = [...names("depends"), ...names("optdepends")];
+  for (const name of Object.keys(OPTIONAL_PACKAGES)) {
+    expect(named.filter((each) => each === name)).toEqual([name]);
+  }
 });

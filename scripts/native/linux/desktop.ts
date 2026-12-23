@@ -196,8 +196,8 @@ import {
 import {
   startLinuxPrograms,
   type LinuxPrograms,
-  isRunning,
 } from "../../../shell/platforms/linux-desktop/programs.ts";
+import { isRunning } from "../../../sdk/platform/native/linux/scopes.ts";
 import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
 import {
   outputDamageTotals,

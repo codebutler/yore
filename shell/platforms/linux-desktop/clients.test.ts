@@ -169,6 +169,8 @@ function rig() {
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
+      zone: ({ width, height }) => told.push(`room ${String(width)}x${String(height)}`),
+      zoned: (id, { x, y }) => told.push(`${String(id)} is at ${String(x)},${String(y)}`),
       write: (text) => calls.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
@@ -440,7 +442,22 @@ test("what a program asked of its window meanwhile is done in the order it asked
   await make();
   expect(calls).toEqual(["maximize wayland-1", "size 1 1000x700", "minimize wayland-1"]);
   // Never first that it is not what it asked to be.
-  expect(told[0]).toBe("1 maximized");
+  expect(told.filter((each) => each.startsWith("1 "))[0]).toBe("1 maximized");
+});
+
+test("a program that places its windows is told where each is, the user's moves too", async () => {
+  const { told, say, appear, make, step, settled, shown } = rig();
+  const places = () => told.filter((each) => !each.endsWith("plain"));
+  appear(1);
+  say({ type: "zoned", id: 1, x: 40, y: 60 });
+  await make();
+  expect(shown()).toStartWith("100x100 at 40,60");
+  step({ left: 300 });
+  settled();
+  settled();
+  // No program puts its window where it cannot be had again.
+  say({ type: "zoned", id: 1, x: 5000, y: -50 });
+  expect(places()).toEqual(["room 1000x670", "1 is at 40,60", "1 is at 300,60", "1 is at 976,0"]);
 });
 
 test("a program's next window has the keyboard when its last one had it", async () => {

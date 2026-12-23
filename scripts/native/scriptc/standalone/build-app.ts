@@ -13,7 +13,6 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
-import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -21,7 +20,13 @@ import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleManifest, bundleVersion, manifestOnLinux } from "./bundle.ts";
+import {
+  bundleApp,
+  bundleManifest,
+  bundleVersion,
+  manifestOnLinux,
+  packagedApp,
+} from "./bundle.ts";
 import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
@@ -202,7 +207,7 @@ async function writeWapPackage(
         ),
       ]),
     ].sort(),
-    bindingEntries: [...entryModules, ...companions.map(manifestPath)],
+    bindingEntries: [...entryModules, ...companions.map((companion) => manifestPath(companion))],
   };
 }
 
@@ -265,8 +270,8 @@ function companionSource(companions: readonly string[]): { imports: string[]; ro
 }
 
 /** Where app `id`'s manifest is, in the repository. */
-const manifestPath = (id: string) =>
-  `${id in LINUX_PROGRAMS ? "shell/platforms/linux-programs" : "apps"}/${id}/manifest.ts`;
+const manifestPath = (id: string, linux = false) =>
+  `${packagedApp(id, linux)?.folder ?? `apps/${id}`}/manifest.ts`;
 
 /** Writes the package module of app `id` to `destination`: a native app's
  *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
@@ -280,9 +285,10 @@ export async function writeAppPackage(
   }: { readonly waps?: readonly PackagedWapFile[]; readonly linux?: boolean } = {},
 ): Promise<WrittenPackage> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("Invalid app ID: " + id);
-  const manifest = LINUX_PROGRAMS[id] ?? APP_TABLE[id];
+  const manifest = packagedApp(id, linux)?.manifest;
   if (manifest) {
-    const source = join(repository, manifestPath(id));
+    const path = manifestPath(id, linux);
+    const source = join(repository, path);
     const candidate: unknown = await import(pathToFileURL(source).href);
     if (
       !candidate ||
@@ -293,7 +299,7 @@ export async function writeAppPackage(
       throw new Error("Manifest does not match the desktop catalog: " + id);
     const differs = linux && manifest.onLinux !== undefined;
     const here = differs ? manifestOnLinux(manifest) : manifest;
-    const companions = await companionApps([manifestPath(id)], [INSTALLING, WREN_LIBRARY]);
+    const companions = await companionApps([path], [INSTALLING, WREN_LIBRARY]);
     const beside = companionSource(companions);
     writeFileSync(
       destination,
@@ -323,7 +329,7 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets,
-      bindingEntries: [id, ...companions].map(manifestPath),
+      bindingEntries: [path, ...companions.map((companion) => manifestPath(companion))],
     };
   }
   if (id === WAP_RUNNER) return writeWapRunner(destination);

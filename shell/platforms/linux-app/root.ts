@@ -68,18 +68,15 @@ import { bindAppInstallerHost } from "../../../sdk/platform/app-installer.ts";
 import { iconAsset } from "../../../sdk/platform/icon-assets.ts";
 import { linuxAppInstaller } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { menuCategories } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import {
-  findExecutable,
-  launcherAt,
-  startLinuxPrograms,
-  type LinuxPrograms,
-} from "../linux-desktop/programs.ts";
+import { launcherAt, startLinuxPrograms, type LinuxPrograms } from "../linux-desktop/programs.ts";
+import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { yoreNetAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
@@ -529,6 +526,7 @@ export function linuxAppRoot(
       files: {
         folders: linuxNamedFolders(folders),
         neighbors: () => mountedNeighbors(folders),
+        yoreFolders: [join(folders.data, "yore"), own.settings],
         trash,
         launcher: (path) =>
           launcherAt(

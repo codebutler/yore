@@ -526,7 +526,13 @@ on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user'
 computer starts: with `--away` it is known by its name, but has no neighbors' folders,
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
 it. All other services of the user stay as well, which is systemd's way (Settings says
-so); `yore-session` ends the keyring, which would stay open in memory. A home folder that is locked until the user logs in has nothing to serve before.
+so); `yore-session` ends the keyring, which would stay open in memory, however the
+login ends. A home folder that is locked until the user logs in has nothing to serve
+before. `yore-netd` itself asks logind whether the user is there, at its start and from
+then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
+for whoever asks, and a login that was killed ends no service where the services stay.
+With nobody logged in it is what `--away` is, or ends where nothing is to go on; when
+logind does not say, it gives nobody folders, the desktop or a shell.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its

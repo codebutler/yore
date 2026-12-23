@@ -21,7 +21,7 @@ shared folders. This work gave it the rest: synced folders, the web site, and a
 shell for whoever the user lets in. Settings, the tray and the Chooser only show
 what that process says, and pass on what the user decides.
 
-![The Chooser with "Computers" picked: a list of five computers, two of them found through Windows sharing and one that needs a newer Yore, and buttons for Files, Web Site, Screen and Shell](./assets/the-computer-has-guests/chooser.png)
+![The Chooser with "Computers" picked: a list of seven computers, each with the start of its key or the way it shares. One called kitchen is picked, and says in red that it is not the kitchen the user knows](./assets/the-computer-has-guests/chooser.png)
 
 *The Chooser's list, drawn in a browser with made-up computers.*
 

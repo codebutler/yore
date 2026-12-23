@@ -42,6 +42,11 @@ export function describeSharing(
   };
 }
 
+/** One that was killed left what it shared, and the file server goes by it. */
+export const shareNothing = (runtime: string): void => {
+  writePrivately(descriptionFile(runtime), NOTHING_SHARED);
+};
+
 /** Keeps `$XDG_RUNTIME_DIR/yore/sharing.json` as things are; nothing is shared
  *  once it stops. */
 export function publishSharing(options: {

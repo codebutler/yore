@@ -426,7 +426,12 @@ export function webPageEvent(
     case 5:
       return { type: "progress", part: n(0) };
     case 6:
-      return { type: "failed", address: first, why: second, identity: n(0) !== 0 };
+      return {
+        type: "failed",
+        address: first,
+        why: n(0) === 2 ? "A web page sent you here by itself. Reload to go there." : second,
+        identity: n(0) === 1,
+      };
     case 7:
       return { type: "cursor", name: first };
     case 8:

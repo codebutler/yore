@@ -18,6 +18,10 @@ test("what the engine tells of a page reads as an event", () => {
     why: "expired",
     identity: true,
   });
+  expect(event(6, [2], "yore://a/", "")).toMatchObject({
+    why: "A web page sent you here by itself. Reload to go there.",
+    identity: false,
+  });
   expect(event(8, [0], "https://a.test/")).toMatchObject({ opened: null });
   expect(event(8, [5], "https://a.test/")).toMatchObject({ opened: 5 });
   expect(event(999, [])).toBeNull();

@@ -26,7 +26,7 @@ enum Event {
   EV_LOCATION,      // address it has come to; n0: back is possible, n1: forward is, n2: pages behind it
   EV_LOAD,          // address; n0: started 0, redirected 1, committed 2, finished 3
   EV_PROGRESS,      // n0: 0 to 1
-  EV_FAILED,        // address, why; n0: the server's identity is in doubt
+  EV_FAILED,        // address, why; n0: enum Failed
   EV_CURSOR,        // the cursor's CSS name
   EV_NEW_WINDOW,    // address; n0: the page made for it, or 0
   EV_CONSOLE,       // text; n0: an error
@@ -44,6 +44,12 @@ enum Event {
   EV_CLOSED,        // the page closed its window
   EV_MESSAGE,       // what the bridge sent, as JSON
   EV_OUTSIDE,       // a link for another program: its address
+};
+
+enum Failed {
+  FAILED_LOAD,      // it did not load
+  FAILED_IDENTITY,  // its server's identity is in doubt
+  FAILED_SENT,      // a web page's redirect led to one of the app's own
 };
 
 enum Ask {
@@ -770,9 +776,9 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   emit(m);
 }
 
-static void failed(Page *page, const char *address, const char *why, bool identity) {
+static void failed(Page *page, const char *address, const char *why, enum Failed how) {
   Message *m = message_new(EV_FAILED, page->id);
-  m->n[0] = identity;
+  m->n[0] = how;
   field(m, address);
   field(m, why);
   emit(m);
@@ -791,7 +797,7 @@ static gboolean on_failed(WebKitWebView *web, WebKitLoadEvent event, const char 
       g_error_matches(error, WEBKIT_POLICY_ERROR,
                       WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
     return TRUE;
-  failed(page, address, error->message, false);
+  failed(page, address, error->message, FAILED_LOAD);
   return TRUE;
 }
 
@@ -804,7 +810,7 @@ static gboolean on_doubtful(WebKitWebView *web, const char *address, GTlsCertifi
   else if (errors & G_TLS_CERTIFICATE_NOT_ACTIVATED) why = "its certificate is not valid yet";
   else if (errors & G_TLS_CERTIFICATE_UNKNOWN_CA) why = "nobody this computer trusts signed its certificate";
   else if (errors & G_TLS_CERTIFICATE_REVOKED) why = "its certificate was revoked";
-  failed(page, address, why, true);
+  failed(page, address, why, FAILED_IDENTITY);
   return TRUE;
 }
 
@@ -912,8 +918,8 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     bool redirect = webkit_navigation_action_is_redirect(action);
     if (own(address) && !sent_to(page, address) && (redirect || !alike(address, whose(page)))) {
       webkit_policy_decision_ignore(decision);
-      if (redirect)
-        failed(page, address, "A web page sent you here by itself. Reload to go there.", false);
+      // One of a frame's, in a page that is there, is no matter of the user's.
+      if (redirect && page->leaving) failed(page, address, "", FAILED_SENT);
       return TRUE;
     }
     if (page->flags & FLAG_CONTENT) {

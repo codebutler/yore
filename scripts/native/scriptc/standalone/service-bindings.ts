@@ -29,6 +29,9 @@
 // | bindRuntimeBundles              | runtime-bundles                       |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
+// | the `previews` host service     | letter-cards (Calendar's and Atlas's; |
+// |                                 |   Bun builds only)                    |
+// | bindFileHost                    | file-host (the host's Open panel)     |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
 // |                                 |   only)                               |
@@ -164,6 +167,13 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
+  },
+  { service: "sdk/platform/files.ts", binding: `${SERVICES}/file-host.ts` },
+  // A Wrench program's `Preview`.
+  {
+    service: "sdk/wren/generated/gui/content/host.ts",
+    binding: `${SERVICES}/letter-cards.ts`,
+    bunOnly: true,
   },
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {

@@ -306,9 +306,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   desktop, and a click lands beside the pointer.
 - Machines: downloading a disk image, and locking the mouse into a guest.
 - Game controllers.
-- A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
-  Slide at their own size. A new picture in Chirp. In Mail, answering an
-  invitation and seeing directions.
+- A sheet as PDF, and a document of a Wrench app.
 
 **Desktop and files**
 - New documents from the right-click menu. Apps' own right-click actions

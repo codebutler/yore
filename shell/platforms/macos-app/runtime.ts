@@ -10,7 +10,7 @@
 // (scripts/native/scriptc/standalone/service-bindings.ts): each is given
 // the host (`SingleAppHost`) and binds one seam or fills one host service.
 // The host services a binding may fill (outside drops, floating dock
-// panels) are attached here as delegates over slots, because a UI
+// panels, the cards of letters) are attached here as delegates over slots, because a UI
 // environment takes its host services once, before any binding runs. One
 // no binding filled, the engine sessions (the macOS app has none) and PDF
 // documents without the PDF binding's engine fail with "… is not available
@@ -31,6 +31,7 @@ import {
   attachHostServices,
   type DockFloatHost,
   type ExternalFileHost,
+  type PreviewHost,
   type SessionHost,
 } from "../../../sdk/gui/internal/host-services.ts";
 import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
@@ -83,6 +84,7 @@ import { boundFileHost, desktopWindowHost, storageWidgetState } from "../../core
 export interface SingleAppHostServices {
   readonly externalFiles: ExternalFileHost;
   readonly dockFloat: DockFloatHost;
+  readonly previews: PreviewHost;
 }
 
 /** What a binding is given: the app's environment and platform, and what
@@ -198,7 +200,8 @@ function hostServiceSlots(platform: StandalonePlatform) {
   const slots: {
     externalFiles: ExternalFileHost | null;
     dockFloat: DockFloatHost | null;
-  } = { externalFiles: null, dockFloat: null };
+    previews: PreviewHost | null;
+  } = { externalFiles: null, dockFloat: null, previews: null };
   const externalFiles: ExternalFileHost = {
     import: (files) =>
       slots.externalFiles
@@ -221,8 +224,12 @@ function hostServiceSlots(platform: StandalonePlatform) {
       slots.dockFloat?.close(win);
     },
   };
+  // Unfilled, a letter has no card: its Preview shows its own text.
+  const previews: PreviewHost = {
+    mount: (slot, letter) => slots.previews?.mount(slot, letter) ?? Promise.resolve(null),
+  };
   return {
-    services: { externalFiles, dockFloat },
+    services: { externalFiles, dockFloat, previews },
     provide<K extends keyof SingleAppHostServices>(
       service: K,
       value: SingleAppHostServices[K],

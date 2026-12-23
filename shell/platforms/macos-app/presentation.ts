@@ -250,6 +250,7 @@ export async function presentPackage(
           const suspendListeners = new Set<() => void>();
           const owner = await startPackagedSession(pkg, files, {
             environment,
+            kit: native.kit,
             root: windowHost,
             platformName: name,
             platform: {

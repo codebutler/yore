@@ -22,11 +22,20 @@ import {
   environmentRootHost,
   type DesktopRootHost,
 } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
+import { bindCanvasImageHost } from "../../../sdk/platform/canvas.ts";
+import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import type { SkiaApi } from "../../../sdk/platform/renderer/skia-api.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
 export interface PackagedSessionOptions {
   readonly environment: UiEnvironment;
+  /** What draws the app's windows, which decodes and encodes its pictures. */
+  readonly kit: SkiaApi;
   /** Where windows are realized; the environment itself when absent. */
   readonly root?: DesktopRootHost;
   readonly platform: DesktopHostPlatform;
@@ -56,10 +65,19 @@ export interface PackagedSessionOptions {
   readonly input?: (callback: (sample: RawInputSample) => void) => () => void;
 }
 
-/** The seams every packaged native app is given: Copy Link's web address. */
-function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
+/** The seams every packaged native app is given: Copy Link's web address, and
+ *  its pictures' sizes, scaling and encoding. */
+function packagedBindings(platform: DesktopHostPlatform, kit: SkiaApi): SingleAppBinding[] {
   return [
     () => bindSeam("bindPortableLinkBase", () => bindPortableLinkBase(platform.portableLinkBase)),
+    () =>
+      bindSeam("bindCanvasImageHost", () => bindCanvasImageHost(createNativeCanvasImageHost(kit))),
+    () =>
+      bindSeam("bindImageScalingHost", () => bindImageScalingHost(createNativeImageScaling(kit))),
+    () =>
+      bindSeam("bindPixelEncodingHost", () =>
+        bindPixelEncodingHost(createNativePixelEncoding(kit)),
+      ),
   ];
 }
 
@@ -140,7 +158,7 @@ export async function startPackagedSession(
       platform: options.platform,
       clipboard: options.clipboard ?? null,
       audio: options.audio ?? null,
-      bindings: [...packagedBindings(options.platform), ...options.bindings],
+      bindings: [...packagedBindings(options.platform, options.kit), ...options.bindings],
       platformName,
     });
     cleanup.push(() => runtime.dispose());

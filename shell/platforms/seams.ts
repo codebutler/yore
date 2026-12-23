@@ -344,11 +344,12 @@ export const SEAMS = [
   {
     seam: "bindImageScalingHost",
     module: "sdk/platform/blob.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
@@ -378,11 +379,12 @@ export const SEAMS = [
   {
     seam: "bindPixelEncodingHost",
     module: "sdk/platform/pixel-encoding.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
@@ -497,14 +499,14 @@ export const SEAMS = [
   {
     seam: "bindCanvasImageHost",
     module: "sdk/platform/canvas.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindClipboardHost",
@@ -673,14 +675,14 @@ export const SEAMS = [
   {
     seam: "bindFileHost",
     module: "sdk/platform/files.ts",
+    // Bound for an app whose code reaches it (macos-app/services/file-host.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST],
-    unbound: PROBED,
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindFontsReady",

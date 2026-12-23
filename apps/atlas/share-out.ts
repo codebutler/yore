@@ -70,9 +70,6 @@ export interface DirectionsMail {
   link: string;
 }
 
-/** The Mail envelope kind of a directions letter (Atlas's `mailKinds`). */
-export const DIRECTIONS_KIND = "atlas-directions";
-
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** Epoch ms → "YYYY-MM-DDTHH:MM" on the local clock. */

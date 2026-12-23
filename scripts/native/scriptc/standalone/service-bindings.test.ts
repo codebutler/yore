@@ -74,6 +74,22 @@ test("an app whose notes sound is given the synthesizer, its SoundFont and the s
   expect(rows.flatMap((row) => row.assets?.() ?? [])).toContain("soundfonts/GeneralUser-GS.sf3");
 });
 
+test("Mail draws other programs' cards for letters; Calc carries none", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-letter-cards-"));
+  try {
+    for (const [id, given] of [
+      ["mail", true],
+      ["calc", false],
+    ] as const) {
+      const { bindingEntries } = await writeAppPackage(id, join(folder, "package.ts"));
+      const reached = named(await reachedBindings(bindingEntries, SERVICE_BINDINGS));
+      expect(reached.includes("letter-cards.ts")).toBe(given);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("a type-only import needs no binding", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/typed-speech-app.ts`, SERVICE_BINDINGS));
   expect(reached).not.toContain("speech.ts");

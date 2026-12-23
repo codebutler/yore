@@ -45,6 +45,7 @@ import { repository } from "./build.ts";
 import type { AppPackage } from "./package.ts";
 import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { bindPackagedWren } from "./wren.ts";
+import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
 const [scenario = "", id = "", fixture, library] = process.argv.slice(2);
 
@@ -213,6 +214,8 @@ console.error = (...args: unknown[]) => {
 try {
   const session = await startPackagedSession(appPackage, files, {
     environment,
+    // Nothing here reads a picture.
+    kit: {} as SkiaApi,
     platform: testHostPlatform().platform,
     onSuspend: () => () => {},
     preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),

@@ -243,6 +243,7 @@ export function presentIosPackage(
     const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
     const session = await startPackagedSession(pkg, files, {
       environment: host.environment,
+      kit: native.kit,
       platformName: "ios-app",
       platform: {
         isApple: true,

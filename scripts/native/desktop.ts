@@ -985,6 +985,11 @@ export async function startNativeDesktop(options: {
         : undefined,
     });
     cleanups.push(bindHostDirectoryHost(nativeHostDirectory));
+    const [{ bindFileHost }, { panelFileHost }] = await Promise.all([
+      import("../../sdk/platform/files.ts"),
+      import("../../sdk/system/files/internal/panel-file-host.ts"),
+    ]);
+    cleanups.push(bindFileHost(panelFileHost));
     cleanups.push(bindProfileMigrationHost(createNativeProfileMigrationHost(nativeHostDirectory)));
 
     const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([

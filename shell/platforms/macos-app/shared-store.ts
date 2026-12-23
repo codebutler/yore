@@ -84,8 +84,19 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.remoteDesktop.serving",
 ]);
 
+/** What a system service records of its own, a key per item: every app's part
+ *  of the service writes it, and reads what the others wrote. */
+const SERVICE_RECORD_PREFIXES = [
+  // Letters filed, and drafts' kinds (sdk/system/mail/internal/ledger.ts).
+  "yore.mail.filed.",
+  "yore.mail.draftKind.",
+];
+
 export function isSystemPreference(key: string): boolean {
-  return SYSTEM_PREFERENCE_KEYS.has(key);
+  return (
+    SYSTEM_PREFERENCE_KEYS.has(key) ||
+    SERVICE_RECORD_PREFIXES.some((prefix) => key.startsWith(prefix))
+  );
 }
 
 export interface SharedYoreStore {

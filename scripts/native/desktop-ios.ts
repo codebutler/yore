@@ -55,6 +55,8 @@ import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts"
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { defaultLiveWriterRegistry } from "../../sdk/system/files/internal/open-write.ts";
 import { identityParticipants } from "../../sdk/system/files/internal/session-participants.ts";
+import { bindFileHost } from "../../sdk/platform/files.ts";
+import { panelFileHost } from "../../sdk/system/files/internal/panel-file-host.ts";
 import { bindPixelEncodingHost } from "../../sdk/platform/pixel-encoding.ts";
 import { createNativePixelEncoding } from "../../sdk/platform/native/pixel-encoding.ts";
 import { bindImageScalingHost } from "../../sdk/platform/blob.ts";
@@ -272,6 +274,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     push(() => {
       native.dispose();
     });
+    push(bindFileHost(panelFileHost));
     push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));

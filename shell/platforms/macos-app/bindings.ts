@@ -9,11 +9,9 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
-import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
-import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import { bindLayoutVerifySwitch } from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 import {
@@ -121,14 +119,6 @@ export function bindStandaloneAppPlatform(
         }),
       ),
     );
-    releases.push(
-      bindSeam("bindImageScalingHost", () =>
-        bindImageScalingHost({
-          scaleImage: () => missingLater("Image scaling"),
-          sampleImage: () => missingLater("Image sampling"),
-        }),
-      ),
-    );
     if (!provides("bindNetworkHost"))
       releases.push(
         bindSeam("bindNetworkHost", () =>
@@ -139,11 +129,6 @@ export function bindStandaloneAppPlatform(
           }),
         ),
       );
-    releases.push(
-      bindSeam("bindPixelEncodingHost", () =>
-        bindPixelEncodingHost({ encodePixels: () => missingLater("Image encoding") }),
-      ),
-    );
     if (!provides("bindServiceStorageHost"))
       releases.push(
         bindSeam("bindServiceStorageHost", () =>

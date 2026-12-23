@@ -39,6 +39,9 @@ export type EngineSurfaceLocationChange = "same" | "redirect" | "navigate" | "se
 /** Launch values interpreted by the registered engine session. */
 export interface EngineSurfaceLoad {
   readonly url: string;
+  /** The page another surface's page opened (`onNewWindow`), to show here
+   *  instead of loading the address again. */
+  readonly opened?: number;
   readonly pubkey?: string | null;
   readonly zone?: string;
   readonly arguments?: readonly string[];

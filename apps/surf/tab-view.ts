@@ -83,6 +83,11 @@ export interface SurfTabOptions {
   readonly name: string;
   /** The page asked for a new window (target=_blank, a middle-click). */
   openTab(url: string): unknown;
+  /** Shows a page this one's page opened (a sign-in window), which its engine
+   *  has made already. */
+  openPage(url: string, opened: number): unknown;
+  /** The page closed itself. */
+  close(): unknown;
   /** Wait for layout to settle before the engine reads its size (two frames
    *  in the browser; tests pass an immediate one). */
   readonly frames?: () => Promise<void>;
@@ -129,6 +134,8 @@ export interface SurfTabView {
   /** Open an address. For a `view-source:` address, `source` is its text
    *  when the caller already has it. */
   navigate(url: string, options?: { readonly source?: string }): Promise<void>;
+  /** Show a page another tab's page opened. */
+  showOpened(url: string, opened: number): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goToHistory(index: number): Promise<void>;
@@ -178,7 +185,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   let engineAt: string | null = null;
   const shown = signal(false);
   /** The engine load waiting for this tab to be shown and mounted. */
-  let queued: { url: string; pubkey: string | null } | null = null;
+  let queued: { url: string; pubkey: string | null; opened?: number } | null = null;
   let flushing = false;
   const readQueued = () => queued;
 
@@ -253,8 +260,12 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onTitle((title) => {
       if (showingPage.get() && title) setLabel(title);
     })
-    .onNewWindow((url) => {
-      launch(() => openRequestedLink(url));
+    .onNewWindow((url, opened) => {
+      if (opened === null) launch(() => openRequestedLink(url));
+      else options.openPage(url, opened);
+    })
+    .onPageClose(() => {
+      options.close();
     })
     .onConsole((level, text) => {
       appendConsole(level, text);
@@ -719,6 +730,17 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     },
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url, options) => load(normalizeInput(url), options?.source),
+    async showOpened(url, opened) {
+      // One opened empty is filled by the page that opened it.
+      const address = url || "about:blank";
+      requestedUrl = address;
+      history.navigate(address);
+      engineAt = address;
+      paintAddress();
+      showPage();
+      queued = { url: address, pubkey: null, opened };
+      await flushLoad();
+    },
     goBack,
     goForward,
     goToHistory,

@@ -89,6 +89,9 @@ function initialDockLayout() {
 export interface TabHome {
   readonly window: Window;
   openBeside(url: string, after: string): unknown;
+  /** A page `after`'s page opened, in front. */
+  openPage(url: string, opened: number, after: string): unknown;
+  close(id: string): unknown;
 }
 
 /** One tab's record: what the layout draws, and the live page. */
@@ -152,6 +155,11 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
   const home: TabHome = {
     window: cx.window,
     openBeside: (url, after) => openTab(url, { after, background: true }),
+    openPage: async (url, opened, after) => {
+      const tab = await openTab(null, { after });
+      await tab.view.showOpened(url, opened);
+    },
+    close: closeTab,
   };
 
   const serversTick = signal(0);
@@ -170,6 +178,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     const view = createSurfTab({
       name: id,
       openTab: (url) => record?.home.openBeside(url, id),
+      openPage: (url, opened) => record?.home.openPage(url, opened, id),
+      close: () => record?.home.close(id),
     });
     record = {
       id,

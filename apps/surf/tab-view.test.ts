@@ -39,7 +39,7 @@ class MeasuringRenderer extends RecordingRenderer {
 /** A stand-in Gecko session: every address the surface hands it (the start's
  *  and later loads), and its navigation and parking. */
 let engine: {
-  loads: { url: string }[];
+  loads: { url: string; opened?: number }[];
   calls: unknown[];
   events: EngineSessionEvents | null;
 };
@@ -49,7 +49,10 @@ beforeEach(() => {
     label: "Gecko",
     start: (_canvas, load, events) => {
       return fixturePromise(() => {
-        engine.loads.push({ url: load.url });
+        engine.loads.push({
+          url: load.url,
+          ...(load.opened === undefined ? {} : { opened: load.opened }),
+        });
         engine.events = events;
         return {
           dispose: async () => {},
@@ -77,6 +80,8 @@ function tab() {
   const view = createSurfTab({
     name: "t",
     openTab: (url) => opened.push(url),
+    openPage: (url, page) => opened.push(`${url} #${String(page)}`),
+    close: () => opened.push("closed"),
     frames: () => Promise.resolve(),
   });
   const renderer = new MeasuringRenderer();
@@ -433,4 +438,25 @@ test("page source rejects malformed payloads without replacing engine failure id
     view.dispose();
     environment.dispose();
   }
+});
+
+test("a page that opens another hands it over, and may close itself", async () => {
+  const { view, renderer, opened } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.navigate("http://example.test/");
+  await settle();
+  engine.events?.newWindow("http://example.test/sign-in", 9);
+  engine.events?.newWindow("http://example.test/other");
+  engine.events?.closed?.();
+  expect(opened).toEqual(["http://example.test/sign-in #9", "http://example.test/other", "closed"]);
+});
+
+test("a tab made for an opened page takes that page, not another at its address", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.showOpened("", 9);
+  await settle();
+  expect(engine.loads).toEqual([{ url: "about:blank", opened: 9 }]);
 });

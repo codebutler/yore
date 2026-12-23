@@ -11,7 +11,7 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
-import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
+import { aliasTarget, isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
@@ -206,7 +206,8 @@ async function buildBody(
     const size = entrySize(entry);
     if (size != null) addRow(tk, list, "Size", formatBytes(size));
   }
-  if (entry.target) addRow(tk, list, "Target", entry.target);
+  const target = aliasTarget(entry) ?? entry.target;
+  if (target) addRow(tk, list, "Target", target);
   if (entry.appId) addRow(tk, list, "App", entry.appId);
   if (entry.year) addRow(tk, list, "Year", String(entry.year));
   if (entry.modifiedAt) {

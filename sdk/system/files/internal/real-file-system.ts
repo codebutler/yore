@@ -887,8 +887,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const stored = {
       ...(await storedFields(path, stat)),
       ...receiptFields(path, stat),
-      // What a link leads to: a Yore alias has its target in the same field.
-      ...(link ? { target: link.target } : {}),
+      // Not `target`, which is a Yore alias's or a shortcut's and is sent on:
+      // where a link leads is this computer's own.
+      ...(link ? { linkTarget: link.target } : {}),
     };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };

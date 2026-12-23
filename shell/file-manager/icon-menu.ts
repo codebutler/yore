@@ -1,4 +1,4 @@
-import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
+import { aliasTarget } from "../../sdk/system/files/internal/alias-entry.ts";
 import {
   duplicateFile,
   renameFile,
@@ -230,8 +230,7 @@ const PINNABLE_TYPES = new Set([
 // pin the underlying target so pinning a desktop alias and pinning
 // the app itself end up at the same place in /Home/Library/launcher.
 function pinTargetFor(entry: IconEntry) {
-  if (entry.type !== "shortcut" && isAliasEntry(entry)) return entry.target || entry.path;
-  return entry.path;
+  return aliasTarget(entry) ?? entry.path;
 }
 
 // The app an icon stands for: an /Apps entry's app, a droplet's own file,

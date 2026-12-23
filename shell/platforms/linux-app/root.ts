@@ -398,7 +398,12 @@ export function linuxAppRoot(
         neighbors: () => mountedNeighbors(folders),
         trash,
         launcher: (path) =>
-          launcherAt(path, [folders.data, ...folders.dataDirs], process.env["LANG"] ?? ""),
+          launcherAt(
+            path,
+            [folders.data, ...folders.dataDirs],
+            process.env["LANG"] ?? "",
+            linuxYoreFolders(folders).appData,
+          ),
         shortcut(name, url, icon) {
           const label = name.replace(/\.desktop$/, "");
           return {

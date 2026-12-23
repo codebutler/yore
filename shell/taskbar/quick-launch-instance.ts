@@ -1,5 +1,5 @@
 // The original Quick Launch policy and widget, owned by one desktop session.
-import { isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
+import { aliasTarget, isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { FileRecord } from "../../sdk/system/files.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
@@ -196,7 +196,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const entries = (await vfsList(pinDir()).catch(() => [])) as PinEntry[];
     for (const entry of entries) {
       if (!isAliasEntry(entry)) continue;
-      if (entry.target === targetPath) return true;
+      if (aliasTarget(entry) === targetPath) return true;
       try {
         const resolved = await resolveAlias(entry.path);
         if (resolved && resolved.path === targetPath) return true;
@@ -252,7 +252,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const entries = (await vfsList(pinDir()).catch(() => [])) as PinEntry[];
     for (const entry of entries) {
       if (!isAliasEntry(entry)) continue;
-      if (entry.target === targetPath) return entry.path;
+      if (aliasTarget(entry) === targetPath) return entry.path;
       try {
         const resolved = await resolveAlias(entry.path);
         if (resolved && resolved.path === targetPath) return entry.path;

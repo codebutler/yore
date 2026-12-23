@@ -1903,7 +1903,7 @@ test("an alias is a symbolic link, listed as what it leads to", async () => {
   const link = join(home, "Papers");
   await fs.writeText(join(docs, "a.txt"), "a");
   const made = await fs.mkAlias(link, docs, { icon: { base: "px-star" }, ordinal: 3 });
-  expect(made).toMatchObject({ type: "folder", name: "Papers", target: docs });
+  expect(made).toMatchObject({ type: "folder", name: "Papers", linkTarget: docs });
   expect(await realpath(link)).toBe(docs);
   await fs.patch(link, { x: 10, y: 20 });
   // What is kept of the link is the link's own.
@@ -1926,7 +1926,7 @@ test("deleting or copying a folder never goes through the links in it", async ()
   const id = (await fs.stat(join(docs, "keep.txt")))?.id ?? "";
   await fs.mkAlias(join(folder, "keep"), join(docs, "keep.txt"));
   await fs.copy(folder, join(home, "Copy"));
-  expect((await fs.stat(join(home, "Copy/docs")))?.target).toBe(docs);
+  expect((await fs.stat(join(home, "Copy/docs")))?.linkTarget).toBe(docs);
   await fs.remove(join(folder, "keep"));
   await fs.remove(folder);
   await fs.remove(join(home, "Copy"));

@@ -9,7 +9,7 @@ export const FakeSharing = defineClass("FakeSharing", {
   wire: "system/testing.FakeSharing",
   description:
     "What a test's desktop shares with its neighbors: arrange it, and read what the program changed.",
-  docs: 'Each test starts as "Ada\'s Desk", with file sharing on and /Shared\nshared. Changing file sharing or the folders tells the program\'s\n`Sharing.onFileSharingChange` / `onSharedFoldersChange` blocks and waits\nuntil they have run. The desktop\'s real sharing is never touched.\n\n```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nvar home = Files.folder("home")\nFake.sharing.shareFolder("%(home)/Photos")\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared, /Home/Photos]\n```',
+  docs: 'Each test starts as "Ada\'s Desk", with file sharing on and /Shared\nshared. Changing file sharing or the folders tells the program\'s\n`Sharing.onFileSharingChange` / `onSharedFoldersChange` blocks and waits\nuntil they have run. The desktop\'s real sharing is never touched.\n\n```wren\nimport "system/testing" for Fake\nimport "system/files" for Files\nvar home = Files.folder("home")\nFake.sharing.shareFolder("%(home)/Photos")\nSystem.print(Fake.sharing.sharedFolders) //> [/Shared, /Photos]\n```',
   props: {
     computerName: prop(t.string, "The name neighbors see this desktop by.", {
       readOnly: true,

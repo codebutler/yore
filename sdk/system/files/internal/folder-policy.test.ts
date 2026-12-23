@@ -11,7 +11,7 @@ import { createMemoryByteTree, createMemoryMetaStore } from "./backends/memory-t
 import { createTreeUserFs, createTreeUserFsStorage } from "./backends/tree-user-fs.ts";
 import { createVfsInstance } from "./vfs-instance.ts";
 import { QUIET_MS } from "./versions-policy.ts";
-import { isReservedIn } from "../../sharing/internal/reserved.ts";
+import { holdsProgramData, isReservedIn, sharedPathIn } from "../../sharing/internal/reserved.ts";
 import { vfsAppDataFolder, vfsFolder } from "./vfs-folders.ts";
 
 describe("folder-wide policy for /Home/Library/linux", () => {
@@ -59,6 +59,59 @@ describe("folder-wide policy for /Home/Library/linux", () => {
         appDataFolder: vfsAppDataFolder,
       }),
     ).toBe(true);
+  });
+
+  test("a folder that holds every program's data is never given away", () => {
+    const folders = { folder: vfsFolder, appDataFolder: vfsAppDataFolder };
+    for (const path of ["/", "/Home", "/Home/", "/Home/Library"]) {
+      expect(holdsProgramData(path, folders), path).toBe(true);
+      expect(isReservedIn(path, folders), path).toBe(true);
+    }
+    for (const path of ["/Home/Documents", "/Home/Lib", "/Home/Library Books"]) {
+      expect(holdsProgramData(path, folders), path).toBe(false);
+      expect(isReservedIn(path, folders), path).toBe(false);
+    }
+    // One program's own folder holds only its own data, but is still never shared.
+    expect(holdsProgramData("/Home/Library/cards", folders)).toBe(false);
+    expect(isReservedIn("/Home/Library/cards", folders)).toBe(true);
+    for (const path of ["//Home", "/Home//Library/", "/Home/Pictures/../Library"])
+      expect(holdsProgramData(path, folders), path).toBe(true);
+  });
+
+  test("a shared folder is written one way, and one that may not be shared has no spelling that passes", () => {
+    const folders = { folder: vfsFolder, appDataFolder: vfsAppDataFolder };
+    for (const path of [
+      "/Home/Pictures",
+      "/Pictures",
+      "Pictures",
+      "//Pictures/",
+      "/Home//Pictures",
+    ])
+      expect(sharedPathIn(path, folders), path).toBe("/Pictures");
+    expect(sharedPathIn("/Home/Pictures/2026", folders)).toBe("/Pictures/2026");
+    // A name's own spaces are part of it.
+    expect(sharedPathIn("/Home/Library ", folders)).toBe("/Library ");
+    for (const path of [
+      "",
+      "/",
+      "/Home",
+      "/Home/",
+      "/Library",
+      "Library",
+      "//Library",
+      "/Library/cards",
+      "/Home//Library",
+      "/./Library",
+      "/Pictures/../Library",
+      "/Trash",
+      "/Desktop",
+      // Stored as "/Home/Pictures", it would load as the other one.
+      "/Home/Home/Pictures",
+      "/Home/Home",
+    ]) {
+      expect(sharedPathIn(path, folders), path).toBeNull();
+      expect(isReservedIn(path, folders), path).toBe(true);
+    }
   });
 
   test("supports explicit versioning opt-in for guest home or per-record override", () => {

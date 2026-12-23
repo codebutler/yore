@@ -1939,9 +1939,9 @@ Testie.test("Networked") {|it|
     Expect.value(Fake.mail.sent.map {|m| m.envelope.subject }.toList).toEqual(["Re: Lunch"])
 
     Fake.sharing.shareFolder("/Home/Photos")
-    Expect.value(form["shared"].text).toEqual("/Shared,/Home/Photos")
+    Expect.value(form["shared"].text).toEqual("/Shared,/Photos")
     Fake.sharing.unshareFolder("/Shared")
-    Expect.value(form["shared"].text).toEqual("/Home/Photos")
+    Expect.value(form["shared"].text).toEqual("/Photos")
     Fake.sharing.setFileSharing(false)
     Expect.value(form["sharing"].text).toEqual("off")
   }

@@ -2039,7 +2039,7 @@ export class FakeShelf {
  * import "system/files" for Files
  * var home = Files.folder("home")
  * Fake.sharing.shareFolder("%(home)/Photos")
- * System.print(Fake.sharing.sharedFolders) //> [/Shared, /Home/Photos]
+ * System.print(Fake.sharing.sharedFolders) //> [/Shared, /Photos]
  * ```
  *
  * @wren-handle

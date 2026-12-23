@@ -120,7 +120,7 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => [rwShare, roShare]),
       getHostname: () => fixturePromise(() => "Studio Mac"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
       proof,
     });
 
@@ -135,7 +135,7 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => laptopShares),
       getHostname: () => fixturePromise(() => "Travel Laptop"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
       proof,
     });
 

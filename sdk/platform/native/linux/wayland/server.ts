@@ -12,7 +12,7 @@ const symbols = {
   ys_wl_dispatch: { args: [], returns: "i32" },
   ys_wl_event: { args: ["buffer", "buffer_length", "buffer", "buffer_length"], returns: "i32" },
   ys_wl_command: { args: ["i32", "u32", "f64", "f64", "f64", "f64"], returns: "i32" },
-  ys_wl_layers: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_wl_layers: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_x11: { args: [], returns: "i32" },
@@ -37,7 +37,7 @@ interface Calls {
   ys_wl_dispatch(): number;
   ys_wl_event(values: Buffer, bytes: Buffer, text: Buffer, length: Buffer): number;
   ys_wl_command(op: number, id: number, a: number, b: number, c: number, d: number): number;
-  ys_wl_layers(id: number, rows: Buffer, bytes: Buffer): number;
+  ys_wl_layers(id: number, take: number, rows: Buffer, bytes: Buffer): number;
   ys_wl_image(host: number, picture: number, opaque: number): number;
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
   ys_wl_x11(): number;
@@ -187,6 +187,9 @@ export interface WaylandLayer {
   readonly size: WaylandSize;
   readonly from: { x: number; y: number; width: number; height: number };
   readonly to: { x: number; y: number; width: number; height: number };
+  /** The part of the picture that changed since the surface was last taken, in
+   *  its pixels. */
+  readonly news: { x: number; y: number; width: number; height: number };
 }
 
 export interface WaylandServer {
@@ -245,7 +248,7 @@ export interface WaylandServer {
   /** The process every X11 program's windows are of; 0 when there is none. */
   x11Speaker(): number;
   output(size: WaylandSize, scale: number): void;
-  layers(id: number): WaylandLayer[];
+  layers(id: number, take?: boolean): WaylandLayer[];
   /** A layer's picture as a native image of window `host`'s Skia context. */
   image(host: number, layer: WaylandLayer): number;
   /** The user did something: programs waiting for them to be away wait on. */
@@ -298,7 +301,7 @@ const COMMAND = {
 } as const;
 
 const EVENT_VALUES = 16;
-const LAYER_VALUES = 12;
+const LAYER_VALUES = 16;
 
 const lines = (text: string) => text.split("\n").filter(Boolean);
 
@@ -534,11 +537,11 @@ export function startWaylandServer(
     output(target, density) {
       command(COMMAND.output, 0, target.width, target.height, density);
     },
-    layers(id) {
-      let count = check(s.ys_wl_layers(id, rows, rows));
+    layers(id, take = false) {
+      let count = check(s.ys_wl_layers(id, take ? 1 : 0, rows, rows));
       if (count * LAYER_VALUES > rows.length) {
         rows = new Float64Array(LAYER_VALUES * count);
-        count = check(s.ys_wl_layers(id, rows, rows));
+        count = check(s.ys_wl_layers(id, take ? 1 : 0, rows, rows));
       }
       return Array.from({ length: count }, (_, index) => {
         const v = (field: number) => rows[index * LAYER_VALUES + field] ?? 0;
@@ -548,6 +551,7 @@ export function startWaylandServer(
           size: { width: v(2), height: v(3) },
           from: { x: v(4), y: v(5), width: v(6), height: v(7) },
           to: { x: v(8), y: v(9), width: v(10), height: v(11) },
+          news: { x: v(12), y: v(13), width: v(14), height: v(15) },
         };
       });
     },

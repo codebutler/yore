@@ -33,6 +33,12 @@ import {
   type FontSpec,
 } from "../drawing/surfaces.ts";
 import type { DrawingPicture } from "../drawing/thread.ts";
+import {
+  boxAround,
+  joinedChange,
+  pictureChange,
+  type CanvasChange,
+} from "../drawing/picture-change.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
@@ -315,7 +321,9 @@ import {
 import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
+  noteCanvasCheck,
   outputDamageDebug,
+  outputDamageDisabled,
   opaqueRegionsDisabled,
 } from "./output-damage-debug.ts";
 import { unpaintedLayoutMetadataOnly } from "./skia-damage-change.ts";
@@ -884,6 +892,8 @@ export interface SkiaWorkerSurfaceLease {
   /** The newest frame the worker published since the last take, already
    *  synchronised on the GPU; null when nothing new arrived. The caller owns it. */
   take(): Image | null;
+  /** What differs between the last two frames taken, where that is known. */
+  changed?(): CanvasChange | null;
   close(): void;
 }
 
@@ -1150,12 +1160,33 @@ function sampleProgressClock(target: SkiaTarget): number {
   return now;
 }
 
+/** The face a Painter's font is drawn in. */
+function drawingTypography(font: FontSpec | null): TypographyState {
+  return {
+    family:
+      font?.name === "display"
+        ? "display"
+        : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
+          ? "code"
+          : "ui",
+    size: font?.size ?? 14,
+    weight: font?.bold ? "bold" : "normal",
+    italic: font?.italic ?? false,
+  };
+}
+
 /** A command-stream Canvas's replay state (see `SkiaTree.drawingCanvases`). */
 interface SkiaDrawingCanvas {
   surface: SkiaDrawingSurface | null;
   image: Image | null;
   due: boolean;
   pending: DrawingPicture[];
+  /** The newest picture there is, drawn or pending. */
+  last: DrawingPicture | null;
+  /** What `image` does not show yet; null: all of it is to be drawn. */
+  stale: CanvasChange | null;
+  /** What came since the last commit. */
+  news: CanvasChange | null | undefined;
 }
 
 /** A worker-owned Canvas surface (see `SkiaTree.workerCanvases`). */
@@ -2279,7 +2310,132 @@ export class SkiaTree {
 
   invalidate(): void {
     this.#paintRevision++;
+    this.#otherPaint++;
     this.target.invalidate?.();
+  }
+
+  /** `#paintRevision` without what only canvases drew. */
+  #otherPaint = 0;
+  /** What canvases drew since this root was last prepared, in each one's own
+   *  picture; null: all of it, or nobody knows. */
+  readonly #canvasChanges = new Map<WidgetId, CanvasChange | null>();
+  /** What the last frame was painted live from, its canvases aside; null when
+   *  it was not painted live. */
+  #liveInputs: unknown = null;
+
+  /** Canvas `id` has a new picture, and nothing else changed. */
+  canvasDrew(id: WidgetId, change: CanvasChange | null): void {
+    const before = this.#canvasChanges.get(id);
+    this.#canvasChanges.set(id, before === undefined ? change : joinedChange(before, change));
+    this.#paintRevision++;
+    this.target.invalidate?.();
+  }
+
+  /** What a root painted live changed since it last was: where its canvases
+   *  drew, when that is all that happened. */
+  #liveChange(): RootChange {
+    const changes = [...this.#canvasChanges];
+    this.#canvasChanges.clear();
+    const inputs = {
+      ...this.#presentationInputs(),
+      paint: this.#otherPaint,
+      left: this.left,
+      top: this.top,
+    };
+    const previous = this.#liveInputs;
+    this.#liveInputs = plainClone(inputs);
+    if (
+      previous === null ||
+      !plainEqual(inputs, previous) ||
+      this.#damaged.size > 0 ||
+      this.windowMirrors.size > 0 ||
+      this.videoIds.size > 0 ||
+      this.painter.animating ||
+      this.motionActive ||
+      this.shade ||
+      this.effectGeometry ||
+      this.frameMotion ||
+      this.#blursItself()
+    )
+      return "bounds";
+    const damage: Rect[] = [];
+    for (const [id, change] of changes) {
+      if (!this.scene.has(id)) continue;
+      const rects = this.#canvasDamage(id, change);
+      if (rects === null) return "bounds";
+      damage.push(...rects);
+    }
+    return damage;
+  }
+
+  #blurs: { readonly scene: number; readonly layout: number; readonly any: boolean } | null = null;
+
+  /** Whether something in this root blurs what is behind it: then what a
+   *  canvas draws shows past the canvas too. */
+  #blursItself(): boolean {
+    const scene = this.scene.revision;
+    const layout = this.#listLayoutRevision;
+    if (this.#blurs?.scene === scene && this.#blurs.layout === layout) return this.#blurs.any;
+    let any = false;
+    const waiting: WidgetId[] = [this.scene.rootId];
+    for (let id = waiting.pop(); id !== undefined && !any; id = waiting.pop()) {
+      any = this.layout.has(id) && this.layout.get(id).paint.backdropBlur !== undefined;
+      waiting.push(...this.scene.get(id).children);
+    }
+    this.#blurs = { scene, layout, any };
+    return any;
+  }
+
+  /** This frame is not painted live: what comes after is told whole. */
+  #notLive(): void {
+    this.#liveInputs = null;
+    this.#canvasChanges.clear();
+  }
+
+  /** Where `change` of canvas `id` shows, in this root's coordinates; null
+   *  when its reach is not known. */
+  #canvasDamage(id: WidgetId, change: CanvasChange | null): Rect[] | null {
+    const parent = (at: WidgetId) => (this.scene.has(at) ? this.scene.get(at).parent : null);
+    const laid = (at: WidgetId) => (this.layout.has(at) ? this.layout.scrollFree(at) : undefined);
+    const shift = (at: WidgetId) => this.layout.scrollShift(at);
+    const extent = clipExtent(this.#paintExtent(id), clipChain(id, parent, laid, shift));
+    if (extent === null) return null;
+    if (extent === undefined) return [];
+    const { content } = this.scene.get(id).state;
+    const box = this.layout.get(id).contentRect;
+    let whole = change === null || (content.imageFit ?? content.mediaFit) !== undefined;
+    for (let at: WidgetId | null = id; at !== null && !whole; at = parent(at)) {
+      const { paint } = this.layout.get(at);
+      whole =
+        paint.objectFit !== undefined ||
+        paint.transform !== undefined ||
+        paint.motion !== undefined ||
+        paint.animation !== undefined ||
+        paint.backdropBlur !== undefined;
+    }
+    if (change === null || whole) return [extent];
+    const across = box.width / change.width;
+    const down = box.height / change.height;
+    // A picture that is not shown pixel for pixel is smoothed over its edges.
+    const past = 1 + Math.max(across, down);
+    const rects: Rect[] = [];
+    for (const each of change.boxes) {
+      const left = box.left + each.left * across - past;
+      const top = box.top + each.top * down - past;
+      const right = box.left + each.right * across + past;
+      const bottom = box.top + each.bottom * down + past;
+      const shown = clipExtent(
+        { left, top, right, bottom, width: right - left, height: bottom - top },
+        extent,
+      );
+      if (shown) rects.push(shown);
+    }
+    // Its program waits to hear that the frame was shown, whatever changed.
+    if (!rects.length) {
+      const { left, top } = extent;
+      rects.push({ left, top, right: left + 1, bottom: top + 1, width: 1, height: 1 });
+    }
+    return rects;
   }
 
   /** Nodes whose own painting changed and nothing else did (an editor's
@@ -4240,10 +4396,10 @@ export class SkiaTree {
     };
   }
 
-  /** The window's opaque region (wlroots' `set_opaque_region`): its frame
+  /** The root's opaque region (wlroots' `set_opaque_region`): its own
    *  rect, snapped inward to whole device pixels, when every pixel it
    *  presents there is provably opaque. The same conservative test as the
-   *  DOM compositor's `hostOpaque`: a window root, settled (no roll, morph,
+   *  DOM compositor's `hostOpaque`: a root that is settled (no roll, morph,
    *  frame motion or held raster), at composite opacity 1, whose own
    *  background is an opaque solid filling a square border box (no inset,
    *  radius, transform, mask, filter or backdrop), with no mirror or video
@@ -4253,9 +4409,13 @@ export class SkiaTree {
   #opaqueNow(bounds: Rect | null): Rect | null {
     const root = this.scene.rootId;
     if (bounds === null || this.#rasterHeld || !this.layout.has(root)) return null;
-    if (this.scene.get(root).kind !== "application-window") return null;
+    const isWindow = this.scene.get(root).kind === "application-window";
     const plan = this.#blitPlan.kind;
-    if (plan !== "cached" && plan !== "direct") return null;
+    if (isWindow ? plan !== "cached" && plan !== "direct" : plan === "none") return null;
+    // A list that is moving is not where its layout says.
+    if (!isWindow && (this.motionActive || this.#preparedAnimating.size)) return null;
+    // One that says so of a canvas in it: a saver over everything.
+    if (!isWindow && this.workerCanvases.size === 0) return null;
     if (this.shade || this.effectGeometry || this.frameMotion) return null;
     if (this.windowMirrors.size || this.videoIds.size) return null;
     for (const ids of [
@@ -4299,7 +4459,8 @@ export class SkiaTree {
     )
       return null;
     const scale = this.target.scale;
-    const device = toDeviceInner(offsetRect(rect, this.left, this.top), scale, {
+    const place = offsetRect(rect, this.left, this.top);
+    const device = toDeviceInner(isWindow ? place : this.#pastOutput(place), scale, {
       width: Infinity,
       height: Infinity,
     });
@@ -4308,6 +4469,20 @@ export class SkiaTree {
       top = device.top / scale,
       right = device.right / scale,
       bottom = device.bottom / scale;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  /** `rect` with every side that reaches the output's edge moved past it. The
+   *  pixel an opaque region gives up at its rim is then none of the output's,
+   *  and a root that covers all of it covers what is beneath. */
+  #pastOutput(rect: Rect): Rect {
+    const past = 4;
+    const across = this.target.surface.width() / this.target.scale;
+    const down = this.target.surface.height() / this.target.scale;
+    const left = rect.left <= 0 ? rect.left - past : rect.left;
+    const top = rect.top <= 0 ? rect.top - past : rect.top;
+    const right = rect.right >= across ? rect.right + past : rect.right;
+    const bottom = rect.bottom >= down ? rect.bottom + past : rect.bottom;
     return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
 
@@ -4320,7 +4495,7 @@ export class SkiaTree {
    *  its shadow gutter (and, painting directly, everything it paints); a
    *  display list's painted extent, its animating nodes' motion included.
    *  `null` when that cannot be bounded: an unbounded extent, a root that
-   *  mirrors a window, or one whose last paint sampled a live surface. An
+   *  mirrors a window, or one whose last paint sampled a video. An
    *  empty rect when it paints nothing yet. */
   #boundsNow(): Rect | null {
     const root = this.scene.rootId;
@@ -4379,7 +4554,9 @@ export class SkiaTree {
       }
       return offsetRect(box, this.left, this.top);
     }
-    if (this.#samplesSurfaces || this.windowMirrors.size > 0) return null;
+    if (this.windowMirrors.size > 0) return null;
+    // A canvas stays within its box, whatever is drawn in it.
+    if (this.#samplesSurfaces && this.videoIds.size > 0) return null;
     const extent = this.#displayListExtent();
     if (extent === null) return null;
     if (extent === undefined)
@@ -4827,8 +5004,9 @@ export class SkiaTree {
                     : `${String(this.#pictureMisses)} consecutive input changes`,
         );
       this.#blitPlan = { kind: "direct" };
-      return "bounds";
+      return this.#liveChange();
     }
+    this.#notLive();
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
     if (reuse && (this.#damaged.size || sceneChange)) {
       const maxArea = (width * height) / (scale * scale * 2);
@@ -5504,8 +5682,9 @@ export class SkiaTree {
             ].join("; "),
         );
       }
-      return "bounds";
+      return this.#liveChange();
     }
+    this.#notLive();
     const inputs = this.#presentationInputs();
     const previousInputs = this.#displayListInputs;
     const nowAnimating = animatingNodes ?? [];
@@ -5593,6 +5772,7 @@ export class SkiaTree {
         () => `sampled ${this.#sampledSurfaces.join(", ")}`,
       );
       this.#blitPlan = { kind: "once", picture: recorded };
+      this.#liveChange();
       return "bounds";
     }
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
@@ -6446,6 +6626,21 @@ export class SkiaTree {
     const queue = drawing.pending.splice(0);
     const value = queue[queue.length - 1];
     if (!value) return drawing.image;
+    const stale = outputDamageDisabled() ? null : drawing.stale;
+    const { width: across, height: down } = value.size;
+    // Until it is drawn, nothing of it is.
+    drawing.stale = null;
+    const within = drawing.surface && drawing.image && stale ? boxAround(stale.boxes) : null;
+    if (drawing.image && stale && !within) {
+      drawing.stale = { width: across, height: down, boxes: [] };
+      return drawing.image;
+    }
+    if (within) {
+      // Let go of before it is written over, or the surface would first be
+      // copied whole for it.
+      drawing.image?.delete();
+      drawing.image = null;
+    }
     if (!drawing.surface)
       drawing.surface = this.#drawingSurface(value.size, value.appearance, (width, height) => {
         const { kit } = this.target;
@@ -6459,16 +6654,83 @@ export class SkiaTree {
       });
     else drawing.surface.resize(value.size);
     drawing.surface.appearance(value.appearance);
-    for (let i = 0; i < queue.length - 1; i++) {
+    // A picture with layers is always drawn whole.
+    for (let i = 0; i < queue.length - 1 && !within; i++) {
       const prev = queue[i];
       if (prev) replayLayerMutations(drawing.surface.begin(prev.frame), prev.picture);
     }
-    replayPicture(drawing.surface.begin(value.frame), value.picture);
+    replayPicture(drawing.surface.begin(value.frame, within), value.picture);
     drawing.surface.flush();
     const next = drawing.surface.image();
     drawing.image?.delete();
     drawing.image = next;
+    drawing.stale = { width: across, height: down, boxes: [] };
+    if (within && outputDamageDebug().verify) this.#verifyDrawing(id, next, value);
     return next;
+  }
+
+  /** Compares `drawn`, a picture whose changed part alone was drawn, with it
+   *  drawn whole. */
+  #verifyDrawing(id: WidgetId, drawn: Image, value: DrawingPicture): void {
+    const { kit } = this.target;
+    const make = (width: number, height: number) =>
+      this.target.surface.getCanvas().makeSurface({
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
+    const whole = this.#drawingSurface(value.size, value.appearance, make);
+    try {
+      replayPicture(whole.begin(value.frame), value.picture);
+      whole.flush();
+      const expected = whole.image();
+      try {
+        const [ours, theirs] = [drawn, expected].map((image) => {
+          const surface = make(image.width(), image.height());
+          if (!surface) return null;
+          try {
+            const canvas = surface.getCanvas();
+            canvas.drawImage(image, 0, 0);
+            return canvas.readPixels(0, 0, {
+              width: image.width(),
+              height: image.height(),
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Premul,
+              colorSpace: kit.ColorSpace.SRGB,
+            });
+          } finally {
+            surface.dispose();
+          }
+        });
+        if (!ours || !theirs) return;
+        let delta = ours.length === theirs.length ? 0 : Infinity;
+        for (let i = 0; i < ours.length && delta < Infinity; i++)
+          delta = Math.max(delta, Math.abs((ours[i] ?? 0) - (theirs[i] ?? 0)));
+        noteCanvasCheck(id, delta);
+      } finally {
+        expected.delete();
+      }
+    } finally {
+      whole.dispose();
+    }
+  }
+
+  /** What `after` changes where a canvas shows `before`; null: all of it. */
+  pictureChange(before: DrawingPicture | null, after: DrawingPicture): CanvasChange | null {
+    if (
+      !before ||
+      !plainEqual(before.size, after.size) ||
+      !plainEqual(before.appearance, after.appearance)
+    )
+      return null;
+    return pictureChange(
+      before.picture,
+      after.picture,
+      after.size,
+      (value, font) => this.target.text.measureCanvas(value, drawingTypography(font)).width,
+    );
   }
 
   /** Where a canvas's Painter commands are drawn. */
@@ -6478,17 +6740,7 @@ export class SkiaTree {
     make: (width: number, height: number) => Surface | null,
   ): SkiaDrawingSurface {
     const { kit, text } = this.target;
-    const style = (font: FontSpec | null): TypographyState => ({
-      family:
-        font?.name === "display"
-          ? "display"
-          : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
-            ? "code"
-            : "ui",
-      size: font?.size ?? 14,
-      weight: font?.bold ? "bold" : "normal",
-      italic: font?.italic ?? false,
-    });
+    const style = drawingTypography;
     return new SkiaDrawingSurface(kit, make, size, appearance, {
       measure: (value, font) => text.measureCanvas(value, style(font)).width,
       ascent: (font) => text.measureCanvas("M", style(font)).baseline,
@@ -10972,6 +11224,9 @@ export class SkiaWidgetRenderer
             image: null,
             due: false,
             pending: [],
+            last: null,
+            stale: null,
+            news: undefined,
           });
           return {
             type: "canvas-drawing",
@@ -10982,6 +11237,11 @@ export class SkiaWidgetRenderer
           const drawing = tree.drawingCanvases.get(command.id);
           if (!drawing) throw new Error("Canvas: no drawing stream");
           const value = command.action.value;
+          const change = tree.pictureChange(drawing.last, value);
+          drawing.last = value;
+          drawing.stale = joinedChange(drawing.stale, change);
+          drawing.news =
+            drawing.news === undefined ? change : joinedChange(drawing.news, change);
           const tail = drawing.pending[drawing.pending.length - 1];
           if (
             tail &&
@@ -11028,7 +11288,9 @@ export class SkiaWidgetRenderer
           const drawing = tree.drawingCanvases.get(command.id);
           if (drawing) {
             drawing.due = true;
-            tree.invalidate();
+            const { news } = drawing;
+            drawing.news = undefined;
+            tree.canvasDrew(command.id, news ?? null);
             return { type: "none" };
           }
           acceptWorkerCanvasFrame(tree, command.id);
@@ -15750,7 +16012,7 @@ function acceptWorkerCanvasFrame(tree: SkiaTree, id: WidgetId): void {
   // callback. A browser snapshot can arrive after the worker's commit event;
   // this notification makes that final frame visible without polling.
   worker.due = true;
-  tree.invalidate();
+  tree.canvasDrew(id, (image && worker.lease.changed?.()) ?? null);
 }
 
 function closeWorkerCanvas(worker: { lease: SkiaWorkerSurfaceLease; image: Image | null }): void {

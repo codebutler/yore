@@ -174,6 +174,21 @@ password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
 can type Latin letters, the login's own (or the US one) is there too while it is
 locked.
 
+**Who draws, and when.** An app draws its next frame once the compositor has
+shown the last one (`wl_surface.frame`, asked for in `client-frames.cc`), and its
+process sleeps until then. So one that nobody sees draws nothing: under a saver,
+minimized, or while the screens are off. In the dark the desktop answers no frame
+at all, tells every program that its windows are suspended, and starts no saver;
+a key or the mouse brings it all back. A saver is opaque, so what is under it is
+not drawn either. Where the processor draws in place of a GPU, a wallpaper or
+saver gets a frame every 50 ms at most (`SOFTWARE_PICTURE_MS`,
+`scripts/native/linux/desktop.ts`), whichever it is. Of a frame only what differs
+from the last one is drawn, in the program and in the desktop: the program
+compares its two lists of drawing commands (`drawing/picture-change.ts`), and the
+desktop goes by the damage the program names. A picture with layers or more than
+400 commands is drawn whole. Finished frames are still copied whole, once in the
+program and once to the screen.
+
 **Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
 Service that libsecret speaks), a package Yore's depends
 on. It comes with no file by which the bus could start it, so the desktop has
@@ -870,7 +885,7 @@ pointer, but neither a single window nor the pointer alone.
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
-partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+partial frame, in the desktop or in the app it is given to, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 `YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
 on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
 

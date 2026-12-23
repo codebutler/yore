@@ -1228,7 +1228,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const first = !layer.view;
     layer.size = size;
     if (first) {
-      const view = host.mountLayer({ z: layer.z, input: layer.input });
+      const view = host.mountLayer({
+        z: layer.z,
+        input: layer.input,
+        // A saver is black where it draws nothing.
+        covers: !layer.asked && layer.z === OWN_Z.saver,
+      });
       layer.view = view;
       if (layer.input)
         wirePointer(layer.id, view, () => {

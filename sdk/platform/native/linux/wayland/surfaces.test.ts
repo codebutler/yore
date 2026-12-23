@@ -1,6 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
 import { decodeWaylandEvent, type WaylandLayer } from "./server.ts";
-import { composedScale, createClientSurfaces, layersScale, showsWhole } from "./surfaces.ts";
+import {
+  composedScale,
+  createClientSurfaces,
+  layerChange,
+  layersScale,
+  showsWhole,
+} from "./surfaces.ts";
 
 const layer = (over: Partial<WaylandLayer> = {}): WaylandLayer => ({
   picture: 1,
@@ -8,6 +14,7 @@ const layer = (over: Partial<WaylandLayer> = {}): WaylandLayer => ({
   size: { width: 200, height: 100 },
   from: { x: 0, y: 0, width: 200, height: 100 },
   to: { x: 0, y: 0, width: 100, height: 50 },
+  news: { x: 0, y: 0, width: 200, height: 100 },
   ...over,
 });
 
@@ -17,6 +24,21 @@ test("a surface that is one whole picture is shown as it is; any other is compos
   // A client's own shadow is cut away.
   expect(showsWhole(layer({ from: { x: 10, y: 10, width: 180, height: 80 } }), size)).toBe(false);
   expect(showsWhole(layer({ to: { x: 5, y: 0, width: 95, height: 50 } }), size)).toBe(false);
+});
+
+test("a surface changes where its program says it drew, and nowhere else", () => {
+  const next = layer({ picture: 2, news: { x: 20, y: 10, width: 30, height: 40 } });
+  expect(layerChange(layer(), next)).toEqual({
+    width: 200,
+    height: 100,
+    boxes: [{ left: 20, top: 10, right: 50, bottom: 50 }],
+  });
+  const none = { x: 0, y: 0, width: 0, height: 0 };
+  expect(layerChange(layer(), layer({ news: none }))?.boxes).toEqual([]);
+  // The first one, another size, and one that is seen through now are whole.
+  expect(layerChange(null, next)).toBeNull();
+  expect(layerChange(layer({ size: { width: 100, height: 100 } }), next)).toBeNull();
+  expect(layerChange(layer({ opaque: false }), next)).toBeNull();
 });
 
 test("a composed surface is as sharp as its sharpest picture", () => {

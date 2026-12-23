@@ -99,10 +99,34 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
-/** How many clipped frames were checked against a full compose since the
- *  flags were reset, and how many differed. */
+/** How many clipped frames, and pictures of canvases drawn over in a part, were
+ *  checked against one drawn whole since the flags were reset, and how many
+ *  differed. */
 export function outputDamageTotals(): { readonly verified: number; readonly mismatches: number } {
   return { ...totals };
+}
+
+/** How often the count of checked pictures is logged. */
+const TELL_EVERY = 200;
+
+/** A canvas's picture that was drawn over in a part was compared with it drawn
+ *  whole (verify): `delta` is the most any channel differs. The oracle cannot
+ *  see such a fault: both of its frames show that picture. */
+export function noteCanvasCheck(canvas: number, delta: number): void {
+  // A blur worked out within a clip rounds otherwise.
+  const same = delta <= 2;
+  totals.verified++;
+  if (!same) {
+    totals.mismatches++;
+    console.warn("[skia-output-damage] a canvas's picture is not what it is drawn whole", {
+      canvas,
+      delta,
+    });
+  }
+  if (totals.verified % TELL_EVERY === 0)
+    console.log(
+      `[skia-output-damage] ${String(totals.verified)} checked so far, ${String(totals.mismatches)} mismatches`,
+    );
 }
 
 /** Forget every recorded frame and turn the flags off, to be read from

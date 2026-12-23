@@ -187,10 +187,12 @@ export interface WaylandWindowHost {
   /** A popup over every window; `stack` orders popups among themselves. */
   readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;
   /** A surface of its own at `z` of the desktop's stack, outside any window;
-   *  the pointer goes through one that takes no `input`. */
+   *  the pointer goes through one that takes no `input`. Nothing shows through
+   *  one that `covers`: what is under it is not drawn. */
   readonly mountLayer: (options: {
     readonly z: number;
     readonly input: boolean;
+    readonly covers?: boolean;
   }) => WaylandPopupView;
   readonly maximize: (window: WaylandWindow) => void;
   readonly unmaximize: (window: WaylandWindow) => void;

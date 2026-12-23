@@ -1,7 +1,7 @@
 import { joinWindowGroup, leaveWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
-import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
+import { Canvas, Color, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -286,8 +286,8 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
   return guest;
 }
 
-function layerView(z: number, input = true): WaylandPopupView {
-  const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline();
+function layerView(z: number, input = true, covers = false): WaylandPopupView {
+  const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline().opaque(covers);
   const surface = new Surface({ shadow: false })
     .fixed()
     .z(z)
@@ -298,6 +298,7 @@ function layerView(z: number, input = true): WaylandPopupView {
     .h(1)
     .child(canvas)
     .open(desktopEnvironment());
+  if (covers) surface.background(Color.hex("#000000"));
   let blit: CanvasBlitTarget | null = null;
   let width = 1,
     height = 1;
@@ -451,7 +452,7 @@ export const waylandWindowHost: WaylandWindowHost = {
     busEmit(TOPIC_WINDOWS_CHANGED);
   },
   mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),
-  mountLayer: ({ z, input }) => layerView(z, input),
+  mountLayer: ({ z, input, covers }) => layerView(z, input, covers),
   maximize: (frame) => {
     maximizeWindow(windowOf(frame));
   },

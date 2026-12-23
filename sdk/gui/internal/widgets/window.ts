@@ -43,6 +43,7 @@ import type {
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowTitleBar } from "../window-frame/title-bar.ts";
 import { WindowTitle } from "../window-frame/title.ts";
@@ -3126,6 +3127,14 @@ export class Window extends WindowBody {
    * left out stays as it is.
    */
   appearance(appearance: WindowFrameAppearance): this {
+    // The taskbar shows it too, whose widgets are not the program's.
+    const { iconImage } = appearance;
+    if (iconImage && isWebAddress(iconImage)) {
+      const allowed = this.webAccessAllows(() => {
+        if (this.lifecycle !== "disposed") this.appearance({ iconImage });
+      });
+      if (!allowed) appearance = { ...appearance, iconImage: undefined };
+    }
     if (appearance.independentStack !== undefined)
       this.#independentStack = appearance.independentStack;
     if (appearance.group !== undefined) this.#identityGroup = appearance.group;

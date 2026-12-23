@@ -65,9 +65,33 @@ export function parseRichHtml(
   return admitParsedTree(root, policy);
 }
 
+/** The one thing a document holds that is not an element. */
+const isText = (node: ParsedNode) => !node.tagName && node.nodeName === "#text";
+
+/** Words that stand side by side as one text, as a parser reads them. */
+function joinTexts(nodes: readonly ParsedNode[]): ParsedNode[] {
+  const joined: ParsedNode[] = [];
+  for (const node of nodes) {
+    const before = joined.at(-1);
+    if (before && isText(node) && isText(before))
+      before.value = (before.value ?? "") + (node.value ?? "");
+    else joined.push(node);
+  }
+  return joined;
+}
+
+/** `kept` as `parent`'s children. Where nothing went, nothing moves, so an
+ *  edit's selection keeps its place. */
+function keepChildren(parent: ParsedNode, kept: readonly ParsedNode[]): void {
+  const nodes = parent.childNodes ?? [];
+  if (kept.length === nodes.length && kept.every((node, i) => node === nodes[i])) return;
+  parent.childNodes = joinTexts(kept);
+  for (const node of parent.childNodes) node.parentNode = parent;
+}
+
 /** The words inside a node, comments and code aside. */
 function wordsOf(node: ParsedNode): ParsedNode[] {
-  if (node.nodeName === "#text") return [node];
+  if (isText(node)) return [node];
   if (/^(script|style|title|desc|metadata)$/iu.test(node.tagName ?? "")) return [];
   return (node.childNodes ?? []).flatMap(wordsOf);
 }
@@ -93,8 +117,7 @@ function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void
     });
   };
   const visit = (parent: ParsedNode): void => {
-    const nodes = parent.childNodes ?? [];
-    const kept = nodes.flatMap((node): ParsedNode[] => {
+    const kept = (parent.childNodes ?? []).flatMap((node): ParsedNode[] => {
       if (!node.tagName) return [node];
       if (node.namespaceURI !== htmlNamespace) {
         const classes = (node.attrs ?? []).find((one) => attributeName(one) === "class")?.value;
@@ -122,17 +145,7 @@ function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void
       delete node.content;
       return [node];
     });
-    if (kept.length === nodes.length && kept.every((node, i) => node === nodes[i])) return;
-    // Words that now stand side by side are one text, as a parser reads them.
-    const joined: ParsedNode[] = [];
-    for (const node of kept) {
-      const before = joined.at(-1);
-      if (node.nodeName === "#text" && before?.nodeName === "#text")
-        before.value = (before.value ?? "") + (node.value ?? "");
-      else joined.push(node);
-      node.parentNode = parent;
-    }
-    parent.childNodes = joined;
+    keepChildren(parent, kept);
   };
   visit(root);
 }
@@ -140,8 +153,9 @@ function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void
 function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
   const dropped = new Set(policy.dropTags.map((tag) => tag.toLowerCase()));
   const scrub = (parent: ParsedNode): void => {
-    parent.childNodes = (parent.childNodes ?? []).filter((node) => {
-      if (!node.tagName) return true;
+    const kept = (parent.childNodes ?? []).filter((node) => {
+      // A document is elements and text: no comments, no declarations.
+      if (!node.tagName) return isText(node);
       const tag = node.tagName.toLowerCase();
       const attributes = node.attrs ?? [];
       if (
@@ -167,6 +181,7 @@ function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
       if (node.content) scrub(node.content);
       return true;
     });
+    keepChildren(parent, kept);
   };
   scrub(root);
   if (policy.vocabulary) admitVocabulary(root, policy.vocabulary);
@@ -201,28 +216,24 @@ function admitParsedTree(root: ParsedNode, policy: RichHtmlPolicy) {
 /** Validate and lower structural nodes without a browser or parser repair. */
 function lowerRichTree(root: RichHtmlNode): ParsedNode {
   const lower = (node: RichHtmlNode, parent?: ParsedNode): ParsedNode => {
-    if (![1, 3, 8, 11].includes(node.nodeType)) throw new Error("Unsupported rich HTML node");
+    // Elements and text in a fragment. A comment, which an older tree may
+    // still hold, is left out.
+    if (parent ? node.nodeType !== 1 && node.nodeType !== 3 : node.nodeType !== 11)
+      throw new Error("Unsupported rich HTML node");
     if (
       node.nodeType === 1 &&
-      (!node.tagName || /[\s/<>]/u.test(node.tagName) || node.tagName.includes("\0"))
+      (!/^[a-z][^\s/<>]*$/iu.test(node.tagName ?? "") || node.tagName?.includes("\0"))
     )
       throw new Error("Invalid rich HTML element name");
     const tag = node.namespace === htmlNamespace ? node.tagName?.toLowerCase() : node.tagName;
     const nodeName =
-      node.nodeType === 3
-        ? "#text"
-        : node.nodeType === 8
-          ? "#comment"
-          : node.nodeType === 11
-            ? "#document-fragment"
-            : tag;
+      node.nodeType === 3 ? "#text" : node.nodeType === 11 ? "#document-fragment" : tag;
     if (nodeName === undefined) throw new Error("Rich HTML element has no tag name");
     const result: ParsedNode = {
       nodeName,
       ...(parent ? { parentNode: parent } : {}),
     };
     if (node.nodeType === 3) result.value = node.data ?? "";
-    else if (node.nodeType === 8) result.data = node.data ?? "";
     else {
       if (node.nodeType === 1) {
         result.tagName = tag;
@@ -240,7 +251,9 @@ function lowerRichTree(root: RichHtmlNode): ParsedNode {
           };
         });
       }
-      result.childNodes = node.childNodes.map((child) => lower(child, result));
+      const children = node.childNodes.filter((child) => child.nodeType !== 8);
+      const lowered = children.map((child) => lower(child, result));
+      result.childNodes = children.length === node.childNodes.length ? lowered : joinTexts(lowered);
       if (node.templateContent) {
         if (node.templateContent.nodeType !== 11)
           throw new Error("Rich HTML template content requires a fragment");

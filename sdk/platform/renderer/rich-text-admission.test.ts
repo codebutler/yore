@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { admitRichHtmlTree, parseRichHtml } from "./rich-text-html.ts";
+import { admitRichHtmlTree, parseRichHtml, richInnerHtml } from "./rich-text-html.ts";
+import { admittedArtAttribute } from "./rich-text-admission.ts";
+import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
+import { parseRichStyle } from "./rich-text-style.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
 import type { RichEditingCommand } from "./rich-editing-contract.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 import { decodeRichTextDocument } from "../../gui/rich-text-codec.ts";
 import { RichEditingSession } from "../../gui/internal/rich-text/session.ts";
 import { renderFancyText, FANCY_TEXT_STYLES } from "../../lib/internal/fancy-text.ts";
+
+import styles from "../../../test-fixtures/rich-text/styles.json";
 
 const policy = wordProcessorPolicy((href) => href.startsWith("file:"));
 const html = "http://www.w3.org/1999/xhtml";
@@ -63,29 +68,35 @@ for (const [name, written, left] of refused)
     expect(admit(written)).toBe(left);
   });
 
-test("a style keeps what lays out its own text, however an address is spelled", () => {
-  for (const value of [
-    `background:url(${web})`,
-    `background:u\\72l(${web})`,
-    `background:URL/**/("${web}")`,
-    `background:image-set("${web}" 1x)`,
-    `background-image:url(${web})`,
-    `--a:url(${web});background:var(--a)`,
-    `list-style:url(${web})`,
-    `cursor:url(${web}), auto`,
-    `border-image:url(${web}) 1`,
-    `content:url(${web})`,
-    `font-family:"a" url(${web})`,
-  ])
-    expect(admit(`<p style='color:red;${value}'>a</p>`)).not.toMatch(/example|url|image/i);
-  for (const kept of [
-    `margin: 0 0 0 40px; border: none; padding: 0px;`,
-    `font-family: "Times New Roman", serif; font-size:12pt`,
-    `color: rgb(1, 2, 3); background-color: rgba(0,0,0,.5)`,
-    `width:50%;text-indent:2em;vertical-align:super`,
-  ]) {
-    const source = `<p style="${kept.replaceAll('"', "&quot;")}">a</p>`;
-    expect(admit(source)).toBe(source);
+// Written as a browser reads them too: line ends, form feeds and nulls inside
+// a string, escapes in a name, a declaration that breaks off.
+test("a style holds what was read of it, and never an address", () => {
+  for (const written of styles.refused) {
+    const root = parseRichHtml("<p>a</p>", policy).root;
+    const tree = {
+      ...root,
+      childNodes: root.childNodes.map((one) => ({ ...one, attributes: { style: written } })),
+    };
+    const left = admitRichHtmlTree(tree, policy).root.childNodes[0]?.attributes.style ?? "";
+    // A string on its own is only words: no function is left to read it.
+    expect(left.replace(/"(?:[^"\\]|\\.)*"/gu, '""'), written).not.toMatch(
+      /example|url|image-set|src|expression|position|scale/iu,
+    );
+    expect(left, written).not.toMatch(/[\p{Cc}{}@]/u);
+  }
+});
+
+test("a plain style keeps its meaning, and reads the same the second time", () => {
+  const shape = (style: string) =>
+    parseRichStyle(style).map(({ property, value, important }) =>
+      [property, value.replace(/\s*,\s*/gu, ",").trim(), String(important)].join("|"),
+    );
+  for (const written of styles.kept) {
+    const quoted = written.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+    const first = parseRichHtml(`<p style="${quoted}">a</p>`, policy);
+    const left = first.root.childNodes[0]?.attributes.style ?? "";
+    expect(shape(left), written).toEqual(shape(written));
+    expect(admit(first.html), written).toBe(first.html);
   }
 });
 
@@ -95,8 +106,8 @@ test("a document's own words, and an older document's plain ones, stay as they a
     `<p><a href="mailto:a@example.com">a</a> <a href="#top">b</a> <a href="file:///Home/a.txt">c</a></p>`,
     `<section><dl><dt>a</dt><dd><code>b</code></dd></dl></section>`,
     `<table border="1" cellpadding="4"><colgroup><col width="20"></colgroup><tbody><tr><td valign="top" colspan="2">a</td></tr></tbody></table>`,
-    `<ol start="3" type="a"><li value="4">a</li></ol><p>a<!-- b -->c<wbr>d</p>`,
-    `<p><img class="clipart" src="img/clipart/star.svg" alt="Star" data-clipart-id="star" style="float: left"></p>`,
+    `<ol start="3" type="a"><li value="4">a</li></ol><p>a<wbr>d</p>`,
+    `<p><img class="clipart" src="img/clipart/star.svg" alt="Star" data-clipart-id="star" style="float:left"></p>`,
     `<p><img class="picture" src="data:image/png;base64,AAAA" alt="a"></p>`,
   ])
     expect(admit(source)).toBe(source);
@@ -107,9 +118,13 @@ test("a document's own words, and an older document's plain ones, stay as they a
 test("every FancyText stays as it was drawn, and holds nothing that is not drawing", () => {
   for (const { id } of FANCY_TEXT_STYLES) {
     const markup = renderFancyText(`url(a) "javascript:" <&`, id)?.markup ?? "";
-    // The policy is the only step between the two.
+    // The list is the only step between the two; a font's names lose their spaces.
     const { vocabulary: _, ...asWritten } = policy;
-    expect(admit(`<p>${markup}</p>`)).toBe(parseRichHtml(`<p>${markup}</p>`, asWritten).html);
+    const drawn = parseRichHtml(`<p>${markup}</p>`, asWritten).html;
+    const names = /font-family="[^"]*"/gu;
+    expect(admit(`<p>${markup}</p>`)).toBe(
+      drawn.replace(names, (written) => written.replaceAll(", ", ",")),
+    );
   }
   expect(
     admit(
@@ -119,7 +134,7 @@ test("every FancyText stays as it was drawn, and holds nothing that is not drawi
         `<text fill="url(${web}#a)" stroke="url(#g)" onclick="x()" filter="url(${web})"><textPath href="${web}#p">b</textPath></text></svg>`,
     ),
   ).toBe(
-    `<svg class="fancytext" style="float: left"><defs><path id="p" d="M0 0"></path></defs>` +
+    `<svg class="fancytext" style="float:left"><defs><path id="p" d="M0 0"></path></defs>` +
       `<text stroke="url(#g)"><textPath>b</textPath></text></svg>`,
   );
 });
@@ -135,6 +150,64 @@ const node = (over: Partial<RichTextTreeNode>): RichTextTreeNode => ({
 const words = (data: string) => node({ nodeType: 3, tagName: undefined, namespace: null, data });
 const fragment = (...childNodes: RichTextTreeNode[]) =>
   node({ nodeType: 11, tagName: undefined, namespace: null, childNodes });
+
+test("art names only what is inside it, however the value is spelled", () => {
+  const left = (name: string, value: string) => admittedArtAttribute(name, value, PAGE_VOCABULARY);
+  for (const value of [
+    `url(${web}#g)`,
+    `u\\72l(${web})`,
+    `url("#g") url(${web})`,
+    `src("${web}")`,
+    `"a\n" url(${web})`,
+    `red/**/url(${web})`,
+  ])
+    for (const name of ["fill", "stroke", "font-family"]) expect(left(name, value)).toBeNull();
+  expect(left("fill", ' url("#g") ')).toBe("url(#g)");
+  expect(left("transform", "rotate(3 1,2) skewX(-4)")).toBe("rotate(3 1,2) skewX(-4)");
+  expect(left("transform", `rotate(3) url(${web})`)).toBeNull();
+  expect(left("d", `M0 0 url(${web})`)).toBeNull();
+  expect(left("xmlns:xlink", web)).toBeNull();
+});
+
+test("a comment is no part of a document, whichever way it comes", () => {
+  const comment = (data: string) =>
+    node({ nodeType: 8, tagName: undefined, namespace: null, data });
+  const broken = "--><img src=x onerror=x()><!--";
+  const art = { tagName: "svg", namespace: svg, attributes: { class: "fancytext" } };
+  const tree = fragment(
+    comment(broken),
+    node({ childNodes: [words("a"), comment(broken), words("b")] }),
+    node({ ...art, childNodes: [comment(broken)] }),
+  );
+  const { html: left, root } = admitRichHtmlTree(tree, policy);
+  expect(left).toBe('<p>ab</p><svg class="fancytext"></svg>');
+  expect(root.childNodes[0]?.childNodes).toHaveLength(1);
+  // Nor in what an editing step or the clipboard writes out of a tree.
+  expect(richInnerHtml(tree)).not.toContain("onerror");
+  expect(admit("<!-- a --><p>b<!-- c -->d</p>")).toBe("<p>bd</p>");
+});
+
+test("a tree that no parser made is refused, or read as what it says", () => {
+  const children = [node({ tagName: "FORM", childNodes: [words("a")] })];
+  for (const bad of [
+    node({ nodeType: 7, data: "x" }),
+    node({ nodeType: 10 }),
+    fragment(...children),
+    node({ tagName: "#text", namespace: svg, childNodes: children }),
+    node({ tagName: "#comment", childNodes: children }),
+    node({ tagName: "p\u000cq" }),
+  ])
+    expect(() => admitRichHtmlTree(fragment(bad), policy)).toThrow();
+  // Raw text elements write their words as they are: none is kept.
+  for (const tagName of ["STYLE", "SCRIPT", "XMP", "IFRAME", "NOEMBED", "NOFRAMES", "PLAINTEXT"])
+    for (const namespace of [html, svg])
+      expect(
+        admitRichHtmlTree(
+          fragment(node({ tagName, namespace, childNodes: [words("<img src=x onerror=x()>")] })),
+          policy,
+        ).html,
+      ).not.toContain("<");
+});
 
 test("a tree is held to the same words, however it spells them", () => {
   const spelled = fragment(

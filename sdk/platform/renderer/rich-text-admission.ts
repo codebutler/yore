@@ -13,8 +13,15 @@
 // applies them to every tree and every string it admits.
 
 import { INERT_ATTRIBUTES, type RichTextVocabulary } from "./rich-page-vocabulary.ts";
-import { parseRichStyle } from "./rich-text-style.ts";
 import { richTextColorAttribute } from "./rich-text-color-value.ts";
+import {
+  decodeIdentifier,
+  encodeIdentifier,
+  generate,
+  parse,
+  walk,
+  type CssNode,
+} from "../../../vendor/css-parser/css-parser.mjs";
 
 const words = (list: string): ReadonlySet<string> => new Set(list.trim().split(/\s+/u));
 
@@ -56,37 +63,90 @@ const PLAIN_PROPERTIES = words(`
   list-style list-style-type list-style-position orphans widows caption-side empty-cells
   table-layout cursor user-select`);
 
-/** The functions a style's value may use: colours and sums, never one that
- *  names an address. */
+/** The functions a value may use: colours and sums, never one that names an
+ *  address. */
 const STYLE_FUNCTIONS = words(`
   rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark var calc min max clamp`);
 
-function plainValue(value: string): boolean {
-  const bare = value.replace(/"[^"\\]*"|'[^'\\]*'/gu, "");
-  if (/[\\"'<>{}@;]|\/\*/u.test(bare)) return false;
-  for (const [, name = ""] of bare.matchAll(/([^\s,()/]*)\s*\(/gu))
-    if (!STYLE_FUNCTIONS.has(name.toLowerCase())) return false;
-  return true;
+/** A part of a parsed value, or a declaration, as the CSS parser gives it. */
+interface CssPart extends CssNode {
+  property?: string;
+  name?: string;
+  unit?: string;
+  value?: CssPart | string;
+  important?: boolean | string;
 }
 
-const spelling = (style: string) => style.replace(/\s+/gu, "").replace(/;+$/u, "").toLowerCase();
+/** A name as CSS reads it when it is a plain one (letters of any script,
+ *  digits, hyphens), or null: an escape may spell anything. */
+function plainName(written: string): string | null {
+  const name = decodeIdentifier(written);
+  return /^-{0,2}[\p{L}_][\p{L}\p{N}_-]*$/u.test(name) ? name : null;
+}
 
-/** A style's declarations that are on the list; the style as written when
- *  that is all of it. */
+/** Whether a parsed value is made of admitted parts only: names, numbers,
+ *  colours, strings of one line, and the functions on the list. Anything the
+ *  parser could not read, and every kind of part not named here, is not. */
+function plainValue(value: CssNode, functions: ReadonlySet<string>): boolean {
+  let refused = 0;
+  let parts = 0;
+  walk(value, (node) => {
+    const part = node as CssPart;
+    const text = typeof part.value === "string" ? part.value : "";
+    parts++;
+    switch (part.type) {
+      case "Value":
+        break;
+      case "Identifier":
+      case "Function": {
+        const name = plainName(part.name ?? "");
+        if (name === null || (part.type === "Function" && !functions.has(name.toLowerCase())))
+          refused++;
+        else part.name = encodeIdentifier(name);
+        break;
+      }
+      case "Number":
+      case "Percentage":
+      case "Dimension":
+        if (!/^[-+]?[\d.]+(?:e[-+]?\d+)?$/iu.test(text)) refused++;
+        if (part.type === "Dimension" && !/^[a-z]+$/iu.test(part.unit ?? "")) refused++;
+        break;
+      case "Hash":
+        if (!/^[\da-f]{3,8}$/iu.test(text)) refused++;
+        break;
+      case "Operator":
+        if (!/^\s*[,/+*-]\s*$/u.test(text)) refused++;
+        break;
+      case "String":
+        if (/[\p{Cc}\u2028\u2029\ufffd]/u.test(text)) refused++;
+        break;
+      default:
+        refused++;
+    }
+  });
+  return refused === 0 && parts > 1;
+}
+
+/** A style's declarations that are on the list, written out from what was
+ *  parsed: never the text as it came, which a browser might read otherwise. */
 function admittedStyle(source: string, vocabulary: RichTextVocabulary): string {
-  const kept = parseRichStyle(source)
-    .filter(
-      ({ property, value }) =>
-        (vocabulary.properties.has(property) ||
-          PLAIN_PROPERTIES.has(property) ||
-          property.startsWith("--")) &&
-        plainValue(value),
-    )
-    .map(
-      ({ property, value, important }) => `${property}: ${value}${important ? " !important" : ""}`,
-    )
-    .join("; ");
-  return spelling(kept) === spelling(source) ? source : kept;
+  const kept: string[] = [];
+  walk(
+    parse(source, { context: "declarationList", parseCustomProperty: true }) as CssNode,
+    (node) => {
+      const { type, property, value, important } = node as CssPart;
+      if (type !== "Declaration" || property === undefined || typeof value !== "object") return;
+      const decoded = plainName(property);
+      if (decoded === null || (important && important !== true)) return;
+      const name = decoded.startsWith("--") ? decoded : decoded.toLowerCase();
+      if (
+        (name.startsWith("--") || vocabulary.properties.has(name) || PLAIN_PROPERTIES.has(name)) &&
+        plainValue(value, STYLE_FUNCTIONS)
+      )
+        kept.push(`${name}:${generate(value)}${important ? "!important" : ""}`);
+    },
+  );
+  return kept.join(";");
 }
 
 // A document says few different styles, many times over, and is admitted
@@ -163,14 +223,33 @@ const ART_ELEMENTS = words(`
   svg defs g text tspan textPath path rect circle ellipse line polyline polygon
   linearGradient radialGradient stop`);
 
-const ART_ATTRIBUTES = words(`
-  xmlns xmlns:xlink viewBox width height preserveAspectRatio data-style data-text
-  x y dx dy x1 y1 x2 y2 cx cy r rx ry fx fy d points offset transform gradientTransform
-  gradientUnits spreadMethod startOffset
+/** Art attributes by how their value is read. A length, a path or a list of
+ *  points is numbers and a few letters; a transform has its functions; the
+ *  rest are CSS values, whose paint may be one of the art's own gradients. */
+const ART_MEASURES = words(`
+  viewBox width height preserveAspectRatio x y dx dy x1 y1 x2 y2 cx cy r rx ry fx fy d points
+  offset gradientUnits spreadMethod startOffset textLength lengthAdjust data-style`);
+const ART_TRANSFORMS = words("transform gradientTransform");
+const ART_PAINT = words(`
   fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linejoin stroke-linecap
   stroke-dasharray stroke-miterlimit stop-color stop-opacity opacity paint-order
-  font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline
-  textLength lengthAdjust`);
+  font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline`);
+const ART_NAMESPACES: ReadonlyMap<string, string> = new Map([
+  ["xmlns", "http://www.w3.org/2000/svg"],
+  ["xmlns:xlink", "http://www.w3.org/1999/xlink"],
+]);
+
+function admittedPaint(value: string): string | null {
+  const own = /^\s*url\(\s*(["']?)(#[\w.:-]+)\1\s*\)\s*$/u.exec(value)?.[2];
+  if (own) return `url(${own})`;
+  let parsed: CssNode;
+  try {
+    parsed = parse(value, { context: "value" }) as CssNode;
+  } catch {
+    return null; // Not a value.
+  }
+  return plainValue(parsed, STYLE_FUNCTIONS) ? generate(parsed) : null;
+}
 
 /** Whether art may hold this SVG element. */
 export const admittedArtElement = (tag: string) => ART_ELEMENTS.has(tag);
@@ -186,11 +265,15 @@ export function admittedArtAttribute(
   if (name === "class") return plainClasses(value) || null;
   if (name === "id") return /^[\w.:-]{1,128}$/u.test(value) ? value : null;
   if (name === "href" || name === "xlink:href") return /^#[\w.:-]+$/u.test(value) ? value : null;
-  if (!ART_ATTRIBUTES.has(name)) return null;
   // The words themselves, kept to be edited again, may say anything.
   if (name === "data-text") return value;
-  return /url|image|\\|\/\*/iu.test(value.replace(/^\s*url\(#[\w.:-]+\)\s*$/u, "")) &&
-    !name.startsWith("xmlns")
-    ? null
-    : value;
+  if (ART_NAMESPACES.has(name)) return ART_NAMESPACES.get(name) === value ? value : null;
+  if (ART_MEASURES.has(name)) return /^[\w\s.,%+-]*$/u.test(value) ? value : null;
+  if (ART_TRANSFORMS.has(name))
+    return /^(?:\s*,?\s*(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([\d\s.,e+-]*\))*\s*$/u.test(
+      value,
+    )
+      ? value
+      : null;
+  return ART_PAINT.has(name) ? admittedPaint(value) : null;
 }

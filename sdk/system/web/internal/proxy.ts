@@ -270,9 +270,13 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  // Another computer gets this one's published site and nothing else: no files,
+  // no app links, no other computer's pages, nothing signed as this one's user.
+  const neighbor = !conn.ownSide;
+
   // Gateway-hosted per-profile Root CA certificate for guest trust stores
   // (e.g. `curl http://10.0.2.1/.yore/ca.pem`). Public certificate only.
-  if (req.path === LOCAL_CA_HTTP_PATH) {
+  if (req.path === LOCAL_CA_HTTP_PATH && !neighbor) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
       return;
@@ -290,10 +294,6 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 
   const effectiveHost = req.headers.host || conn.tlsSni;
-
-  // Another computer gets this one's published site and nothing else: no files,
-  // no app links, no other computer's pages, nothing signed as this one's user.
-  const neighbor = !conn.ownSide;
 
   // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
   // Checked before peer-key / directory routing so the reserved label never

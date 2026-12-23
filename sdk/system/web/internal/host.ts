@@ -66,7 +66,8 @@ function fieldsLength(fields: unknown): number {
 
 /** Whether a visitor's request is one, and no longer than a request is. */
 function isRequest(payload: WebReqPayload): boolean {
-  const { reqId, kind, path, query, body }: Record<keyof WebReqBody | "reqId", unknown> = payload;
+  const { reqId, kind, path, query, body }: Partial<Record<keyof WebReqBody | "reqId", unknown>> =
+    payload;
   return (
     typeof reqId === "string" &&
     reqId.length <= 200 &&

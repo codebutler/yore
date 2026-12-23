@@ -46,9 +46,9 @@ serveWrenWorker<SurfaceMessage>(
       scope.postMessage(message, transfer);
     },
   },
-  ({ failed }) => ({
+  (page) => ({
     handle() {
-      failed("A page draws nothing");
+      page.failed("A page draws nothing");
     },
     ready: () => Promise.resolve(),
     flush: () => Promise.resolve([]),

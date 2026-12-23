@@ -144,7 +144,7 @@ export function startComputersService(
       },
     );
   };
-  const served = serveOnBus<ComputersState>(bus, COMPUTERS_SERVICE, { read, calls: { look } });
+  const served = serveOnBus(bus, COMPUTERS_SERVICE, { read, calls: { look } });
   const quiet = [
     on(neighbors.TOPIC_ROSTER_CHANGED, served.changed),
     on(sites.TOPIC_ROSTER_CHANGED, served.changed),

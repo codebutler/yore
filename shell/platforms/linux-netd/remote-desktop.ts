@@ -45,7 +45,7 @@ export function createAdmission<Grant extends VisitQuestion["grant"]>(
   const again = new Set<string>();
   return {
     /** The user took `grants` from them. */
-    sentAway(pubkey: string, grants: readonly Grant[]) {
+    sentAway: (pubkey: string, grants: readonly Grant[]) => {
       for (const grant of grants) again.add(`${grant} ${pubkey}`);
     },
     async ask(request: PeerRequest): Promise<PeerAnswer> {
@@ -79,7 +79,7 @@ export interface DesktopUser {
   /** Whether visitors may be here now. */
   open(): boolean;
   onChanged(listener: () => void): () => void;
-  ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
+  readonly ask: (question: VisitQuestion, signal?: AbortSignal) => Promise<VisitAnswer | null>;
   /** The service's own visitors, for the user to see; those the user sends away
    *  are told to `sendAway`. `wanted`: it is on, and may have some. */
   serve(guests: { wanted(): boolean; here(): readonly Visitor[]; sendAway(id: string): void }): {

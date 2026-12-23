@@ -256,6 +256,9 @@ let workerEnvironment: UiEnvironment | null = null;
 let workerKeyboard: UiKeyboard | null = null;
 let workerViewport: WorkerViewport = { width: 1280, height: 800, scale: 1 };
 let workerWorkArea: WorkerWorkArea | null = null;
+/** Whether a canvas drawn in a worker keeps its own frame clock (main's
+ *  `selfPacedCanvases`, sent with the viewport). */
+let workerSelfPacedCanvases = false;
 let workerColorScheme: "light" | "dark" = "light";
 let workerReducedMotion = false;
 const viewportListeners = new Set<() => void>();
@@ -546,6 +549,7 @@ function createWorkerEnvironment(
         },
       },
       scheduler: createWorkerScheduler(),
+      selfPacedCanvases: () => workerSelfPacedCanvases,
       keyboard: keyboardPort,
       assets: {
         read: async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
@@ -1821,6 +1825,7 @@ function handleMessage(message: MainMessage): void {
     case "viewport":
       workerViewport = { ...message.viewport };
       workerWorkArea = message.workArea ? { ...message.workArea } : null;
+      workerSelfPacedCanvases = message.selfPacedCanvases;
       for (const listener of Array.from(viewportListeners)) listener();
       return;
     case "preferences":

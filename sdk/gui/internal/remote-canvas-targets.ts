@@ -18,6 +18,9 @@ export interface RemoteDrawingTargetInfo {
   readonly id: WidgetId;
   readonly width: number;
   readonly height: number;
+  /** What main's own target will say: false when its browser presents the
+   *  worker's frames itself, so no frame callback ever comes. */
+  readonly displayPaced: boolean;
 }
 
 export interface RemoteCanvasTransferInfo {
@@ -26,6 +29,8 @@ export interface RemoteCanvasTransferInfo {
   readonly width: number;
   readonly height: number;
   readonly context: CanvasWorkerContext;
+  /** As `RemoteDrawingTargetInfo.displayPaced`. */
+  readonly displayPaced: boolean;
 }
 
 const drawingTargets = new WeakMap<object, RemoteDrawingTargetInfo>();
@@ -69,7 +74,14 @@ export function clearLocalDrawingCanvas(window: WindowRef, id: WidgetId): void {
 }
 
 export function registerRemoteDrawingTarget(info: RemoteDrawingTargetInfo): DrawingTarget {
-  const token: DrawingTarget = { type: "drawing-command-stream", displayPaced: true };
+  const token: DrawingTarget = info.displayPaced
+    ? { type: "drawing-command-stream", displayPaced: true }
+    : {
+        type: "canvas-worker-transfer",
+        width: info.width,
+        height: info.height,
+        displayPaced: false,
+      };
   drawingTargets.set(token, info);
   return token;
 }
@@ -83,7 +95,7 @@ export function registerRemoteCanvasTransfer(info: RemoteCanvasTransferInfo): Ca
     type: "canvas-worker-transfer",
     width: info.width,
     height: info.height,
-    displayPaced: true,
+    displayPaced: info.displayPaced,
   };
   canvasTransfers.set(token, info);
   return token;

@@ -88,6 +88,10 @@ async function probe(name, ...args) {
     ),
   );
 }
+// The two finders below ask "can the user see it and hit it": the opacity and
+// visibility of everything around the button, and a hit test at its middle. An
+// ancestor's pointer-events says nothing (the layer windows sit in has none,
+// and each window turns its own back on); the hit test answers that.
 /** @param {number} x @param {number} y */
 function clickAt(x, y) {
   ab("mouse", "move", String(x), String(y));
@@ -145,7 +149,7 @@ async function clickDialogButton(label) {
         if (cur._cbSkipPaint) return null;
         if (cur instanceof Element) {
           const style = getComputedStyle(cur);
-          if (style.pointerEvents === 'none' || style.visibility === 'hidden') return null;
+          if (style.visibility === 'hidden') return null;
           if (parseFloat(style.opacity) < 0.95) return null;
           if (cur.style?.getPropertyValue?.('--yore-win-alpha') === '0') return null;
         }
@@ -199,7 +203,7 @@ async function clickButton(formName) {
         if (cur._cbSkipPaint) return null;
         if (cur instanceof Element) {
           const style = getComputedStyle(cur);
-          if (style.pointerEvents === 'none' || style.visibility === 'hidden') return null;
+          if (style.visibility === 'hidden') return null;
           if (parseFloat(style.opacity) < 0.95) return null;
           if (cur.style?.getPropertyValue?.('--yore-win-alpha') === '0') return null;
         }

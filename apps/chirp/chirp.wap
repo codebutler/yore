@@ -4212,17 +4212,18 @@ tests:
           Expect.value(form["threadFeed.posts[0].card.bodyText"].text).toEqual("Can machines think?")
           Expect.value(form["threadFeed.posts[1].card.bodyText"].text).toEqual("Let us play a game.")
         }
-        it.should("show what a quote says over the note it quotes") {
+        it.should("show what somebody followed says over a note they quote") {
           var grace = FakeNet.microblog.person("Grace")
           var alan = FakeNet.microblog.person("Alan")
           var form = TestRun.open("ChirpWindow")
-          form.select("tabs", "Network")
+          form.app.openUrl("nostr:" + alan.pubkey)
+          form.click("followButton")
+          form.select("tabs", "Home")
           var note = grace.post("A first program")
-          Fake.clock.advance(2000)
           alan.repost(note, "Worth reading")
-          Expect.value(form[First.call("networkFeed", "bylineText")].text).toEqual("Alan quoted")
-          Expect.value(form[First.call("networkFeed", "bodyText")].text).toEqual("Worth reading")
-          Expect.value(form[First.call("networkFeed", "quotes[0].quoteText")].text).toEqual("A first program")
+          Expect.value(form[First.call("homeFeed", "bylineText")].text).toEqual("Alan quoted")
+          Expect.value(form[First.call("homeFeed", "bodyText")].text).toEqual("Worth reading")
+          Expect.value(form[First.call("homeFeed", "quotes[0].quoteText")].text).toEqual("A first program")
         }
         it.should("find notes by #tag") {
           var grace = FakeNet.microblog.person("Grace")
@@ -4372,7 +4373,8 @@ tests:
           Expect.value(form["statusText"].text.endsWith("1 new in Mentions")).toEqual(true)
           form.select("tabs", "Mentions")
           Expect.value(form["mentionList[0].mentionText"].text).toEqual("Grace liked your post")
-          Expect.value(form["mentionList[0].mentionSnippet"].text).toEqual("Notice me")
+          // A like says nothing of its own.
+          Expect.value(form["mentionList[0].mentionSnippet"].visible).toEqual(false)
           Expect.value(form["mentionList[0].mentionBar"].visible).toEqual(true)
           Expect.value(form["statusText"].text.contains("new in Mentions")).toEqual(false)
           form.click("mentionList[0].mentionRow")

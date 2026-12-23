@@ -38,7 +38,8 @@ export const KIND_UNWATCH = "unwatch";
  *  MAX_THUMBNAIL_BYTES long, with the time and length of the file it shows;
  *  or null, when this file has none. A host gives one only of a file the peer
  *  may read. Errors of its own: ENOTSUP, this host draws none at all; EBUSY,
- *  too many are waiting; ERANGE, a size that is not offered.
+ *  too many are waiting or it has only just started, so ask again another
+ *  time; ERANGE, a size that is not offered.
  *  Added within protocol version 2: a host that predates it answers EINVAL,
  *  as for any unknown kind. After EINVAL or ENOTSUP the client does not ask
  *  that host again until it leaves and comes back. */

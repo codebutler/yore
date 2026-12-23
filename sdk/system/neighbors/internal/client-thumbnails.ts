@@ -182,6 +182,9 @@ export class ThumbnailClient {
         neighbor.able = false;
         this.#refuse(neighbor, "ENOTSUP");
       } else if (code === "ETIMEDOUT" || code === "EOFFLINE") this.#refuse(neighbor, code);
+      // One that has drawn for us is only full; one that never has may have
+      // just started, and the rest would hear the same.
+      else if (code === "EBUSY" && !neighbor.able) this.#refuse(neighbor, code);
       throw unavailable(path, code);
     }
     neighbor.able = true;

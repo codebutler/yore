@@ -39,7 +39,7 @@ let release: (() => void) | null = null;
 
 export function start(): Promise<void> {
   release ??= useThumbnailMaker(() =>
-    hasThumbnailEngine() && hasPixelEncoder() ? makeThumbnail : null,
+    hasThumbnailEngine() && hasPixelEncoder() ? makeThumbnail : "none",
   );
   return Promise.resolve();
 }

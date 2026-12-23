@@ -556,6 +556,67 @@ pictures are drawn by the native library in a worker of each process
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
 
+**Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
+the app's own window. `libyore-web.so` (`webkit/web.c` in
+`sdk/platform/native/linux/`) runs it on a thread of its own and hands each
+picture on as a DMA-BUF, or as memory where there is no GPU; `sdk/lib/webkit/`
+is Surf's engine session and the WebView over it. Neither is loaded before an
+app shows its first page. `libyore-web-process.so` (`process.c`) is loaded into
+WebKit's page processes and tells what only they know: whose a document is, the
+links to Yore's own pages that the user presses, and the page's console.
+
+- *Shut in.* Pages run in WebKit's sandbox (`bwrap`, `xdg-dbus-proxy`), which
+  needs unprivileged user namespaces. Without them a page says so and nothing is
+  shown: the sandbox is never turned off. A WebView's own `sandbox({…})` is
+  enforced on top of that, and an app never sees more of a page than the
+  browser's `WebView` would show it.
+- *Kept.* Surf's cookies and site data are in its folder of the apps' data
+  (`Web`), its cache in `~/.cache/yore/surf/web`. What a WebView keeps is its
+  own and goes with it.
+- *A WebView's content stays.* No link, form, script, refresh or frame in it
+  takes it elsewhere, only its app does (`on_policy` in `web.c`). WebKit does
+  not say whether a page or a frame in it is about to go, so an address that the
+  content goes to by itself is asked for, and its answer never shown. That holds
+  for a page of the web in one, too: one that sends its visitors on by a script
+  or a refresh stays, where a browser's frame would follow.
+- *YoreNet's sites.* `yore://` and the system's pages are schemes the app
+  answers (`addresses.ts`); a site is its key, so its storage stays its own
+  under any name. A page of the web gets nothing of a site and leads to one only
+  by a link the user presses: anything else would tell the site who visits that
+  page. Surf browses YoreNet itself and serves nobody: it cannot run the scripts
+  in the user's pages, and a page that cannot be made is answered with an error,
+  never with its source. The user's own site opens in Surf, except its scripted
+  pages, which say so.
+- *This computer's files.* Only a page the user opened as a file gets any: those
+  in its folder and below, and elsewhere folders (which show a page in them) and
+  what pages are made of (`mayReadFile`), but nothing hidden. A link the user
+  presses in it opens any file, as a page of its own. One it goes to by itself
+  has the rights of the first, after Reload and Back too. A page shows its files,
+  but its scripts read none of them, not even one beside it. That is WebKit's own
+  rule, so the policy the gateway gives such a page for Gecko is left out here.
+  The user's own site has a host to itself (`yore-file://site/`, every other file
+  is at `yore-file://local/`), as in the gateway: what its pages keep
+  (`localStorage`) no other file's page has, and only they post to it. Their
+  scripts read what is in the site and nothing else here (`answerFile`). All
+  other files' pages share what they keep.
+- *Downloads.* One goes where the user says, over no file they did not agree to
+  replace. One that replaces is made beside the file, as `name.part`, and takes
+  its place when it is complete; the old file goes to the Trash.
+- *Scripts in pages* (`<?wren ?>`) run on no platform in a page outside the
+  user's own site: any other opens as it is, a download as well.
+- *Left to WebKit's sandbox.* The app holds a request against where it or the
+  user sent the page (`refused` in `addresses.ts`, `Page.been` in `web.c`), not
+  against what the page's process says. A process that a page has taken over
+  still knows some things nobody else does. For two seconds after the user
+  clicks in the page, or presses Enter, it can say that this was on a link: to
+  any site, or in a local page to any file, which it then reads. A site's can
+  pass for another site's. A local page's gets the files above without the page
+  having named them.
+- *Size.* `wpewebkit` is about 155 MB and a dependency of the one package.
+  Sound and video in pages need `gst-plugins-good` and `gst-libav`.
+
+`yore.webkit.pageDebug` logs what a page tells (`[webkit]`).
+
 A program that is starting has a dashed button in the taskbar, its icon pulsing,
 and the pointer says so, until its first window is there; what starts with the
 session has none. One that a fault, an error or the kernel's want of memory
@@ -972,7 +1033,7 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.
@@ -988,8 +1049,11 @@ bundle, for stock Bun.
 with no screen, in a headless Weston (`scripts/e2e/linux-desktop.ts`), and holds
 that the two frames are the same to the pixel, that a killed app takes nothing
 with it, that what is typed is in the real file, and that no partial frame
-differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
-demand.
+differs from a whole one. Before that it holds web pages to their rules in the
+real WebKit (`scripts/e2e/linux-web.ts`): pages that try to reach a site or a
+file, a page process that has been taken over (`linux-web-liar.c`), WebViews,
+downloads, a page that talks without end. It names each rule that is gone.
+`.github/workflows/linux-desktop.yml` runs it on demand.
 
 The pointer is on the hardware's cursor plane. Where there is none, or it is too
 small for the cursor, the desktop draws the pointer into each screen's picture
@@ -1025,9 +1089,11 @@ they saved with what was typed.
 ## Not there yet
 
 **Apps**
-- The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
-  Text, Beacon and Quick Look. Video in Yore's own player (there is no decoder
+- The apps in `NOT_ON_LINUX`. Video in Yore's own player (there is no decoder
   bound; it says so), and a movie's thumbnail.
+- In web pages: drag and drop, rich clipboard, notifications, and going on past
+  a doubtful certificate. The desktop's own process has no web engine, so Quick
+  Look from a desktop icon says so.
 - Mac programs in Executor: what makes a file one is in its resource fork, and a
   real file keeps none (`readFork` in `real-file-system.ts`).
 - Windows of guest programs (Wine, Executor, Champagne) are placed by the
@@ -1047,6 +1113,7 @@ they saved with what was typed.
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
 - Sharing `~/Site` or a shell with neighbors: only files and the desktop are.
+  `yore-netd` should serve the site, with the scripts in it.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
   pointer. A letter goes to a program by its place on the keyboard, so a visitor
   with another layout types this computer's; an accent put together, or an emoji,

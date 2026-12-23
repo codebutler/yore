@@ -1,8 +1,9 @@
 # Surf
 
 Surf is the browser for the **YoreNet** web — pages other people publish
-from their own machines, local files, and the wider web. All pages render in
-Gecko (Firefox compiled to WebAssembly). The engine installs on first use.
+from their own machines, local files, and the wider web. A full browser engine
+draws every page. Where Yore itself runs in a browser, that engine installs on
+first use; the Linux app uses the system's.
 
 ## Addresses
 
@@ -70,7 +71,7 @@ so, open the page and choose View Source.
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as
-written. JavaScript runs inside Gecko on published YoreNet pages, local files,
+written. JavaScript runs in the page on published YoreNet pages, local files,
 and internet pages. YoreNet Wren scripts run on the publisher. Form controls
 follow your theme and accent.
 

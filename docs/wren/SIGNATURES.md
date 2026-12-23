@@ -1770,22 +1770,23 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
 - `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
-- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
+- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for a browser engine. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no program (see `empty`).
 - `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
-- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
-- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
-- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (Gecko).
+- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (a browser engine).
+- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (a browser engine).
+- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (a browser engine).
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
 - `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running. Today's engines each run in a worker of their own, so none reports it.
-- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
-- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
-- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
-- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (Gecko).
+- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (a browser engine).
+- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (a browser engine).
+- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `onPageClose(_)` → `gui/engines.EngineSurface.onPageClose` — `onPageClose(fn as Fn(EngineSurfacePageCloseEvent))`. The page closed itself, as a sign-in window does when it is done (a browser engine).
+- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (a browser engine).
 
 ## TerminalSurface (class is Widget, import "gui/engines")
 
@@ -1904,9 +1905,9 @@ A key pressed or released in a terminal.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
 
-Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
+Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`), something else, shown as it is (`other`: about:, blob:), or a place the engine cannot name yet (`unknown`).
 
-- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http" or "unknown".
+- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http", "other" or "unknown".
 - `url` — `url as String`. The address as the desktop writes it.
 - `hostname` — `hostname as String or Null`. A YoreNet site's name.
 - `path` — `path as String or Null`. The path within the site, or the desktop file's path.
@@ -1923,22 +1924,29 @@ What a EngineSurface's Status event carries.
 
 What a EngineSurface's Title event carries.
 
-- `title` — `title as String`. The page's title changed (Gecko).
+- `title` — `title as String`. The page's title changed (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceNewWindowEvent (value, import "gui/engines")
 
 What a EngineSurface's NewWindow event carries.
 
-- `url` — `url as String`. The page asked for a new window with this address (Gecko).
+- `url` — `url as String`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `opened` — `opened as Num or Null`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfacePageCloseEvent (value, import "gui/engines")
+
+What a EngineSurface's PageClose event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceConsoleEvent (value, import "gui/engines")
 
 What a EngineSurface's Console event carries.
 
-- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (Gecko).
-- `text` — `text as String`. Page console messages and engine diagnostics (Gecko).
+- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (a browser engine).
+- `text` — `text as String`. Page console messages and engine diagnostics (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalSurfaceDataEvent (value, import "gui/engines")

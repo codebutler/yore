@@ -26,7 +26,7 @@ import { APPS, openApp } from "../sdk/system/apps.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, openWebUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
@@ -200,14 +200,16 @@ async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. A web address, or a registered scheme (e.g. buzz:xyz) → the openUrl of
-  //    the app that claims it.
+  // 1. A web address opens as the page it is.
+  if (/^https?:\/\//i.test(value)) return openWebUrl(value);
+
+  // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
   const parsed = parseSchemeUrl(value);
-  if (/^https?:\/\//i.test(value) || (parsed && hasScheme(parsed.scheme))) {
+  if (parsed && hasScheme(parsed.scheme)) {
     return dispatchUrl(value);
   }
 
-  // 2. VFS path.
+  // 3. VFS path.
   if (value.startsWith("/")) {
     let entry;
     try {
@@ -220,7 +222,7 @@ async function dispatch(raw: string) {
     return true;
   }
 
-  // 3. App id or label, exact case-insensitive match.
+  // 4. App id or label, exact case-insensitive match.
   const needle = value.toLowerCase();
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
@@ -230,8 +232,8 @@ async function dispatch(raw: string) {
     }
   }
 
-  // 4. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  return dispatchUrl("https://" + value);
+  // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
+  return openWebUrl("https://" + value);
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use

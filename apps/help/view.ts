@@ -61,7 +61,7 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { openWebUrl } from "../../sdk/system/urls.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
@@ -244,7 +244,7 @@ function helpView(
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
-      ownNavigation(() => dispatchUrl(href));
+      ownNavigation(() => openWebUrl(href));
     }
   });
   const articlePane = new Box()

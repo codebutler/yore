@@ -307,6 +307,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setUrlsWorkerTransport({
       dispatchUrl: (raw) => call<boolean>("urls", "dispatchUrl", [raw]),
+      openWebUrl: (raw) => call<boolean>("urls", "openWebUrl", [raw]),
     }),
   );
   cleanups.push(

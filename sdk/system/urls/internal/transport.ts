@@ -1,9 +1,10 @@
 // Optional worker-side transport for sdk/system/urls.ts (#2703).
-// Routes `dispatchUrl` through main's app registry so worker apps can open
+// Routes `dispatchUrl` and `openWebUrl` through main's app registry so worker apps can open
 // scheme URLs without directly calling `loadAppModule` on another app.
 
 export interface UrlsWorkerTransport {
   dispatchUrl(raw: string): Promise<boolean>;
+  openWebUrl(raw: string): Promise<boolean>;
 }
 
 let transport: UrlsWorkerTransport | null = null;

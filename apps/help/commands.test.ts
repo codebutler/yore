@@ -204,7 +204,8 @@ test("article links retain native work when the browser closes Help during the c
   });
   const calls: string[] = [];
   const release = setUrlsWorkerTransport({
-    dispatchUrl(url) {
+    dispatchUrl: () => Promise.reject(new Error("a web link is not routed inside")),
+    openWebUrl(url) {
       calls.push(url);
       view.dispose();
       win.dispose();

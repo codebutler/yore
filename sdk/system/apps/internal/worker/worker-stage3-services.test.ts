@@ -911,12 +911,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     await until(() => deviceJoins.length === 1 && textOf(win).includes("Studio Notes"));
     expect(deviceJoins[0]).toEqual({ deviceId: "dev-studio", roomId: "room-studio-notes" });
 
-    // openUrl accepts a plain string across the worker RPC boundary and joins via sync.joinShare.
-    await app.openUrl?.("sync:join?s=abc&k=xyz");
-    await until(
-      () => joinedLinks.includes("sync:join?s=abc&k=xyz") && textOf(win).includes("Joined Share"),
-    );
-    expect(joinedLinks).toEqual(["sync:join?s=abc&k=xyz"]);
+    // openUrl accepts a plain string across the worker RPC boundary, asks, and joins via
+    // sync.joinShare.
+    const invite = `sync:join?s=abc&k=${"ab".repeat(32)}`;
+    await app.openUrl?.(invite);
+    await until(() => joinedLinks.includes(invite) && textOf(win).includes("Joined Share"));
+    expect(joinedLinks).toEqual([invite]);
   } finally {
     await handle.terminate();
     releaseDesktopServices();

@@ -120,6 +120,27 @@ export async function dispatchUrl(raw: string) {
   if (unwrapped) raw = unwrapped; // accept the web-link form too
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
+  return route(raw, parsed);
+}
+
+/**
+ * Opens a web address in the program that opens web pages: for one that came
+ * from outside (a post, a guest's output). It never reaches an app's own
+ * scheme: an address of another scheme is refused, and the web form of an
+ * internal URL (`#link=`) opens as the page it is.
+ */
+export async function openWebUrl(raw: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openWebUrl(raw);
+  const parsed = parseSchemeUrl(raw);
+  if (parsed?.scheme !== "http" && parsed?.scheme !== "https") return false;
+  return route(raw, parsed);
+}
+
+type ParsedUrl = NonNullable<ReturnType<typeof parseSchemeUrl>>;
+
+/** Hands `raw` to the app that claims its scheme. */
+async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
     // Screen modal: a yore: URL can be dispatched from anywhere (a link, a

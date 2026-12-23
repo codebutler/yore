@@ -9,7 +9,8 @@ import {
   alertDialog,
   confirmDialog,
 } from "../../system/dialog.ts";
-import { list, stat } from "../../system/files.ts";
+import { appDataFolder, list, stat } from "../../system/files.ts";
+import { holdsProgramData } from "../../system/sharing/internal/reserved.ts";
 import { openReadSource } from "../../system/files/internal/open-read-source.ts";
 import { Color } from "../../std/color.ts";
 import { resolveColorHex, type Window } from "../../gui/toolkit.ts";
@@ -70,6 +71,8 @@ export async function handlePicker(
         signal,
       });
       if (!path || isAborted()) return null;
+      if (holdsProgramData(path, { appDataFolder }))
+        throw new Error(`${path} holds every program's data and can't be uploaded.`);
       const entry = await stat(path);
       if (!entry || entry.type !== "folder" || !entry.name)
         throw new Error("The selected folder is unavailable.");

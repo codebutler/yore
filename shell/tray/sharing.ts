@@ -69,7 +69,8 @@ function short(key: string): string {
 
 // Names are chosen by the peer, so one can pose as someone else: strip
 // control and format characters (bidirectional overrides, zero-widths), and always pair the name
-// with the identifier it cannot choose (its verified key, or the address).
+// with the identifier it cannot choose (its verified key, or the address). A peer
+// without a verified key is said to be that: its peer id is its own choice too.
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 function who(name: string, id: string): string {
@@ -77,8 +78,9 @@ function who(name: string, id: string): string {
   return clean ? `${clean} (${short(id)})` : short(id);
 }
 
-function neighbor(client: RecentClient): string {
-  return who(client.name, client.key || client.peer);
+export function neighbor(client: RecentClient): string {
+  if (client.key) return who(client.name, client.key);
+  return who("Unverified", client.peer.replace(UNSAFE, ""));
 }
 
 function openSettings(tab: string): void {

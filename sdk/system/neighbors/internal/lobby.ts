@@ -130,9 +130,10 @@ export function getUnproven(): UnprovenEntry[] {
   return [...out.values()];
 }
 
-/** Who `peerId` is on this lobby's connection. A page has the same peer id in
- *  every room, so another room may ask for a name to show; what it lets a peer
- *  do needs a proof on its own connection. */
+/** Who `peerId` is on this lobby's connection. Another room has connections of
+ *  its own, where somebody else may have the peer id: it takes the name from
+ *  here only when the peer has announced the very key there, and gives a right
+ *  only for a proof on its own connection. */
 export function findByPeerId(peerId: string): RosterEntry | null {
   const rec = heard.get(peerId);
   return rec && proof?.keyOf(peerId) === rec.pubkey ? rec : null;

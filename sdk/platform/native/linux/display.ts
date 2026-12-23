@@ -13,6 +13,7 @@ const symbols = {
   ys_display_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
   ys_display_pointer: { args: [], returns: "i32" },
+  ys_display_hears: { args: [], returns: "i32" },
   ys_display_confine: { args: ["f64", "f64", "f64", "f64"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
@@ -24,6 +25,7 @@ interface Calls {
   ys_display_configure(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
   ys_display_pointer(): number;
+  ys_display_hears(): number;
   ys_display_confine(x: number, y: number, width: number, height: number): number;
   ys_error(): unknown;
 }
@@ -80,6 +82,9 @@ export interface LinuxDisplay {
   /** Shows the pointer where it is now, on screens that have no plane for it:
    *  it is part of their picture there. A frame that is presented has it. */
   showPointer(): void;
+  /** Whether the keyboards and pointers are heard: false when they could not be
+   *  opened again after another session had them, which this tries once more. */
+  hears(): boolean;
   /** Keeps the pointer in a part of the desktop; null: it goes anywhere. */
   confinePointer(
     area: {
@@ -123,6 +128,7 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     showPointer() {
       checked(calls.ys_display_pointer());
     },
+    hears: () => checked(calls.ys_display_hears()) === 1,
     confinePointer(area) {
       checked(
         calls.ys_display_confine(

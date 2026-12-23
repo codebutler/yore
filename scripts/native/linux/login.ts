@@ -4,8 +4,8 @@
 // files of anybody's.
 //
 // It must never keep anybody out. What it does that cannot be seen to work is
-// told by files the script reads: `beat` from the first picture that was
-// shown, `started` once greetd has a session. A key that no view hears
+// told by files the script reads: `beat` for as long as pictures are shown and
+// keys can be heard, `started` once greetd has a session. A key that no view hears
 // (Ctrl+Alt+Backspace) leaves for the login in text.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +19,7 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
@@ -44,6 +45,7 @@ import type { PackagedAppPlatform } from "../../../shell/platforms/macos-app/run
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { createNativeStorage } from "../storage.ts";
 import { LOGIN_STATUS } from "./ending.ts";
+import { isLoginWell } from "./login-health.ts";
 
 export interface LinuxLoginOptions {
   readonly platform: PackagedAppPlatform;
@@ -51,6 +53,8 @@ export interface LinuxLoginOptions {
   /** The script's folder. */
   readonly run: string;
   readonly size: { readonly width: number; readonly height: number };
+  /** Null in a window of another session. */
+  readonly display: LinuxDisplay | null;
 }
 
 const BEAT_MS = 2000;
@@ -230,15 +234,13 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
               if (surface.peer.poll().presentedFrame > 0 || !surface.isLit()) break;
             }
             if (ended.signal.aborted) return;
-            let beats = 0;
-            const beat = () => {
-              writeFileSync(join(run, "beat"), String(++beats));
-            };
-            beat();
-            const beating = setInterval(beat, BEAT_MS);
-            stops.push(() => {
-              clearInterval(beating);
-            });
+            for (let beats = 1; !ended.signal.aborted; ) {
+              if (await isLoginWell(surface, options.display))
+                writeFileSync(join(run, "beat"), String(beats++));
+              await new Promise((resolve) => {
+                setTimeout(resolve, BEAT_MS).unref();
+              });
+            }
           },
           pump() {},
           take({ values }) {

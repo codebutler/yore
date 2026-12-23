@@ -116,6 +116,8 @@ struct State {
     context: *mut c_void,
     /// The seat is this session's.
     active: bool,
+    /// Its devices could not be opened again when it came back.
+    deaf: bool,
     /// The screens are off to save power.
     asleep: bool,
     geometry: Geometry,
@@ -226,6 +228,7 @@ impl Display {
 
         let mut state = State {
             active: session.is_active(),
+            deaf: false,
             session,
             devices,
             gpu: Gpu {
@@ -337,10 +340,8 @@ impl State {
         if let Err(error) = self.gpu.drm.activate(false) {
             eprintln!("[display] {error}");
         }
-        if self.devices.resume().is_err() {
-            eprintln!("[display] the seat's devices could not be opened again");
-        }
         self.active = true;
+        self.listen();
         self.asleep = false;
         for screen in &mut self.gpu.screens {
             screen.reset();
@@ -349,6 +350,15 @@ impl State {
         self.scan(true);
         self.revision += 1;
         self.events.push(event(11.0));
+    }
+
+    /// Opens the seat's devices again.
+    fn listen(&mut self) {
+        let deaf = self.devices.resume().is_err();
+        if deaf && !self.deaf {
+            eprintln!("[display] the seat's devices could not be opened again");
+        }
+        self.deaf = deaf;
     }
 
     /// The kernel says that something about the screens changed: which are
@@ -979,6 +989,21 @@ pub extern "C" fn ys_display_pointer() -> c_int {
     main_boundary(-1, || {
         required(|display| display.state.show_pointer())?;
         Ok(1)
+    })
+}
+
+/// Whether the seat's devices are heard: 0 when they could not be opened again
+/// after another session had them, which this tries once more.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_hears() -> c_int {
+    main_boundary(-1, || {
+        required(|display| {
+            let state = &mut display.state;
+            if state.active && state.deaf {
+                state.listen();
+            }
+            Ok(c_int::from(!(state.active && state.deaf)))
+        })
     })
 }
 

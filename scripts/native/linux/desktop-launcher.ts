@@ -58,7 +58,8 @@ export async function runLinuxDesktopProcess() {
       const folders = xdgFolders(process.env, homedir());
       const size = windowSize(args);
       if (login !== null) {
-        status = LOGIN_STATUS[await runLinuxLogin({ platform, folders, run: login, size })];
+        status =
+          LOGIN_STATUS[await runLinuxLogin({ platform, folders, run: login, size, display })];
         return;
       }
       const ended: DesktopEnd = await runLinuxDesktop({

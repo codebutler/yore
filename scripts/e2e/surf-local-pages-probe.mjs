@@ -497,16 +497,31 @@ try {
       `import('/sdk/system/files.ts').then((f) => f.write(${JSON.stringify(`${site}/elsewhere.md`)}, { type: 'webpage', name: 'elsewhere.md', body: ${JSON.stringify(body)} })).then(() => true)`,
     );
     await show();
+    // How the question's button starts, and how long until it can be pressed.
+    evaluate(`(() => {
+      globalThis.agreeing = null;
+      const all = (root) => [...root.querySelectorAll("*")].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+      let first = null;
+      const look = setInterval(() => {
+        const button = all(document).find((e) => e.localName === "button" && e.textContent === "Send");
+        if (!button) return;
+        first ??= { at: performance.now(), greyed: button.disabled };
+        if (button.disabled) return;
+        clearInterval(look);
+        globalThis.agreeing = { greyed: first.greyed, ms: Math.round(performance.now() - first.at) };
+      }, 25);
+      return true;
+    })()`);
     press("#send");
-    const asked = await question("wants to send a form to your own site");
+    await question("wants to send a form to your own site");
     command(["screenshot", join(out, "question-form.png")]);
+    const waited = z
+      .object({ greyed: z.boolean(), ms: z.number() })
+      .parse(await until("the button that agrees", () => evaluate("globalThis.agreeing")));
     check(
       "the button that agrees waits until the question could be read",
-      /button "Send" \[[^\]]*disabled/.test(asked) &&
-        !/button "Cancel" \[[^\]]*disabled/.test(asked),
-    );
-    await until("the button that agrees", () =>
-      /button "Send" \[(?![^\]]*disabled)/.test(snapshot()),
+      waited.greyed && waited.ms > 900,
+      waited,
     );
     command(["screenshot", join(out, "question-form-ready.png")]);
     answer("Send");

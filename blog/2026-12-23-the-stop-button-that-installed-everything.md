@@ -8,7 +8,7 @@ summary: >
   Software Update for Yore on Arch Linux: a window over pacman, a small service
   that runs as root, and a signed package repository. The window was the easy
   part. What took the time was Stop, who may answer, a desktop that does not
-  start, and where the signing key may live.
+  start, and where a package is built and signed.
 ---
 
 The Software Update window has a Stop button. Press it while pacman downloads, and the
@@ -85,8 +85,9 @@ of the database it was given with the one that was served. It was also beside th
 All our runners share one Docker daemon, and pull requests run on them. A job that holds a
 key next to a daemon that anybody's code can talk to does not hold it alone.
 
-So the workflow has no secret now. It builds, and leaves the packages with a list of their
-checksums. Signing is one command on the computer of whoever has the key:
+So the job became a command on the computer of whoever has the key. The workflow still
+built the packages, without any secret, and the command fetched them, looked at them and
+signed:
 
 ```
 Release 2, for https://yore.computer/packages/arch/aarch64
@@ -99,35 +100,33 @@ Every computer that has the repository will install this, as root.
 To sign and publish it, type its number (2):
 ```
 
-Most of the careful script went away with the jobs. It had to check a database that
-somebody else had made. The signer makes its own, from packages it has looked at itself
-and the last release it signed. For the packages of the trial the entries came out as
-Arch's own `repo-add` writes them, byte for byte.
+## Checking what we did not trust
 
-Looking at a package was the next thing to get wrong. The first signer had a small tar
-reader of its own, 150 lines, well tested. The review asked one question: what if it reads
-another package than pacman does? Tar is old and has many ways to say a thing twice, and
-whoever can find one difference shows us one file and gives root another. No amount of
-tests answers that. So the reader is gone, and `bsdtar` reads the packages: it is part of
-macOS, and it is the library that pacman uses.
+That left the packages themselves. They came from the shared runner, so the command had to
+look at them well before it signed. It had a small tar reader of its own, 150 lines, well
+tested. The review asked one question: what if it reads another package than pacman does?
+Tar is old and has many ways to say a thing twice, and whoever can find one difference
+shows us one file and gives root another.
 
-One line then replaced a page of rules about odd headers, sizes and trailing data. `bsdtar`
-also *wrote* these packages, for makepkg. Have it read one and write it again:
+So the reader went, and `bsdtar` read the packages, which is part of macOS and the same
+library that pacman uses. That was better, and the list of checks grew all the same: a name
+that is there twice, a path that is read as a pattern, a `grep` that fails and so finds
+nothing, a hook that is a link. Each was easy to close. None of them said when we would be
+done. And had we closed them all, the programs inside would still have been whatever the
+runner had put there.
 
-```
-bsdtar -cf - @package.tar | cmp - package.tar
-```
+The way out was to take away the reason for the checks. The computer that signs builds the
+packages now: a fresh checkout of a commit on `main`, in containers of its own, with
+nothing left from another build. That should take about two hours. Most of the inspecting
+code is gone, and the workflow with it. pacman's own `repo-add` writes the database, in a
+container with no network, and GnuPG runs outside of it.
 
-If a single byte differs, something is in there that makepkg did not put there, and the
-package is refused. An archive from a build comes out the same on a Mac, long names, links
-and all.
-
-One check is new. A signature says who signed something, not when. Whoever gets into the
-bucket could put last month's database back, correctly signed, and the next release would
-be built on it. So each database carries a number that counts up, in a comment that
-pacman passes over (the place where `git archive` puts a commit), and the signer remembers
-the last one it published. Anything else is refused until it is told in so many words that
-this is right.
+One check stays, for what we fetch and did not just build: the database that is served. A
+signature says who signed something, not when. Whoever gets into the bucket could put last
+month's database back, correctly signed, and the next release would be built on it.
+So each database carries a number that counts up, in the comment field of the gzip file,
+which pacman passes over, and the signer remembers the last one it published. Anything else
+is refused until it is told in so many words that this is right.
 
 The computers themselves do not check that number. pacman has no notion of it, and an old
 database that is signed is still a good one to them.
@@ -138,10 +137,9 @@ database that is signed is still a good one to them.
   container may be the line that makes the test worthless.
 - **Think of the version that is already out there.** What an old script does with a new
   one's state cannot be fixed later. State both of them read already is the safe signal.
-- **Do not read a format your way when somebody else reads it for real.** The check has
-  to see what the victim will see.
-- **Move the trust before you check harder.** Three jobs that check each other were more
-  code, and less safe, than one that is somewhere else.
+- **When the checks keep growing, look at what they are for.** Three jobs that check each
+  other, and then a page of rules about archives, were more code and less safe than building
+  the thing where it is signed.
 - **Revoke a key for real.** We gave a throw-away key to a pretend thief, revoked it,
   and watched pacman refuse what he signed. We also saw that a computer which missed the
   update in between stops taking updates altogether. The taskbar says so now, instead of

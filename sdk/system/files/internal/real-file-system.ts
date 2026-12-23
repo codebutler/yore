@@ -49,6 +49,7 @@ import {
   type RealFileRecord,
   type RealFileRecords,
 } from "./real-file-records.ts";
+import { checkByteCount, SHORTFALL_UNCHECKED, storageShortfall } from "./storage-shortfall.ts";
 
 export interface RealFileSystemOptions {
   readonly ops: RealFileOperations;
@@ -256,6 +257,9 @@ async function recordBytes(record: object, path: string): Promise<Uint8Array> {
 /** The largest file a stat hands back with its `body` text: a stat is asked
  *  of many a file whose content nobody wants. */
 const STAT_BODY_MAX = 4 * 1024 * 1024;
+/** From this size on a file is read as its bytes are asked for, where the
+ *  host can (`openBlob`), and not into memory: a disc, a machine's disk. */
+const LARGE_FILE = 64 * 1024 * 1024;
 /** The same of a read, which asks for the content: a deck or a page with its
  *  pictures inside is many megabytes, and must open again. */
 const READ_BODY_MAX = 256 * 1024 * 1024;
@@ -1240,8 +1244,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function readBlob(path: string): Promise<Blob> {
     path = normalize(path);
+    const type = mimeForName(basename(path));
+    if (ops.openBlob && ((await ops.stat(path))?.size ?? 0) >= LARGE_FILE)
+      return ops.openBlob(path, type);
     const bytes = await ops.read(path);
-    return new Blob([bytes.slice()], { type: mimeForName(basename(path)) });
+    return new Blob([bytes.slice()], { type });
   }
 
   /** The file to be read a part at a time: a type is told from its first
@@ -1497,8 +1504,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         guard();
         if (length < 0 || length > size) throw new RangeError("truncate size out of range");
         await inOrder(order, [path], async () => {
-          const bytes = await ops.read(path);
-          await writeBytes(path, bytes.slice(0, length));
+          if (ops.truncate) {
+            await ops.truncate(path, length);
+            await changed();
+          } else await writeBytes(path, (await ops.read(path)).slice(0, length));
           size = length;
         });
       },
@@ -1837,16 +1846,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     write: (path: string, record: WriteRecord) =>
       inOrder(order, [normalize(path)], () => write(path, record)),
     openWrite,
-    storageQuotaShortfall: (bytesNeeded: number) => {
-      if (!Number.isSafeInteger(bytesNeeded) || bytesNeeded < 0)
-        return Promise.reject(
-          new TypeError("Storage capacity check needs a nonnegative byte count"),
-        );
-      return Promise.resolve(
-        bytesNeeded === 0
-          ? null
-          : "Storage capacity is unknown on this host. The download cannot start safely.",
-      );
+    // What programs download is in their data folders.
+    async storageQuotaShortfall(bytesNeeded: number) {
+      checkByteCount(bytesNeeded);
+      if (bytesNeeded === 0) return null;
+      try {
+        return storageShortfall(bytesNeeded, await ops.freeBytes?.(appDataRoot), "disk space");
+      } catch (error) {
+        console.error("[files] the free space could not be read:", error);
+        return SHORTFALL_UNCHECKED;
+      }
     },
     mkdir: (path: string, opts?: MkdirOptions) =>
       inOrder(order, [normalize(path)], () => mkdir(path, opts)),

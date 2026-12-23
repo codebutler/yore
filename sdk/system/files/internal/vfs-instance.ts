@@ -88,6 +88,7 @@ type Xattrs = Record<string, unknown>;
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
 import type { BackendFs } from "./mount-table.ts";
+import { checkByteCount, SHORTFALL_UNCHECKED, storageShortfall } from "./storage-shortfall.ts";
 
 export type VfsMount = {
   path: string;
@@ -693,13 +694,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // Keep this much headroom under the host's available capacity. IDB and
   // SQLite carry overhead, and filling a volume would break other apps.
-  const QUOTA_HEADROOM = 256 * 1024 * 1024;
 
   /** Quota guard for large downloads. Unknown capacity is an explicit refusal:
    * a multi-GB write must not treat a failed estimate as proof it will fit. */
   async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
-    if (!Number.isSafeInteger(bytesNeeded) || bytesNeeded < 0)
-      throw new TypeError("Storage capacity check needs a nonnegative byte count");
+    checkByteCount(bytesNeeded);
     if (bytesNeeded === 0) return null;
     if (!options.storageEstimate)
       return "Storage capacity is unknown on this host. The download cannot start safely.";
@@ -707,21 +706,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const est = await options.storageEstimate();
       if (!est)
         return "Storage capacity is unavailable on this host. The download cannot start safely.";
-      const rawAvailable =
+      return storageShortfall(
+        bytesNeeded,
         est.available ??
-        (est.quota !== undefined && est.usage !== undefined ? est.quota - est.usage : NaN);
-      if (!Number.isFinite(rawAvailable) || rawAvailable < 0)
-        return "Storage capacity is unknown on this host. The download cannot start safely.";
-      const available = Math.max(0, rawAvailable - QUOTA_HEADROOM);
-      if (bytesNeeded <= available) return null;
-      const gb = (n: number) => (n / (1024 * 1024 * 1024)).toFixed(1);
-      return (
-        `Not enough ${est.kind === "disk" ? "disk space" : "browser storage"}: ` +
-        `need ${gb(bytesNeeded)} GB but only ${gb(available)} GB is available. ` +
-        "Free up space and try again."
+          (est.quota !== undefined && est.usage !== undefined ? est.quota - est.usage : undefined),
+        est.kind === "disk" ? "disk space" : "browser storage",
       );
     } catch {
-      return "The storage capacity check failed. The download cannot start safely; try again.";
+      return SHORTFALL_UNCHECKED;
     }
   }
 

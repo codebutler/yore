@@ -218,7 +218,7 @@ export const qemuBackend: Backend = {
     // The derived x86 profiles' lazy (part-streamed) boot medium — the
     // manager pre-downloads it into the machines image store (#605); boot()
     // below hands the stored Blob to the worker, which serves guest disk
-    // reads via FileReaderSync instead of the sync network-fetch bridge.
+    // reads from it synchronously instead of the sync network-fetch bridge.
     const m = (profile.config as unknown as QemuConfig).media;
     if (!m?.lazy || !m.url || !m.size || !m.chunkSize) return [];
     // Display name = the guest's name, not the URL basename: the copy.sh part
@@ -644,7 +644,7 @@ export const qemuBackend: Backend = {
       // Downloaded-image swap (#605): a lazy medium already in the machines
       // image store rides into the worker as a Blob (structured clone is a
       // reference to the disk-backed bytes, not a copy); the worker then serves
-      // guest disk reads synchronously via FileReaderSync — no network, no
+      // guest disk reads from it synchronously — no network, no
       // Atomics fetch bridge in the hot path. Not installed → the url streams
       // part-by-part exactly as before.
       let media = config.media ?? null;

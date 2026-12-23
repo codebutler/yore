@@ -2117,3 +2117,48 @@ test("deleting or copying a folder never goes through the links in it", async ()
   expect(await fs.pathFor(id)).toBe(join(docs, "keep.txt"));
   expect(await readdir(docs)).toEqual(["keep.txt"]);
 });
+
+test("a large file is opened as a Blob where the host can, a small one is read", async () => {
+  const opened: string[] = [];
+  const base = testOps(root, root);
+  const ops: RealFileOperations = {
+    ...base,
+    async stat(path) {
+      const info = await base.stat(path);
+      return info && path.endsWith("large.iso") ? { ...info, size: 64 * 1024 * 1024 } : info;
+    },
+    openBlob(path, type) {
+      opened.push(path);
+      return Promise.resolve(new Blob(["opened"], { type }));
+    },
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: join(root, "support") });
+  writeFileSync(join(root, "small.iso"), "read");
+  writeFileSync(join(root, "large.iso"), "read");
+  expect(await (await files.readBlob(join(root, "small.iso"))).text()).toBe("read");
+  expect(await (await files.readBlob(join(root, "large.iso"))).text()).toBe("opened");
+  expect(opened).toEqual([join(root, "large.iso")]);
+});
+
+test("a download is refused only when it does not fit, or nobody can say", async () => {
+  const space = (freeBytes?: () => Promise<number>) => {
+    const ops = testOps(root, root);
+    Reflect.deleteProperty(ops, "freeBytes");
+    return createRealFileSystem({
+      ops: freeBytes ? { ...ops, freeBytes } : ops,
+      appDataRoot: join(root, "support"),
+    });
+  };
+  const GB = 1024 ** 3;
+  const free = space(() => Promise.resolve(2 * GB));
+  expect(await free.storageQuotaShortfall(GB)).toBe(null);
+  expect(await free.storageQuotaShortfall(2 * GB)).toContain(
+    "need 2.0 GB but only 1.8 GB is available",
+  );
+  expect(await space().storageQuotaShortfall(0)).toBe(null);
+  expect(await space().storageQuotaShortfall(1)).toContain("unknown on this host");
+  const failing = space(() => Promise.reject(new Error("gone")));
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  expect(await failing.storageQuotaShortfall(1)).toContain("check failed");
+  logged.mockRestore();
+});

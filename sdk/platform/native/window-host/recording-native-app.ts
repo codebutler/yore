@@ -223,6 +223,10 @@ export class FakeOsWindow {
         };
       },
       capture: () => {},
+      relativeMouse: (on) => {
+        this.alive();
+        this.ops.push(`relative ${String(on)}`);
+      },
       textInput: (rect, active = rect !== null) => {
         this.textInputActive = active;
         this.textInputRect = rect ? { ...rect } : null;

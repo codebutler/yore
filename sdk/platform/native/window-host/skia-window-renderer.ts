@@ -18,6 +18,7 @@ import { FULL_DAMAGE, isEmpty, type OutputDamage } from "../../renderer/output-d
 import { outputDamageDisabled } from "../../renderer/output-damage-debug.ts";
 import { nativePhase, noteNativePump } from "./frame-profile.ts";
 import { dispatchNativeInput } from "../native-input-dispatch.ts";
+import { createNativePointerLock, type NativePointerLock } from "../pointer-lock.ts";
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
@@ -44,6 +45,8 @@ import type { PaintState, PrintOptions } from "../../renderer/types.ts";
 import type { ShadowState } from "../../renderer/paint-contract.ts";
 import type { FloatingArea, UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
+
+const SDL_SCANCODE_ESCAPE = 41;
 
 /** Where a window's frame is on the desktop: the place of its OS window. */
 export interface NativeWindowPlacement {
@@ -285,6 +288,10 @@ interface WindowView {
   readonly frameId: WidgetId;
   readonly os: NativeSkiaWindow;
   readonly placement: NativeWindowPlacement;
+  /** The mouse held in place in it. */
+  readonly pointerLock: NativePointerLock;
+  /** Where the pointer was last, in it. */
+  pointerAt: { readonly x: number; readonly y: number };
   readonly target: SkiaTarget;
   readonly layoutEnvironment: {
     metrics: ReturnType<typeof metrics>;
@@ -637,8 +644,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     },
     os: NativeSkiaWindow,
     layoutEnvironment: WindowView["layoutEnvironment"],
+    pointerLockHost?: NativePointerLock,
   ): SkiaTarget {
     return {
+      ...(pointerLockHost ? { pointerLockHost } : {}),
       assets: options.assets,
       workerSurfaces: options.workerSurfaces,
       editingHost: {
@@ -700,11 +709,19 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       if (!view) throw new Error("Window view is not ready");
       return view;
     };
+    const pointerLock = createNativePointerLock({
+      relativeMouse: (on) => {
+        os.relativeMouse(on);
+      },
+      position: () => current().pointerAt,
+    });
     const created: WindowView = {
       win,
       frameId,
       os,
       placement,
+      pointerLock,
+      pointerAt: { x: 0, y: 0 },
       target: makeTarget(
         {
           frame: () => current().frame,
@@ -720,6 +737,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         },
         os,
         layoutEnvironment,
+        pointerLock,
       ),
       layoutEnvironment,
       status,
@@ -789,6 +807,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     view.frame.shown = null;
     const failures: unknown[] = [];
     for (const release of [
+      () => {
+        view.pointerLock.release();
+      },
       () => {
         view.accessibility.dispose();
       },
@@ -1125,8 +1146,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       view.accessibility.event(kind, v[1] ?? 0, v[2] ?? 0);
       return;
     }
-    // The keyboard left the window: a drag from Finder over it ended.
-    if (kind === 10) view.drop.cancel();
+    // The keyboard left the window: a drag from Finder over it ended, and
+    // the mouse is the desktop's again.
+    if (kind === 10) {
+      view.drop.cancel();
+      view.pointerLock.release();
+    }
+    // Escape gives a held mouse back, as in a browser, and is nobody's key.
+    if (kind === 6 && v[7] === SDL_SCANCODE_ESCAPE && view.pointerLock.release()) return;
     dispatch(view, event, view.os);
   }
 
@@ -1174,10 +1201,21 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         }
       }
     }
+    const { held } = view.pointerLock;
+    if (kind === 2 || kind === 3 || kind === 4 || kind === 5) {
+      if (held) {
+        // The records' own place runs on with the mouse.
+        const values = Float64Array.from(event.values);
+        values[2] = held.x;
+        values[3] = held.y;
+        event = { ...event, values };
+      } else view.pointerAt = { x: event.values[2] ?? 0, y: event.values[3] ?? 0 };
+    }
     dispatchNativeInput(
       renderer,
       options.keyboard,
       {
+        relative: held !== null,
         root: tree,
         trees: () => inputTreesOf(view),
         hit: (each, x, y) => renderer.pointerHit(each, x, y),

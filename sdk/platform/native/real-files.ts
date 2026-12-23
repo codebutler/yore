@@ -1,7 +1,7 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { closeSync, fstatSync, openSync, watch as watchPath } from "node:fs";
+import { closeSync, fstatSync, openAsBlob, openSync, watch as watchPath } from "node:fs";
 import {
   access,
   appendFile,
@@ -16,7 +16,9 @@ import {
   rm,
   rmdir,
   stat,
+  statfs,
   symlink,
+  truncate,
   unlink,
   writeFile,
   constants,
@@ -155,6 +157,36 @@ export interface BunRealFileOptions {
   readonly inodePathNeedsHold?: boolean;
 }
 
+/** `openBlob` on Linux, where `/proc/self/fd` leads to an open descriptor's
+ *  own file, whatever has its name since. The descriptors stay open: a Blob
+ *  does not say when it is done with (a worker may have it too), so each file
+ *  is held, once, for as long as the program runs. */
+function blobOpener(openHold: (path: string) => Promise<HeldDescriptor | null>) {
+  const open = new Map<string, HeldDescriptor>();
+  return async (path: string, type: string): Promise<Blob> => {
+    const file = await openHold(path);
+    if (!file) throw new YoreError(`${path} is not a file that can be read`, "ENOTSUP");
+    const info = fstatSync(file.fd);
+    const key = `${String(info.dev)}:${String(info.ino)}`;
+    const held = open.get(key);
+    if (held) file.close();
+    else open.set(key, file);
+    // As long as it is now: one that grows is another Blob.
+    const blob = await openAsBlob(`/proc/self/fd/${String((held ?? file).fd)}`);
+    return blob.slice(0, info.size, type);
+  };
+}
+
+/** The bytes a volume still has for this user, from its `statfs`. */
+export function availableDiskBytes(stats: {
+  readonly bavail: bigint;
+  readonly bsize: bigint;
+}): number {
+  const bytes = stats.bavail * stats.bsize;
+  if (bytes < 0n) throw new Error("Invalid filesystem capacity");
+  return Number(bytes > BigInt(Number.MAX_SAFE_INTEGER) ? BigInt(Number.MAX_SAFE_INTEGER) : bytes);
+}
+
 /** Refuses what has no contents to read to the end: a device, a pipe or a
  *  socket, where a read has no end (`/dev/zero`) or waits for ever. */
 async function requireContents(path: string): Promise<void> {
@@ -242,6 +274,18 @@ export function bunRealFileOperations(
         await file.close();
       }
     },
+    truncate: (path, length) => truncate(path, length),
+    async freeBytes(path) {
+      for (let at = path; ; at = dirname(at)) {
+        try {
+          return availableDiskBytes(await statfs(at, { bigint: true }));
+        } catch (error) {
+          // A folder to be made is on the volume of the one it is made in.
+          if (code(error) !== "ENOENT" || dirname(at) === at) throw error;
+        }
+      }
+    },
+    ...(process.platform === "linux" ? { openBlob: blobOpener(openHold) } : {}),
     async realPath(path) {
       try {
         return await realpath(path);

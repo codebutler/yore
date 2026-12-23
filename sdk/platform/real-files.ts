@@ -90,6 +90,13 @@ export interface RealFileOperations {
   read(path: string): Promise<Uint8Array>;
   /** Up to `count` of its bytes from `at`; fewer at its end. */
   readRange?(path: string, at: number, count: number): Promise<Uint8Array>;
+  /** The file at `path` as a Blob that reads its bytes when they are asked
+   *  for, and still can when another file has taken its name: a large file
+   *  need not be in memory to be read here and there. */
+  openBlob?(path: string, type: string): Promise<Blob>;
+  /** The bytes this user may still write on the volume `path` is on, or will
+   *  be on. */
+  freeBytes?(path: string): Promise<number>;
   /** Where `path` leads with every symbolic link followed, or null when it
    *  has no item. A link that leads nowhere rejects with `ENOENT`. */
   realPath?(path: string): Promise<string | null>;
@@ -103,6 +110,8 @@ export interface RealFileOperations {
   write(path: string, bytes: Uint8Array): Promise<void>;
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;
+  /** Cuts the file to its first `length` bytes, in place. */
+  truncate?(path: string, length: number): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a

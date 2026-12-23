@@ -32,6 +32,7 @@ import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   Box,
   Button,
+  Canvas,
   Input,
   Menu,
   Overlay,
@@ -1659,6 +1660,75 @@ test("a dialog the host makes the key window takes typed text", async () => {
     s.native.push(osPrompt, 7, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
     for (let i = 0; i < 6; i++) await s.settle(100);
     expect(await answer).toBe("Ada");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a canvas holds the mouse in place and reads its travel, until the window or the user lets it go", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Guest", 100, 100, { width: 400, height: 300 });
+    const screen = new Canvas(200, 100).width(200).height(100);
+    win.child(screen);
+    const locks: boolean[] = [];
+    const moves: Array<readonly number[]> = [];
+    screen.onPointerLockChange((locked) => {
+      locks.push(locked);
+    });
+    screen.onPointer((p) => {
+      if (p.phase === "move") moves.push([p.clientX, p.clientY, p.movementX, p.movementY]);
+    });
+    await s.settle();
+    const at = screen.measure();
+    const x = at.left + 50;
+    const y = at.top + 40;
+    const move = (dx: number, dy: number) => {
+      s.native.push(os, 2, { 2: x + dx, 3: y + dy, 6: dx, 7: dy, 8: 0 });
+    };
+    move(0, 0);
+    await s.settle();
+    screen.requestPointerLock();
+    await s.settle();
+    expect(locks).toEqual([true]);
+    expect(os.ops.filter((op) => op.startsWith("relative"))).toEqual(["relative true"]);
+    moves.length = 0;
+    // Further than the window is wide: still the canvas's.
+    move(900, -700);
+    move(900, 3);
+    await s.settle();
+    expect(moves).toEqual([
+      [x, y, 900, -700],
+      [x, y, 900, 3],
+    ]);
+
+    // Escape is the way out, and not the guest's key.
+    const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+    let keys = 0;
+    win.onKey(() => {
+      keys++;
+      return false;
+    });
+    s.native.push(os, 6, escape);
+    await s.settle();
+    expect(locks).toEqual([true, false]);
+    expect(keys).toBe(0);
+    s.native.push(os, 6, escape);
+    await s.settle();
+    expect(keys).toBe(1);
+
+    // The keyboard goes to another window.
+    screen.requestPointerLock();
+    await s.settle();
+    s.native.push(os, 10);
+    await s.settle();
+    expect(locks).toEqual([true, false, true, false]);
+
+    screen.requestPointerLock();
+    await s.settle();
+    void win.close();
+    await s.settle();
+    expect(os.ops.filter((op) => op.startsWith("relative")).at(-1)).toBe("relative false");
   } finally {
     s.dispose();
   }

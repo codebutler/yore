@@ -304,7 +304,6 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
-- Machines: downloading a disk image, and locking the mouse into a guest.
 - Game controllers.
 - A sheet as PDF, and a document of a Wrench app.
 

@@ -14,7 +14,8 @@ key, that peer proves the key on the connection itself
 - **What it holds for.** One connection object, never a peer id. It ends when the
   connection goes, is replaced, or is given a description with another
   certificate, and whoever relies on it asks at each use (`keyOf`, `keys`), not
-  once.
+  once. What a service keeps about a computer for longer, a user's yes or the
+  first half of a file, it keeps by `linkOf`: the number of the connection.
 - **Where the fingerprints come from.** Every host reads the descriptions that are
   in effect. Where the connection also says which certificate it was shown
   (`RTCDtlsTransport.getRemoteCertificates`; on the native hosts
@@ -52,9 +53,20 @@ at all, with the start of the key it claims or marked.
 | Sites (`web/internal/rendezvous.ts`) | Which peer in a key's room is asked, and whose answer counts. A visitor proves nothing and stays unnamed |
 | Remote Shell (`shell-server/internal/lobby.ts`) | The list, both sides of an offer, what a session's frames say in both directions, and that it ends with the proof |
 | Remote Desktop (`sdk/net/remote-desktop/internal/lobby.ts`) | The list, a request, and the session's own room (`sdk/net/internal/room-proof.ts`) |
+| Folder sync (`sync/internal/lobby.ts`) | Whose files, changes and lists count, and who is given any. What a peer may write is its key's right |
+| Your other devices (`sync/internal/device-roster.ts`) | The list, and the invite to a folder, which is the folder's key |
+| YoreLink (`sdk/net/yorelink/doc.ts`) | Which peer is the host of the invite's key, without whom a guest cannot edit, and the names of the members |
+| Chat (`presence/internal/roster.ts`, `chat/internal/lobby.ts`) | Which computer a buddy's messages go to. An IRC or AIM guest is as proven as the desktop that hosts it |
+| Wire (`apps/wire/peer-state.ts`, over `sdk/net/peer-keys.ts`) | Which computer a person's files and folders are asked of |
+
+In Buzz and Wire the user may go on with a computer that proved nothing: the app
+asks, and the yes is for that key on that one connection. Folder sync, devices and
+YoreLink have no such question.
 
 What is open to everybody stays so: a shared folder can still be used by a computer
 that proved nothing.
 
 A service that acts on whose computer a peer is calls `installPeerProof` on its
-room, and gates on `keyOf` at the moment it acts.
+room, and gates on `keyOf` at the moment it acts. A program does the same with
+`peerKeys(room)` (`sdk/net/peer-keys.ts`) and its room of `sdk/net/rooms.ts`; for an
+app in a worker the page proves and the worker is told.

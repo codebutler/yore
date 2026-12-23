@@ -9,7 +9,13 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
-import { dockAlign, dockSide, type WindowGroupPlace } from "../../../platform/window-group.ts";
+import {
+  coveredSide,
+  dockAlign,
+  dockSide,
+  type CoveredSide,
+  type WindowGroupPlace,
+} from "../../../platform/window-group.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { toDevicePixel } from "../../../platform/renderer/window-frame-math.ts";
@@ -59,10 +65,16 @@ export function windowGroupPlace(win: Window): WindowGroupPlace | null {
 }
 
 /** Makes a window that is open already a member of a group, and docks it;
- *  where the user docked it before wins. */
-export function joinWindowGroup(win: Window, place: WindowGroupPlace): void {
+ *  where the user docked it before wins. `covered` hears which of its edges is
+ *  not to be drawn, for the program that draws its frame. */
+export function joinWindowGroup(
+  win: Window,
+  place: WindowGroupPlace,
+  covered: (side: CoveredSide) => void,
+): void {
   const { group, lead } = place;
   if (windowSystem(win).group()) return;
+  frameDrawers.set(win, { last: undefined, covered });
   names.set(win, place.name);
   docks.set(win, {
     target: place.dockTo,
@@ -289,7 +301,33 @@ const coveredEdges = new WeakMap<
     prior: ReturnType<typeof windowFrameNode>["state"]["paint"]["borderTop"];
   }
 >();
+/** The programs that draw these windows' frames, and what each was last told. */
+const frameDrawers = new WeakMap<
+  Window,
+  { last: CoveredSide | undefined; readonly covered: (side: CoveredSide) => void }
+>();
+/** Windows another desktop docks: only it knows where they lie. */
+const dockedElsewhere = new WeakSet<Window>();
+
+/** Draws `win`'s frame as the desktop that docks it says, and no longer as its
+ *  own process would have it lie. */
+export function coverEdgeAsDocked(win: Window, side: CoveredSide): void {
+  dockedElsewhere.add(win);
+  hideEdge(win, side);
+}
 function coverEdge(win: Window, side: string | null): void {
+  if (dockedElsewhere.has(win)) return;
+  const drawer = frameDrawers.get(win);
+  if (!drawer) {
+    hideEdge(win, side);
+    return;
+  }
+  const now = coveredSide(side ?? "");
+  if (now === drawer.last) return;
+  drawer.last = now;
+  drawer.covered(now);
+}
+function hideEdge(win: Window, side: string | null): void {
   const frame = windowFrameNode(win);
   const key =
     side === "bottom"

@@ -1,5 +1,5 @@
 import type { ClientDecoration, WindowFramePacer } from "../../renderer/window-frame-contract.ts";
-import type { WindowGroupPlace } from "../../window-group.ts";
+import type { CoveredSide, WindowGroupPlace } from "../../window-group.ts";
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type {
   WindowContentSizeLimits,
@@ -176,7 +176,12 @@ export interface WaylandWindowHost {
   /** Whether a sheet can hang from the window now: it is there to be seen. */
   readonly takesSheet: (window: WaylandWindow) => boolean;
   /** Makes a window one of its program's group, docked as `place` says. */
-  readonly joinGroup: (window: WaylandWindow, place: WindowGroupPlace) => void;
+  readonly joinGroup: (
+    window: WaylandWindow,
+    place: WindowGroupPlace,
+    /** Hears which edge its program is not to draw. */
+    covered: (side: CoveredSide) => void,
+  ) => void;
   /** A popup over every window; `stack` orders popups among themselves. */
   readonly mountPopup: (options: { readonly stack: number }) => WaylandPopupView;
   /** A surface of its own at `z` of the desktop's stack, outside any window;

@@ -173,7 +173,10 @@ function rig() {
         calls.push(`${name(window)} belongs to ${owner ? name(owner) : "none"}`),
       takesSheet: () => true,
       close: (window) => calls.push(`close ${name(window)}`),
-      joinGroup: (window, place) => calls.push(`group ${name(window)} ${place.group}`),
+      joinGroup(window, place, covered) {
+        calls.push(`group ${name(window)} ${place.group}`);
+        covered(place.side);
+      },
       beginDrag: (window, pointerId, x, y) =>
         calls.push(`drag ${name(window)} ${String(pointerId)} ${String(x)},${String(y)}`),
       setBodySize(window, width, height) {
@@ -633,7 +636,7 @@ test("a program's window joins its group whenever it comes, and again when it co
     fitHeight: false,
     fitWidth: false,
   } as const;
-  clients.group(1, "Side", place);
+  clients.group(1, "Side", place, (side) => calls.push(`covered on the ${String(side)}`));
   for (const id of [1, 2]) {
     say({ type: "title", id, title: "Side" });
     appear(id, 1);
@@ -647,6 +650,7 @@ test("a program's window joins its group whenever it comes, and again when it co
     "group wayland-1 program/g",
     "group wayland-2 program/g",
   ]);
+  expect(calls.filter((call) => call === "covered on the bottom")).toHaveLength(2);
 });
 
 test("a press on one program's window moves no other's, and its group is its own", async () => {
@@ -664,7 +668,7 @@ test("a press on one program's window moves no other's, and its group is its own
   for (const id of [1, 2]) {
     appear(id, id);
     say({ type: "title", id, title: "Main" });
-    clients.group(id, "Main", place);
+    clients.group(id, "Main", place, () => {});
     await make();
   }
   const [first, second] = calls.filter((call) => call.startsWith("group"));
@@ -673,7 +677,7 @@ test("a press on one program's window moves no other's, and its group is its own
   // Nor by a name made to read as that one's.
   appear(3, 3);
   say({ type: "title", id: 3, title: "Main" });
-  clients.group(3, "Main", { ...place, group: "g/2" });
+  clients.group(3, "Main", { ...place, group: "g/2" }, () => {});
   await make();
   expect(calls).toContain("group wayland-3 program/g%2F2");
   pointers.get("wayland-1")?.({ phase: "down", pointerId: 7, button: 0, clientX: 5, clientY: 5 });

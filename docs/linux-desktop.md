@@ -219,6 +219,5 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   thumbnail, the apps in `NOT_ON_LINUX`, and a screen reader's view of Yore's
   windows (AT-SPI).
 - `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
-- A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not
   relative to one another.

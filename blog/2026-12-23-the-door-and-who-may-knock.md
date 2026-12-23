@@ -137,7 +137,8 @@ have gone wrong:
 - A list never made and one that cannot be read first gave the same answer,
   "there is no list, hear everything". A damaged disk would have opened the door
   the list was there to close. Never made means that nobody was asked. Unreadable
-  means that nobody is let in without the number.
+  means that nobody is let in without the number. The login screen no longer has
+  the question: whoever sits there can type a number, so it always asks for one.
 
 That last pair pulls in opposite directions, and it is the same pair as the
 login's. A login must fail open, to a login. A list of who may type must fail

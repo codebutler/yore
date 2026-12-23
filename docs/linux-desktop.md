@@ -375,14 +375,19 @@ the answer to its question about headphones that can type. The yes is an address
 in `~/.config/yore/bluetooth-keyboards`. A desktop goes by that list and the
 administrator's, `/etc/yore/bluetooth-keyboards`. The login screen can read
 nobody's home: each user's list has a copy in `/var/lib/yore-keyboards`, and it
-opens those of the users it offers (64 at most, 16 KB each). Where it cannot list
-the users, as with a company's directory, it asks about every keyboard.
+opens those of the users it offers (64 at most, 16 KB each) and the
+administrator's. The desktop keeps the copy the same as the list, whoever changes
+that. Forgetting a device in the Chooser takes it off both, and says so when it
+cannot.
 
-A user with no list was never asked, and everything is heard, as before; the
-first desktop that finds none lists the paired devices that are shown as
-something to type or point with. A list that is there and cannot be read is
-another matter: what was last read from it holds, and with nothing read nobody
-is on it.
+The login screen never hears everything. What is on no list it can read is asked
+about, also before a user's first desktop and where the users cannot be listed,
+as with a company's directory. In a session with neither list nobody was ever
+asked, and everything is heard, as before; the first desktop then lists the
+paired devices that are shown as something to type or point with. With the
+administrator's alone nothing is listed by itself. A list that is there and
+cannot be read is another matter: what was last read from it holds, and with
+nothing read nobody is on it.
 
 Nobody is locked out by it. The login screen, the lock and the desktop show each
 keyboard that is not listed with a number of its own, the newest three, and it is

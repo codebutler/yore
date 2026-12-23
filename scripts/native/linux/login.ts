@@ -81,8 +81,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
   // Before the display is taken: with none there is nothing to show.
   const greetd = await connectGreetd(socket);
   const result: { how: GreeterEnd } = { how: "fault" };
-  /** Who can log in: whose keyboards are let in. Until it is known none is,
-   *  and none is asked about. */
+  /** Who can log in: whose keyboards are let in. Until it is known only the
+   *  administrator's are, and none is asked about. */
   const uids = signal<readonly number[] | null>(null);
   /** Before the devices are first heard. Whoever is let in here is so for this
    *  screen only: nobody is known to be the user yet. */

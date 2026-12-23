@@ -337,14 +337,30 @@ export function openBluez(
     },
   ]);
 
-  const remove = async (path: string) => {
-    const { Adapter: adapter, Address: address } = objects.get(path)?.[DEVICE] ?? {};
-    await call(text(adapter), ADAPTER, "RemoveDevice", "o", [path]);
+  /** Ends the pairing, and first what it may type: should that fail, the device
+   *  is still there to say so. */
+  const forget = async (path: string) => {
+    const device = objects.get(path)?.[DEVICE] ?? {};
+    const { Adapter: adapter, Address: address } = device;
+    // One that is still there would be asked about once it is off the list.
+    if (device["Connected"] === true) await call(path, DEVICE, "Disconnect").catch(() => {});
     try {
       keyboards.remove(text(address));
     } catch (error) {
-      console.warn("[bluetooth] it is still on the list of keyboards:", String(error));
+      console.error("[bluetooth] it is still on the list of keyboards:", String(error));
+      throw new Error("It is not forgotten: the list of keyboards cannot be written.");
     }
+    await call(text(adapter), ADAPTER, "RemoveDevice", "o", [path]);
+  };
+  /** Takes back a pairing that was called off, as far as that goes. */
+  const unpair = async (path: string) => {
+    const { Adapter: adapter, Address: address } = objects.get(path)?.[DEVICE] ?? {};
+    try {
+      keyboards.remove(text(address));
+    } catch (error) {
+      console.error("[bluetooth] it is still on the list of keyboards:", String(error));
+    }
+    await call(text(adapter), ADAPTER, "RemoveDevice", "o", [path]).catch(() => {});
   };
 
   /** The user said yes to it as something to type or point with. By the
@@ -419,7 +435,7 @@ export function openBluez(
       help.signal.throwIfAborted();
     } catch (error) {
       // Called off or turned down once it was paired: it would come back.
-      if (isPaired) await remove(path).catch(() => {});
+      if (isPaired) await unpair(path);
       throw error;
     } finally {
       help.signal.removeEventListener("abort", cancel);
@@ -503,7 +519,7 @@ export function openBluez(
         help.signal.throwIfAborted();
       } catch (error) {
         // One the user did not want after all is not to come back by itself.
-        if (isNew && help.signal.aborted) await remove(path).catch(() => {});
+        if (isNew && help.signal.aborted) await unpair(path);
         help.signal.throwIfAborted();
         throw bluetoothFailure(error);
       } finally {
@@ -518,7 +534,7 @@ export function openBluez(
       });
     },
     async forget(id) {
-      await remove(pathOf(id)).catch((error: unknown) => {
+      await forget(pathOf(id)).catch((error: unknown) => {
         throw bluetoothFailure(error);
       });
     },

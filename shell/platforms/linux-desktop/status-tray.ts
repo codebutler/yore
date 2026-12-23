@@ -11,7 +11,7 @@ import {
 } from "../../../sdk/system/connections.ts";
 import { joinWithPassword } from "../../../sdk/system/dialog/wifi-password.ts";
 import { notify } from "../../../sdk/system/notify.ts";
-import { openNearby, type NearbyThing } from "../../../sdk/system/nearby.ts";
+import { openNearby, plainName, type NearbyThing } from "../../../sdk/system/nearby.ts";
 import { add, onClick, remove, update } from "../../../sdk/system/tray.ts";
 import { effect, untrack } from "../../../sdk/std/signal.ts";
 
@@ -30,7 +30,10 @@ export function networkLook(state: SystemNetworkState): { icon: string; label: s
   const limited = state.reach === "limited" ? ", with no Internet" : "";
   if (cable || !active)
     return { icon: "px-globe", label: `Connected${cable ? " by cable" : ""}${limited}` };
-  return { icon: "px-wifi", label: `${active.name}, ${String(active.strength)}%${limited}` };
+  return {
+    icon: "px-wifi",
+    label: `${plainName(active.name)}, ${String(active.strength)}%${limited}`,
+  };
 }
 
 export function batteryLook(battery: Battery): { icon: string; label: string } {
@@ -81,7 +84,7 @@ export function showNetwork(ended: AbortSignal, openPanel: () => void): void {
       );
       for (const network of wifi.networks.slice(0, WIFI_ROWS))
         menu.add(
-          new Menu(network.name)
+          new Menu(plainName(network.name))
             .icon(network.secure ? "lock" : "wifi")
             .indicator("radio")
             .checked(network.active)

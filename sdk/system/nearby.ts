@@ -48,6 +48,10 @@ export interface NearbyThing {
   readonly id: string;
   readonly label: string;
   readonly what: "network" | BluetoothKind | SoundDevice["kind"] | InputDevice["kind"];
+  /** The computer has been connected to it before. */
+  readonly known: boolean;
+  /** A network with a password, known or not. */
+  readonly secure: boolean;
   /** It can also type like a keyboard, although it is none by its kind. */
   readonly alsoTypes: boolean;
   readonly state: NearbyState;
@@ -102,6 +106,15 @@ export interface Nearby {
   setRadio(kind: NearbyKindId, on: boolean): void;
 }
 
+/** A name somebody else gave a network or a device, as text that stays on its
+ *  line and in its order. */
+export function plainName(name: string): string {
+  const plain = name
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ")
+    .trim();
+  return plain.length > 64 ? `${plain.slice(0, 63)}…` : plain || "(no name)";
+}
+
 const SCAN_EVERY_MS = 12_000;
 /** The sound follows a moment after the headphones. */
 const SOUND_MS = 8000;
@@ -122,7 +135,14 @@ interface Try {
 }
 
 /** What most things are not. */
-const PLAIN = { alsoTypes: false, inUse: false, wired: false, builtIn: false };
+const PLAIN = {
+  known: false,
+  secure: false,
+  alsoTypes: false,
+  inUse: false,
+  wired: false,
+  builtIn: false,
+};
 
 /** What a thing is without what is being tried with it. */
 type Found = Omit<NearbyThing, "question" | "why" | keyof typeof PLAIN> & Partial<typeof PLAIN>;
@@ -143,8 +163,10 @@ function networksOf(state: SystemNetworkState): readonly Found[] {
     ...wifi.networks.map(
       (each): Found => ({
         id: each.name,
-        label: each.name,
+        label: plainName(each.name),
         what: "network",
+        known: each.known,
+        secure: each.secure,
         state: each.active
           ? connecting
             ? "joining"
@@ -164,8 +186,9 @@ function networksOf(state: SystemNetworkState): readonly Found[] {
       .map(
         (name): Found => ({
           id: name,
-          label: name,
+          label: plainName(name),
           what: "network",
+          known: true,
           state: "out-of-reach",
           signal: null,
           battery: null,
@@ -179,8 +202,9 @@ function deviceOf(device: BluetoothDevice, on: boolean, output: SoundDevice | un
   const { connected, paired } = device;
   return {
     id: device.id,
-    label: device.name,
+    label: plainName(device.name),
     what: device.kind,
+    known: paired,
     alsoTypes: device.alsoTypes,
     state: connected ? "connected" : paired ? "used-before" : "new",
     inUse: output?.chosen ?? false,

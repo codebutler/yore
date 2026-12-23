@@ -13,7 +13,7 @@ import {
   type SystemNetworkState,
 } from "../platform/system-network.ts";
 import { bindSystemSoundHost, type SoundDevice } from "../platform/system-sound.ts";
-import { openNearby, type NearbyKindId } from "./nearby.ts";
+import { openNearby, plainName, type NearbyKindId } from "./nearby.ts";
 
 const undo: Array<() => void> = [];
 afterEach(() => {
@@ -185,6 +185,13 @@ test("each network says where it stands, those in use first and those gone last"
     ["Café", "new", ["connect"]],
     ["Cabin", "out-of-reach", ["forget"]],
   ]);
+});
+
+test("a stranger's name stays on its line, in its order", () => {
+  expect(plainName("Free\nWi-Fi")).toBe("Free Wi-Fi");
+  expect(plainName("\u202eterces\u0007 ")).toBe("terces");
+  expect(plainName("\n")).toBe("(no name)");
+  expect(plainName("x".repeat(200))).toHaveLength(64);
 });
 
 test("a password is asked for first, and again when it was wrong", async () => {

@@ -438,3 +438,14 @@ export function mapSdlShortcutKey(
   });
   return Object.freeze({ status: "mapped", value });
 }
+
+let usages: ReadonlyMap<string, number> | null = null;
+
+/** The USB usage number of a physical key ("KeyA"), which is what SDL numbers
+ *  keys by; null for one it does not know. */
+export function usageOfCode(code: string): number | null {
+  usages ??= new Map(
+    Array.from({ length: 232 }, (_, usage) => [physicalKey(usage)?.code ?? "", usage] as const),
+  );
+  return usages.get(code) || null;
+}

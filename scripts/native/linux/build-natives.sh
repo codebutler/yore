@@ -14,7 +14,7 @@
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
 #                           system's FFmpeg (ffmpeg/media.c)
 #   build-natives.sh engines  the engines' programs, into engines/: a game
-#                           console (engine/libretro.c)
+#                           console (engine/libretro.c) and Doom (engine/doom)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -141,6 +141,32 @@ engines() {
   cc "${flags[@]}" -I"$here/vendor/libretro" -o "$out/libretro.tmp" \
     "$source/engine.c" "$source/libretro.c" -lm
   mv "$out/libretro.tmp" "$out/libretro"
+  doom "$source" "$out"
+}
+
+# Doom, from the source its WebAssembly is built from (vendor/doom/SOURCE.md),
+# as it is. What it asks of the system is engine/doom's, in place of its own.
+doom() {
+  local revision=65e0d3ae2ffa604155eebd96ed40da6567bd08f4 port="$1/doom"
+  local archive="$cache/dl/doom-wasm-$revision.tar.gz" game="$native/src/doom-wasm-$revision"
+  local objects="$native/doom-build" left_out unit
+  mkdir -p "$cache/dl" "$native/src"
+  [ -f "$archive" ] || curl -fsSL "https://codeload.github.com/cloudflare/doom-wasm/tar.gz/$revision" -o "$archive"
+  echo "9be6e02bb1f4f4b00f73d21b0c1ba4f2b8087e3c6cb1f477435baa390b3aa482  $archive" | sha256sum -c -
+  rm -rf "$game" "$objects"
+  mkdir -p "$objects"
+  tar -xzf "$archive" -C "$native/src"
+  left_out='src/(i_main|i_video|i_videohr|i_joystick|i_endoom|i_cdmus|i_pcsound|i_midipipe|i_musicpack|i_sdlmusic|icon|d_dedicated|z_native|w_file_win32)\.c|textscreen/txt_(sdl|fileselect)\.c'
+  # Its characters are signed and its sums wrap, as in the build whose saved
+  # games, demos and matches these are.
+  local flags=(-std=gnu17 -O2 -fPIE -D_GNU_SOURCE -fsigned-char -fwrapv -fno-strict-aliasing
+    -I"$port" -I"$game/src" -I"$game/src/doom" -I"$game/opl" -I"$game/textscreen")
+  for unit in "$game"/src/*.c "$game"/src/doom/*.c "$game"/textscreen/*.c "$game"/opl/opl{,_sdl,_queue,3}.c; do
+    [[ "$unit" =~ $left_out ]] || echo "$unit"
+  done | (cd "$objects" && xargs -P "$jobs" -n 8 cc "${flags[@]}" -w -c)
+  cc "${flags[@]}" -Wall -Wextra -Werror -isystem "$game/src" -pie -Wl,-z,relro,-z,now -o "$2/doom.tmp" \
+    "$1/engine.c" "$port"/{doom,screen,sound}.c "$objects"/*.o -lm
+  mv "$2/doom.tmp" "$2/doom"
 }
 
 for step in "$@"; do

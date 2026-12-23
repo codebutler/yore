@@ -821,3 +821,20 @@ test("taskbar minimize retains registration and process without emitting hidden-
   system.dispose();
   scheduler.dispose();
 });
+
+test("a window that is closing is not activated as another goes: its close goes on", () => {
+  const scheduler = new ManualUiScheduler();
+  const system = new DesktopWindowSystem(scheduler, callbacks().value);
+  const a = fakeWindow({ app: "a" });
+  const b = fakeWindow({ app: "b" });
+  system.register(a.window);
+  const other = system.register(b.window);
+  const closing = system.prepareDetach(a.window);
+  expect(closing?.current()).toBe(true);
+  other.unregister();
+  system.focusPrevious();
+  expect(a.window.frameState()).toMatchObject({ closed: true, active: false });
+  expect(closing?.current()).toBe(true);
+  system.dispose();
+  scheduler.dispose();
+});

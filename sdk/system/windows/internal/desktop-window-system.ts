@@ -539,7 +539,8 @@ export class DesktopWindowSystem {
         candidate._presentationAlive() &&
         !windowSystem(candidate).frameState().pinned &&
         !windowSystem(candidate).frameState().offDesktop &&
-        !windowSystem(candidate).frameState().minimized
+        !windowSystem(candidate).frameState().minimized &&
+        !windowSystem(candidate).frameState().closed
       ) {
         if (!ownsOperation()) return;
         this.bringToFront(candidate);
@@ -551,7 +552,8 @@ export class DesktopWindowSystem {
       if (!ownsOperation()) return;
       if (!candidate._presentationAlive()) continue;
       const state = windowSystem(candidate).frameState();
-      if (state.pinned || state.offDesktop || state.minimized) continue;
+      // One that is closing is on its way out: activating it would keep it.
+      if (state.pinned || state.offDesktop || state.minimized || state.closed) continue;
       const zIndex = windowSystem(candidate).authoredGeometry().zIndex ?? 0;
       if (!ownsOperation()) return;
       visible.push({ window: candidate, zIndex });

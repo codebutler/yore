@@ -44,6 +44,7 @@ import {
   type OpenWriteOpts,
   type FileWriter,
 } from "./open-write.ts";
+import { contentOf } from "./written-content.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -608,19 +609,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // binary as a no-op shell script and "succeeded"). Redirect the common binary
   // shapes to the `blob:` field (what the caller meant); reject anything else
   // loudly rather than storing an empty file.
-  function normalizeWriteRecord(record: object): object {
-    const r = record as { body?: unknown; blob?: unknown };
-    if (r.body == null || typeof r.body === "string") return record;
-    const { body, ...rest } = r;
-    if (body instanceof Blob) return { ...rest, blob: body };
-    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
-      return { ...rest, blob: new Blob([body as BlobPart]) };
-    }
-    throw new TypeError(
-      `vfs.write: \`body\` must be a string — pass binary data via the \`blob:\` field (got ${
-        (body as { constructor?: { name?: string } }).constructor?.name || typeof body
-      })`,
-    );
+  // `contentOf` knows the forms; `blob` and `blobs` are checked with it.
+  function normalizeWriteRecord<R extends object>(record: R): R {
+    const content = contentOf(record);
+    const { body, ...rest } = record as { body?: unknown };
+    if (body == null || typeof body === "string") return record;
+    return { ...rest, blob: content } as unknown as R;
   }
 
   // Preserve metadata extensions on record literals without imposing an index signature.
@@ -631,7 +625,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     opts?: WriteOptions,
   ): Promise<FileEntry> {
     path = normalize(path);
-    let payload = normalizeWriteRecord(record);
+    let payload: object = normalizeWriteRecord(record);
     // A whole-file `blob` write replaces any append-built `blobs` parts —
     // omit the key so the put doesn't keep a stale array.
     const r = payload as { blob?: unknown; blobs?: unknown };
@@ -658,7 +652,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
    */
   async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
     path = normalize(path);
-    writableBackend("openWrite", path); // EROFS check up front
+    const backend = writableBackend("openWrite", path); // EROFS check up front
+    // Such a file is made once and whole: it is sent when it is closed.
+    const once = backend.fs.writesOnce?.(subPathFor(backend, path)) ?? false;
     const mime = opts.mime;
     return createWriter(
       path,
@@ -666,7 +662,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         async load() {
           const rec = await stat(path);
           if (!rec || rec.type === "folder") return null;
-          const parts = recordParts(rec);
+          if (once)
+            throw new YoreError(`${path} is there already, and cannot be changed there`, "EEXIST");
+          // What it is added to: a record may hold it as text, or a backend
+          // apart from the record.
+          let parts = recordParts(rec);
+          if (opts.append && parts.length === 0) parts = [await readBlob(path)];
           return { parts, mime: typeof rec.mime === "string" ? rec.mime : undefined };
         },
         async save(parts, meta) {
@@ -687,6 +688,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       },
       opts,
       liveWriters,
+      once,
     );
   }
 
@@ -769,6 +771,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     opts?: PatchOptions,
   ): Promise<FileEntry> {
     path = normalize(path);
+    partial = normalizeWriteRecord(partial);
     const backend = writableBackend("patch", path);
     const sub = subPathFor(backend, path);
     // Skip the write + watcher tick when every patched field already
@@ -1266,7 +1269,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
     if (!backend.fs.writeById) throw new TypeError("Backend does not implement writeById");
-    const result = await backend.fs.writeById(id, record, writeCtx(opts));
+    const result = await backend.fs.writeById(id, normalizeWriteRecord(record), writeCtx(opts));
     const entry = reshapeOne(backend, result);
     notifyChange(entry.path, { id });
     return entry;
@@ -1280,6 +1283,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     opts?: WriteOptions,
   ): Promise<FileEntry> {
     if (isListingId(id)) erofs("patchById", id);
+    partial = normalizeWriteRecord(partial);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
     // Skip the write + watcher tick when every patched field already

@@ -42,6 +42,9 @@ export type BackendFs = {
    *  every path. False: the VFS reads the record's own bytes, exactly as for
    *  a backend without readBlob. */
   readsBytes?(sub: string): boolean;
+  /** Whether a file here is made once and whole, and cannot be changed later:
+   *  a growing file is then sent when it is closed. */
+  writesOnce?(sub: string): boolean;
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;

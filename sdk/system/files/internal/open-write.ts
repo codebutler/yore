@@ -163,9 +163,11 @@ export async function createWriter(
   store: OpenWriteStore,
   opts: OpenWriteOpts = {},
   registry: LiveWriterRegistry = defaultLiveWriterRegistry(),
+  /** Saved once, whole, when it is closed: the file cannot be changed later. */
+  once = false,
 ): Promise<FileWriter> {
   const versioning = opts.versioning === true;
-  const deferPersistence = opts.deferPersistence === true;
+  const deferPersistence = opts.deferPersistence === true || once;
   let mime = opts.mime;
   let parts: Blob[] = [];
   let closed = false;
@@ -196,7 +198,8 @@ export async function createWriter(
 
   // Empty truncate/create should still leave a zero-byte file so resume
   // and stat see a stable path (POSIX open(O_CREAT|O_TRUNC) behavior).
-  if (!opts.append) await persist();
+  if (once) dirty = true;
+  else if (!opts.append) await persist();
 
   const guard = () => {
     if (closed) throw new Error("EBADF: writer is closed");
@@ -281,7 +284,7 @@ export async function createWriter(
     },
     async flush() {
       guard();
-      await persistIfDirty();
+      if (!once) await persistIfDirty();
     },
     async close() {
       if (closed) return;

@@ -142,7 +142,9 @@ describe("same-account device roster", () => {
     try {
       bus[0]?.onJoin?.("peer-laptop");
       bus[1]?.onJoin?.("peer-studio");
-      await Bun.sleep(25);
+      // Each hello is signed and checked first, however long a busy machine takes.
+      const deadline = performance.now() + 4000;
+      while (laptop.listDevices().length === 0 && performance.now() < deadline) await Bun.sleep(5);
 
       const discoveredOnLaptop = laptop.listDevices();
       expect(discoveredOnLaptop).toHaveLength(1);

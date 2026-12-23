@@ -24,6 +24,8 @@ cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-pam-helper" "$here/yore-pam-helper.c" -lpam
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIC -fvisibility=hidden -shared -Wl,-soname,libyore-fuse.so \
   -o "$lib/libyore-fuse.so" "$here/../../../sdk/platform/native/linux/fuse/reader.c"
+cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIC -fvisibility=hidden -shared -Wl,-soname,libyore-usb.so \
+  -o "$lib/libyore-usb.so" "$here/../../../sdk/platform/native/linux/usb/bulk.c"
 install -Dm 644 "$here/session/yore.pam" "$root/etc/pam.d/yore"
 install -Dm 644 "$here/session/yore-login.pam" "$root/etc/pam.d/yore-login"
 install -Dm 644 "$here/session/yore-check.pam" "$root/etc/pam.d/yore-check"

@@ -774,9 +774,13 @@ on a thread of its own, `files.ts` answers them.
 - **A write that fails is heard at the write**, for a write is answered once the
   server has it. WebDAV cannot do that: it takes whole files only, so a file that
   is written to is one of this computer (`~/.cache/yore/sending`) until its program
-  closes it or syncs it, and that is where a failure is heard. Two programs that
-  write to one file there at once have the same copy; another computer that does is
-  overwritten.
+  closes it or syncs it, and that is where a failure is heard. One that was not
+  taken is kept in Downloads, with a notice. Two programs that write to one file
+  there at once have the same copy; another computer that does is overwritten.
+- **Nothing goes that was not seen to be meant.** A WebDAV server deletes a folder
+  with all that is in it, so Yore asks for it only when the server's answer was read
+  to its end and names nothing but the folder itself; whatever else it says counts
+  as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
   One that is written to does not, and its program is told.
 
@@ -785,8 +789,29 @@ wants encryption, or offers no more than SMB 1, is refused with a sentence that
 says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
-an argument. WebDAV checks the certificate, and sends no password without one. NFS
+an argument, and only for the user and server that were named: one on the way there
+(`ProxyJump`) that asks for a password, or that nobody here was on, is refused.
+WebDAV checks the certificate, and no password is asked for or sent over plain
+`http`. An SMB server is given no password, but an answer made with it, at which
+one that is not who it says can guess; a long password is safe from that. NFS
 folders are those an administrator mounted.
+
+**Phones and cameras** on a USB cable stand in Places while they are plugged in,
+and are a folder once opened. They speak PTP, or its larger sister MTP, which
+`mtp-client.ts` does over `usb/bulk.c`; no libmtp is needed. udev tells of a new
+one (`70-yore-devices.rules` starts `yore-devices.service`, which calls
+`LookForDevices`), the kernel's file for it goes when it is unplugged.
+
+- An Android phone shows nothing until it is unlocked and its USB setting is
+  "File transfer"; Yore says so. An iPhone shows its photos, once it was told to
+  trust the computer.
+- Files are copied off it and on to it. **What was on it already is not changed,
+  renamed or deleted**, only what this connection put there. A file goes on to it
+  when its program closes it, and one sent again takes the first one's place only
+  once it is there whole.
+- Phones that call their interface by a maker's own class (before Android 8) are
+  found, but no rule of ours lets a user at them: the `libmtp` package has the
+  list.
 
 ### Machines
 

@@ -44,7 +44,7 @@ import {
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
 import { effect, untrack } from "../../sdk/std/signal.ts";
-import { openFileServer } from "./file-server.ts";
+import { openFileDevice, openFileServer } from "./file-server.ts";
 import { fileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
@@ -86,7 +86,7 @@ export { connectServer, connectsServers } from "./file-server.ts";
 
 /** A file server's row while it is no folder here: choosing it connects. */
 const SERVER_PREFIX = "places:server:";
-const SERVER_ICON = "px-server";
+const iconOfServer = ({ what }: FileServer) => (what === "device" ? "px-smartphone" : "px-server");
 
 const fileServers = (): readonly FileServer[] => fileServersHost()?.read() ?? [];
 const serverOf = (id: string): FileServer | undefined =>
@@ -320,7 +320,7 @@ export function createTreeStore(opts: {
       return {
         id: path,
         label: isLost ? `${label} (not there)` : label,
-        icon: SERVER_ICON,
+        icon: iconOfServer(server),
         ...(isLost ? {} : { children: [] }),
       };
     }
@@ -429,7 +429,7 @@ export function createTreeStore(opts: {
       const node: TreeNodeData = {
         id: SERVER_PREFIX + server.id,
         label: server.state === "connecting" ? `${server.label} (connecting…)` : server.label,
-        icon: SERVER_ICON,
+        icon: iconOfServer(server),
       };
       nodesById.set(node.id, node);
       roots.push(node);
@@ -477,9 +477,10 @@ export function createTreeStore(opts: {
       }
     }
     const server = serverOf(id);
-    if (server) {
-      return openFileServer(server.id, connectParent(), server);
-    }
+    if (server)
+      return server.what === "device"
+        ? openFileDevice(server, connectParent())
+        : openFileServer(server.id, connectParent(), server);
     const volumePath = neighborVolumePathOf(id);
     if (volumePath) {
       // A sidebar volume row is mounted already; choosing it adds the
@@ -522,27 +523,22 @@ export function createTreeStore(opts: {
     const server = serverOf(id);
     if (server) {
       const { openMenu } = await import("../../sdk/gui/menu.ts");
-      openMenu(
-        {
-          menu: new Menu()
-            .add(
-              new Menu("Connect").icon(SERVER_ICON).onClick(() =>
-                activate(id).then((path) => {
-                  if (path) return onOpen(path);
-                  return;
-                }),
-              ),
-            )
-            .add(
-              new Menu("Remove from Places").icon("px-close").onClick(async () => {
-                await fileServersHost()?.forget(server.id);
-              }),
-            ),
-          x,
-          y,
-        },
-        desktopEnvironment(),
+      const isDevice = server.what === "device";
+      const menu = new Menu().add(
+        new Menu(isDevice ? "Open" : "Connect").icon(iconOfServer(server)).onClick(() =>
+          activate(id).then((path) => {
+            if (path) return onOpen(path);
+            return;
+          }),
+        ),
       );
+      if (!isDevice)
+        menu.add(
+          new Menu("Remove from Places").icon("px-close").onClick(async () => {
+            await fileServersHost()?.forget(server.id);
+          }),
+        );
+      openMenu({ menu, x, y }, desktopEnvironment());
       return;
     }
     let entry: unknown = null;

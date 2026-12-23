@@ -1,5 +1,6 @@
 // Folders of other computers that share files the way every system knows
-// (Windows, Samba, a NAS), as folders of this one. Bound where Yore runs on a
+// (Windows, Samba, a NAS), and of phones and cameras on a cable, as folders of
+// this one. Bound where Yore runs on a
 // computer whose programs can work in them (Linux); elsewhere there are none.
 // (YoreNet's neighbors are another thing: neighbors/.)
 
@@ -79,8 +80,10 @@ export function serverLabel({ host, folder }: Pick<ServerAddress, "host" | "fold
 }
 
 export interface FileServer {
-  /** Its address. */
+  /** Its address; of a device, what tells it apart. */
   readonly id: string;
+  /** "device": a phone or a camera, there for as long as it is plugged in. */
+  readonly what: "server" | "device";
   readonly label: string;
   /** Who it was last opened as; "" as a guest. */
   readonly user: string;
@@ -115,7 +118,7 @@ export interface ServerLogin {
 export const UNKNOWN_SERVER = "EUNKNOWNSERVER";
 
 export interface FileServersHost {
-  /** Those the user connected to and did not forget. */
+  /** Those the user connected to and did not forget, and what is plugged in. */
   read(): readonly FileServer[];
   subscribe(listener: () => void): () => void;
   /** Tells `listener` of the servers on this network until the returned function
@@ -128,6 +131,8 @@ export interface FileServersHost {
    *  the password that is kept, or as a guest. Rejects with the code EACCES
    *  when the server wants another name or password. */
   connect(address: string, login: ServerLogin | null): Promise<string>;
+  /** Has what is plugged in looked for once more. */
+  lookForDevices(): Promise<void>;
   /** Rejects with EBUSY while a program works in it. */
   disconnect(id: string): Promise<void>;
   /** Takes it off the list, and its password out of the keyring. */

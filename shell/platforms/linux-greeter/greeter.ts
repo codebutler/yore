@@ -8,7 +8,7 @@ import type { Greetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { ComputerAction } from "../../../sdk/platform/session.ts";
 import type { ReadSignal } from "../../../sdk/std/signal.ts";
 import { sessionStart, YORE, type LoginDesktop } from "./desktops.ts";
-import type { KeyboardLayout } from "./layouts.ts";
+import type { KeyboardLayout } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { createLogin, type Login } from "./login.ts";
 import type { LoginUser } from "./users.ts";
 

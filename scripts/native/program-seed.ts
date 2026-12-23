@@ -1,4 +1,4 @@
-// The GPU program seed every packaged app carries
+// The GPU program seed linked into the native library
 // (sdk/platform/native/skia/programs.bin): the Metal programs Skia built while
 // the desktop ran, which a fresh install compiles while it launches instead of
 // inside its first frames (WarmJob in sdk/platform/native/skia/bindings.cc).
@@ -20,6 +20,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The seed, from the repository's root. metal.rs links it in, so recording it
+ *  again needs a relink (the iOS template's stamp and the macOS library's
+ *  manifest both count it as a source). */
+export const PROGRAM_SEED = "sdk/platform/native/skia/programs.bin";
 export const PROGRAM_FILE_MAGIC = 0x43505359;
 export const PROGRAM_FILE_FORMAT = 2;
 export const PROGRAM_FILE_HEADER = 16;
@@ -104,7 +108,6 @@ export function mergeProgramFiles(files: readonly Buffer[]): Buffer {
 
 if (import.meta.main) {
   const files = process.argv.slice(2);
-  const { PROGRAM_SEED } = await import("./scriptc/standalone/build-app.ts");
   const seed = mergeProgramFiles(files.map((path) => readFileSync(path)));
   writeFileSync(join(fileURLToPath(new URL("../../", import.meta.url)), PROGRAM_SEED), seed);
   console.log(

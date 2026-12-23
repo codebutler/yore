@@ -15,33 +15,6 @@ record ShareStatusInfo {
   hostName as String or Null
 }
 
-// A small activity glyph that says something is loading while it is busy.
-class Throbber is Widget {
-  // Makes a throbber showing the glyph `icon`.
-  construct new()
-
-  // Makes a throbber showing the glyph `icon`.
-  construct new(icon as String)
-
-  // Marks it busy (loading) or idle.
-  loading as Bool
-
-  // Marks it busy (loading) or idle.
-  loading=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
-
-  // Marks it busy (loading) or idle.
-  loading() as Throbber
-
-  // Marks it busy (loading) or idle.
-  loading(on as Bool) as Throbber
-
-  // Whether it is marked busy.
-  isLoading() as Bool
-
-  // `loading()` that follows a signal.
-  bindLoading(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Throbber
-}
-
 // A small figure with its caption above it — a status panel's "RX bytes / 1.2
 // MB". Its `value` is the figure's text.
 class StatTile is Widget {

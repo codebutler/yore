@@ -564,8 +564,6 @@ const NO_ROUND_TRIP: Record<
     "empty() lays out the empty note it shows, which leaves the list's positioning set after the note is put back",
   "TabbedPane.empty":
     "empty() lays out the empty note it shows, which leaves the pane's positioning set after the note is put back",
-  "Throbber.loading":
-    "isLoading reads false where none was set; loading(false) stores busy false for screen readers, which is the same idle state",
   "Window.releaseKeysWhenInactive":
     "turning it on listens to the window's keys once, for its life; turning it off leaves the (inert) listener",
   // --- NO_ROUND_TRIP: Editors and documents ---

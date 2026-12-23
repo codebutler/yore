@@ -140,13 +140,6 @@ export function transform(value: PaintState["transform"]): string | undefined {
   return parts.join(" ") || undefined;
 }
 
-/** The keyframes a `spin` animation runs: a flat turn, or a turn about the
- *  vertical axis in perspective. The `y` turn reads its distance and tilt
- *  from `--yore-spin-perspective` / `--yore-spin-tilt` on the element. */
-export function spinKeyframes(axis: "z" | "y"): string {
-  return axis === "z" ? "yore-retained-spin-z" : "yore-retained-spin-y";
-}
-
 /** The looping widget animations' keyframes, from the table Skia samples
  *  too (animation-frames.ts): start, middle and end frames of each. */
 const threeFrames = (name: string, frame: (i: number) => string) =>
@@ -169,8 +162,9 @@ export const LOOP_KEYFRAMES_CSS = [
   ),
 ].join("\n");
 
-export const SPIN_KEYFRAMES_CSS = `@keyframes yore-retained-spin-z { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-@keyframes yore-retained-spin-y { from { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(0deg); } to { transform:perspective(var(--yore-spin-perspective)) rotateX(var(--yore-spin-tilt)) rotateY(360deg); } }`;
+/** The keyframes a `spin` animation runs. */
+export const SPIN_KEYFRAMES = "yore-retained-spin";
+export const SPIN_KEYFRAMES_CSS = `@keyframes ${SPIN_KEYFRAMES} { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }`;
 
 /** The note-pad lines (`ruledLines`) over `background`, one per line box of
  *  `lineHeight`, scrolling with the content (`local`). */

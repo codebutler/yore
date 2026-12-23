@@ -1645,7 +1645,7 @@ namespace {
 
 // --- Program files -----------------------------------------------------------
 //
-// The app's cache and a packaged seed are the same file: this header, then
+// The app's cache and the linked seed have the same form: this header, then
 // `[key length][data length][checksum][key][data]` records. A file another
 // build wrote is refused whole, since a key means nothing to another Skia, and
 // reading stops at a damaged record: Metal ends the process on a pipeline
@@ -1664,7 +1664,7 @@ using Program = std::pair<sk_sp<SkData>, sk_sp<SkData>>;
 struct ProgramFile {
   bool found = false;
   bool valid = false;  // this build's header
-  long size = 0;       // of the file
+  size_t size = 0;     // of the file
   size_t bytes = 0;    // of the whole records read
   std::vector<Program> records;
 };
@@ -1677,32 +1677,45 @@ uint32_t programChecksum(const SkData &key, const SkData &data) {
   return hash;
 }
 
-ProgramFile readProgramFile(const std::string &path) {
+// The records of a program file's bytes, copied out of them.
+ProgramFile parsePrograms(const std::string &bytes) {
   ProgramFile result;
-  FILE *f = fopen(path.c_str(), "rb");
-  if (!f) return result;
   result.found = true;
-  auto u32 = [f](uint32_t *out) { return fread(out, 4, 1, f) == 1; };
+  result.size = bytes.size();
+  size_t at = 0;
+  auto take = [&](void *out, size_t size) {
+    if (bytes.size() - at < size) return false;
+    memcpy(out, bytes.data() + at, size);
+    at += size;
+    return true;
+  };
   uint32_t header[4] = {0, 0, 0, 0};
-  for (uint32_t &field : header)
-    if (!u32(&field)) break;
-  result.valid = header[0] == kProgramFileMagic && header[1] == kProgramFileFormat &&
-                 header[2] == SK_MILESTONE && header[3] == kSkiaRevision;
-  uint32_t keyLen = 0, dataLen = 0, checksum = 0;
-  while (result.valid && u32(&keyLen) && u32(&dataLen) && u32(&checksum)) {
+  result.valid = take(header, sizeof header) && header[0] == kProgramFileMagic &&
+                 header[1] == kProgramFileFormat && header[2] == SK_MILESTONE &&
+                 header[3] == kSkiaRevision;
+  uint32_t record[3];  // key length, data length, checksum
+  while (result.valid && take(record, sizeof record)) {
+    auto [keyLen, dataLen, checksum] = record;
     if (keyLen == 0 || keyLen > (1u << 20) || dataLen > (8u << 20)) break;
-    auto key = SkData::MakeUninitialized(keyLen);
-    auto data = SkData::MakeUninitialized(dataLen);
-    if (fread(key->writable_data(), 1, keyLen, f) != keyLen) break;
-    if (dataLen && fread(data->writable_data(), 1, dataLen, f) != dataLen) break;
+    if (bytes.size() - at < size_t{keyLen} + dataLen) break;
+    auto key = SkData::MakeWithCopy(bytes.data() + at, keyLen);
+    auto data = SkData::MakeWithCopy(bytes.data() + at + keyLen, dataLen);
+    at += size_t{keyLen} + dataLen;
     if (programChecksum(*key, *data) != checksum) break;
     result.records.emplace_back(std::move(key), std::move(data));
     result.bytes += kProgramRecordHeader + keyLen + dataLen;
   }
-  fseek(f, 0, SEEK_END);
-  result.size = ftell(f);
-  fclose(f);
   return result;
+}
+
+ProgramFile readProgramFile(const std::string &path) {
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) return {};
+  std::string bytes;
+  char chunk[1 << 16];
+  while (size_t read = fread(chunk, 1, sizeof chunk, f)) bytes.append(chunk, read);
+  fclose(f);
+  return parsePrograms(bytes);
 }
 
 std::string programKey(const SkData &key) {
@@ -1727,7 +1740,7 @@ bool programDebug() {
 // Metal's cache is what they leave. A context is never shared across threads.
 //
 // What they compile: the programs this app stored in an earlier run, then the
-// ones its package carries (the seed, sdk/platform/native/skia/programs.bin)
+// ones linked into this library (the seed, programs.bin beside this file)
 // that it has not stored, so a fresh install warms up too. A seed is only
 // ever warmed, never given to a frame as its program: Ganesh still builds the
 // frame's own source, so a seed can cost a wasted compile and nothing else.
@@ -1753,7 +1766,8 @@ double wallMs() {
 }
 
 struct WarmJob {
-  std::string cachePath, seedPath;
+  std::string cachePath;
+  std::string seed;  // a program file's bytes
   void *device = nullptr;  // retained for the job
   int threads = 0;
   std::vector<Program> records;  // the first thread's, before it starts others
@@ -1818,14 +1832,15 @@ void readWarmPrograms(WarmJob &job) {
   ProgramFile stored = readProgramFile(job.cachePath);
   size_t mine = stored.records.size();
   job.records = std::move(stored.records);
-  ProgramFile seed = job.seedPath.empty() ? ProgramFile{} : readProgramFile(job.seedPath);
+  ProgramFile seed = job.seed.empty() ? ProgramFile{} : parsePrograms(job.seed);
+  job.seed = {};
   std::unordered_set<std::string> known;
   for (const Program &program : job.records) known.insert(programKey(*program.first));
   for (Program &program : seed.records)
     if (known.insert(programKey(*program.first)).second) job.records.push_back(std::move(program));
   if (!job.debug) return;
   if (seed.found && !seed.valid)
-    fprintf(stderr, "[skia-programs] another build's seed: ignored (%s)\n", job.seedPath.c_str());
+    fprintf(stderr, "[skia-programs] another build's seed: ignored\n");
   fprintf(stderr, "[skia-programs] warming %zu programs (%zu from the seed) on %d threads (wall %.0f)\n",
           job.records.size(), job.records.size() - mine, job.threads, wallMs());
 }
@@ -1884,7 +1899,7 @@ std::shared_ptr<WarmJob> currentWarmJob() {
   return warmJob;
 }
 
-void startWarmJob(const void *device, const char *cachePath, const char *seedPath) {
+void startWarmJob(const void *device, const char *cachePath, const void *seed, size_t seedSize) {
   std::lock_guard<std::mutex> guard(warmLock);
   if (!device || !cachePath || !*cachePath) return;
   if (warmJob && !warmJob->cancelled.load(std::memory_order_acquire)) return;
@@ -1901,7 +1916,7 @@ void startWarmJob(const void *device, const char *cachePath, const char *seedPat
   if (threads <= 0) return;
   auto job = std::make_shared<WarmJob>();
   job->cachePath = cachePath;
-  job->seedPath = seedPath ? seedPath : "";
+  if (seed) job->seed.assign(static_cast<const char *>(seed), seedSize);
   job->device = const_cast<void *>(SkCFSafeRetain(device));
   job->threads = threads;
   job->start = std::chrono::steady_clock::now();
@@ -2001,7 +2016,7 @@ class ProgramCache final : public GrContextOptions::PersistentCache {
     // appends follow whole ones.
     if (!file.valid)
       remove(path_.c_str());
-    else if (file.size != static_cast<long>(kProgramFileHeader + bytes_))
+    else if (file.size != kProgramFileHeader + bytes_)
       rewrite();
     if (debug_)
       fprintf(stderr, "[skia-programs] loaded %zu from %s%s\n", pending_.size(), path_.c_str(),
@@ -2144,10 +2159,10 @@ void yore_skia_host_detach_ctx(uint32_t h) noexcept {
   }
 }
 
-void yore_skia_mtl_programs_warm(const void *mtlDevice, const char *cachePath,
-                                 const char *seedPath) noexcept {
+void yore_skia_mtl_programs_warm(const void *mtlDevice, const char *cachePath, const void *seed,
+                                 size_t seedSize) noexcept {
   boundary<int>(0, [&] {
-    startWarmJob(mtlDevice, cachePath, seedPath);
+    startWarmJob(mtlDevice, cachePath, seed, seedSize);
     return 0;
   });
 }

@@ -247,7 +247,6 @@ export const SKIA_RECIPE_DISPOSITION = {
   select: "realized",
   listbox: "realized",
   "taskbar-start": "realized",
-  throbber: "realized",
   "paper-window": "realized",
   "ruled-note": "realized",
   "empty-state": "realized",

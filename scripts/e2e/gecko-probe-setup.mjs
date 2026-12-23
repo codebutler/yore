@@ -304,11 +304,11 @@ export async function setup({
     "<!doctype html><title>Gecko next page</title><h1>Navigation passed</h1>",
   );
   await files.writeText(
-    "/Home/Documents/gecko-payload.json",
-    JSON.stringify({
+    "/Home/Documents/gecko-payload.js",
+    `window.geckoPayload = ${JSON.stringify({
       marker: "Surf café 🌊",
       body: "0123456789".repeat(3277),
-    }),
+    })};`,
   );
   // A normal-update/reload probe only seeds the old disc. Reload clears the
   // channel override above before the real installer checks the live channel.

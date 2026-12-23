@@ -126,7 +126,8 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
     };
   }
 
-  // A /Neighbors display name (or our own hostname) — resolved through the
+  // A /Neighbors display name (or our own hostname; an address or a DNS name has
+  // a colon or a dot, a computer's name neither) — resolved through the
   // SAME disambiguation the /Neighbors folder uses (peer-names.ts), so a
   // collision-suffixed `TWIN·abcd` pings the peer it labels in the listing.
   const selfPeer =

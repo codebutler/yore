@@ -78,7 +78,7 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
-import { ownSide } from "./vnet/internal/own-side.ts";
+import { inOwnNetworks, ownSide } from "./vnet/internal/own-side.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
@@ -945,6 +945,13 @@ async function forwardUpstream(
         : resp
           ? parseFirstA(resp)
           : null;
+    if (
+      answer &&
+      inOwnNetworks(answer.ip, { gatewayCidr: config.gatewayCidr, gatewayCidr6: activeCidr6() })
+    ) {
+      dbg("dns refused: an Internet name led into Yore's own networks", name, answer.ip);
+      return null;
+    }
     if (answer) {
       return {
         ip: answer.ip,
@@ -959,67 +966,55 @@ async function forwardUpstream(
   return null;
 }
 
+type DnsAddress = { ip: string; ttl: number; type: string };
+
 /**
- * Build a DNS `request` handler from the config's dnsRecords list.
- * Returns undefined for unknown names so the server sends NXDOMAIN.
- * @param {typeof DEFAULT_CONFIG} cfg
- * @param cidr6Text the resolved (possibly identity-derived) gateway CIDR6
- * @returns {Function}
+ * What Yore itself answers for a name: the zones of its services, the user's
+ * own records and the names of the old AIM servers. Null when the name is
+ * Yore's and there is no such address, undefined when it is not Yore's. This
+ * computer (hostResolve) and its guests (the DNS server) both ask here first,
+ * so nothing a neighbor calls itself and nothing on the Internet can answer
+ * for one of these names.
  */
-function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
-  /** @type {Map<string, string>} */
-  const aRecords: Map<string, string> = new Map();
-  for (const r of cfg.dnsRecords || []) {
-    aRecords.set(r.name.toLowerCase(), r.ip);
+function answerOwnName(
+  name: string,
+  type: "A" | "AAAA",
+  cfg: VnetConfig,
+  cidr6Text: string,
+): DnsAddress | null | undefined {
+  const gatewayIp = parseCidr(cfg.gatewayCidr).ip;
+  const gatewayIp6 = parseCidr6(cidr6Text).ip;
+  if (isOscarHijackName(name)) {
+    return { type, ip: type === "A" ? gatewayIp : gatewayIp6, ttl: 60 };
   }
+  if (looksLikeProxyZoneName(name)) {
+    // VM names for our own key resolve from the per-port learning table.
+    // Foreign guest names are not advertised out of band.
+    return (
+      answerProxyDns(name, type, {
+        gatewayIp,
+        gatewayIp6,
+        ownPubkey: identityPubkeySync() ?? undefined,
+        resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
+      }) ?? null
+    );
+  }
+  const record = recordMap(cfg).get(name.toLowerCase().replace(/\.$/, ""));
+  if (record === undefined) return undefined;
+  const ip = normalizeIpLiteral(record);
+  const recordType = ip?.includes(":") ? "AAAA" : "A";
+  return ip && recordType === type ? { type, ip, ttl: 300 } : null;
+}
+
+/** The DNS server's answers for guests; undefined sends NXDOMAIN. */
+function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
   return async ({ name, type }: { name: string; type: string }) => {
-    // A and AAAA: local A records win for type A; AAAA has no local map yet
-    // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
-    // uplink when it's up. Local records (default `*.internal`) stay authoritative.
     dbg("dns query", name, type, "defaultGateway?", hasDefaultGateway());
-
-    // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
-    // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
-    if (type === "A" || type === "AAAA") {
-      if (isOscarHijackName(name)) {
-        const gw4 = parseCidr(cfg.gatewayCidr).ip;
-        const gw6 = parseCidr6(cidr6Text).ip;
-        const ip = type === "A" ? gw4 : gw6;
-        dbg("dns oscar-hijack", name, type, "→", ip);
-        return { type, ip, ttl: 60 };
-      }
-    }
-
-    // Proxy plugin zones — name-<fullkey>.zone → A (gateway) + AAAA (yore6);
-    // zone apex → gateway on both stacks (directory page). Never wan0.
-    if (looksLikeProxyZoneName(name)) {
-      const gw4 = parseCidr(cfg.gatewayCidr).ip;
-      const gw6 = parseCidr6(cidr6Text).ip;
-      // VM names for our own key resolve from the per-port learning table.
-      // Foreign guest names are not advertised out of band.
-      const ans = await Promise.resolve(
-        answerProxyDns(name, type, {
-          gatewayIp: gw4,
-          gatewayIp6: gw6,
-          ownPubkey: identityPubkeySync() ?? undefined,
-          resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
-        }),
-      );
-      if (ans) {
-        dbg("dns yore6", name, type, "→", ans.ip);
-        return { type: ans.type, ip: ans.ip, ttl: ans.ttl };
-      }
-      dbg("dns yore6 NXDOMAIN", name);
-      return undefined;
-    }
-
     if (type !== "A" && type !== "AAAA") return undefined;
-    if (type === "A") {
-      const local = aRecords.get(name.toLowerCase());
-      if (local) {
-        dbg("dns local hit", name, "→", local);
-        return { type: "A", ip: local, ttl: 300 };
-      }
+    const own = answerOwnName(name, type, cfg, cidr6Text);
+    if (own !== undefined) {
+      dbg("dns own name", name, type, "→", own?.ip ?? "NXDOMAIN");
+      return own ?? undefined;
     }
     if (!hasDefaultGateway()) {
       dbg("dns no default gateway → NXDOMAIN", name);
@@ -1031,7 +1026,7 @@ function buildDnsRequestHandler(cfg: VnetConfig, cidr6Text: string) {
     const answer = await forwardUpstream(name, type === "AAAA" ? DNS_TYPE_AAAA : DNS_TYPE_A);
     if (answer) {
       dbg("dns answer", name, "→", answer.ip);
-      return { type: answer.type, ip: answer.ip, ttl: answer.ttl };
+      return answer;
     }
     return undefined;
   };
@@ -1372,7 +1367,8 @@ export function findGuestPortByIp6(ip6Text: string): { portId: string; mac: stri
 /**
  * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
  * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
- * IP literals and local records answer without leaving; anything else uses the
+ * Addresses and Yore's own names answer first, then the computers on YoreNet by
+ * the name they are shown under; anything else uses the
  * configured resolver through the stack (bringing its default adapter up on
  * demand). Returns an IPv4/IPv6 literal or null. It never opens a side-channel
  * transport: DNS packets use the same FIB as every other packet.
@@ -1380,32 +1376,25 @@ export function findGuestPortByIp6(ip6Text: string): { portId: string; mac: stri
 export async function hostResolve(host: string): Promise<string | null> {
   if (!enabled || !stack) return null;
   const name = host.trim();
-  if (name.toLowerCase() === "localhost") return "127.0.0.1";
-  if (isOscarHijackName(name)) return parseCidr(config.gatewayCidr).ip;
-  const yoreAddress = await resolveYoreNetHost(host);
-  if (yoreAddress) return yoreAddress;
+  if (/^localhost\.?$/i.test(name)) return "127.0.0.1";
   const literal = normalizeIpLiteral(name);
   if (literal) return literal;
-  const local = recordMap(config).get(name.toLowerCase());
-  if (local) return normalizeIpLiteral(local);
-  if (looksLikeProxyZoneName(name)) {
-    const answer = answerProxyDns(name, "AAAA", {
-      gatewayIp: parseCidr(config.gatewayCidr).ip,
-      gatewayIp6: parseCidr6(activeCidr6()).ip,
-      ownPubkey: identityPubkeySync() ?? undefined,
-      resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
-    });
-    return answer?.ip ?? null;
-  }
+  // A computer of YoreNet answers by its IPv6 address, everything else by IPv4.
+  const ask = (type: "A" | "AAAA") => answerOwnName(name, type, config, activeCidr6());
+  const own = looksLikeProxyZoneName(name) ? ask("AAAA") : (ask("A") ?? ask("AAAA"));
+  if (own !== undefined) return own?.ip ?? null;
+  const yoreAddress = await resolveYoreNetHost(name);
+  if (yoreAddress) return yoreAddress;
   await ensureDefaultGateway(name);
   const answer = await forwardUpstream(name);
   return answer?.ip ?? null;
 }
 
 /** Resolve online YoreNet names/keys to their node /128. Routing remains a
- * separate FIB lookup after this function returns the literal address. */
-async function resolveYoreNetHost(host: string): Promise<string | null> {
-  const name = host.trim();
+ * separate FIB lookup after this function returns the literal address. A
+ * computer's name is one label: a dotted name is never a neighbor's. */
+async function resolveYoreNetHost(name: string): Promise<string | null> {
+  if (/[.:]/.test(name)) return null;
   const me = getIdentitySync();
   const lobby = await import("./neighbors/internal/lobby.ts");
   const roster = lobby.isStarted() ? lobby.getRoster() : [];

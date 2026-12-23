@@ -870,6 +870,7 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
     g_clear_pointer(&page->origin, g_free);
     g_clear_pointer(&page->going, g_free);
     page->sent = false;
+    page->press = 0;  // it was the page before that was pressed
     tell_location(page);
   }
   emit(m);

@@ -518,7 +518,8 @@ cases["claims"] = async () => {
 };
 cases["forged"] = async () => {
   // A press that nobody made.
-  const site = await new Tab().to(`${WEB}/?press=${encodeURIComponent(PIXEL)}`);
+  const next = `${WEB}/?press=${encodeURIComponent(PIXEL)}`;
+  const site = await new Tab().to(next);
   const file = await new Tab().to(
     `${FILES}/goes.html?press=${encodeURIComponent("yore-file://local/home/u/secret.txt")}`,
   );
@@ -527,8 +528,15 @@ cases["forged"] = async () => {
   holds("a press only the page tells of leads to no site", site.at.startsWith(WEB), true);
   const files = got().map((path) => path.replace(/\?.*/, ""));
   holds("nor to a file", files, ["+/home/u/pages/goes.html"]);
-  site.close();
-  file.close();
+  // One made in the page before.
+  asked = [];
+  const link = `b.outerHTML = '<a href="${next}" style="position:fixed;inset:0">x</a>'`;
+  const after = await new Tab().to(`${WEB}/?run=${encodeURIComponent(link)}`);
+  await after.press();
+  await until(() => after.at === next);
+  await until(() => asked.length > 0, 2000);
+  holds("nor does one the page before was given", [after.at, got()], [next, []]);
+  for (const tab of [site, file, after]) tab.close();
 };
 cases["flood"] = async () => {
   const tab = new Tab();

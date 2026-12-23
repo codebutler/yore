@@ -30,7 +30,7 @@ docker run --rm -v "${YORE_LINUX_VOLUME:-yore-linux-build}":/b:ro -v "$here/pack
   loose="$(bsdtar -xOf /home/builder/out/yore-desktop-*.pkg.tar.zst .PKGINFO | sed -n "s/^depend = \(.*\.so\)$/\1/p")"
   [ -z "$loose" ] || { echo "Yore is not linked to these, or they are not where it looks: $loose" >&2; exit 1; }
   cd repository
-  # Read again where there is only tar (sign-repository.sh).
+  # Its key is looked at with tar alone before the first installation.
   if [ -f yore.asc ]; then su builder -c "umask 022; PKGEXT=.pkg.tar.gz makepkg --nodeps"
     # Whoever installs it the first time compares the key with what is written there.
     for key in $(bsdtar -xOf /home/builder/out/yore-repository-*.pkg.tar.gz usr/share/pacman/keyrings/yore-trusted | cut -d: -f1); do

@@ -253,14 +253,12 @@ No pin needed (no ambient-node step):
   pool. It needs Docker on the runner, which nothing here but
   `linux-packages.yml` does; it has not run in CI yet.
 - `linux-packages.yml` (bun + Docker: builds the Linux desktop's pacman
-  packages). Manual only, on the heavy pool. With `publish` (default false,
-  `main` only) the build starts from nothing (a volume and images of its own,
-  hours), and two more jobs follow, each with an environment of its own:
-  `sign` has only the signing key and runs only `sign-repository.sh`, with no
-  network; `upload` has only the keys of the bucket `yore-pacman`. Actions are
-  pinned by commit, images by digest, rclone by version and sha256: keep it so
-  here, and never pipe a download into a shell. It has not run yet, and its
-  first publish needs the owner's go-ahead (docs/linux-desktop.md § Updates).
+  packages and leaves them as an artifact with their sha256 sums). Manual only,
+  on the heavy pool; `clean` (default true) uses nothing an earlier build left
+  behind and takes hours. It has no secret and must never get one: the
+  runner's Docker daemon is shared with jobs that run pull request code. The
+  packages are signed and published on the computer of whoever has the key
+  (docs/linux-packages.md). It has not run yet.
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
   `pull_request_target`, push to `main`/`wrench-integration`,
   `workflow_dispatch`; the catalog commit is skipped at job level),

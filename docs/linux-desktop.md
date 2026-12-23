@@ -302,73 +302,18 @@ takes the entry out by hand does not get it back with an update.
 
 pacman trusts a key for every repository, not only for the one it came with, and
 packages run their scripts as root: **whoever has this key has every computer that
-has the repository.**
+has the repository.** So it is on no server. `.github/workflows/linux-packages.yml`
+builds the packages on demand, without any secret; whoever has the key fetches them,
+looks at what would change, signs and uploads them from their own computer, with one
+command ([linux-packages.md](linux-packages.md)). That command writes the database
+itself (`scripts/native/linux/repository/`), of the packages it has read and the last
+release it signed, and counts the releases in it.
 
-`.github/workflows/linux-packages.yml` builds the packages on demand. With `publish`,
-from `main`, it goes on in jobs that each have one thing the others have not:
+**Nothing is published yet, and there is no key.**
 
-| Job | Has | Does |
-|---|---|---|
-| `build` | no secret | builds in a volume and an image of its own (`build.sh`), packs (`make-package.sh`), makes the database (`make-repository.sh`) |
-| `sign` | the signing key, no network | compares it all with what is served, and signs what is right (`sign-repository.sh`) |
-| `upload` | the keys of the bucket | uploads the packages, then the database |
-
-They all run on the self-hosted machine. The jobs of pull requests must not reach
-the Docker there, nor the runner that signs: neither is settled by this repository,
-and it is to be looked at before the first time.
-
-**Nothing is published yet, and there is no key.** Before the first time, its owner:
-
-1. Makes a key on a computer of theirs, with a passphrase and *two* subkeys that
-   sign:
-
-   ```sh
-   gpg --quick-gen-key "Yore packages" ed25519 cert never
-   gpg --quick-add-key <fingerprint> ed25519 sign never     # the first
-   gpg --quick-add-key <fingerprint> ed25519 sign never     # the second
-   gpg --list-keys --with-subkey-fingerprint <fingerprint>
-   gpg --armor --export <fingerprint> > packaging/arch/repository/yore.asc   # committed
-   gpg --armor --export-secret-subkeys <fingerprint of the first>!           # the secret
-   ```
-
-   The primary key and the second subkey stay off every server, with a backup and a
-   revocation certificate. None of them has an end date: pacman refuses what an
-   expired key has signed, old signatures too, and one database it refuses stops
-   every update of the computer, also the one with a newer key.
-2. Writes the fingerprint of the primary key into this section, below. Without it
-   `make-package.sh` makes no `yore-repository`.
-3. Makes the bucket `yore-pacman`, an API token for that bucket alone, and in
-   `infra/production/wrangler.toml` the entry the Worker finds it by (`arch/` answers
-   404 until then, and a Worker with an entry for no bucket is not deployed at all):
-
-   ```toml
-   [[r2_buckets]]
-   binding = "PACMAN"
-   bucket_name = "yore-pacman"
-   ```
-4. Makes two GitHub environments, both for `main` only:
-   `linux-packages-signing`, with a required reviewer, has the first subkey as
-   `YORE_PACMAN_SIGNING_KEY` and its passphrase as `YORE_PACMAN_SIGNING_PASSPHRASE`;
-   `linux-packages-upload` has the token as `YORE_PACMAN_R2_ACCESS_KEY_ID` and
-   `YORE_PACMAN_R2_SECRET_ACCESS_KEY`. The keys the other workflows use do not reach
-   that bucket, and no secret of these two is the repository's.
-5. Runs the workflow without `publish` and looks at the packages. Then with `publish`
-   and `first`; later without `first`. A database that is gone is an error and not a
-   first release.
-
-**Changing the key.** Computers learn of a new subkey from a new `yore-repository`,
-which reaches them by an update that is signed with one they know. So:
-
-- *The first subkey is lost or got out:* put the second one's secret into the
-  environment. Every computer knows it. Revoke the first with the primary key, add a
-  third, export `yore.asc`, raise the `pkgrel` of `yore-repository` and publish.
-- *A planned change:* first publish the `yore-repository` with the new subkey,
-  signed with the old one. Wait until the computers have it. Then sign with the new
-  one.
-
-`sign-repository.sh` signs with no subkey that the `yore-repository` served now does not
-have. A computer that was off meanwhile and is told that the database's key is
-unknown gets the package by hand, as the first time.
+When the key that signs is not known to a computer, was revoked or has ended, pacman
+updates nothing at all on it. The taskbar then says that updates have stopped, and the
+window what helps: to install `yore-repository` by hand again, or to take its entry out.
 
 **A computer gets the repository** once, by hand. That one package is not checked by
 pacman, which does not know the key yet. Its key is to be compared with the one here,

@@ -15,6 +15,7 @@
     "../../../../shell/platforms/linux-app/services/screensaver.ts",
     "../../linux/instance.ts",
     "../../linux/desktop-files.ts",
+    "../../linux/repository/publish.ts",
     "wren.ts",
     "wren-worker.ts",
     "bun-wren-worker.ts",

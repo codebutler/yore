@@ -7219,7 +7219,7 @@ An open archive (`Archive.openFile` made it): list its files, read and extract t
 - `read(_)` → `lib/archive.ArchiveReader.read` — `read(path as String) as Bytes`. The bytes of the file at `path` (its data fork, for a Mac file).
 - `resourceFork(_)` → `lib/archive.ArchiveReader.resourceFork` — `resourceFork(path as String) as Bytes or Null`. The resource fork of the Mac file at `path`, or null when it has none.
 - `icon(_)` → `lib/archive.ArchiveReader.icon` — `icon(path as String) as String or Null`. The icon the file at `path` carries, as a URL an Image shows, or null.
-- `url(_)` → `lib/archive.ArchiveReader.url` — `url(path as String) as String`. A URL of the file at `path`, for an Image or a player, good until the archive closes.
+- `url(_)` → `lib/archive.ArchiveReader.url` — `url(path as String) as String`. A URL of the picture, sound or video at `path`, good until the archive closes.
 - `isEncrypted()` → `lib/archive.ArchiveReader.isEncrypted` — `isEncrypted() as Bool`. Whether any of the archive's contents are encrypted (a password opens them).
 - `unlock(_)` → `lib/archive.ArchiveReader.unlock` — `unlock(password as String)`. Gives the password for an encrypted archive.
 - `extract(_)` → `lib/archive.ArchiveReader.extract` — `extract(folder as String) as ArchiveExtraction`. Extracts the archive, or some of it, into an existing folder.

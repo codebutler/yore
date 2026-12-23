@@ -101,6 +101,8 @@ export interface PreviewState {
   url: string | null;
   text: string;
   size: number;
+  /** A PDF's contents. */
+  bytes?: Uint8Array;
 }
 
 const EMPTY_PREVIEW: PreviewState = { kind: "none", name: "", url: null, text: "", size: 0 };
@@ -387,9 +389,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
         ? "audio"
         : VIDEO_EXTS.has(ext)
           ? "video"
-          : ext === "pdf"
-            ? "pdf"
-            : null;
+          : null;
     const { name, path } = entry;
     const size = entry.size ?? 0;
     let next: PreviewState;
@@ -399,10 +399,12 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
         next = { kind: media, name, url, text: "", size };
       } else {
         const bytes = await withPassword(archive, win, () => archive.read(path));
-        next =
-          TEXT_EXTS.has(ext) || bytes.length < 256 * 1024
-            ? { kind: "text", name, url: null, text: new TextDecoder().decode(bytes), size }
-            : { kind: "unsupported", name, url: null, text: "", size: bytes.length };
+        if (ext === "pdf") next = { kind: "pdf", name, url: null, text: "", size, bytes };
+        else
+          next =
+            TEXT_EXTS.has(ext) || bytes.length < 256 * 1024
+              ? { kind: "text", name, url: null, text: new TextDecoder().decode(bytes), size }
+              : { kind: "unsupported", name, url: null, text: "", size: bytes.length };
       }
     } catch (err) {
       await alertDialog(`Can't read "${name}" — ${archiveErrorText(err, "extract failed")}`, {

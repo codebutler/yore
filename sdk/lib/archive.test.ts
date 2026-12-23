@@ -224,7 +224,6 @@ for (const name of ["locked", "partly-locked"])
     expect(await zip.isEncrypted()).toBe(true);
     expect((await zip.entries()).length).toBe(2);
     expect(await codeOf(zip.read("notes/a.txt"))).toBe("ENCRYPTED");
-    expect(await codeOf(zip.url("notes/a.txt"))).toBe("ENCRYPTED");
     expect(await codeOf(zip.extractBeside("/Home/Downloads/x.zip"))).toBe("ENCRYPTED");
     expect(stored.size).toBe(before);
 
@@ -264,18 +263,36 @@ test("cancel stops after the file being written; what is written stays", async (
   expect((await zip.extract("/Home/Documents")).extracted).toBe(3);
 });
 
+test("url gives a picture its type, and refuses whatever could run a script", async () => {
+  const zip = await openFixture("archive/pictures.zip");
+  const picture = await (await fetch(await zip.url("dot.png"))).blob();
+  expect(picture.type).toBe("image/png");
+  expect(new Uint8Array(await picture.arrayBuffer())).toEqual(
+    new Uint8Array(await zip.read("dot.png")),
+  );
+  for (const name of ["x.svg", "X.SVG", "x.html", "x.pdf"]) {
+    expect(await codeOf(zip.url(name))).toBe("UNSUPPORTED");
+    expect((await zip.read(name)).length).toBeGreaterThan(0);
+  }
+  expect(await codeOf(zip.url("nothing.png"))).toBe("ENOENT");
+  expect(await codeOf(zip.url("locked.png"))).toBe("ENCRYPTED");
+  await zip.unlock("secret");
+  expect((await (await fetch(await zip.url("locked.png"))).blob()).type).toBe("image/png");
+});
+
 test("an archive closes with its program: a running extraction ends and URLs go", async () => {
   const program = new AbortController();
-  const zip = await openFixture("archive/several.zip", program.signal);
-  const url = await zip.url("plain.txt");
-  expect(await zip.url("plain.txt")).toBe(url);
-  expect(await (await fetch(url)).text()).toBe("plain");
-  const done = await zip.extract("/Home/Documents", {}, () => {
+  const zip = await openFixture("archive/pictures.zip", program.signal);
+  const url = await zip.url("dot.png");
+  expect(await zip.url("dot.png")).toBe(url);
+  await fetch(url);
+  const pictures = { paths: ["dot.png", "x.svg"] };
+  const done = await zip.extract("/Home/Documents", pictures, () => {
     program.abort();
   });
   expect(done).toMatchObject({ extracted: 1, cancelled: true });
   expect(await codeOf(zip.entries())).toBe("CLOSED");
-  expect(await codeOf(zip.read("plain.txt"))).toBe("CLOSED");
+  expect(await codeOf(zip.read("dot.png"))).toBe("CLOSED");
   expect(
     await fetch(url).then(
       () => "still there",

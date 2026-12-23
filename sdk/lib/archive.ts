@@ -43,10 +43,10 @@
  */
 
 import { YoreError } from "../std/errors.ts";
-import { mimeForName } from "../system/files/internal/mime.ts";
 import { readBlob } from "../system/files.ts";
 import { entryType } from "./archive/internal/entry-type.ts";
 import type { ExtractJob } from "./archive/internal/extract.ts";
+import { passiveMediaType } from "./archive/internal/media-type.ts";
 import { untilAborted } from "./archive/internal/until.ts";
 import { openBackend, type Backend, type BackendEntry } from "./archive/internal/backends.ts";
 
@@ -131,13 +131,6 @@ const describe = (e: BackendEntry): ArchiveEntry => ({
   ...entryType(e.name, e.mac?.type),
   ...(e.mac ? { mac: { ...e.mac } } : {}),
 });
-
-/** The type of a URL's bytes: what an Image or a player shows. Anything else
- *  is plain bytes, so a page inside an archive never opens as one of ours. */
-function mediaType(name: string): string {
-  const mime = mimeForName(name);
-  return /^(image|audio|video)\/|^application\/pdf$/.test(mime) ? mime : "";
-}
 
 /** Makes an ArchiveReader: assigned by its static block (the constructor is private). */
 let reader: (backend: Backend, signal?: AbortSignal) => ArchiveReader;
@@ -249,9 +242,13 @@ export class ArchiveReader {
   }
 
   /**
-   * A URL of the file at `path`, for an Image or a player, good until the archive closes.
+   * A URL of the picture, sound or video at `path`, good until the archive closes.
    *
-   * The file is unpacked and kept in memory until then; asking again gives the same URL.
+   * It is for an Image or a player. The file is unpacked and kept in memory
+   * until the archive closes; asking again gives the same URL. The name's
+   * extension decides what the file is. Any other file fails with
+   * `UNSUPPORTED`, an SVG, a web page and a PDF included: a page opened at such
+   * a URL could run its scripts as the desktop. Use `read` for those.
    */
   url(path: string): Promise<string> {
     const known = this.#urls.get(path);
@@ -264,9 +261,12 @@ export class ArchiveReader {
   }
 
   async #makeUrl(path: string): Promise<string> {
+    const type = passiveMediaType((await this.#entry(path)).name);
+    if (type === null)
+      throw new YoreError(`"${path}" is not a picture, sound or video.`, "UNSUPPORTED");
     const bytes = await this.#read(path);
     if (this.#closed.signal.aborted) throw closedError();
-    const url = URL.createObjectURL(new Blob([bytes], { type: mediaType(path) }));
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
     this.#madeUrls.push(url);
     return url;
   }

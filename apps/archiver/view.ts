@@ -526,16 +526,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     }
     if (kind === "pdf") {
       const pages = new PdfPages().fill().fit("width");
-      const url = store.preview.get().url;
-      if (url)
-        void ownOperation(() =>
-          fetch(url)
-            .then((response) => response.arrayBuffer())
-            .then((bytes) => {
-              if (pages.lifecycle !== "disposed") pages.open(new Uint8Array(bytes));
-            })
-            .catch((error: unknown) => console.error("[archiver] PDF preview failed:", error)),
-        );
+      const { bytes } = store.preview.get();
+      // Opening reads and sets the view's own signals; this effect follows none of them.
+      if (bytes) untrack(() => pages.open(bytes));
       return pages;
     }
     if (kind === "text")

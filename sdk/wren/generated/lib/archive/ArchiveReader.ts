@@ -44,9 +44,9 @@ export const ArchiveReader = defineClass("ArchiveReader", {
     url: method(
       { path: t.string },
       t.string,
-      "A URL of the file at `path`, for an Image or a player, good until the archive closes.",
+      "A URL of the picture, sound or video at `path`, good until the archive closes.",
       {
-        docs: "The file is unpacked and kept in memory until then; asking again gives the same URL.",
+        docs: "It is for an Image or a player. The file is unpacked and kept in memory\nuntil the archive closes; asking again gives the same URL. The name's\nextension decides what the file is. Any other file fails with\n`UNSUPPORTED`, an SVG, a web page and a PDF included: a page opened at such\na URL could run its scripts as the desktop. Use `read` for those.",
       },
     ),
     isEncrypted: method(

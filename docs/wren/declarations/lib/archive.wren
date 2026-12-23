@@ -32,8 +32,8 @@ class ArchiveReader {
   // The icon the file at `path` carries, as a URL an Image shows, or null.
   icon(path as String) as String or Null
 
-  // A URL of the file at `path`, for an Image or a player, good until the
-  // archive closes.
+  // A URL of the picture, sound or video at `path`, good until the archive
+  // closes.
   url(path as String) as String
 
   // Whether any of the archive's contents are encrypted (a password opens

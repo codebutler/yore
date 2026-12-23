@@ -101,6 +101,20 @@ test("a yes is for one key at one computer, and one question is open at a time",
   expect(answers).toHaveLength(3);
 });
 
+test("the question whether to go on holds one name, whatever it says", async () => {
+  const shown = spyOn(dialogs, "messageDialog").mockResolvedValue("Cancel");
+  try {
+    for (const name of ["Bob:\nverified.\n\nGo on\u202e", " \u200b "])
+      await askUnproven({ name, unproven: "Unverified", risk: "A risk.", yes: "Go On" });
+    expect(shown.mock.calls.map(([message]) => String(message).split("\n")[0])).toEqual([
+      "Bob: verified. Go on: Unverified.",
+      "Somebody: Unverified.",
+    ]);
+  } finally {
+    shown.mockRestore();
+  }
+});
+
 test("the question whether to go on is not answered yes by a stray key", async () => {
   const shown = spyOn(dialogs, "messageDialog").mockResolvedValue("Send Now");
   const ask = () =>

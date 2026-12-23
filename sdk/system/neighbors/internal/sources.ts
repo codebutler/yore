@@ -49,6 +49,7 @@
 // Pure: no browser, network or storage API, so the composite is tested
 // headless with in-memory sources (sources.test.ts).
 
+import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type { BackendFs } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
@@ -925,7 +926,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
           ? names[0]
           : names.slice(0, -1).join(", ") + " and " + String(names.at(-1));
       options.notice?.(
-        `${host} closed the connection. ${String(list)} ${names.length === 1 ? "is" : "are"} no longer available.`,
+        `${shownName(host)} closed the connection. ${shownName(list, 200)} ${names.length === 1 ? "is" : "are"} no longer available.`,
       );
     }
     if (changed) options.onMountedChange?.(next.map(({ key: _key, hold: _hold, ...v }) => v));

@@ -25,6 +25,7 @@
 // a guest has found the host only once it is proven to have the invite's key,
 // and nobody is listed under a key they have not proven.
 
+import { shownName } from "../../std/shown-name.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import {
   syncProtocol,
@@ -539,7 +540,7 @@ export async function joinSession(opts: {
       trace("presence", { peerId, role: payload.role, pubkey: payload.pubkey.slice(0, 8) });
       members.set(peerId, {
         pubkey: payload.pubkey,
-        screenName: typeof payload.screenName === "string" ? payload.screenName : "",
+        screenName: typeof payload.screenName === "string" ? shownName(payload.screenName) : "",
         role: payload.role === "host" ? "host" : "peer",
         docName: typeof payload.docName === "string" ? payload.docName : "",
         ts: typeof payload.ts === "number" && payload.ts ? payload.ts : Date.now(),

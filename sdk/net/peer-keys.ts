@@ -14,6 +14,7 @@
 
 import { PROOF_TIME_MS, UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { roomProof } from "./internal/room-proof.ts";
+import { shownName } from "../std/shown-name.ts";
 import type { MessageBoxOptions } from "../system/dialog.ts";
 import type { Room } from "./rooms.ts";
 
@@ -88,7 +89,7 @@ export async function askUnproven(question: {
   const { name, unproven, risk, yes, parent, signal } = question;
   const { messageDialog } = await import("../system/dialog.ts");
   const answer = await messageDialog(
-    `${name}: ${unproven || UNPROVEN.failed.label}.\n\n` +
+    `${shownName(name) || "Somebody"}: ${unproven || UNPROVEN.failed.label}.\n\n` +
       `The computer that goes by this name has not proven that it is theirs. ${risk}`,
     {
       title: "Unverified Computer",

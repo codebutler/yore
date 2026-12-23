@@ -30,7 +30,8 @@ export function parseUsers(
     const [name, , uid, , gecos = "", , shell = ""] = line.split(":");
     const number = Number(uid);
     if (!name || !uid || !(number >= least && number <= most) || NO_LOGIN.test(shell)) continue;
-    const label = gecos.split(",")[0]?.replaceAll("&", name[0]?.toUpperCase() + name.slice(1));
+    const capital = name.charAt(0).toUpperCase() + name.slice(1);
+    const label = gecos.split(",")[0]?.replaceAll("&", () => capital);
     found.set(name, { name, label: label?.trim() || name });
   }
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));

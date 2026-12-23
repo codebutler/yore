@@ -237,7 +237,7 @@ export function showLogin({
         const label = new Text().text("User name:").size(16).flexNone().nowrap();
         if (mobile) label.mB(6);
         else label.w(LABEL_W);
-        // The same flat-until-focused input recipe used by prompt dialogs.
+        // The same field as the prompt dialogs'.
         const editable = desktopEnvironment().services.textInput === true;
         const input = new Input({ bare: true })
           .flat()

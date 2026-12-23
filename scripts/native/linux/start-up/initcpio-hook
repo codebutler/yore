@@ -1,0 +1,10 @@
+#!/usr/bin/ash
+# Yore's start-up picture (yore-start-up)
+# An image that starts without systemd starts plymouth whatever the kernel's line
+# says. With plymouth.enable=0 there it is gone before that: this is memory, and
+# the disk is not touched.
+run_earlyhook() {
+  case " $(cat /proc/cmdline) " in
+    *" plymouth.enable=0 "*) rm -f /usr/bin/plymouthd /usr/bin/plymouth ;;
+  esac
+}

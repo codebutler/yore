@@ -32,7 +32,7 @@ function screen(folder = mkdtempSync(join(tmpdir(), "yore-login-")), gone = fals
     run: folder,
     memory: join(folder, "state/choices.json"),
     choices: signal<GreeterChoices>({
-      users: [{ name: "ada", label: "Ada" }],
+      users: [{ name: "ada", label: "Ada", uid: 1000 }],
       desktops: [YORE, PLASMA],
       layouts: [
         { layout: "de", variant: "nodeadkeys", name: "German (no dead keys)" },
@@ -61,11 +61,14 @@ test("the script is told that a session starts, and who and what is remembered",
   expect(first.said).toEqual(["startplasma XDG_CURRENT_DESKTOP=KDE", "started, as the file says"]);
   const second = screen(first.folder);
   expect(second.greeter.lastUser).toBe("ada");
+  const kept = parseRemembered(readFileSync(join(first.folder, "state/choices.json"), "utf8"));
+  expect(kept.uid).toBe(1000);
   expect(second.greeter.desktopOf("ada")).toBe(PLASMA);
   // One that is no longer installed is not started.
   writeFileSync(join(first.folder, "state/choices.json"), '{"desktops":{"ada":"gone","b":1}}');
   expect(screen(first.folder).greeter.desktopOf("ada")).toBe(YORE);
-  expect(parseRemembered("{")).toEqual({ user: null, desktops: {} });
+  expect(parseRemembered("{")).toEqual({ user: null, uid: null, desktops: {} });
+  expect(parseRemembered('{"user":"ada","uid":-1}').uid).toBe(null);
 });
 
 test("another keyboard types at once, and goes on into the session", async () => {

@@ -12,6 +12,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
 | `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
+| `yore-start-up` | Turns the start-up picture on and off (plymouth's, not a program of ours) | `scripts/native/linux/start-up/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
@@ -338,7 +339,8 @@ screens is left alone.
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
 desktop types by the layouts the user chose, or by the login's
 (`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
-text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+text console's; the login screen starts with those two as well,
+`session/login-keyboard`) until they choose; Ctrl+Alt+Space goes to the next, and so does
 an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
 programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by
@@ -447,8 +449,18 @@ does not beat for 15 is ended, and what greetd had begun with it is called off
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
 login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
-on. Only who was let in is remembered. It is installed and
-not switched on (`yore-login-screen`, below).
+on. Only who was let in is remembered, and it is light or dark as their desktop
+was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
+(`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
+below).
+
+**The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
+the ground of the Log On screen and its window, rolled up to the banner, from the
+first moment there is a display. The marks at both edges fill as the start goes
+on; the window unrolls for the password of a disk and for how far a disk check
+is. Its pictures are drawn from the login screen itself (`draw.ts`), at the
+scales a login has by itself. It is installed and not switched on
+(`yore-start-up`, below).
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -809,6 +821,65 @@ reach the console as well. Its log is
 `/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
 ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
 deleted.
+
+### The start-up picture
+
+`yore-start-up on`, as root, puts it into the image the computer starts from;
+`off` takes it out, and `status` says what there is. It needs plymouth and
+mkinitcpio, with systemd-boot or GRUB. It takes a minute. What it changes:
+
+| Where | What |
+|---|---|
+| The boot menu | First of all, an entry "... (start as text)", never the one that starts by itself. It starts the same image with `plymouth.enable=0`. For systemd-boot it is a file `-yore-text-*.conf` for each entry, and pacman's hook (`95-yore-start-up.hook`) looks after them when a kernel comes or goes. For GRUB it is `/etc/grub.d/42_yore_text` |
+| `/etc/mkinitcpio.conf.d/zz-yore-start-up.conf` | plymouth in the image, only while all of its files are there |
+| `/etc/initcpio/{install,hooks}/yore-start-up` | How far a disk check is, and the entry's way without plymouth in an image without systemd. Only there while the picture is on, for a file of the package among mkinitcpio's would make every image anew at each update of Yore |
+| `/etc/plymouth/plymouthd.conf` | Which picture: light or dark, and the scale, as the login screen was last shown. One that was there is kept as `.before-yore` |
+| `/etc/systemd/system/plymouth-quit*.service.d/yore.conf` | The way to the login screen |
+| `/etc/systemd/system/sysinit.target.wants/yore-disk-check.socket` | How far a disk check is |
+| `/var/lib/yore-start-up/` | That it is on, and the words it put into the kernel's line |
+
+The entry has no image of its own. That one would have to be made again with
+every kernel, could be stale on the day it is needed, and would take the room in
+`/boot` that the next kernel needs. What plymouth puts into an image is programs
+and pictures, no module of the kernel; with `plymouth.enable=0` none of it runs.
+What this does not cover is an image that does not start at all: then it is
+another image (some presets have a fallback), or a start from a USB stick.
+
+What it holds to:
+
+- Every image is built elsewhere and looked into before it takes a place, and
+  the way back is on the disk before that. What fails or is interrupted halfway
+  is taken back.
+- The entry goes only when each image was looked into and none has the picture.
+  A look that fails proves nothing.
+- GRUB's menu is only replaced where it is, letter for letter, what
+  `grub-mkconfig` makes, and a copy is kept beside it (`grub.cfg.before-yore`).
+  Otherwise `on` changes nothing and says which lines to add.
+- With a `/boot` that is in `/etc/fstab` and not mounted every command refuses.
+- One runs at a time; a second one waits.
+- Where there would be no way back in the boot menu, as with one file of kernel
+  and image, nothing is changed.
+
+The picture is only seen with `splash` in the kernel's line. That is a command of
+its own, `yore-start-up line on`: it shows the line as it is and as it would be,
+and asks. `line off` takes out what it had put in.
+
+**When the computer does not start with it**, choose "... (start as text)" in the
+boot menu (hold Space for systemd-boot's, Esc or Shift for GRUB's), or type
+`plymouth.enable=0` at the end of the kernel's line there (`e`). Then
+`yore-start-up off`. Esc shows the text of a start at any time.
+
+A display belongs to one program at a time, so plymouth stays until the login
+screen asks for the display (`start-up/hand-over`), gives it away, and quits once
+that one is shown. Whatever else comes, a login in text or none, plymouth quits and
+takes its picture with it, and a login in text waits for that. Each step has
+an end: with a hand-over that hangs the login is there after 20 seconds, and
+where nobody asks the picture goes after 15.
+
+What it does not do: another size or colour of the login screen is followed by
+the next `on` only, for the picture is in the image. An image that starts without
+systemd (`udev` in `HOOKS`) checks the root disk without saying how far it is.
+And with a serial console in the kernel's line plymouth shows text.
 
 ### Bluetooth keyboards
 

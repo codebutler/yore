@@ -35,6 +35,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
@@ -545,6 +546,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         });
         try {
           releases.push(bindPreferences(surface.preferences));
+          if (options.display) {
+            const leave = () => {
+              const { colorScheme } = surface.preferences.read();
+              leaveLoginLook(colorScheme === "dark" ? "dark" : "light");
+            };
+            leave();
+            releases.push(surface.preferences.subscribe(leave));
+          }
           releases.push(
             bindLifecycleHost({
               onUnhandledRejection(callback) {

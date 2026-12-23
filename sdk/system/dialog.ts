@@ -634,7 +634,6 @@ export async function promptDialog(
   const { Box, Text, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Text().text(message));
-  // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(opts.defaultValue);

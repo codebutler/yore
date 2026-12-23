@@ -85,6 +85,7 @@ optdepends=(
   'greetd: a login screen'
   'flatpak: programs from Flathub'
   'greetd-tuigreet: the login in text that takes over when the login screen fails'
+  'plymouth: a picture while the computer starts and ends'
 )
 # Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
 options=(!strip !debug)

@@ -52,15 +52,15 @@ const SERVICES: readonly (readonly [string, BluetoothKind])[] = [
   ["00001812-", "keyboard"],
 ];
 const INPUTS: readonly BluetoothKind[] = ["keyboard", "mouse", "gamepad", "tablet"];
+/** A keyboard is one through either of these, over classic Bluetooth and over
+ *  Low Energy. */
+const isTyping = (service: string) =>
+  SERVICES.some(([start, what]) => what === "keyboard" && service.startsWith(start));
 
 /** Whether a device shown as `kind` offers to type as well: anything in the
  *  room can call itself headphones. */
 function alsoTypes(device: Properties, kind: BluetoothKind): boolean {
-  if (INPUTS.includes(kind)) return false;
-  const services = list(device["UUIDs"]).map(text);
-  return SERVICES.some(
-    ([start, what]) => what === "keyboard" && services.some((each) => each.startsWith(start)),
-  );
+  return !INPUTS.includes(kind) && list(device["UUIDs"]).map(text).some(isTyping);
 }
 
 function kindOf(device: Properties): BluetoothKind {
@@ -227,6 +227,8 @@ export function openBluez(
     readonly path: string;
     readonly help: PairingHelp;
     readonly over: Promise<void>;
+    /** It is shown as something to type or point with, or the user said yes. */
+    mayType: boolean;
   } | null = null;
   /** The question that is open. */
   let asked: AbortController | null = null;
@@ -284,8 +286,9 @@ export function openBluez(
     },
   });
   /** The user allowed it by connecting the device. */
-  const allow = ([path]: readonly DBusValue[]) => {
+  const allow = ([path, service]: readonly DBusValue[]) => {
     if (path !== pairing?.path) throw rejected();
+    if (!pairing.mayType && isTyping(text(service).toLowerCase())) throw rejected();
     return undefined;
   };
   const unserve = bus.serve(AGENT, [
@@ -332,7 +335,27 @@ export function openBluez(
       await pairing.over;
     }
     let done = () => {};
-    pairing = { path, help, over: new Promise((resolve) => (done = resolve)) };
+    pairing = {
+      path,
+      help,
+      over: new Promise((resolve) => (done = resolve)),
+      mayType: INPUTS.includes(kind),
+    };
+    const block = (on: boolean) =>
+      writeProperty(bus, BLUEZ, path, DEVICE, "Blocked", new Variant("b", on));
+    /** Asks once whether it may type, when it offers to. Meanwhile it is kept
+     *  out: a keyboard over Low Energy works from the moment it is paired, and
+     *  would answer for the user. It stays out when nobody answers any more. */
+    const askTyping = async () => {
+      const device = await readProperties(bus, BLUEZ, path, DEVICE);
+      if (!pairing || pairing.mayType || !alsoTypes(device, kind)) return;
+      if (device["Paired"] === true) await block(true);
+      const given = await ask(path, { kind: "also-types" });
+      help.signal.throwIfAborted();
+      if (given === null) throw new Error("It is not used, as it can type like a keyboard.");
+      pairing.mayType = true;
+      if (device["Paired"] === true) await block(false);
+    };
     const cancel = () => {
       asked?.abort();
       call(path, DEVICE, "CancelPairing").catch(() => {});
@@ -346,6 +369,7 @@ export function openBluez(
       );
       help.signal.throwIfAborted();
       help.signal.addEventListener("abort", cancel, { once: true });
+      await askTyping();
       // As long as the user takes.
       isPaired = await call(path, DEVICE, "Pair", "", [], 0).then(
         () => true,
@@ -356,11 +380,7 @@ export function openBluez(
       );
       help.signal.throwIfAborted();
       // All it offers is known only now.
-      if (alsoTypes(await readProperties(bus, BLUEZ, path, DEVICE), kind)) {
-        const given = await ask(path, { kind: "also-types" });
-        help.signal.throwIfAborted();
-        if (given === null) throw new Error("It is not used, as it can type like a keyboard.");
-      }
+      await askTyping();
       // It may connect by itself from now on.
       await writeProperty(bus, BLUEZ, path, DEVICE, "Trusted", new Variant("b", true));
       help.signal.throwIfAborted();

@@ -315,7 +315,7 @@ function chooserView(cx: ViewCx) {
         const { typed } = question;
         const code = Array.from(question.code);
         return box.children([
-          say(`Type this on ${label}, then press Return:`),
+          say(`Type this on “${label}”, then press Return:`),
           line()
             .gap(4)
             .children([
@@ -343,11 +343,11 @@ function chooserView(cx: ViewCx) {
         ]);
       }
       case "same-code":
-        return yesOrNo(question, `Does ${label} show ${question.code} too?`, "No", "Yes");
+        return yesOrNo(question, `Does “${label}” show ${question.code} too?`, "No", "Yes");
       case "also-types":
         return yesOrNo(
           question,
-          `${label} can also type like a keyboard, which few of its kind do. Use it only if you know that it is yours.`,
+          `“${label}” can also type like a keyboard, which few of its kind do. Use it only if you know that it is yours.`,
           "Do Not Use It",
           "Use It",
         );

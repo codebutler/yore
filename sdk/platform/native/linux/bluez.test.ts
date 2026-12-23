@@ -101,6 +101,7 @@ async function bluetoothd(options: { powered?: boolean; blocked?: boolean } = {}
       Paired: ["b", false],
       Connected: ["b", false],
       Trusted: ["b", false],
+      Blocked: ["b", false],
       ...values,
     } as const;
     objects.add(
@@ -456,6 +457,88 @@ test("headphones that can also type are used only when the user says so", async 
   await settle();
   expect(asked).toEqual([{ kind: "also-types" }, { kind: "also-types" }]);
   expect(known(BUDS)).toMatchObject({ kind: "headphones", alsoTypes: true, connected: true });
+});
+
+const TYPES = "00001124-0000-1000-8000-00805f9b34fb";
+const TYPES_LE = "00001812-0000-1000-8000-00805f9b34fb";
+const SOUNDS = "0000110b-0000-1000-8000-00805f9b34fb";
+
+test("nothing can type before the user has said that it may", async () => {
+  const { objects, device, settle, bluetooth, said, askAgent } = await bluetoothd();
+  const uses = (service: string) =>
+    askAgent("AuthorizeService", "os", [pathOf(BUDS), service]).then(
+      () => "used",
+      () => "refused",
+    );
+  const isBlocked = () => objects.get(pathOf(BUDS), DEVICE, "Blocked");
+  const services = ["as", [SOUNDS, TYPES_LE]] as const;
+  const seen: unknown[] = [];
+  const look = async () => {
+    seen.push([await uses(TYPES), await uses(TYPES_LE), await uses(SOUNDS), isBlocked()]);
+  };
+  const help = (given: string | null) => ({
+    signal: new AbortController().signal,
+    async ask() {
+      await look();
+      return given;
+    },
+  });
+  // What it offers is known only once it is paired: it is kept out meanwhile.
+  device(
+    BUDS,
+    { ...HEADSET, UUIDs: ["as", []] },
+    {
+      pair: async () => {
+        await look();
+        objects.set(pathOf(BUDS), DEVICE, "UUIDs", services);
+      },
+      connect: look,
+    },
+  );
+  await settle();
+  await bluetooth.connect(BUDS, help(""));
+  const before = ["refused", "refused", "used"];
+  expect(seen).toEqual([
+    [...before, false],
+    [...before, true],
+    // Its connection is made after the pairing, and BlueZ asks no more.
+    ["refused", "refused", "refused", false],
+  ]);
+  // One that says so at once is asked about before anything is done.
+  await bluetooth.forget(BUDS);
+  said.length = 0;
+  device(BUDS, { ...HEADSET, UUIDs: services }, { pair: look });
+  await settle();
+  seen.length = 0;
+  expect(await bluetooth.connect(BUDS, help(null)).catch(String)).toContain("can type");
+  expect([seen, said]).toEqual([[[...before, false]], []]);
+  seen.length = 0;
+  await bluetooth.connect(BUDS, help(""));
+  expect(seen).toEqual([
+    [...before, false],
+    ["used", "used", "used", false],
+  ]);
+});
+
+test("one that was paired and never said yes to is kept out until it is", async () => {
+  const { objects, device, settle, bluetooth, known } = await bluetoothd();
+  const isBlocked = () => objects.get(pathOf(BUDS), DEVICE, "Blocked");
+  device(BUDS, { ...HEADSET, Paired: ["b", true], UUIDs: ["as", [TYPES_LE]] });
+  await settle();
+  const connect = (given: string | null) =>
+    bluetooth.connect(BUDS, {
+      signal: new AbortController().signal,
+      ask() {
+        expect(isBlocked()).toBe(true);
+        return Promise.resolve(given);
+      },
+    });
+  expect(await connect(null).catch(String)).toContain("can type");
+  expect(isBlocked()).toBe(true);
+  await connect("");
+  await settle();
+  expect(isBlocked()).toBe(false);
+  expect(known(BUDS)?.connected).toBe(true);
 });
 
 test("one called off gives way to the next at once", async () => {

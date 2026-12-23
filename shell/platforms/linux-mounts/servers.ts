@@ -45,6 +45,11 @@ export interface Protocol {
   folders(address: ServerAddress, login: Login): Promise<readonly string[]>;
 }
 
+export interface PluggedDevice {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface PasswordKeeper {
   find(address: ServerAddress, user: string): Promise<string | null>;
   keep(address: ServerAddress, user: string, password: string): Promise<void>;
@@ -54,6 +59,11 @@ export interface PasswordKeeper {
 export interface ServersOptions {
   readonly protocols: Readonly<Record<ServerAddress["kind"], Protocol>>;
   readonly passwords: PasswordKeeper;
+  readonly devices: {
+    /** Those that are plugged in. */
+    list(): readonly PluggedDevice[];
+    open(id: string): RemoteFolder;
+  };
   /** Where the folders are made. */
   readonly folder: string;
   mount(path: string, name: string, serve: (host: FuseHost) => FuseServer): Promise<FuseMount>;
@@ -64,7 +74,8 @@ export interface ServersOptions {
 }
 
 interface Held {
-  readonly address: ServerAddress;
+  readonly label: string;
+  readonly what: FileServer["what"];
   user: string;
   state: FileServer["state"];
   path: string | null;
@@ -79,7 +90,7 @@ const folderName = (label: string) =>
   // oxlint-disable-next-line no-control-regex -- what no folder's name should have
   label
     .replace(/[/\u0000-\u001f\u007f]/g, " ")
-    .replace(/^\.+/, "")
+    .replace(/^[.\s]+/, "")
     .slice(0, 100)
     .trim() || "Server";
 
@@ -130,14 +141,11 @@ export function createServers(options: ServersOptions): FileServersService & {
       }
   };
 
-  async function open(id: string, each: Held, asked: ServerLogin | null): Promise<string> {
-    const { address } = each;
-    const login = await loginFor(address, id, asked);
-    each.user = login?.user ?? "";
-    const remote = options.protocols[address.kind].open(address, login);
+  /** Makes it a folder here. */
+  async function attach(id: string, each: Held, remote: RemoteFolder): Promise<string> {
     each.remote = remote;
     await remote.check();
-    const path = freePath(serverLabel(address));
+    const path = freePath(each.label);
     each.path = path;
     mkdirSync(path, { recursive: true, mode: 0o700 });
     const mount = await options.mount(path, "yore-server", (host) =>
@@ -156,6 +164,19 @@ export function createServers(options: ServersOptions): FileServersService & {
     void mount.ended.then(() => {
       if (held.get(id) === each) void drop(id, each, true);
     });
+    options.changed();
+    return path;
+  }
+
+  async function open(
+    id: string,
+    address: ServerAddress,
+    each: Held,
+    asked: ServerLogin | null,
+  ): Promise<string> {
+    const login = await loginFor(address, id, asked);
+    each.user = login?.user ?? "";
+    const path = await attach(id, each, options.protocols[address.kind].open(address, login));
     options.writeKept([
       ...options.readKept().filter((other) => other.id !== id),
       { id, user: each.user },
@@ -165,19 +186,59 @@ export function createServers(options: ServersOptions): FileServersService & {
         // The folder is there all the same; the next time it is asked for.
         console.warn("[yore-mounts] the password is not kept:", String(error));
       });
-    options.changed();
     return path;
   }
 
+  /** Has `work` make a folder of what `id` is; whoever asks meanwhile waits for
+   *  the same. */
+  const connecting = async (
+    id: string,
+    made: Pick<Held, "label" | "what" | "user">,
+    work: (each: Held) => Promise<string>,
+  ): Promise<string> => {
+    const each: Held = {
+      ...made,
+      state: "connecting",
+      path: null,
+      remote: null,
+      mount: null,
+      under: null,
+    };
+    held.set(id, each);
+    options.changed();
+    try {
+      return await (each.under = work(each));
+    } catch (error) {
+      await drop(id, each, true);
+      throw error;
+    } finally {
+      each.under = null;
+    }
+  };
+
+  let plugged = options.devices.list();
+
   return {
-    read: () =>
-      Array.from(held, ([id, { address, user, state, path, mount }]) => ({
+    read: () => [
+      ...Array.from(held, ([id, { label, what, user, state, path, mount }]) => ({
         id,
-        label: serverLabel(address),
+        what,
+        label,
         user,
         state,
         path: mount ? path : null,
       })),
+      ...plugged
+        .filter(({ id }) => !held.has(id))
+        .map(({ id, name }) => ({
+          id,
+          what: "device" as const,
+          label: name,
+          user: "",
+          state: "off" as const,
+          path: null,
+        })),
+    ],
     folders: async (typed, login) => {
       const address = addressOf(typed);
       return options.protocols[address.kind].folders(
@@ -185,7 +246,26 @@ export function createServers(options: ServersOptions): FileServersService & {
         await loginFor(address, writeServerAddress(address), login),
       );
     },
+    async lookForDevices() {
+      plugged = options.devices.list();
+      options.changed();
+      await Promise.all(
+        Array.from(held, ([id, each]) =>
+          each.what === "device" && !plugged.some((other) => other.id === id)
+            ? drop(id, each, true)
+            : undefined,
+        ),
+      );
+    },
     async connect(typed, login) {
+      const device = plugged.find(({ id }) => id === typed);
+      if (device) {
+        const had = held.get(typed);
+        if (had) return had.under ?? had.path ?? "";
+        return connecting(typed, { label: device.name, what: "device", user: "" }, (each) =>
+          attach(typed, each, options.devices.open(typed)),
+        );
+      }
       const address = addressOf(typed);
       if (!address.folder && !options.protocols[address.kind].hasTop)
         throw new YoreError("Choose one of the server's folders", "EINVAL");
@@ -195,25 +275,11 @@ export function createServers(options: ServersOptions): FileServersService & {
       // One that is there stays, also while its server does not answer.
       if (there?.path && !login) return there.path;
       if (there) await drop(id, there, there.state === "lost");
-      const each: Held = {
-        address,
-        user: login?.user ?? "",
-        state: "connecting",
-        path: null,
-        remote: null,
-        mount: null,
-        under: null,
-      };
-      held.set(id, each);
-      options.changed();
-      try {
-        return await (each.under = open(id, each, login));
-      } catch (error) {
-        await drop(id, each, true);
-        throw error;
-      } finally {
-        each.under = null;
-      }
+      return connecting(
+        id,
+        { label: serverLabel(address), what: "server", user: login?.user ?? "" },
+        (each) => open(id, address, each, login),
+      );
     },
     async disconnect(id) {
       const each = held.get(id);
@@ -223,7 +289,7 @@ export function createServers(options: ServersOptions): FileServersService & {
         await drop(id, each, each.state === "lost");
       } catch (error) {
         if ((error as { code?: string }).code !== "EBUSY") throw error;
-        throw new YoreError(`“${serverLabel(each.address)}” is in use by a program.`, "EBUSY");
+        throw new YoreError(`“${each.label}” is in use by a program.`, "EBUSY");
       }
     },
     async forget(id) {
@@ -232,7 +298,7 @@ export function createServers(options: ServersOptions): FileServersService & {
       options.writeKept(options.readKept().filter((each) => each.id !== id));
       if (user) await options.passwords.forget(addressOf(id), user);
     },
-    isIdle: () => held.size === 0,
+    isIdle: () => held.size === 0 && plugged.length === 0,
     async dispose() {
       await Promise.all(Array.from(held, ([id, each]) => drop(id, each, true).catch(() => {})));
     },

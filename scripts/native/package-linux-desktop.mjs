@@ -148,6 +148,8 @@ export function treeProblems(root) {
     "usr/lib/yore/libyore-cast.so",
     "usr/lib/yore/libyore-media.so",
     "usr/lib/yore/libyore-fuse.so",
+    "usr/lib/yore/libyore-usb.so",
+    "usr/lib/udev/rules.d/70-yore-devices.rules",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",

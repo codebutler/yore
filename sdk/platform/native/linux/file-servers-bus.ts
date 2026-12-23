@@ -70,7 +70,7 @@ const fromBusError = (error: unknown): unknown =>
 
 export type FileServersService = Pick<
   FileServersHost,
-  "folders" | "connect" | "disconnect" | "forget"
+  "folders" | "connect" | "disconnect" | "forget" | "lookForDevices"
 > & {
   /** Those it holds: connected, or about to be. */
   read(): readonly FileServer[];
@@ -82,7 +82,9 @@ export async function serveFileServers(
   service: FileServersService,
 ): Promise<{ changed(): void; stop(): void } | null> {
   const wire = () =>
-    service.read().map(({ id, label, user, state, path }) => [id, label, user, state, path ?? ""]);
+    service
+      .read()
+      .map(({ id, what, label, user, state, path }) => [id, what, label, user, state, path ?? ""]);
   const loginOf = (
     [user, password, trust]: readonly (DBusValue | undefined)[],
     keep: unknown,
@@ -120,6 +122,15 @@ export async function serveFileServers(
               await service.connect(text(address), loginOf([user, password, trust], keep)),
             ]),
         },
+        LookForDevices: {
+          in: "",
+          out: "",
+          call: () =>
+            doing(async () => {
+              await service.lookForDevices();
+              return undefined;
+            }),
+        },
         Disconnect: {
           in: "s",
           out: "",
@@ -139,7 +150,7 @@ export async function serveFileServers(
             }),
         },
       },
-      properties: { Servers: { signature: "a(sssss)", read: wire } },
+      properties: { Servers: { signature: "a(ssssss)", read: wire } },
     },
   ]);
   if (!(await bus.own(FILE_SERVERS_BUS_NAME))) {
@@ -150,7 +161,7 @@ export async function serveFileServers(
     changed() {
       bus.emit(PATH, `${BUS}.Properties`, "PropertiesChanged", {
         signature: "sa{sv}as",
-        body: [FILE_SERVERS_BUS_NAME, new Map([["Servers", new Variant("a(sssss)", wire())]]), []],
+        body: [FILE_SERVERS_BUS_NAME, new Map([["Servers", new Variant("a(ssssss)", wire())]]), []],
       });
     },
     stop() {
@@ -162,11 +173,12 @@ export async function serveFileServers(
 
 function readServers(said: DBusValue | undefined): FileServer[] {
   return list(said).flatMap((each) => {
-    const [id, label, user, state, path] = list(each).map(text);
+    const [id, what, label, user, state, path] = list(each).map(text);
     if (!id || !isState(state ?? "")) return [];
     return [
       {
         id,
+        what: what === "device" ? what : "server",
         label: label ?? id,
         user: user ?? "",
         state: state as FileServer["state"],
@@ -293,7 +305,7 @@ export function linuxFileServers(options: {
           .map(({ id, user }): FileServer => {
             const address = parseServerAddress(id);
             const label = address ? serverLabel(address) : id;
-            return { id, label, user, state: "off", path: null };
+            return { id, what: "server", label, user, state: "off", path: null };
           }),
       ].sort((a, b) => a.label.localeCompare(b.label));
     },
@@ -350,6 +362,9 @@ export function linuxFileServers(options: {
         login?.remember ?? false,
       ]);
       return text(path);
+    },
+    async lookForDevices() {
+      await ask("LookForDevices", "", []);
     },
     async disconnect(id) {
       await ask("Disconnect", "s", [id]);

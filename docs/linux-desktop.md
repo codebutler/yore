@@ -572,6 +572,22 @@ with its key's fingerprint. A password is given to `ssh` through a pipe, never a
 an argument. WebDAV checks the certificate, and sends no password without one. NFS
 folders are those an administrator mounted.
 
+**Phones and cameras** on a USB cable stand in Places while they are plugged in,
+and are a folder once opened. They speak PTP, or its larger sister MTP, which
+`mtp-client.ts` does over `usb/bulk.c`; no libmtp is needed. udev tells of a new
+one (`70-yore-devices.rules` starts `yore-devices.service`, which calls
+`LookForDevices`), the kernel's file for it goes when it is unplugged.
+
+- An Android phone shows nothing until it is unlocked and its USB setting is
+  "File transfer"; Yore says so. An iPhone shows its photos, once it was told to
+  trust the computer.
+- Files are copied off it and on to it. **What was on it already is not changed,
+  renamed or deleted**, only what this connection put there. A file goes on to it
+  when its program closes it.
+- Phones that call their interface by a maker's own class (before Android 8) are
+  found, but no rule of ours lets a user at them: the `libmtp` package has the
+  list.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another

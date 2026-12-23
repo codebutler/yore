@@ -84,6 +84,9 @@ const GROUP = "My Programs";
 
 type Say = (doing: string) => void;
 
+/** How a help file of Windows' begins; those of DOS programs are called so too. */
+const HELP_MARK = [0x3f, 0x5f, 0x03, 0x00];
+
 /** The start of a file, which says what it is. */
 async function headOf(path: string): Promise<Uint8Array> {
   const BYTES = 1 << 20;
@@ -238,8 +241,14 @@ export function create() {
   /** Whether the file is one that is started here; else what does run it has
    *  it now, or it was said that nothing does. */
   async function runsHere(path: string, name: string, demo?: WineDemo): Promise<boolean> {
-    if (/\.(?:msi|hlp)$/i.test(path)) return true;
-    const kind = sniffExeKind(await headOf(path));
+    if (/\.msi$/i.test(path)) return true;
+    const head = await headOf(path);
+    if (/\.hlp$/i.test(path)) {
+      if (HELP_MARK.every((byte, index) => head[index] === byte)) return true;
+      await say(TITLE, `“${name}” is not a help file of Windows’.`);
+      return false;
+    }
+    const kind = sniffExeKind(head);
     if (kind === "pe" || (kind === "ne" && process.arch !== "arm64")) return true;
     if (kind === "dos") await DOSBox.openProgram({ path });
     // An ARM processor has nothing that Wine could run 16-bit code with.

@@ -1,7 +1,7 @@
 // What an installer left in a place's Start menu, and the pictures of its
 // programs. A program wrote all of it: names and pictures are data here, and
 // no link on its drive is followed.
-import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -15,6 +15,7 @@ import {
   decodeIcoFile,
   peIcon,
 } from "../../../../sdk/system/files/internal/plugins/pe-icons/pe-resources.ts";
+import { holdFile } from "../shelf/held.ts";
 import type { MenuProgram, Place } from "./places.ts";
 import { USER } from "./wine.ts";
 
@@ -33,8 +34,13 @@ const isUninstaller = (target: string) =>
   /^(?:msiexec|un(?:ins(?:t(?:all)?)?|wise)[^\\]*)\.exe$/i.test(target);
 
 const read = async (path: string, most: number) => {
-  const info = await lstat(path);
-  return info.isFile() && info.size <= most ? new Uint8Array(await readFile(path)) : null;
+  const file = await holdFile(path);
+  try {
+    const info = await file.stat();
+    return info.isFile() && info.size <= most ? new Uint8Array(await file.readFile()) : null;
+  } finally {
+    await file.close();
+  }
 };
 
 /** The picture in a program or an icon file, as a PNG. */

@@ -10,7 +10,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import {
   chmod,
-  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -45,6 +44,7 @@ import {
   type WindowsSetup,
 } from "../../../../sdk/platform/native/linux/wine/drive.ts";
 import { signal, type ReadSignal } from "../../../../sdk/std/signal.ts";
+import { holdFolder, putInto } from "../shelf/held.ts";
 import {
   agentCommand,
   complaint,
@@ -189,7 +189,10 @@ export const placeEntry = (place: string) => entryId(APP, place);
 export const programEntry = (place: string, program: string) => entryId(APP, `${place}-${program}`);
 
 export async function openPlaces(options: PlacesOptions) {
-  const { folder, folders } = options;
+  const { folders } = options;
+  await mkdir(options.folder, { recursive: true });
+  // Without links: what a program writes to is opened, and none may be in its path.
+  const folder = await realpath(options.folder);
   const top = join(folder, "places");
   await mkdir(top, { recursive: true });
   const base = new WineBase(folder);
@@ -397,7 +400,8 @@ export async function openPlaces(options: PlacesOptions) {
         folder: FOLDER,
         folders: [
           {
-            from: place.inOwnFolder ? place.folder : inside(place, "folder"),
+            // Another program may write where this one's folder is.
+            from: holdFolder(place.inOwnFolder ? place.folder : inside(place, "folder")),
             to: FOLDER,
             writable: true,
           },
@@ -542,7 +546,7 @@ export async function openPlaces(options: PlacesOptions) {
   /** Puts a file where the running programs of a place find it. */
   async function lend(place: Place, path: string): Promise<string> {
     const name = basename(path);
-    await copyFile(path, join(inside(place, "folder"), name));
+    await putInto(inside(place, "folder"), name, path, inside(place, "lent"));
     return `Z:\\${name}`;
   }
 

@@ -49,6 +49,8 @@ static bool paused;
 static struct engine_pad pads[ENGINE_PADS];
 
 static pthread_mutex_t saying = PTHREAD_MUTEX_INITIALIZER;
+/// Where the app hears it.
+static int voice = STDOUT_FILENO;
 
 static uint8_t *memory;
 static size_t room;
@@ -56,6 +58,16 @@ static size_t room;
 static atomic_bool given[PICTURES];
 static int drawing = -1;
 static uint32_t drawing_width, drawing_height;
+
+/// Before anything else runs, a library's own beginning too: many an engine
+/// prints, and that is no message.
+__attribute__((constructor)) static void find_voice(void) {
+  int kept = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 16);
+  if (kept < 0) return;
+  voice = kept;
+  dup2(STDERR_FILENO, STDOUT_FILENO);
+  setvbuf(stdout, NULL, _IOLBF, 0);
+}
 
 /// Whether what stopped a read or a write passes; waited for, where the other
 /// end made this one never wait by itself.
@@ -231,8 +243,8 @@ static void say(uint32_t kind, struct iovec *parts, int count) {
   parts[0] = (struct iovec){head, sizeof head};
   pthread_mutex_lock(&saying);
   while (count) {
-    ssize_t wrote = writev(STDOUT_FILENO, parts, count);
-    if (wrote < 0 && passes(STDOUT_FILENO, POLLOUT)) continue;
+    ssize_t wrote = writev(voice, parts, count);
+    if (wrote < 0 && passes(voice, POLLOUT)) continue;
     if (wrote < 0) break;
     while (count && (size_t)wrote >= parts->iov_len) {
       wrote -= (ssize_t)parts->iov_len;
@@ -304,35 +316,40 @@ void engine_play(uint32_t rate, uint32_t channels, const int16_t *samples, size_
 
 // ── Shut in ──────────────────────────────────────────────────────────────
 
-/// Opens no file from here on, or only those below `readable`, to read.
-static bool few_files(const char *readable) {
+/// Lets files below `path` be used as `access` says.
+static bool allow(int ruleset, const char *path, uint64_t access) {
+  int folder = path ? open(path, O_PATH | O_DIRECTORY | O_CLOEXEC) : -1;
+  // One that is not there has no files.
+  if (folder < 0) return true;
+  struct landlock_path_beneath_attr below = {.allowed_access = access, .parent_fd = folder};
+  bool done = syscall(SYS_landlock_add_rule, ruleset, LANDLOCK_RULE_PATH_BENEATH, &below, 0) == 0;
+  close(folder);
+  return done;
+}
+
+/// Opens no file from here on, or only those below `readable`, to read, and
+/// below `writable`.
+static bool few_files(const char *readable, const char *writable) {
   if (syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION) < 1) return false;
+  const uint64_t reads = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
+  const uint64_t writes = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
+                          LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_DIR |
+                          LANDLOCK_ACCESS_FS_MAKE_REG;
   struct landlock_ruleset_attr rules = {
-      .handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE |
-                           LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
-                           LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE |
-                           LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_DIR |
-                           LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_SOCK |
-                           LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_BLOCK |
-                           LANDLOCK_ACCESS_FS_MAKE_SYM,
+      .handled_access_fs = reads | writes | LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_MAKE_CHAR |
+                           LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
+                           LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM,
   };
   int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
   if (ruleset < 0) return false;
-  bool done = true;
-  int folder = readable ? open(readable, O_PATH | O_DIRECTORY | O_CLOEXEC) : -1;
-  if (folder >= 0) {
-    struct landlock_path_beneath_attr below = {
-        .allowed_access = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR,
-        .parent_fd = folder,
-    };
-    done = syscall(SYS_landlock_add_rule, ruleset, LANDLOCK_RULE_PATH_BENEATH, &below, 0) == 0;
-    close(folder);
-  }
-  done = done && syscall(SYS_landlock_restrict_self, ruleset, 0) == 0;
+  bool done = allow(ruleset, readable, reads) && allow(ruleset, writable, reads | writes) &&
+              syscall(SYS_landlock_restrict_self, ruleset, 0) == 0;
   close(ruleset);
   return done;
 }
 
+/// Some that is refused anyway, for one that is not.
+#define UNLESS(allowed, call) ((allowed) ? SYS_openat2 : (call))
 #define DENY(call) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
 
 #if defined __aarch64__
@@ -346,8 +363,8 @@ static bool few_files(const char *readable) {
 /// No network, no program, no other process, no shorter memory under the app's
 /// feet (which would crash it as it reads a picture), and nothing the kernel
 /// has more trouble with than an engine has use for. `open`: files may be
-/// opened, as far as the rest lets it.
-static bool few_calls(bool open) {
+/// opened, and with `write` made and removed, as far as the rest lets it.
+static bool few_calls(bool open, bool write) {
   struct sock_filter filter[] = {
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
@@ -357,13 +374,14 @@ static bool few_calls(bool open) {
       // The same calls by other numbers (x32).
       BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-      DENY(open ? SYS_creat : SYS_open), DENY(SYS_creat), DENY(SYS_fork), DENY(SYS_vfork), DENY(SYS_unlink),
-      DENY(SYS_rename), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mkdir), DENY(SYS_rmdir),
-      DENY(SYS_mknod),
+      DENY(UNLESS(open, SYS_open)), DENY(UNLESS(write, SYS_creat)), DENY(SYS_fork), DENY(SYS_vfork),
+      DENY(UNLESS(write, SYS_unlink)), DENY(UNLESS(write, SYS_rename)), DENY(UNLESS(write, SYS_mkdir)),
+      DENY(UNLESS(write, SYS_rmdir)), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mknod),
 #endif
-      DENY(open ? SYS_openat2 : SYS_openat), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
-      DENY(SYS_unlinkat), DENY(SYS_renameat), DENY(SYS_renameat2), DENY(SYS_fchmod), DENY(SYS_fchmodat),
-      DENY(SYS_symlinkat), DENY(SYS_linkat), DENY(SYS_mkdirat), DENY(SYS_mknodat),
+      DENY(UNLESS(open, SYS_openat)), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
+      DENY(UNLESS(write, SYS_unlinkat)), DENY(UNLESS(write, SYS_renameat)), DENY(UNLESS(write, SYS_renameat2)),
+      DENY(UNLESS(write, SYS_mkdirat)), DENY(SYS_fchmod), DENY(SYS_fchmodat), DENY(SYS_symlinkat),
+      DENY(SYS_linkat), DENY(SYS_mknodat),
       DENY(SYS_truncate), DENY(SYS_ftruncate), DENY(SYS_fallocate),
       DENY(SYS_socket), DENY(SYS_socketpair), DENY(SYS_connect), DENY(SYS_bind), DENY(SYS_listen),
       DENY(SYS_accept), DENY(SYS_accept4), DENY(SYS_sendmsg), DENY(SYS_sendmmsg), DENY(SYS_sendto),
@@ -379,8 +397,10 @@ static bool few_calls(bool open) {
   return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &program) == 0;
 }
 
-void engine_shut_in(const char *readable) {
-  bool files = prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && few_files(readable);
-  // With no Landlock in the kernel there are no files to read either.
-  if (!few_calls(readable && files)) engine_fail("it could not be shut in: %s", strerror(errno));
+void engine_shut_in(const char *readable, const char *writable) {
+  bool files = prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && few_files(readable, writable);
+  // With no Landlock in the kernel an engine that only reads some files goes
+  // without. One that has files of its own would be nothing without them.
+  if (!files && writable) fprintf(stderr, "this kernel has no Landlock: it is shut out of the network only\n");
+  if (!few_calls(writable || (readable && files), writable)) engine_fail("it could not be shut in: %s", strerror(errno));
 }

@@ -326,7 +326,7 @@ int main(int count, char **words) {
   system_folder = words[3];
   name_game(words[2]);
   load_core(words[1]);
-  engine_shut_in(system_folder);
+  engine_shut_in(system_folder, NULL);
   engine_open(&(struct engine_ears){.own = on_told});
   retro_set_environment_(on_environment);
   retro_init_();

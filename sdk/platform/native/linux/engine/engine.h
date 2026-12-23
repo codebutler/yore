@@ -1,7 +1,8 @@
 // An engine (a console, a game, a player) in a process of its own, beside the
 // window of the app that started it (process.ts). What it is told comes in on
 // its standard input and what it says goes out on its standard output, each
-// message a kind and a length, two little-endian words, and its bytes. Its
+// message a kind and a length, two little-endian words, and its bytes. What it
+// prints goes to its log, wherever it prints it. Its
 // pictures are in memory both have (descriptor 3): three of them, each the
 // engine's to draw in until it is shown and again once the app has taken it.
 // It ends when its input does, so never outlives its app.
@@ -62,10 +63,11 @@ struct engine_ears {
 };
 
 /// Shuts the process in for good, before anything a stranger made is given to
-/// it: no network, no other programs, and no files but those below `readable`
-/// (null: none), to read. What it needs is loaded before. It ends where that
-/// cannot be done. Before `engine_open`, whose thread is shut in with it.
-void engine_shut_in(const char *readable);
+/// it: no network, no other programs, and no files but those below `readable`,
+/// to read, and below `writable`, its own (either null: none). What it needs is
+/// loaded before. It ends where that cannot be done. Before `engine_open`,
+/// whose thread is shut in with it.
+void engine_shut_in(const char *readable, const char *writable);
 
 /// Begins to listen.
 void engine_open(const struct engine_ears *ears);

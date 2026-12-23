@@ -1746,7 +1746,9 @@ export class SkiaPainter {
               scaleX = scaleY = scale;
             }
             // A canvas drawn at the size of its box on the screen is shown pixel
-            // for pixel, beginning at the nearest one.
+            // for pixel, beginning at the nearest one. Rounded apart, the two may
+            // differ by a pixel: its last line is shown, up to where the boxes
+            // around it end.
             const grid = node.kind === "canvas" && fit === "fill" ? this.#grid(canvas) : null;
             const pixel = 1 / this.rasterScale();
             const exact =

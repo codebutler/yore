@@ -280,10 +280,10 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs. The desktop follows the
 window's size: `spice-vdagent` in the guest lets UTM ask for one.
 
-The UI's pixel font is sharp at 200 %, and its edges are softened at the scales
-between, and at 100 %, in a browser too: its letters are made for 16 pixels and
-drawn at 14. Lines and borders are whole pixels of the screen at every scale
-(`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
+Letters are drawn at the screen's own density at every scale. The UI's pixel font
+has sixteen rows to its size and is used at 14 pixels, so its edges are softened,
+at 100 % as at 125 and 150, and least at 200, in a browser too. Lines and borders
+are whole pixels of the screen at every scale (`renderer/device-grid.ts`). A screen's scale comes from the density it reports, or from the
 user's choice in Appearance. A virtual machine's screen always reports 100 dpi,
 so `yore.scale=2` on the kernel command line names the scale there:
 `build-utm.sh` does, and `SCALE=2 run-vm.sh` does (four times the drawing, on the

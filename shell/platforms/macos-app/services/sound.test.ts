@@ -138,13 +138,18 @@ test("the output is pumped on its own while it plays, and left alone when it sto
   await Bun.sleep(20);
   expect(pumps).toBe(0);
   const player = output.createPlayer();
-  await Bun.sleep(20);
+  // Turns of the event loop, not time: a busy machine runs few of them in 20 ms.
+  const deadline = performance.now() + 10_000;
+  while (pumps <= 3 && performance.now() < deadline) await Bun.sleep(1);
   expect(pumps).toBeGreaterThan(3);
   player.close();
-  await Bun.sleep(5);
-  const stopped = pumps;
-  await Bun.sleep(20);
-  expect(pumps).toBe(stopped);
+  let quiet = 0;
+  while (quiet < 20 && performance.now() < deadline) {
+    const before = pumps;
+    await Bun.sleep(1);
+    quiet = pumps === before ? quiet + 1 : 0;
+  }
+  expect(quiet).toBe(20);
 });
 
 test("without an output, a task says sound is unavailable; assets read the resources", async () => {

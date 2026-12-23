@@ -1,0 +1,25 @@
+#!/bin/sh
+# Yore's start-up picture (yore-start-up): an entry of GRUB's menu that starts
+# without it. It is the first entry of Linux with the other image.
+[ -x "${0%/*}/10_linux" ] || exit 0
+"${0%/*}/10_linux" 2>/dev/null | awk '
+  !on && /^menuentry / {
+    on = 1
+    sub(/\047 /, " (start as text)\047 ")
+    sub(/gnulinux-/, "yore-text-")
+  }
+  !on || done { next }
+  $1 == "linux" {
+    line = "\tlinux"
+    for (i = 2; i <= NF; i++) if ($i != "quiet" && $i != "splash") line = line " " $i
+    $0 = line " plymouth.enable=0"
+  }
+  $1 == "initrd" && sub(/\.img$/, "-yore-text.img") { name = $NF }
+  # Saved, it would be the next start too.
+  $1 == "savedefault" { next }
+  { entry = entry $0 "\n" }
+  /^}/ { done = 1 }
+  END {
+    sub(/.*\//, "", name)
+    if (name != "" && system("[ -s \"/boot/" name "\" ]") == 0) printf "%s", entry
+  }'

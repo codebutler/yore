@@ -197,6 +197,18 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["greetd-options", "lib/yore/greetd/greetd-options"],
       ["greetd.conf", "lib/yore/greetd/greetd.conf"],
       ["yore-login.conf", "lib/tmpfiles.d/yore-login.conf"],
+      ["../start-up/yore-start-up", "bin/yore-start-up"],
+      ["../start-up/hand-over", "lib/yore/start-up/hand-over"],
+      ["../start-up/disk-check", "lib/yore/start-up/disk-check"],
+      ["../start-up/grub", "lib/yore/start-up/grub"],
+      ["../start-up/mkinitcpio.conf", "lib/yore/start-up/mkinitcpio.conf"],
+      ["../start-up/plymouth-quit.conf", "lib/yore/start-up/plymouth-quit.conf"],
+      ["../start-up/plymouth-quit-wait.conf", "lib/yore/start-up/plymouth-quit-wait.conf"],
+      ["../start-up/yore-hand-over.service", "lib/systemd/system/yore-hand-over.service"],
+      ["../start-up/yore-disk-check.socket", "lib/systemd/system/yore-disk-check.socket"],
+      ["../start-up/yore-disk-check@.service", "lib/systemd/system/yore-disk-check@.service"],
+      ["../start-up/initcpio-install", "lib/initcpio/install/yore-start-up"],
+      ["../start-up/yore-start-up.hook", "share/libalpm/hooks/95-yore-start-up.hook"],
       ["yore.desktop", "share/wayland-sessions/yore.desktop"],
       ["yore.portal", "share/xdg-desktop-portal/portals/yore.portal"],
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],
@@ -206,6 +218,14 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
+    }
+    // The pictures of the start, light and dark, for each scale of the login.
+    const startUp = join(repository, "scripts/native/linux/start-up");
+    for (const look of ["yore", "yore-dark"]) {
+      const themes = join(usr, "share/plymouth/themes");
+      for (const name of [look, `${look}-1.5`, `${look}-2`])
+        cpSync(join(startUp, name), join(themes, name), { recursive: true });
+      cpSync(join(startUp, "yore/yore.script"), join(themes, look, "yore.script"));
     }
     await buildNetd(usr, sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});

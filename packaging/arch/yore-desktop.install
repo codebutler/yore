@@ -1,5 +1,6 @@
-# Before the package goes, so does the one file it had put elsewhere: the login
-# screen is greetd's own again.
+# Before the package goes, so does what it had put elsewhere: the login screen is
+# greetd's own again, and the computer starts as before.
 pre_remove() {
   yore-login-screen off || true
+  yore-start-up off || true
 }

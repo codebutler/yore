@@ -10,6 +10,10 @@
 #   started  greetd has a session: this must end now
 #   keyboard the layout and the variant chosen, a line each
 #   faults   how often it failed since the computer started
+# And this says to the start-up picture, which has the display until then
+# (start-up/hand-over):
+#   ready    the login screen wants it
+#   text     there is a login in text instead
 
 # sh ends a script whose special builtin (`:`) cannot be redirected: such a one
 # is only ever in a shell of its own here.
@@ -37,9 +41,24 @@ if [ -n "$run" ]; then
   [ ! -f "$log" ] || mv -f "$log" "$log.old" 2>/dev/null
 fi
 
+# Waits for the start-up picture to give the display away, if there is one; a
+# little only, for it gives up by itself.
+take_display() {
+  picture=${YORE_HAND_OVER_RUN:-/run/yore-start-up}
+  [ -e "$picture/waiting" ] || return
+  (: >"$run/$1") 2>/dev/null
+  tenths=0
+  while [ -e "$picture/waiting" ] && [ ! -e "$picture/free" ] && [ "$tenths" -lt 100 ]; do
+    tenths=$((tenths + 1))
+    sleep 0.1
+  done
+}
+
 # A login in text, for good. One that ends well has started a session.
 text_login() {
   trap - TERM INT HUP
+  [ -z "$run" ] || (: >"$run/text") 2>/dev/null
+  take_display text
   while :; do
     if command -v tuigreet >/dev/null; then
       tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session && exit 0
@@ -123,8 +142,9 @@ stop() {
 trap stop TERM INT HUP
 
 while :; do
-  rm -f "$run/beat" "$run/started"
+  rm -f "$run/beat" "$run/started" "$run/ready" "$run/text"
   keyboard
+  take_display ready
   # A disk that is full or broken by now must not keep the screen away.
   (: >>"$log") 2>/dev/null || log=/dev/null
   HOME="$state" yore-compositor --login "$run" >>"$log" 2>&1 &

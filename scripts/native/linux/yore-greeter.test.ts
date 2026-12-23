@@ -215,6 +215,28 @@ esac`,
     expect(pc.login({ ...there, TMPDIR: closed, XDG_RUNTIME_DIR: closed })).toEqual(["text", 0]);
   });
 
+  test("it asks the start-up picture for the display, and does not wait for ever", () => {
+    const pc = computer({ turns: [`${starts}; exit 0`] });
+    const picture = join(pc.home, "picture");
+    const asks = () => {
+      const did = pc.login({ YORE_HAND_OVER_RUN: picture });
+      return [...did, existsSync(join(pc.run, "ready"))];
+    };
+    mkdirSync(picture);
+    writeFileSync(join(picture, "waiting"), "");
+    // One that never gives it away, and one that did.
+    expect(asks()).toEqual([screen, 0, true]);
+    writeFileSync(join(picture, "free"), "");
+    expect(asks()).toEqual([screen, 0, true]);
+    // Without one nobody is told.
+    rmSync(join(picture, "waiting"));
+    expect(asks()).toEqual([screen, 0, false]);
+    writeFileSync(join(picture, "waiting"), "");
+    const text = computer({});
+    expect(text.login({ YORE_HAND_OVER_RUN: picture })).toEqual(["text", 0]);
+    expect(existsSync(join(text.run, "text"))).toBe(true);
+  }, 30_000);
+
   test("greetd being stopped stops it, with the login screen", async () => {
     const pc = computer({ turns: [`${shown}; exec /bin/sleep 60`] });
     const script = spawn(shell[0] ?? "", [...shell.slice(1), SCRIPT], { env: pc.env });

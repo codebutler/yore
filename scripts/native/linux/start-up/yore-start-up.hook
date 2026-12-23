@@ -1,0 +1,23 @@
+# The image without the start-up picture is made again with every kernel, as the
+# kernel's own is (90-mkinitcpio-install.hook). Nothing while the picture is off.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/initcpio/*
+Target = usr/lib/firmware/*
+Target = usr/lib/modules/*
+Target = usr/src/*/dkms.conf
+Target = usr/lib/systemd/systemd
+Target = usr/lib/systemd/systemd-udevd
+Target = usr/bin/cryptsetup
+Target = usr/bin/lvm
+Target = usr/bin/mdadm
+Target = usr/lib/libcryptsetup.so
+Target = usr/lib/modprobe.d/
+
+[Action]
+Description = Updating the start image without Yore's picture...
+When = PostTransaction
+Exec = /usr/bin/yore-start-up renew

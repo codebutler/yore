@@ -1,0 +1,26 @@
+#!/bin/sh
+# Says on the start-up picture how far a check of the disk is. Standard input is
+# what fsck tells (`-C`): lines of the pass, how far it is in that, of how much,
+# and the disk. It has to be read whatever plymouth does, so nothing here waits
+# for plymouth before the end.
+shown="" sender="" last="" text=""
+# Where each pass begins of the whole, as systemd has it.
+begins() { case $1 in 0 | 1) echo 0 ;; 2) echo 70 ;; 3) echo 90 ;; 4) echo 92 ;; 5) echo 95 ;; *) echo 100 ;; esac; }
+while read -r pass at of disk _; do
+  case $pass$at$of in '' | *[!0-9]*) continue ;; esac
+  # No longer than a shell can count.
+  { [ "${#at}" -le 12 ] && [ "${#of}" -le 12 ] && [ "${#pass}" -le 2 ] && [ "$of" -gt 0 ]; } 2>/dev/null || continue
+  if [ "$pass" != "$last" ]; then from=$(begins "$pass") to=$(begins "$((pass + 1))") last=$pass; fi
+  part=$((from + (to - from) * at / of))
+  [ "$part" -le 100 ] || part=100
+  [ "$part" != "$shown" ] || continue
+  # A plymouth that is still busy with the last one gets the next.
+  if [ -n "$sender" ] && kill -0 "$sender" 2>/dev/null; then continue; fi
+  shown=$part
+  text="The disk ${disk#/dev/} is being checked: $part %. Please leave the computer on."
+  timeout -k 1 5 plymouth display-message --text="$text" </dev/null >/dev/null 2>&1 &
+  sender=$!
+done
+[ -z "$sender" ] || wait "$sender"
+[ -z "$text" ] || timeout -k 1 5 plymouth hide-message --text="$text" </dev/null >/dev/null 2>&1
+exit 0

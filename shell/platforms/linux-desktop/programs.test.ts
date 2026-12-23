@@ -265,6 +265,30 @@ test("an address goes to the user's own program for its scheme, whichever is ask
   }
 });
 
+test("a page opens in the browser before an app of Yore's that only can", () => {
+  const data = folder();
+  const say = (id: string, keys: Record<string, string>) => {
+    write(data, `${id}.desktop`, entryText({ Name: id, Exec: `${id} %u`, ...keys }));
+  };
+  say("browser", { MimeType: "text/html;" });
+  say("computer.yore.champagne", { "X-Yore-MimeType": "text/plain,text/html" });
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    environment: () => ({}),
+    activationToken: () => "",
+    register: () => {},
+    unregister: () => {},
+  });
+  try {
+    expect(programs.openers({ name: "a.html", mime: "text/html" })).toEqual([
+      "browser",
+      "champagne",
+    ]);
+  } finally {
+    programs.dispose();
+  }
+});
+
 test("a program that is not installed says so", async () => {
   const data = folder();
   write(data, "ghost.desktop", entryText({ Name: "Ghost", Exec: "no-such-program" }));

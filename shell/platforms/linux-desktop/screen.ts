@@ -61,6 +61,10 @@ export function createScreen(options: ScreenOptions): Screen {
   let travelled = 0;
   /** The text of a key that only took the saver away. */
   let spent = false;
+  /** The keys that went down since the screen was locked, or unlocked. */
+  const pressed = new Set<number>();
+  /** The text of a held key that is not among them. */
+  let stale = false;
   /** Fingers that only took the saver away: theirs is nothing else. */
   const spentFingers = new Set<number>();
   let holds = 0;
@@ -148,6 +152,7 @@ export function createScreen(options: ScreenOptions): Screen {
       observed.touched();
       if (covered) {
         spent = kind === 6;
+        if (spent) pressed.delete(values[13] ?? 0);
         return true;
       }
     }
@@ -166,13 +171,20 @@ export function createScreen(options: ScreenOptions): Screen {
       return screensaverActive.get();
     },
     take(event) {
-      const taken = isTaken(event);
       const [kind, time = 0, evdev = 0, repeat] = [0, 1, 13, 9].map((at) => event.values[at]);
+      if (kind === 6) {
+        // A key held since before types nothing on the other side of the lock.
+        stale = Boolean(repeat) && !pressed.has(evdev);
+        if (!stale) pressed.add(evdev);
+      } else if (kind === 7) pressed.delete(evdev);
+      if (stale && (kind === 6 || kind === 8)) return true;
+      const taken = isTaken(event);
       if (taken && (kind === 6 || kind === 7) && !repeat && evdev > 0)
         clients.keyTaken(evdev, kind === 6, time);
       return taken;
     },
     lockChanged(locked) {
+      pressed.clear();
       if (locked) {
         clients.freePointer();
         clients.letGo();

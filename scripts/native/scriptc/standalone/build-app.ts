@@ -21,7 +21,7 @@ import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
+import { bundleApp, bundleManifest, bundleVersion, manifestOnLinux } from "./bundle.ts";
 import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
@@ -236,7 +236,10 @@ const manifestPath = (id: string) =>
 export async function writeAppPackage(
   id: string,
   destination: string,
-  { waps = SHIPPED_WRAP_PROJECTS }: { waps?: readonly PackagedWapFile[] } = {},
+  {
+    waps = SHIPPED_WRAP_PROJECTS,
+    linux = false,
+  }: { readonly waps?: readonly PackagedWapFile[]; readonly linux?: boolean } = {},
 ): Promise<WrittenPackage> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("Invalid app ID: " + id);
   const manifest = LINUX_PROGRAMS[id] ?? APP_TABLE[id];
@@ -250,7 +253,9 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
-    const companions = companionApps(manifest);
+    const differs = linux && manifest.onLinux !== undefined;
+    const here = differs ? manifestOnLinux(manifest) : manifest;
+    const companions = companionApps(here);
     writeFileSync(
       destination,
       [
@@ -263,13 +268,13 @@ export async function writeAppPackage(
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
         `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
-          `${JSON.stringify(id)}:manifest`,
+          `${JSON.stringify(id)}:${differs ? "{...manifest,...manifest.onLinux}" : "manifest"}`,
           ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
         ].join(",")}}};`,
         "",
       ].join("\n"),
     );
-    const carried = [manifest, ...companions.map((companion) => APP_TABLE[companion])];
+    const carried = [here, ...companions.map((companion) => APP_TABLE[companion])];
     const assets = [
       ...new Set([
         ...carried.flatMap((each) =>
@@ -925,7 +930,9 @@ export async function writeSource(
   const entry = join(source, "main.ts");
   if (!installedNodeTypes(source))
     symlinkSync(join(repository, "node_modules"), join(source, "node_modules"), "dir");
-  const selected = await writeAppPackage(id, join(source, "package.ts"));
+  const selected = await writeAppPackage(id, join(source, "package.ts"), {
+    linux: layout === "linux",
+  });
   const wren = selected.kind === "wap";
   const worker = fileURLToPath(new URL("./bidi-worker.ts", import.meta.url));
   execFileSync(

@@ -50,7 +50,7 @@ import {
   valueGraph,
 } from "../scriptc/standalone/module-urls.ts";
 import { repository } from "../scriptc/standalone/build.ts";
-import { bundleManifest, shippedProjects } from "../scriptc/standalone/bundle.ts";
+import { bundleManifest, manifestOnLinux, shippedProjects } from "../scriptc/standalone/bundle.ts";
 import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
 import {
   appDesktopFile,
@@ -108,7 +108,8 @@ export function appDictionary(id: string): Record<string, unknown> | null {
 }
 
 export function linuxManifest(id: string): LinuxManifest {
-  const manifest = APP_TABLE[id];
+  const listed = APP_TABLE[id];
+  const manifest = listed && manifestOnLinux(listed);
   const base = bundleManifest(id);
   if (manifest)
     return {

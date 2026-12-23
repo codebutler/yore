@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
@@ -32,6 +33,12 @@ let shipped: ReturnType<typeof readShipped> | undefined;
 /** Every shipped `.wap` with its project, read once: a build asks for each
  *  app's in turn. */
 export const shippedProjects = () => (shipped ??= readShipped());
+
+/** `manifest` with what it says is otherwise on Linux. */
+export const manifestOnLinux = (manifest: AppManifest): AppManifest => ({
+  ...manifest,
+  ...manifest.onLinux,
+});
 
 /** What the bundle shows of app `id`: its label, icon and the files it
  *  opens, from the same catalog its package is built from. */

@@ -15,7 +15,7 @@
 export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   champagne: "translates the guest's x86 to WebAssembly as it runs",
   machines: "QEMU and v86 translate the guest's code to WebAssembly as they run",
-  surf: "Gecko is WebAssembly from a disc installed later, and can compile a page's scripts",
+  surf: "not measured compiled since its engine became the system's WebKit",
   wasm4: "each game is a WebAssembly file the user opens",
 
   amp: "an engine not measured compiled: projectM, its visualizer",

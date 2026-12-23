@@ -482,6 +482,7 @@ test("Stage 5: apps/atlas runs in a real worker with nested route-worker, Docume
       return Promise.resolve(true);
     },
     openWebUrl: () => Promise.reject(new Error("unexpected openWebUrl")),
+    openLinkUrl: () => Promise.reject(new Error("unexpected openLinkUrl")),
   });
   const unregisterDesktop = registerDesktopWorkerServiceHandlers({
     "packages.list": () => [],

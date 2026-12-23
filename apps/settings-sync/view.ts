@@ -21,6 +21,7 @@ import {
   loadShares,
   loadDevices,
   addShare,
+  failureText,
   joinWithLink,
   syncDeviceFolder,
   removeShare,
@@ -115,11 +116,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set(`Created “${rec.name}”. Copy the invite link to share it.`);
     } catch (e) {
       console.warn("[settings-sync] create failed", e);
-      status.set(
-        e instanceof Error && "code" in e && e.code === "EEXIST"
-          ? "That folder is in another synced folder, or holds one."
-          : "Could not create share.",
-      );
+      status.set(failureText("Could not create share.", e));
     }
   }
 
@@ -150,7 +147,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set(`Joined “${rec.name}”${roleNote}.`);
     } catch (e) {
       console.warn("[settings-sync] join failed", e);
-      status.set("Could not join share.");
+      status.set(failureText("Could not join share.", e));
     }
   }
 
@@ -275,7 +272,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
                   status.set(`Started syncing “${rec.name}” from ${dev.hostname}.`);
                 } catch (e) {
                   console.warn("[settings-sync] device sync failed", e);
-                  status.set(`Could not sync “${ds.name}” from ${dev.hostname}.`);
+                  status.set(failureText(`Could not sync “${ds.name}” from ${dev.hostname}.`, e));
                 }
               }),
             );

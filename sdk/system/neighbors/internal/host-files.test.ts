@@ -8,7 +8,7 @@ import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { base64ToBytes, bytesToBase64 } from "../../../std/internal/base64.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
-import { answerFiles, normalizeRemote } from "./host-files.ts";
+import { answerFiles, normalizeRemote, sanitizeEntry } from "./host-files.ts";
 import { MAX_PART_BYTES } from "./protocol.ts";
 
 let home = "";
@@ -45,6 +45,21 @@ test("a listing says how long files are, and leaves out what leads elsewhere", a
   const items = data as { name: string; size?: number }[];
   expect(items.map((each) => each.name).sort()).toEqual(["Sub", "note.txt", "pic.png"]);
   expect(items.find((each) => each.name === "note.txt")?.size).toBe(6);
+});
+
+test("an entry's own icon goes with it: its two glyphs and nothing else", () => {
+  const icon = (value: unknown) =>
+    sanitizeEntry(
+      { name: "Shared", type: "folder", path: "/h/Shared", modifiedAt: 1, icon: value },
+      "/h".length,
+    ).icon;
+  expect(icon({ base: "px-folder", inside: "px-users" })).toEqual({
+    base: "px-folder",
+    inside: "px-users",
+  });
+  expect(icon({ base: "px-note", owner: "me" })).toEqual({ base: "px-note" });
+  expect(icon({ base: "px-note", inside: { secret: 1 } })).toEqual({ base: "px-note" });
+  for (const none of [undefined, null, {}, { base: 3 }, 7]) expect(icon(none)).toBeUndefined();
 });
 
 test("a link out of the shared folder leads nowhere", async () => {

@@ -52,6 +52,20 @@ test("every packaged app's entry is one the menu can read and run", () => {
   }
 });
 
+test("an app's entry names the packages it declares, so Packages lists them there too", () => {
+  const named = (id: string) =>
+    parseDesktopEntry(id, appDesktopFile(linuxManifest(id), SYSTEM))?.extra[
+      "X-Yore-Packages"
+    ]?.split(",");
+  expect(named("machines")).toEqual([
+    "system75",
+    "virtio-win",
+    "spice-guest-tools",
+    "vmware-tools",
+  ]);
+  expect(named("atlas")).toContain("atlas-japan-boundaries");
+});
+
 test("wallpapers and savers are not packaged as apps", () => {
   const ids = packagedAppIds();
   expect(ids).not.toContain("matrix");

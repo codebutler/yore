@@ -11,7 +11,9 @@ import {
   write as vfsWrite,
   writeBlob,
 } from "../../files.ts";
+import type { FileIcon } from "../../files/internal/entries.ts";
 import { isFileInside, readFileRange } from "../../files/internal/files-binding.ts";
+import { toVfsIcon } from "../../files/internal/icons.ts";
 import {
   KIND_BYTES,
   KIND_LIST,
@@ -39,7 +41,7 @@ interface FileEntry {
   type: string;
   path: string;
   modifiedAt: number;
-  icon?: string;
+  icon?: unknown;
   creator?: string;
   size?: number;
   body?: unknown;
@@ -53,7 +55,7 @@ interface SanitizedEntry {
   path: string;
   modifiedAt: number;
   size?: number;
-  icon?: string;
+  icon?: FileIcon;
   creator?: string;
 }
 
@@ -121,7 +123,7 @@ function sharedParentOf(remotePath: string, shared: SharedPaths) {
   return null;
 }
 
-function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
+export function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is home().length so paths under the home folder become /...
   const out: SanitizedEntry = {
@@ -131,7 +133,9 @@ function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
     modifiedAt: e.modifiedAt,
   };
   if (typeof e.size === "number") out.size = e.size;
-  if (typeof e.icon === "string") out.icon = e.icon;
+  // The files service gives every icon as `{ base, inside? }`.
+  const icon = toVfsIcon(e.icon);
+  if (icon) out.icon = icon;
   if (e.creator) out.creator = e.creator;
   return out;
 }

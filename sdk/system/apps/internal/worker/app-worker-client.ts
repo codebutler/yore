@@ -1463,12 +1463,15 @@ export function spawnAppWorker(
       case "call":
         void callService(message.service, message.method, message.args).then(
           (result) => post({ kind: "reply", to: message.seq, result: sanitizeCloneable(result) }),
-          (error: unknown) =>
+          (error: unknown) => {
+            const failure = error as { message?: unknown; code?: unknown } | null | undefined;
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
-            }),
+              error: String(failure?.message ?? error),
+              ...(typeof failure?.code === "string" ? { errorCode: failure.code } : {}),
+            });
+          },
         );
         return;
       case "ack": {

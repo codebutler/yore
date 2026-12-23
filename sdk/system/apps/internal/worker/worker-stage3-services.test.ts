@@ -4,6 +4,7 @@
 // protocol messages, overlay mounts, keyboard grabs, and RPC proxies all run
 // across a real worker boundary.
 
+import { YoreError } from "../../../../std/errors.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -706,8 +707,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
   });
 
   const promptParents: Array<Window | undefined> = [];
+  const alerts: string[] = [];
   const releaseDialogs = setDialogWorkerTransport({
-    alert: () => fixturePromise(() => undefined),
+    alert: (message) =>
+      fixturePromise(() => {
+        alerts.push(message);
+      }),
     confirm: () => fixturePromise(() => true),
     message: () => fixturePromise(() => null),
     prompt: (_msg, opts) =>
@@ -765,6 +770,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       ),
     "sync.joinShare": (link) =>
       fixturePromise(() => {
+        if (String(link).includes("s=overlaps"))
+          throw new YoreError("/Home/Sync overlaps /Home, which is synced already", "EEXIST");
         joinedLinks.push(link as string);
         const entry = {
           id: "share-2",
@@ -917,6 +924,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     await app.openUrl?.(invite);
     await until(() => joinedLinks.includes(invite) && textOf(win).includes("Joined Share"));
     expect(joinedLinks).toEqual([invite]);
+
+    // Why main could not join crosses to the app, which says so.
+    await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
+    expect(alerts).toEqual([
+      "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
+    ]);
   } finally {
     await handle.terminate();
     releaseDesktopServices();

@@ -26,7 +26,7 @@ import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
-import { parseSchemeUrl, hasScheme, listSchemes, dispatchUrl } from "../../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, listSchemes, openLinkUrl } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -689,7 +689,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   surface.onLinkClick((href) => {
     const parsed = parseSchemeUrl(href);
     if (!parsed || !hasScheme(parsed.scheme)) return false;
-    ownPageOperation(() => dispatchUrl(href));
+    ownPageOperation(() => openLinkUrl(href));
     return true;
   });
 

@@ -15,9 +15,11 @@ import {
   bindFileSystem,
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { dispatchUrl, toExternalLink } from "../../sdk/system/urls.ts";
 import { create } from "./index.ts";
 import { manifest } from "./manifest.ts";
+import { failureText } from "./store.ts";
 
 const OWNER = "ab12cd34".repeat(8);
 
@@ -68,4 +70,29 @@ test("an invite that comes by link joins nothing until the user says so", async 
   } finally {
     for (const release of releases) release();
   }
+});
+
+test("a link that is no invite says so, and asks nothing", async () => {
+  const alerts: string[] = [];
+  const release = setDialogWorkerTransport({
+    confirm: () => Promise.reject(new Error("nothing to ask about")),
+    alert: (message: string) => Promise.resolve(void alerts.push(message)),
+  } as unknown as DialogWorkerTransport);
+  try {
+    const app = create({ appId: "settings-sync" } as unknown as AppFactoryContext);
+    const links = ["sync:join?s=secret", "sync:elsewhere", "not a link"];
+    for (const link of links) await app.openUrl(link);
+    expect(alerts).toEqual(links.map(() => "This link is not an invite to a synced folder."));
+  } finally {
+    release();
+  }
+});
+
+test("a failure says why only when the reason is one we know", () => {
+  const full = new YoreError("Not enough storage to write /Home/Library/sync/x", "ENOSPC");
+  expect(failureText("Could not join share.", full)).toBe(
+    "Could not join share. There is not enough space on this computer.",
+  );
+  for (const other of [new Error("boom"), new YoreError("odd", "toString"), "EEXIST", null])
+    expect(failureText("Could not join share.", other)).toBe("Could not join share.");
 });

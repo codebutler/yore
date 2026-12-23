@@ -421,6 +421,10 @@ export function createWorkerServiceHandlers(
       const { openWebUrl } = await import("../../../urls.ts");
       return openWebUrl(typeof raw === "string" ? raw : "");
     },
+    "urls.openLinkUrl": async (href) => {
+      const { openLinkUrl } = await import("../../../urls.ts");
+      return openLinkUrl(typeof href === "string" ? href : "");
+    },
     "files.openEntry": (entry, parentRef) => {
       const handler = desktopWorkerServiceHandler("files.openEntry");
       if (!handler) throw new Error("files.openEntry is not available in this host");

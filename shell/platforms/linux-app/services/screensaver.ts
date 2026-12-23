@@ -1,6 +1,7 @@
 // The screen saver, for an app that sets it up: its settings are kept in the
 // store every app shares, which the desktop follows, and the desktop is asked
 // to play one.
+import { errorText } from "../../../../sdk/std/errors.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -23,7 +24,7 @@ const bindSaver: SingleAppBinding = () => {
     (bus ??= connectDBus(sessionBusAddress()))
       .then((made) => askDesktop(made, "PlaySaver", "sb", [id, preview]))
       .catch((error: unknown) => {
-        notify(`The screen saver could not be shown: ${String(error)}`);
+        notify(`The screen saver could not be shown: ${errorText(error)}`);
       });
   };
   const unset = setScreensaverWorkerTransport({

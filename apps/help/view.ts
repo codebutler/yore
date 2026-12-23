@@ -28,6 +28,7 @@
 // widgets — no HTML, no stylesheet. Links return as href values. Wren and
 // TypeScript examples are embeds the view fills with read-only CodeEditors.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import {
   AddressField,
   Box,
@@ -295,7 +296,7 @@ function helpView(
     try {
       md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren, readText);
     } catch (err) {
-      md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
+      md = `# Couldn't load this page\n\n\`\`\`\n${errorText(err)}\n\`\`\``;
     }
     // Stale-guard: a faster click (or a language switch) may have moved on
     // while we awaited, or the window closed.

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { NearbyKind, NearbyThing } from "../../../../sdk/system/nearby.ts";
-import { detailOf, isKind, markOf, nothingOf, statusOf, verbsOf } from "./words.ts";
+import { detailOf, isKind, markOf, nothingOf, offersOf, statusOf, verbsOf } from "./words.ts";
 
 const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   id: "a",
@@ -15,6 +15,7 @@ const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   builtIn: false,
   about: "",
   trouble: null,
+  offers: {},
   signal: 50,
   battery: null,
   question: null,
@@ -105,5 +106,18 @@ test("a printer says what it needs, and what it is to the user", () => {
   ).toBe("Looking for printers… 1 new");
   expect(nothingOf(kind({ id: "printer", radio: null, why: "Avahi does not run." }))[1]).toBe(
     "Avahi does not run.",
+  );
+});
+
+test("a computer's row says what it is, or why it cannot be used", () => {
+  const ada = { what: "computer", about: "Yore", signal: null } as const;
+  expect(detailOf("computer", thing(ada))).toBe("Yore");
+  expect(detailOf("computer", thing({ ...ada, trouble: "Unverified" }))).toBe("Unverified");
+  expect(offersOf(thing({ ...ada, offers: { shell: "k", files: "/f" } }))).toEqual([
+    ["files", "/f"],
+    ["shell", "k"],
+  ]);
+  expect(statusOf(kind({ id: "computer", radio: null, isOff: true }), null)).toBe(
+    "YoreNet is not connected",
   );
 });

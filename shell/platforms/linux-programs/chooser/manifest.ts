@@ -1,10 +1,12 @@
-// The Chooser: what the computer is connected to without a cable, and prints on.
+// The Chooser: what the computer is connected to without a cable, what it
+// prints on, and the other computers it can reach.
 export const manifest = {
   label: "Chooser",
   kind: "app",
   category: "setting",
   icon: "px-link",
-  description: "Choose a Wi-Fi network, headphones, speakers, a keyboard, a mouse or a printer.",
+  description:
+    "Choose a Wi-Fi network, headphones, speakers, a keyboard, a mouse, a printer or another computer.",
   keywords: [
     "bluetooth",
     "wi-fi",
@@ -19,6 +21,9 @@ export const manifest = {
     "printer",
     "printers",
     "add printer",
+    "computers",
+    "neighbors",
+    "file server",
     "pair",
     "connect",
     "settings",

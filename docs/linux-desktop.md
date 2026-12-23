@@ -435,8 +435,8 @@ computer cannot have is not listed. Pairing questions come to an agent of our ow
 device that offers to type and calls itself something else (headphones) is
 trusted only once the user has said so. The **Chooser**
 (`linux-programs/chooser/`) shows the model and does none of the work;
-`chooser:wifi`, `chooser:sound`, `chooser:input` and `chooser:printer` open it at a kind, as the
-tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
+`chooser:wifi`, `chooser:sound`, `chooser:input`, `chooser:printer` and
+`chooser:computer` open it at a kind, as the tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
 Network shows each connection's addresses, router and name servers, and has a
 button that opens it.
 
@@ -452,6 +452,25 @@ login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login i
 text at once. PAM's questions are asked one after another, as greetd passes them
 on. Only who was let in is remembered. It is installed and
 not switched on (`yore-login-screen`, below).
+
+**Computers** in the Chooser are those YoreNet finds and those of this network that
+share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key,
+whose folders, site, screen and shell there are, and says so on the bus
+(`sdk/platform/computers.ts`); only what a computer that proved its key offers is
+offered. Whose screen can be seen is asked only while the window shows them. The
+others come from Avahi, as in Filer's Connect to File Server…. The Chooser opens
+nothing itself: a folder opens in Filer, a site in Surf, a screen in Porthole, a
+shell in Terminal.
+
+**The web site and the shell** (Settings ▸ YoreNet) are `yore-netd`'s too, each
+with a switch, both off at first, whatever apps run. (`linux-netd/sharing.ts`)
+- The site is for everybody on YoreNet. Its scripts run in a worker with a limit on
+  time and memory (`pages.ts`), and a visitor has a few requests at a time.
+- A shell (`remote-shell.ts`, `shells.ts`) is the user's own, on a terminal device
+  and in a scope of its own (`systemd-run`), held while the network is slower than
+  it writes. It goes by the rules of the desktop's visitors below: the user is asked,
+  sees who has one and can end it, and there is none while the desktop is locked.
+  Telnet and SSH of the virtual network are not served.
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
 Porthole, and lets it be used from there once the user agrees. Two processes do it:
@@ -566,10 +585,9 @@ links to Yore's own pages that the user presses, and the page's console.
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
   by a link the user presses: anything else would tell the site who visits that
-  page. Surf browses YoreNet itself and serves nobody: it cannot run the scripts
-  in the user's pages, and a page that cannot be made is answered with an error,
-  never with its source. The user's own site opens in Surf, except its scripted
-  pages, which say so.
+  page. Surf browses YoreNet itself and serves nobody: the user's own site comes
+  from `yore-netd`, as it does for everybody else. A page that cannot be made is
+  answered with an error, never with its source.
 - *This computer's files.* Only a page the user opened as a file gets any: those
   in its folder and below, and elsewhere folders (which show a page in them) and
   what pages are made of (`mayReadFile`), but nothing hidden. A link the user
@@ -1073,13 +1091,12 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Sharing `~/Site` or a shell with neighbors: only files and the desktop are.
-  `yore-netd` should serve the site, with the scripts in it.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
   pointer. A letter goes to a program by its place on the keyboard, so a visitor
   with another layout types this computer's; an accent put together, or an emoji,
   reaches only programs that say they have a text field.
-- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
+- YoreNet and Sharing in the tray, with their notices. AppleTalk: old Macs are
+  neither in Neighbors nor in the Chooser.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.
 
@@ -1093,7 +1110,7 @@ they saved with what was typed.
   that is BlueZ's `AutoEnable`.
 - File servers: SMB with encryption, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
-  on web servers other than Nextcloud and ownCloud. They are not in the Chooser.
+  on web servers other than Nextcloud and ownCloud.
 - The login screen does not turn idle screens off and offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

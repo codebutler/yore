@@ -60,7 +60,7 @@ import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-s
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
-import { neighborsVolume, type NeighborFiles } from "./volume.ts";
+import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
 const RETRY_FIRST_MS = 15_000;
@@ -279,6 +279,8 @@ export async function runYoreNetDaemon(options: {
 
     const folder = neighborsFolder(folders);
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
+    const { startComputersService } = await import("./computers.ts");
+    push(startComputersService(bus, { root: folder, folders: () => neighborFolders(files) }));
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });

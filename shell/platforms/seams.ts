@@ -184,6 +184,19 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindComputersHost",
+    module: "sdk/platform/computers.ts",
+    // yore-netd's, as the Chooser lists them. Elsewhere Neighbors, Surf,
+    // Porthole and Terminal each look for their own.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindYoreNetServiceHost",
     module: "sdk/platform/yorenet-service.ts",
     // yore-netd's, as Settings ▸ YoreNet reads it.

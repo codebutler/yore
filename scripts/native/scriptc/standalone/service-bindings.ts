@@ -256,6 +256,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/secrets.ts",
     linuxOnly: true,
   },
+  // The computers yore-netd finds, and what they offer.
+  {
+    service: "sdk/platform/computers.ts",
+    binding: "shell/platforms/linux-app/services/computers.ts",
+    linuxOnly: true,
+  },
   // Who sees and uses the desktop from afar, which yore-netd serves.
   {
     service: "sdk/system/remote-desktop/internal/transport.ts",

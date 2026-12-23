@@ -1,7 +1,8 @@
 # Chooser
 
 The Chooser is where this computer finds what it can use without a cable: a
-Wi-Fi network, headphones and speakers, a keyboard or a mouse, a printer. Pick
+Wi-Fi network, headphones and speakers, a keyboard or a mouse, a printer,
+another computer. Pick
 a kind at the left, then a name at the right.
 
 An icon is there only when the computer has the part for it. A computer with
@@ -57,6 +58,26 @@ maker's software.
 When the Chooser says that printing is switched off, press **Switch On
 Printing…**. It asks for an administrator's password, and printing is on from
 then on.
+
+## Computers
+
+Other computers with Yore, here or far away, and those of this network that
+share folders (Windows, a Mac, a NAS). Pick one, and press what you want of it.
+Only what it offers has a button:
+
+- **Files** opens its folders in Filer. A computer without Yore may ask for a
+  name and a password, and which of its folders you want.
+- **Web Site** opens its site in Surf.
+- **Screen** shows its desktop in Porthole. Somebody there is asked first.
+- **Shell** opens a command line on it in Terminal. Somebody there is asked
+  first.
+
+**Unverified** means that the computer did not prove who it is, so nothing is
+sent to it. **Needs a newer Yore** means that it is too old to prove it.
+
+Computers with Yore are found over YoreNet. When it is not connected, press
+**Connect to YoreNet**. What this computer offers others is set in Settings ▸
+YoreNet.
 
 ## Switches
 

@@ -6,6 +6,8 @@ import {
   type BluetoothState,
   type PairingHelp,
 } from "../platform/bluetooth.ts";
+import { bindComputersHost, type ComputersState } from "../platform/computers.ts";
+import { bindFileServersHost, type FoundServer } from "../platform/file-servers.ts";
 import { bindInputDevicesHost } from "../platform/input-devices.ts";
 import { bindPrintingHost, type Printer, type PrintingState } from "../platform/printing.ts";
 import {
@@ -124,7 +126,7 @@ function computer(has: {
       set() {},
       setMuted() {},
       subscribe: () => () => {},
-      devices: outputs.read,
+      devices: () => ({ inputs: [], programs: [], listening: [], ...outputs.read() }),
       subscribeDevices: outputs.subscribe,
       chooseOutput: (id) => done(`play ${id}`),
       chooseInput: () => Promise.resolve(),
@@ -533,4 +535,64 @@ test("a printer that is found is added, and one is the default", async () => {
   await Bun.sleep(0);
   stop();
   expect(said).toEqual(["look", "add Den", "default Office", "remove Study", "stop looking"]);
+});
+
+test("computers with Yore and servers of this network are one kind, each with what it offers", () => {
+  const key = "a".repeat(64);
+  const yore = followed<ComputersState | null>({
+    network: "online",
+    error: "",
+    computers: [
+      {
+        id: key,
+        name: "Ada",
+        folder: "/run/neighbors/Ada",
+        web: true,
+        screen: false,
+        shell: true,
+        why: null,
+      },
+    ],
+  });
+  let hears: (found: readonly FoundServer[]) => void = () => {};
+  const nothing = () => Promise.reject(new Error("not asked here"));
+  undo.push(
+    bindComputersHost({ ...yore, look: () => () => {}, connect: () => Promise.resolve() }),
+    bindFileServersHost({
+      read: () => [],
+      subscribe: () => () => {},
+      look(listener) {
+        hears = listener;
+        return () => {
+          hears = () => {};
+        };
+      },
+      folders: nothing,
+      connect: nothing,
+      disconnect: nothing,
+      forget: nothing,
+    }),
+  );
+  const ended = new AbortController();
+  undo.push(() => {
+    ended.abort();
+  });
+  const nearby = openNearby(ended.signal);
+  const things = () => nearby.kinds.get().find(({ id }) => id === "computer")?.things ?? [];
+  const stop = nearby.look("computer");
+  hears([
+    { name: "NAS", kind: "sftp", address: "sftp://nas.local" },
+    { name: "NAS", kind: "smb", address: "smb://nas.local" },
+  ]);
+  expect(things().map(({ label, offers }) => [label, offers])).toEqual([
+    ["Ada", { files: "/run/neighbors/Ada", web: `yore://${key}/`, shell: key }],
+    // A server that can be spoken to in two ways is one, opened in the better.
+    ["NAS", { files: "smb://nas.local" }],
+  ]);
+  stop();
+  yore.set({ network: "offline", error: "No relay answers", computers: [] });
+  expect(nearby.kinds.get().find(({ id }) => id === "computer")).toMatchObject({
+    isOff: true,
+    why: "No relay answers",
+  });
 });

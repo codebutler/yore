@@ -32,6 +32,7 @@ import {
   type NearbyQuestion,
   type NearbyThing,
 } from "../../../../sdk/system/nearby.ts";
+import { openOffer } from "./open.ts";
 import {
   batteryIcon,
   detailOf,
@@ -40,8 +41,11 @@ import {
   KINDS,
   markOf,
   nothingOf,
+  OFFERS,
+  offersOf,
   signalLook,
   statusOf,
+  switchOnOf,
   verbsOf,
 } from "./words.ts";
 
@@ -57,8 +61,8 @@ const button = (label: string, press: () => void) => new Button(label).minW(0).o
 const line = () => new Box().flexRow().items("center").gap(8);
 
 export interface ChooserView {
-  /** Shows a kind (`wifi`, `sound`, `input`, `printer`); any other name changes
-   *  nothing. */
+  /** Shows a kind (`wifi`, `sound`, `input`, `printer`, `computer`); any other
+   *  name changes nothing. */
   choose(kind: string): void;
   /** The icons have the keyboard, to begin with. */
   focus(): void;
@@ -105,8 +109,10 @@ function chooserView(cx: ViewCx) {
   cx.window.onSuspendedChange((suspended) => {
     isSeen.set(!suspended);
   });
-  // Printers are looked for with no radio.
-  const isOn = computed(() => shown.get()?.radio?.on ?? kindId.get() === "printer");
+  // Printers and computers are looked for with no radio.
+  const isOn = computed(
+    () => shown.get()?.radio?.on ?? ["printer", "computer"].includes(kindId.get() ?? ""),
+  );
   effect(() => {
     const kind = kindId.get();
     if (kind && isOn.get() && isSeen.get()) onCleanup(untrack(() => nearby.look(kind)));
@@ -227,7 +233,9 @@ function chooserView(cx: ViewCx) {
   const connect = () => {
     const [kind, thing] = [kindId.get(), picked.get()];
     if (!kind || !thing) return;
+    const [offer] = offersOf(thing);
     if (thing.question) focusField();
+    else if (offer) openOffer(...offer, cx.window);
     else if (thing.can.includes("connect")) {
       // It stays the one picked when it moves up as the one in use.
       pick(thing.id);
@@ -390,6 +398,12 @@ function chooserView(cx: ViewCx) {
       // Off: anybody can offer an open network of the same name.
       row.child((again = joinsByItself(false)));
     else row.child(new Box().grow());
+    for (const [offer, where] of offersOf(thing))
+      row.child(
+        button(OFFERS[offer], () => {
+          openOffer(offer, where, cx.window);
+        }),
+      );
     if (can.includes("forget"))
       row.child(
         button(verbs.forget, () => {
@@ -465,7 +479,7 @@ function chooserView(cx: ViewCx) {
   effect(() => {
     const [kind, thing] = [kindId.get(), picked.get()];
     const { question = null, why = null, can = [], known = false } = thing ?? {};
-    const says = [thing?.trouble, thing?.about];
+    const says = [thing?.trouble, thing?.about, thing?.offers];
     const key = JSON.stringify([kind, thing?.id, thing?.state, why, says, can, known, question]);
     if (key === built && question === asked) return;
     const isNew = question !== null && question !== asked;
@@ -488,7 +502,7 @@ function chooserView(cx: ViewCx) {
       ? nothingOf(kind)
       : ([
           "Nothing can be chosen here.",
-          "This computer has no Wi-Fi, no Bluetooth and no printing.",
+          "This computer has no Wi-Fi, no Bluetooth, no printing and no network.",
         ] as const);
   });
   const none = new Box()
@@ -533,7 +547,8 @@ function chooserView(cx: ViewCx) {
         .role("status")
         .bindVisible(computed(() => staysOff.get() !== null))
         .bindText(computed(() => staysOff.get() ?? "")),
-      new Button("Switch On Printing…")
+      new Button()
+        .bindText(computed(() => switchOnOf(kindOf(shown.get())).verb))
         .bindEnabled(computed(() => !isSwitching.get()))
         .onClick(() => {
           const kind = kindId.get();
@@ -549,8 +564,8 @@ function chooserView(cx: ViewCx) {
               isSwitching.set(false);
             });
         }),
-      // What finds printers (Avahi) also says that this computer is there.
-      new Text("Other computers on this network then see this one's name.")
+      new Text()
+        .bindText(computed(() => switchOnOf(kindOf(shown.get())).note))
         .size(14)
         .foreground(fg(0.65))
         .textAlign("center"),

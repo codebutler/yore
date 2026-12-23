@@ -23,7 +23,7 @@
 // them, as a browser float does, in both renderers.
 
 import { Color } from "../../../std/color.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
 import {
   markdownDocument,
@@ -33,7 +33,7 @@ import {
   type ListItem,
   type StyledDocument,
 } from "../../styled-document.ts";
-import { run, type Run, type RunFont } from "../../styled-text.ts";
+import type { Run, RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { Text, type TextStyle } from "./text.ts";
@@ -46,7 +46,10 @@ import { makeTableCell } from "./table-cell.ts";
 import { makeTableHead } from "./table-head.ts";
 import { makeTableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow } from "./table-row.ts";
-import { accentColor, foregroundColor, Widget } from "./widget.ts";
+import { isWebAddress } from "../web-address.ts";
+import { hasWebPictures, webPictureBar } from "../web-pictures.ts";
+import type { Notice } from "./notice.ts";
+import { accentColor, foregroundColor, Widget, widgetDesignMode } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 const HEADING_STYLES: Record<1 | 2 | 3 | 4 | 5 | 6, TextStyle> = {
@@ -190,6 +193,10 @@ export class MarkdownView extends Widget {
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; missing: Text | null }[]>();
 
+  /** Whether pictures from the web wait for the user (`pictureBar`). */
+  readonly #holds = signal(false);
+  readonly #hasWebPictures = signal(false);
+
   #markdown = "";
   #scroller: Widget | null = null;
   #scrollTop = 0;
@@ -261,6 +268,7 @@ export class MarkdownView extends Widget {
   /** The document to show. */
   document(document: StyledDocument): this {
     this.#document = document;
+    this.#hasWebPictures.set(untrack(() => this.#holds.get()) && hasWebPictures(document));
     this.#markdown = "";
     this.#rebuild();
     return this;
@@ -317,13 +325,50 @@ export class MarkdownView extends Widget {
    *  images take no space, a missing one says so. */
   resources(resources: readonly DocumentResource[]): this {
     this.#resources = new Map(resources.map((resource) => [resource.key, resource]));
-    for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
+    this.#showImages();
     return this;
   }
 
   /** The resources the document's resource-keyed images resolve to. */
   getResources(): DocumentResource[] {
     return [...this.#resources.values()];
+  }
+
+  /**
+   * For a document somebody else wrote: from now on its pictures from the web
+   * are not loaded, and this is the bar that says so. It shows only while the
+   * document has some; its Show Pictures loads them in this view from then on.
+   * Place it above the view.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Column
+   * import "gui/content" for MarkdownView
+   * var page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")
+   * var pane = Column.new(page.pictureBar(), page)
+   * ```
+   */
+  pictureBar(): Notice {
+    this.#holds.set(true);
+    this.#hasWebPictures.set(hasWebPictures(this.#document));
+    this.#showImages();
+    return webPictureBar(
+      computed(() => this.#holds.get() && this.#hasWebPictures.get()),
+      () => {
+        this.#holds.set(false);
+        this.#showImages();
+      },
+    );
+  }
+
+  /** A designer loads nothing from the web: the program does when it runs. */
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    this.#showImages();
+  }
+
+  #showImages(): void {
+    for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
   }
 
   /** Fills the `embed` blocks with `key` with a widget (null leaves them
@@ -889,12 +934,7 @@ export class MarkdownView extends Widget {
           .foreground(foregroundColor(0.7))
           .textAlign("center"),
       );
-    const missing = new Text(run("Figure not available on this disc."))
-      .mT(4)
-      .size(12)
-      .italic()
-      .foreground(foregroundColor(0.5))
-      .hidden();
+    const missing = new Text().mT(4).size(12).italic().foreground(foregroundColor(0.5)).hidden();
     frame.child(missing);
     const placed = { image, frame, missing };
     const list = this.#images.get(block.source) ?? [];
@@ -912,8 +952,19 @@ export class MarkdownView extends Widget {
   #showImage(key: string, placed: { image: Image; missing: Text | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
-    const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;
+    const held =
+      !resource &&
+      (widgetDesignMode(this) || untrack(() => this.#holds.get())) &&
+      isWebAddress(key);
+    const address = resource ? (resource.source ?? null) : key;
+    const source = held || (resource && resource.state !== "ready") ? null : address;
     placed.image.source(source).hidden(source === null);
-    placed.missing?.hidden(resource?.state !== "missing");
+    placed.missing
+      ?.text(
+        held
+          ? placed.image.getAlt() || "Picture from the web"
+          : "Figure not available on this disc.",
+      )
+      .hidden(!held && resource?.state !== "missing");
   }
 }

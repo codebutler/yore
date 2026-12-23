@@ -1,13 +1,16 @@
 // Retained WebView widget (#950).
 
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type {
   WebViewMessage,
   WebViewSandbox,
   WidgetEvent,
 } from "../../../platform/renderer/types.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import { Widget, windowColor } from "./widget.ts";
+import { isWebAddress } from "../web-address.ts";
+import { heldPage, mentionsWebContent, webPictureBar } from "../web-pictures.ts";
+import type { Notice } from "./notice.ts";
+import { Widget, widgetDesignMode, windowColor } from "./widget.ts";
 import { Box } from "./box.ts";
 import { Canvas } from "./canvas.ts";
 import { EmptyState } from "./empty-state.ts";
@@ -43,6 +46,10 @@ export type { WebViewMessage, WebViewSandbox } from "../../../platform/renderer/
 /** A link followed or a form submitted in the page. */
 type WebViewNavigation = Extract<WidgetEvent, { type: "web-view-navigation" }>["navigation"];
 
+type ShownPage =
+  | { readonly url: string }
+  | { readonly document: string; readonly desktopChrome?: boolean };
+
 export interface WebViewDocumentOptions {
   /** Give an embedded document the desktop's content colours and scrollbars. */
   readonly desktopChrome?: boolean;
@@ -65,10 +72,10 @@ export interface WebViewDocumentOptions {
 export class WebView extends Widget {
   /** What it shows, for a renderer that has no web content of its own: the
    *  desktop's web engine then draws the page on a Canvas inside the view. */
-  #page:
-    | { readonly url: string }
-    | { readonly document: string; readonly desktopChrome?: boolean }
-    | null = null;
+  #page: ShownPage | null = null;
+  /** Whether what a document loads from the web waits for the user. */
+  readonly #holds = signal(false);
+  readonly #hasWebContent = signal(false);
   #sandbox: WebViewSandbox | undefined;
   #bordered = true;
   #engine: {
@@ -105,8 +112,66 @@ export class WebView extends Widget {
     });
   }
 
-  #current(): WebContentPage | null {
+  /** What is shown of the page given: a designer, and a view whose picture bar
+   *  was not answered, load nothing from the web. */
+  #shown(): ShownPage | null {
     const page = this.#page;
+    const design = widgetDesignMode(this);
+    if (!page || (!design && !untrack(() => this.#holds.get()))) return page;
+    if ("document" in page) return { ...page, document: heldPage(page.document) };
+    return design && isWebAddress(page.url) ? null : page;
+  }
+
+  #apply(): this {
+    const page = this.#shown();
+    this.#revision++;
+    this.content({
+      webSource: page && "url" in page ? page.url : undefined,
+      webDocument: page && "document" in page ? page.document : undefined,
+      webDesktopChrome: page && "document" in page && page.desktopChrome ? true : undefined,
+    });
+    this.#show();
+    return this;
+  }
+
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    if (this.#page) this.#apply();
+  }
+
+  /**
+   * For documents somebody else wrote (`document`): from now on nothing in them
+   * is loaded from the web, and this is the bar that says so. It shows only
+   * while the document has something there; its Show Pictures loads it in this
+   * view from then on. Place it above the view. A page shown by its address
+   * (`source`) is not held.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Column
+   * import "gui/content" for WebView
+   * var page = WebView.new().sandbox({})
+   * var pane = Column.new(page.pictureBar(), page)
+   * page.document("<img src='https://example.com/map.png'>")
+   * ```
+   */
+  pictureBar(): Notice {
+    this.#holds.set(true);
+    if (this.#page && "document" in this.#page) {
+      this.#hasWebContent.set(mentionsWebContent(this.#page.document));
+      this.#apply();
+    }
+    return webPictureBar(
+      computed(() => this.#holds.get() && this.#hasWebContent.get()),
+      () => {
+        this.#holds.set(false);
+        this.#apply();
+      },
+    );
+  }
+
+  #current(): WebContentPage | null {
+    const page = this.#shown();
     if (!page) return null;
     return "url" in page
       ? { url: page.url, sandbox: this.#sandbox }
@@ -228,19 +293,13 @@ export class WebView extends Widget {
   /** Shows the page at an address (null: nothing). */
   source(value: string | null): this {
     this.#page = value === null ? null : { url: value };
-    this.#revision++;
-    this.content({
-      webSource: value ?? undefined,
-      webDocument: undefined,
-      webDesktopChrome: undefined,
-    });
-    this.#show();
-    return this;
+    this.#hasWebContent.set(false);
+    return this.#apply();
   }
 
   /** The address shown, or null where it shows none (or HTML text). */
   getSource(): string | null {
-    return this.state.content.webSource ?? null;
+    return this.#page && "url" in this.#page ? this.#page.url : null;
   }
 
   /** Follows a signal with the address. */
@@ -251,14 +310,8 @@ export class WebView extends Widget {
   /** Shows HTML text; desktopChrome asks the host to style its embedded page. */
   document(value: string, options: WebViewDocumentOptions = {}): this {
     this.#page = { document: value, ...(options.desktopChrome ? { desktopChrome: true } : {}) };
-    this.#revision++;
-    this.content({
-      webSource: undefined,
-      webDocument: value,
-      webDesktopChrome: options.desktopChrome ? true : undefined,
-    });
-    this.#show();
-    return this;
+    this.#hasWebContent.set(untrack(() => this.#holds.get()) && mentionsWebContent(value));
+    return this.#apply();
   }
 
   /** Follows a signal with the HTML text shown (see `document`); give the view its sandbox first. */

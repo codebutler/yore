@@ -514,6 +514,7 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `look(_)` → `gui/content.MarkdownView.look` — `look(look as DocumentLookOverrides)`. Change the look; unspecified fields keep the default document look.
 - `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources as List(of DocumentResource))`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
 - `getResources()` → `gui/content.MarkdownView.getResources` — `getResources() as List(of DocumentResource)`. The resources the document's resource-keyed images resolve to.
+- `pictureBar()` → `gui/content.MarkdownView.pictureBar` — `pictureBar() as Notice`. For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on. Place it above the view.
 - `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key as String)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key as String, widget as Widget)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
@@ -608,6 +609,7 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
 - `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `pictureBar()` → `gui/content.WebView.pictureBar` — `pictureBar() as Notice`. For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).

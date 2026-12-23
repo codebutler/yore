@@ -229,9 +229,11 @@ menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
 has something to say: Do Not Disturb is on, there are two keyboard layouts or
 more, a program listens to a microphone or uses a camera (it is named). Its menu
 is short and ends with its panel in Settings. A program is taken to use a camera
-while it has the device open (`camera-use.ts`). The kernel's own count of
-openings says whether one does; one that is not found among the processes is "A
-program", and a short use stays shown for five seconds. One that gets the picture
+while it has the device open (`camera-use.ts`). Its driver's module is held once for each opening,
+which says whether somebody was not found among the processes: that is "A
+program", until the camera is free. (A driver built into the kernel says
+nothing; then the openings heard without a closing count.) A short use stays
+shown for five seconds. One that gets the picture
 through PipeWire is not named: PipeWire is. The microphone is said to be muted
 only when every one that is heard is.
 

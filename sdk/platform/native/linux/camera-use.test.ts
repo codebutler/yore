@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { followCameraUse, parseEvents, type OpenEvent } from "./camera-use.ts";
+import {
+  followCameraUse,
+  openingsOf,
+  parseEvents,
+  type OpenEvent,
+  type Use,
+} from "./camera-use.ts";
 
 let root: string;
 let events: OpenEvent[];
 let said: readonly string[] | null;
 let stop: () => void;
+/** The openings that several processes share, by their processes. */
+let shared: readonly number[];
 const video = (name = "video0") => join(root, "dev", name);
 
 /** A process that has `file` open; one that hides cannot be looked into. */
@@ -40,15 +48,23 @@ function follow(shownMs: number) {
     {
       lookMs: 5,
       shownMs,
-      roots: { dev: join(root, "dev"), udev: join(root, "udev"), proc: join(root, "proc") },
+      againMs: 20,
+      same: (one, other) => shared.includes(one.pid) && shared.includes(other.pid),
+      roots: {
+        dev: join(root, "dev"),
+        udev: join(root, "udev"),
+        proc: join(root, "proc"),
+        sys: join(root, "sys"),
+      },
       opens: () => ({ add() {}, heard: () => events.splice(0), close() {} }),
     },
   );
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "camera-"));
-  for (const each of ["dev", "udev", "proc"]) mkdirSync(join(root, each));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "camera-")));
+  shared = [];
+  for (const each of ["dev", "udev", "proc", "sys"]) mkdirSync(join(root, each));
   writeFileSync(video(), "");
   writeFileSync(join(root, "udev", "c0:0"), "E:ID_V4L_CAPABILITIES=:capture:\n");
   events = [];
@@ -82,6 +98,75 @@ test("one that is not found is still said to be there, beside one that is", asyn
   await says("cheese", "A program");
   did("closed");
   await says("cheese");
+});
+
+/** The camera's driver as a module that `count` openings and another module
+ *  hold; its media node is held by whoever looks after cameras. */
+function held(count: number) {
+  const module = join(root, "sys/module/uvc");
+  const device = join(root, "sys/devices/usb1");
+  mkdirSync(join(module, "holders", "builds-on-it"), { recursive: true });
+  writeFileSync(join(module, "refcnt"), `${String(count + 1)}\n`);
+  if (Bun.file(join(device, "made")).size) return;
+  for (const each of ["video4linux/video0", "media0", "driver"])
+    mkdirSync(join(device, each), { recursive: true });
+  writeFileSync(join(device, "made"), "x");
+  symlinkSync(module, join(device, "driver/module"));
+  symlinkSync(device, join(device, "video4linux/video0/device"));
+  for (const [folder, name, at] of [
+    ["class/video4linux", "video0", "video4linux/video0"],
+    ["bus/media/devices", "media0", "media0"],
+  ] as const) {
+    mkdirSync(join(root, "sys", folder), { recursive: true });
+    symlinkSync(join(device, at), join(root, "sys", folder, name));
+  }
+}
+
+test("the driver says whether somebody was not found, whatever was heard", async () => {
+  held(1);
+  runs(5, "wireplumber", video("media0"));
+  follow(0);
+  await says();
+  // Two openings were heard as one, and one closing.
+  held(3);
+  did("opened");
+  await says("A program");
+  held(2);
+  did("closed");
+  await Bun.sleep(60);
+  expect(said).toEqual(["A program"]);
+  // It is seen to be free, though nothing more is heard.
+  held(1);
+  await says();
+  held(2);
+  events.push({ kind: "lost" });
+  await says("A program");
+});
+
+test("a program that starts another has opened the camera once", async () => {
+  held(1);
+  runs(7, "helper", video());
+  runs(8, "cheese", video());
+  shared = [7, 8];
+  follow(0);
+  await says("Meeting", "cheese");
+  held(2);
+  did("opened");
+  await says("Meeting", "cheese", "A program");
+  const use = (pid: number, fd: number): Use => ({ pid, fd, file: "/dev/video0" });
+  const same = (one: Use, other: Use) => one.fd === other.fd;
+  expect(openingsOf([use(7, 3), use(8, 3), use(8, 4)], same)).toBe(2);
+});
+
+test("where nothing tells, what was lost is taken for a use until a closing", async () => {
+  follow(0);
+  did("opened");
+  await says("A program");
+  events.push({ kind: "lost" });
+  await Bun.sleep(60);
+  expect(said).toEqual(["A program"]);
+  did("closed");
+  await says();
 });
 
 test("a quick use is shown for a while", async () => {

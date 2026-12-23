@@ -664,6 +664,15 @@ export const CREDITS = {
     note: "Distributed under the GNU General Public License v2.0 with no warranty. Off-thread WebAssembly patches are documented in vendor/doom/SOURCE.md.",
     licenseFiles: [GPL_2_FILE],
   },
+  /** The system's own package, which has its licence. */
+  dosboxProgram: {
+    name: "DOSBox",
+    version: "0.74-3",
+    description: "x86 DOS emulator, from this system's software repositories.",
+    license: "GPL-2.0-or-later",
+    copyright: "Copyright (C) The DOSBox Team",
+    url: "https://www.dosbox.com/",
+  },
   dosbox: {
     name: "DOSBox & js-dos",
     version: "6.22",
@@ -763,6 +772,14 @@ export const CREDITS = {
     copyright: "Copyright (c) 2018 Ruffle LLC and Ruffle contributors",
     url: "https://github.com/ruffle-rs/ruffle",
     licenseFiles: ["vendor/ruffle/LICENSE_MIT", "vendor/ruffle/LICENSE_APACHE"],
+  },
+  /** The system's own package, which has its licence. */
+  scummvmProgram: {
+    name: "ScummVM",
+    description: "Classic adventure game engine, from this system's software repositories.",
+    license: "GPL-3.0-or-later",
+    copyright: "Copyright (C) The ScummVM Team",
+    url: "https://www.scummvm.org/",
   },
   scummvm: {
     name: "ScummVM",

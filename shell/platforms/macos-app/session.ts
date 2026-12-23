@@ -7,7 +7,7 @@
 // by the emitted main.ts (scripts/native/scriptc/standalone/service-bindings.ts).
 import type { DesktopHostPlatform } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
-import { appWindows } from "../../../sdk/system/apps.ts";
+import { appWindows, getProc } from "../../../sdk/system/apps.ts";
 import type { FileSystemHost } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
@@ -175,6 +175,8 @@ export async function startPackagedSession(
       openApp: () => runtime.open(),
       /** Whether the initial app has a window. */
       hasWindow: () => appWindows(pkg.initialApp).length > 0,
+      /** Whether it does something that needs no window. */
+      isKept: () => getProc(pkg.initialApp).isKept(),
       requestQuit: () => runtime.requestQuit(),
       dispose,
     };

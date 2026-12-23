@@ -522,7 +522,9 @@ Wine's own `winemenubuilder` is off. Wine's own `.desktop` file, which would ope
 a program with all of the user's files and no question, is offered for none of
 its types (`insteadOf` in the manifest, `yore-mimeapps.list`). Arch's `wine` also
 registers `.exe` with the kernel (`binfmt_misc`), so a terminal starts one like
-any other program; that stays: whoever types it there could type `wine` as well.
+any other program, without the question. That stays: whoever types it there could
+type `wine` as well. Everything Yore opens itself (Filer, the Start menu, `xdg-open`,
+an attachment, a drop) goes through Berrrywine, and so the question.
 
 **Which Wine.** On Intel and AMD, Arch's `wine`. Arch Linux ARM has none:
 `packaging/arch/wine` and `wine-fex` build `yore-wine` and `yore-wine-fex`

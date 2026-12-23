@@ -295,7 +295,7 @@ test("so has any other file that can be opened as a page", async () => {
   try {
     for (const name of ["drawing.svg", "page.html", "page.xhtml", "feed.xml", "page.js", "unknown"])
       expect(await sandboxOf(`/home/Downloads/${name}`)).not.toContain("allow-same-origin");
-    // The engine's own viewer shows it.
+    // An engine shows it in its own viewer, or offers to save it.
     expect(await sandboxOf("/home/Downloads/paper.pdf")).toBeNull();
     expect(await sandboxOf("/home/Site/drawing.svg")).toBeNull();
 

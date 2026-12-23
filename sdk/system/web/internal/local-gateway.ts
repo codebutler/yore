@@ -234,8 +234,9 @@ function isOfOwnSite(path: string): boolean {
   return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
 }
 
-/** What gives a file its own origin when it is opened as a page. The engine's
- *  viewer shows a PDF, which has no script of the file's to hold. */
+/** What gives a file its own origin when it is opened as a page. A PDF
+ *  has no script of its own to hold: an engine shows it in its own viewer, or
+ *  offers to save it. */
 function originOf(path: string, mime: string): Record<string, string> {
   if (isOfOwnSite(path) || mime === "application/pdf") return {};
   return { "content-security-policy": LOCAL_PAGE_CSP };

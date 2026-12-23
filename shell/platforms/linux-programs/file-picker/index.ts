@@ -1,14 +1,13 @@
 // The file picker for other programs. It has no window of its own: each
 // request (scripting.ts) is one dialog.
-import { alertDialog, confirmDialog } from "../../../../sdk/system/dialog.ts";
 import {
   openFileDialog,
   openFilesDialog,
   openFolderDialog,
+  type FileFilter,
 } from "../../../../sdk/system/dialog.ts";
-import { saveFileDialog, type FileFilter } from "../../../../sdk/system/dialog.ts";
 import { quitApp } from "../../../../sdk/system/apps.ts";
-import { stat } from "../../../../sdk/system/files.ts";
+import { askWhereToSave } from "../save-as.ts";
 
 export interface PickRequest {
   /** What `cancel` names it by. */
@@ -40,33 +39,8 @@ export function create() {
     if (mode === "file")
       return one(await openFileDialog({ ...base, ...(filters ? { filters } : {}) }));
     if (mode === "files") return openFilesDialog({ ...base, ...(filters ? { filters } : {}) });
-    let suggested = name;
-    let start = folder;
-    for (;;) {
-      const path = await saveFileDialog({
-        ...base,
-        ...(start ? { folder: start } : {}),
-        ...(suggested ? { name: suggested } : {}),
-      });
-      if (path === null) return null;
-      const there = await stat(path);
-      if (!there) return [path];
-      const slash = path.lastIndexOf("/");
-      start = path.slice(0, slash) || "/";
-      suggested = path.slice(slash + 1);
-      if (there.type === "folder") {
-        await alertDialog(`“${suggested}” is a folder. Pick another name.`, { signal });
-        continue;
-      }
-      // The program that asked writes over it without another word.
-      if (
-        await confirmDialog(`“${suggested}” already exists. Replace it?`, {
-          okLabel: "Replace",
-          signal,
-        })
-      )
-        return [path];
-    }
+    const path = await askWhereToSave({ ...base, ...(name ? { name } : {}) });
+    return one(path);
   }
 
   return {

@@ -133,6 +133,17 @@ System.print(t)
     );
   });
 
+  test("a rule's message is text: a percent sign is one, and nothing in it runs", async () => {
+    const message = 'At most 50% off, not %(System.print("ran"))';
+    vm = await createTestVM({ stdlib: true });
+    const unit = { ...todo, rules: [{ when: "false", message }] };
+    await vm.interpret(`import "std/signal" for Signal\n${recordSource(unit)}
+System.print(Todo.new("x").problems.value)
+`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe(`[${message}]\n`);
+  });
+
   test("a rule may not change a cell: the formula error names the record", async () => {
     vm = await createTestVM({ stdlib: true });
     const bad: RecordUnit = {

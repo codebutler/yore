@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { defaultRunTarget, parseProject } from "../../../sdk/wren/runtime/project-model.ts";
 import { installedWrapRows } from "../../../shell/wrap-app-manifest.ts";
+import { checkMayStart } from "../../../sdk/system/scripting/internal/script-run.ts";
 import type { AppPackage } from "../scriptc/standalone/package.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -31,7 +32,9 @@ function librariesOf(name: string, environment: Environment): Record<string, str
 export function readWapPackage(environment: Environment): AppPackage {
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
-  const body = readFileSync(path, "utf8");
+  // Less the line that makes an installed app a program (made-apps.ts): what is
+  // left is the text Make App noted as written here.
+  const body = readFileSync(path, "utf8").replace(/^#!.*\n/, "");
   const project = parseProject(body);
   const target = defaultRunTarget(project);
   const app =
@@ -40,10 +43,12 @@ export function readWapPackage(environment: Environment): AppPackage {
       : project.project.app.entries.find(({ kind }) => kind === "app");
   if (!app) throw new Error(`${path} holds no app that opens a window.`);
   const name = (environment["YORE_APP"] ?? "").replace(/^wap\./, "");
-  const rows = installedWrapRows(path, project, {
+  const carried = {
     text: () => Promise.resolve(body),
     libraries: librariesOf(name, environment),
-  });
+  };
+  // Nothing says where the file came from: one not made here is asked about.
+  const rows = installedWrapRows(path, project, carried, false, checkMayStart);
   return {
     initialApp: app.id,
     catalog: Object.fromEntries(rows.filter(([id]) => id === app.id)),

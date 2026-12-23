@@ -82,6 +82,8 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.netweb.serving",
   "yore.shellServer.serving",
   "yore.remoteDesktop.serving",
+  // Scripts and apps written on this computer, which start with no question
+  "yore.scripts.written",
 ]);
 
 export function isSystemPreference(key: string): boolean {

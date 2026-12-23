@@ -60,6 +60,11 @@ until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 
+**Apps from elsewhere.** Nothing on a disk says where a file came from, so a
+Wrench app that was not made on this computer asks once before it first runs
+(`script-run.ts`, `wap-package.ts`). The answer is for its exact text; Settings ▸
+Security lists it. What was made here is one of the settings all programs share.
+
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
 is decided by what the program says over the protocol and by its buffer, never

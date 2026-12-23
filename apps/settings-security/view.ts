@@ -223,7 +223,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       hint(
         "What programs may do as you: sign, send mail, post to Nostr, chat, " +
           "share sessions. Each asks the first time; “Ask” makes it ask again. " +
-          "A program with no file yet asks every run.",
+          "A program with no file yet asks every run. A script or app not written " +
+          "on this computer asks before it first runs.",
       ).padX(10),
     )
     .child(programRows);

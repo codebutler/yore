@@ -244,6 +244,9 @@ export interface AppManifest {
   proxy?: ProxyManifest;
   /** Visible path for an installed editable app file. */
   installedPath?: string;
+  /** Shipped with the desktop: set from the file the row came from
+   *  (`FileEntry.shipped`), never by what a file says of itself. */
+  shipped?: boolean;
   _dynamic?: boolean;
 }
 

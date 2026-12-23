@@ -453,6 +453,14 @@ export async function snapshotLibraries(
   return { texts, problems };
 }
 
+/** A record's libraries field: only its string entries. */
+export function textRecord(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (value && typeof value === "object")
+    for (const [k, v] of Object.entries(value)) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
 function rewriteImports(
   project: ProjectDoc,
   fromPath: string,

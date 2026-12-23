@@ -74,6 +74,7 @@ import {
 import { setWindowHistory } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { noteScriptEdited } from "../../sdk/system/scripting.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 
@@ -91,6 +92,10 @@ interface ScribeEntry extends ScribeRuntimeState {
   path: string;
   creator: string | null;
   readonly saves: DocumentSaves;
+  /** The text its file holds, as this window last read or wrote it. */
+  saved: string;
+  /** The user typed since. */
+  typed: boolean;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
@@ -276,6 +281,7 @@ export function create() {
           },
           onEditorUserEdit: () => {
             if (!entry) return;
+            entry.typed = true;
             markDocumentEdited(entry.win);
           },
           onToggleBreakpoint: (line) => {
@@ -345,6 +351,8 @@ export function create() {
       vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,
+      saved: "",
+      typed: false,
       saveTimer: null,
       unfollow: null,
       ready: null,
@@ -421,6 +429,7 @@ export function create() {
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     if (file) entry.saves.loaded(file, entry.view.getEditorValue());
     else entry.saves.unreadable(entry.view.getEditorValue(), failure);
+    entry.saved = initial;
     entry.loaded = true;
     // Loading the file is no edit, so check it now: its problems show on open.
     entry.diagnostics.edit(initial);
@@ -482,6 +491,19 @@ export function create() {
     }
     if (!isWritablePath(entry.path)) return;
     const body = entry.view.getEditorValue();
+    if (body !== entry.saved) {
+      // A script written here runs without a question (Run, a drop). It starts
+      // with typing in an empty file; any edit of it here, Format Document
+      // included, keeps it so.
+      if (entry.typed || entry.saved)
+        retirement.own(
+          noteScriptEdited(entry.id, entry.saved, body).catch((e: unknown) => {
+            console.warn("[scribe] could not note the edit:", e);
+          }),
+        );
+      entry.saved = body;
+    }
+    entry.typed = false;
     retirement.own(
       entry.saves.save(body).catch((e: unknown) => {
         console.error("[scribe] save failed:", e);

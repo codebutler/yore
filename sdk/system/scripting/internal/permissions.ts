@@ -136,53 +136,64 @@ async function saveSaved(map: PermissionsMap): Promise<void> {
   );
 }
 
-/** The Always / Never / Once prompt, screen modal. `transient` asks about a
- *  program with no file to remember it by: Allow / Don't Allow, for its run. */
-async function askPermission(
+/** What a permission question may add to its one sentence. */
+interface QuestionDetail {
+  /** The program has no file to remember it by: Allow / Don't Allow, for its run. */
+  readonly transient?: boolean;
+  /** The file it is about, on a line of its own. */
+  readonly path?: string;
+}
+
+/**
+ * The one permission question, screen modal: Always / Never / Once. No button
+ * is the default, so an Enter typed as it appears answers nothing; Escape and
+ * the close box mean "not now" (refused this time, nothing remembered).
+ */
+export async function askPermission(
   title: string,
   lead: string,
   subject: string,
   tail: string,
-  transient = false,
+  { transient = false, path }: QuestionDetail = {},
 ): Promise<unknown> {
-  const { customDialog } = await import("../../dialog.ts");
+  const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
-  const body = new Box()
-    .child(new TextLabel(lead, run(subject).bold(), tail))
-    .child(
-      new TextLabel()
-        .text(
-          transient
-            ? "It has no file yet, so the answer lasts until it ends."
-            : "“Always” and “Never” are remembered — change them later in Security settings.",
-        )
-        .dialogNote(),
-    );
+  const body = new Box().child(new TextLabel(lead, run(subject).bold(), tail));
+  if (path) body.child(new TextLabel(path).wordBreak("break-word"));
+  body.child(
+    new TextLabel()
+      .text(
+        transient
+          ? "It has no file yet, so the answer lasts until it ends."
+          : "“Always” and “Never” are remembered — change them later in Security settings.",
+      )
+      .dialogNote(),
+  );
   if (transient)
-    return await customDialog({
+    return await openDialog({
+      mode: "custom",
       title,
       body,
       cancel: false,
+      defaultButton: false,
       okLabel: "Allow",
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
-    })
-      .result()
-      .then((v) => (v === true ? "once" : "deny"));
+    }).then((v) => (v === true ? "once" : "deny"));
   // Screen modal by design: a permission is a system-level grant, and the
   // program may be running with no window of its own at all. Esc / ×
   // resolve false → fall through to dismissal (deny once).
-  return await customDialog({
+  return await openDialog({
+    mode: "custom",
     title,
     body,
     cancel: false,
+    defaultButton: false,
     okLabel: "Always",
     extraButtons: [
       { label: "Never", value: "never" },
       { label: "Once", value: "once" },
     ],
-  })
-    .result()
-    .then((v) => (v === true ? "always" : v));
+  }).then((v) => (v === true ? "always" : v));
 }
 
 /**
@@ -268,7 +279,7 @@ function createProgramActionGate(action: ProgramAction, transient: boolean) {
     load: transient ? () => ({}) : loadSaved,
     save: transient ? () => {} : saveSaved,
     ask: (_key: string, label: unknown) =>
-      askPermission(title, "Allow ", String(label), ` to ${doing}?`, transient),
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient }),
     denied: (key) =>
       `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
   });
@@ -302,8 +313,19 @@ export async function checkProgramMay(
   await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
 }
 
-/** Who a saved decision is about: an app scripts control, or a program acting as the user. */
+/** What a saved decision about running a script lets it do, as Settings words it. */
+export const SCRIPT_RUN_DOING = "run on this computer";
+
+/** The saved-decision key for running a program (script-run.ts): the
+ *  SHA-256 of the whole of it, and what it was called when the user was asked. */
+export function scriptRunKey(digest: string, name: string): string {
+  return `run:${digest}/${name}`;
+}
+
+/** Who a saved decision is about: an app scripts control, a program acting as
+ *  the user, or a script that may run. */
 export type SavedDecisionSubject =
+  | { readonly kind: "script"; readonly digest: string; readonly name: string }
   | { readonly kind: "app"; readonly appId: string }
   | {
       readonly kind: "program";
@@ -316,6 +338,8 @@ export type SavedDecisionSubject =
 
 /** Reads a saved decision's key (`mail`, `chat:/Home/Documents/Wrench/Lounge`). */
 export function decisionSubject(key: string): SavedDecisionSubject {
+  const script = /^run:([0-9a-f]{64})\/([^]*)$/.exec(key);
+  if (script) return { kind: "script", digest: script[1] ?? "", name: script[2] ?? "" };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };

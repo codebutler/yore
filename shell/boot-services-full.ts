@@ -26,13 +26,13 @@ import type { ByteChannel, Room, RoomChannel } from "../sdk/net/rooms.ts";
 import type { JsonValue } from "../sdk/std/json-value.ts";
 import { on as busOn } from "../sdk/system/bus.ts";
 import { CancelError } from "../sdk/system/packages/cancel.ts";
+import { relayCount } from "../sdk/system/yorenet/internal/relay-count.ts";
 import {
   registerDesktopWorkerServiceHandlers,
   registerDesktopWorkerStateBridge,
 } from "../sdk/system/apps/internal/worker/worker-service-handlers.ts";
 
 let loadedVnet: typeof VirtualNetwork | null = null;
-let loadedYorenet: typeof YoreNet | null = null;
 let loadedRemoteDesktop: typeof RemoteDesktop | null = null;
 let loadedRemoteDesktopHost: typeof RemoteDesktopHost | null = null;
 let loadedWebLog: typeof WebRequestLog | null = null;
@@ -44,9 +44,8 @@ async function ensureVnet(): Promise<typeof VirtualNetwork> {
   return loadedVnet;
 }
 
-async function ensureYorenet(): Promise<typeof YoreNet> {
-  if (!loadedYorenet) loadedYorenet = await import("../sdk/system/yorenet.ts");
-  return loadedYorenet;
+function ensureYorenet(): Promise<typeof YoreNet> {
+  return import("../sdk/system/yorenet.ts");
 }
 
 async function ensureRemoteDesktop(): Promise<typeof RemoteDesktop> {
@@ -552,7 +551,7 @@ function createWorkerDesktopServices(): DesktopBootService {
         registerDesktopWorkerStateBridge({
           readInitState: () => ({
             ...(readVnetSnapshot() ? { vnet: readVnetSnapshot() } : {}),
-            yorenetRelayCount: loadedYorenet ? loadedYorenet.getRelayCount() : 0,
+            yorenetRelayCount: relayCount(),
             remoteDesktop: readRemoteDesktopSnapshot(),
             webRequestLog: readWebLogSnapshot(),
             identity: loadedIdentity ? loadedIdentity.currentIdentity() : null,
@@ -604,15 +603,14 @@ function createWorkerDesktopServices(): DesktopBootService {
                 if (disposed) return;
                 const vnetSnap = readVnetSnapshot();
                 if (vnetSnap) emitter.pushVnetState(vnetSnap);
-                emitter.pushYorenetRelayCount(loadedYorenet ? loadedYorenet.getRelayCount() : 0);
+                emitter.pushYorenetRelayCount(relayCount());
                 pushRemote(true);
                 if (loadedWebLog) emitter.pushWebRequestLog(readWebLogSnapshot(), null, false);
                 if (loadedIdentity) emitter.pushIdentity(loadedIdentity.currentIdentity());
                 if (loadedMail) emitter.pushMailPeers(loadedMail.peers());
               },
               refreshYorenetRelayCount() {
-                if (!disposed)
-                  emitter.pushYorenetRelayCount(loadedYorenet ? loadedYorenet.getRelayCount() : 0);
+                if (!disposed) emitter.pushYorenetRelayCount(relayCount());
               },
               setWebRequestLogSubscribed(active) {
                 webLogWanted = active;

@@ -10322,7 +10322,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static disconnect()` → `system/yorenet.YoreNet.disconnect` — `disconnect()`. Takes the desktop off YoreNet (while connecting, stops the attempt).
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction as String)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
-- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other are connected (0 offline).
+- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other answer now (0 offline). Online with none, the desktop keeps the peers it has and finds no new ones until a relay answers again.
 - `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() as List(of JoinedRoom)`. Every room the desktop is in now, with its peers (Internals' Network tab).
 - `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() as List(of NetworkMessage)`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.

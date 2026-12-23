@@ -75,7 +75,9 @@ export function buildStatusView(): StatusViewHandle {
     switch (fabricState.get()) {
       case "online": {
         const r = relayCount.get();
-        return r ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}` : "Online";
+        return r
+          ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}`
+          : "Reconnecting — no signaling relay answers";
       }
       case "connecting":
         return "Connecting…";
@@ -86,7 +88,7 @@ export function buildStatusView(): StatusViewHandle {
   const dotColor = computed(() => {
     switch (fabricState.get()) {
       case "online":
-        return success(1);
+        return relayCount.get() ? success(1) : warn(1);
       case "connecting":
         return warn(1);
       default:
@@ -405,7 +407,8 @@ export function buildStatusView(): StatusViewHandle {
     if (fabricState.get() !== "online") {
       return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
     }
-    return `Online — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+    const state = relayCount.get() ? "Online" : "Reconnecting";
+    return `${state} — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
   });
 
   const widget = new Box()

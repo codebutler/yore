@@ -387,7 +387,7 @@ function updateModalForState() {
       setShown(modalEls.error, false);
     }
   } else if (state === "online") {
-    setStatus("Connected.");
+    setStatus(getRelayCount() ? "Connected." : "Reconnecting: no relay answers.");
     setProgress(1);
     setShown(modalEls.error, false);
   }

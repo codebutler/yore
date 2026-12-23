@@ -126,13 +126,27 @@ describe("the name a computer is shown under", () => {
     expect(names.label("My-Mac", "aaaa", { own: "My.Mac" })).toBe("My-Mac·aaaa");
   });
 
-  test("one connection keeps its latest names only, whatever keys it gives", () => {
+  test("one connection keeps the latest few names of a key", () => {
     const names = new ComputerNames();
-    names.label("OLD-PC", "bbbb");
     for (let i = 0; i < 100; i++)
-      names.label(`NAME-${String(i)}`, `${String(i)}aaaa`, { peerId: "p", now: i });
+      expect(names.label(`NAME-${String(i)}`, "aaaa", { peerId: "p", now: i })).toBe(
+        `NAME-${String(i)}`,
+      );
     expect(names.label("NAME-50", "cccc", { now: 100 })).toBe("NAME-50");
     expect(names.label("NAME-99", "cccc", { now: 100 })).toBe("NAME-99·cccc");
+  });
+
+  test("and drops no other key's, whatever keys it gives", () => {
+    const names = new ComputerNames();
+    const key = (i: number) => i.toString(16).padStart(8, "0").repeat(8);
+    for (let i = 0; i < 100; i++)
+      expect(names.label(`NAME-${String(i)}`, key(i), { peerId: "p", now: i })).toBe(
+        i < 8 ? `NAME-${String(i)}` : `NAME-${String(i)}·${key(i).slice(0, 32)}`,
+      );
+    for (let i = 0; i < 8; i++)
+      expect(names.label(`NAME-${String(i)}`, key(200), { now: 100 })).toBe(
+        `NAME-${String(i)}·${key(200).slice(0, 4)}`,
+      );
   });
 
   test("a full list keeps who has a name, and shows a newcomer with its key", () => {

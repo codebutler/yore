@@ -142,9 +142,12 @@ export type WebResp =
   | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
+/** What a visitor reads when nobody answers for the site's key (EOFFLINE). A
+ *  proof is good for a few minutes, so a wrong clock looks the same. */
+export const SITE_UNREACHABLE =
+  "The computer this site is on cannot be reached now. If it is on, one of the two clocks may be wrong.";
 /** What a page that could not be made (ERENDER) answers to whoever may not be
  *  the site's owner. Why is in the owner's request log. */
-export const SITE_UNREACHABLE = "The computer this site is on cannot be reached now.";
 export const PAGE_FAILED = "The computer that serves this page could not make it.";
 
 // Host-enforced limits.

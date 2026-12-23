@@ -7,7 +7,7 @@ import { YoreError } from "../../std/errors.ts";
 import { confirmDialog } from "../dialog.ts";
 import { folder, stat } from "../files.ts";
 import { joinShare, shares, type SyncShare } from "../sync.ts";
-import { FOLDER_TAKEN } from "./internal/placing.ts";
+import { FOLDER_TAKEN, folderTaken, refuseInside } from "./internal/placing.ts";
 import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./invite.ts";
 
 /**
@@ -20,10 +20,11 @@ export async function freeSyncFolder(
   name: string,
   used: ReadonlyArray<{ readonly localRoot: string }>,
 ): Promise<string> {
+  refuseInside(folder("sync"), used);
   const base = `${folder("sync")}/${name}`;
   for (let n = 1; ; n++) {
     const path = n === 1 ? base : `${base} ${String(n)}`;
-    if (used.some((share) => share.localRoot === path)) continue;
+    if (folderTaken(path, used)) continue;
     if (!(await stat(path).catch(() => null))) return path;
   }
 }

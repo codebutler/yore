@@ -1,9 +1,10 @@
 // Where a joined share is put, decided at the moment it is recorded. Two
-// shares in one folder would hand each one's files to the other's members, so
-// joins are recorded one at a time, and one whose folder another share has by
-// then is refused.
+// shares in one folder, or one inside the other, would hand each one's files to
+// the other's members, so joins are recorded one at a time, and one whose
+// folder meets another share's by then is refused.
 
 import { YoreError } from "../../../std/errors.ts";
+import { foldersMeet, liesIn } from "./paths.ts";
 
 /** What placing reads of a share's record. */
 interface Placed {
@@ -13,6 +14,21 @@ interface Placed {
 
 /** The code of the refusal of a folder that another share has. */
 export const FOLDER_TAKEN = "EEXIST";
+
+/** Whether a share may not go in `folder`, for one of `shares` is there, in it or around it. */
+export function folderTaken(folder: string, shares: readonly Pick<Placed, "localRoot">[]): boolean {
+  return shares.some(({ localRoot }) => foldersMeet(localRoot, folder));
+}
+
+/** Refuses `folder` when it lies in one of `shares`: no folder in it is free. */
+export function refuseInside(folder: string, shares: readonly Pick<Placed, "localRoot">[]): void {
+  const around = shares.find(({ localRoot }) => liesIn(localRoot, folder));
+  if (around)
+    throw new YoreError(
+      `${around.localRoot} is a shared folder itself, and another one cannot go inside it.`,
+      FOLDER_TAKEN,
+    );
+}
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -25,8 +41,11 @@ export function placeShare<S extends Placed>(
     const all = await store.list();
     const same = all.find(({ roomId }) => roomId === share.roomId);
     if (same) return same;
-    if (all.some(({ localRoot }) => localRoot === share.localRoot))
-      throw new YoreError(`Another shared folder is already in ${share.localRoot}.`, FOLDER_TAKEN);
+    if (folderTaken(share.localRoot, all))
+      throw new YoreError(
+        `${share.localRoot} is, holds or lies in another shared folder.`,
+        FOLDER_TAKEN,
+      );
     await store.save(share);
     return share;
   });

@@ -85,6 +85,26 @@ test("agreed, it joins in the folder the question named, never one already in us
   expect(joined).toEqual([{ link, options: { localRoot: "/Home/Sync/Photos 3" } }]);
 });
 
+test("a folder of another spelling, or with a share in it, is not free, and none is inside a share", async () => {
+  known = [
+    { localRoot: "/Home/Sync/photos" },
+    { localRoot: "/Home/Sync/Photos 2/Trips" },
+    { localRoot: "/Home/Sync/Cafe\u0301" },
+  ];
+  await joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" }));
+  await joinFromLink(buildSyncJoinUrl("xyz", HOST, { name: "Caf\u00e9" }));
+  expect(joined.map(({ options }) => options?.localRoot)).toEqual([
+    "/Home/Sync/Photos 3",
+    "/Home/Sync/Caf\u00e9 2",
+  ]);
+  known = [{ localRoot: "/Home/sync" }];
+  const refused = await joinFromLink(buildSyncJoinUrl("def", HOST, { name: "Notes" })).catch(
+    (error: unknown) => error,
+  );
+  expect(refused).toMatchObject({ code: FOLDER_TAKEN });
+  expect(asked).toHaveLength(2);
+});
+
 test("two links with one name, agreed to together, get a folder each, and the question says so", async () => {
   // Both questions are open before either is answered.
   let agree: () => void = () => {};

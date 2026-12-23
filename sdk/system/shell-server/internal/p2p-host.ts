@@ -9,7 +9,7 @@ import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { getActions, isProven, provenKey } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
-import { hostLive, onOffer } from "./p2p-wire.ts";
+import { hostAsking, hostLive, onOffer } from "./p2p-wire.ts";
 import {
   PROTOCOL_VERSION,
   OFFER_TAG,
@@ -17,6 +17,7 @@ import {
   offerFields,
   decideFields,
   newSessionId,
+  terminalSize,
   validRequestId,
   type OfferPayload,
   type DecidePayload,
@@ -30,6 +31,9 @@ let unsub: (() => void) | null = null;
 /** Offers already answered (by caller peer and request id), so a resent
  *  offer is not asked about twice. */
 const seenOffers = new Map<string, number>();
+/** How many are asked about at a time. The others are told to come back, so
+ *  that a crowd cannot keep the user in questions. */
+const QUESTIONS = 3;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIG = /^[0-9a-f]{128}$/;
 
@@ -56,7 +60,8 @@ function isOfferPayload(value: unknown): value is OfferPayload {
   );
 }
 
-/** `asks` asks the person at this computer about a caller whose key is proven. */
+/** `asks` asks the person at this computer about a caller whose key is proven,
+ *  until the request's signal aborts: the caller has gone, or this is off. */
 export function start(asks: typeof ask) {
   if (started) return;
   if (!getActions()) return;
@@ -73,6 +78,7 @@ export function stop() {
   started = false;
   unsub?.();
   unsub = null;
+  for (const row of hostAsking) row.withdraw();
   for (const row of hostLive.values()) row.hangup();
   hostLive.clear();
 }
@@ -153,6 +159,23 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     return;
   }
   seenOffers.set(seen, now + 120_000);
+  if (
+    hostAsking.size >= QUESTIONS ||
+    [...hostAsking].some((each) => each.peerId === from || each.pubkey === payload.pubkey)
+  ) {
+    dbg("offer reject", peerId, "asked already");
+    await reject("EBUSY");
+    return;
+  }
+  const withdrawn = new AbortController();
+  const asking = {
+    peerId: from,
+    pubkey: payload.pubkey,
+    withdraw() {
+      withdrawn.abort();
+    },
+  };
+  hostAsking.add(asking);
 
   let answer: PeerAnswer = "deny";
   try {
@@ -165,17 +188,23 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
       grant: "shell",
       title: "Remote Shell",
       wants: "open a remote shell on this Yore computer",
+      signal: withdrawn.signal,
     });
   } catch {
     answer = "deny";
+  } finally {
+    hostAsking.delete(asking);
+  }
+  // The person may have thought about it for long.
+  if (peerId !== SELF && !isProven(peerId, payload.pubkey)) return;
+  if (withdrawn.signal.aborted || !getServingEnabledSync()) {
+    await reject("EDISABLED");
+    return;
   }
   if (answer !== "allow") {
     await reject("EDENIED");
     return;
   }
-
-  // The person may have thought about it for long.
-  if (peerId !== SELF && !isProven(peerId, payload.pubkey)) return;
 
   const sid = newSessionId();
   try {
@@ -184,8 +213,7 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
       peerId: from,
       pubkey: typeof payload.pubkey === "string" ? payload.pubkey : String(peerId),
       name: screenName,
-      cols: payload.cols || 80,
-      rows: payload.rows || 24,
+      ...(terminalSize(payload.cols, payload.rows) ?? { cols: 80, rows: 24 }),
     });
   } catch (err) {
     console.warn("[shell-server] p2p accept failed:", err);

@@ -25,11 +25,12 @@ const mallory = generateKeypair();
 /** peer id → the key it has proven, or "old" or "failed" */
 let proven: Map<string, string>;
 let asked: string[];
-let answer: () => Promise<"allow" | "deny">;
+let answer: (signal?: AbortSignal) => Promise<"allow" | "deny">;
 let decisions: { to: unknown; decision: DecidePayload }[];
 let output: unknown[];
 let ended: ByteSurface[];
 let shell: ByteSurface | null;
+let serving = true;
 /** What happens while a shell is opened. */
 let opening: () => void;
 let offer: (payload: OfferPayload, peerId: string) => void = () => {};
@@ -68,7 +69,7 @@ await mock.module("./sessions.ts", () => ({
     return Promise.resolve();
   },
 }));
-await mock.module("../config.ts", () => ({ getServingEnabledSync: () => true }));
+await mock.module("../config.ts", () => ({ getServingEnabledSync: () => serving }));
 // The host signs its answers with the user's key, which is not what is tested here.
 await mock.module("../../identity/internal/keys.ts", () => ({
   ...keysModule,
@@ -78,13 +79,13 @@ await mock.module("../../identity/internal/system-signature.ts", () => ({
   ...signatures,
   signSystem: () => Promise.resolve("0".repeat(128)),
 }));
-const { wireP2pRecv, hangUpUnproven } = await import("./p2p-wire.ts");
+const { wireP2pRecv, hangUpUnproven, hostAsking } = await import("./p2p-wire.ts");
 const host = await import("./p2p-host.ts");
 
 wireP2pRecv(actions, isKey);
-host.start(({ pubkey }) => {
+host.start(({ pubkey, signal }) => {
   asked.push(pubkey);
-  return answer();
+  return answer(signal);
 });
 afterAll(() => {
   host.stop();
@@ -94,6 +95,7 @@ afterAll(() => {
 beforeEach(() => {
   proven = new Map([["alice", alice.nostrPubkey]]);
   asked = [];
+  serving = true;
   decisions = [];
   output = [];
   shell = null;
@@ -142,6 +144,46 @@ test("a proof that ends while the user thinks opens nothing", async () => {
   };
   expect(await call("alice")).toBeNull();
   expect(asked).toHaveLength(1);
+  expect(shell).toBeNull();
+});
+
+/** A user who thinks until the question is withdrawn. */
+const thinks = (signal?: AbortSignal) =>
+  new Promise<"deny">((resolve) => {
+    signal?.addEventListener("abort", () => {
+      resolve("deny");
+    });
+  });
+async function until(is: () => boolean) {
+  for (let i = 0; i < 200 && !is(); i++) await Bun.sleep(1);
+}
+
+test("a computer is asked about once at a time, and only a few are", async () => {
+  answer = thinks;
+  const others = ["bob", "carol", "dave"].map((name) => ({ name, keys: generateKeypair() }));
+  for (const { name, keys } of others) proven.set(name, keys.nostrPubkey);
+  const calls = [call("alice")];
+  await until(() => asked.length === 1);
+  calls.push(call("alice"));
+  for (const { name, keys } of others) calls.push(call(name, keys));
+  const answers = (await Promise.all(calls)).flatMap((each) => each?.error ?? []);
+  expect(answers).toEqual(["EBUSY", "EBUSY"]);
+  expect(asked).toHaveLength(3);
+  expect(new Set(asked).size).toBe(3);
+  for (const name of ["alice", ...others.map((each) => each.name)]) {
+    proven.delete(name);
+    hangUpUnproven(name);
+  }
+  await until(() => hostAsking.size === 0);
+  expect(hostAsking.size).toBe(0);
+});
+
+test("an answer given after it was switched off opens nothing", async () => {
+  answer = () => {
+    serving = false;
+    return Promise.resolve("allow");
+  };
+  expect((await call("alice"))?.error).toBe("EDISABLED");
   expect(shell).toBeNull();
 });
 

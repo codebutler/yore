@@ -4,7 +4,7 @@ import { Style } from "../style.ts";
 import { committedDateInputValue } from "../../../std/date-value.ts";
 import { textEditsChanged } from "../edit-operations.ts";
 import { TextControl } from "./text-control.ts";
-import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
+import { accentColor, foregroundColor, inputColor } from "./widget.ts";
 
 /** How a text field is made: `bare`, with no chrome of its own. */
 export interface InputOptions {
@@ -148,9 +148,9 @@ export class Input extends TextControl {
     };
   }
 
-  /** The historical flat-input class lost its transparent resting face to
-   * the more-specific global input rule. Preserve what main actually paints:
-   * standard input chrome at rest, with the class's hover/focus refinements. */
+  /** The field of dialogs: a text field's border and background, with a wash
+   * under the pointer. Focused it keeps both, pointer or not: in the window's
+   * own colour it would read as no field at all. */
   flat(): this {
     return this.uiFont()
       .size(14)
@@ -165,7 +165,11 @@ export class Input extends TextControl {
       .paintState("hover", new Style().background(accentColor(0.06)).border(accentColor(0.25)))
       .paintState(
         "focus",
-        new Style().background(windowColor()).foreground(foregroundColor()).focusRing(),
+        new Style()
+          .background(inputColor())
+          .border(accentColor(0.4))
+          .foreground(foregroundColor())
+          .focusRing(),
       );
   }
 }

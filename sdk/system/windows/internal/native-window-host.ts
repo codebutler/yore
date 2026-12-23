@@ -805,11 +805,8 @@ export function createNativeWindowHost(
     const kind = event.values[0];
     if (kind === 10) {
       // Focus moves between the window and its popups as they open and
-      // close; the app leaving with a menu open is the app leaving.
-      if (!app.status().active) {
-        if (focused === popup.base.win) focused = null;
-        batch.focusLost = true;
-      }
+      // close; the app leaving with a menu open is its window's loss.
+      if (!app.status().active) osEvent(popup.base, event);
       return;
     }
     // The window system took the popup down.

@@ -2080,6 +2080,36 @@ test("another program coming to the front, or the window system, dismisses a pan
   }
 });
 
+test("a window whose popup lost the keyboard to another program has it again after", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 600, 300);
+    s.native.focus(os);
+    s.native.push(os, 2, { 2: 10, 3: 60, 8: 0 });
+    await s.settle();
+    panelOver(s, 300, 200);
+    await s.settle();
+    const [popup] = popups(s, "menu");
+    if (!popup) throw new Error("the panel has no window");
+    // The popup menu takes the keyboard from its window, and another
+    // program's window from the popup.
+    s.native.push(os, 10);
+    s.native.push(popup, 11);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(true);
+    Object.assign(s.native.appStatus, { active: false });
+    s.native.push(popup, 10);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(false);
+    Object.assign(s.native.appStatus, { active: true });
+    s.native.push(os, 11);
+    await s.settle();
+    expect(windowSystem(win).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
 // ── Sheets, modals and utility windows ──
 
 test("a sheet is a modal child of its window, under its titlebar, moving with it", async () => {
